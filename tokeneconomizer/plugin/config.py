@@ -30,7 +30,10 @@ The defaults:
 Each mechanism also takes a plain `on` / `off` (`on` = the value above), and has settings a
 person can tune by hand:
 
-  * microskills_max_facts, microskills_max_tokens -- caps on the injected block;
+  * microskills_max_facts, microskills_max_tokens -- caps on the injected block, over every
+                                   layer that composes it (environment facts and the paid
+                                   manual share one allowance; a line that does not fit is
+                                   left out whole);
   * microskills_propose_every   -- sessions between proposer runs;
   * toolprune_evidence          -- prompts a never-used tool must have stayed unused through,
                                    over at least toolprune_min_sessions sessions, before it is
