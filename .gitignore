@@ -47,3 +47,13 @@ experiments/figures/
 
 # Pi installs this repository as a package and runs `npm install` in its checkout.
 /package-lock.json
+
+# --- CodeTour campaign evidence (codetour#356) ---
+# The runs, streams and figures the 2026-11-27 campaigns produced are the record
+# of those measurements, so they are committed even though the rules above would
+# normally drop them (`runs/`, `*.jsonl`, `*.csv`, figures) as regenerable output.
+!experiments/codetour-campaigns/
+!experiments/codetour-campaigns/**
+
+# Bytecode under the campaign evidence stays out, negation above notwithstanding.
+experiments/codetour-campaigns/**/__pycache__/
