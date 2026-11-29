@@ -24,4 +24,4 @@ the same allowance twice and leave the total unbounded.
 - The line that does not fit is dropped, so a long fact can push out shorter ones behind it; the
   order of `Distiller.facts` therefore decides who competes for the remainder.
 - Both layers report the ids they contributed, which is what lets the fold credit a fact the
-  session was given (see `.scratch/injected-block-budget/issues/02-injection-credit.md`).
+  session was given.

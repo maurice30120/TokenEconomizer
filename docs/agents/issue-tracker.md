@@ -1,34 +1,37 @@
-# Issue tracker: Local Markdown
+# Issue tracker: GitHub Issues
 
-Issues and specs for this repo live as markdown files in `.scratch/`.
+Issues and specs for this repo live as GitHub issues on the fork, `maurice30120/TokenEconomizer`.
+There is no local tracker: the issue body is the spec, the labels are the triage state, and the
+conversation is the comments. Never create issues, comments or pull requests on
+`microsoft/TokenEconomizer`.
 
 ## Conventions
 
-- One feature per directory: `.scratch/<feature-slug>/`
-- The spec is `.scratch/<feature-slug>/spec.md`
-- Implementation issues are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`, never a single combined tickets file
-- Triage state is recorded as a `Status:` line near the top of each issue file
-- Comments and conversation history append to the bottom of the file under a `## Comments` heading
+- One issue per ticket. Its body carries the specification: problem, decision, scope, what not to
+  touch, and verification.
+- Editing a decision means editing the issue body in place. A finding, a code verification or a
+  question is a comment, never a rewrite of the decision.
+- Status is the issue state and its labels (`triage`, `ready-for-agent`, `stabilization`, `bug`).
+- A ticket covered by another is closed with a comment naming the issue that carries the work,
+  as `#3`, `#4` and `#5` were closed into `#2`.
+- A verification against the code names the commit it looked at and the files and lines it cites.
 
 ## When a skill says "publish to the issue tracker"
 
-Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed).
+Open an issue on the fork:
+
+    gh issue create --repo maurice30120/TokenEconomizer --title "..." --body-file -
 
 ## When a skill says "fetch the relevant ticket"
 
-Read the file at the referenced path. The user will normally pass the path or the issue number directly.
+    gh issue view <number> --repo maurice30120/TokenEconomizer --comments
+
+The user normally passes the number or the URL directly.
 
 ## Wayfinding operations
 
-Used by `/wayfinder`. The **map** is a file with one **child** file per ticket.
-
-- **Map**: `.scratch/<effort>/map.md` (the Notes / Decisions-so-far / Fog body).
-- **Child ticket**: `.scratch/<effort>/issues/NN-<slug>.md`, numbered from `01`, with the question in the body. A `Type:` line records the ticket type (`research`/`prototype`/`grilling`/`task`); a `Status:` line records `claimed`/`resolved`.
-- **Blocking**: a `Blocked by: NN, NN` line near the top. A ticket is unblocked when every file it lists is `resolved`.
-- **Frontier**: scan `.scratch/<effort>/issues/` for files that are open, unblocked, and unclaimed; first by number wins.
-- **Claim**: set `Status: claimed` and save before any work.
-- **Resolve**: append the answer under an `## Answer` heading, set `Status: resolved`, then append a context pointer (gist + link) to the map's Decisions-so-far in `map.md`.
-
-## Publishing
-
-Keep issues and specs in this repository only. Never publish them to `microsoft/TokenEconomizer`.
+When `/wayfinder` is used, the **map** is a tracking issue whose body lists the child issues and
+their `Blocked by:` links; a child ticket is its own issue, with `Type:` and `Status:` lines at the
+top of the body. Claiming is assigning the issue and setting it to open with a `claimed` comment;
+resolving appends an `## Answer` section to the body, closes the issue, and adds a one-line
+pointer to the map issue.
