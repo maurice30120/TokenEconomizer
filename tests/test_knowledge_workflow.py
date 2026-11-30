@@ -381,8 +381,9 @@ def test_symbol_requested_in_session_survives_unrelated_edits_and_fails_closed(t
     evidence = fact.spec["proof"][0]
     assert evidence["kind"] == ("symbol" if parser_available else "file")
     # The requested symbol is the signal when it resolves, the file when it cannot.
-    assert stage.signals(fact) == (["target", "support.txt"] if parser_available
-                                   else ["source.py", "support.txt"])
+    assert stage.signals(fact) == ([("target", "symbol"), ("support.txt", "file")]
+                                   if parser_available
+                                   else [("source.py", "file"), ("support.txt", "file")])
     if not parser_available:
         assert evidence["fallback"] == {"symbol": "target", "reason": "symbol-unresolvable"}
     source.write_text(content.replace("return 2", "return 3"))
@@ -411,7 +412,7 @@ def test_a_knowledge_about_several_files_holds_while_all_of_them_do(tmp_path, mo
     stage = Knowledge.load("repo", tmp_path)
     stage.workspace = tmp_path
     fact = next(iter(stage.facts.values()))
-    assert set(stage.signals(fact)) == {"a.txt", "b.txt"}
+    assert set(stage.signals(fact)) == {("a.txt", "file"), ("b.txt", "file")}
     # The engine keeps what each reference resolved to, never the proposal's own entries.
     assert fact.spec["provenance"]["sources"] == [{"path": "a.txt", "session": "s0"},
                                                   {"path": "b.txt", "session": "s1"}]
@@ -499,7 +500,7 @@ def test_two_observed_symbols_in_distinct_files_are_admitted(tmp_path):
     assert stage._admit(candidate) == (True, "admitted")
     fact = next(iter(stage.facts.values()))
     assert [(p["path"], p["symbol"]) for p in fact.spec["proof"]] == [("a.py", "alpha"), ("b.py", "beta")]
-    assert set(stage.signals(fact)) == {"alpha", "beta"}
+    assert set(stage.signals(fact)) == {("alpha", "symbol"), ("beta", "symbol")}
     assert [source["symbol"] for source in fact.spec["provenance"]["sources"]] == [
         "alpha", "beta"]
     assert "both return one" in stage.render()
@@ -1874,8 +1875,53 @@ def test_the_comments_come_back_identical_when_the_state_is_reloaded(tmp_path):
     assert again.digest.state() == stage.digest.state()
     assert again.digest.view()["comments"] == stage.digest.view()["comments"] == [{
         "text": "source.txt is observed", "refs": ["s0/0.0"], "occurrences": 2,
-        "provenance": [{"session": "s0", "position": 3},
-                       {"session": "s0", "position": 4}]}]
+        "provenance": [{"session": "s0", "sequence": "s0/0", "position": 3},
+                       {"session": "s0", "sequence": "s0/0", "position": 4}]}]
+
+
+def test_a_comment_keeps_the_work_sequence_it_was_written_in_through_the_hooks(
+        repo, env, tmp_path):
+    """The provenance of a comment is where the agent wrote it: its session, the work sequence
+    that user message opened, and the position of its reply -- as the hook folds the session."""
+    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode
+    enabled = dict(env, TE_KNOWLEDGE="on", TE_MICROSKILLS="off", TE_LOOPGUARD="off",
+                   TE_TOOLPRUNE="off")
+    source = Path(repo) / "source.txt"
+    source.write_text("observed\n")
+    transcript = tmp_path / "comments.jsonl"
+    transcript.write_text("\n".join(map(json.dumps, [
+        claude_prompt("read source.txt"), *claude_reads(Path(repo), ("source.txt",)),
+        claude_says("source.txt is observed"),
+        claude_prompt("read it again", "2026-11-24T10:05:00.000Z"),
+        *claude_reads(Path(repo), ("source.txt",)),
+        claude_says("it returns one line")])))
+    run_session(enabled, repo, "s0", str(transcript))
+    ctx = LiveContext.build(ClaudeCode(), repo, enabled)
+    stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+    assert [(c["text"], c["provenance"]) for c in stage.digest.view()["comments"]] == [
+        ("source.txt is observed", [{"session": "s0", "sequence": "s0/0", "position": 3}]),
+        ("it returns one line", [{"session": "s0", "sequence": "s0/1", "position": 7}])]
+
+
+def test_a_comment_never_spans_past_the_next_user_message(tmp_path):
+    """A user message ends the window: a reply written after it belongs to the work sequence
+    that message opened, so it is no comment on the reads before it, and one written before that
+    sequence read anything owns nothing."""
+    for name in ("first.txt", "second.txt"):
+        (tmp_path / name).write_text(f"{name} observed\n")
+    stage = Knowledge("repo")
+    stage.workspace = tmp_path
+    fold_events(stage, tmp_path, "s0", [
+        claude_prompt("read first.txt"), *claude_read(tmp_path, "first.txt"),
+        claude_says("first.txt is observed"),
+        claude_prompt("now second.txt", "2026-11-24T10:05:00.000Z"),
+        claude_says("about to look"),
+        *claude_read(tmp_path, "second.txt"),
+        claude_says("second.txt is observed")])
+    assert [(c["text"], c["refs"]) for c in digest_view(stage)["comments"]] == [
+        ("first.txt is observed", ["s0/0.0"]), ("second.txt is observed", ["s0/1.0"])]
 
 
 def test_a_comment_never_becomes_a_proof(tmp_path):
