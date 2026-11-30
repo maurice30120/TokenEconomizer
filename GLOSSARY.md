@@ -24,21 +24,21 @@ An observation supporting Knowledge whose validity establishes that the relevant
 The evidence that determines whether a **Knowledge** entry remains valid in the current checkout.
 Only entries with a valid **Knowledge Contract** can be given as **Relevant Knowledge**.
 
-**Work Sequence**:
-A user message and the work that follows it until the next user message or the end of the session. A message with no work still starts a sequence.
+**Session**:
+One finished conversation in a workspace, whatever requests and subjects it held. A session with no real user message contributes no **Knowledge Digest** unit; any other session is one unit, however many requests it holds, ordered by the emission time of its newest real user message.
 
 **Knowledge Digest**:
-The view the proposer reads: the newest **Work Sequences** of the folded sessions, ordered by message emission time, each with the refs of the **Knowledge Observations** it retained, plus the **Knowledge Catalogue** of that code, the **Knowledge Comments** about its refs and the **Read Co-occurrence** pairs. A sequence retains observations in read order while they fit its own 16 000 characters, so what one sequence drops can prove nothing. Its bounded message travels with it as context, outside that cap: only observations are charged.
-_Avoid_: window, session digest
+The view the proposer reads: the newest **Sessions** folded for this workspace, ordered by the emission time of their newest real user message, each with its user messages and the refs of the **Knowledge Observations** it retained, plus the **Knowledge Catalogue** of that code, the **Knowledge Comments** about its refs and the **Read Co-occurrence** pairs. A session retains observations in read order while they fit its own 16 000 characters, so what one session drops can prove nothing. Its user messages travel with it as context, each bounded, outside that cap: only observations are charged.
+_Avoid_: window, prompt digest
 
 **Knowledge Catalogue**:
-The retained code a **Knowledge Digest** shows the proposer, one entry per path and compatible version of the file, with every ref that hit it and the work sequence, session and read each ref names. Ranges of one version merge when they overlap, a complete read subsumes the partial reads of that version, and fragments that do not touch stay separate fragments of the entry. Another version of the file is another entry, even when a declaration's own fingerprint is unchanged.
+The retained code a **Knowledge Digest** shows the proposer, one entry per path and compatible version of the file, with every ref that hit it and the session and read each ref names. Ranges of one version merge when they overlap, a complete read subsumes the partial reads of that version, and fragments that do not touch stay separate fragments of the entry. Another version of the file is another entry, even when a declaration's own fingerprint is unchanged.
 
 **Read Co-occurrence**:
-A pair of catalogue paths read in the same **Work Sequence**, with how many sequences show that pair. A signal that two files were explored together, never **Knowledge Evidence**: it cannot admit anything, and recurrence is not proof.
+A pair of catalogue paths read in the same **Session**, with how many sessions show that pair. A signal that two files were explored together, never **Knowledge Evidence**: it cannot admit anything, and recurrence is not proof.
 
 **Knowledge Comment**:
-What the agent itself wrote: the visible text of one of its assistant messages, kept with the refs of the **Knowledge Observations** the call series it followed returned. A reply's text joins the series whose results are already there, and then that reply's own tool calls close the series, so a comment written beside the next call still belongs to the reads before it; a user message ends the window, and a series that returned no read owns nothing. An identical comment repeated is one entry with its occurrences and its provenance (session, sequence, position), and its text counts in the sequence's own 16 000 characters. A comment is untrusted data, never evidence: a finding it states, a hypothesis it guesses or a future requirement it expects never establishes a Knowledge, because only a retained code observation does.
+What the agent itself wrote: the visible text of one of its assistant messages, kept with the refs of the **Knowledge Observations** the call series it followed returned. A reply's text joins the series whose results are already there, and then that reply's own tool calls close the series, so a comment written beside the next call still belongs to the reads before it; a user message ends the window, and a series that returned no read owns nothing. An identical comment repeated is one entry with its occurrences and its provenance (session, position), and its text counts in the session's own 16 000 characters. A comment is untrusted data, never evidence: a finding it states, a hypothesis it guesses or a future requirement it expects never establishes a Knowledge, because only a retained code observation does.
 _Avoid_: agent note, conclusion, rationale
 
 **Digest Ref**:

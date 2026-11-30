@@ -53,7 +53,7 @@ def observations(transcript, root, host="claude", captures=None):
     """What a session observed, one record per path: the reads `reads` reports, collapsed in read
     order, keeping the first ten distinct paths and letting the last read of a path win. This is
     the per-session view, with the host rules the tests pin; the digest reads `reads` directly,
-    since its own per-sequence budget replaces that path cap.
+    since its own per-session budget replaces that path cap.
 
     A Pi read of part of a file (`offset`/`limit`) is taken from its capture, the bytes the
     hook kept at the instant of the read (`captures`, that session's capture directory):
@@ -76,7 +76,7 @@ def reads(events, root, host="claude", captures=None):
     "record": <observation>}`.
 
     Nothing is capped here: `observations` keeps ten paths, while the digest needs every read in
-    order and applies its own per-sequence budget.
+    order and applies its own per-session budget.
     """
     try:
         return _host_reads(events, root, host, captures)

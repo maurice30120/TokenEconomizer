@@ -3,8 +3,8 @@
 
 The Knowledge proposer is given a digest of the code the agent already read. Ticket #341 replaced
 the per-session `observed_sources` view (one entry per read path, each excerpt cut at 2 000
-characters, at most 10 paths per session) with the work-sequence digest
-(`tokeneconomizer/knowledge/digest.py`: the `SEQUENCES = 8` newest work sequences, `BUDGET =
+characters, at most 10 paths per session) with the session digest
+(`tokeneconomizer/knowledge/digest.py`: the `SESSIONS = 8` newest sessions, `BUDGET =
 16_000` characters each). This harness measures both arms on one set of Pi session logs, so a
 later decision about the window and the cap rests on numbers instead of taste.
 
@@ -22,7 +22,7 @@ before and after (expected: `RETIRED`, and no longer rendered). A probe that can
 
 Two arms:
 
-* `current` -- the work-sequence digest of this tree;
+* `current` -- the session digest of this tree;
 * `baseline` -- `--baseline-ref` (default `f1a6c18`, the integration tip after #342 and before
   #343), materialised with `git archive` in a temporary directory outside the repository.
 
@@ -51,7 +51,7 @@ PROBE_DETECTOR = {"scope": "te-measure-probe", "confirm": "te-measure-held",
 # A measurement leaves no run output in the repository: the report goes to a temporary path.
 DEFAULT_OUT = os.path.join(tempfile.gettempdir(), "knowledge-digest-measure.json")
 SUMS = ("prompts", "reads", "paths", "prompt.chars", "prompt.tokens", "observation_chars",
-        "digest.sequences", "digest.sessions", "digest.reads_kept", "digest.catalogue.entries",
+        "digest.sessions", "digest.reads_kept", "digest.catalogue.entries",
         "digest.catalogue.paths", "digest.catalogue.repeated", "digest.retention.units",
         "digest.retention.kept", "digest.retention.dropped", "digest.retention.overflow",
         "digest.retention.dropped_chars", "digest.retention.windowed_out",
@@ -132,61 +132,61 @@ def _session_id(trace):
 
 # ---- what each arm shows the proposer ----------------------------------------------------
 def _digest_metrics(stage, trace, workspace, session):
-    """The work-sequence digest's own numbers for this fold, plus what its budget dropped.
+    """The session digest's own numbers for this fold, plus what its budget dropped.
 
-    `units` counts what this session's sequences produced before retention, `kept` what their
-    `BUDGET` retained; `overflow` counts the sequences whose retention stopped before their last
-    unit -- the case where a later, smaller unit is dropped because an earlier one did not fit.
+    `units` counts what this session produced before retention, `kept` what its `BUDGET`
+    retained; `overflow` says whether its retention stopped before its last unit -- the case
+    where a later, smaller unit is dropped because an earlier one did not fit.
     """
-    from tokeneconomizer.knowledge.digest import BUDGET, SEQUENCES, session_sequences, unit_chars
+    from tokeneconomizer.knowledge.digest import BUDGET, SESSIONS, session_unit, unit_chars
     view = stage.digest.view()
     offered = view["excerpts"]
     paths = {entry["path"] for entry in offered}
     refs = view["counts"]["reads"]
-    mine = [sequence for sequence in stage.digest.sequences if sequence["session"] == session]
-    kept = {sequence["id"]: len(sequence["units"]) for sequence in mine}
+    mine = [entry for entry in stage.digest.sessions if entry["session"] == session]
+    kept = {entry["id"]: len(entry["units"]) for entry in mine}
     folded = _before_budget(trace, workspace, session)   # the same fold, cap lifted
-    # A sequence the eight-slot window pushed out was never offered to a budget: it is not an
+    folded_units = len(folded["units"]) if folded else 0
+    # A session the eight-slot window pushed out was never offered to a budget: it is not an
     # overflow, it is work the window no longer holds.
-    present = [sequence for sequence in folded if sequence["id"] in kept]
-    units = sum(len(sequence["units"]) for sequence in present)
+    present = folded is not None and folded["id"] in kept
+    units = folded_units if present else 0
     retained = sum(kept.values())
     # What the digest's own budget charged: the observations only, as `_retain` does.
-    used = {sequence["id"]: sum(unit_chars(unit) for unit in sequence["units"])
-            for sequence in mine}
+    used = {entry["id"]: sum(unit_chars(unit) for unit in entry["units"])
+            for entry in mine}
+    kept_chars = sum(unit_chars(unit) for entry in mine for unit in entry["units"])
     return {"observation_chars": len(json.dumps(offered, indent=1, ensure_ascii=False))
                               + len(json.dumps(view["comments"], indent=1, ensure_ascii=False)),
-            "digest": {"sequences_budget": SEQUENCES, "sequence_char_budget": BUDGET,
-                       "sequences": len(mine), "window_sequences": len(stage.digest.sequences),
-                       "sessions": view["counts"]["sessions"], "reads_kept": refs,
+            "digest": {"sessions_budget": SESSIONS, "session_char_budget": BUDGET,
+                       "sessions": len(mine),
+                       "window_sessions": len(stage.digest.sessions),
+                       "reads_kept": refs,
                        "catalogue": {"entries": len(offered), "paths": len(paths),
                                      "repeated": refs - len(offered)},
                        "retention": {
-                           "units": units, "kept": retained, "dropped": units - retained,
-                           "overflow": sum(1 for sequence in present
-                                           if kept[sequence["id"]] < len(sequence["units"])),
-                           "windowed_out": len(folded) - len(present),
-                           "windowed_units": sum(len(sequence["units"]) for sequence in folded)
-                           - units,
+                           "units": folded_units,
+                           "kept": retained, "dropped": units - retained,
+                           "overflow": int(present and kept[folded["id"]] < folded_units),
+                           "windowed_out": int(folded is not None and not present),
+                           "windowed_units": folded_units - units,
                            "max_used": max(used.values(), default=0),
-                           "dropped_chars": sum(unit_chars(unit) for sequence in present
-                                                for unit in sequence["units"])
-                           - sum(unit_chars(unit) for sequence in mine
-                                 for unit in sequence["units"])}},
+                           "dropped_chars": (sum(unit_chars(unit) for unit in folded["units"])
+                                             - kept_chars) if present else 0}},
             "comments": {"entries": len(view["comments"]),
                          "occurrences": sum(c["occurrences"] for c in view["comments"]),
                          "chars": sum(len(c["text"]) for c in view["comments"])}}
 
 
 def _before_budget(trace, workspace, session):
-    """The same session's sequences with the character cap lifted, so the harness can count what
-    the budget dropped: the digest keeps no record of a unit it refused. `BUDGET` is read at
-    retention time, and is restored before this returns."""
+    """The same session with the character cap lifted, so the harness can count what the budget
+    dropped: the digest keeps no record of a unit it refused. `BUDGET` is read at retention time,
+    and is restored before this returns."""
     from tokeneconomizer.knowledge import digest as module
     saved = module.BUDGET
     module.BUDGET = sys.maxsize
     try:
-        return module.session_sequences(trace, workspace, session, host="pi")
+        return module.session_unit(trace, workspace, session, host="pi")
     finally:
         module.BUDGET = saved
 
@@ -233,7 +233,7 @@ def _prompt_metrics(prompt, digest_arm):
     starts = [prompt.index(header) for header in (DIGEST_HEADER, EXCERPTS_HEADER,
                                                   COMMENTS_HEADER, SIGNALS_HEADER)]
     ends = starts[1:] + [chars]
-    for name, start, end in zip(("sequences", "catalogue", "comments", "signals"), starts, ends):
+    for name, start, end in zip(("sessions", "catalogue", "comments", "signals"), starts, ends):
         out["blocks"][name] = end - start
     return out
 
@@ -243,8 +243,8 @@ def _first_offer(stage, digest_arm):
     """The first observation the arm offers, as the arm's own proposal entry, and its path."""
     if digest_arm:
         from tokeneconomizer.knowledge.digest import citable
-        for sequence in stage.digest.sequences:
-            for unit in sequence["units"]:
+        for session in stage.digest.sessions:
+            for unit in session["units"]:
                 if not citable(unit):
                     continue
                 symbol = sorted(unit.get("symbols") or {})[0] if unit.get("partial") else None
@@ -313,7 +313,7 @@ def _contradiction_probe(stage, workdir, digest_arm):
     """
     if not digest_arm:
         return {"measured": False,
-                "reason": "the previous mechanism stores no sequence digest"}
+                "reason": "the previous mechanism stores no session digest"}
     entry, path = _first_offer(stage, True)
     if entry is None:
         return {"measured": False, "reason": "no observation offered"}
@@ -367,12 +367,13 @@ CONTROL_TRACE = "control.jsonl"
 def write_control(directory, session="control"):
     """Generate the control trace in `directory` and return `(traces, workspace)`.
 
-    Two work sequences, each of which meets the 16 000-character cap, because no real session on
-    this machine did: the first keeps a 1 200-character read, stops at a 20 400-character one,
-    and loses a 120-character one that would have fitted; the second opens with a 17 000-
-    character read and keeps nothing. The files are what the log says they are, so the same fold
-    also walks admission from `admitted` to `duplicate` to `stale-proof`. Two calls with distinct
-    `session` names in one directory make a two-session window.
+    One session with two requests, whose reads meet the 16 000-character cap together, because
+    no real session on this machine did: the first request keeps an 820-character unit, stops at a
+    20 420-character one, and loses a 99-character one that would have fitted; the second
+    request's 17 019-character read is after that overflow and keeps nothing. The files are what
+    the log says they are, so the same fold also walks admission from `admitted` to `duplicate`
+    to `stale-proof`. Two calls with distinct `session` names in one directory make a two-session
+    window.
     """
     workspace = os.path.join(directory, CONTROL_WORKSPACE)
     os.makedirs(workspace, exist_ok=True)
@@ -456,7 +457,7 @@ def measure(paths, workspace, label="current", keep_tmp=False):
 
 
 def _digest_arm():
-    """Whether the arm under this interpreter is the work-sequence digest."""
+    """Whether the arm under this interpreter is the session digest."""
     try:
         from tokeneconomizer.knowledge import digest  # noqa: F401
         return True
@@ -468,8 +469,8 @@ def _budgets():
     """The frozen values the report has to quote, read from the arm itself."""
     if not _digest_arm():
         return {}
-    from tokeneconomizer.knowledge.digest import BUDGET, MESSAGE_CAP, PAIRS, SEQUENCES
-    return {"sequences_budget": SEQUENCES, "sequence_char_budget": BUDGET,
+    from tokeneconomizer.knowledge.digest import BUDGET, MESSAGE_CAP, PAIRS, SESSIONS
+    return {"sessions_budget": SESSIONS, "session_char_budget": BUDGET,
             "message_char_cap": MESSAGE_CAP, "pairs_shown": PAIRS}
 
 
@@ -604,7 +605,7 @@ def _short(trace, width=26):
 
 
 _COLUMNS = {
-    True: (("trace", 28), ("prompts", 8), ("reads", 6), ("paths", 6), ("seqs", 5), ("sess", 5),
+    True: (("trace", 28), ("prompts", 8), ("reads", 6), ("paths", 6), ("sess", 5),
            ("entr", 5), ("reps", 5), ("kept", 5), ("drop", 5), ("over", 5), ("chars", 9),
            ("tokens", 9), ("tick", 11), ("admit", 16)),
     False: (("trace", 28), ("prompts", 8), ("reads", 6), ("paths", 6), ("sess", 5), ("entr", 5),
@@ -613,7 +614,7 @@ _COLUMNS = {
 }
 # The metric each column beyond `trace` reports, in column order, for the totals row.
 _TOTAL_KEYS = {
-    True: ("prompts", "reads", "paths", "digest.sequences", "digest.sessions",
+    True: ("prompts", "reads", "paths", "digest.sessions",
            "digest.catalogue.entries", "digest.catalogue.repeated", "digest.retention.kept",
            "digest.retention.dropped", "digest.retention.overflow", "prompt.chars",
            "prompt.tokens"),
@@ -639,7 +640,7 @@ def _cells(record, digest_arm):
     reason = (_at(record, "admission") or {}).get("reason", "-")
     if digest_arm:
         return [_short(record["trace"]), cell("prompts"), cell("reads"), cell("paths"),
-                cell("digest.sequences"), cell("digest.sessions"),
+                cell("digest.sessions"),
                 cell("digest.catalogue.entries"), cell("digest.catalogue.repeated"),
                 cell("digest.retention.kept"), cell("digest.retention.dropped"),
                 cell("digest.retention.overflow"), cell("prompt.chars"), cell("prompt.tokens"),
@@ -656,7 +657,7 @@ def print_arm(report):
     columns = _COLUMNS[digest_arm]
     totals = report["totals"]
     print(f"\n== {report['arm']['label']} arm "
-          f"({'work-sequence digest' if digest_arm else 'per-session observed_sources'}) ==")
+          f"({'session digest' if digest_arm else 'per-session observed_sources'}) ==")
     print(f"   {report['arm']['package']}")
     print(f"   workspace {report['workspace']}, one proposal tick every "
           f"{report['arm']['propose_every']} session(s)")
@@ -677,12 +678,12 @@ def print_arm(report):
     if "digest.retention.max_used" in totals:
         print(f"   retention: {totals['digest.retention.dropped']} unit(s) dropped by a budget "
               f"({totals['digest.retention.dropped_chars']} chars refused), "
-              f"{totals['digest.retention.overflow']} sequence(s) stopped before their last "
-              f"unit, fullest sequence {totals['digest.retention.max_used']} chars "
-              f"of {report['arm'].get('sequence_char_budget', '-')}")
-        print(f"   window: {totals['digest.retention.windowed_out']} sequence(s) of their own "
-              f"session pushed out ({totals['digest.retention.windowed_units']} unit(s)) by the "
-              f"{report['arm'].get('sequences_budget', '-')} slots")
+              f"{totals['digest.retention.overflow']} session(s) stopped before their last "
+              f"unit, fullest session {totals['digest.retention.max_used']} chars "
+              f"of {report['arm'].get('session_char_budget', '-')}")
+        print(f"   window: {totals['digest.retention.windowed_out']} session(s) "
+              f"pushed out ({totals['digest.retention.windowed_units']} unit(s)) by the "
+              f"{report['arm'].get('sessions_budget', '-')} slots")
     if "window.truncated" in totals:
         print(f"   excerpts: {totals['window.truncated']} record(s) cut at 2 000 chars, "
               f"{totals['window.excerpt_chars']} chars shown of "
@@ -698,8 +699,8 @@ _COMPARED = (("prompts in the traces", "prompts", "prompts", False),
              ("prompt characters", "prompt.chars", "prompt.chars", True),
              ("prompt tokens (chars/4)", "prompt.tokens", "prompt.tokens", True),
              ("observation characters", "observation_chars", "observation_chars", True),
-             ("sequences over the cap", "digest.retention.overflow", None, False),
-             ("sequences pushed out of the window", "digest.retention.windowed_out", None,
+             ("sessions over the cap", "digest.retention.overflow", None, False),
+             ("sessions pushed out of the window", "digest.retention.windowed_out", None,
               False),
              ("observations cut at 2 000", None, "window.truncated", False),
              ("proposal ticks sent", "ticks.ran", "ticks.ran", False))
