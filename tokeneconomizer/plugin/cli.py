@@ -207,6 +207,31 @@ def _status_explanations(ctx, inj, unt, tracker, applied):
     return notes
 
 
+def _knowledge_state(ctx):
+    """What Knowledge keeps for this repository: the sessions it folded, and the cards it holds.
+
+    Knowledge has no session-start block -- a card follows a tool call that names the file or
+    symbol it covers -- so its state file is the only place these live; what the sessions were
+    given comes from their ledger records (see `accounting.summarize`).
+    """
+    from ..knowledge.stage import workspace_id
+    from ..names import repo_filename
+    path = os.path.join(ctx.mech_dir, "knowledge_state",
+                        repo_filename(workspace_id(ctx.repo.label, ctx.repo.root)) + ".json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            state = json.load(fh)
+    except (OSError, ValueError):
+        return {"sessions_folded": 0, "stored": 0, "active": 0}
+    state = state if isinstance(state, dict) else {}
+    facts = state.get("facts")
+    facts = facts if isinstance(facts, dict) else {}
+    return {"sessions_folded": int(state.get("now") or 0),
+            "stored": len(facts),
+            "active": sum(1 for f in facts.values()
+                          if isinstance(f, dict) and f.get("state") == "ACTIVE")}
+
+
 def cmd_status(args):
     ctx = _ctx(args)
     cfg = ctx.config
@@ -219,6 +244,7 @@ def cmd_status(args):
     env_tracker = loopguard.load_envelope(ctx.store, cfg.loopguard_aggr,
                                           cfg.loopguard_thresholds)
     ledger = accounting.summarize(ctx.store.read_lines("ledger.jsonl"))
+    known = _knowledge_state(ctx)
     # Sessions imported from the agent's history are counted apart from the plugin's own.
     inj_imported = int(inj.get("imported_sessions", 0) or 0)
     unt_imported = int(unt.get("imported_sessions", 0) or 0)
@@ -240,6 +266,12 @@ def cmd_status(args):
                                                       ctx.host.name)},
         "loopguard": {"mode": cfg.loopguard, "envelope": env_tracker.envelope,
                       "ended_green_turns": len(env_tracker.resolved_turns)},
+        "knowledge": {"enabled": bool(cfg.knowledge),
+                      "injected_cards": ledger["knowledge_cards"],
+                      "sessions_folded": max(0, known["sessions_folded"]
+                                             - ledger["knowledge_imported_sessions"]),
+                      "imported_sessions": ledger["knowledge_imported_sessions"],
+                      "stored": known["stored"], "active": known["active"]},
         "history": history.summary(ctx),
         "ledger": ledger})
     if getattr(args, "explain", False):
@@ -277,6 +309,11 @@ def cmd_status(args):
     print(f"  microskills  {i['injected_lines']} fact(s) injected at session start "
           f"({i['sessions_folded']} sessions learned from"
           + (f", +{i['imported_sessions']} from earlier history" if i["imported_sessions"]
+             else "") + ")")
+    k = out["knowledge"]
+    print(f"  knowledge    {k['injected_cards']} Knowledge entry(s) injected after a tool call "
+          f"({k['sessions_folded']} sessions learned from"
+          + (f", +{k['imported_sessions']} from earlier history" if k["imported_sessions"]
              else "") + ")")
     u = out["toolprune"]
     if not denylist.supports(ctx.host.name):

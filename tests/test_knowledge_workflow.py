@@ -1033,6 +1033,38 @@ def test_the_cli_shows_the_scope_a_partial_knowledge_really_read(tmp_path, env, 
     assert '"source.py": {"reads": [{"lines": 1, "offset": 2}], "total_lines": 7}' in out
 
 
+def test_status_reports_knowledge_beside_micro_skills(env, repo, monkeypatch, capsys):
+    """`te status` says what Knowledge holds and delivered, as it does for micro-skills: the
+    cards follow a tool call, never a session start, and the sessions it learned from come from
+    its own state file."""
+    import os
+    from tokeneconomizer.names import repo_filename
+    from tokeneconomizer.plugin import cli
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode
+    ctx = LiveContext.build(ClaudeCode(), repo, dict(env, TE_KNOWLEDGE="on"))
+    directory = os.path.join(ctx.mech_dir, "knowledge_state")
+    os.makedirs(directory, exist_ok=True)
+    key = workspace_id(ctx.repo.label, ctx.repo.root)
+    (Path(directory) / (repo_filename(key) + ".json")).write_text(json.dumps({
+        "now": 3, "facts": {"k1": {"state": "ACTIVE"}, "k2": {"state": "RETIRED"}}}))
+    ctx.store.append("ledger.jsonl", {"kind": "session", "effective_tokens": 10.0,
+                                      "knowledge": {"injected_cards": ["k1"]}})
+    ctx.store.append("ledger.jsonl", {"kind": "session", "imported": True,
+                                      "knowledge": {"optimizer_tokens": 12}})
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("TE_KNOWLEDGE", "on")
+    assert cli.main(["--host", "claude", "--cwd", repo, "status"]) == 0
+    out = capsys.readouterr().out
+    assert ("knowledge    1 Knowledge entry(s) injected after a tool call "
+            "(2 sessions learned from, +1 from earlier history)") in out
+    assert cli.main(["--host", "claude", "--cwd", repo, "status", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["knowledge"] == {
+        "enabled": True, "injected_cards": 1, "sessions_folded": 2,
+        "imported_sessions": 1, "stored": 2, "active": 1}
+
+
 def test_a_failed_fold_keeps_the_captures_for_a_retry(tmp_path, env, repo, monkeypatch):
     from tokeneconomizer.knowledge import capture
     from tokeneconomizer.plugin.context import LiveContext

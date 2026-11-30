@@ -232,6 +232,12 @@ tokens delivered across injection blocks, including repeated delivery after cont
 These are not optimizer costs or a measure of tokens saved. Older records do not have these
 fields; use `events.jsonl` for their injection details and `te microskills` for stored Knowledge.
 
+`te status` reports Knowledge next to micro-skills, with the same shape:
+`N Knowledge entry(s) injected after a tool call (M sessions learned from)`, plus `, +K from
+earlier history` for sessions imported from the agent's history. `N` counts the entries the
+folded sessions delivered, each once; `M` is what Knowledge's own state file folded. `te status
+--json` also gives the entries stored and how many are active.
+
 Before each new injection TE hashes the current file and drops only Knowledge whose proof
 no longer matches. Deletion and read errors fail closed; restoring the exact bytes restores
 eligibility subject to the lifecycle. A revised Knowledge keeps its identity, replaces its
