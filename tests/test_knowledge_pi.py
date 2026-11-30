@@ -79,15 +79,9 @@ def test_pi_hook_learns_from_recorded_active_sessions(tmp_path, monkeypatch):
     # Admitted on the fold that proposes it, and injectable at once: no confirmation to earn.
     assert counts == [(0, 0), (1, 1), (1, 1), (1, 1), (1, 1)]
     start = {"hook_event_name": "SessionStart", "source": "startup", "session_id": "next", "cwd": str(repo)}
-    assert "Pi observation" in call(env, start, host="pi")["hookSpecificOutput"]["additionalContext"]
-    fid = next(iter(Knowledge.load(workspace_id(ctx.repo.label, str(repo)), ctx.mech_dir).facts))
-    call(env, dict(start, hook_event_name="SessionEnd", reason="other",
-                   transcript_path=str(tmp_path / "s0.jsonl")), host="pi")
-    row = next(row for row in ctx.store.read_lines("ledger.jsonl") if row["session_id"] == "next")
-    assert row["knowledge"]["injected_cards"] == [fid]
-    assert row["knowledge"]["injected_tokens"] > 0
+    assert call(env, start, host="pi") == {}     # no Knowledge at session start
     payload = dict(start, hook_event_name="UserPromptSubmit", prompt="explain source.txt")
-    assert call(env, payload, host="pi") == {}
+    assert call(env, payload, host="pi") == {}   # none after a prompt either
     assert call(env, dict(payload, session_id="other", prompt="rename widget"), host="pi") == {}
     # A read of the covered file: the extension sends it as a steering message after the result.
     read = {"hook_event_name": "PostToolUse", "session_id": "read", "cwd": str(repo), "tool_name": "read",
@@ -99,10 +93,10 @@ def test_pi_hook_learns_from_recorded_active_sessions(tmp_path, monkeypatch):
     call(env, dict(read, hook_event_name="SessionEnd", reason="other",
                    transcript_path=str(tmp_path / "s0.jsonl")), host="pi")
     read_row = next(row for row in ctx.store.read_lines("ledger.jsonl") if row["session_id"] == "read")
+    fid = next(iter(Knowledge.load(workspace_id(ctx.repo.label, str(repo)), ctx.mech_dir).facts))
     assert read_row["knowledge"]["injected_cards"] == [fid]
     assert read_row["knowledge"]["injected_tokens"] > 0
     from tokeneconomizer.plugin import cli
-    fid = next(iter(Knowledge.load(workspace_id(ctx.repo.label, str(repo)), ctx.mech_dir).facts))
     for key, value in env.items():
         monkeypatch.setenv(key, value)
     def command(action):
