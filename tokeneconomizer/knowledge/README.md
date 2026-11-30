@@ -96,9 +96,13 @@ on the existing micro-skills proposal cadence, but not on the native grounding g
 proofs are the evidence, so a Knowledge is admitted and injectable in the same cycle, with no
 second session and no confirmation count. When the native proposer is active and at least one
 observation is retained, one model call proposes up to four native Facts and up to four
-Knowledge candidates. Each kind has its own limit. The fold ledger records how many
-candidates of each kind reached admission and how many were admitted under
-`injection.shared_proposals`.
+Knowledge candidates, each kind keeping its own limit: the whole response is parsed and
+classified first, then each kind submits its first four eligible candidates, and an admission
+refusal still uses its place. A native Fact whose id was already forgotten is dropped before
+the native limit, so it uses no native place. The fold ledger records, for each kind under
+`injection.shared_proposals`, how many candidates were submitted (`proposed`), how many were
+admitted (`admitted`), and how many eligible ones that kind's limit refused
+(`dropped_by_cap`).
 Verification is local. A session is folded once, so messages a resumed session appends never
 re-enter the digest.
 State is isolated by workspace path. `te microskills`

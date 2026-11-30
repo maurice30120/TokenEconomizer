@@ -165,8 +165,8 @@ def test_read_only_knowledge_has_its_own_proposal_contract(
         assert "operating manual" not in prompt and "Existing feature names" not in prompt
     else:
         assert "Native Fact rules apply only to candidates WITHOUT sources" in prompt
-        native_start = prompt.index("Native Fact context:")
-        knowledge_start = prompt.index("Knowledge context:")
+        native_start = prompt.index("Native Fact context -- at most 4 native Facts")
+        knowledge_start = prompt.index("Knowledge context -- at most 4 Knowledge candidates")
         assert native_start < prompt.index(">=2 iids") < knowledge_start
         assert ">=2 iids" not in prompt[knowledge_start:]
         assert "preserve any native extractors" in prompt
@@ -505,34 +505,61 @@ def test_two_observed_symbols_in_distinct_files_are_admitted(tmp_path):
     assert stage.selection(read="a.py", max_tokens=100)[0]
 
 
-@pytest.mark.parametrize("order", ["nnnnkkkk", "nnnnnnnn", "kkkkkkkk",
-                                   "nknknknknk", "kkkkkkkknnnn"])
-def test_paid_native_and_knowledge_share_one_call_with_independent_caps(
-        tmp_path, env, repo, monkeypatch, order):
+# ---- one shared proposer call, one cap per kind --------------------------------------------
+def shared_response(order):
+    """One proposer response over `order`, a string naming each candidate's kind: `n` a native
+    Fact citing two folded sessions, `k` a Knowledge proposal citing one retained read. The id
+    and claim follow the position, so a test can tell which candidates survived."""
+    detector = {"scope": "pytest", "confirm": "passed"}
+    return [{"id": f"c{index}", "claim": f"candidate {index}", "detector": detector,
+             **({"cite": ["s0", "s1"]} if kind == "n"
+                else {"sources": [{"ref": "s1/0.0"}]})}
+            for index, kind in enumerate(order)]
+
+
+def refuse_at_admission(proposal):
+    """Make a parse-valid proposal admission must refuse: it still uses one place of its kind."""
+    proposal["sources"] = [{"ref": "invalid\0ref"}]
+
+
+def forget_native_fact(repo, env, fact_id):
+    """Leave `fact_id` in the repository's native manual as a fact a person has forgotten."""
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode
+    from tokeneconomizer.microskills import Distiller, forget_facts
+    from tokeneconomizer.microskills.distiller import Fact
+    ctx = LiveContext.build(ClaudeCode(), repo, env)
+    stage = Distiller(ctx.repo.label)
+    stage.facts[fact_id] = Fact({"id": fact_id, "claim": f"forgotten {fact_id}",
+                                 "injection": f"say {fact_id}", "detector": {}})
+    stage.save(ctx.mech_dir)
+    forget_facts(ctx.repo.label, ctx.mech_dir, [fact_id])
+
+
+def shared_cycle(tmp_path, env, repo, monkeypatch, response, forgotten=()):
+    """Fold three sessions that each read two covered files and ran pytest, in a repository
+    whose shared proposer answers with `response` (after `forgotten` ids are forgotten).
+    Returns the prompts it was given, the counters the fold wrote to the ledger, and the native
+    and Knowledge claims it kept."""
     from tokeneconomizer.plugin import sidecall
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode
+    from tokeneconomizer.microskills.distiller import Distiller
     calls = []
-    source = __import__("pathlib").Path(repo) / "source.txt"
+    source = Path(repo) / "source.txt"
     source.write_text("observed\n")
     support = Path(repo) / "support.txt"
     support.write_text("support\n")
-    detector = {"scope": "pytest", "confirm": "passed"}
-    facts = [{"id": f"{kind}{index}", "claim": f"candidate {index}",
-              "detector": detector,
-              **({"cite": ["s0", "s1"]} if kind == "n"
-                 else {"sources": [{"ref": "s1/0.0"}]})}
-             for index, kind in enumerate(order)]
-    native_ids = [fact["id"] for fact in facts if "cite" in fact][:4]
-    knowledge_candidates = [fact for fact in facts if "sources" in fact]
-    if knowledge_candidates:
-        # An admission failure still consumes one slot in the batch.
-        knowledge_candidates[0]["sources"] = [{"ref": "invalid\0ref"}]
-    knowledge_claims = {fact["claim"] for fact in knowledge_candidates[1:4]}
+
     def runner(prompt, model):
         calls.append(prompt)
-        return json.dumps({"facts": facts}), 5
+        return json.dumps({"facts": response}), 5
+
     monkeypatch.setattr(sidecall, "runner_for", lambda *a, **kw: runner)
     enabled = dict(env, TE_KNOWLEDGE="on", TE_MICROSKILLS="distiller",
                    TE_LOOPGUARD="off", TE_TOOLPRUNE="off")
+    for fact_id in forgotten:
+        forget_native_fact(repo, enabled, fact_id)
     for i in range(3):
         path = tmp_path / f"shared{i}.jsonl"
         events = [
@@ -544,25 +571,126 @@ def test_paid_native_and_knowledge_share_one_call_with_independent_caps(
         ]
         path.write_text("\n".join(map(json.dumps, events)))
         run_session(enabled, repo, f"s{i}", str(path))
-    assert len(calls) == 1
-    assert "to be cited by ref" in calls[0] and "observed_sources" not in calls[0]
-    assert "up to 4 native Facts" in calls[0]
-    assert "up to 4 Knowledge candidates" in calls[0]
-    from tokeneconomizer.plugin.context import LiveContext
-    from tokeneconomizer.plugin.hosts import ClaudeCode
-    from tokeneconomizer.microskills.distiller import Distiller
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
     native = Distiller.load(ctx.repo.label, ctx.mech_dir)
     knowledge = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
-    assert set(native.facts) == set(native_ids)
-    assert {fact.claim for fact in knowledge.facts.values()} == knowledge_claims
-    batches = [row["injection"]["shared_proposals"] for row in ctx.store.read_lines("ledger.jsonl")
-               if "shared_proposals" in (row.get("injection") or {})]
-    assert batches == [{
-        "native": {"proposed": len(native_ids), "admitted": len(native_ids)},
-        "knowledge": {"proposed": min(4, len(knowledge_candidates)),
-                      "admitted": len(knowledge_claims)},
-    }]
+    (counters,) = [row["injection"]["shared_proposals"]
+                   for row in ctx.store.read_lines("ledger.jsonl")
+                   if "shared_proposals" in (row.get("injection") or {})]
+    return {"calls": calls, "counters": counters,
+            "native": {fact.claim for fact in native.facts.values()},
+            "knowledge": {fact.claim for fact in knowledge.facts.values()}}
+
+
+def test_four_native_facts_and_four_knowledge_proposals_each_reach_admission(
+        tmp_path, env, repo, monkeypatch):
+    """A 4 + 4 response fills each kind's own four places; the proof rules still decide which
+    candidates are admitted, and one refusal inside a kind still uses its place."""
+    response = shared_response("nnnnkkkk")
+    refuse_at_admission(response[4])
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, response)
+    assert len(result["calls"]) == 1
+    assert "to be cited by ref" in result["calls"][0]
+    assert "observed_sources" not in result["calls"][0]
+    assert result["counters"] == {
+        "native": {"proposed": 4, "admitted": 4, "dropped_by_cap": 0},
+        "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 0},
+    }
+    assert result["native"] == {f"candidate {i}" for i in range(4)}
+    assert result["knowledge"] == {f"candidate {i}" for i in (5, 6, 7)}
+
+
+@pytest.mark.parametrize("order, expected", [
+    # Eight native Facts alone: four places, four eligible candidates refused by the native cap.
+    ("nnnnnnnn", {"native": {"proposed": 4, "admitted": 4, "dropped_by_cap": 4},
+                  "knowledge": {"proposed": 0, "admitted": 0, "dropped_by_cap": 0}}),
+    # Eight Knowledge proposals alone: Knowledge's own four places, none borrowed, none lent.
+    ("kkkkkkkk", {"native": {"proposed": 0, "admitted": 0, "dropped_by_cap": 0},
+                  "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 4}}),
+    # Interleaved: five of each kind, four submitted each, one refused by each cap.
+    ("nknknknknk", {"native": {"proposed": 4, "admitted": 4, "dropped_by_cap": 1},
+                    "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 1}}),
+])
+def test_one_kind_never_borrows_the_other_kinds_places(tmp_path, env, repo, monkeypatch,
+                                                      order, expected):
+    """A full list of one kind, alone or interleaved with the other, submits at most four of that
+    kind: the places one kind leaves unused stay in that kind."""
+    response = shared_response(order)
+    if "k" in order:
+        refuse_at_admission(next(fact for fact in response if "sources" in fact))
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, response)
+    assert result["counters"] == expected
+
+
+def test_five_native_facts_then_four_knowledge_proposals_take_their_own_first_four(
+        tmp_path, env, repo, monkeypatch):
+    """Five native Facts followed by four Knowledge proposals: the native cap refuses the fifth
+    Fact, and all four Knowledge proposals get their own places."""
+    response = shared_response("nnnnnkkkk")
+    refuse_at_admission(response[5])
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, response)
+    assert result["counters"] == {
+        "native": {"proposed": 4, "admitted": 4, "dropped_by_cap": 1},
+        "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 0},
+    }
+    assert result["native"] == {f"candidate {i}" for i in range(4)}
+    assert result["knowledge"] == {f"candidate {i}" for i in (6, 7, 8)}
+
+
+def test_five_knowledge_proposals_then_four_native_facts_take_their_own_first_four(
+        tmp_path, env, repo, monkeypatch):
+    """The same response in the other category order: Knowledge's cap refuses its fifth proposal
+    and every native Fact still gets a place."""
+    response = shared_response("kkkkknnnn")
+    refuse_at_admission(response[0])
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, response)
+    assert result["counters"] == {
+        "native": {"proposed": 4, "admitted": 4, "dropped_by_cap": 0},
+        "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 1},
+    }
+    assert result["native"] == {f"candidate {i}" for i in (5, 6, 7, 8)}
+    assert result["knowledge"] == {f"candidate {i}" for i in (1, 2, 3)}
+
+
+def test_a_forgotten_native_id_uses_no_native_place(tmp_path, env, repo, monkeypatch):
+    """The first of five native Facts names an id this repository has already forgotten: it is
+    dropped before the native cap, so the four after it are submitted and the cap refuses none
+    of them -- the solo path's own behaviour."""
+    response = shared_response("nnnnn")
+    response[0]["id"] = "head"
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, response, forgotten=["head"])
+    assert result["counters"] == {
+        "native": {"proposed": 4, "admitted": 4, "dropped_by_cap": 0},
+        "knowledge": {"proposed": 0, "admitted": 0, "dropped_by_cap": 0},
+    }
+    assert result["native"] == {f"candidate {i}" for i in range(1, 5)}
+
+
+def test_six_eligible_knowledge_proposals_submit_four_and_drop_the_last_two(
+        tmp_path, env, repo, monkeypatch):
+    """Six eligible Knowledge proposals with three admissions among the first four: the two past
+    Knowledge's cap never reach admission in this cycle."""
+    response = shared_response("kkkkkk")
+    refuse_at_admission(response[1])
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, response)
+    assert result["counters"] == {
+        "native": {"proposed": 0, "admitted": 0, "dropped_by_cap": 0},
+        "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 2},
+    }
+    assert result["knowledge"] == {f"candidate {i}" for i in (0, 2, 3)}
+
+
+def test_the_shared_prompt_states_each_kinds_own_cap(tmp_path, env, repo, monkeypatch):
+    """The model is told each kind's cap inside that kind's own context block, and both caps
+    again for the one facts list it returns, in one JSON object."""
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, shared_response("nnnnkkkk"))
+    (prompt,) = result["calls"]
+    native_context, knowledge_context = prompt.split("Knowledge context", 1)
+    assert "at most 4 native Facts this cycle" in native_context
+    assert "at most 4 Knowledge candidates this cycle" in knowledge_context
+    assert "Return one facts list with up to 4 native Facts" in knowledge_context
+    assert "up to 4 Knowledge candidates in that same list" in knowledge_context
+    assert "one JSON object {extractors, facts}" in knowledge_context
 
 
 def test_one_observed_source_still_shares_the_proposal_call(tmp_path, env, repo, monkeypatch):
@@ -605,7 +733,7 @@ def test_one_observed_source_still_shares_the_proposal_call(tmp_path, env, repo,
     for i in range(2):
         run_session(enabled, repo, f"s{i}", str(tp))
     assert len(calls) == 1
-    assert "Knowledge context:" in calls[0]
+    assert "Knowledge context -- at most 4 Knowledge candidates" in calls[0]
     assert '"s0/0.0"' in calls[0] and "observed_sources" not in calls[0]
     assert [(c["text"], c["refs"], c["occurrences"])
             for c in knowledge_digest(calls[0])["comments"]] == [
