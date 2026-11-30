@@ -3,6 +3,7 @@ from pathlib import Path
 
 from tokeneconomizer.knowledge.observation import observations
 from tokeneconomizer.knowledge.stage import Knowledge
+from tests.fixtures import work_sequences
 
 
 def test_real_pi_session_recordings(tmp_path):
@@ -454,9 +455,9 @@ def test_a_recorded_pi_request_opens_the_first_session(tmp_path):
     stage.workspace, stage.host = tmp_path, "pi"
     stage.update(transcript, iid="s0")
     view = pi_digest(stage)
-    # The recording's own `system` message opens nothing; its one real prompt does.
-    assert [(s["id"], s["messages"], s["refs"]) for s in view["sessions"]] == [
-        ("s0/0", ["Read source.txt and finish."], ["s0/0.0"])]
+    # The recording's own `system` message opens nothing; its one real prompt opens a sequence.
+    assert [(s["id"], work_sequences(s), s["refs"]) for s in view["sessions"]] == [
+        ("s0/0", [(0, "Read source.txt and finish.", ["s0/0.0"])], ["s0/0.0"])]
     assert [(e["refs"], e["path"], len(e["version"])) for e in view["excerpts"]] == [
         (["s0/0.0"], "source.txt", 12)]
     # What the agent said after that read is shown next to it.
@@ -479,12 +480,12 @@ def test_pi_injected_and_system_messages_open_no_session(tmp_path):
     stage.workspace, stage.host = tmp_path, "pi"
     stage.update(path, iid="s0")
     view = pi_digest(stage)
-    assert [(s["id"], s["messages"], s["refs"]) for s in view["sessions"]] == [
-        ("s0/0", ["read source.txt"], ["s0/0.0"])]
+    assert [(s["id"], work_sequences(s), s["refs"]) for s in view["sessions"]] == [
+        ("s0/0", [(0, "read source.txt", ["s0/0.0"])], ["s0/0.0"])]
 
 
 def test_pi_follows_the_active_branch_only(tmp_path):
-    """An abandoned exchange stays in the log; its message opens no session."""
+    """An abandoned exchange stays in the log; its message opens no work sequence."""
     (tmp_path / "first.txt").write_text("first\n")
     (tmp_path / "second.txt").write_text("second\n")
     (tmp_path / "abandoned.txt").write_text("abandoned\n")
@@ -507,9 +508,11 @@ def test_pi_follows_the_active_branch_only(tmp_path):
     stage.workspace, stage.host = tmp_path, "pi"
     stage.update(path, iid="s0")
     view = pi_digest(stage)
-    assert [(s["id"], s["messages"]) for s in view["sessions"]] == [
-        ("s0/0", ["read first.txt", "read second.txt"])]
-    assert [e["path"] for e in view["excerpts"]] == ["first.txt", "second.txt"]
+    assert [(s["id"], work_sequences(s)) for s in view["sessions"]] == [
+        ("s0/0", [(0, "read first.txt", ["s0/0.0"]),
+                  (1, "read second.txt", ["s0/1.0"])])]
+    assert [(e["path"], e["refs"]) for e in view["excerpts"]] == [
+        ("first.txt", ["s0/0.0"]), ("second.txt", ["s0/1.0"])]
 
 
 def test_a_pi_request_naming_an_issue_or_a_skill_is_an_ordinary_request(tmp_path):
@@ -525,8 +528,8 @@ def test_a_pi_request_naming_an_issue_or_a_skill_is_an_ordinary_request(tmp_path
     stage.workspace, stage.host = tmp_path, "pi"
     stage.update(path, iid="s0")
     view = pi_digest(stage)
-    assert [(s["id"], s["messages"], s["refs"]) for s in view["sessions"]] == [
-        ("s0/0", ["fix #123 with /codetour"], ["s0/0.0"])]
+    assert [(s["id"], work_sequences(s), s["refs"]) for s in view["sessions"]] == [
+        ("s0/0", [(0, "fix #123 with /codetour", ["s0/0.0"])], ["s0/0.0"])]
 
 
 def test_disjoint_fragments_of_one_version_are_one_entry_with_their_own_lines(tmp_path):
@@ -763,8 +766,10 @@ def test_a_pi_user_message_ends_the_comment_window(tmp_path):
     stage.workspace, stage.host = tmp_path, "pi"
     stage.update(path, iid="s0")
     assert comments(stage) == []
-    assert [(s["id"], s["messages"], s["refs"]) for s in pi_digest(stage)["sessions"]] == [
-        ("s0/0", ["read source.py", "and now explain it"], ["s0/0.0"])]
+    # The second message opens its own sequence, which retained nothing and so names no ref.
+    assert [(s["id"], work_sequences(s), s["refs"]) for s in pi_digest(stage)["sessions"]] == [
+        ("s0/0", [(0, "read source.py", ["s0/0.0"]), (1, "and now explain it", [])],
+         ["s0/0.0"])]
 
 
 def test_a_comment_survives_the_whole_file_read_that_subsumes_its_read(tmp_path):
