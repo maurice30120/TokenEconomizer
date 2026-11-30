@@ -354,8 +354,8 @@ class LiveController:
         # Old sessions recorded IDs but not the token cost. Keep their deduplication and
         # conservatively wait for a context reset before giving more cards.
         tokens_used = s.get("knowledge_tokens", self.cfg.knowledge_max_tokens if given else 0)
-        facts = int(self.cfg.knowledge_max_cards) - len(given)
-        tokens = int(self.cfg.knowledge_max_tokens) - tokens_used
+        facts = self.cfg.knowledge_max_cards - len(given)
+        tokens = self.cfg.knowledge_max_tokens - tokens_used
         if facts <= 0 or tokens <= 0:
             return ""
         with self.ctx.store.locked("mechanisms") as got:
@@ -540,7 +540,7 @@ class LiveController:
             tool, _args, _text, _code = self.host.tool_call(self.p)
             s = self._session()
             read = self._named_files(s)
-            paths = list(dict.fromkeys(path for _signal, path, _strength in files))
+            paths = list(dict.fromkeys(path for _signal, path, _strength, _kind in files))
             named = [path for path in paths if path not in read]
             if named or s.get("files_read") is not None:
                 s["files_named"] = (read + named)[-KNOWLEDGE_NAMED:]

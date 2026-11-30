@@ -38,6 +38,9 @@ experiments/figures/
 # Aggregated tables derived from results/.
 *.csv
 
+# A generated tour and its creation journal: an artifact of running CodeTour, never a source.
+.tours/
+
 # --- Secrets / local env ---
 .secrets.env
 .env

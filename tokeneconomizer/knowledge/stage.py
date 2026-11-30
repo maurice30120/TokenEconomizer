@@ -16,7 +16,10 @@ def workspace_id(repo, workspace):
     return repo + "--" + key
 
 
-SYMBOL, PATH, FILE_NAME = 3, 2, 1      # strength of a match; 0 means the request does not name it
+# Strength of a match; 0 means the request does not name it. A signal's kind -- `"symbol"` or
+# `"file"`, what its contract says it is -- decides which ranking applies, and is never guessed
+# from the name's shape, which would make `Makefile` a symbol and `target` a file.
+SYMBOL, PATH, FILE_NAME = 3, 2, 1
 KNOWLEDGE_HEADER = (
     "# Knowledge from earlier sessions\n"
     "Use Knowledge if it covers the point and sources match code. "
@@ -43,19 +46,15 @@ def knowledge_tokens(text):
     return (len(text) + 3) // 4
 
 
-def is_symbol(signal):
-    """Whether a Knowledge Signal names a symbol rather than a file path or file name."""
-    return isinstance(signal, str) and bool(signal) and "/" not in signal and "." not in signal
-
-
-def match_strength(text, signal):
-    """How strongly a text names this symbol or file: a symbol named as a whole identifier beats
-    the file named by its full path, which beats its bare file name; never a piece of a longer
-    name."""
+def match_strength(text, signal, kind):
+    """How strongly a text names this signal, whose `kind` -- "symbol" or "file" -- the contract
+    carries: a symbol named as a whole identifier beats the file named by its full path, which
+    beats its bare file name; never a piece of a longer name. The kind is never guessed from the
+    name's shape, which would make `Makefile` a symbol and `target` a file."""
     if not isinstance(signal, str) or not signal:
         return 0
     text = text.replace("\\", "/")
-    if is_symbol(signal):
+    if kind == "symbol":
         return SYMBOL if re.search(rf"(?<!\w){re.escape(signal)}(?!\w)", text) else 0
     path = signal.replace("\\", "/")
     for name, strength in ((path, PATH), (path.rsplit("/", 1)[-1], FILE_NAME)):
@@ -268,15 +267,14 @@ class Knowledge(Distiller):
         return bool(proofs) and all(verify_proof(self.workspace, proof) for proof in proofs)
 
     def signals(self, fact):
-        """A Knowledge's signals, one per source: the symbol its contract names, else its
-        file."""
+        """A Knowledge's signals, one per source, as `(signal, kind)` pairs: the symbol its
+        contract names, else its file."""
         out = []
         for proof in proofs_of(fact.spec):
-            path = proof.get("path")
-            symbol = proof.get("symbol") if proof.get("kind") == "symbol" else None
-            signal = symbol or path
-            if isinstance(signal, str) and signal and signal not in out:
-                out.append(signal)
+            kind = "symbol" if proof.get("kind") == "symbol" and proof.get("symbol") else "file"
+            signal = proof.get("symbol") if kind == "symbol" else proof.get("path")
+            if isinstance(signal, str) and signal and (signal, kind) not in out:
+                out.append((signal, kind))
         return out
 
     def relevant(self, task):
@@ -290,8 +288,9 @@ class Knowledge(Distiller):
             if task is None:
                 signal, strength = "", 0
             else:
-                signal, strength = max(((s, match_strength(task, s)) for s in self.signals(fact)),
-                                       key=lambda m: m[1], default=(None, 0))
+                signal, strength = max(((s, match_strength(task, s, kind))
+                                        for s, kind in self.signals(fact)),
+                                       key=lambda match: match[1], default=(None, 0))
                 if not strength:
                     continue
             if self._contract_valid(fact):
@@ -310,12 +309,13 @@ class Knowledge(Distiller):
         return out
 
     def nameable(self):
-        """Every signal a tool call can name, as `(signal, workspace file)` pairs: for each
-        injectable Knowledge and each source, the contract's signal -- the symbol when it has
-        one, else the file -- and the source's file itself, so a call names a covered file by its
-        path or bare name even when the Knowledge's signal is a symbol. The plugin's tool-call
-        seam matches these against a call's text; what counts is the pair, never a parsed
-        command."""
+        """Every signal a tool call can name, as `(signal, workspace file, kind)` triples: for
+        each injectable Knowledge and each source, the contract's signal -- the symbol when it has
+        one, else the file -- with the source's file itself and what each signal is, so a call
+        names a covered file by its path or bare name even when the Knowledge's signal is a
+        symbol, and no matcher has to guess the kind from the signal's shape. The plugin's
+        tool-call seam matches these against a call's text; what counts is what a triple says,
+        never a parsed command."""
         out = []
         for fact in self.facts.values():
             if not fact.injectable():
@@ -327,8 +327,8 @@ class Knowledge(Distiller):
                 path = os.path.normpath(path).replace("\\", "/")
                 symbol = proof.get("symbol") if proof.get("kind") == "symbol" else None
                 if symbol:
-                    out.append((symbol, path))
-                out.append((path, path))
+                    out.append((symbol, path, "symbol"))
+                out.append((path, path, "file"))
         return out
 
     def covering(self, path):
@@ -346,23 +346,23 @@ class Knowledge(Distiller):
         symbol)` pairs, highest firing rate first, then registration order."""
         out = []
         for order, fact in enumerate(self.facts.values()):
-            if (fact.injectable() and symbol in self.signals(fact)
+            if (fact.injectable() and (symbol, "symbol") in self.signals(fact)
                     and self._contract_valid(fact)):
                 out.append(((-fact.firing_rate(), order), fact))
         return [(fact, symbol) for _key, fact in sorted(out, key=lambda o: o[0])]
 
     def named(self, mentions):
-        """The eligible Knowledge these `(signal, path, strength)` mentions make eligible,
+        """The eligible Knowledge these `(signal, path, strength, kind)` mentions make eligible,
         strongest mention first, then highest firing rate, then registration order. A file
         mention -- its path or bare name -- makes every entry covering that file eligible,
         including those about its symbols; a symbol mention makes only the entries covering
         that symbol eligible, never the file it was inferred in."""
         order = {fact.id: n for n, fact in enumerate(self.facts.values())}
         ranked, seen = [], set()
-        for signal, path, strength in mentions:
+        for signal, path, strength, kind in mentions:
             if not isinstance(strength, int) or strength <= 0:
                 continue
-            items = (self.covering_symbol(signal) if is_symbol(signal)
+            items = (self.covering_symbol(signal) if kind == "symbol"
                      else self.covering(path))
             for fact, matched in items:
                 if fact.id in seen:

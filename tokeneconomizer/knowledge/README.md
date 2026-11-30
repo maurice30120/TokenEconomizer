@@ -66,8 +66,8 @@ characters as the code it is about, so a comment that does not fit ends the sess
 together with the read it was attached to, and a comment about a read the budget dropped is
 neither shown nor citable. Identical comments are one entry,
 oldest first, keeping their occurrences, the refs they are about and their provenance
-(session, position). They cost neither a model call nor a tool call: they come from
-the transcript the fold already reads. Pi assistant messages and Claude Code assistant
+(session, work sequence, position). They cost neither a model call nor a tool call: they come
+from the transcript the fold already reads. Pi assistant messages and Claude Code assistant
 `text` blocks are the sources; Copilot has no assistant-message reader, so its sessions
 carry no comments and none is invented.
 
@@ -204,8 +204,8 @@ recorded, so no real model was involved.
 | Copilot CLI 1.0.114 (`PreToolUse`, top-level or `hookSpecificOutput` `additionalContext`) | yes | no | **no**: a user message *after* the tool result ("Additional context from preToolUse hook") | unchanged |
 | Pi 1.6.0 (`tool_call`) | **no**: it can only block or edit the input; a message sent from it (`sendMessage`, steer) lands after the result | no | **no** | unchanged |
 
-Result: neither host can inject before the read, so no pre-read injection exists; both use the
-fallback below.
+Result: neither host can inject before the read, so no pre-read injection exists; both deliver
+after the tool result, as the next table shows.
 
 #### Verified hosts: context after the tool call (`PostToolUse`)
 

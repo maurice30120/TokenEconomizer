@@ -20,35 +20,35 @@ STORAGE = "codetour/src/store/storage.ts"
 
 def _signals(rel=STORAGE):
     """Nameable signals for one covered file, as `Knowledge.nameable` gives them."""
-    return [("moveCurrentCodeTourForward", rel), (rel, rel)]
+    return [("moveCurrentCodeTourForward", rel, "symbol"), (rel, rel, "file")]
 
 
 @pytest.mark.parametrize("payload,signals,cwd,root,expected", [
     # A file-reading tool names the covered file it read, by full path or by bare name.
     ({"tool_name": "Read", "tool_input": {"file_path": STORAGE}}, _signals(),
-     "/w", "/w", [(STORAGE, STORAGE, 2)]),
+     "/w", "/w", [(STORAGE, STORAGE, 2, "file")]),
     ({"tool_name": "read", "tool_input": {"path": "src/store/storage.ts"}}, _signals(),
-     "/w/codetour", "/w", [(STORAGE, STORAGE, 1)]),
+     "/w/codetour", "/w", [(STORAGE, STORAGE, 1, "file")]),
     ({"tool_name": "view", "tool_input": {"path": STORAGE}}, _signals(),
-     "/w", "/w", [(STORAGE, STORAGE, 2)]),
+     "/w", "/w", [(STORAGE, STORAGE, 2, "file")]),
     # A shell call names the covered file its command mentions, whatever the command.
     ({"tool_name": "bash", "tool_input": {"command": "grep -n observed storage.ts"}}, _signals(),
-     "/w", "/w", [(STORAGE, STORAGE, 1)]),
+     "/w", "/w", [(STORAGE, STORAGE, 1, "file")]),
     ({"tool_name": "bash", "tool_input": {"command": "sed -n '1,20p' storage.ts"}}, _signals(),
-     "/w", "/w", [(STORAGE, STORAGE, 1)]),
+     "/w", "/w", [(STORAGE, STORAGE, 1, "file")]),
     ({"tool_name": "bash", "tool_input": {"command": "cat storage.ts"}}, _signals(),
-     "/w", "/w", [(STORAGE, STORAGE, 1)]),
+     "/w", "/w", [(STORAGE, STORAGE, 1, "file")]),
     ({"tool_name": "bash", "tool_input": {"command": "ls storage.ts"}}, _signals(),
-     "/w", "/w", [(STORAGE, STORAGE, 1)]),
+     "/w", "/w", [(STORAGE, STORAGE, 1, "file")]),
     # A write and an edit name the file they touch, whatever key carries the path.
     ({"tool_name": "write", "tool_input": {"path": STORAGE, "content": "x = 1\n"}},
-     _signals(), "/w", "/w", [(STORAGE, STORAGE, 2)]),
+     _signals(), "/w", "/w", [(STORAGE, STORAGE, 2, "file")]),
     ({"tool_name": "edit", "tool_input": {"path": STORAGE,
                                           "edits": [{"oldText": "a", "newText": "b"}]}},
-     _signals(), "/w", "/w", [(STORAGE, STORAGE, 2)]),
+     _signals(), "/w", "/w", [(STORAGE, STORAGE, 2, "file")]),
     ({"tool_name": "Edit", "tool_input": {"file_path": STORAGE, "old_string": "a",
                                           "new_string": "b"}}, _signals(), "/w", "/w",
-     [(STORAGE, STORAGE, 2)]),
+     [(STORAGE, STORAGE, 2, "file")]),
 ])
 def test_the_seam_names_every_call_that_mentions_a_signal(payload, signals, cwd, root, expected):
     from tokeneconomizer.plugin.hosts import Host
@@ -91,7 +91,7 @@ def test_the_seam_names_nothing_for_a_call_that_mentions_nothing_a_failure_or_a_
                                 signals, cwd="/w", root="/w") == []
     assert host.named_files(dict(base, tool_name="bash",
                                  tool_input={"command": "cat /tmp/storage.ts storage.ts"}),
-                            signals, cwd="/w", root="/w") == [(STORAGE, STORAGE, 1)]
+                            signals, cwd="/w", root="/w") == [(STORAGE, STORAGE, 1, "file")]
 
 
 def test_shell_path_through_symlink_outside_workspace_is_ignored(tmp_path):
@@ -114,9 +114,9 @@ def test_the_seam_ranks_a_mention_with_the_knowledge_signal_matcher(monkeypatch)
     seen = []
     real = stage_mod.match_strength
 
-    def recording_matcher(text, signal):
-        seen.append((text, signal))
-        return real(text, signal)
+    def recording_matcher(text, signal, kind):
+        seen.append((text, signal, kind))
+        return real(text, signal, kind)
 
     monkeypatch.setattr(stage_mod, "match_strength", recording_matcher)
     host = Host()
@@ -127,16 +127,20 @@ def test_the_seam_ranks_a_mention_with_the_knowledge_signal_matcher(monkeypatch)
                                      tool_input={"command": command}), _signals(),
                                 cwd="/w", root="/w")
     assert call("grep moveCurrentCodeTourForward storage.ts") == [
-        ("moveCurrentCodeTourForward", STORAGE, 3), (STORAGE, STORAGE, 1)]
-    assert call("grep -n x codetour/src/store/storage.ts") == [(STORAGE, STORAGE, 2)]
-    assert call("grep -n x storage.ts") == [(STORAGE, STORAGE, 1)]
-    # The matcher saw the call's own text, never a parsed command.
-    assert all(text.endswith("storage.ts") and "grep" in text for text, _ in seen)
+        ("moveCurrentCodeTourForward", STORAGE, 3, "symbol"), (STORAGE, STORAGE, 1, "file")]
+    assert call("grep -n x codetour/src/store/storage.ts") == [(STORAGE, STORAGE, 2, "file")]
+    assert call("grep -n x storage.ts") == [(STORAGE, STORAGE, 1, "file")]
+    # The matcher saw the call's own text, never a parsed command, and the kind the contract
+    # carries -- never a guess from the name's shape.
+    assert all(text.endswith("storage.ts") and "grep" in text for text, _s, _k in seen)
+    assert {(signal, kind) for _t, signal, kind in seen} == {
+        ("moveCurrentCodeTourForward", "symbol"), (STORAGE, "file")}
 
 
-def test_nameable_pairs_each_source_its_symbol_and_its_file(
+def test_nameable_names_each_signal_with_its_file_and_its_kind(
         tmp_path, env, repo, monkeypatch):
-    """A symbol contract is nameable by its symbol and by its file; a file contract by its file."""
+    """A symbol contract is nameable by its symbol and by its file; a file contract by its file.
+    Each signal carries what it is -- a symbol or a file -- so no matcher has to guess it."""
     pytest.importorskip("tree_sitter_language_pack")
     from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
     from tokeneconomizer.plugin.context import LiveContext
@@ -148,8 +152,9 @@ def test_nameable_pairs_each_source_its_symbol_and_its_file(
          {"id": "sym", "claim": "target returns one", "source": "second.py", "symbol": "target"}])
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
     stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
-    assert stage.nameable() == [("first.txt", "first.txt"), ("target", "second.py"),
-                                ("second.py", "second.py")]
+    assert stage.nameable() == [("first.txt", "first.txt", "file"),
+                                ("target", "second.py", "symbol"),
+                                ("second.py", "second.py", "file")]
 
 
 # ---- the trigger, end to end, on the campaign's own call shapes -----------------------------

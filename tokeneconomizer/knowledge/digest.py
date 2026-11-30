@@ -382,7 +382,8 @@ def _cooccurrence(shown):
 
 def _comments(sessions, shown):
     """The agent's own comments as the proposer reads them: what it wrote, the refs of the
-    shown observations it is about, how many times it wrote exactly that, and where. A comment
+    shown observations it is about, how many times it wrote exactly that, and where -- the
+    session, the work sequence of the reads it followed, and the position of its reply. A comment
     about no shown observation cannot be shown -- its refs would point at text the digest does
     not hold -- so it is left out, and one written twice is one entry with two occurrences.
     Nothing a comment says is a proof, and a comment owned by an observation that could not be
@@ -406,7 +407,11 @@ def _comments(sessions, shown):
                     entries.append(entry)
                 entry["occurrences"] += 1
                 entry["refs"] += [ref for ref in refs if ref not in entry["refs"]]
+                # A comment's refs are the reads of one call series, all in one work sequence:
+                # the ref names it (`s<iid>/<sequence>.<rank>`).
                 entry["provenance"].append({"session": session["session"],
+                                            "sequence": f"{session['session']}/"
+                                                        f"{_read_rank(refs[0])[0]}",
                                             "position": comment["position"]})
     return entries
 
