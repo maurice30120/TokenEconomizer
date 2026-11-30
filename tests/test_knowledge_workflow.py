@@ -904,6 +904,70 @@ def test_the_proposer_is_told_what_a_partial_source_can_support(tmp_path):
     assert "cite the one you mean" in prompts[0]
 
 
+# ---- a Knowledge Relation: how two symbols interact, and the refs that prove it -----------
+def relation_stage(tmp_path):
+    """A `Knowledge` whose window holds one complete read of `a.py` and of `b.py`, where
+    `b.py` calls `a.py`'s `alpha`: refs `s0/0.0` and `s0/0.1`."""
+    (tmp_path / "a.py").write_text("def alpha():\n    return 1\n")
+    (tmp_path / "b.py").write_text("from a import alpha\n\n\ndef beta():\n    return alpha()\n")
+    return observed_stage(tmp_path, names=("a.py", "b.py"))
+
+
+def test_the_proposer_is_told_to_explain_a_relation_between_symbols(tmp_path):
+    """Story 33-36: a candidate explains how two symbols interact -- which symbols, which way,
+    with what resulting behaviour -- and cites one Digest Ref per file the relation crosses.
+    An empty list is the accepted answer when the reads do not establish an interaction."""
+    stage = relation_stage(tmp_path)
+    prompts = []
+    stage.runner = lambda prompt, model: (prompts.append(prompt) or '{"facts": []}', 0)
+    stage._maybe_propose()
+    prompt = prompts[0]
+    # The relation, not a summary of a file or of the request that opened it.
+    assert "name the symbols involved" in prompt
+    assert "which way the interaction goes" in prompt
+    assert "what behaviour results" in prompt
+    assert "A summary of a file or of a request is not a mechanism" in prompt
+    # The citation rule: one ref per file across files, one ref covering the interaction inside
+    # one file, and co-occurrence only a lead.
+    assert "at least one Digest Ref for each file involved" in prompt
+    assert "one ref, when that read covers the whole interaction" in prompt
+    assert "a lead to check, never evidence" in prompt
+    # An empty list is accepted, including when the files were only read together.
+    assert "return an empty facts list" in prompt
+    assert "only read together" in prompt
+    # The empty list the model returned admits nothing and still uses the tick.
+    assert (stage.last_propose, stage.facts) == (stage.now, {})
+
+
+def test_relations_with_the_refs_the_rule_asks_for_are_admitted_unchanged(tmp_path):
+    """Stories 34-35: one ref covering a single-file interaction, one ref per file for a
+    cross-file one -- both taken by the existing admission rules, with no new check."""
+    stage = relation_stage(tmp_path)
+    single = {"id": "alpha-returns-one", "claim": "alpha returns one",
+              "sources": [{"ref": "s0/0.0"}],
+              "detector": {"scope": "pytest", "confirm": "passed"}}
+    assert stage._admit(single) == (True, "admitted")
+    cross = {"id": "beta-calls-alpha", "claim": "beta in b.py returns alpha from a.py",
+             "sources": [{"ref": "s0/0.0"}, {"ref": "s0/0.1"}],
+             "detector": {"scope": "pytest", "confirm": "passed"}}
+    assert stage._admit(cross) == (True, "admitted")
+    fact = next(f for f in stage.facts.values() if f.claim == cross["claim"])
+    assert [(source["path"], source["session"])
+            for source in fact.spec["provenance"]["sources"]] == [
+        ("a.py", "s0"), ("b.py", "s0")]
+
+
+def test_a_cross_file_relation_missing_a_file_ref_is_still_refused(tmp_path):
+    """Story 37: the citation rule belongs to the prompt; admission keeps proving what the
+    claim names, so a relation that names a file it never cited is refused as before."""
+    stage = relation_stage(tmp_path)
+    half = {"id": "beta-calls-alpha", "claim": "beta in b.py returns alpha from a.py",
+            "sources": [{"ref": "s0/0.1"}],
+            "detector": {"scope": "pytest", "confirm": "passed"}}
+    assert stage._admit(half) == (False, "uncovered-file")
+    assert not stage.facts
+
+
 def symbol_less_partial_stage(tmp_path, sessions=2):
     """A `Knowledge` fed Pi sessions that each read line 3 of `source.py`: a blank line."""
     source = tmp_path / "source.py"
