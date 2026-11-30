@@ -121,99 +121,62 @@ saved lifecycle; injection still requires a valid proof and an unretired lifecyc
 
 ## When Knowledge is injected
 
-Enable Knowledge with `te config set knowledge=on`, then choose its injection points:
-
-| Command | Delivery |
-| --- | --- |
-| `te config set knowledge_injection=startup` | Session start only, with the full Knowledge allowance. |
-| `te config set knowledge_injection=tools` | After matching tool calls only, with the full remaining allowance. |
-| `te config set knowledge_injection=both` | Session start and matching tool calls (default), sharing one allowance without duplicates. |
-
-`TE_KNOWLEDGE_INJECTION` accepts the same three values. `knowledge=off` disables all
-Knowledge injection independently of this choice. Settings are read on each hook; changing
-modes does not remove cards already in context or reset their allowance. Start a new session
-to compare modes from an empty context.
-
-Delivery remains limited by the host's capabilities: Pi and Copilot support both points.
-On hosts with the earlier prompt trigger, `both` preserves that trigger; `startup` and
-`tools` disable it. Selecting `startup` on a host without startup Knowledge support gives
-no Knowledge; it does not fall back to another trigger.
-
-On Pi and Copilot CLI, the session-start hook can give eligible Knowledge alongside native
-facts, ordered by firing rate and then registration order. Both hosts can also deliver Relevant
-Knowledge after a tool call names a covered file. Hosts that support the earlier prompt
-trigger keep it, while Pi and Copilot use startup and tool-call triggers for this experiment.
-Stored Knowledge is read in one format only: the engine's proofs and provenance, with no
-compatibility reader and no migration, so an old-format state file is simply absent.
+Enable Knowledge with `te config set knowledge=on`. Knowledge is given after one thing only: a
+tool call that names a covered file or symbol, on a host verified to put that context after the
+tool's result (Claude Code, Copilot, Pi). No host receives Knowledge at session start, on
+resume or after a prompt. Hermes and Droid get no Knowledge until they have a post-tool channel;
+`knowledge=off` disables it everywhere. Settings are read on each hook.
 
 A Knowledge card is the injection line the proposer wrote: one sentence about the mechanism.
 The engine keeps the sources and their proofs out of the injected text.
-Knowledge has a total budget for the conversation context. Set `knowledge_max_cards` (default
-4), `knowledge_max_tokens` (default 300 estimated tokens) and `knowledge_startup_share`
-(default 0.5, from 0 to 1) via the regular `te config` settings. In `both` mode the startup
-share applies to both limits, rounded down. At 0, Knowledge only arrives after a tool call that names a covered
-file, on Pi and Copilot. Unused startup capacity is available later. Native facts use their own
-budget. `startup` uses the full allowance at startup regardless of the share; `tools` skips
-startup entirely. A map must fit in full.
 
-An already delivered card consumes its allowance only once while it remains in context.
-Duplicate start hooks for the same event are ignored for both native facts and Knowledge.
-Copilot rebuilds start context on resume, so TE restores the original eligible card revisions
-without charging again. A clear or a compaction that drops Knowledge frees its capacity. Pi
-compaction keeps the startup section and the steer messages still in the retained history.
+Knowledge has a total budget for the conversation context: `knowledge_max_cards` (default 4)
+and `knowledge_max_tokens` (default 300 estimated tokens). Both belong to Knowledge alone: the
+native block is capped separately by `microskills_max_facts` and `microskills_max_tokens`. A
+map must fit in full.
 
-### The prompt trigger
+An already delivered card consumes its allowance only once while it remains in context, and an
+entry is never given twice in a conversation. A clear, or a Pi compaction that drops a card,
+frees its capacity; Pi compaction keeps the steer messages still in the retained history.
 
-The user prompt hook injects a Knowledge when the request names its signal: the symbol as a
-whole identifier (`target` matches, `retarget` does not), or its file by path or by file name,
-in any case (`source.txt` is not matched inside `resource.txt` or `source.txt.bak`). It runs on
-`UserPromptSubmit`, with `knowledge=on`, also when the loop guard is off, and only on a host
-whose prompt output reaches the model (`prompt_context`) and can carry a text that varies by
-prompt without rewriting the cached prefix (`prompt_knowledge`). That is Claude Code,
-Droid and Hermes; opencode gets none, because its plugin
-can only write the system prompt; Codex, Cursor, Antigravity and Grok get none, because their
-prompt hook's output reaches no model. A shadow run and a replayed (queued) hook inject
-nothing from this trigger.
+### The trigger: a tool call that names a file or a symbol
 
-When more Knowledge matches a prompt than the remaining Knowledge budget holds, the strongest match is kept
-first: a symbol named as a whole identifier (3), then a file named by its full path (2), then a
-file named by its bare file name (1); a Knowledge with several sources counts its strongest
-matching signal. Equal matches are ordered by firing rate, highest first, and what still ties
-keeps registration order, so the choice is deterministic and makes no model call.
+The call that carries Knowledge is one naming a Knowledge Signal: a covered file by its path or
+its bare file name, or a symbol as a whole identifier (`target` matches, `retarget` does not).
+Whatever the tool — a shell `grep`, `sed` or `cat` naming the file, an edit or a write naming it,
+a host tool with its own name for reading, or the file-reading tools themselves (`Read`, `read`,
+`view`). It runs on `PostToolUse`, with `knowledge=on`, also when the loop guard is off, and only
+on a host verified to put that context after the tool's result (`tool_context`: Claude Code,
+Copilot, Pi). A host not verified gets nothing.
 
-Delivery is the host's own prompt context, after what the cached prefix holds.
+What a mention makes eligible follows what it names. A file named by its path or its bare name
+makes every entry covering that file eligible, including the entries about its symbols. A symbol
+named as a whole identifier makes only the entries covering that symbol eligible. The path a
+symbol was inferred in is never a file mention, so a search for `parse_token` does not bring the
+Knowledge of the file's other symbols.
 
-### The tool-call trigger
+A mention is a Knowledge Signal found in the call's text, never a parsed command: an `ls` naming
+a covered file and a `cat > file` writing over one name it too, and a search that shows three
+lines of a file names as much as a full read; the Contract check at injection time, not the
+trigger, covers the stale card that can follow.
 
-The second trigger is a tool call naming the signal a Knowledge covers: its symbol as a whole
-identifier, its path, or its bare file name, whatever the tool — a shell `grep`, `sed` or `cat`
-naming the file, an edit or a write naming it, a host tool with its own name for reading, or
-the file-reading tools themselves (`Read`, `read`, `view`). It runs on `PostToolUse`, with
-`knowledge=on`, also when the loop guard is off, and only on a host verified to put that
-context after the tool's result at the end of the conversation (`tool_context`: Claude Code,
-Copilot, Pi). A host not verified gets nothing from this trigger. A mention is a Knowledge
-Signal found in the call's text, never a parsed command: an `ls` naming a covered file and a
-`cat > file` writing over one name it too, and a search that shows three lines of a file names
-as much as a full read; the Contract check at injection time, not the trigger, covers the
-stale card that can follow. The same once-per-session memory (`knowledge_given`) and the same
-budget, proof, lifecycle and forgotten gates apply. A Knowledge already given in the context
-is skipped. When a call names several covered files, the strongest mention comes first (a
-symbol outranks a path, which outranks a bare name, as for the prompt trigger), and the
-covering Knowledge of each named file is considered in that order under the shared budget.
-Cards covering several files are given at most once. A subagent's call,
-a failed call, a shadow run and a replayed (queued) hook inject nothing.
+When a call names several signals, the strongest mention comes first (a symbol as a whole
+identifier, then a file by its full path, then a file by its bare name); equal mentions are
+ordered by firing rate, highest first, then registration order. All of them share the one
+conversation allowance, and cards covering several files are given at most once. A subagent's
+call, a failed call, a shadow run and a replayed (queued) hook inject nothing.
 
 **The tool trigger cannot save its own call.** It injects only after the tool result
-(`when: "after_call"`). A card delivered at startup can already be in context at that point.
-The session state remembers the files the session named (`files_named`, emptied with
+(`when: "after_call"`), so the Knowledge it gives arrives after the call that named it. The
+session state remembers the files the session named (`files_named`, emptied with
 `knowledge_given`), so the log says when the file had been named earlier in the session
 (`read_before`): then the Knowledge came too late for that call as well. The files are
 remembered whenever the host reports the call, also where it cannot inject after one. A
 structured path outside the workspace is ignored. Simple explicit absolute and relative paths
 in call text outside the workspace are masked before matching; shell expressions, expansions,
 and changes of directory are not interpreted, so ambiguous mentions may still match. A card
-already given in the session is not given again, and the shared card and token budget — the
-startup share included — is the only cap.
+already given in the session is not given again, and the conversation's card and token budget
+is the only cap.
 
 #### Verified hosts: hook before the tool call (probe, 2026-11-24)
 
@@ -243,14 +206,13 @@ file-reading tool), Cursor, Antigravity, Grok, Droid, opencode, Hermes.
 
 Each Knowledge actually injected is logged, one line per Knowledge, in the repository's
 `events.jsonl` (the log of the native `inject` events) as `kind: "knowledge"` with
-`knowledge_id`, `signal` (the symbol or file the prompt or the call named), `trigger`
-(`"startup"`, `"prompt"` or `"tool"`), plus the usual `at`, `session_id` and `shadow`. A
-tool-call trigger adds `tool`, `tool_use_id` when supplied by the host, and `when`
-(`"after_call"`: the block lands after the tool result, too late to credit that call). It does
-not record or classify the command; `bash` alone cannot distinguish a read from a search. The
-prompt and tool triggers add `read_before`: on a tool call, the file had been named earlier in
-the session; on a prompt, one of the Knowledge's own files had been. Nothing is logged when nothing is injected, and
-forgotten, stale-proof or budget-dropped Knowledge never appears. New session ledger records
+`knowledge_id`, `signal` (the symbol or file the call named), `trigger` (`"tool"`), plus the
+usual `at`, `session_id` and `shadow`. It adds `tool`, `tool_use_id` when supplied by the host,
+`when` (`"after_call"`: the block lands after the tool result, too late to credit that call) and
+`read_before` (one of the Knowledge's own files had been named earlier in the session). It does
+not record or classify the command; `bash` alone cannot distinguish a read from a search.
+Nothing is logged when nothing is injected, and forgotten, stale-proof or budget-dropped
+Knowledge never appears. New session ledger records
 include `knowledge.injected_cards` (unique card IDs) and `knowledge.injected_tokens` (estimated
 tokens delivered across injection blocks, including repeated delivery after context resets).
 These are not optimizer costs or a measure of tokens saved. Older records do not have these

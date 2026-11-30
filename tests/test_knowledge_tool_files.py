@@ -5,7 +5,7 @@ call (`LiveController._reports_named`) and the recorder of what the session name
 (`LiveController._knowledge_from_tool`). A mention is a Knowledge Signal found in the call's
 text -- a symbol as a whole identifier, its path, or its bare file name -- whatever the tool:
 a shell `grep` or `cat` naming a covered file, an edit or a write naming it, a host tool with
-its own name for reading. The ranking is the prompt trigger's own matcher.
+its own name for reading. The ranking is the Knowledge Signal matcher (`match_strength`).
 """
 import json
 from pathlib import Path
@@ -26,29 +26,29 @@ def _signals(rel=STORAGE):
 @pytest.mark.parametrize("payload,signals,cwd,root,expected", [
     # A file-reading tool names the covered file it read, by full path or by bare name.
     ({"tool_name": "Read", "tool_input": {"file_path": STORAGE}}, _signals(),
-     "/w", "/w", [(STORAGE, 2)]),
+     "/w", "/w", [(STORAGE, STORAGE, 2)]),
     ({"tool_name": "read", "tool_input": {"path": "src/store/storage.ts"}}, _signals(),
-     "/w/codetour", "/w", [(STORAGE, 1)]),
+     "/w/codetour", "/w", [(STORAGE, STORAGE, 1)]),
     ({"tool_name": "view", "tool_input": {"path": STORAGE}}, _signals(),
-     "/w", "/w", [(STORAGE, 2)]),
+     "/w", "/w", [(STORAGE, STORAGE, 2)]),
     # A shell call names the covered file its command mentions, whatever the command.
     ({"tool_name": "bash", "tool_input": {"command": "grep -n observed storage.ts"}}, _signals(),
-     "/w", "/w", [(STORAGE, 1)]),
+     "/w", "/w", [(STORAGE, STORAGE, 1)]),
     ({"tool_name": "bash", "tool_input": {"command": "sed -n '1,20p' storage.ts"}}, _signals(),
-     "/w", "/w", [(STORAGE, 1)]),
+     "/w", "/w", [(STORAGE, STORAGE, 1)]),
     ({"tool_name": "bash", "tool_input": {"command": "cat storage.ts"}}, _signals(),
-     "/w", "/w", [(STORAGE, 1)]),
+     "/w", "/w", [(STORAGE, STORAGE, 1)]),
     ({"tool_name": "bash", "tool_input": {"command": "ls storage.ts"}}, _signals(),
-     "/w", "/w", [(STORAGE, 1)]),
+     "/w", "/w", [(STORAGE, STORAGE, 1)]),
     # A write and an edit name the file they touch, whatever key carries the path.
     ({"tool_name": "write", "tool_input": {"path": STORAGE, "content": "x = 1\n"}},
-     _signals(), "/w", "/w", [(STORAGE, 2)]),
+     _signals(), "/w", "/w", [(STORAGE, STORAGE, 2)]),
     ({"tool_name": "edit", "tool_input": {"path": STORAGE,
                                           "edits": [{"oldText": "a", "newText": "b"}]}},
-     _signals(), "/w", "/w", [(STORAGE, 2)]),
+     _signals(), "/w", "/w", [(STORAGE, STORAGE, 2)]),
     ({"tool_name": "Edit", "tool_input": {"file_path": STORAGE, "old_string": "a",
                                           "new_string": "b"}}, _signals(), "/w", "/w",
-     [(STORAGE, 2)]),
+     [(STORAGE, STORAGE, 2)]),
 ])
 def test_the_seam_names_every_call_that_mentions_a_signal(payload, signals, cwd, root, expected):
     from tokeneconomizer.plugin.hosts import Host
@@ -91,7 +91,7 @@ def test_the_seam_names_nothing_for_a_call_that_mentions_nothing_a_failure_or_a_
                                 signals, cwd="/w", root="/w") == []
     assert host.named_files(dict(base, tool_name="bash",
                                  tool_input={"command": "cat /tmp/storage.ts storage.ts"}),
-                            signals, cwd="/w", root="/w") == [(STORAGE, 1)]
+                            signals, cwd="/w", root="/w") == [(STORAGE, STORAGE, 1)]
 
 
 def test_shell_path_through_symlink_outside_workspace_is_ignored(tmp_path):
@@ -106,10 +106,9 @@ def test_shell_path_through_symlink_outside_workspace_is_ignored(tmp_path):
     assert Host().named_files(payload, _signals(), cwd=str(root), root=str(root)) == []
 
 
-def test_the_seam_ranks_a_mention_with_the_prompt_triggers_matcher(monkeypatch):
+def test_the_seam_ranks_a_mention_with_the_knowledge_signal_matcher(monkeypatch):
     """A symbol as a whole identifier outranks the file by its full path, which outranks the
-    bare file name -- exactly as it does for a prompt; the matcher runs on the call's own text,
-    never on a parsed command."""
+    bare file name; the matcher runs on the call's own text, never on a parsed command."""
     import tokeneconomizer.knowledge.stage as stage_mod
     from tokeneconomizer.plugin.hosts import Host
     seen = []
@@ -127,9 +126,10 @@ def test_the_seam_ranks_a_mention_with_the_prompt_triggers_matcher(monkeypatch):
         return host.named_files(dict(base, tool_name="bash",
                                      tool_input={"command": command}), _signals(),
                                 cwd="/w", root="/w")
-    assert call("grep moveCurrentCodeTourForward storage.ts") == [(STORAGE, 3)]
-    assert call("grep -n x codetour/src/store/storage.ts") == [(STORAGE, 2)]
-    assert call("grep -n x storage.ts") == [(STORAGE, 1)]
+    assert call("grep moveCurrentCodeTourForward storage.ts") == [
+        ("moveCurrentCodeTourForward", STORAGE, 3), (STORAGE, STORAGE, 1)]
+    assert call("grep -n x codetour/src/store/storage.ts") == [(STORAGE, STORAGE, 2)]
+    assert call("grep -n x storage.ts") == [(STORAGE, STORAGE, 1)]
     # The matcher saw the call's own text, never a parsed command.
     assert all(text.endswith("storage.ts") and "grep" in text for text, _ in seen)
 
