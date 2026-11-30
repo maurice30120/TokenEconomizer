@@ -5,7 +5,8 @@ It runs on the control trace the harness generates itself, so the test needs no 
 no baseline checkout and no model call. The control trace is also the witness the report cites for
 the 16 000-character cap: the one session it logs has two requests, and their reads share the
 budget: an 820-character unit fits, the 20 420-character one ends retention, the 99-character one
-after it and the 17 019-character read of the second request keep nothing.
+after it and the 17 019-character read of the second request keep nothing. The two request
+messages stay outside that budget: 35 and 13 characters as the digest keeps them.
 """
 import importlib.util
 import os
@@ -59,7 +60,8 @@ def test_the_report_carries_every_metric_the_ticket_asks_for(report):
     # request's read are after that overflow.
     assert trace["digest"]["retention"] == {"units": 4, "kept": 1, "dropped": 3, "overflow": 1,
                                             "windowed_out": 0, "windowed_units": 0,
-                                            "max_used": 820, "dropped_chars": 37_538}
+                                            "max_used": 820, "dropped_chars": 37_538,
+                                            "message_chars": 48}
     # No comment attaches on Pi: every assistant message that carries text also carries a call.
     assert trace["comments"] == {"entries": 0, "occurrences": 0, "chars": 0}
     blocks = trace["prompt"]["blocks"]
@@ -68,6 +70,15 @@ def test_the_report_carries_every_metric_the_ticket_asks_for(report):
     assert trace["prompt"]["chars"] == sum(blocks.values())
     assert trace["prompt"]["tokens"] == (trace["prompt"]["chars"] + 3) // 4
     assert 0 < trace["observation_chars"] < trace["prompt"]["chars"]
+
+
+def test_the_user_messages_ride_outside_the_budget(report):
+    """The control session's two requests are 35 and 13 characters once the digest has bounded
+    them ("read alpha.txt, heavy.txt, tiny.txt", "read huge.txt"). They are context, not
+    observations, so the budget never charges them and the report counts them apart."""
+    retention = report["traces"][0]["digest"]["retention"]
+    assert retention["message_chars"] == 35 + 13
+    assert report["totals"]["digest.retention.message_chars"] == 35 + 13
 
 
 def test_admission_walks_from_admitted_to_duplicate_to_stale(report):
@@ -90,6 +101,8 @@ def test_the_harness_reports_the_cadence_and_the_window_across_sessions(harness,
     assert report["totals"]["ticks"] == {"cadence": 1, "sources": 2, "ran": 1}
     last = report["traces"][-1]["digest"]
     assert last["window_sessions"] == 2 and last["sessions"] == 1
+    # The messages are measured per session, so the window pushing a session out never hides them.
+    assert report["totals"]["digest.retention.message_chars"] == 2 * (35 + 13)
 
 
 def test_the_same_traces_give_the_same_report(harness, tmp_path):

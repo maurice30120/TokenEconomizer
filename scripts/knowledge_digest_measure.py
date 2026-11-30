@@ -54,7 +54,8 @@ SUMS = ("prompts", "reads", "paths", "prompt.chars", "prompt.tokens", "observati
         "digest.sessions", "digest.reads_kept", "digest.catalogue.entries",
         "digest.catalogue.paths", "digest.catalogue.repeated", "digest.retention.units",
         "digest.retention.kept", "digest.retention.dropped", "digest.retention.overflow",
-        "digest.retention.dropped_chars", "digest.retention.windowed_out",
+        "digest.retention.dropped_chars", "digest.retention.message_chars",
+        "digest.retention.windowed_out",
         "digest.retention.windowed_units", "comments.entries", "comments.occurrences",
         "comments.chars", "window.sessions", "window.entries", "window.paths",
         "window.repeated", "window.truncated", "window.excerpt_chars", "window.content_chars")
@@ -136,7 +137,10 @@ def _digest_metrics(stage, trace, workspace, session):
 
     `units` counts what this session produced before retention, `kept` what its `BUDGET`
     retained; `overflow` says whether its retention stopped before its last unit -- the case
-    where a later, smaller unit is dropped because an earlier one did not fit.
+    where a later, smaller unit is dropped because an earlier one did not fit. `message_chars`
+    is what the session keeps outside that budget: the bounded user messages of all its work
+    sequences. No budget can charge them, so it counts the session's own messages whether the
+    eight-slot window still holds the session or has pushed it out.
     """
     from tokeneconomizer.knowledge.digest import BUDGET, SESSIONS, session_unit, unit_chars
     view = stage.digest.view()
@@ -147,6 +151,10 @@ def _digest_metrics(stage, trace, workspace, session):
     kept = {entry["id"]: len(entry["units"]) for entry in mine}
     folded = _before_budget(trace, workspace, session)   # the same fold, cap lifted
     folded_units = len(folded["units"]) if folded else 0
+    # The messages are context: `_retain` never charges them, so lifting the cap cannot change
+    # them and the count is this session's, kept or pushed out of the window.
+    messages = sum(len(sequence["message"])
+                   for sequence in (folded or {}).get("sequences") or ())
     # A session the eight-slot window pushed out was never offered to a budget: it is not an
     # overflow, it is work the window no longer holds.
     present = folded is not None and folded["id"] in kept
@@ -172,7 +180,8 @@ def _digest_metrics(stage, trace, workspace, session):
                            "windowed_units": folded_units - units,
                            "max_used": max(used.values(), default=0),
                            "dropped_chars": (sum(unit_chars(unit) for unit in folded["units"])
-                                             - kept_chars) if present else 0}},
+                                             - kept_chars) if present else 0,
+                           "message_chars": messages}},
             "comments": {"entries": len(view["comments"]),
                          "occurrences": sum(c["occurrences"] for c in view["comments"]),
                          "chars": sum(len(c["text"]) for c in view["comments"])}}
@@ -680,7 +689,9 @@ def print_arm(report):
               f"({totals['digest.retention.dropped_chars']} chars refused), "
               f"{totals['digest.retention.overflow']} session(s) stopped before their last "
               f"unit, fullest session {totals['digest.retention.max_used']} chars "
-              f"of {report['arm'].get('session_char_budget', '-')}")
+              f"of {report['arm'].get('session_char_budget', '-')}, "
+              f"{totals['digest.retention.message_chars']} chars of user messages "
+              f"outside that budget")
         print(f"   window: {totals['digest.retention.windowed_out']} session(s) "
               f"pushed out ({totals['digest.retention.windowed_units']} unit(s)) by the "
               f"{report['arm'].get('sessions_budget', '-')} slots")
