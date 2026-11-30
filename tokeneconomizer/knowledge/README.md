@@ -114,8 +114,8 @@ mechanism, but one complete read -- or one symbol a partial read crossed -- is e
 citation rule above is the prompt's; admission keeps its own rules unchanged and proves what
 the claim names, so a relation that names a file it never cited is refused as an uncovered
 file. The proposer runs on the existing micro-skills proposal cadence, but not on the native
-grounding gate: the
-proofs are the evidence, so a Knowledge is admitted and injectable in the same cycle, with no
+grounding gate: the proofs are the evidence, so a Knowledge is admitted and injectable in the
+same cycle, with no
 second session and no confirmation count. When the native proposer is active and at least one
 observation is retained, one model call proposes up to four native Facts and up to four
 Knowledge candidates, each kind keeping its own limit: the whole response is parsed and
