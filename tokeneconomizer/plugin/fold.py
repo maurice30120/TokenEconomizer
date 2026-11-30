@@ -137,6 +137,14 @@ def _fold_knowledge(ctx, adapter, transcript, session_id, imported=False, trace_
     return {"optimizer_tokens": stage.opt_tokens - before}
 
 
+def _kind_row(eligible, batch, admitted):
+    """One kind's share of the ledger: the candidates it submitted to admission, how many of
+    them were admitted, and the eligible ones its own cap refused. A refusal inside the batch
+    uses its place, so the batch never grows past the cap."""
+    return {"proposed": len(batch), "admitted": admitted,
+            "dropped_by_cap": len(eligible) - len(batch)}
+
+
 class _SharedProposer:
     """Propose native Facts and Knowledge on the same tick with independent caps."""
     stage = None
@@ -157,9 +165,11 @@ class _SharedProposer:
                   "Knowledge rules apply only to candidates WITH sources. "
                   "Native command detectors, two citations and revision restrictions "
                   "are not Knowledge requirements. Each context's schema and evidence "
-                  "rules apply only to its own kind.\n\nNative Fact context:\n"
+                  "rules apply only to its own kind.\n\n"
+                  f"Native Fact context -- at most {MAX_CANDS} native Facts this cycle:\n"
                   + native._proposal_prompt()
-                  + "\n\nKnowledge context:\n" + knowledge_prompt
+                  + f"\n\nKnowledge context -- at most {MAX_CANDS} Knowledge candidates "
+                  "this cycle:\n" + knowledge_prompt
                   + f"\nReturn one facts list with up to {MAX_CANDS} native Facts. "
                   f"Include up to {MAX_CANDS} Knowledge candidates in that same list. "
                   "Include sources only on Knowledge. "
@@ -173,15 +183,22 @@ class _SharedProposer:
         if tokens is not None:
             native.opt_tokens += tokens
         extractors, facts = parse_payload(raw)
+        # The whole response is parsed and classified before either cap: one kind's candidates
+        # never truncate the other's, and each kind fills only its own places.
         # The Knowledge stage also rejects the retired source/dependencies forms.
         kinds = ("source", "sources", "dependencies")
-        knowledge = [f for f in facts if any(k in f for k in kinds)][:MAX_CANDS]
-        native_facts = [f for f in facts if not any(k in f for k in kinds)][:MAX_CANDS]
-        self.counts = {"native": {"proposed": len(native_facts),
-                                  "admitted": native._apply_proposals(extractors, native_facts)},
-                       "knowledge": {"proposed": len(knowledge), "admitted": 0}}
+        native_eligible = [f for f in facts if not any(k in f for k in kinds)]
+        knowledge_eligible = [f for f in facts if any(k in f for k in kinds)]
+        # A forgotten id is refused at admission anyway: keep it from taking a native place.
+        native_eligible = [f for f in native_eligible if f.get("id") not in native.forgotten]
+        native_batch = native_eligible[:MAX_CANDS]
+        knowledge_batch = knowledge_eligible[:MAX_CANDS]
+        self.counts = {
+            "native": _kind_row(native_eligible, native_batch,
+                                native._apply_proposals(extractors, native_batch)),
+            "knowledge": _kind_row(knowledge_eligible, knowledge_batch, 0)}
         try:
-            admitted = stage._apply_proposals(extractors, knowledge)
+            admitted = stage._apply_proposals(extractors, knowledge_batch)
             stage.save(self.root)
             self.counts["knowledge"]["admitted"] = admitted
         except Exception:
