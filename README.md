@@ -280,6 +280,11 @@ To update:
 **[`plugin/README.md`](plugin/README.md)** walks through each agent in more detail, including
 uninstalling, using Copilot with your own model key, and troubleshooting.
 
+**Development checkout.** `scripts/install-dev.sh` installs the checkout it lives in -- the clone
+or a worktree -- for Pi and the Copilot CLI: a `.venv` beside it, `te` in `~/.local/bin`, and both
+host integrations re-pointed at it, replacing the ones that point at another checkout. Re-run it
+after switching branches or pulling; `--hosts`, `--source` and `--force` adjust what it touches.
+
 ### Supported versions
 
 | Agent | Supported | Older versions |
