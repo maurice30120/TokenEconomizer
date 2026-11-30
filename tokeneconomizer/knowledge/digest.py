@@ -43,7 +43,7 @@ from ..trace.claude import claude_prompts, claude_replies
 from ..trace.copilot import copilot_prompts
 from ..trace.pi import pi_prompts, pi_replies
 from .observation import reads, records
-from .proof import symbol_proof
+from .proof import SYMBOL_ABSENT, SYMBOL_AMBIGUOUS, SYMBOL_UNREADABLE, resolve_symbol_proof
 
 SESSIONS = 8         # sessions in the digest, newest by their newest message emission time
 BUDGET = 16_000      # characters of observations one session retains; its messages are not charged
@@ -493,8 +493,11 @@ class Digest:
         `out-of-digest`, so a fragment the proposer was not shown proves nothing. A partial
         read proves only a declaration its lines crossed and never falls back to the file
         (`partial-needs-symbol`, `symbol-not-observed`), and a ref never answers through a
-        sibling fragment of the same entry. The proof is returned unverified:
-        `Knowledge._admit` checks it again (`stale-proof`).
+        sibling fragment of the same entry. A complete read that names a symbol refuses one the
+        observed version does not declare (`symbol-absent`) or declares several times
+        (`symbol-ambiguous`), and falls back to the whole file only when its declarations
+        cannot be read at all. The proof is returned unverified: `Knowledge._admit` checks it
+        again (`stale-proof`).
         """
         units = [(session["session"], unit) for session in self.sessions
                  for unit in session["units"]
@@ -512,8 +515,11 @@ class Digest:
             return dict(proof, observed=dict(unit["observed"])), session, None
         if symbol is not None:
             content = unit.get("content")
-            proof = (symbol_proof(root, unit["path"], content.encode("utf-8"), symbol)
-                     if isinstance(content, str) else None)
+            proof, reason = (
+                resolve_symbol_proof(root, unit["path"], content.encode("utf-8"), symbol)
+                if isinstance(content, str) else (None, SYMBOL_UNREADABLE))
+            if reason in (SYMBOL_ABSENT, SYMBOL_AMBIGUOUS):
+                return None, None, reason
             if proof is None:
                 proof = dict(unit["proof"], kind="file",
                              fallback={"symbol": symbol, "reason": "symbol-unresolvable"})

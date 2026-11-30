@@ -134,7 +134,11 @@ def _fold_knowledge(ctx, adapter, transcript, session_id, imported=False, trace_
     capture.discard(captures)
     if shared is not None:
         shared.stage, shared.root = stage, ctx.mech_dir
-    return {"optimizer_tokens": stage.opt_tokens - before}
+    result = {"optimizer_tokens": stage.opt_tokens - before}
+    if stage.last_rejected is not None:
+        # A proposal ran without a shared call: its refusals are recorded where its outcome is.
+        result["rejected"] = stage.last_rejected
+    return result
 
 
 def _kind_row(eligible, batch, admitted):
@@ -201,6 +205,7 @@ class _SharedProposer:
             admitted = stage._apply_proposals(extractors, knowledge_batch)
             stage.save(self.root)
             self.counts["knowledge"]["admitted"] = admitted
+            self.counts["knowledge"]["rejected"] = dict(stage.last_rejected or {})
         except Exception:
             # A failed Knowledge save must not discard the native response.
             self.counts["knowledge"]["error"] = "proposal not saved"
