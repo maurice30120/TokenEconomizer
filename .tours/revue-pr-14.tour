@@ -1,0 +1,96 @@
+{
+  "$schema": "https://aka.ms/codetour-schema",
+  "title": "Revue critique — PR #14 : le digest Knowledge par session",
+  "description": "Ce que la PR #14 change, et ce que la revue établit. Comparaison `900b352` (merge-base de `fix/stabilisation`) → `24b4e98`, 12 fichiers. Source de spec : [issue #12](https://github.com/maurice30120/TokenEconomizer/issues/12). Deux axes séparés, jamais fusionnés : **Standards** et **Spec**. La revue ne démontre aucune violation de standard ; elle relève un risque heuristique (volume des messages) et une vérification partielle côté spec (comparaison sur traces existantes). Le point « un seul appel LLM partagé / quotas 4+4 » de l'issue renvoie explicitement à #8 et reste hors périmètre.\n\nGenerated from the merge-base of `900b352aa65fb6e7c28bd965342041e453482142` (`900b352aa65fb6e7c28bd965342041e453482142`) to `24b4e985142f845e4c1c3ad64bce2f033441ec07`.",
+  "ref": "24b4e985142f845e4c1c3ad64bce2f033441ec07",
+  "baseRef": "900b352aa65fb6e7c28bd965342041e453482142",
+  "steps": [
+    {
+      "title": "Vue d'ensemble",
+      "description": "**Diagram — Carte du changement**\n\n```mermaid\nflowchart LR\n  T[\"Transcript\"] --> U[\"session_unit()\"]\n  U --> M[\"messages hors budget\"]\n  U --> R[\"reads + budget 16 000\"]\n  U --> D[\"Digest.absorb()\"]\n  D --> W[\"fenêtre de 8 sessions\"]\n  W --> P[\"prompt du proposeur\"]\n```\n\nAvant cette PR, le digest Knowledge gardait une **séquence de travail par message utilisateur** (`SEQUENCES = 8`), alors que le proposeur était déjà déclenché sur la **cadence des sessions** du distiller natif. Deux unités différentes pour une même décision.\n\nLa PR aligne l'unité du digest sur cette cadence : **une session terminée = une unité**, même si elle contient plusieurs demandes et sujets. Le chemin est le suivant :\n\n- `Knowledge.update()` construit l'unité de la session avant de replier les autres mécanismes ; une lecture impossible laisse le digest intact (fail-open).\n- `session_unit()` rassemble les messages, les reads et les commentaires de l'agent, puis applique un budget unique.\n- `Digest.absorb()` remplace une éventuelle version antérieure de la même session et garde les huit plus récentes.\n- `view()` expose au proposeur les sessions, le catalogue, les commentaires et les signaux.\n\nLa revue suit les deux axes du pack : les règles documentées du dépôt (`AGENTS.md`, `GLOSSARY.md`, README Knowledge, invariants de `digest.py`) pour **Standards**, et l'issue #12 pour **Spec**. Aucune violation de standard n'est démontrée ; les deux findings sont étiquetés séparément dans les étapes concernées."
+    },
+    {
+      "title": "Le fold absorbe l'unité avant de proposer",
+      "description": "Le repli appelle l'unité de session **avant** `super().update()` : le tick de proposition de ce fold peut donc lire le digest à jour.\n\n```python\nself.digest.absorb(session_unit(observed_transcript or transcript_path,\n                                self.workspace, iid, host=self.host,\n                                captures=captures))\n```\n\nLe `try/except` qui entoure l'appel est volontaire : le digest est un observateur de la session, jamais une précondition du repli. Un transcript illisible laisse la fenêtre telle quelle et les mécanismes natifs (micro-skills, cycle, injection) continuent. C'est l'invariant « fail-open » documenté en tête de `digest.py`.\n\nEffet observable : le digest de la session courante est déjà visible dans le prompt du tick déclenché par ce même fold, sans second passage.",
+      "file": "tokeneconomizer/knowledge/stage.py",
+      "line": 141,
+      "display": "diff"
+    },
+    {
+      "title": "Une session, une unité",
+      "description": "`session_unit()` remplace `session_sequences()` : la fonction retourne **un seul dictionnaire** par session terminée, ou `None` si le transcript ne contient aucun vrai message utilisateur.\n\nLes étapes :\n\n1. `_prompts()` lit les messages utilisateur du host ; sans prompt, retour immédiat de `None` (une session sans demande n'ouvre aucune unité).\n2. `dated` prend les horodatages disponibles et `max()` fixe `emitted` : la session est ordonnée par son **message le plus récent**, pas son premier.\n3. `messages` garde chaque demande bornée ; `units` reste vide à ce stade.\n4. Le flux `prompt` / `reply` / `read` est parcouru en ordre de position : un prompt ferme la série de commentaires, un read après le premier prompt entre dans l'observation, et le texte d'une réponse s'attache aux reads de la série précédente.\n5. `_units()` construit les refs `s<iid>/0.<rang>` et `_retain()` applique le budget.\n\nConséquence : deux demandes d'une même session produisent une entrée `s0/0` avec deux refs (`s0/0.0`, `s0/0.1`), pas deux entrées `s0/0` et `s0/1`. Le test `test_two_requests_in_one_session_are_one_session_with_both_reads` le vérifie.",
+      "file": "tokeneconomizer/knowledge/digest.py",
+      "line": 47,
+      "display": "diff"
+    },
+    {
+      "title": "Le contexte : tous les messages, hors budget",
+      "description": "`messages` conserve **toutes** les demandes réelles de la session, dans l'ordre du log. `_context()` normalise les espaces et tronque chaque message à `MESSAGE_CAP = 2_000` caractères, avec une ellipse ; le texte reste dans l'unité et dans le prompt comme contexte, mais `unit_chars()` ne le facture jamais.\n\nLe choix vient de la réserve 2 de l'issue #12 : la session garde ses messages bornés, plutôt qu'un plafond total par session. Le README le documente (« A session keeps every user message, each bounded to 2 000 characters »).\n\n**Standards:** Risque heuristique, pas une violation — le **nombre** de messages n'est pas plafonné. Une session de N demandes peut ajouter jusqu'à N × 2 000 caractères au prompt du proposeur, hors budget d'observations (16 000). L'ancienne fenêtre bornait le contexte à 8 messages × 2 000. C'est le compromis assumé de la réserve 2 ; à surveiller sur les sessions longues, où un plafond total par session serait la correction naturelle si le prompt devient un problème — l'ajouter maintenant dépasserait la décision du ticket.",
+      "questions": [
+        "Un plafond total de messages par session est-il nécessaire pour les sessions longues ?"
+      ],
+      "file": "tokeneconomizer/knowledge/digest.py",
+      "line": 68,
+      "display": "diff"
+    },
+    {
+      "title": "Un seul budget de 16 000 par session",
+      "description": "`_retain()` applique **un seul budget de 16 000 caractères par session**, sur toutes ses lectures, dans l'ordre de lecture.\n\n`unit_chars()` facture le contenu observé, le chemin, les refs et le texte des commentaires attachés. La règle est stricte : dès qu'une unité ne tient pas, la rétention s'arrête, et tout ce qui suit est écarté, même plus petit. Une première unité trop grosse laisse la session sans observation citable — mais la session garde quand même son slot et ses messages.\n\nConséquences observables :\n\n- Une session qui lit deux gros fichiers peut en perdre un, là où l'ancien découpage par prompt lui donnait deux budgets séparés. C'est le trade-off documenté dans le README.\n- Une unité dont le budget a coupé la rétention ne peut pas être citée : `Digest.evidence()` répond `out-of-digest`.\n- Les commentaires de l'agent coûtent leur texte dans le même budget, pas dans un budget séparé.\n\nTests : `test_a_session_shares_one_budget_across_its_requests`, `test_a_session_stops_at_the_first_unit_that_does_not_fit`, et côté Pi `test_a_comment_costs_its_text_in_the_sessions_budget`.",
+      "file": "tokeneconomizer/knowledge/digest.py",
+      "line": 247,
+      "display": "diff"
+    },
+    {
+      "title": "Réfs, preuves et provenances",
+      "description": "Chaque read garde un **ref stable** `session/index.rank` — par exemple `s0/0.0`. L'index vaut toujours 0 puisqu'une session est une unité ; le rang suit l'ordre de lecture. Ce format est conservé volontairement (issue #12, commentaire du mainteneur) pour ne pas casser la résolution des refs.\n\n`evidence()` résout un ref **uniquement** contre la fenêtre retenue :\n\n- si aucun read citable ne porte le ref, ou si plusieurs le portent, la réponse est `out-of-digest` ;\n- un read partiel exige un `symbol` croisé par ses lignes (`partial-needs-symbol`, `symbol-not-observed`) ;\n- la preuve renvoyée est revérifiée par `Knowledge._admit`, qui peut la refuser `stale-proof` ;\n- la provenance enregistrée garde la **session**, jamais le prompt.\n\nLe format `/0` n'est pas un reliquat silencieux : il est documenté dans la docstring de `session_unit()` et testé par les refs attendus. L'ancien état `digest.sequences` n'est pas réinterprété, donc aucun ancien ref ne peut se résoudre vers une autre observation.",
+      "file": "tokeneconomizer/knowledge/digest.py",
+      "line": 435,
+      "display": "diff"
+    },
+    {
+      "title": "Compteurs et paires par session",
+      "description": "Les compteurs deviennent `{\"reads\", \"sessions\"}` : le nombre de séquences n'a plus de sens séparé. Le catalogue compte lui aussi les reads et les sessions qui ont observé chaque version d'un fichier.\n\n`_cooccurrence()` groupe les chemins **par identifiant de session**, puis compte les paires et les trie par récurrence décroissante, puis par chemin ; `PAIRS = 32` borne la liste. Deux fichiers lus dans la même session produisent donc une paire, même si les demandes qui les ont lus sont différentes.\n\nCe n'est qu'un signal : `evidence()` ne lit jamais les paires, et une proposition qui cite `{\"paths\": [...]}` est refusée `invalid-source-or-content`. Le test `test_co_occurrence_is_counted_per_session_and_admits_nothing` couvre les deux aspects, y compris qu'une session multi-sujets ne force aucune relation fonctionnelle.",
+      "file": "tokeneconomizer/knowledge/digest.py",
+      "line": 341,
+      "display": "diff"
+    },
+    {
+      "title": "La fenêtre et l'état sauvegardé",
+      "description": "`Digest.absorb()` remplace la session de même identifiant (un re-fold ne duplique rien), trie par `_order()` et garde les `SESSIONS = 8` plus récentes.\n\n`_order()` utilise le message le plus récent de la session ; une session sans horodatage passe après les datées, avec l'identifiant comme départage, donc l'ordre reste déterministe. Un repli tardif d'une vieille session la place à sa position temporelle, pas à la fin.\n\nL'état sauvegardé écrit `{\"sessions\": [...]}`. `Digest.restore()` ne lit que cette clé : un état écrit avant la PR (clé `sequences`, une entrée par prompt) est ignoré plutôt que réinterprété. La fenêtre repart vide une fois après la mise à jour, puis se remplit aux folds suivants. C'est volontaire — réinterpréter d'anciennes séquences comme des sessions mélangerait deux unités — et c'est testé par `test_a_per_prompt_digest_state_is_not_restored`.\n\nTests de fenêtre : `test_the_window_keeps_eight_sessions_not_eight_requests`, `test_a_session_is_ordered_by_its_newest_message_not_its_oldest`, `test_a_session_folded_late_lands_at_its_own_time_position`.",
+      "file": "tokeneconomizer/knowledge/digest.py",
+      "line": 398,
+      "display": "diff"
+    },
+    {
+      "title": "Le prompt du proposeur change de forme",
+      "description": "Le prompt du proposeur change de forme en même temps que d'unité :\n\n- l'en-tête annonce « Sessions, oldest first -- one per finished session, with its user messages and the refs… » ;\n- le bloc JSON expose `sessions` avec `id`, `session`, `messages` (liste) et `refs`, au lieu de `sequences` avec `message` (chaîne) ;\n- les compteurs et les paires parlent de sessions ;\n- l'en-tête des signaux précise « pairs of paths read in one session ».\n\nLe reste du contrat ne bouge pas : le proposeur cite toujours des refs, jamais des chemins ; les commentaires restent des données non fiables ; les paires restent des signaux. Le test `test_the_knowledge_contract_calls_prompts_comments_and_results_untrusted` vérifie l'ordre des quatre blocs et le libellé.",
+      "file": "tokeneconomizer/knowledge/stage.py",
+      "line": 27,
+      "display": "diff"
+    },
+    {
+      "title": "Le harnais de mesure suit le renommage",
+      "description": "Le harnais suit le renommage : `sessions_budget`, `session_char_budget`, blocs `sessions`, colonne `sess`, et `_before_budget()` appelle `session_unit()`.\n\nDeux métriques voisines restent distinctes :\n\n- `sessions` = la contribution de ce fold à la fenêtre (`len(mine)`), 0 ou 1 ;\n- `window_sessions` = l'occupation totale de la fenêtre à cet instant.\n\nLes autres mesures — `units`, `kept`, `dropped`, `overflow`, `max_used`, `dropped_chars` — comptent désormais une session, pas une séquence. `_before_budget()` relève temporairement `BUDGET` pour mesurer ce que la rétention a refusé, puis le restaure.\n\nRun de contrôle observé dans cette session : une session, 4 unités, 1 retenue, 1 arrêt de rétention, unité la plus lourde 820 caractères, 37 538 caractères refusés. Le test `tests/test_knowledge_digest_measure.py` pinne ces valeurs et la forme du rapport.",
+      "file": "scripts/knowledge_digest_measure.py",
+      "line": 134,
+      "display": "diff"
+    },
+    {
+      "title": "La couverture de tests",
+      "description": "Les tests de la PR couvrent les vérifications de l'issue #12 :\n\n- `test_two_requests_in_one_session_are_one_session_with_both_reads` : une session, deux demandes → une unité, deux refs.\n- `test_two_sessions_with_different_request_counts_are_two_units` : deux sessions, 2 et 1 demandes → deux unités.\n- `test_the_window_keeps_eight_sessions_not_eight_requests` : neuf sessions de deux demandes → huit sessions, pas huit prompts.\n- `test_a_session_is_ordered_by_its_newest_message_not_its_oldest` : l'ordre suit le message le plus récent, pas le premier.\n- `test_a_session_shares_one_budget_across_its_requests` et `test_a_session_stops_at_the_first_unit_that_does_not_fit` : un budget unique et l'arrêt strict.\n- `test_a_per_prompt_digest_state_is_not_restored` : l'état antérieur est écarté, pas réinterprété.\n- Les tests Pi/Claude/Copilot existants continuent de passer, avec les refs et les preuves recalculés.\n\nRun observé dans cette session : `python3 -m pytest -q` → **1638 passed, 40 skipped, 0 failed**. Les tests sont exécutés, pas seulement lus.",
+      "file": "tests/test_knowledge_workflow.py",
+      "line": 1060,
+      "display": "diff"
+    },
+    {
+      "title": "La mesure restante",
+      "description": "Le README corrige une affirmation tentante : `rapport-campagne-341.md` a été produit sur l'ancien bras (une séquence par prompt), pas sur le digest par session. Le texte dit maintenant que ses chiffres sont « the per-prompt calibration (8 work sequences, 16 000 characters) », pas une mesure du nouveau découpage.\n\n**Spec:** L'issue #12 demande explicitement, dans ses vérifications : « Comparaison sur traces existantes et tests de non-régression ; ne pas prétendre à un gain de qualité/tokens avant mesure. »\n\nLes tests de non-régression sont fournis et exécutés (voir l'étape précédente). La **comparaison sur traces existantes est partielle** : aucun run du nouveau bras n'accompagne la PR, et le README reconnaît que le rapport de campagne est antérieur. Le harnais sait mesurer les deux bras (`--arm current`, `--baseline-ref`), donc l'écart est comblable sans modifier le code ; en l'état, la PR ne peut pas conclure sur un volume ou une qualité, et elle ne le fait pas. Ce n'est pas un défaut du digest, mais la vérification « comparaison sur traces existantes » de l'issue reste ouverte.",
+      "questions": [
+        "Faut-il exécuter la comparaison sur traces existantes avant de merger la PR ?"
+      ],
+      "file": "tokeneconomizer/knowledge/README.md",
+      "line": 382,
+      "display": "diff"
+    }
+  ]
+}
