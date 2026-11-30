@@ -37,6 +37,12 @@ def knowledge_digest(prompt):
     return view
 
 
+def work_sequences(session):
+    """One session's work sequences as the digest shows them: `(index, message, refs)` each."""
+    return [(sequence["index"], sequence["message"], sequence["refs"])
+            for sequence in session["sequences"]]
+
+
 def write_codex_transcript(path, items):
     """Write a minimal Codex-schema transcript.jsonl.
     `items` is a list of dicts merged into an `item.completed` event's `item`."""

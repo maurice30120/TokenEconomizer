@@ -5,6 +5,7 @@ import pytest
 
 from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
 from tokeneconomizer.plugin.config import load_config
+from tests.fixtures import work_sequences
 from tests.test_knowledge_pi import SOURCE, capture_read, pi_read, reads_session
 from tests.test_live_hooks import call, env, repo, run_session  # noqa: F401
 
@@ -24,7 +25,8 @@ def claude_prompt(text, stamp="2026-11-24T10:00:00.000Z"):
 def fold_session(stage, tmp_path, i, names=("source.txt",), command="pytest",
                  output="passed"):
     """Fold one Claude session whose request read each of `names` completely and ran
-    `command`; its reads are the units `s<i>/0.0`, `s<i>/0.1`... of session `s<i>/0`."""
+    `command`; its reads are the units `s<i>/0.0`, `s<i>/0.1`... of the first work sequence of
+    session `s<i>/0`."""
     uses, results = [], []
     for n, name in enumerate(names):
         content = (tmp_path / name).read_text()
@@ -165,8 +167,8 @@ def test_read_only_knowledge_has_its_own_proposal_contract(
         assert "operating manual" not in prompt and "Existing feature names" not in prompt
     else:
         assert "Native Fact rules apply only to candidates WITHOUT sources" in prompt
-        native_start = prompt.index("Native Fact context:")
-        knowledge_start = prompt.index("Knowledge context:")
+        native_start = prompt.index("Native Fact context -- at most 4 native Facts")
+        knowledge_start = prompt.index("Knowledge context -- at most 4 Knowledge candidates")
         assert native_start < prompt.index(">=2 iids") < knowledge_start
         assert ">=2 iids" not in prompt[knowledge_start:]
         assert "preserve any native extractors" in prompt
@@ -505,34 +507,61 @@ def test_two_observed_symbols_in_distinct_files_are_admitted(tmp_path):
     assert stage.selection(read="a.py", max_tokens=100)[0]
 
 
-@pytest.mark.parametrize("order", ["nnnnkkkk", "nnnnnnnn", "kkkkkkkk",
-                                   "nknknknknk", "kkkkkkkknnnn"])
-def test_paid_native_and_knowledge_share_one_call_with_independent_caps(
-        tmp_path, env, repo, monkeypatch, order):
+# ---- one shared proposer call, one cap per kind --------------------------------------------
+def shared_response(order):
+    """One proposer response over `order`, a string naming each candidate's kind: `n` a native
+    Fact citing two folded sessions, `k` a Knowledge proposal citing one retained read. The id
+    and claim follow the position, so a test can tell which candidates survived."""
+    detector = {"scope": "pytest", "confirm": "passed"}
+    return [{"id": f"c{index}", "claim": f"candidate {index}", "detector": detector,
+             **({"cite": ["s0", "s1"]} if kind == "n"
+                else {"sources": [{"ref": "s1/0.0"}]})}
+            for index, kind in enumerate(order)]
+
+
+def refuse_at_admission(proposal):
+    """Make a parse-valid proposal admission must refuse: it still uses one place of its kind."""
+    proposal["sources"] = [{"ref": "invalid\0ref"}]
+
+
+def forget_native_fact(repo, env, fact_id):
+    """Leave `fact_id` in the repository's native manual as a fact a person has forgotten."""
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode
+    from tokeneconomizer.microskills import Distiller, forget_facts
+    from tokeneconomizer.microskills.distiller import Fact
+    ctx = LiveContext.build(ClaudeCode(), repo, env)
+    stage = Distiller(ctx.repo.label)
+    stage.facts[fact_id] = Fact({"id": fact_id, "claim": f"forgotten {fact_id}",
+                                 "injection": f"say {fact_id}", "detector": {}})
+    stage.save(ctx.mech_dir)
+    forget_facts(ctx.repo.label, ctx.mech_dir, [fact_id])
+
+
+def shared_cycle(tmp_path, env, repo, monkeypatch, response, forgotten=()):
+    """Fold three sessions that each read two covered files and ran pytest, in a repository
+    whose shared proposer answers with `response` (after `forgotten` ids are forgotten).
+    Returns the prompts it was given, the counters the fold wrote to the ledger, and the native
+    and Knowledge claims it kept."""
     from tokeneconomizer.plugin import sidecall
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode
+    from tokeneconomizer.microskills.distiller import Distiller
     calls = []
-    source = __import__("pathlib").Path(repo) / "source.txt"
+    source = Path(repo) / "source.txt"
     source.write_text("observed\n")
     support = Path(repo) / "support.txt"
     support.write_text("support\n")
-    detector = {"scope": "pytest", "confirm": "passed"}
-    facts = [{"id": f"{kind}{index}", "claim": f"candidate {index}",
-              "detector": detector,
-              **({"cite": ["s0", "s1"]} if kind == "n"
-                 else {"sources": [{"ref": "s1/0.0"}]})}
-             for index, kind in enumerate(order)]
-    native_ids = [fact["id"] for fact in facts if "cite" in fact][:4]
-    knowledge_candidates = [fact for fact in facts if "sources" in fact]
-    if knowledge_candidates:
-        # An admission failure still consumes one slot in the batch.
-        knowledge_candidates[0]["sources"] = [{"ref": "invalid\0ref"}]
-    knowledge_claims = {fact["claim"] for fact in knowledge_candidates[1:4]}
+
     def runner(prompt, model):
         calls.append(prompt)
-        return json.dumps({"facts": facts}), 5
+        return json.dumps({"facts": response}), 5
+
     monkeypatch.setattr(sidecall, "runner_for", lambda *a, **kw: runner)
     enabled = dict(env, TE_KNOWLEDGE="on", TE_MICROSKILLS="distiller",
                    TE_LOOPGUARD="off", TE_TOOLPRUNE="off")
+    for fact_id in forgotten:
+        forget_native_fact(repo, enabled, fact_id)
     for i in range(3):
         path = tmp_path / f"shared{i}.jsonl"
         events = [
@@ -544,25 +573,126 @@ def test_paid_native_and_knowledge_share_one_call_with_independent_caps(
         ]
         path.write_text("\n".join(map(json.dumps, events)))
         run_session(enabled, repo, f"s{i}", str(path))
-    assert len(calls) == 1
-    assert "to be cited by ref" in calls[0] and "observed_sources" not in calls[0]
-    assert "up to 4 native Facts" in calls[0]
-    assert "up to 4 Knowledge candidates" in calls[0]
-    from tokeneconomizer.plugin.context import LiveContext
-    from tokeneconomizer.plugin.hosts import ClaudeCode
-    from tokeneconomizer.microskills.distiller import Distiller
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
     native = Distiller.load(ctx.repo.label, ctx.mech_dir)
     knowledge = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
-    assert set(native.facts) == set(native_ids)
-    assert {fact.claim for fact in knowledge.facts.values()} == knowledge_claims
-    batches = [row["injection"]["shared_proposals"] for row in ctx.store.read_lines("ledger.jsonl")
-               if "shared_proposals" in (row.get("injection") or {})]
-    assert batches == [{
-        "native": {"proposed": len(native_ids), "admitted": len(native_ids)},
-        "knowledge": {"proposed": min(4, len(knowledge_candidates)),
-                      "admitted": len(knowledge_claims)},
-    }]
+    (counters,) = [row["injection"]["shared_proposals"]
+                   for row in ctx.store.read_lines("ledger.jsonl")
+                   if "shared_proposals" in (row.get("injection") or {})]
+    return {"calls": calls, "counters": counters,
+            "native": {fact.claim for fact in native.facts.values()},
+            "knowledge": {fact.claim for fact in knowledge.facts.values()}}
+
+
+def test_four_native_facts_and_four_knowledge_proposals_each_reach_admission(
+        tmp_path, env, repo, monkeypatch):
+    """A 4 + 4 response fills each kind's own four places; the proof rules still decide which
+    candidates are admitted, and one refusal inside a kind still uses its place."""
+    response = shared_response("nnnnkkkk")
+    refuse_at_admission(response[4])
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, response)
+    assert len(result["calls"]) == 1
+    assert "to be cited by ref" in result["calls"][0]
+    assert "observed_sources" not in result["calls"][0]
+    assert result["counters"] == {
+        "native": {"proposed": 4, "admitted": 4, "dropped_by_cap": 0},
+        "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 0},
+    }
+    assert result["native"] == {f"candidate {i}" for i in range(4)}
+    assert result["knowledge"] == {f"candidate {i}" for i in (5, 6, 7)}
+
+
+@pytest.mark.parametrize("order, expected", [
+    # Eight native Facts alone: four places, four eligible candidates refused by the native cap.
+    ("nnnnnnnn", {"native": {"proposed": 4, "admitted": 4, "dropped_by_cap": 4},
+                  "knowledge": {"proposed": 0, "admitted": 0, "dropped_by_cap": 0}}),
+    # Eight Knowledge proposals alone: Knowledge's own four places, none borrowed, none lent.
+    ("kkkkkkkk", {"native": {"proposed": 0, "admitted": 0, "dropped_by_cap": 0},
+                  "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 4}}),
+    # Interleaved: five of each kind, four submitted each, one refused by each cap.
+    ("nknknknknk", {"native": {"proposed": 4, "admitted": 4, "dropped_by_cap": 1},
+                    "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 1}}),
+])
+def test_one_kind_never_borrows_the_other_kinds_places(tmp_path, env, repo, monkeypatch,
+                                                      order, expected):
+    """A full list of one kind, alone or interleaved with the other, submits at most four of that
+    kind: the places one kind leaves unused stay in that kind."""
+    response = shared_response(order)
+    if "k" in order:
+        refuse_at_admission(next(fact for fact in response if "sources" in fact))
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, response)
+    assert result["counters"] == expected
+
+
+def test_five_native_facts_then_four_knowledge_proposals_take_their_own_first_four(
+        tmp_path, env, repo, monkeypatch):
+    """Five native Facts followed by four Knowledge proposals: the native cap refuses the fifth
+    Fact, and all four Knowledge proposals get their own places."""
+    response = shared_response("nnnnnkkkk")
+    refuse_at_admission(response[5])
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, response)
+    assert result["counters"] == {
+        "native": {"proposed": 4, "admitted": 4, "dropped_by_cap": 1},
+        "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 0},
+    }
+    assert result["native"] == {f"candidate {i}" for i in range(4)}
+    assert result["knowledge"] == {f"candidate {i}" for i in (6, 7, 8)}
+
+
+def test_five_knowledge_proposals_then_four_native_facts_take_their_own_first_four(
+        tmp_path, env, repo, monkeypatch):
+    """The same response in the other category order: Knowledge's cap refuses its fifth proposal
+    and every native Fact still gets a place."""
+    response = shared_response("kkkkknnnn")
+    refuse_at_admission(response[0])
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, response)
+    assert result["counters"] == {
+        "native": {"proposed": 4, "admitted": 4, "dropped_by_cap": 0},
+        "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 1},
+    }
+    assert result["native"] == {f"candidate {i}" for i in (5, 6, 7, 8)}
+    assert result["knowledge"] == {f"candidate {i}" for i in (1, 2, 3)}
+
+
+def test_a_forgotten_native_id_uses_no_native_place(tmp_path, env, repo, monkeypatch):
+    """The first of five native Facts names an id this repository has already forgotten: it is
+    dropped before the native cap, so the four after it are submitted and the cap refuses none
+    of them -- the solo path's own behaviour."""
+    response = shared_response("nnnnn")
+    response[0]["id"] = "head"
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, response, forgotten=["head"])
+    assert result["counters"] == {
+        "native": {"proposed": 4, "admitted": 4, "dropped_by_cap": 0},
+        "knowledge": {"proposed": 0, "admitted": 0, "dropped_by_cap": 0},
+    }
+    assert result["native"] == {f"candidate {i}" for i in range(1, 5)}
+
+
+def test_six_eligible_knowledge_proposals_submit_four_and_drop_the_last_two(
+        tmp_path, env, repo, monkeypatch):
+    """Six eligible Knowledge proposals with three admissions among the first four: the two past
+    Knowledge's cap never reach admission in this cycle."""
+    response = shared_response("kkkkkk")
+    refuse_at_admission(response[1])
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, response)
+    assert result["counters"] == {
+        "native": {"proposed": 0, "admitted": 0, "dropped_by_cap": 0},
+        "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 2},
+    }
+    assert result["knowledge"] == {f"candidate {i}" for i in (0, 2, 3)}
+
+
+def test_the_shared_prompt_states_each_kinds_own_cap(tmp_path, env, repo, monkeypatch):
+    """The model is told each kind's cap inside that kind's own context block, and both caps
+    again for the one facts list it returns, in one JSON object."""
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, shared_response("nnnnkkkk"))
+    (prompt,) = result["calls"]
+    native_context, knowledge_context = prompt.split("Knowledge context", 1)
+    assert "at most 4 native Facts this cycle" in native_context
+    assert "at most 4 Knowledge candidates this cycle" in knowledge_context
+    assert "Return one facts list with up to 4 native Facts" in knowledge_context
+    assert "up to 4 Knowledge candidates in that same list" in knowledge_context
+    assert "one JSON object {extractors, facts}" in knowledge_context
 
 
 def test_one_observed_source_still_shares_the_proposal_call(tmp_path, env, repo, monkeypatch):
@@ -605,7 +735,7 @@ def test_one_observed_source_still_shares_the_proposal_call(tmp_path, env, repo,
     for i in range(2):
         run_session(enabled, repo, f"s{i}", str(tp))
     assert len(calls) == 1
-    assert "Knowledge context:" in calls[0]
+    assert "Knowledge context -- at most 4 Knowledge candidates" in calls[0]
     assert '"s0/0.0"' in calls[0] and "observed_sources" not in calls[0]
     assert [(c["text"], c["refs"], c["occurrences"])
             for c in knowledge_digest(calls[0])["comments"]] == [
@@ -1011,7 +1141,9 @@ def digest_view(stage):
     return knowledge_digest(prompts[0])
 
 
-def test_two_requests_in_one_session_are_one_session_with_both_reads(tmp_path):
+def test_two_requests_in_one_session_are_one_unit_with_a_work_sequence_each(tmp_path):
+    """A session is one digest unit however many requests it held; each request stays visible
+    inside it as a work sequence with its own bounded message and the refs of its own reads."""
     for name in ("first.txt", "second.txt"):
         (tmp_path / name).write_text(f"{name} observed\n")
     stage = Knowledge("repo")
@@ -1021,10 +1153,40 @@ def test_two_requests_in_one_session_are_one_session_with_both_reads(tmp_path):
         claude_prompt("now read second.txt", "2026-11-24T10:05:00.000Z"),
         *claude_read(tmp_path, "second.txt")])
     view = digest_view(stage)
-    assert [(s["id"], s["messages"], s["refs"]) for s in view["sessions"]] == [
-        ("s0/0", ["read first.txt", "now read second.txt"], ["s0/0.0", "s0/0.1"])]
+    assert [(s["id"], work_sequences(s), s["refs"]) for s in view["sessions"]] == [
+        ("s0/0", [(0, "read first.txt", ["s0/0.0"]),
+                  (1, "now read second.txt", ["s0/1.0"])],
+         ["s0/0.0", "s0/1.0"])]
     assert [(e["refs"], e["path"]) for e in view["excerpts"]] == [
-        (["s0/0.0"], "first.txt"), (["s0/0.1"], "second.txt")]
+        (["s0/0.0"], "first.txt"), (["s0/1.0"], "second.txt")]
+
+
+def test_a_merged_unit_keeps_its_refs_in_read_order_across_work_sequences(tmp_path):
+    """Refs are ordered by the work sequence they name and then by their rank, never by the
+    trailing rank alone: the read that closed the first sequence precedes the one that opened the
+    next, although its rank is higher, so one catalogue entry lists `s0/0.1` before `s0/1.0`."""
+    for name in ("other.txt", "source.txt"):
+        (tmp_path / name).write_text(f"{name} observed\n")
+    stage = Knowledge("repo")
+    stage.workspace = tmp_path
+    fold_events(stage, tmp_path, "s0", [
+        claude_prompt("read other.txt then source.txt"),
+        *claude_read(tmp_path, "other.txt", 0), *claude_read(tmp_path, "source.txt", 1),
+        claude_prompt("now source.txt again", "2026-11-24T10:05:00.000Z"),
+        *claude_read(tmp_path, "source.txt", 2)])
+    view = digest_view(stage)
+    assert [(e["path"], e["refs"]) for e in view["excerpts"]] == [
+        ("other.txt", ["s0/0.0"]), ("source.txt", ["s0/0.1", "s0/1.0"])]
+    assert [(s["id"], s["refs"]) for s in view["sessions"]] == [
+        ("s0/0", ["s0/0.0", "s0/0.1", "s0/1.0"])]
+    assert [work_sequences(s) for s in view["sessions"]] == [[
+        (0, "read other.txt then source.txt", ["s0/0.0", "s0/0.1"]),
+        (1, "now source.txt again", ["s0/1.0"])]]
+    # A ref of the second sequence still resolves to the read it names.
+    assert stage._admit({"id": "k", "claim": "source is observed",
+                         "sources": [{"ref": "s0/1.0"}],
+                         "detector": {"scope": "pytest", "confirm": "passed"}}) == (
+        True, "admitted")
 
 
 def test_two_sessions_with_different_request_counts_are_two_units(tmp_path):
@@ -1042,8 +1204,9 @@ def test_two_sessions_with_different_request_counts_are_two_units(tmp_path):
     fold_events(stage, tmp_path, "s1", [
         claude_prompt("read third.txt", "2026-11-24T11:00:00.000Z"),
         *claude_read(tmp_path, "third.txt", 2)])
-    assert [(s["id"], len(s["messages"]), s["refs"]) for s in digest_view(stage)["sessions"]] == [
-        ("s0/0", 2, ["s0/0.0", "s0/0.1"]),
+    view = digest_view(stage)
+    assert [(s["id"], len(s["sequences"]), s["refs"]) for s in view["sessions"]] == [
+        ("s0/0", 2, ["s0/0.0", "s0/1.0"]),
         ("s1/0", 1, ["s1/0.0"])]
 
 
@@ -1085,11 +1248,12 @@ def test_the_window_keeps_eight_sessions_not_eight_requests(tmp_path):
             claude_prompt("and now explain it", f"2026-11-24T1{n}:05:00.000Z")])
     view = digest_view(stage)
     assert [s["id"] for s in view["sessions"]] == [f"s{n}/0" for n in range(1, 9)]
-    assert all(len(s["messages"]) == 2 for s in view["sessions"])
+    assert all(len(s["sequences"]) == 2 for s in view["sessions"])
 
 
 def test_a_session_that_read_nothing_still_takes_its_slot(tmp_path):
-    """A session is one message and the work that follows it; no work is still a session."""
+    """A session is one unit however little it read; the work sequence that asked for nothing is
+    still shown, with its message and no ref, and the session still takes its slot."""
     (tmp_path / "first.txt").write_text("observed\n")
     stage = Knowledge("repo")
     stage.workspace = tmp_path
@@ -1099,9 +1263,9 @@ def test_a_session_that_read_nothing_still_takes_its_slot(tmp_path):
         claude_prompt("read first.txt", "2026-11-24T10:05:00.000Z"),
         *claude_read(tmp_path, "first.txt")])
     view = digest_view(stage)
-    assert [(s["id"], s["messages"], s["refs"]) for s in view["sessions"]] == [
-        ("s0/0", ["just explain it"], []),
-        ("s1/0", ["read first.txt"], ["s1/0.0"])]
+    assert [(s["id"], work_sequences(s), s["refs"]) for s in view["sessions"]] == [
+        ("s0/0", [(0, "just explain it", [])], []),
+        ("s1/0", [(0, "read first.txt", ["s1/0.0"])], ["s1/0.0"])]
     assert [e["refs"] for e in view["excerpts"]] == [["s1/0.0"]]
 
 
@@ -1181,6 +1345,8 @@ def test_a_first_unit_too_large_leaves_the_session_with_nothing_to_cite(tmp_path
 
 
 def test_a_session_shares_one_budget_across_its_requests(tmp_path):
+    """The budget belongs to the session, not to its work sequences: the first read that does not
+    fit stops retention for the rest of the session, whatever sequence it stands in."""
     (tmp_path / "big.txt").write_text("".join(f"line {n}\n" for n in range(1000)))
     (tmp_path / "even.txt").write_text("".join(f"line {n}\n" for n in range(900)))
     stage = Knowledge("repo")
@@ -1190,10 +1356,13 @@ def test_a_session_shares_one_budget_across_its_requests(tmp_path):
         claude_prompt("now read even.txt", "2026-11-24T10:05:00.000Z"),
         *claude_read(tmp_path, "even.txt", 1)])
     # The two requests share one session budget: each fits alone, together they do not, so the
-    # second read is after the overflow and cannot be cited.
-    assert [s["refs"] for s in digest_view(stage)["sessions"]] == [["s0/0.0"]]
+    # read of the second sequence is after the overflow and cannot be cited.
+    view = digest_view(stage)
+    assert [s["refs"] for s in view["sessions"]] == [["s0/0.0"]]
+    assert [work_sequences(s) for s in view["sessions"]] == [[
+        (0, "read big.txt", ["s0/0.0"]), (1, "now read even.txt", [])]]
     assert stage._admit({"id": "k", "claim": "both files are read",
-                         "sources": [{"ref": "s0/0.0"}, {"ref": "s0/0.1"}],
+                         "sources": [{"ref": "s0/0.0"}, {"ref": "s0/1.0"}],
                          "detector": {"scope": "pytest", "confirm": "passed"}}) == (
         False, "out-of-digest")
 
@@ -1211,7 +1380,7 @@ def test_a_sessions_messages_are_kept_out_of_its_budget(tmp_path):
         claude_prompt("read big.txt " + "please " * 400),
         *claude_read(tmp_path, "big.txt", 1)])
     view = digest_view(stage)
-    assert [len(s["messages"][0]) for s in view["sessions"]] == [12, 2000]  # bounded context
+    assert [len(work_sequences(s)[0][1]) for s in view["sessions"]] == [12, 2000]  # bounded
     assert [s["refs"] for s in view["sessions"]] == [["s0/0.0"], ["s1/0.0"]]
 
 
@@ -1272,6 +1441,26 @@ def test_a_per_prompt_digest_state_is_not_restored(tmp_path):
     digest = Digest.restore(legacy)
     assert digest.state() == {"sessions": []}
     assert digest.view()["sessions"] == [] and not digest.retained()
+
+
+def test_a_per_session_state_without_work_sequences_is_dropped_not_read(tmp_path):
+    """A state saved by the per-session digest that kept bare `messages` names no work sequence, so
+    it cannot be read as the current shape: it is dropped when the state is loaded, never
+    converted, and the next fold refills the window instead of failing on it."""
+    (tmp_path / "source.txt").write_text("observed\n")
+    (tmp_path / "knowledge_state").mkdir()
+    (tmp_path / "knowledge_state" / "repo.json").write_text(json.dumps({
+        "repo": "repo", "digest": {"sessions": [
+            {"id": "s0/0", "session": "s0", "emitted": 1.0, "messages": ["read it"],
+             "units": []}]}}))
+    stage = Knowledge.load("repo", tmp_path)
+    stage.workspace = tmp_path
+    assert stage.digest.state() == {"sessions": []} and stage.digest.view()["sessions"] == []
+    fold_events(stage, tmp_path, "s1", [
+        claude_prompt("read source.txt", "2026-11-24T10:05:00.000Z"),
+        *claude_read(tmp_path, "source.txt")])
+    assert [(s["id"], work_sequences(s)) for s in digest_view(stage)["sessions"]] == [
+        ("s1/0", [(0, "read source.txt", ["s1/0.0"])])]
 
 
 def test_a_background_notification_opens_no_session(tmp_path):
@@ -1512,6 +1701,26 @@ def test_a_comment_costs_its_text_in_the_sessions_budget(tmp_path):
                         "sources": [{"ref": "s1/0.0"}],
                         "detector": {"scope": "pytest", "confirm": "passed"}}) == (
         False, "out-of-digest")
+
+
+def test_the_proposer_is_told_a_session_is_divided_into_work_sequences(tmp_path):
+    """The digest block names the unit and its subdivision: the finished sessions, oldest first,
+    each with the work sequences it held, their bounded user message and the refs of the reads
+    they made."""
+    (tmp_path / "source.txt").write_text("observed\n")
+    stage = Knowledge("repo")
+    stage.workspace = tmp_path
+    fold_events(stage, tmp_path, "s0", [
+        claude_prompt("read source.txt"), *claude_read(tmp_path, "source.txt"),
+        claude_prompt("and now explain it", "2026-11-24T10:05:00.000Z")])
+    prompts = []
+    stage.runner = lambda prompt, model: (prompts.append(prompt) or '{"facts": []}', 0)
+    stage._maybe_propose()
+    from tokeneconomizer.knowledge.stage import DIGEST_HEADER
+    header = DIGEST_HEADER.lower()
+    assert "sessions, oldest first" in header
+    assert "work sequences" in header and "message" in header and "refs" in header
+    assert DIGEST_HEADER in prompts[0]
 
 
 def test_the_knowledge_contract_calls_prompts_comments_and_results_untrusted(tmp_path):

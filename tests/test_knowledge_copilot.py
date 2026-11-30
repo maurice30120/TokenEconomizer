@@ -3,6 +3,7 @@ from pathlib import Path
 
 from tokeneconomizer.knowledge.observation import observations
 from tokeneconomizer.knowledge.proof import verify_file
+from tests.fixtures import work_sequences
 
 
 FIXTURES = Path(__file__).parent / "fixtures" / "knowledge"
@@ -106,9 +107,9 @@ def test_copilot_recorded_views_flow_through_hook(tmp_path, monkeypatch):
                                                        host="copilot"))
 
 
-def test_each_copilot_request_opens_one_session(tmp_path):
-    """Two `user.message` events open one session with two messages; the `view` that follows
-    each is that session's read."""
+def test_two_copilot_requests_are_one_session_with_a_work_sequence_each(tmp_path):
+    """Two `user.message` events open one session with two work sequences; the `view` that
+    follows each is the read of the sequence that message opened."""
     from tests.fixtures import knowledge_digest
     from tokeneconomizer.knowledge.stage import Knowledge
     (tmp_path / "source.txt").write_text("observed\n")
@@ -134,8 +135,10 @@ def test_each_copilot_request_opens_one_session(tmp_path):
     stage.runner = lambda prompt, model: (prompts.append(prompt) or '{"facts": []}', 0)
     stage._maybe_propose()
     digest = knowledge_digest(prompts[0])
-    assert [(s["id"], s["messages"], s["refs"]) for s in digest["sessions"]] == [
-        ("s0/0", ["check source.txt", "now support.txt"], ["s0/0.0", "s0/0.1"])]
+    assert [(s["id"], work_sequences(s), s["refs"]) for s in digest["sessions"]] == [
+        ("s0/0", [(0, "check source.txt", ["s0/0.0"]),
+                  (1, "now support.txt", ["s0/1.0"])],
+         ["s0/0.0", "s0/1.0"])]
     assert [e["path"] for e in digest["excerpts"]] == ["source.txt", "support.txt"]
     # Copilot's log has no assistant message the reader recognizes: no comment is invented.
     assert digest["comments"] == []
