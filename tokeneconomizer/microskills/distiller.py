@@ -872,7 +872,7 @@ class Distiller(Forgetting):
 
     def _state_extra(self):
         """A subclass's own state, written to its state file under its own keys (`Knowledge`
-        keeps its sequence digest there)."""
+        keeps its session digest there)."""
         return {}
 
     def _restore_extra(self, state):

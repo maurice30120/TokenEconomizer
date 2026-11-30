@@ -3,6 +3,7 @@ from pathlib import Path
 
 from tokeneconomizer.knowledge.observation import observations
 from tokeneconomizer.knowledge.stage import Knowledge
+from tests.fixtures import work_sequences
 
 
 def test_real_pi_session_recordings(tmp_path):
@@ -79,15 +80,9 @@ def test_pi_hook_learns_from_recorded_active_sessions(tmp_path, monkeypatch):
     # Admitted on the fold that proposes it, and injectable at once: no confirmation to earn.
     assert counts == [(0, 0), (1, 1), (1, 1), (1, 1), (1, 1)]
     start = {"hook_event_name": "SessionStart", "source": "startup", "session_id": "next", "cwd": str(repo)}
-    assert "Pi observation" in call(env, start, host="pi")["hookSpecificOutput"]["additionalContext"]
-    fid = next(iter(Knowledge.load(workspace_id(ctx.repo.label, str(repo)), ctx.mech_dir).facts))
-    call(env, dict(start, hook_event_name="SessionEnd", reason="other",
-                   transcript_path=str(tmp_path / "s0.jsonl")), host="pi")
-    row = next(row for row in ctx.store.read_lines("ledger.jsonl") if row["session_id"] == "next")
-    assert row["knowledge"]["injected_cards"] == [fid]
-    assert row["knowledge"]["injected_tokens"] > 0
+    assert call(env, start, host="pi") == {}     # no Knowledge at session start
     payload = dict(start, hook_event_name="UserPromptSubmit", prompt="explain source.txt")
-    assert call(env, payload, host="pi") == {}
+    assert call(env, payload, host="pi") == {}   # none after a prompt either
     assert call(env, dict(payload, session_id="other", prompt="rename widget"), host="pi") == {}
     # A read of the covered file: the extension sends it as a steering message after the result.
     read = {"hook_event_name": "PostToolUse", "session_id": "read", "cwd": str(repo), "tool_name": "read",
@@ -99,10 +94,10 @@ def test_pi_hook_learns_from_recorded_active_sessions(tmp_path, monkeypatch):
     call(env, dict(read, hook_event_name="SessionEnd", reason="other",
                    transcript_path=str(tmp_path / "s0.jsonl")), host="pi")
     read_row = next(row for row in ctx.store.read_lines("ledger.jsonl") if row["session_id"] == "read")
+    fid = next(iter(Knowledge.load(workspace_id(ctx.repo.label, str(repo)), ctx.mech_dir).facts))
     assert read_row["knowledge"]["injected_cards"] == [fid]
     assert read_row["knowledge"]["injected_tokens"] > 0
     from tokeneconomizer.plugin import cli
-    fid = next(iter(Knowledge.load(workspace_id(ctx.repo.label, str(repo)), ctx.mech_dir).facts))
     for key, value in env.items():
         monkeypatch.setenv(key, value)
     def command(action):
@@ -152,7 +147,7 @@ def capture_read(root, args, text, tool_use_id="r", session_id="s"):
 def reads_session(path, root, reads, bash=None, details=None,
                   message="Work on the files.", stamp="2026-11-24T10:00:00.000Z"):
     """A Pi session log: one real user message, then an assistant turn per (id, args) and its
-    tool result. The message opens the session's first work sequence, so the reads are its
+    tool result. The message opens the session, so the reads are its
     first units (`<iid>/0.0`, `<iid>/0.1`...)."""
     entries = [{"type": "session", "version": 3, "id": "s", "cwd": str(root)},
                {"type": "message", "id": "p", "parentId": None, "timestamp": stamp,
@@ -406,7 +401,7 @@ def test_partial_reads_of_two_versions_of_a_file_do_not_merge():
     assert changed["observed"]["reads"] == [{"offset": 4, "lines": 1}]
 
 
-# ---- the digest on Pi: real messages, the active branch, one sequence each ------------------
+# ---- the digest on Pi: real messages, the active branch, one session each ----------------
 def pi_session(root, turns):
     """A Pi session log on one branch: `turns` is [(stamp, message, reads)], where `message` is
     the entry-level `message` dict to write (None for none) and `reads` are the reads it made,
@@ -444,7 +439,7 @@ def pi_digest(stage):
     return knowledge_digest(prompts[0])
 
 
-def test_a_recorded_pi_request_opens_the_first_sequence(tmp_path):
+def test_a_recorded_pi_request_opens_the_first_session(tmp_path):
     fixtures = Path(__file__).parent / "fixtures" / "knowledge"
     transcript = tmp_path / "complete.jsonl"
     transcript.write_text((fixtures / "pi-complete.jsonl").read_text()
@@ -454,16 +449,16 @@ def test_a_recorded_pi_request_opens_the_first_sequence(tmp_path):
     stage.workspace, stage.host = tmp_path, "pi"
     stage.update(transcript, iid="s0")
     view = pi_digest(stage)
-    # The recording's own `system` message opens nothing; its one real prompt does.
-    assert [(s["id"], s["message"], s["refs"]) for s in view["sequences"]] == [
-        ("s0/0", "Read source.txt and finish.", ["s0/0.0"])]
+    # The recording's own `system` message opens nothing; its one real prompt opens a sequence.
+    assert [(s["id"], work_sequences(s), s["refs"]) for s in view["sessions"]] == [
+        ("s0/0", [(0, "Read source.txt and finish.", ["s0/0.0"])], ["s0/0.0"])]
     assert [(e["refs"], e["path"], len(e["version"])) for e in view["excerpts"]] == [
         (["s0/0.0"], "source.txt", 12)]
     # What the agent said after that read is shown next to it.
     assert [(c["text"], c["refs"]) for c in view["comments"]] == [("Done.", ["s0/0.0"])]
 
 
-def test_pi_injected_and_system_messages_open_no_work_sequence(tmp_path):
+def test_pi_injected_and_system_messages_open_no_session(tmp_path):
     (tmp_path / "source.txt").write_text("observed\n")
     path = tmp_path / "pi.jsonl"
     path.write_text("\n".join(map(json.dumps, pi_session(tmp_path, [
@@ -479,12 +474,12 @@ def test_pi_injected_and_system_messages_open_no_work_sequence(tmp_path):
     stage.workspace, stage.host = tmp_path, "pi"
     stage.update(path, iid="s0")
     view = pi_digest(stage)
-    assert [(s["id"], s["message"], s["refs"]) for s in view["sequences"]] == [
-        ("s0/0", "read source.txt", ["s0/0.0"])]
+    assert [(s["id"], work_sequences(s), s["refs"]) for s in view["sessions"]] == [
+        ("s0/0", [(0, "read source.txt", ["s0/0.0"])], ["s0/0.0"])]
 
 
 def test_pi_follows_the_active_branch_only(tmp_path):
-    """An abandoned exchange stays in the log; its message opens no sequence."""
+    """An abandoned exchange stays in the log; its message opens no work sequence."""
     (tmp_path / "first.txt").write_text("first\n")
     (tmp_path / "second.txt").write_text("second\n")
     (tmp_path / "abandoned.txt").write_text("abandoned\n")
@@ -507,9 +502,11 @@ def test_pi_follows_the_active_branch_only(tmp_path):
     stage.workspace, stage.host = tmp_path, "pi"
     stage.update(path, iid="s0")
     view = pi_digest(stage)
-    assert [(s["id"], s["message"]) for s in view["sequences"]] == [
-        ("s0/0", "read first.txt"), ("s0/1", "read second.txt")]
-    assert [e["path"] for e in view["excerpts"]] == ["first.txt", "second.txt"]
+    assert [(s["id"], work_sequences(s)) for s in view["sessions"]] == [
+        ("s0/0", [(0, "read first.txt", ["s0/0.0"]),
+                  (1, "read second.txt", ["s0/1.0"])])]
+    assert [(e["path"], e["refs"]) for e in view["excerpts"]] == [
+        ("first.txt", ["s0/0.0"]), ("second.txt", ["s0/1.0"])]
 
 
 def test_a_pi_request_naming_an_issue_or_a_skill_is_an_ordinary_request(tmp_path):
@@ -525,8 +522,8 @@ def test_a_pi_request_naming_an_issue_or_a_skill_is_an_ordinary_request(tmp_path
     stage.workspace, stage.host = tmp_path, "pi"
     stage.update(path, iid="s0")
     view = pi_digest(stage)
-    assert [(s["id"], s["message"], s["refs"]) for s in view["sequences"]] == [
-        ("s0/0", "fix #123 with /codetour", ["s0/0.0"])]
+    assert [(s["id"], work_sequences(s), s["refs"]) for s in view["sessions"]] == [
+        ("s0/0", [(0, "fix #123 with /codetour", ["s0/0.0"])], ["s0/0.0"])]
 
 
 def test_disjoint_fragments_of_one_version_are_one_entry_with_their_own_lines(tmp_path):
@@ -546,7 +543,7 @@ def test_disjoint_fragments_of_one_version_are_one_entry_with_their_own_lines(tm
     stage.update(path, iid="s0", captures=captures)
     (entry,) = pi_digest(stage)["excerpts"]
     assert entry["path"] == "source.py" and entry["refs"] == ["s0/0.0", "s0/0.1"]
-    assert entry["counts"] == {"reads": 2, "sequences": 1, "sessions": 1}
+    assert entry["counts"] == {"reads": 2, "sessions": 1}
     assert [(f["refs"], f["symbols"], f["observed_lines"], f["text"])
             for f in entry["fragments"]] == [
         (["s0/0.0"], ["alpha"], "2-2 of 7", "    return 1"),
@@ -658,7 +655,7 @@ def test_a_complete_read_of_one_version_subsumes_a_partial_read_of_it(tmp_path):
     stage.update(second, iid="s1")
     (entry,) = pi_digest(stage)["excerpts"]
     assert entry["refs"] == ["s0/0.0", "s1/0.0"]
-    assert entry["counts"] == {"reads": 2, "sequences": 2, "sessions": 2}
+    assert entry["counts"] == {"reads": 2, "sessions": 2}
     assert entry["text"] == SOURCE.decode() and "observed_lines" not in entry
     assert stage._admit({"id": "k", "claim": "alpha returns one",
                          "sources": [{"ref": "s0/0.0", "symbol": "alpha"}],
@@ -763,8 +760,10 @@ def test_a_pi_user_message_ends_the_comment_window(tmp_path):
     stage.workspace, stage.host = tmp_path, "pi"
     stage.update(path, iid="s0")
     assert comments(stage) == []
-    assert [(s["id"], s["refs"]) for s in pi_digest(stage)["sequences"]] == [
-        ("s0/0", ["s0/0.0"]), ("s0/1", [])]
+    # The second message opens its own sequence, which retained nothing and so names no ref.
+    assert [(s["id"], work_sequences(s), s["refs"]) for s in pi_digest(stage)["sessions"]] == [
+        ("s0/0", [(0, "read source.py", ["s0/0.0"]), (1, "and now explain it", [])],
+         ["s0/0.0"])]
 
 
 def test_a_comment_survives_the_whole_file_read_that_subsumes_its_read(tmp_path):
@@ -831,7 +830,7 @@ def test_a_comment_on_one_call_series_survives_the_merge_of_its_reads(tmp_path):
     assert comments(stage) == [("lines two to four are one declaration",
                                 ["s0/0.0", "s0/0.1"], 1)]
     # The comment costs its text once, in the unit the two reads merged into.
-    (unit,) = stage.digest.sequences[0]["units"]
+    (unit,) = stage.digest.sessions[0]["units"]
     assert unit["comments"] == [{"text": "lines two to four are one declaration",
                                  "refs": ["s0/0.0", "s0/0.1"], "position": 5}]
     assert unit_chars(unit) == (len("source.py") + len("s0/0.0") + len("s0/0.1")
@@ -857,7 +856,7 @@ def test_a_comment_about_a_read_that_proves_nothing_is_not_shown(tmp_path):
     stage.workspace, stage.host = tmp_path, "pi"
     stage.update(path, iid="s0", captures=captures)
     view = pi_digest(stage)
-    assert len(stage.digest.sequences[0]["units"]) == 1     # retained
+    assert len(stage.digest.sessions[0]["units"]) == 1     # retained
     assert view["excerpts"] == [] and view["comments"] == []
 
 

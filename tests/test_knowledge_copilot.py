@@ -3,6 +3,7 @@ from pathlib import Path
 
 from tokeneconomizer.knowledge.observation import observations
 from tokeneconomizer.knowledge.proof import verify_file
+from tests.fixtures import work_sequences
 
 
 FIXTURES = Path(__file__).parent / "fixtures" / "knowledge"
@@ -91,9 +92,9 @@ def test_copilot_recorded_views_flow_through_hook(tmp_path, monkeypatch):
         transcript.write_text(text + "\n".join(map(json.dumps, extra)))
         run_session(env, str(repo), f"s{i}", str(transcript), host="copilot")
     start = {"hook_event_name": "SessionStart", "source": "new", "session_id": "next", "cwd": str(repo)}
-    startup = call(env, start, host="copilot")["additionalContext"]
-    assert "Copilot observation" in startup
-    assert call(env, dict(start, source="resume"), host="copilot")["additionalContext"] == startup
+    assert "Copilot observation" not in json.dumps(call(env, start, host="copilot"))
+    assert "Copilot observation" not in json.dumps(call(env, dict(start, source="resume"),
+                                                       host="copilot"))
     payload = dict(start, hook_event_name="UserPromptSubmit", prompt="explain source.txt")
     assert call(env, payload, host="copilot") == {}
     # A read of the covered file: top-level additionalContext, after the tool's result.
@@ -102,11 +103,13 @@ def test_copilot_recorded_views_flow_through_hook(tmp_path, monkeypatch):
     assert "Copilot observation" in call(env, read, host="copilot")["additionalContext"]
     assert call(env, read, host="copilot") == {}
     (repo / "source.txt").write_text("changed\n")
-    assert "Copilot observation" not in json.dumps(call(env, dict(start, source="resume"), host="copilot"))
+    assert "Copilot observation" not in json.dumps(call(env, dict(read, session_id="changed"),
+                                                       host="copilot"))
 
 
-def test_each_copilot_request_opens_a_work_sequence(tmp_path):
-    """A `user.message` opens a sequence; the `view` that follows it is that sequence's read."""
+def test_two_copilot_requests_are_one_session_with_a_work_sequence_each(tmp_path):
+    """Two `user.message` events open one session with two work sequences; the `view` that
+    follows each is the read of the sequence that message opened."""
     from tests.fixtures import knowledge_digest
     from tokeneconomizer.knowledge.stage import Knowledge
     (tmp_path / "source.txt").write_text("observed\n")
@@ -132,9 +135,10 @@ def test_each_copilot_request_opens_a_work_sequence(tmp_path):
     stage.runner = lambda prompt, model: (prompts.append(prompt) or '{"facts": []}', 0)
     stage._maybe_propose()
     digest = knowledge_digest(prompts[0])
-    assert [(s["id"], s["message"], s["refs"]) for s in digest["sequences"]] == [
-        ("s0/0", "check source.txt", ["s0/0.0"]),
-        ("s0/1", "now support.txt", ["s0/1.0"])]
+    assert [(s["id"], work_sequences(s), s["refs"]) for s in digest["sessions"]] == [
+        ("s0/0", [(0, "check source.txt", ["s0/0.0"]),
+                  (1, "now support.txt", ["s0/1.0"])],
+         ["s0/0.0", "s0/1.0"])]
     assert [e["path"] for e in digest["excerpts"]] == ["source.txt", "support.txt"]
     # Copilot's log has no assistant message the reader recognizes: no comment is invented.
     assert digest["comments"] == []

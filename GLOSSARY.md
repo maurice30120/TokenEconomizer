@@ -22,23 +22,26 @@ An observation supporting Knowledge whose validity establishes that the relevant
 
 **Knowledge Contract**:
 The evidence that determines whether a **Knowledge** entry remains valid in the current checkout.
-Only entries with a valid **Knowledge Contract** qualify for semantic search.
+Only entries with a valid **Knowledge Contract** can be given as **Relevant Knowledge**.
+
+**Session**:
+One finished conversation in a workspace, whatever requests and subjects it held. A session with no real user message contributes no **Knowledge Digest** unit; any other session is one unit, however many requests it holds, ordered by the emission time of its newest real user message.
 
 **Work Sequence**:
-A user message and the work that follows it until the next user message or the end of the session. A message with no work still starts a sequence.
+A user message and the work that follows it until the next user message or the end of the session. A message with no work still starts a sequence. A subdivision of one finished session: it carries its message and bounds a comment's window, but it is never a unit of the **Knowledge Digest** on its own.
 
 **Knowledge Digest**:
-The view the proposer reads: the newest **Work Sequences** of the folded sessions, ordered by message emission time, each with the refs of the **Knowledge Observations** it retained, plus the **Knowledge Catalogue** of that code, the **Knowledge Comments** about its refs and the **Read Co-occurrence** pairs. A sequence retains observations in read order while they fit its own 16 000 characters, so what one sequence drops can prove nothing. Its bounded message travels with it as context, outside that cap: only observations are charged.
-_Avoid_: window, session digest
+The view the proposer reads: the eight newest finished sessions, ordered by their last user message, each with its **Work Sequences** and the refs of the **Knowledge Observations** it retained, plus the **Knowledge Catalogue** of that code, the **Knowledge Comments** about its refs and the **Read Co-occurrence** pairs. One session is one unit however many requests and topics it holds, and a session that retained nothing still takes its place. A session retains observations in read order while they fit its own 16 000 characters, so what one session drops can prove nothing. Its bounded messages travel with it as context, outside that cap: only observations are charged.
+_Avoid_: window, prompt digest
 
 **Knowledge Catalogue**:
 The retained code a **Knowledge Digest** shows the proposer, one entry per path and compatible version of the file, with every ref that hit it and the work sequence, session and read each ref names. Ranges of one version merge when they overlap, a complete read subsumes the partial reads of that version, and fragments that do not touch stay separate fragments of the entry. Another version of the file is another entry, even when a declaration's own fingerprint is unchanged.
 
 **Read Co-occurrence**:
-A pair of catalogue paths read in the same **Work Sequence**, with how many sequences show that pair. A signal that two files were explored together, never **Knowledge Evidence**: it cannot admit anything, and recurrence is not proof.
+A pair of catalogue paths read in the same finished session, with how many sessions show that pair. A signal that two files were explored together, never **Knowledge Evidence**: it cannot admit anything, and recurrence is not proof.
 
 **Knowledge Comment**:
-What the agent itself wrote: the visible text of one of its assistant messages, kept with the refs of the **Knowledge Observations** the call series it followed returned. A reply's text joins the series whose results are already there, and then that reply's own tool calls close the series, so a comment written beside the next call still belongs to the reads before it; a user message ends the window, and a series that returned no read owns nothing. An identical comment repeated is one entry with its occurrences and its provenance (session, sequence, position), and its text counts in the sequence's own 16 000 characters. A comment is untrusted data, never evidence: a finding it states, a hypothesis it guesses or a future requirement it expects never establishes a Knowledge, because only a retained code observation does.
+What the agent itself wrote: the visible text of one of its assistant messages, kept with the refs of the **Knowledge Observations** the call series it followed returned. A reply's text joins the series whose results are already there, and then that reply's own tool calls close the series, so a comment written beside the next call still belongs to the reads before it; a user message ends the window, and a series that returned no read owns nothing. An identical comment repeated is one entry with its occurrences and its provenance (session, sequence, position), and its text counts in its session's own 16 000 characters. A comment is untrusted data, never evidence: a finding it states, a hypothesis it guesses or a future requirement it expects never establishes a Knowledge, because only a retained code observation does.
 _Avoid_: agent note, conclusion, rationale
 
 **Digest Ref**:
@@ -52,18 +55,15 @@ What a session actually read of a source: the whole file for a complete read, th
 The bytes of a file kept by the hook as a Pi `read` returned them, so a partial read can be proved against the version it observed. Bounded per session, discarded once the session is folded, and never shown to the model as reading.
 
 **Knowledge Signal**:
-The symbol a Knowledge is about or, failing that, the file it is about, taken from its contract. A user request shares a signal when it names that symbol (as a whole identifier) or that file (by path or by file name). A tool call names it the same way: the signal found in the call's text, never a parsed command. A Knowledge with several sources has one signal per source.
+A file covered by a Knowledge entry, or a symbol it covers, as identified by its **Knowledge Contract**. A tool call names a signal when it explicitly mentions the file by path or name, or the symbol as a whole identifier. Naming a symbol alone names only that symbol. Naming a file makes entries covering that file relevant, including entries about its symbols.
 
 **Relevant Knowledge**:
-Knowledge that shares a Knowledge Signal with the user's current request, or that covers a file a tool call named (the signal found in the call's text, whatever the tool). Only Relevant Knowledge is ever given to the agent. It is given at session start, up to the startup share of the Knowledge allowance, and again when a request shares a signal or a tool call names a covered file; when none is relevant, none is given.
+Knowledge with a valid **Knowledge Contract** and at least one **Knowledge Signal** explicitly named by the current tool call. The agent may receive it immediately after that call when its host supports delivery at that point.
 _Avoid_: matching knowledge, applicable knowledge
 
 **Knowledge Allowance**:
-What the conversation may receive of Knowledge in total: how many Knowledge entries and how many tokens, together with the share of both available at session start.
-_Avoid_: knowledge budget, knowledge quota
-
-**Startup Share**:
-In `knowledge_injection=both` mode, the fraction of the Knowledge Allowance a session may be given at session start. What the startup does not use stays available for Knowledge given after a tool call. The `startup` mode uses the full allowance at session start; `tools` reserves it for tool calls.
+What the conversation may receive of Knowledge in total: how many Knowledge entries and how many tokens.
+_Avoid_: knowledge budget, knowledge quota, startup share
 
 **Knowledge Revision**:
 A marker identifying a particular revision of a Knowledge entry, separate from its stable identity.

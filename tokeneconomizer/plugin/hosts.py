@@ -127,32 +127,31 @@ class Host:
     end_run = "Press Ctrl+C to end the run."
     # Whether context returned from UserPromptSubmit reaches the model (verified per host).
     prompt_context = False
-    # Whether context that varies from one prompt to the next can be given where the prompt's
-    # context goes without changing the cached prefix of later requests. A host whose plugin
-    # adds prompt context to its system prompt cannot: it says False and gets no Knowledge.
-    prompt_knowledge = True
     # Whether context returned from PostToolUse reaches the model after the tool's result, at
     # the end of the conversation (verified per host, 2026-11-24: Claude Code, Copilot, Pi).
     # No host accepts it before the call: see "PreToolUse" in docs/PLUGIN.md.
     tool_context = False
-    knowledge_start_context = False
 
     def session_id(self, p):
         return str(p.get("session_id") or "")
 
     def named_files(self, p, signals=(), cwd="", root=""):
         """The workspace files this tool call names, strongest mention first, as
-        `(path, strength)` pairs; [] when the call names none. THE seam both callers share: the
-        gate that admits Knowledge after a tool call and the recorder of what the session named
-        take their answer from here, nowhere else.
+        `(signal, path, strength, kind)` tuples -- the signal the call's text named, the
+        workspace-relative file it belongs to, how strongly it matched, and whether that signal
+        is a symbol or the file itself; [] when the call names none. THE seam both callers share:
+        the gate that admits Knowledge after a tool call and the recorder of what the session
+        named take their answer from here, nowhere else. The signal is kept apart from the file it
+        belongs to: a matched symbol is not a mention of the file it was inferred in, and the kind
+        is the one the Knowledge's contract carries, never a guess from the signal's shape.
 
         A mention is a Knowledge Signal found in the call's text -- its symbol as a whole
         identifier, its path, or its bare file name -- whatever the tool: a shell `grep`, `sed`
         or `cat` naming a covered file, an edit or a write naming it, a host tool with its own
-        name for reading. `signals` pairs each nameable signal with the workspace-relative file
-        it belongs to. A mention is never a parsed command: no shell parser lives here, so an
-        `ls` naming a covered file and a `cat > file` writing over one name it too, and a
-        search that shows three lines of a file names as much as a full read; the Contract
+        name for reading. `signals` triples each nameable signal with the workspace-relative file
+        it belongs to and what it is. A mention is never a parsed command: no shell parser lives
+        here, so an `ls` naming a covered file and a `cat > file` writing over one name it too,
+        and a search that shows three lines of a file names as much as a full read; the Contract
         check at injection time, not this trigger, covers the stale card that can follow.
 
         A failed call names nothing. Structured paths and simple explicit paths in text are
@@ -184,11 +183,13 @@ class Host:
             lambda m: " " if outside(next(g for g in m.groups() if g is not None)) else m.group(),
             text)
         named = {}
-        for signal, file in signals:
-            strength = match_strength(text, signal)
-            if strength and strength > named.get(file, 0):
-                named[file] = strength
-        return sorted(named.items(), key=lambda pair: -pair[1])
+        for signal, file, kind in signals:
+            strength = match_strength(text, signal, kind)
+            if strength and strength > named.get((signal, file, kind), 0):
+                named[(signal, file, kind)] = strength
+        return sorted(((signal, file, strength, kind)
+                       for (signal, file, kind), strength in named.items()),
+                      key=lambda named_file: -named_file[2])
 
     def transcript(self, p):
         return p.get("transcript_path") or ""
@@ -209,11 +210,6 @@ class Host:
 
     def context(self, event, text):
         return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}
-
-    def prompt_message(self, event, text):
-        """Context that varies with the prompt (Relevant Knowledge), as it reaches the model: at
-        the end of the conversation, after what the cached prefix holds."""
-        return self.context(event, text)
 
     def notice(self, text):
         return {"systemMessage": text}
@@ -507,13 +503,7 @@ class Pi(Host):
     name = "pi"
     prompt_context = True              # the extension appends it to the session's section
     tool_context = True                # verified 1.6.0: its steering message follows the result
-    knowledge_start_context = True
 
-    def prompt_message(self, event, text):
-        # `promptMessage`, not `additionalContext`: the extension adds the latter to the system
-        # prompt section it sets again on every prompt, which a prompt-varying text must not
-        # rewrite. It sends this one as a message after the user's prompt.
-        return {"hookSpecificOutput": {"hookEventName": event, "promptMessage": text}}
     # 1.3.0: Esc aborts the turn and its command; Ctrl+C ends `pi -p`, but a command it started
     # runs on (detached) until it finishes.
     interrupt = "Press Esc to abort it."
@@ -558,7 +548,6 @@ class OpenCode(Host):
     """
     name = "opencode"
     prompt_context = True              # the plugin appends it to the system prompt
-    prompt_knowledge = False           # ... so a text that varies by prompt would rewrite it
     interrupt = "Press Esc to interrupt it."
     end_run = "Press Ctrl+C to end the run."
 
@@ -1215,7 +1204,6 @@ class Copilot(Host):
     interrupt = "Press Esc twice to interrupt it."  # 1.0.101: "esc esc interrupt"
     prompt_context = True              # verified: top-level additionalContext
     tool_context = True                # verified 1.0.114: appended to the tool's result
-    knowledge_start_context = True
     # 1.0.102 rebuilds a resumed conversation's first message without it, dropping the facts
     # and missing the prompt cache; the same text given again rebuilds it as it was.
     keeps_start_context = False

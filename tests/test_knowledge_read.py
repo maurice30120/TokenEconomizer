@@ -71,34 +71,26 @@ def test_a_file_read_earlier_in_the_session_is_flagged(tmp_path, env, repo, monk
     assert _logged(enabled, repo)[-1]["read_before"] is True
 
 
-def test_a_prompt_naming_a_signal_injects_that_knowledge(
-        tmp_path, env, repo, monkeypatch):
-    """A request naming a Knowledge's file brings it, on a host whose prompt hook reaches the
-    model; a request that shares no signal, and a host without prompt context, bring nothing."""
+def test_a_prompt_never_injects_knowledge(tmp_path, env, repo, monkeypatch):
+    """No host receives Knowledge from a user message: Claude Code's prompt hook carries none."""
     from tokeneconomizer.plugin.hosts import ClaudeCode
     enabled = _learn_source_knowledge(tmp_path, env, repo, monkeypatch)   # loopguard is off
     assert _prompt(enabled, repo, "n1", "rename the widget") == {}
-    out = _prompt(enabled, repo, "p1", "check source.txt")
-    assert CLAIM in json.dumps(out)
-    assert out["hookSpecificOutput"]["hookEventName"] == "UserPromptSubmit"
-    (entry,) = _logged(enabled, repo)
-    assert (entry["signal"], entry["trigger"], entry["read_before"]) == (
-        "source.txt", "prompt", False)
+    assert _prompt(enabled, repo, "p1", "check source.txt") == {}
     with monkeypatch.context() as m:
-        m.setattr(ClaudeCode, "prompt_context", False)
+        m.setattr(ClaudeCode, "prompt_context", True)
         assert _prompt(enabled, repo, "p2", "check source.txt") == {}
-    assert len(_logged(enabled, repo)) == 1
+    assert _logged(enabled, repo) == []
 
 
-def test_a_knowledge_given_by_the_prompt_is_not_given_again_by_the_read(
+def test_knowledge_given_after_a_read_is_not_given_again_by_a_later_read_or_a_prompt(
         tmp_path, env, repo, monkeypatch):
     enabled = _learn_source_knowledge(tmp_path, env, repo, monkeypatch)
-    _prompt(enabled, repo, "r3", "check source.txt")
-    assert CLAIM not in json.dumps(_read(enabled, repo, "r3", str(Path(repo) / "source.txt")))
-    assert [e["trigger"] for e in _logged(enabled, repo)] == ["prompt"]
-    # and the other way round
-    _read(enabled, repo, "r4", str(Path(repo) / "source.txt"))
-    assert CLAIM not in json.dumps(_prompt(enabled, repo, "r4", "check source.txt"))
+    source = str(Path(repo) / "source.txt")
+    assert CLAIM in json.dumps(_read(enabled, repo, "r3", source))
+    assert CLAIM not in json.dumps(_read(enabled, repo, "r3", source))
+    assert _prompt(enabled, repo, "r3", "check source.txt") == {}
+    assert [e["trigger"] for e in _logged(enabled, repo)] == ["tool"]
 
 
 def test_card_has_its_own_budget_even_when_native_facts_fill_theirs(tmp_path, env, repo, monkeypatch):
@@ -111,7 +103,10 @@ def test_card_has_its_own_budget_even_when_native_facts_fill_theirs(tmp_path, en
 
 
 @pytest.mark.parametrize("host,tool", [("pi", "read"), ("copilot", "view")])
-def test_startup_reserves_budget_and_does_not_repeat_cards(tmp_path, env, repo, monkeypatch, host, tool):
+def test_the_allowance_is_per_conversation_and_cards_are_not_repeated(
+        tmp_path, env, repo, monkeypatch, host, tool):
+    """A conversation holds `knowledge_max_cards` cards and its own token budget; the native
+    block neither gives nor takes a Knowledge place; a context reset frees the allowance."""
     from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode, Copilot, Pi
@@ -120,7 +115,7 @@ def test_startup_reserves_budget_and_does_not_repeat_cards(tmp_path, env, repo, 
                               dict.fromkeys(names, "observed\n"),
                               [{"id": n[0], "claim": f"card for {n}", "source": n} for n in names])
     enabled.update(TE_KNOWLEDGE_MAX_CARDS="3", TE_KNOWLEDGE_MAX_TOKENS="300",
-                   TE_KNOWLEDGE_STARTUP_SHARE="0.5", TE_MICROSKILLS="envfacts")
+                   TE_MICROSKILLS="envfacts")
     src = LiveContext.build(ClaudeCode(), repo, enabled)
     dst = LiveContext.build(Pi() if host == "pi" else Copilot(), repo, enabled)
     stage = Knowledge.load(workspace_id(src.repo.label, repo), src.mech_dir)
@@ -129,44 +124,24 @@ def test_startup_reserves_budget_and_does_not_repeat_cards(tmp_path, env, repo, 
         fact.life.fire_den = 10
     stage.save(dst.mech_dir)
     dst.store.write("injection.json", {"rendered": "# native\n- native fact\n"})
-    start = {"hook_event_name": "SessionStart", "source": "startup", "session_id": "budget", "cwd": repo}
+    start = {"hook_event_name": "SessionStart", "source": "startup", "session_id": "cards",
+             "cwd": repo}
 
-    def start_with(settings, **payload):
-        return json.dumps(call(settings, dict(start, **payload), host=host))
-
-    def read(name, settings=enabled, sid="budget"):
+    def read(name, settings=enabled, sid="cards"):
         return json.dumps(_read(settings, repo, sid, name, host=host, name=tool, key="path",
                                 call_id=name))
 
-    startup = start_with(enabled, timestamp=0)
-    assert "native fact" in startup and "card for b.txt" in startup and "card for a.txt" not in startup
-    assert start_with(enabled, timestamp=0) == "{}"  # repeated delivery of the same start
-    assert "card for b.txt" not in read("b.txt")
+    startup = json.dumps(call(enabled, start, host=host))
+    assert "native fact" in startup and "card for" not in startup
+    assert "card for b.txt" in read("b.txt")           # the higher firing rate first
+    assert "card for b.txt" not in read("b.txt")       # never twice in a conversation
     assert "card for a.txt" in read("a.txt")
-    resumed = start_with(enabled, source="resume", timestamp=1)
-    assert ("card for b.txt" in resumed) == ("native fact" in resumed) == (host == "copilot")
-    assert start_with(enabled, source="resume", timestamp=1) == "{}"
-    assert "card for c.txt" in read("c.txt")    # the unused startup budget is still available
-    assert "card for d.txt" not in read("d.txt")
-    assert [e["trigger"] for e in dst.store.read_lines("events.jsonl") if e["kind"] == "knowledge"] == [
-        "startup", "tool", "tool"]
-    if host == "pi":
-        # Pi retains its startup section and can keep recent read messages after compaction.
-        assert start_with(enabled, source="compact", retained_knowledge_reads=["a.txt"]) == "{}"
-        assert "card for a.txt" not in read("a.txt")
-        assert "card for b.txt" not in read("b.txt")
-        assert "card for c.txt" in read("c.txt")
-    assert "card for b.txt" in start_with(enabled, source="compact")
+    assert "card for c.txt" in read("c.txt")
+    assert "card for d.txt" not in read("d.txt")       # three cards filled the allowance
+    call(enabled, dict(start, source="clear"), host=host)
     assert "card for d.txt" in read("d.txt")
-
-    control = dict(enabled, TE_KNOWLEDGE_STARTUP_SHARE="0")
-    assert "card for" not in start_with(control, session_id="control")
-    assert "card for" not in json.dumps(_prompt(control, repo, "control", "Read b.txt", host=host))
-    assert "card for b.txt" in read("b.txt", control, "control")
-
-    # A fitting card has about 39 tokens. Startup gets only 30 tokens here.
+    # A fitting card has about 39 tokens; the token cap is the conversation's own.
     tight = dict(enabled, TE_KNOWLEDGE_MAX_TOKENS="61")
-    assert "card for" not in start_with(tight, session_id="tokens")
     assert "card for a.txt" in read("a.txt", tight, "tokens")
     assert "card for b.txt" not in read("b.txt", tight, "tokens")
 
@@ -197,26 +172,6 @@ def test_a_read_after_a_clear_gives_the_knowledge_again(tmp_path, env, repo, mon
     call(enabled, {"hook_event_name": "SessionStart", "source": "clear", "session_id": "k1", "cwd": repo})
     assert CLAIM in json.dumps(_read(enabled, repo, "k1", source))
     assert _logged(enabled, repo)[-1]["read_before"] is False
-
-
-def test_a_prompt_flags_the_knowledge_files_read_earlier_in_the_session(
-        tmp_path, env, repo, monkeypatch):
-    from tokeneconomizer.plugin.hosts import ClaudeCode
-    enabled = _learn_source_knowledge(tmp_path, env, repo, monkeypatch)
-    source = str(Path(repo) / "source.txt")
-
-    def prompt(sid):
-        out = _prompt(enabled, repo, sid, "check source.txt")
-        assert CLAIM in json.dumps(out)
-        entry = _logged(enabled, repo)[-1]
-        assert entry["trigger"] == "prompt"
-        return entry["read_before"]
-    assert prompt("p1") is False
-    # A host whose read cannot inject still reports the read, and the flag follows it.
-    with monkeypatch.context() as m:
-        m.setattr(ClaudeCode, "tool_context", False, raising=False)
-        assert _read(enabled, repo, "p2", source) == {}
-    assert prompt("p2") is True
 
 
 def test_a_later_read_flags_the_file_read_earlier_on_an_unverified_host(
