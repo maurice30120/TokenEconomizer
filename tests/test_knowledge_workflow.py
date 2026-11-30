@@ -1098,9 +1098,13 @@ def learn_knowledge(tmp_path, env, repo, monkeypatch, files, candidates, also=()
     return enabled
 
 
-def prompt(enabled, repo, sid, text, **limits):
+def command(enabled, repo, sid, text, **limits):
+    """One shell call naming what the Knowledge tests want named."""
     env = dict(enabled, **limits)
-    return json.dumps(call(env, {"hook_event_name": "UserPromptSubmit", "session_id": sid, "cwd": repo, "prompt": text}))
+    return json.dumps(call(env, {"hook_event_name": "PostToolUse", "session_id": sid,
+                                 "cwd": repo, "tool_name": "Bash",
+                                 "tool_input": {"command": text},
+                                 "tool_response": {"content": "ok"}}))
 
 
 def test_read_budget_prioritizes_the_highest_firing_card(tmp_path, env, repo, monkeypatch):
@@ -1138,27 +1142,27 @@ def test_a_small_budget_keeps_the_stronger_match_then_the_higher_firing_rate(
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
     one = dict(TE_KNOWLEDGE_MAX_CARDS="1")
     # Registration order puts the file-name match first; the full path is the stronger match.
-    assert "lib/full.txt is observed" in prompt(enabled, repo, "b", "read deep.txt and lib/full.txt", **one)
-    assert "lib/full.txt is observed" in prompt(enabled, repo, "c", "lib/full.txt then deep.txt", **one)
+    assert "lib/full.txt is observed" in command(enabled, repo, "b", "grep -n x deep.txt lib/full.txt", **one)
+    assert "lib/full.txt is observed" in command(enabled, repo, "c", "grep -n x lib/full.txt deep.txt", **one)
     # Equal matches: the higher firing rate first, registration order when rates tie.
-    both = "lib/twin.txt and lib/rare.txt"
-    assert "lib/twin.txt is observed" in prompt(enabled, repo, "d", both, **one)
+    both = "grep -n x lib/twin.txt lib/rare.txt"
+    assert "lib/twin.txt is observed" in command(enabled, repo, "d", both, **one)
     stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
     by_source = {f.spec["proof"][0]["path"]: f for f in stage.facts.values()}
     rare, twin = by_source["lib/rare.txt"].life, by_source["lib/twin.txt"].life
     rare.fire_num, rare.fire_den, twin.fire_num, twin.fire_den = 9, 10, 5, 10
     stage.save(ctx.mech_dir)
-    assert "lib/rare.txt is observed" in prompt(enabled, repo, "e", both, **one)
+    assert "lib/rare.txt is observed" in command(enabled, repo, "e", both, **one)
     # Delivered native facts do not alter the Knowledge limit.
     ctx.store.write("injection.json", {"rendered": "# native\n- A\n- B\n"})
     together = dict(enabled, TE_MICROSKILLS="envfacts")
     start = {"hook_event_name": "SessionStart", "source": "startup", "session_id": "n", "cwd": repo}
     assert "- B" in json.dumps(call(dict(together, TE_MICROSKILLS_MAX_FACTS="3"), start))
-    text = prompt(together, repo, "n", "deep.txt lib/full.txt lib/twin.txt", **one)
+    text = command(together, repo, "n", "grep -n x deep.txt lib/full.txt lib/twin.txt", **one)
     assert text.count("is observed") == 1 and "lib/full.txt is observed" in text
 
 
-def test_a_symbol_named_in_the_prompt_outranks_a_file_match(tmp_path, env, repo, monkeypatch):
+def test_a_symbol_named_in_a_tool_call_outranks_a_file_match(tmp_path, env, repo, monkeypatch):
     """A symbol source is a Knowledge Signal on its own: naming it needs no file named."""
     pytest.importorskip("tree_sitter_language_pack")
     code = "def target():\n    return 1\n"
@@ -1166,7 +1170,7 @@ def test_a_symbol_named_in_the_prompt_outranks_a_file_match(tmp_path, env, repo,
         tmp_path, env, repo, monkeypatch, {"first.txt": "observed\n", "second.py": code},
         [{"id": "file", "claim": "first.txt is observed", "source": "first.txt"},
          {"id": "sym", "claim": "target returns one", "source": "second.py", "symbol": "target"}])
-    text = prompt(enabled, repo, "a", "in first.txt look at target", TE_KNOWLEDGE_MAX_CARDS="1")
+    text = command(enabled, repo, "a", "grep -n target first.txt", TE_KNOWLEDGE_MAX_CARDS="1")
     assert "target returns one" in text and "first.txt is observed" not in text
 
 

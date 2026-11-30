@@ -1,7 +1,7 @@
 ---
 name: "config"
 description: >
-  Show or change TokenEconomizer's settings: turn micro-skills, tool pruning or the loop guard on or off, or tune them, for this repository or (with --global) every repository. Use when the user asks to configure, enable or disable TokenEconomizer, or choose when Knowledge is injected.
+  Show or change TokenEconomizer's settings: turn micro-skills, tool pruning, the loop guard or Knowledge on or off, or tune them, for this repository or (with --global) every repository. Use when the user asks to configure, enable or disable TokenEconomizer.
 ---
 
 # TokenEconomizer: config
@@ -20,32 +20,16 @@ The command reads and writes only TokenEconomizer's own state (under `~/.tokenec
 makes no model call. If it reports that the launcher does not exist, the plugin has not run in a session yet:
 ask the user to start a new Codex session in this repository first.
 
-## Knowledge injection
+## Knowledge
 
-When the user chooses where to inject Knowledge, map their choice to one setting:
+Knowledge is enabled with one setting: `set knowledge=on` (`knowledge=off` disables it).
+Relevant Knowledge then arrives only after a tool call that names a covered file or symbol, on
+Pi, Copilot and Claude Code. There is no other delivery point and nothing else to choose: no
+Knowledge at session start, on resume or after a prompt, and no Knowledge at all on Codex,
+Cursor, Antigravity, Grok, Hermes, Droid or opencode.
 
-| User choice | ARGS |
-| --- | --- |
-| Session start only | `set knowledge_injection=startup` |
-| Tool calls only | `set knowledge_injection=tools` |
-| Both | `set knowledge_injection=both` |
+The old `knowledge_injection` and `knowledge_startup_share` settings no longer exist. `set`
+refuses each one and says where its behaviour went; `unset` still accepts it and removes the
+key, so a development install can be cleaned.
 
-Knowledge must also be enabled with `knowledge=on`. Read `config show` first; include
-`knowledge=on` in the same `set` command when the user asks to enable injection.
-`knowledge=off` remains the switch to disable it. `both` is the default mode.
-
-`startup` makes the full Knowledge allowance available at session start. `tools` injects
-after a successful call naming a covered file or symbol, so it cannot help that same call.
-`both` shares the allowance without duplicates; only this mode uses
-`knowledge_startup_share` (default `0.5`). Setting that share to `1` does not disable tool
-injection: use `startup` for that choice.
-
-Check the target agent: Pi and Copilot CLI support startup and tool injection; Claude Code
-supports tool injection and retains its prompt trigger in `both`. Other hosts may lack
-these delivery points. Codex currently supports neither Knowledge delivery point; changing
-its setting does not add hook support. Target the user's actual agent with `--host` when
-configuring another agent, and explain unsupported delivery instead of promising injection.
-
-Settings apply on subsequent hooks; already delivered cards stay in context. Use a new
-session when the user wants a clean comparison. `TE_KNOWLEDGE_INJECTION` overrides the
-saved setting, so check it if `config show` differs from the requested value.
+Settings apply on subsequent hooks; already delivered cards stay in context.

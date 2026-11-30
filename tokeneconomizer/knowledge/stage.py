@@ -43,14 +43,19 @@ def knowledge_tokens(text):
     return (len(text) + 3) // 4
 
 
+def is_symbol(signal):
+    """Whether a Knowledge Signal names a symbol rather than a file path or file name."""
+    return isinstance(signal, str) and bool(signal) and "/" not in signal and "." not in signal
+
+
 def match_strength(text, signal):
-    """How strongly a request names this symbol or file: a symbol named as a whole identifier
-    beats the file named by its full path, which beats its bare file name; never a piece of a
-    longer name."""
-    if signal in ("", None):
+    """How strongly a text names this symbol or file: a symbol named as a whole identifier beats
+    the file named by its full path, which beats its bare file name; never a piece of a longer
+    name."""
+    if not isinstance(signal, str) or not signal:
         return 0
     text = text.replace("\\", "/")
-    if "/" not in signal and "." not in signal:
+    if is_symbol(signal):
         return SYMBOL if re.search(rf"(?<!\w){re.escape(signal)}(?!\w)", text) else 0
     path = signal.replace("\\", "/")
     for name, strength in ((path, PATH), (path.rsplit("/", 1)[-1], FILE_NAME)):
@@ -327,23 +332,55 @@ class Knowledge(Distiller):
         return out
 
     def covering(self, path):
-        """The eligible Knowledge covering a file the agent read (a workspace-relative path), as
-        `(fact, path)` pairs, highest firing rate first, then registration order."""
+        """The eligible Knowledge covering a file named by its path or bare name (a
+        workspace-relative path), as `(fact, path)` pairs, highest firing rate first, then
+        registration order."""
         out = []
         for order, fact in enumerate(self.facts.values()):
             if fact.injectable() and path in self.files(fact) and self._contract_valid(fact):
                 out.append(((-fact.firing_rate(), order), fact))
         return [(fact, path) for _key, fact in sorted(out, key=lambda o: o[0])]
 
-    def selection(self, task=None, max_facts=4, max_tokens=150, given=None, read=None, reads=None):
+    def covering_symbol(self, symbol):
+        """The eligible Knowledge covering a symbol named as a whole identifier, as `(fact,
+        symbol)` pairs, highest firing rate first, then registration order."""
+        out = []
+        for order, fact in enumerate(self.facts.values()):
+            if (fact.injectable() and symbol in self.signals(fact)
+                    and self._contract_valid(fact)):
+                out.append(((-fact.firing_rate(), order), fact))
+        return [(fact, symbol) for _key, fact in sorted(out, key=lambda o: o[0])]
+
+    def named(self, mentions):
+        """The eligible Knowledge these `(signal, path, strength)` mentions make eligible,
+        strongest mention first, then highest firing rate, then registration order. A file
+        mention -- its path or bare name -- makes every entry covering that file eligible,
+        including those about its symbols; a symbol mention makes only the entries covering
+        that symbol eligible, never the file it was inferred in."""
+        order = {fact.id: n for n, fact in enumerate(self.facts.values())}
+        ranked, seen = [], set()
+        for signal, path, strength in mentions:
+            if not isinstance(strength, int) or strength <= 0:
+                continue
+            items = (self.covering_symbol(signal) if is_symbol(signal)
+                     else self.covering(path))
+            for fact, matched in items:
+                if fact.id in seen:
+                    continue
+                seen.add(fact.id)
+                ranked.append(((-strength, -fact.firing_rate(), order[fact.id]), fact, matched))
+        return [(fact, matched) for _key, fact, matched in sorted(ranked, key=lambda r: r[0])]
+
+    def selection(self, task=None, max_facts=4, max_tokens=150, given=None, read=None,
+                  mentions=None):
         """What `render` puts in context: its text ("" when nothing fits) and the `(fact, signal)`
         pairs that fit the budget, ranked before the cut: those a request shares a signal with,
-        or, with `read` or ordered `reads`, those covering those files. `given`, when a list, holds the ids already
-        injected: those are left out, and the ids chosen here are appended to it (the caller's
-        list is mutated)."""
+        with `read` those covering that file, or, with `mentions`, those the signals a tool call
+        named make eligible. `given`, when a list, holds the ids already injected: those are left
+        out, and the ids chosen here are appended to it (the caller's list is mutated)."""
         chosen, lines, seen = [], [], set(given or ())
-        if reads is not None:
-            candidates = (item for path in reads for item in self.covering(path))
+        if mentions is not None:
+            candidates = self.named(mentions)
         else:
             candidates = self.covering(read) if read is not None else self.relevant(task)
         for fact, signal in candidates:
@@ -360,17 +397,6 @@ class Knowledge(Distiller):
             if given is not None:
                 given.append(fact.id)
         return knowledge_block(lines), chosen
-
-    def restore_startup(self, cards):
-        """Restore the same revisions in their original order when a host drops start context."""
-        lines, kept = [], []
-        for fid, revision in cards:
-            fact = self.facts.get(fid)
-            if (fact is not None and fact.spec.get("rev", 1) == revision
-                    and fact.injectable() and self._contract_valid(fact)):
-                lines.append(self._card_line(fact))
-                kept.append((fid, revision))
-        return knowledge_block(lines), kept
 
     @staticmethod
     def _card_line(fact):
