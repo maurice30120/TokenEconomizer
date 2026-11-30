@@ -320,9 +320,10 @@ It measures two arms on the same traces: this tree, and `--baseline-ref` (defaul
 integration tip before the session digest) materialised with `git archive` in a temporary
 directory outside the checkout. Each arm runs in its own subprocess, because both export the same
 module names. Per fold it writes, as JSON and as a table, the prompt's size and its per-block split,
-the sessions, catalogue entries and reads the digest offered, the units its budget dropped, whether
-the proposal tick was due and whether it fired, and what admission answers for a minimal candidate
-built from the first observation offered -- the candidate itself, the same claim twice
+the sessions, catalogue entries and reads the digest offered, the units its budget dropped, the
+characters of user messages the session holds outside that budget, whether the proposal tick was
+due and whether it fired, and what admission answers for a minimal candidate built from the first
+observation offered -- the candidate itself, the same claim twice
 (`duplicate`), and the same candidate after the file changed (`stale-proof`, probed against a copy:
 the real workspace is never touched) -- plus the lifecycle of an admitted fact whose detector then
 contradicts a later fold: its state and what `render()` returns before and after, or `not measured`
