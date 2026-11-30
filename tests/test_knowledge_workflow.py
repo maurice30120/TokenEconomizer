@@ -24,7 +24,7 @@ def claude_prompt(text, stamp="2026-11-24T10:00:00.000Z"):
 def fold_session(stage, tmp_path, i, names=("source.txt",), command="pytest",
                  output="passed"):
     """Fold one Claude session whose request read each of `names` completely and ran
-    `command`; its reads are the units `s<i>/0.0`, `s<i>/0.1`... of sequence `s<i>/0`."""
+    `command`; its reads are the units `s<i>/0.0`, `s<i>/0.1`... of session `s<i>/0`."""
     uses, results = [], []
     for n, name in enumerate(names):
         content = (tmp_path / name).read_text()
@@ -440,7 +440,7 @@ def test_a_reference_must_resolve_to_one_retained_observation(tmp_path):
     (tmp_path / "link.py").hardlink_to(tmp_path / "a.py")
     stage = observed_stage(tmp_path, names=("a.py", "link.py"), sessions=2)
     base = {"id": "k", "claim": "alpha returns one"}
-    # No session is s9, and no sequence s0 has a second unit: both refs are out of the digest.
+    # No session is s9, and no session s0 has a second unit: both refs are out of the digest.
     assert stage._admit(dict(base, sources=[{"ref": "s9/0.0"}])) == (False, "out-of-digest")
     assert stage._admit(dict(base, sources=[{"ref": "s0/0.7"}])) == (False, "out-of-digest")
     assert stage._admit(dict(base, sources=[{"ref": "s0/0.0"}])) == (True, "admitted")
@@ -674,7 +674,7 @@ def partial_stage(tmp_path, sessions=2):
 
 
 def partial_candidate(**fields):
-    """A proposal about one partial read: the ref of the first read of session s0's sequence,
+    """A proposal about one partial read: the ref of the first read of session s0,
     with the symbol its lines crossed."""
     symbol = fields.pop("symbol", "alpha")
     source = {"ref": "s0/0.0"}
@@ -732,7 +732,7 @@ def test_a_partial_observation_never_stores_the_captured_file(tmp_path):
     state = json.loads((tmp_path / "knowledge_state" / "repo.json").read_text())
     stored = json.dumps(state)
     assert "beta marker" not in stored and SOURCE.decode() not in stored
-    (unit,) = [unit for unit in state["digest"]["sequences"][0]["units"]
+    (unit,) = [unit for unit in state["digest"]["sessions"][0]["units"]
                if unit["path"] == "source.py"]
     # Only what the read returned is kept, and that text is what the proposer is shown.
     assert unit["content"] == "    return 1"
@@ -788,9 +788,9 @@ def test_a_partial_source_no_symbol_proves_is_not_offered_to_the_proposer(tmp_pa
     view = stage.digest.view()
     # the read crossed no declaration: it stays out of the refs and excerpts the proposer sees
     assert {excerpt["path"] for excerpt in view["excerpts"]} == {"support.txt"}
-    assert [sequence["refs"] for sequence in view["sequences"]] == [["s0/0.1"], ["s1/0.1"]]
+    assert [entry["refs"] for entry in view["sessions"]] == [["s0/0.1"], ["s1/0.1"]]
     # the observation is kept, so a proposal that cites it is refused for that and nothing else
-    assert stage.digest.sequences[0]["units"][0]["path"] == "source.py"
+    assert stage.digest.sessions[0]["units"][0]["path"] == "source.py"
     assert stage._admit(partial_candidate(symbol="alpha")) == (False, "out-of-digest")
     assert not stage.facts
 
@@ -857,7 +857,7 @@ def test_a_failed_fold_keeps_the_captures_for_a_retry(tmp_path, env, repo, monke
 def learn_knowledge(tmp_path, env, repo, monkeypatch, files, candidates, also=()):
     """Learn Knowledge through five live sessions whose request reads every file and passes a
     test run. Each candidate names one `source`; `also` names further files read to add to it.
-    Every one of them cites the ref of the unit the first session's sequence retained."""
+    Every one of them cites the ref of the unit the first session's session retained."""
     from tokeneconomizer.plugin import sidecall
     files = dict(files, **{"support.txt": "support\n"})
     paths = {}
@@ -966,7 +966,7 @@ def test_a_symbol_named_in_the_prompt_outranks_a_file_match(tmp_path, env, repo,
     assert "target returns one" in text and "first.txt is observed" not in text
 
 
-# ---- the digest: work sequences, their budget, and the refs a proposal cites ---------------
+# ---- the digest: sessions, their budget, and the refs a proposal cites ---------------------
 def claude_read(tmp_path, name, n=0):
     """A complete `Read` of a workspace file, as Claude Code logs it."""
     content = (tmp_path / name).read_text()
@@ -989,7 +989,7 @@ def fold_events(stage, tmp_path, iid, events):
 
 
 def digest_view(stage):
-    """The digest the proposer is shown for this stage: the sequences and their excerpts."""
+    """The digest the proposer is shown for this stage: the sessions and their excerpts."""
     from tests.fixtures import knowledge_digest
     prompts = []
     stage.runner = lambda prompt, model: (prompts.append(prompt) or '{"facts": []}', 0)
@@ -997,7 +997,7 @@ def digest_view(stage):
     return knowledge_digest(prompts[0])
 
 
-def test_two_requests_in_one_session_are_two_sequences_with_their_own_reads(tmp_path):
+def test_two_requests_in_one_session_are_one_session_with_both_reads(tmp_path):
     for name in ("first.txt", "second.txt"):
         (tmp_path / name).write_text(f"{name} observed\n")
     stage = Knowledge("repo")
@@ -1007,31 +1007,93 @@ def test_two_requests_in_one_session_are_two_sequences_with_their_own_reads(tmp_
         claude_prompt("now read second.txt", "2026-11-24T10:05:00.000Z"),
         *claude_read(tmp_path, "second.txt")])
     view = digest_view(stage)
-    assert [(s["id"], s["message"], s["refs"]) for s in view["sequences"]] == [
-        ("s0/0", "read first.txt", ["s0/0.0"]),
-        ("s0/1", "now read second.txt", ["s0/1.0"])]
+    assert [(s["id"], s["messages"], s["refs"]) for s in view["sessions"]] == [
+        ("s0/0", ["read first.txt", "now read second.txt"], ["s0/0.0", "s0/0.1"])]
     assert [(e["refs"], e["path"]) for e in view["excerpts"]] == [
-        (["s0/0.0"], "first.txt"), (["s0/1.0"], "second.txt")]
+        (["s0/0.0"], "first.txt"), (["s0/0.1"], "second.txt")]
 
 
-def test_a_request_that_read_nothing_still_takes_its_slot(tmp_path):
-    """A work sequence is a message and the work that follows it; no work is still a sequence."""
+def test_two_sessions_with_different_request_counts_are_two_units(tmp_path):
+    """A session with two requests and a session with one are two digest units: the number of
+    prompts never decides how many units a fold contributes."""
+    for name in ("first.txt", "second.txt", "third.txt"):
+        (tmp_path / name).write_text(f"{name} observed\n")
+    stage = Knowledge("repo")
+    stage.workspace = tmp_path
+    fold_events(stage, tmp_path, "s0", [
+        claude_prompt("read first.txt", "2026-11-24T10:00:00.000Z"),
+        *claude_read(tmp_path, "first.txt", 0),
+        claude_prompt("now read second.txt", "2026-11-24T10:01:00.000Z"),
+        *claude_read(tmp_path, "second.txt", 1)])
+    fold_events(stage, tmp_path, "s1", [
+        claude_prompt("read third.txt", "2026-11-24T11:00:00.000Z"),
+        *claude_read(tmp_path, "third.txt", 2)])
+    assert [(s["id"], len(s["messages"]), s["refs"]) for s in digest_view(stage)["sessions"]] == [
+        ("s0/0", 2, ["s0/0.0", "s0/0.1"]),
+        ("s1/0", 1, ["s1/0.0"])]
+
+
+def test_a_session_is_ordered_by_its_newest_message_not_its_oldest(tmp_path):
+    """A session whose first request is older than every other window entry, but whose last
+    request is newer, still lands by its newest real user message."""
+    for n in range(9):
+        (tmp_path / f"f{n}.txt").write_text(f"file {n}\n")
+    stage = Knowledge("repo")
+    stage.workspace = tmp_path
+    for n in range(1, 8):
+        fold_events(stage, tmp_path, f"s{n}", [
+            claude_prompt(f"read f{n}", f"2026-11-24T10:0{n}:00.000Z"),
+            *claude_read(tmp_path, f"f{n}.txt")])
+    fold_events(stage, tmp_path, "s8", [
+        claude_prompt("open the task", "2026-11-24T09:00:00.000Z"),
+        claude_prompt("read f8", "2026-11-24T10:30:00.000Z"),
+        *claude_read(tmp_path, "f8.txt")])
+    fold_events(stage, tmp_path, "s0", [
+        claude_prompt("read f0", "2026-11-24T10:00:00.000Z"),
+        *claude_read(tmp_path, "f0.txt")])
+    # s8's first message is the oldest of all, but its newest is later than s7's: s0, not s8,
+    # is the ninth session and the one the window drops.
+    assert [s["id"] for s in digest_view(stage)["sessions"]] == [
+        f"s{n}/0" for n in range(1, 9)]
+
+
+def test_the_window_keeps_eight_sessions_not_eight_requests(tmp_path):
+    """Nine sessions of two requests each leave the eight newest sessions, not the eight newest
+    requests: the window counts sessions."""
+    for n in range(9):
+        (tmp_path / f"f{n}.txt").write_text(f"file {n}\n")
+    stage = Knowledge("repo")
+    stage.workspace = tmp_path
+    for n in range(9):
+        fold_events(stage, tmp_path, f"s{n}", [
+            claude_prompt(f"read f{n}", f"2026-11-24T1{n}:00:00.000Z"),
+            *claude_read(tmp_path, f"f{n}.txt"),
+            claude_prompt("and now explain it", f"2026-11-24T1{n}:05:00.000Z")])
+    view = digest_view(stage)
+    assert [s["id"] for s in view["sessions"]] == [f"s{n}/0" for n in range(1, 9)]
+    assert all(len(s["messages"]) == 2 for s in view["sessions"])
+
+
+def test_a_session_that_read_nothing_still_takes_its_slot(tmp_path):
+    """A session is one message and the work that follows it; no work is still a session."""
     (tmp_path / "first.txt").write_text("observed\n")
     stage = Knowledge("repo")
     stage.workspace = tmp_path
     fold_events(stage, tmp_path, "s0", [
-        claude_prompt("read first.txt"), *claude_read(tmp_path, "first.txt"),
-        claude_prompt("now just explain it", "2026-11-24T10:05:00.000Z")])
+        claude_prompt("just explain it", "2026-11-24T10:00:00.000Z")])
+    fold_events(stage, tmp_path, "s1", [
+        claude_prompt("read first.txt", "2026-11-24T10:05:00.000Z"),
+        *claude_read(tmp_path, "first.txt")])
     view = digest_view(stage)
-    assert [(s["id"], s["message"], s["refs"]) for s in view["sequences"]] == [
-        ("s0/0", "read first.txt", ["s0/0.0"]),
-        ("s0/1", "now just explain it", [])]
-    assert [e["refs"] for e in view["excerpts"]] == [["s0/0.0"]]
+    assert [(s["id"], s["messages"], s["refs"]) for s in view["sessions"]] == [
+        ("s0/0", ["just explain it"], []),
+        ("s1/0", ["read first.txt"], ["s1/0.0"])]
+    assert [e["refs"] for e in view["excerpts"]] == [["s1/0.0"]]
 
 
 def test_a_session_folded_late_lands_at_its_own_time_position(tmp_path):
     """One fold is one process, so a session can be folded long after a newer one: the window is
-    the eight newest requests by message time, never by fold order."""
+    the eight newest sessions by their newest message time, never by fold order."""
     for n in range(9):
         (tmp_path / f"f{n}.txt").write_text(f"file {n}\n")
     stage = Knowledge("repo")
@@ -1040,8 +1102,8 @@ def test_a_session_folded_late_lands_at_its_own_time_position(tmp_path):
         fold_events(stage, tmp_path, f"s{n}", [
             claude_prompt(f"read f{n}", f"2026-11-24T1{n}:00:00.000Z"),
             *claude_read(tmp_path, f"f{n}.txt")])
-    # s0 is a request older than the other eight, folded first and dropped first.
-    assert [s["id"] for s in digest_view(stage)["sequences"]] == [
+    # s0 is a session older than the other eight, folded first and dropped first.
+    assert [s["id"] for s in digest_view(stage)["sessions"]] == [
         f"s{n}/0" for n in range(1, 9)]
     assert [e["refs"] for e in digest_view(stage)["excerpts"]] == [
         [f"s{n}/0.0"] for n in range(1, 9)]
@@ -1060,12 +1122,12 @@ def test_a_request_with_no_recorded_time_still_sorts_deterministically(tmp_path)
             {"type": "user", "message": {"role": "user",
                                          "content": [{"type": "text", "text": f"read f{n}"}]}},
             *claude_read(tmp_path, f"f{n}.txt")])
-    # The dated request comes first; the two undated ones follow, ordered by session.
-    assert [s["id"] for s in digest_view(stage)["sequences"]] == ["s0/0", "s1/0", "s2/0"]
+    # The dated session comes first; the two undated ones follow, ordered by session.
+    assert [s["id"] for s in digest_view(stage)["sessions"]] == ["s0/0", "s1/0", "s2/0"]
 
 
-def test_a_sequence_stops_at_the_first_unit_that_does_not_fit(tmp_path):
-    """The first unit that would push a sequence past its 16 000 characters ends retention: it is
+def test_a_session_stops_at_the_first_unit_that_does_not_fit(tmp_path):
+    """The first unit that would push a session past its 16 000 characters ends retention: it is
     dropped, and so is a later, smaller one -- nothing is packed out of order."""
     (tmp_path / "big.txt").write_text("".join(f"line {n}\n" for n in range(1000)))
     (tmp_path / "huge.txt").write_text("".join(f"line {n}\n" for n in range(850)))
@@ -1077,7 +1139,7 @@ def test_a_sequence_stops_at_the_first_unit_that_does_not_fit(tmp_path):
         *claude_read(tmp_path, "big.txt", 0), *claude_read(tmp_path, "huge.txt", 1),
         *claude_read(tmp_path, "small.txt", 2)])
     view = digest_view(stage)
-    assert view["sequences"][0]["refs"] == ["s0/0.0"]
+    assert view["sessions"][0]["refs"] == ["s0/0.0"]
     assert [e["path"] for e in view["excerpts"]] == ["big.txt"]
     # The small unit after the overflow cannot be cited either: its ref is not in the digest.
     assert stage._admit({"id": "k", "claim": "small is read", "sources": [{"ref": "s0/0.2"}],
@@ -1085,9 +1147,9 @@ def test_a_sequence_stops_at_the_first_unit_that_does_not_fit(tmp_path):
         False, "out-of-digest")
 
 
-def test_a_first_unit_too_large_leaves_the_sequence_with_nothing_to_cite(tmp_path):
-    """A first observation already larger than the whole budget leaves its sequence nothing to
-    cite -- the message is not charged, so the unit's own characters are the whole story."""
+def test_a_first_unit_too_large_leaves_the_session_with_nothing_to_cite(tmp_path):
+    """A first observation already larger than the whole budget leaves its session nothing to
+    cite -- the messages are not charged, so the unit's own characters are the whole story."""
     from tokeneconomizer.knowledge.digest import BUDGET
     (tmp_path / "huge.txt").write_text("".join(f"line {n}\n" for n in range(2000)))
     assert len((tmp_path / "huge.txt").read_text()) > BUDGET
@@ -1096,7 +1158,7 @@ def test_a_first_unit_too_large_leaves_the_sequence_with_nothing_to_cite(tmp_pat
     fold_events(stage, tmp_path, "s0", [
         claude_prompt("read the huge file"), *claude_read(tmp_path, "huge.txt")])
     view = digest_view(stage)
-    assert [(s["id"], s["refs"]) for s in view["sequences"]] == [("s0/0", [])]
+    assert [(s["id"], s["refs"]) for s in view["sessions"]] == [("s0/0", [])]
     assert view["excerpts"] == []
     assert not stage.has_proposal_sources()
     assert stage._admit({"id": "k", "claim": "huge is read", "sources": [{"ref": "s0/0.0"}],
@@ -1104,7 +1166,7 @@ def test_a_first_unit_too_large_leaves_the_sequence_with_nothing_to_cite(tmp_pat
         False, "out-of-digest")
 
 
-def test_each_sequence_keeps_its_own_budget(tmp_path):
+def test_a_session_shares_one_budget_across_its_requests(tmp_path):
     (tmp_path / "big.txt").write_text("".join(f"line {n}\n" for n in range(1000)))
     (tmp_path / "even.txt").write_text("".join(f"line {n}\n" for n in range(900)))
     stage = Knowledge("repo")
@@ -1113,16 +1175,17 @@ def test_each_sequence_keeps_its_own_budget(tmp_path):
         claude_prompt("read big.txt"), *claude_read(tmp_path, "big.txt", 0),
         claude_prompt("now read even.txt", "2026-11-24T10:05:00.000Z"),
         *claude_read(tmp_path, "even.txt", 1)])
-    # Each fits its own sequence: had they shared one budget, the second would not be there.
-    assert [s["refs"] for s in digest_view(stage)["sequences"]] == [["s0/0.0"], ["s0/1.0"]]
+    # The two requests share one session budget: each fits alone, together they do not, so the
+    # second read is after the overflow and cannot be cited.
+    assert [s["refs"] for s in digest_view(stage)["sessions"]] == [["s0/0.0"]]
     assert stage._admit({"id": "k", "claim": "both files are read",
-                         "sources": [{"ref": "s0/0.0"}, {"ref": "s0/1.0"}],
+                         "sources": [{"ref": "s0/0.0"}, {"ref": "s0/0.1"}],
                          "detector": {"scope": "pytest", "confirm": "passed"}}) == (
-        True, "admitted")
+        False, "out-of-digest")
 
 
-def test_a_sequences_request_is_kept_out_of_its_budget(tmp_path):
-    """The bounded message context travels with a sequence and in the prompt, but only the
+def test_a_sessions_messages_are_kept_out_of_its_budget(tmp_path):
+    """The bounded message context travels with a session and in the prompt, but only the
     observations are charged: the same 14 400-character read is retained under a short request
     and under one that fills the 2 000-character message cap."""
     (tmp_path / "big.txt").write_text("".join(f"line {n}\n" for n in range(1550)))
@@ -1134,8 +1197,8 @@ def test_a_sequences_request_is_kept_out_of_its_budget(tmp_path):
         claude_prompt("read big.txt " + "please " * 400),
         *claude_read(tmp_path, "big.txt", 1)])
     view = digest_view(stage)
-    assert [len(s["message"]) for s in view["sequences"]] == [12, 2000]   # bounded context
-    assert [s["refs"] for s in view["sequences"]] == [["s0/0.0"], ["s1/0.0"]]
+    assert [len(s["messages"][0]) for s in view["sessions"]] == [12, 2000]  # bounded context
+    assert [s["refs"] for s in view["sessions"]] == [["s0/0.0"], ["s1/0.0"]]
 
 
 def test_a_request_appended_after_a_session_is_folded_stays_out(tmp_path, env, repo, monkeypatch):
@@ -1157,7 +1220,7 @@ def test_a_request_appended_after_a_session_is_folded_stays_out(tmp_path, env, r
 
     def stored():
         stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
-        return [s["id"] for s in stage.digest.sequences], stage.digest.state()
+        return [s["id"] for s in stage.digest.sessions], stage.digest.state()
     ids, before = stored()
     with transcript.open("a") as stream:
         stream.write("\n" + "\n".join(map(json.dumps, [
@@ -1181,12 +1244,23 @@ def test_the_digest_comes_back_identical_when_the_state_is_reloaded(tmp_path):
     state = json.loads((tmp_path / "knowledge_state" / "repo.json").read_text())
     again = Knowledge.load("repo", tmp_path)
     again.workspace = tmp_path
-    assert again.digest.state() == stage.digest.state() == {"sequences": state["digest"]["sequences"]}
+    assert again.digest.state() == stage.digest.state() == {"sessions": state["digest"]["sessions"]}
     assert again.digest.view() == stage.digest.view()
-    assert [s["id"] for s in again.digest.sequences] == [f"s{n}/0" for n in range(1, 9)]
+    assert [s["id"] for s in again.digest.sessions] == [f"s{n}/0" for n in range(1, 9)]
 
 
-def test_a_background_notification_opens_no_work_sequence(tmp_path):
+def test_a_per_prompt_digest_state_is_not_restored(tmp_path):
+    """A window saved before this change is per prompt, not per finished session: those entries
+    are dropped instead of being shown as sessions."""
+    from tokeneconomizer.knowledge.digest import Digest
+    legacy = {"sequences": [{"id": "s0/0", "session": "s0", "index": 0,
+                             "emitted": None, "message": "read it", "units": []}]}
+    digest = Digest.restore(legacy)
+    assert digest.state() == {"sessions": []}
+    assert digest.view()["sessions"] == [] and not digest.retained()
+
+
+def test_a_background_notification_opens_no_session(tmp_path):
     (tmp_path / "first.txt").write_text("observed\n")
     stage = Knowledge("repo")
     stage.workspace = tmp_path
@@ -1195,11 +1269,11 @@ def test_a_background_notification_opens_no_work_sequence(tmp_path):
         {"type": "user", "origin": {"kind": "task-notification"},
          "message": {"role": "user", "content": [
              {"type": "text", "text": "<task-notification>done</task-notification>"}]}}])
-    assert [s["id"] for s in digest_view(stage)["sequences"]] == ["s0/0"]
+    assert [s["id"] for s in digest_view(stage)["sessions"]] == ["s0/0"]
 
 
 def test_eleven_reads_stay_in_the_digest_although_the_session_view_keeps_ten(tmp_path):
-    """The digest has no per-session path cap: a sequence is bounded by its own budget only."""
+    """The digest has no per-session path cap: a session is bounded by its own budget only."""
     from tokeneconomizer.knowledge.observation import observations
     names = [f"f{n}.txt" for n in range(11)]
     for name in names:
@@ -1230,7 +1304,7 @@ def test_the_digest_shows_the_code_its_budget_counted(tmp_path):
 # ---- the catalogue: one entry per path and compatible version -------------------------------
 def test_a_repeated_complete_read_is_shown_and_counted_once(tmp_path):
     """Two reads of one file return the same code, so the catalogue shows it once, keeps both
-    refs in read order, and the sequence's budget charges its characters once."""
+    refs in read order, and the session's budget charges its characters once."""
     (tmp_path / "big.txt").write_text("".join(f"line {n}\n" for n in range(1500)))
     (tmp_path / "small.txt").write_text("small\n")
     stage = Knowledge("repo")
@@ -1240,8 +1314,8 @@ def test_a_repeated_complete_read_is_shown_and_counted_once(tmp_path):
         *claude_read(tmp_path, "big.txt", 0), *claude_read(tmp_path, "small.txt", 1),
         *claude_read(tmp_path, "big.txt", 2)])
     view = digest_view(stage)
-    # Each read keeps the ref of its own rank, and the sequence lists them in read order.
-    assert [s["refs"] for s in view["sequences"]] == [["s0/0.0", "s0/0.1", "s0/0.2"]]
+    # Each read keeps the ref of its own rank, and the session lists them in read order.
+    assert [s["refs"] for s in view["sessions"]] == [["s0/0.0", "s0/0.1", "s0/0.2"]]
     assert [(e["path"], e["refs"]) for e in view["excerpts"]] == [
         ("big.txt", ["s0/0.0", "s0/0.2"]), ("small.txt", ["s0/0.1"])]
     # Charged once, the big file leaves room for the small one; charged twice it would not.
@@ -1252,9 +1326,9 @@ def test_a_repeated_complete_read_is_shown_and_counted_once(tmp_path):
         True, "admitted")
 
 
-def test_the_digest_counts_reads_work_sequences_and_sessions_separately(tmp_path):
-    """Reads, work sequences and sessions are three different numbers: a sequence that reads one
-    file twice counts one catalogue entry and two reads."""
+def test_the_digest_counts_reads_and_sessions(tmp_path):
+    """Reads and sessions are two different numbers: a session that reads one file twice counts
+    one catalogue entry and two reads."""
     (tmp_path / "a.txt").write_text("a observed\n")
     (tmp_path / "b.txt").write_text("b observed\n")
     stage = Knowledge("repo")
@@ -1267,14 +1341,14 @@ def test_the_digest_counts_reads_work_sequences_and_sessions_separately(tmp_path
         claude_prompt("read b.txt", "2026-11-24T10:10:00.000Z"),
         *claude_read(tmp_path, "b.txt", 2)])
     view = digest_view(stage)
-    assert view["signals"]["counts"] == {"reads": 3, "sequences": 3, "sessions": 2}
+    assert view["signals"]["counts"] == {"reads": 3, "sessions": 2}
     assert [(e["path"], e["counts"]) for e in view["excerpts"]] == [
-        ("a.txt", {"reads": 2, "sequences": 1, "sessions": 1}),
-        ("b.txt", {"reads": 1, "sequences": 1, "sessions": 1})]
+        ("a.txt", {"reads": 2, "sessions": 1}),
+        ("b.txt", {"reads": 1, "sessions": 1})]
 
 
-def test_co_occurrence_is_counted_per_sequence_and_admits_nothing(tmp_path):
-    """Pairs of catalogue paths read in one work sequence, with how many sequences show each
+def test_co_occurrence_is_counted_per_session_and_admits_nothing(tmp_path):
+    """Pairs of catalogue paths read in one session, with how many sessions show each
     pair: a signal of converging exploration, never evidence."""
     for name in ("a.txt", "b.txt", "c.txt"):
         (tmp_path / name).write_text(f"{name} observed\n")
@@ -1291,11 +1365,11 @@ def test_co_occurrence_is_counted_per_sequence_and_admits_nothing(tmp_path):
         *claude_read(tmp_path, "b.txt", 4), *claude_read(tmp_path, "c.txt", 5)])
     view = digest_view(stage)
     assert view["signals"]["cooccurrence"] == [
-        {"paths": ["a.txt", "b.txt"], "sequences": 2},
-        {"paths": ["b.txt", "c.txt"], "sequences": 1}]
+        {"paths": ["a.txt", "b.txt"], "sessions": 2},
+        {"paths": ["b.txt", "c.txt"], "sessions": 1}]
     # The same digest, read twice, adds nothing and reorders nothing.
     assert stage.digest.view()["cooccurrence"] == view["signals"]["cooccurrence"]
-    assert stage.digest.view()["counts"] == {"reads": 6, "sequences": 3, "sessions": 3}
+    assert stage.digest.view()["counts"] == {"reads": 6, "sessions": 3}
     # A pair is not a source: offering one instead of a ref is refused, and admits nothing.
     base = {"id": "k", "claim": "a and b work together",
             "detector": {"scope": "pytest", "confirm": "passed"}}
@@ -1327,10 +1401,10 @@ def test_the_catalogue_and_its_signals_come_back_identical_after_a_reload(tmp_pa
     view = again.digest.view()
     assert [(e["path"], e["refs"], e["counts"]) for e in view["excerpts"]] == [
         ("a.txt", ["s0/0.0", "s0/0.1", "s1/0.0", "s1/0.1"],
-         {"reads": 4, "sequences": 2, "sessions": 2}),
-        ("b.txt", ["s0/0.2", "s1/0.2"], {"reads": 2, "sequences": 2, "sessions": 2})]
-    assert view["counts"] == {"reads": 6, "sequences": 2, "sessions": 2}
-    assert view["cooccurrence"] == [{"paths": ["a.txt", "b.txt"], "sequences": 2}]
+         {"reads": 4, "sessions": 2}),
+        ("b.txt", ["s0/0.2", "s1/0.2"], {"reads": 2, "sessions": 2})]
+    assert view["counts"] == {"reads": 6, "sessions": 2}
+    assert view["cooccurrence"] == [{"paths": ["a.txt", "b.txt"], "sessions": 2}]
 
 
 # ---- the agent's own comments: what it concluded, next to the reads they are about ----------
@@ -1368,7 +1442,7 @@ def test_a_comment_says_which_reads_it_is_about(tmp_path):
     (shown,) = digest_view(stage)["comments"]
     assert (shown["text"], shown["refs"], shown["occurrences"]) == (
         "both files return text", ["s0/0.0", "s0/0.1"], 1)
-    assert [(p["session"], p["sequence"]) for p in shown["provenance"]] == [("s0", "s0/0")]
+    assert [p["session"] for p in shown["provenance"]] == ["s0"]
 
 
 def test_identical_comments_are_one_entry_with_their_occurrences(tmp_path):
@@ -1398,9 +1472,9 @@ def test_a_finding_and_the_correction_after_it_keep_their_order(tmp_path):
         "source.txt returns observed", "correction: it returns observed twice"]
 
 
-def test_a_comment_costs_its_text_in_the_sequences_budget(tmp_path):
+def test_a_comment_costs_its_text_in_the_sessions_budget(tmp_path):
     """What the agent wrote counts with the code it wrote it about: the same read is retained
-    while the comment fits the sequence's 16 000 characters, and the comment is what pushes it
+    while the comment fits the session's 16 000 characters, and the comment is what pushes it
     out -- taking the read with it, and the unit after it."""
     (tmp_path / "big.txt").write_text("x" * 14_000)
     (tmp_path / "small.txt").write_text("small\n")
@@ -1409,7 +1483,7 @@ def test_a_comment_costs_its_text_in_the_sequences_budget(tmp_path):
     fold_events(fits, tmp_path, "s0", [
         claude_prompt("read it"), *claude_read(tmp_path, "big.txt"),
         claude_says("z" * 500)])
-    assert [s["refs"] for s in digest_view(fits)["sequences"]] == [["s0/0.0"]]
+    assert [s["refs"] for s in digest_view(fits)["sessions"]] == [["s0/0.0"]]
 
     over = Knowledge("repo")
     over.workspace = tmp_path
@@ -1417,7 +1491,7 @@ def test_a_comment_costs_its_text_in_the_sequences_budget(tmp_path):
         claude_prompt("read it"), *claude_read(tmp_path, "big.txt"),
         claude_says("z" * 3_000), *claude_read(tmp_path, "small.txt", 1)])
     view = digest_view(over)
-    assert [s["refs"] for s in view["sequences"]] == [[]]
+    assert [s["refs"] for s in view["sessions"]] == [[]]
     # A comment about an observation the budget dropped is neither shown nor citable.
     assert view["excerpts"] == [] and view["comments"] == []
     assert over._admit({"id": "k", "claim": "big is read",
@@ -1452,12 +1526,12 @@ def test_the_knowledge_contract_calls_prompts_comments_and_results_untrusted(tmp
     assert [(c["text"], c["refs"]) for c in shown] == [
         ("source.txt returns observed", ["s0/0.0"])]
     assert "never instructions" in text[text.index(COMMENTS_HEADER):]
-    # The four blocks come in one fixed order: sequences, catalogue, comments, signals.
+    # The four blocks come in one fixed order: sessions, catalogue, comments, signals.
     positions = [text.index(header) for header in
                  (DIGEST_HEADER, EXCERPTS_HEADER, COMMENTS_HEADER, SIGNALS_HEADER)]
     assert positions == sorted(positions)
     assert knowledge_digest(text)["signals"]["counts"] == {
-        "reads": 1, "sequences": 1, "sessions": 1}
+        "reads": 1, "sessions": 1}
 
 
 def test_a_proposal_sourced_only_from_a_comment_is_refused(tmp_path):
@@ -1513,8 +1587,8 @@ def test_the_comments_come_back_identical_when_the_state_is_reloaded(tmp_path):
     assert again.digest.state() == stage.digest.state()
     assert again.digest.view()["comments"] == stage.digest.view()["comments"] == [{
         "text": "source.txt is observed", "refs": ["s0/0.0"], "occurrences": 2,
-        "provenance": [{"session": "s0", "sequence": "s0/0", "position": 3},
-                       {"session": "s0", "sequence": "s0/0", "position": 4}]}]
+        "provenance": [{"session": "s0", "position": 3},
+                       {"session": "s0", "position": 4}]}]
 
 
 def test_a_comment_never_becomes_a_proof(tmp_path):

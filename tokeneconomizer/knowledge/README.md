@@ -31,39 +31,43 @@ Copilot test fixtures are sanitized local sessions recorded with a simulated mod
 their file paths and Pi system prompt were replaced, while the tool calls and results were
 retained.
 
-What the proposer reads is a digest of **work sequences**: one per real user message, taken
-from the eight newest messages by emission time across every session folded so far, so a
-session folded late with older prompts lands where its times put it and two prompts of one
-session are two sequences. A message that read nothing still takes its slot; an injected
-message (Pi's extension sends its steering that way) and a `system` message open none. A
-sequence keeps its message, bounded, and what each of its reads observed -- the code as the
-read returned it, in read order -- up to 16 000 characters; the first observation that would
-push it past that ends its retention, and every sequence has its own budget. Only the
-observations are charged: the message stays in its sequence, and in the prompt, as context,
-outside the cap. Reads are consolidated before that budget applies: two reads are the same code
-when the whole-file version they observed is the same, so a repeated read is charged and shown
-once.
+What the proposer reads is a digest of **sessions**: one unit per finished session, taken from
+the eight newest sessions by the emission time of their newest real user message across every
+session folded so far, so a session folded late with older messages lands where its times put it
+and the requests of one session are one unit. A session that read nothing still takes its slot;
+an injected message (Pi's extension sends its steering that way) and a `system` message open
+none. A session keeps every user message, each bounded to 2 000 characters, and what each of
+its reads observed -- the code as the read returned it, in read order -- up to 16 000
+characters; the first observation that would push it past that ends its retention, and every
+session has its own budget. Only the observations are charged: the messages stay in their
+session, and in the prompt, as context, outside the cap. One budget per session is the accepted
+trade-off: a session with five requests retains less code than five per-request budgets did.
+Reads are consolidated before that
+budget applies: two reads are the same code when the whole-file version they observed is the
+same, so a repeated read is charged and shown once. A stored window written by the per-prompt
+digest (`sequences` in the state file) is never restored as sessions: it starts empty once, and
+the next fold refills it.
 
-A sequence also keeps what the agent itself wrote: the visible `text` blocks of its assistant
+A session also keeps what the agent itself wrote: the visible `text` blocks of its assistant
 messages, attached to the reads of the call series they followed. A reply's text joins the
 series whose results are already there, and then that reply's own tool calls close the series --
 so the text Pi writes beside the next call still belongs to the reads before it, which is how a
 Pi session becomes readable at all, and a comment written after that next series returned
 attaches to nothing. A series that returned no read owns nothing, and a user message ends the
 window: nothing attaches backwards across it. A comment costs its text in the same 16 000
-characters as the code it is about, so a comment that does not fit ends the sequence's retention
+characters as the code it is about, so a comment that does not fit ends the session's retention
 together with the read it was attached to, and a comment about a read the budget dropped is
 neither shown nor citable. Identical comments are one entry,
 oldest first, keeping their occurrences, the refs they are about and their provenance
-(session, sequence, position). They cost neither a model call nor a tool call: they come from
+(session, position). They cost neither a model call nor a tool call: they come from
 the transcript the fold already reads. Pi assistant messages and Claude Code assistant
-`text` blocks are the sources; Copilot has no assistant-message reader, so its sequences
+`text` blocks are the sources; Copilot has no assistant-message reader, so its sessions
 carry no comments and none is invented.
 
 The proposer reads a catalogue of that retained code, one entry per path and compatible
 version, in first-appearance order: an entry lists every `ref` that hit it, in read order,
-with the work sequence and session each ref names, and how many reads, sequences and sessions
-it stands for. Ranges of one version merge when they overlap, a complete read subsumes the
+with the session and read each ref names, and how many reads and sessions it stands for.
+Ranges of one version merge when they overlap, a complete read subsumes the
 partial reads of that version, and fragments that do not touch stay separate `fragments` of
 the entry, each with its own lines, its crossed declarations and its refs. Another version is
 another entry, even when a line shift leaves a declaration's own fingerprint identical: the
@@ -72,8 +76,8 @@ entry answers only for the declarations its lines crossed, so no entry becomes c
 code it did not keep, and a partial read that crossed no declaration is neither shown nor
 citable.
 
-The prompt also shows the counts of reads, work sequences and sessions, and the pairs of
-paths read in the same work sequence with how many sequences show each pair. Those pairs are
+The prompt also shows the counts of reads and sessions, and the pairs of
+paths read in the same session with how many sessions show each pair. Those pairs are
 signals only -- converging explorations worth a look -- never evidence: two files read
 together say nothing about a functional relation, recurrence is not proof, and no code path
 admits a proposal from one.
@@ -272,10 +276,10 @@ records, not in a missing parser. The refusing predicates live in
   Copilot produces no line ranges and no fragments, and **no symbol proof from a partial
   read**: `partial-needs-symbol` and `symbol-not-observed` are unreachable there, because the
   partial reading they guard can never be observed.
-- **No agent comments.** No `assistant.message` event is parsed, so a Copilot sequence carries
+- **No agent comments.** No `assistant.message` event is parsed, so a Copilot session carries
   no visible comments and none is invented.
 - **No prompt text and no timestamp in any proof.** The bounded `user.message` text is a
-  sequence's context and `data.turnId` is unread; a read is placed against its sequence by
+  session's context and `data.turnId` is unread; a read is placed against its session by
   event position, never by comparing times, and no prompt text ever reaches a proof.
 - **One bad line loses the session.** The strict UTF-8/JSON reader fails closed, so a recording
   with a corrupted tail yields no observation.
@@ -299,10 +303,10 @@ PYTHONPATH=$PWD python scripts/knowledge_digest_measure.py \
 ```
 
 It measures two arms on the same traces: this tree, and `--baseline-ref` (default `f1a6c18`, the
-integration tip before the work-sequence digest) materialised with `git archive` in a temporary
+integration tip before the session digest) materialised with `git archive` in a temporary
 directory outside the checkout. Each arm runs in its own subprocess, because both export the same
 module names. Per fold it writes, as JSON and as a table, the prompt's size and its per-block split,
-the sequences, catalogue entries and reads the digest offered, the units its budget dropped, whether
+the sessions, catalogue entries and reads the digest offered, the units its budget dropped, whether
 the proposal tick was due and whether it fired, and what admission answers for a minimal candidate
 built from the first observation offered -- the candidate itself, the same claim twice
 (`duplicate`), and the same candidate after the file changed (`stale-proof`, probed against a copy:
@@ -336,7 +340,7 @@ Install the package dependencies to enable symbol parsing.
 A new or revised Knowledge carries the four business fields -- `id`, `claim`, `injection`,
 `detector` -- and the `sources` it observed in its proposal: one or more `{ref, symbol?}`
 entries. The engine resolves each ref against the observations the digest retains, and refuses
-one it does not show -- unknown, ambiguous, dropped by a sequence's budget, or never citable
+one it does not show -- unknown, ambiguous, dropped by a session's budget, or never citable
 (`out-of-digest`) -- a partial read without a symbol (`partial-needs-symbol`), a symbol the
 read did not cross (`symbol-not-observed`), and a proof that no longer verifies
 (`stale-proof`); two refs of one file are one covered file for the uncovered-file check,
@@ -371,11 +375,12 @@ latency, token savings or cost. Proof validity does not establish semantic truth
 Already-injected context cannot be retracted from a conversation.
 
 `rapport-campagne-341.md`, at the root of the workspace this repository is checked out in, is the
-measurement this paragraph is not: it replays real Pi session logs through the work-sequence digest
-and through the `observed_sources` view it replaced, and reports the volume each puts in front of
-the proposer, what the 16 000-character budget dropped, and how often admission was reachable. Its
-harness is `scripts/knowledge_digest_measure.py` (see above); the frozen values it reports on (8
-sequences, 16 000 characters) are the initial calibration, not a tuned result.
+measurement this paragraph is not: it replays real Pi session logs through the per-prompt
+digest this change replaced and through the `observed_sources` view it replaced, and reports the
+volume each puts in front of the proposer, what the 16 000-character budget dropped, and how
+often admission was reachable. Its harness is `scripts/knowledge_digest_measure.py` (see above),
+but its figures predate the session digest and were not re-run on it: they are the per-prompt
+calibration (8 work sequences, 16 000 characters), not a measured comparison of the new unit.
 
 ## Upstream maintenance surface
 
