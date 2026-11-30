@@ -36,17 +36,24 @@ the eight newest sessions by the emission time of their newest real user message
 session folded so far, so a session folded late with older messages lands where its times put it
 and the requests of one session are one unit. A session that read nothing still takes its slot;
 an injected message (Pi's extension sends its steering that way) and a `system` message open
-none. A session keeps every user message, each bounded to 2 000 characters, and what each of
-its reads observed -- the code as the read returned it, in read order -- up to 16 000
-characters; the first observation that would push it past that ends its retention, and every
-session has its own budget. Only the observations are charged: the messages stay in their
-session, and in the prompt, as context, outside the cap. One budget per session is the accepted
-trade-off: a session with five requests retains less code than five per-request budgets did.
-Reads are consolidated before that
-budget applies: two reads are the same code when the whole-file version they observed is the
-same, so a repeated read is charged and shown once. A stored window written by the per-prompt
-digest (`sequences` in the state file) is never restored as sessions: it starts empty once, and
-the next fold refills it.
+none. Inside the session, every real user message opens a **work sequence**, which keeps its own
+message bounded to 2 000 characters and the reads that followed it up to the next message, so the
+proposer still sees what each request asked for and which reads answered it. A sequence that
+retained nothing is still shown, with its message and no ref. Refs keep the
+`session/sequence.rank` form, the rank counted inside the sequence the read belongs to, and they
+are ordered by sequence and then by rank.
+
+A session keeps what all its sequences read -- the code as the read returned it, in read order --
+up to 16 000 characters; the first observation that would push it past that ends its retention
+for the rest of the session, whichever sequence it stands in, and every session has its own
+budget. Only the observations are charged: the messages stay with their sequences, and in the
+prompt, as context, outside the cap. One budget per session is the accepted trade-off: a session
+with five requests retains less code than five per-request budgets did. Reads are consolidated
+before that budget applies: two reads are the same code when the whole-file version they observed
+is the same, so a repeated read is charged and shown once. A stored window that cannot be read as
+the current shape is dropped rather than converted: a window written by the per-prompt digest
+(`sequences` in the state file) starts empty once, and so does a per-session entry that kept bare
+`messages` instead of its work sequences; the next fold refills it.
 
 A session also keeps what the agent itself wrote: the visible `text` blocks of its assistant
 messages, attached to the reads of the call series they followed. A reply's text joins the
@@ -66,7 +73,8 @@ carry no comments and none is invented.
 
 The proposer reads a catalogue of that retained code, one entry per path and compatible
 version, in first-appearance order: an entry lists every `ref` that hit it, in read order,
-with the session and read each ref names, and how many reads and sessions it stands for.
+with the work sequence, session and read each ref names, and how many reads and sessions it
+stands for.
 Ranges of one version merge when they overlap, a complete read subsumes the
 partial reads of that version, and fragments that do not touch stay separate `fragments` of
 the entry, each with its own lines, its crossed declarations and its refs. Another version is
