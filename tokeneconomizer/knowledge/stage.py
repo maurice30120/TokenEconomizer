@@ -185,6 +185,8 @@ class Knowledge(Distiller):
             "when that read covers the whole interaction. Several refs on one entry name the "
             "same version: cite the one you mean. For observed_lines (read only in part), "
             "symbol must name a unique, unqualified declaration crossed by that read. "
+            "On a complete read, symbol must name a declaration that appears exactly once in "
+            "that file; otherwise omit it. "
             "Do not add flow, role or cite to a Knowledge; the engine builds proofs from refs. "
             "Counts and pairs are signals, not evidence: "
             "two paths read in the same session say nothing about a functional relation, "

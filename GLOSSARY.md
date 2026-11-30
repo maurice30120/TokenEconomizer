@@ -62,6 +62,7 @@ It is grounded in an observation from each participating file, or one observatio
 
 **Knowledge Evidence**:
 An observation supporting Knowledge whose validity establishes that the relevant code still matches the observed version, but does not establish that the finding is correct.
+An observation supports a named symbol only when the observed version declares that name exactly once; a source naming a symbol that is absent or declared several times supports nothing. Code whose declarations cannot be read is supported as a whole file.
 
 **Knowledge Contract**:
 The evidence that determines whether a **Knowledge** entry remains valid in the current checkout.

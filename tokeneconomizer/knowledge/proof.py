@@ -54,16 +54,6 @@ def available_languages():
     return available
 
 
-def _symbol_hash(data, language, symbol):
-    root_node = _parse(data, language)
-    if root_node is None:
-        return None
-    matches = [node for node, name in _declarations(root_node, data) if name == symbol]
-    if len(matches) != 1:
-        return None
-    return _node_hash(data, matches[0])
-
-
 def _parse(data, language):
     """The parsed tree's root, or None when the file does not parse."""
     from tree_sitter_language_pack import get_parser
@@ -115,21 +105,61 @@ def _proof(file, language, symbol, digest):
             "runtime_version": version("tree-sitter"), "sha256": digest}
 
 
-def _symbol_proof(file, data, language, symbol):
-    digest = _symbol_hash(data, language, symbol)
-    return None if digest is None else _proof(file, language, symbol, digest)
+# Why a symbol proof could not be built: the name is not declared, it is declared more than
+# once, or its declaration cannot be read (no grammar, no parser, a file that does not parse, a
+# form Knowledge does not recognise). Admission refuses the first two and proves the whole file
+# for the last.
+SYMBOL_ABSENT = "symbol-absent"
+SYMBOL_AMBIGUOUS = "symbol-ambiguous"
+SYMBOL_UNREADABLE = "symbol-unreadable"
+
+
+def _mentions(root_node, data, symbol):
+    """Whether the tree names `symbol` anywhere -- as a declaration's identifier, a reference or a
+    property. A declaration form Knowledge does not recognise still shows the name this way, so
+    the name is unread rather than absent."""
+    stack = [root_node]
+    while stack:
+        node = stack.pop()
+        if node.type.endswith("identifier"):
+            if data[node.start_byte:node.end_byte].decode("utf-8", "replace") == symbol:
+                return True
+        stack.extend(node.children)
+    return False
+
+
+def resolve_symbol_proof(root, path, observed, symbol):
+    """The proof for `symbol` over the observed version, and why one cannot be built: `(proof,
+    None)` when it can, else `(None, reason)` with one of `SYMBOL_ABSENT`, `SYMBOL_AMBIGUOUS` or
+    `SYMBOL_UNREADABLE`."""
+    file = file_proof(root, path, observed, complete=True)
+    language = LANGUAGES.get(Path(path).suffix.lower()) if isinstance(path, str) else None
+    if not file or not language or not isinstance(symbol, str) or not symbol:
+        return None, SYMBOL_UNREADABLE
+    try:
+        root_node = _parse(observed, language)
+    except Exception:
+        return None, SYMBOL_UNREADABLE
+    if root_node is None:
+        return None, SYMBOL_UNREADABLE
+    try:
+        declared = _declarations(root_node, observed)
+        matches = [node for node, name in declared if name == symbol]
+        if len(matches) > 1:
+            return None, SYMBOL_AMBIGUOUS
+        if not matches:
+            # A declaration form Knowledge does not recognise leaves the name unread, not absent:
+            # the whole file still proves the source.
+            return None, (SYMBOL_UNREADABLE if _mentions(root_node, observed, symbol)
+                          else SYMBOL_ABSENT)
+        return _proof(file, language, symbol, _node_hash(observed, matches[0])), None
+    except Exception:
+        return None, SYMBOL_UNREADABLE
 
 
 def symbol_proof(root, path, observed, symbol):
     """Create only an unambiguous proof over the observed version."""
-    file = file_proof(root, path, observed, complete=True)
-    language = LANGUAGES.get(Path(path).suffix.lower()) if isinstance(path, str) else None
-    if not file or not language or not isinstance(symbol, str) or not symbol:
-        return None
-    try:
-        return _symbol_proof(file, observed, language, symbol)
-    except Exception:
-        return None
+    return resolve_symbol_proof(root, path, observed, symbol)[0]
 
 
 def symbol_proofs_in(root, path, data, first_line, last_line):

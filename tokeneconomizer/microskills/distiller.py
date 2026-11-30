@@ -612,6 +612,7 @@ class Distiller(Forgetting):
         self.raw_window = []            # bounded recent [(cmd,out)] per task
         self.forgotten = {}             # id -> {claim, record}: never admitted again
         self.last_injected = set()      # ids the last `render` chose: what the session got
+        self.last_rejected = None       # reasons the last `_apply_proposals` refused, by count
 
     # ---- featurization -----------------------------------------------------
     def _observe_fact(self, fact, now, dg, files):
@@ -694,9 +695,14 @@ class Distiller(Forgetting):
     def _apply_proposals(self, extractors, facts):
         for spec in extractors:
             self._admit_extractor(spec)
-        admitted = sum(self._admit(spec)[0] for spec in facts)
+        outcomes = [self._admit(spec) for spec in facts]
+        # Why each submitted candidate was refused, by reason, for the ledger to report.
+        self.last_rejected = {}
+        for admitted, reason in outcomes:
+            if not admitted:
+                self.last_rejected[reason] = self.last_rejected.get(reason, 0) + 1
         self.last_propose = self.now
-        return admitted
+        return sum(1 for admitted, _ in outcomes if admitted)
 
     def _admit_extractor(self, spec):
         if spec["name"] in self.extractors or len(self.extractors) >= MAX_EXTRACTORS:

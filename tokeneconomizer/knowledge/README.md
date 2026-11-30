@@ -111,6 +111,8 @@ A Knowledge proposal names what it observed in `sources`, one or more
 `{ref, symbol?}` entries, and the engine resolves each ref against the retained digest and
 computes the proofs itself, so the proposal never carries one. Several refs may support one
 mechanism, but one complete read -- or one symbol a partial read crossed -- is enough. The
+proposer is told that, on a complete read, `symbol` must name a declaration that appears
+exactly once in that file, and is omitted otherwise; there is no repair call. The
 citation rule above is the prompt's; admission keeps its own rules unchanged and proves what
 the claim names, so a relation that names a file it never cited is refused as an uncovered
 file. The proposer runs on the existing micro-skills proposal cadence, but not on the native
@@ -124,7 +126,11 @@ refusal still uses its place. A native Fact whose id was already forgotten is dr
 the native limit, so it uses no native place. The fold ledger records, for each kind under
 `injection.shared_proposals`, how many candidates were submitted (`proposed`), how many were
 admitted (`admitted`), and how many eligible ones that kind's limit refused
-(`dropped_by_cap`).
+(`dropped_by_cap`). The Knowledge row also counts the candidates admission did not admit, by
+reason, under `rejected` -- for every Knowledge reason, so one place explains every refused
+candidate.
+A proposal made without the shared call records the same counts in the fold's `knowledge`
+record. The native row keeps its own three counts.
 Verification is local. A session is folded once, so messages a resumed session appends never
 re-enter the digest.
 State is isolated by workspace path. `te microskills`
@@ -323,15 +329,22 @@ supports. Tree-sitter must parse the file without errors and resolve the name un
 contract hashes the declaration's non-comment tokens, including decorators; changes elsewhere
 and comment-only changes do not invalidate it.
 
-For a complete observed source, a symbol that cannot be resolved produces a file proof with a
-recorded fallback reason and requested symbol. A partial read has no such fallback: it proves
+For a complete observed source, a symbol the observed version does not declare refuses the
+source (`symbol-absent`), and one it declares several times refuses it (`symbol-ambiguous`):
+the claim would describe a declaration the observation never established. The whole-file proof
+stays for a source whose declarations cannot be read at all -- no grammar for the language,
+the parser unavailable, a file that does not parse, or a name declared in a form Knowledge does
+not hash (a `const` binding, a module-level assignment) -- with a recorded fallback reason and
+requested symbol. A file proof is stricter, not weaker: any change to the file invalidates it.
+A partial read has no such fallback: it proves
 the whole declaration its lines crossed, in the version captured at read time, so Knowledge
 from it must name one of those declarations; a missing symbol, a name the read did not cross,
 or a declaration that has changed since the read is refused instead of falling back to the
 file. Existing symbol proofs fail closed if the grammar, parser, or recorded version is
 unavailable or changes. The CLI's `te microskills` output lists the extensions whose parsers
-can currently load; supported declaration forms are limited to those recognized by Knowledge.
-Install the package dependencies to enable symbol parsing.
+can currently load, and a file proof that replaced a symbol proof keeps its fallback visible;
+supported declaration forms are limited to those recognized by Knowledge. Install the package
+dependencies to enable symbol parsing.
 
 
 A new or revised Knowledge carries the four business fields -- `id`, `claim`, `injection`,
@@ -339,7 +352,9 @@ A new or revised Knowledge carries the four business fields -- `id`, `claim`, `i
 entries. The engine resolves each ref against the observations the digest retains, and refuses
 one it does not show -- unknown, ambiguous, dropped by a session's budget, or never citable
 (`out-of-digest`) -- a partial read without a symbol (`partial-needs-symbol`), a symbol the
-read did not cross (`symbol-not-observed`), and a proof that no longer verifies
+read did not cross (`symbol-not-observed`), a symbol a complete read's observed version does
+not declare (`symbol-absent`) or declares several times (`symbol-ambiguous`), and a proof that
+no longer verifies
 (`stale-proof`); two refs of one file are one covered file for the uncovered-file check,
 while each ref keeps its own provenance entry. The
 stored spec keeps only the business fields, the revision, and the engine's own `proof` list
