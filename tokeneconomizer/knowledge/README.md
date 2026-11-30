@@ -91,8 +91,10 @@ mechanism, but one complete read -- or one symbol a partial read crossed -- is e
 on the existing micro-skills proposal cadence, but not on the native grounding gate: the
 proofs are the evidence, so a Knowledge is admitted and injectable in the same cycle, with no
 second session and no confirmation count. When the native proposer is active and at least one
-observation is retained, one model call proposes up to eight candidates in any mix. The fold
-ledger records proposal and admission counts by type under `injection.shared_proposals`.
+observation is retained, one model call proposes up to four native Facts and up to four
+Knowledge candidates. Each kind has its own limit. The fold ledger records how many
+candidates of each kind reached admission and how many were admitted under
+`injection.shared_proposals`.
 Verification is local. A session is folded once, so messages a resumed session appends never
 re-enter the digest.
 State is isolated by workspace path. `te microskills`

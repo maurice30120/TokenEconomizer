@@ -505,7 +505,10 @@ def test_two_observed_symbols_in_distinct_files_are_admitted(tmp_path):
     assert stage.selection(read="a.py", max_tokens=100)[0]
 
 
-def test_paid_native_and_knowledge_share_one_proposal_budget(tmp_path, env, repo, monkeypatch):
+@pytest.mark.parametrize("order", ["nnnnkkkk", "nnnnnnnn", "kkkkkkkk",
+                                   "nknknknknk", "kkkkkkkknnnn"])
+def test_paid_native_and_knowledge_share_one_call_with_independent_caps(
+        tmp_path, env, repo, monkeypatch, order):
     from tokeneconomizer.plugin import sidecall
     calls = []
     source = __import__("pathlib").Path(repo) / "source.txt"
@@ -513,11 +516,17 @@ def test_paid_native_and_knowledge_share_one_proposal_budget(tmp_path, env, repo
     support = Path(repo) / "support.txt"
     support.write_text("support\n")
     detector = {"scope": "pytest", "confirm": "passed"}
-    facts = [{"id": "native", "claim": "native claim", "cite": ["s0", "s1"], "detector": detector}]
-    facts += [{"id": f"k{i}", "claim": f"knowledge {i}",
-               "sources": [{"ref": "s1/0.0" if i != 1 else "invalid\0ref"}],
-               "detector": detector}
-              for i in range(8)]
+    facts = [{"id": f"{kind}{index}", "claim": f"candidate {index}",
+              "detector": detector,
+              **({"cite": ["s0", "s1"]} if kind == "n"
+                 else {"sources": [{"ref": "s1/0.0"}]})}
+             for index, kind in enumerate(order)]
+    native_ids = [fact["id"] for fact in facts if "cite" in fact][:4]
+    knowledge_candidates = [fact for fact in facts if "sources" in fact]
+    if knowledge_candidates:
+        # An admission failure still consumes one slot in the batch.
+        knowledge_candidates[0]["sources"] = [{"ref": "invalid\0ref"}]
+    knowledge_claims = {fact["claim"] for fact in knowledge_candidates[1:4]}
     def runner(prompt, model):
         calls.append(prompt)
         return json.dumps({"facts": facts}), 5
@@ -537,21 +546,22 @@ def test_paid_native_and_knowledge_share_one_proposal_budget(tmp_path, env, repo
         run_session(enabled, repo, f"s{i}", str(path))
     assert len(calls) == 1
     assert "to be cited by ref" in calls[0] and "observed_sources" not in calls[0]
-    assert "up to 8 candidates TOTAL" in calls[0] and "<=4" not in calls[0]
+    assert "up to 4 native Facts" in calls[0]
+    assert "up to 4 Knowledge candidates" in calls[0]
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode
     from tokeneconomizer.microskills.distiller import Distiller
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
     native = Distiller.load(ctx.repo.label, ctx.mech_dir)
     knowledge = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
-    assert len(native.facts) == 1
-    assert {fact.claim for fact in knowledge.facts.values()} == {
-        f"knowledge {i}" for i in (0, 2, 3, 4, 5, 6)}
+    assert set(native.facts) == set(native_ids)
+    assert {fact.claim for fact in knowledge.facts.values()} == knowledge_claims
     batches = [row["injection"]["shared_proposals"] for row in ctx.store.read_lines("ledger.jsonl")
                if "shared_proposals" in (row.get("injection") or {})]
     assert batches == [{
-        "native": {"proposed": 1, "admitted": 1},
-        "knowledge": {"proposed": 7, "admitted": 6},
+        "native": {"proposed": len(native_ids), "admitted": len(native_ids)},
+        "knowledge": {"proposed": min(4, len(knowledge_candidates)),
+                      "admitted": len(knowledge_claims)},
     }]
 
 

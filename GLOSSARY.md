@@ -13,6 +13,10 @@ _Avoid_: Knowledge card, carte Knowledge
 **Multi-source Knowledge**:
 Knowledge supported by more than one observed source file or symbol, all explaining one mechanism. Each source has its own evidence, and the Knowledge is valid only while every one of them is.
 
+**Knowledge Relation**:
+An interaction between code symbols that explains how one affects another and what behavior results.
+It is grounded in an observation from each participating file, or one observation covering the whole interaction within a single file.
+
 **Knowledge Evidence**:
 An observation supporting Knowledge whose validity establishes that the relevant code still matches the observed version, but does not establish that the finding is correct.
 

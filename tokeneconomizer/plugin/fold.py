@@ -138,19 +138,18 @@ def _fold_knowledge(ctx, adapter, transcript, session_id, imported=False, trace_
 
 
 class _SharedProposer:
-    """Share the native tick and its candidate budget with Knowledge."""
+    """Propose native Facts and Knowledge on the same tick with independent caps."""
     stage = None
     root = None
     counts = None
-    max_candidates = 8
 
     def propose(self, native):
-        from tokeneconomizer.microskills.distiller import parse_payload
+        from tokeneconomizer.microskills.distiller import MAX_CANDS, parse_payload
         stage = self.stage
         try:
             if stage is None or not stage.has_proposal_sources():
                 return False
-            knowledge_prompt = stage._proposal_prompt(self.max_candidates)
+            knowledge_prompt = stage._proposal_prompt()
         except Exception:
             return False  # Knowledge context is optional; keep the native tick.
         prompt = ("One proposer call produces two distinct kinds of candidates. "
@@ -159,10 +158,11 @@ class _SharedProposer:
                   "Native command detectors, two citations and revision restrictions "
                   "are not Knowledge requirements. Each context's schema and evidence "
                   "rules apply only to its own kind.\n\nNative Fact context:\n"
-                  + native._proposal_prompt(self.max_candidates)
+                  + native._proposal_prompt()
                   + "\n\nKnowledge context:\n" + knowledge_prompt
-                  + f"\nReturn one facts list with up to {self.max_candidates} candidates TOTAL. "
-                  "Mix native Facts and Knowledge freely. Include sources only on Knowledge. "
+                  + f"\nReturn one facts list with up to {MAX_CANDS} native Facts. "
+                  f"Include up to {MAX_CANDS} Knowledge candidates in that same list. "
+                  "Include sources only on Knowledge. "
                   "Return one JSON object {extractors, facts}; preserve any native extractors "
                   "in extractors, even though Knowledge alone needs none.")
         try:
@@ -172,11 +172,11 @@ class _SharedProposer:
             return True
         if tokens is not None:
             native.opt_tokens += tokens
-        extractors, facts = parse_payload(raw, max_candidates=self.max_candidates)
+        extractors, facts = parse_payload(raw)
         # The Knowledge stage also rejects the retired source/dependencies forms.
         kinds = ("source", "sources", "dependencies")
-        knowledge = [f for f in facts if any(k in f for k in kinds)]
-        native_facts = [f for f in facts if not any(k in f for k in kinds)]
+        knowledge = [f for f in facts if any(k in f for k in kinds)][:MAX_CANDS]
+        native_facts = [f for f in facts if not any(k in f for k in kinds)][:MAX_CANDS]
         self.counts = {"native": {"proposed": len(native_facts),
                                   "admitted": native._apply_proposals(extractors, native_facts)},
                        "knowledge": {"proposed": len(knowledge), "admitted": 0}}
