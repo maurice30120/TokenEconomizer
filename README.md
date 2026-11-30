@@ -280,6 +280,11 @@ To update:
 **[`plugin/README.md`](plugin/README.md)** walks through each agent in more detail, including
 uninstalling, using Copilot with your own model key, and troubleshooting.
 
+**Development checkout.** `scripts/install-dev.sh` installs the checkout it lives in -- the clone
+or a worktree -- for Pi and the Copilot CLI: a `.venv` beside it, `te` in `~/.local/bin`, and both
+host integrations re-pointed at it, replacing the ones that point at another checkout. Re-run it
+after switching branches or pulling; `--hosts`, `--source` and `--force` adjust what it touches.
+
 ### Supported versions
 
 | Agent | Supported | Older versions |
@@ -357,6 +362,7 @@ commands. They have the same names on every agent; only the way you type them di
 | `toolprune restore` | give them back; they will not be removed again |
 | `config` | every setting in effect |
 | `config set microskills=on` | turn a mechanism on (or `=off`) in this repository; add `--global` for every repository |
+| `config set knowledge=on` | enable experimental file-backed Knowledge independently; see [Knowledge](tokeneconomizer/knowledge/README.md) |
 
 Inside an agent, a command costs one model turn; from a terminal it is free. The other commands
 (`repos`, `doctor`, `config unset`, ...) and each agent's permission prompts are listed under

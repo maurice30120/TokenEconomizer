@@ -20,6 +20,29 @@ def write_claude_transcript(path, calls):
     return path
 
 
+def knowledge_digest(prompt):
+    """The digest a Knowledge proposal prompt shows, parsed back out of its labelled JSON blocks:
+    the sessions the proposer may draw on, the catalogue of retained observations it cites
+    by ref, the agent's own comments about those refs, and the counts and co-occurrence pairs it
+    must treat as signals only
+    (`tokeneconomizer.knowledge.stage.DIGEST_HEADER`/`EXCERPTS_HEADER`/`COMMENTS_HEADER`/
+    `SIGNALS_HEADER`)."""
+    from tokeneconomizer.knowledge.stage import (COMMENTS_HEADER, DIGEST_HEADER, EXCERPTS_HEADER,
+                                                 SIGNALS_HEADER)
+    decoder = json.JSONDecoder()
+    view = {}
+    for key, header in (("sessions", DIGEST_HEADER), ("excerpts", EXCERPTS_HEADER),
+                        ("comments", COMMENTS_HEADER), ("signals", SIGNALS_HEADER)):
+        view[key], _end = decoder.raw_decode(prompt[prompt.index(header) + len(header):])
+    return view
+
+
+def work_sequences(session):
+    """One session's work sequences as the digest shows them: `(index, message, refs)` each."""
+    return [(sequence["index"], sequence["message"], sequence["refs"])
+            for sequence in session["sequences"]]
+
+
 def write_codex_transcript(path, items):
     """Write a minimal Codex-schema transcript.jsonl.
     `items` is a list of dicts merged into an `item.completed` event's `item`."""

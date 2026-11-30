@@ -10,7 +10,7 @@ import os
 import subprocess
 import sys
 import time
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 
 import pytest
 
@@ -147,13 +147,35 @@ def test_session_start_answers_itself(env, repo, short_waits):
     assert waiting(env) == 0 and doc(env, repo)["source"] == "startup"
 
 
-def test_a_prompt_that_may_carry_the_map_is_not_queued():
-    def ctrl(repomap):
-        return SimpleNamespace(cfg=SimpleNamespace(repomap=repomap))
+def test_a_hook_that_may_carry_context_is_not_queued():
+    def ctrl(repomap, knowledge=False, prompt_context=True, tool_context=False, shadow=False):
+        """A controller enough for `_queues`: the real predicates, over the host's flags."""
+        host = SimpleNamespace(prompt_context=prompt_context, tool_context=tool_context,
+                               named_files=lambda p, signals=(), cwd="", root="": [("/r/a.py", 0)],
+                               cwd=lambda p, env: "/r")
+        c = SimpleNamespace(cfg=SimpleNamespace(repomap=repomap, knowledge=knowledge,
+                                               shadow=shadow),
+                            host=host, p={"hook_event_name": "PostToolUse"},
+                            ctx=SimpleNamespace(repo=SimpleNamespace(root="/r"), env={}))
+        c.knowledge_on_tool = MethodType(LiveController.knowledge_on_tool, c)
+        c._reports_named = MethodType(LiveController._reports_named, c)
+        c._knowledge_stage = lambda: SimpleNamespace(nameable=lambda: [])
+        return c
+    # A prompt that may carry the repository map waits for the lock, and then runs.
     assert hookqueue._queues(ctrl("off"), "UserPromptSubmit")
     assert hookqueue._queues(ctrl("start"), "UserPromptSubmit")
     assert not hookqueue._queues(ctrl("on"), "UserPromptSubmit")
+    # A prompt carries no Knowledge any more, so nothing about it keeps the hook waiting.
+    assert hookqueue._queues(ctrl("off", knowledge=True), "UserPromptSubmit")
+    assert hookqueue._queues(ctrl("start", knowledge=True), "UserPromptSubmit")
+    assert hookqueue._queues(ctrl("off", knowledge=True, prompt_context=False),
+                             "UserPromptSubmit")
+    assert hookqueue._queues(ctrl("off", knowledge=True, shadow=True), "UserPromptSubmit")
+    # A read that may carry the Knowledge covering the file is not queued either.
     assert hookqueue._queues(ctrl("on"), "PostToolUse")
+    assert not hookqueue._queues(ctrl("on", knowledge=True, tool_context=True), "PostToolUse")
+    assert hookqueue._queues(ctrl("on", knowledge=True), "PostToolUse")
+    assert hookqueue._queues(ctrl("off", knowledge=True, tool_context=True), "Stop")
     assert not hookqueue._queues(ctrl("off"), "SessionStart")
 
 

@@ -8,8 +8,12 @@
                       in the background
     UserPromptSubmit  open a prompt-turn for the loop guard; on a session's first prompt, add
                       the repository map (`repomap=on`)
-    PostToolUse       fold the call into the turn's guard; a redirect when it first says the
-                      turn is stuck, then a notice to the person saying how to stop it
+    PostToolUse       with `knowledge=on`, when the call names a Knowledge's file or one of its
+                      symbols, add the Knowledge that mention makes relevant (once per session,
+                      after the result: no host accepts context before); fold the call into the
+                      turn's guard; keep the bytes a Pi `read` returned, for the fold; a redirect
+                      when it first says the turn is stuck, then a notice to the person saying
+                      how to stop it
     Stop              close the turn; an ended-green turn feeds the repository's envelope
     SessionEnd        hand the session to a detached `te fold`
 
@@ -34,6 +38,7 @@ from .hosts import merge_outputs
 from .paths import ensure_launcher
 
 TURN_HISTORY = 200
+KNOWLEDGE_NAMED = 500          # files a session remembers having named
 
 # Droid versions whose PostToolUse drops failed tool calls (#231), as [first,
 # past-last): 1.12.0 and 1.12.1 are the versions verified to drop them. 0.233.0
@@ -103,6 +108,15 @@ class LiveController:
         self.ctx.settle()
         self.cfg = self.ctx.config
         event = self.p.get("hook_event_name") or ""
+        if event == "PostToolUse" and self.cfg.knowledge and self.host.name == "pi":
+            # At the instant of the read, and only then: the file may change before the fold.
+            # Imported here, as the rest of the Knowledge code is: a host with Knowledge off
+            # never pays for it.
+            from ..knowledge import capture
+            try:
+                capture.record(self.store, self.sid, self.ctx, self.p)
+            except Exception:
+                self._record_error()
         if event in ("SessionStart", "UserPromptSubmit"):
             try:
                 ensure_launcher(self.ctx.env)
@@ -114,12 +128,30 @@ class LiveController:
     # ---- SessionStart -----------------------------------------------------------------
     def session_start(self):
         source = self.p.get("source") or "startup"
+        retained = self.p.get("retained_knowledge_reads")
+        if source == "compact" and self.host.name == "pi" and isinstance(retained, list):
+            return self._compact_pi_knowledge(retained)
+        fresh = source in ("startup", "new", "clear", "compact")
         s = self._session()
+        # A host can aggregate multiple hooks for the same start. Share the delivery guard
+        # for native Facts and Knowledge, including when the host rebuilds context on resume.
+        timestamp = self.p.get("timestamp")
+        start_event = [source, timestamp]
+        if timestamp is not None and s.get("start_event") == start_event:
+            return {}
+        s["start_event"] = start_event
         s["source"] = source
+        if fresh:
+            s.pop("knowledge_given", None)
+            s.pop("knowledge_tokens", None)
+            s.pop("knowledge_read_blocks", None)
+            s.pop("files_named", None)
+            s.pop("files_read", None)   # the pre-tool-trigger name of the same list
         s.setdefault("cwd", self.host.cwd(self.p, self.ctx.env))
         outputs = []
         seen = self.store.read("notices.json") or {}
         seen_before = dict(seen)
+        text = ""
 
         if self.cfg.microskills != "off":
             inj = self.store.read("injection.json") or {}
@@ -127,7 +159,6 @@ class LiveController:
             # A resumed or forked conversation already carries what the first start injected,
             # where the agent replays it; a cleared or compacted one has lost it. ("new" is
             # Copilot's word for "startup".)
-            fresh = source in ("startup", "new", "clear", "compact")
             if not fresh and not self.host.keeps_start_context:
                 # The agent rebuilt the conversation without what its first start added: the
                 # same text again puts it back as it was (and as its prompt cache has it), so a
@@ -300,9 +331,65 @@ class LiveController:
         s["turn"] = None
         return summary
 
+    def _knowledge_stage(self):
+        from ..knowledge.stage import Knowledge, workspace_id
+        root = self.ctx.repo.root
+        stage = Knowledge.load(workspace_id(self.ctx.repo.label, root), self.ctx.mech_dir)
+        stage.workspace = root
+        return stage
+
+    def _compact_pi_knowledge(self, retained):
+        """Pi keeps the messages after the compaction boundary."""
+        s = self._session()
+        blocks = s.get("knowledge_read_blocks") or {}
+        dropped = [block for call_id, block in blocks.items() if call_id not in retained]
+        if dropped:
+            ids = {fid for block in dropped for fid in block["cards"]}
+            s["knowledge_given"] = [fid for fid in s["knowledge_given"] if fid not in ids]
+            s["knowledge_tokens"] -= sum(block["tokens"] for block in dropped)
+            s["knowledge_read_blocks"] = {call_id: block for call_id, block in blocks.items()
+                                          if call_id in retained}
+            self._save(s)
+        return {}
+
+    def _inject_knowledge(self, s, trigger, extra=None, **match):
+        """Deliver eligible cards within the budget left in this conversation context."""
+        from ..knowledge.stage import knowledge_tokens
+        given = list(s.get("knowledge_given") or [])
+        # Old sessions recorded IDs but not the token cost. Keep their deduplication and
+        # conservatively wait for a context reset before giving more cards.
+        tokens_used = s.get("knowledge_tokens", self.cfg.knowledge_max_tokens if given else 0)
+        facts = self.cfg.knowledge_max_cards - len(given)
+        tokens = self.cfg.knowledge_max_tokens - tokens_used
+        if facts <= 0 or tokens <= 0:
+            return ""
+        with self.ctx.store.locked("mechanisms") as got:
+            if not got:
+                raise fold.Busy("a fold of this repository's sessions holds its state")
+            stage = self._knowledge_stage()
+            text, chosen = stage.selection(max_facts=facts, max_tokens=tokens, given=given,
+                                           **match)
+            for fact, signal in chosen:
+                self._log("knowledge", knowledge_id=fact.id, signal=signal, trigger=trigger,
+                          **(extra(stage, fact, signal) if extra else {}))
+            if text:
+                cost = knowledge_tokens(text)
+                delivered = s.setdefault("knowledge_injected_cards", [])
+                for fact, _ in chosen:
+                    if fact.id not in delivered:
+                        delivered.append(fact.id)
+                s["knowledge_injected_tokens"] = s.get("knowledge_injected_tokens", 0) + cost
+                s["knowledge_given"] = given
+                s["knowledge_tokens"] = tokens_used + cost
+                if trigger == "tool" and self.host.name == "pi" and self.p.get("tool_use_id"):
+                    s.setdefault("knowledge_read_blocks", {})[self.p["tool_use_id"]] = {
+                        "cards": [fact.id for fact, _ in chosen], "tokens": cost,
+                    }
+            return text
+
     def user_prompt(self):
-        if self.cfg.loopguard == "off" and not (self.cfg.repomap == "on"
-                                             and self.host.prompt_context):
+        if self.cfg.loopguard == "off" and not (
+                self.cfg.repomap == "on" and self.host.prompt_context):
             return {}
         s = self._session()
         outputs = []
@@ -418,8 +505,75 @@ class LiveController:
             return NoVerdict()
         return AsyncJudge(self.ctx, self.sid, thr.get("judge_confidence"))
 
+    def knowledge_on_tool(self):
+        """Does this tool hook bring Knowledge? Only when the call names a covered file or
+        symbol, on a host verified to put its context after the result without rewriting the
+        cached prefix."""
+        return bool(self.cfg.knowledge and not self.cfg.shadow
+                    and self.host.tool_context and self._reports_named())
+
+    def _reports_named(self):
+        """Did the host report a tool call that names a Knowledge's file, whether or not it
+        could inject? A state that cannot be read answers no and the hook moves on."""
+        try:
+            return bool(self.cfg.knowledge and self.p.get("hook_event_name") == "PostToolUse"
+                        and self.host.named_files(self.p, self._knowledge_stage().nameable(),
+                                                  cwd=self.host.cwd(self.p, self.ctx.env),
+                                                  root=self.ctx.repo.root))
+        except Exception:
+            self._record_error()
+            return False
+
+    def _named_files(self, s):
+        """The files this session named, whichever way an older state recorded them."""
+        named = s.get("files_named")
+        return list(named) if isinstance(named, list) else list(s.get("files_read") or [])
+
+    def _knowledge_from_tool(self):
+        """Remember the files the call named (`files_named`), and where the host allows it give
+        the Knowledge those mentions make relevant -- a named file every entry covering it,
+        including its symbols' entries; a named symbol only the entries covering that symbol --
+        logged with the matched signal, the tool that named it, `after_call` and whether one of
+        the Knowledge's own files had been named earlier in the session. {} when none is given;
+        a failure leaves the output as it would be without Knowledge."""
+        try:
+            files = self.host.named_files(self.p, self._knowledge_stage().nameable(),
+                                          cwd=self.host.cwd(self.p, self.ctx.env),
+                                          root=self.ctx.repo.root)
+            if not files:
+                return {}
+            tool, _args, _text, _code = self.host.tool_call(self.p)
+            s = self._session()
+            read = self._named_files(s)
+            paths = list(dict.fromkeys(path for _signal, path, _strength, _kind in files))
+            named = [path for path in paths if path not in read]
+            if named or s.get("files_read") is not None:
+                s["files_named"] = (read + named)[-KNOWLEDGE_NAMED:]
+                s.pop("files_read", None)   # the pre-tool-trigger name of the same list
+            block = ""
+            if self.knowledge_on_tool() and not self.replaying:
+                block = self._inject_knowledge(
+                    s, "tool", mentions=files,
+                    extra=lambda stage, fact, _signal: {
+                        "when": "after_call",
+                        "read_before": any(f in read for f in stage.files(fact)),
+                        "tool": tool,
+                        **({"tool_use_id": self.p["tool_use_id"]}
+                           if self.p.get("tool_use_id") else {})})
+            self._save(s)
+            return self.host.context("PostToolUse", block) if block else {}
+        except Exception:
+            self._record_error()
+            return {}
+
     def post_tool(self):
-        if self.cfg.loopguard == "off" or self.host.is_subagent(self.p):
+        if self.host.is_subagent(self.p):
+            return {}
+        out = self._knowledge_from_tool() if self._reports_named() else {}
+        return merge_outputs(out, self._guard_tool()) if out else self._guard_tool()
+
+    def _guard_tool(self):
+        if self.cfg.loopguard == "off":
             return {}
         # The answer names the event it answers: Claude Code rejects a PostToolUseFailure answer
         # labelled PostToolUse ("Hook returned incorrect event name", 2.1.306) and drops it whole,

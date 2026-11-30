@@ -529,7 +529,7 @@ def test_the_bundle_runs_without_a_checkout(tmp_path):
 
 
 # ---- the layering the README promises ------------------------------------------------------
-MECHANISMS = ("microskills", "toolprune", "loopguard", "trace")
+MECHANISMS = ("microskills", "toolprune", "loopguard", "trace", "knowledge")
 CORE_MODULES = ("config.py", "domain.py", "ledger.py", "pricing.py", "stage.py")
 
 
@@ -600,7 +600,7 @@ def test_the_plugin_ships_and_loads_no_benchmark_code():
     assert out.stdout.strip() == "[]", out.stdout + out.stderr
 
 
-def test_the_package_is_stdlib_only_and_never_touches_the_benchmark_harness():
+def test_package_imports_are_bounded_and_never_touch_the_benchmark_harness():
     pkg = os.path.join(REPO, "tokeneconomizer")
     for top, _, files in os.walk(pkg):
         for name in sorted(files):
@@ -615,9 +615,9 @@ def test_the_package_is_stdlib_only_and_never_touches_the_benchmark_harness():
                 root = mod.split(".")[0]
                 assert root not in ("te_harness", "te_bench", "te_live", "docker"), \
                     f"{path} imports {mod}"
-                # tomllib: standard library from 3.11, imported behind an ImportError guard
+                # tomllib and the Knowledge grammar pack are guarded imports
                 assert root in sys.stdlib_module_names or root in (
-                    "tokeneconomizer", "tomllib"), f"{path} imports non-stdlib {mod}"
+                    "tokeneconomizer", "tomllib", "tree_sitter_language_pack"), f"{path} imports non-stdlib {mod}"
 
 
 def test_a_resumed_pi_conversation_keeps_the_section_it_carries():
@@ -653,6 +653,56 @@ console.log(JSON.stringify([
     assert run.returncode == 0, run.stderr
     facts = "Facts:\n- one"
     assert json.loads(run.stdout) == ["", facts, facts, "", "", facts]
+
+
+def test_pi_delivers_post_tool_knowledge_as_a_steering_message(tmp_path):
+    """Relevant Knowledge reaches Pi after the tool call that named it, as the extension's
+    steering message, and never through the system-prompt section it sets again on every prompt:
+    the section keeps the facts it had, so the cached prefix is not rewritten for Knowledge."""
+    from tokeneconomizer.plugin.hosts import Pi
+    node = shutil.which("node")
+    if not node or os.name == "nt":
+        pytest.skip("node or a POSIX shell is not available")
+    (tmp_path / "pi").mkdir()
+    (tmp_path / "scripts").mkdir()
+    shutil.copy(os.path.join(PLUGIN, "pi", "tokeneconomizer.ts"), tmp_path / "pi")
+    answers = {"SessionStart": Pi().context("SessionStart", "native facts"),
+               "PostToolUse": Pi().context("PostToolUse", "knowledge text")}
+    hook = tmp_path / "scripts" / "te-hook"
+    hook.write_text("#!/bin/sh\ninput=$(cat)\ncase \"$input\" in\n"
+                    f"*PostToolUse*) echo '{json.dumps(answers['PostToolUse'])}' ;;\n"
+                    f"*SessionStart*) echo '{json.dumps(answers['SessionStart'])}' ;;\n"
+                    "*) echo '{}' ;;\nesac\n")
+    hook.chmod(0o755)
+    script = """
+const { pathToFileURL } = await import("node:url");
+const ext = (await import(pathToFileURL(process.argv[1]).href)).default;
+const on = {}, sent = [];
+ext({ on: (name, fn) => { on[name] = fn; }, registerCommand() {},
+      sendMessage: (message, options) => { sent.push({ message, options }); } });
+const ctx = { cwd: "/x", mode: "print", hasUI: false,
+  sessionManager: { getSessionId: () => "s", getSessionFile: () => "", getBranch: () => [] } };
+await on.session_start({ reason: "startup" }, ctx);
+const prompt = { prompt: "read a file", systemPromptOptions: { sections: {} } };
+await on.before_agent_start(prompt, ctx);
+await on.tool_result({ toolName: "read", toolCallId: "call-1", input: { path: "a.txt" },
+                        content: [{ type: "text", text: "observed" }], isError: false,
+                        structuredContent: {} }, ctx);
+console.log(JSON.stringify({ sections: prompt.systemPromptOptions.sections, sent }));
+"""
+    run = subprocess.run([node, "--experimental-strip-types", "--no-warnings",
+                          "--input-type=module", "-e", script, str(tmp_path / "pi" / "tokeneconomizer.ts")],
+                         capture_output=True, text=True, timeout=60)
+    if run.returncode and "strip-types" in run.stderr:
+        pytest.skip("this node cannot load TypeScript")
+    assert run.returncode == 0, run.stderr
+    out = json.loads(run.stdout)
+    # The section the extension set on the prompt still holds the facts alone.
+    assert out["sections"] == {"tokeneconomizer": "native facts"}
+    assert out["sent"] == [{
+        "message": {"customType": "tokeneconomizer", "content": "knowledge text",
+                    "display": True, "details": {"teReadId": "call-1"}},
+        "options": {"deliverAs": "steer"}}]
 
 
 def test_pi_completes_te_as_its_parser_declares_it():
@@ -718,10 +768,10 @@ def test_the_plugin_directory_is_also_a_pi_package():
     (ext,) = pkg["pi"]["extensions"]
     src = open(os.path.join(PLUGIN, ext), encoding="utf-8").read()
     assert 'join(HERE, "..", "scripts")' in src and '"te-hook", ["--host", "pi"]' in src
-    # Exactly the dispatcher's five events. Not `tool_call`, the one Pi event that can block a
-    # call before it runs: the plugin guards nothing, on Pi as on the hook hosts.
+    # Compaction also reconciles session state. No `tool_call`, which can block a tool.
     assert set(re.findall(r'pi\.on\("(\w+)"', src)) == {
-        "session_start", "before_agent_start", "tool_result", "agent_end", "session_shutdown"}
+        "session_start", "session_compact", "before_agent_start", "tool_result", "agent_end",
+        "session_shutdown"}
     # The repository root is the same package for `pi install git:github.com/...`, which clones
     # the repository and reads the manifest at its root: same package, same extension file.
     root = _json(os.path.dirname(PLUGIN), "package.json")
