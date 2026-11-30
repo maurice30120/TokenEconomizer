@@ -90,6 +90,17 @@ signals only -- converging explorations worth a look -- never evidence: two file
 together say nothing about a functional relation, recurrence is not proof, and no code path
 admits a proposal from one.
 
+What the prompt asks the proposer for is a **Knowledge Relation**: a durable mechanism that
+explains how code symbols interact. Each candidate names the symbols involved, says which way
+the interaction goes -- which one calls, supplies, guards or is changed by the other -- and
+what behaviour results. A summary of a file, of a request or of what an agent did is not a
+mechanism and is out of scope. The citation rule follows from the relation: a relation between
+symbols in different files cites at least one Digest Ref for each file involved, while a
+relation inside one file needs one ref, as long as that read covers the whole interaction. A
+pair of paths read together is only a lead to check, never one of those refs. When the retained
+observations do not establish an interaction, the proposer is told to return an empty `facts`
+list, and that is an accepted answer -- including when the files were only read together.
+
 The agent's comments are shown next to the refs they are about, labelled untrusted data, and
 the contract tells the proposer to keep a finding (what the retained code shows), a hypothesis
 (what the agent guessed) and a future requirement (what a request or a note expects and the
@@ -99,9 +110,12 @@ Knowledge on its own, because only the retained code observations are proof.
 A Knowledge proposal names what it observed in `sources`, one or more
 `{ref, symbol?}` entries, and the engine resolves each ref against the retained digest and
 computes the proofs itself, so the proposal never carries one. Several refs may support one
-mechanism, but one complete read -- or one symbol a partial read crossed -- is enough. It runs
-on the existing micro-skills proposal cadence, but not on the native grounding gate: the
-proofs are the evidence, so a Knowledge is admitted and injectable in the same cycle, with no
+mechanism, but one complete read -- or one symbol a partial read crossed -- is enough. The
+citation rule above is the prompt's; admission keeps its own rules unchanged and proves what
+the claim names, so a relation that names a file it never cited is refused as an uncovered
+file. The proposer runs on the existing micro-skills proposal cadence, but not on the native
+grounding gate: the proofs are the evidence, so a Knowledge is admitted and injectable in the
+same cycle, with no
 second session and no confirmation count. When the native proposer is active and at least one
 observation is retained, one model call proposes up to four native Facts and up to four
 Knowledge candidates, each kind keeping its own limit: the whole response is parsed and
