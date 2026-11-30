@@ -5,7 +5,7 @@ what it later reuses as Knowledge. They meet in one proposer call but keep separ
 
 ## Contexts
 
-- [Knowledge](./GLOSSARY.md): reusable understanding of a mechanism across several files, given at session start and after a read
+- [Knowledge](./GLOSSARY.md): reusable understanding of a code mechanism, given after a tool call names a covered file or symbol
 - [Micro-skills](./tokeneconomizer/microskills/GLOSSARY.md): facts learned from earlier sessions and injected as a block at session start
 
 ## Relationships

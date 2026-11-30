@@ -1,30 +1,27 @@
-# Knowledge is given where a mention names it, never at session start
+# Knowledge is given where a tool call names it
 
-Relevant Knowledge reaches the agent only right after a tool call names its signal, or — on an
-agent that cannot receive context after a tool call — after the user's request names its file.
-Nothing is given at session start, and the `knowledge_injection` setting and its startup share go
-away. A local benchmark on Pi (2026-11-27, three runs per variant, blind evaluation) compared
-startup, tool-call and both: the tool-call variant was judged best and cost least, and giving both
-cost the most without judging better. Knowledge given when the agent reaches the code it covers
-is read in context; a startup block is paid for before anyone knows it is needed.
+Relevant Knowledge reaches the agent after a tool call explicitly names a file or symbol
+it covers. This is the single delivery rule across hosts. Hosts without a channel for
+Knowledge after a tool call have no Knowledge delivery. Micro-skills still deliver
+their Facts at session start.
 
-Micro-skills are not concerned: their facts are still injected at session start (ADR 0001).
+A local benchmark on Pi (2026-11-27, three runs per variant, blind evaluation) compared
+startup, delivery after a tool call, and the combination. Delivery after a tool call was
+judged best and cost least. The benchmark measured Pi only.
 
-## Considered Options
+## Considered options
 
-- **Keep the three modes, default to `tools`** — rejected: a mode nobody runs keeps the startup
-  share, the Copilot resume restoration and a second path through the state lock, for no measured
-  benefit.
-- **Keep the prompt trigger everywhere** — rejected where tool calls can carry Knowledge: two
-  triggers in one session reproduce the `both` variant. It stays only where tool calls cannot,
-  so those agents keep their one path to Knowledge, and it matches files only: a symbol named
-  alone in a request is no mention.
+- Keeping startup delivery would retain a second delivery path and require the agent
+  to spend context on Knowledge before encountering the code it covers.
+- Keeping prompt delivery where a host cannot inject after a tool call would give
+  Hermes and Droid some Knowledge coverage. A single delivery point keeps the rule
+  and its matching behavior consistent across hosts.
 
 ## Consequences
 
-- The tool-call trigger is unchanged from the measured variant, symbols included, and has the
-  whole Knowledge Allowance.
-- A session resumed after the change no longer restores startup Knowledge; what it had been given
-  at start becomes eligible again.
-- The benchmark measured Pi only; Copilot's startup restoration and the prompt trigger were not
-  measured.
+- A call naming only a symbol makes entries covering that symbol eligible. A call
+  naming a file makes entries covering that file eligible, including entries about
+  its symbols.
+- Delivery after a tool call uses the full Knowledge Allowance. The startup settings
+  and restoration path are removed. Development sessions that need a clean context
+  can be restarted.

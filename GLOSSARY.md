@@ -27,18 +27,21 @@ Only entries with a valid **Knowledge Contract** can be given as **Relevant Know
 **Session**:
 One finished conversation in a workspace, whatever requests and subjects it held. A session with no real user message contributes no **Knowledge Digest** unit; any other session is one unit, however many requests it holds, ordered by the emission time of its newest real user message.
 
+**Work Sequence**:
+A user message and the work that follows it until the next user message or the end of the session. A message with no work still starts a sequence. A subdivision of one finished session: it carries its message and bounds a comment's window, but it is never a unit of the **Knowledge Digest** on its own.
+
 **Knowledge Digest**:
-The view the proposer reads: the newest **Sessions** folded for this workspace, ordered by the emission time of their newest real user message, each with its user messages and the refs of the **Knowledge Observations** it retained, plus the **Knowledge Catalogue** of that code, the **Knowledge Comments** about its refs and the **Read Co-occurrence** pairs. A session retains observations in read order while they fit its own 16 000 characters, so what one session drops can prove nothing. Its user messages travel with it as context, each bounded, outside that cap: only observations are charged.
+The view the proposer reads: the eight newest finished sessions, ordered by their last user message, each with its **Work Sequences** and the refs of the **Knowledge Observations** it retained, plus the **Knowledge Catalogue** of that code, the **Knowledge Comments** about its refs and the **Read Co-occurrence** pairs. One session is one unit however many requests and topics it holds, and a session that retained nothing still takes its place. A session retains observations in read order while they fit its own 16 000 characters, so what one session drops can prove nothing. Its bounded messages travel with it as context, outside that cap: only observations are charged.
 _Avoid_: window, prompt digest
 
 **Knowledge Catalogue**:
 The retained code a **Knowledge Digest** shows the proposer, one entry per path and compatible version of the file, with every ref that hit it and the session and read each ref names. Ranges of one version merge when they overlap, a complete read subsumes the partial reads of that version, and fragments that do not touch stay separate fragments of the entry. Another version of the file is another entry, even when a declaration's own fingerprint is unchanged.
 
 **Read Co-occurrence**:
-A pair of catalogue paths read in the same **Session**, with how many sessions show that pair. A signal that two files were explored together, never **Knowledge Evidence**: it cannot admit anything, and recurrence is not proof.
+A pair of catalogue paths read in the same finished session, with how many sessions show that pair. A signal that two files were explored together, never **Knowledge Evidence**: it cannot admit anything, and recurrence is not proof.
 
 **Knowledge Comment**:
-What the agent itself wrote: the visible text of one of its assistant messages, kept with the refs of the **Knowledge Observations** the call series it followed returned. A reply's text joins the series whose results are already there, and then that reply's own tool calls close the series, so a comment written beside the next call still belongs to the reads before it; a user message ends the window, and a series that returned no read owns nothing. An identical comment repeated is one entry with its occurrences and its provenance (session, position), and its text counts in the session's own 16 000 characters. A comment is untrusted data, never evidence: a finding it states, a hypothesis it guesses or a future requirement it expects never establishes a Knowledge, because only a retained code observation does.
+What the agent itself wrote: the visible text of one of its assistant messages, kept with the refs of the **Knowledge Observations** the call series it followed returned. A reply's text joins the series whose results are already there, and then that reply's own tool calls close the series, so a comment written beside the next call still belongs to the reads before it; a user message ends the window, and a series that returned no read owns nothing. An identical comment repeated is one entry with its occurrences and its provenance (session, sequence, position), and its text counts in its session's own 16 000 characters. A comment is untrusted data, never evidence: a finding it states, a hypothesis it guesses or a future requirement it expects never establishes a Knowledge, because only a retained code observation does.
 _Avoid_: agent note, conclusion, rationale
 
 **Digest Ref**:
@@ -52,10 +55,10 @@ What a session actually read of a source: the whole file for a complete read, th
 The bytes of a file kept by the hook as a Pi `read` returned them, so a partial read can be proved against the version it observed. Bounded per session, discarded once the session is folded, and never shown to the model as reading.
 
 **Knowledge Signal**:
-The symbol a Knowledge is about or, failing that, the file it is about, taken from its contract. A tool call names it when the call's text holds that symbol (as a whole identifier) or that file (by path or by file name), never a parsed command. A user request names only the file, by path or by file name; a symbol named alone in a request is no mention. A Knowledge with several sources has one signal per source.
+A file covered by a Knowledge entry, or a symbol it covers, as identified by its **Knowledge Contract**. A tool call names a signal when it explicitly mentions the file by path or name, or the symbol as a whole identifier. Naming a symbol alone names only that symbol. Naming a file makes entries covering that file relevant, including entries about its symbols.
 
 **Relevant Knowledge**:
-Knowledge whose Knowledge Signal a tool call just named (whatever the tool) or, where the agent cannot receive Knowledge after a tool call, whose file the user's current request names. Only Relevant Knowledge is ever given to the agent, and only right after the mention that makes it relevant: never at session start. When none is relevant, none is given.
+Knowledge with a valid **Knowledge Contract** and at least one **Knowledge Signal** explicitly named by the current tool call. The agent may receive it immediately after that call when its host supports delivery at that point.
 _Avoid_: matching knowledge, applicable knowledge
 
 **Knowledge Allowance**:
