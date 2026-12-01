@@ -93,7 +93,21 @@ TE="$PLUGIN/scripts/te"
 
 if has_host copilot; then
   echo "Installing into the Copilot CLI"
-  run copilot plugin marketplace add "$DEST" || true
+  # A registration left by an earlier run can point at another directory -- a dev checkout, an
+  # older bundle -- and `add` then fails on the name alone. Swallowing that failure would let
+  # `install` load the stale path while this script claimed the bundle was installed, so replace
+  # the registration instead, and refuse to report a success that did not happen.
+  if ! run copilot plugin marketplace add "$DEST"; then
+    if copilot plugin marketplace remove tokeneconomizer --force; then
+      echo "replaced the existing tokeneconomizer marketplace registration"
+      run copilot plugin marketplace add "$DEST"
+    else
+      echo "copilot has a tokeneconomizer marketplace registered at another directory" >&2
+      echo "remove it, then re-run this installer:" >&2
+      echo "  copilot plugin marketplace remove tokeneconomizer --force" >&2
+      exit 1
+    fi
+  fi
   run copilot plugin uninstall tokeneconomizer@tokeneconomizer >/dev/null 2>&1 || true
   run copilot plugin install tokeneconomizer@tokeneconomizer
 fi
