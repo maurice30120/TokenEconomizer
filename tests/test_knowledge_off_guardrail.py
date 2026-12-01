@@ -56,6 +56,24 @@ def _golden(mode):
         return json.load(fh)
 
 
+def _differences(actual, expected, limit=6, width=600):
+    """What differs between a report and its golden, named: a bare `!=` on a dict of forty
+    state files says nothing about which file, and the answer is usually one of them."""
+    def shorten(value):
+        text = value if isinstance(value, str) else repr(value)
+        return text if len(text) <= width else text[:width] + "…"
+
+    if isinstance(actual, dict) and isinstance(expected, dict):
+        names = [n for n in sorted(set(actual) | set(expected))
+                 if actual.get(n) != expected.get(n)]
+        return [f"{n}: {shorten(actual.get(n))} != {shorten(expected.get(n))}"
+                for n in names[:limit]] + (["…"] if len(names) > limit else [])
+    if isinstance(actual, list) and isinstance(expected, list) and len(actual) == len(expected):
+        return [f"[{i}]: {shorten(a)} != {shorten(e)}"
+                for i, (a, e) in enumerate(zip(actual, expected)) if a != e][:limit]
+    return [f"{shorten(actual)} != {shorten(expected)}"]
+
+
 @pytest.mark.parametrize("mode", ["on", "off"])
 def test_a_full_session_with_knowledge_off_is_an_install_without_knowledge(mode, tmp_path):
     """Micro-skills enabled (`on`: learning and the proposer), then disabled. Everything a
@@ -64,8 +82,9 @@ def test_a_full_session_with_knowledge_off_is_an_install_without_knowledge(mode,
     report = _driven_report(mode, tmp_path)
     golden = _golden(mode)
     for key in ("hook_outputs", "state", "ledger", "model_calls"):
-        assert report[key] == golden[key], \
-            f"micro-skills {mode}: {key} differ from an install without Knowledge"
+        assert report[key] == golden[key], (
+            f"micro-skills {mode}: {key} differ from an install without Knowledge -- "
+            + "\n".join(_differences(report[key], golden[key])))
 
     # The ticket's named properties, spelled out so a failure reads like the spec.
     injected = [o for o in report["hook_outputs"]
