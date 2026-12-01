@@ -49,25 +49,6 @@ def records(transcript, host="claude"):
         return []
 
 
-def observations(transcript, root, host="claude", captures=None):
-    """What a session observed, one record per path: the reads `reads` reports, collapsed in read
-    order, keeping the first ten distinct paths and letting the last read of a path win. This is
-    the per-session view, with the host rules the tests pin; the digest reads `reads` directly,
-    since its own per-session budget replaces that path cap.
-
-    A Pi read of part of a file (`offset`/`limit`) is taken from its capture, the bytes the
-    hook kept at the instant of the read (`captures`, that session's capture directory):
-    the logged text must still match them, and the proof it yields is over the whole symbol
-    the read crossed. Unknown host encodings and transformed, truncated or partial results
-    are rejected.
-    """
-    found = {}
-    for _position, read in reads(records(transcript, host), root, host=host, captures=captures):
-        if read["path"] in found or len(found) < 10:
-            found[read["path"]] = _merge_read(found.get(read["path"]), read)
-    return found
-
-
 def reads(events, root, host="claude", captures=None):
     """Every read of the session that can be evidence, in read order, as `(position, read)`
     pairs: `position` is the index in `events` of the event that returned the result, so a
@@ -75,8 +56,8 @@ def reads(events, root, host="claude", captures=None):
     `*_prompts` report the same index). `read` is `{"path": <workspace-relative>,
     "record": <observation>}`.
 
-    Nothing is capped here: `observations` keeps ten paths, while the digest needs every read in
-    order and applies its own per-session budget.
+    Nothing is capped here: the digest needs every read in order and applies its own
+    per-session budget.
     """
     try:
         return _host_reads(events, root, host, captures)
@@ -222,26 +203,6 @@ def _captured_read(root, capture, text):
         "symbols": symbol_proofs_in(root, file["path"], data, first, last),
         "observed": {"reads": [{"offset": first, "lines": match["lines"]}],
                      "total_lines": match["total_lines"]}}}
-
-
-def _merge_read(previous, read):
-    """Fold a later read of the same file in: ranges and symbols add up, a whole file wins.
-
-    Partial reads add up only when both were captured on the same version of the file; if the
-    file changed between them, the later read stands alone rather than mixing versions.
-    """
-    if previous is None or not read["record"].get("partial"):
-        return read["record"]
-    if not previous.get("partial"):
-        return previous
-    if previous.get("version") != read["record"].get("version"):
-        return read["record"]
-    merged = dict(read["record"])
-    merged["symbols"] = dict(previous["symbols"], **read["record"]["symbols"])
-    merged["observed"] = {
-        "reads": previous["observed"]["reads"] + read["record"]["observed"]["reads"],
-        "total_lines": read["record"]["observed"]["total_lines"]}
-    return merged
 
 
 def _copilot_reads(events, root):

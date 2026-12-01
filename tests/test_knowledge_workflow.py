@@ -1037,10 +1037,12 @@ def test_the_proposer_is_told_what_a_partial_source_can_support(tmp_path):
     assert "is enough" in prompts[0]
     assert "at least two distinct files" not in prompts[0]
     assert "Do not add flow, role or cite to a Knowledge" in prompts[0]
-    # The counts and the pairs read together are framed as signals: neither is proof.
-    assert "signals, not evidence" in prompts[0]
-    assert "say nothing about a functional relation" in prompts[0]
-    assert "is not proof" in prompts[0]
+    # The counts are framed as signals, never proof, and read co-occurrence is gone
+    # entirely: no pairs reach the proposer.
+    assert "Counts are signals, not evidence" in prompts[0]
+    assert "recurrence is not proof" in prompts[0]
+    assert "cooccurrence" not in prompts[0]
+    assert "pairs" not in prompts[0]
     assert "cite the one you mean" in prompts[0]
 
 
@@ -1068,13 +1070,12 @@ def test_the_proposer_is_told_to_explain_a_relation_between_symbols(tmp_path):
     assert "what behaviour results" in prompt
     assert "A summary of a file or of a request is not a mechanism" in prompt
     # The citation rule: one ref per file across files, one ref covering the interaction inside
-    # one file, and co-occurrence only a lead.
+    # one file.
     assert "at least one Digest Ref for each file involved" in prompt
     assert "one ref, when that read covers the whole interaction" in prompt
-    assert "a lead to check, never evidence" in prompt
-    # An empty list is accepted, including when the files were only read together.
+    # An empty list is accepted when the reads establish no interaction.
     assert "return an empty facts list" in prompt
-    assert "only read together" in prompt
+    assert "that is accepted" in prompt
     # The empty list the model returned admits nothing and still uses the tick.
     assert (stage.last_propose, stage.facts) == (stage.now, {})
 
@@ -1711,19 +1712,16 @@ def test_a_background_notification_opens_no_session(tmp_path):
     assert [s["id"] for s in digest_view(stage)["sessions"]] == ["s0/0"]
 
 
-def test_eleven_reads_stay_in_the_digest_although_the_session_view_keeps_ten(tmp_path):
+def test_eleven_reads_stay_in_the_digest(tmp_path):
     """The digest has no per-session path cap: a session is bounded by its own budget only."""
-    from tokeneconomizer.knowledge.observation import observations
     names = [f"f{n}.txt" for n in range(11)]
     for name in names:
         (tmp_path / name).write_text(f"{name}\n")
     stage = Knowledge("repo")
     stage.workspace = tmp_path
-    transcript = tmp_path / "s0.jsonl"
     fold_events(stage, tmp_path, "s0", [
         claude_prompt("read all of them"),
         *[entry for n, name in enumerate(names) for entry in claude_read(tmp_path, name, n)]])
-    assert list(observations(transcript, tmp_path)) == names[:10]     # the session view
     assert [e["path"] for e in digest_view(stage)["excerpts"]] == names  # the digest
 
 
@@ -1786,30 +1784,21 @@ def test_the_digest_counts_reads_and_sessions(tmp_path):
         ("b.txt", {"reads": 1, "sessions": 1})]
 
 
-def test_co_occurrence_is_counted_per_session_and_admits_nothing(tmp_path):
-    """Pairs of catalogue paths read in one session, with how many sessions show each
-    pair: a signal of converging exploration, never evidence."""
-    for name in ("a.txt", "b.txt", "c.txt"):
+def test_paths_named_instead_of_refs_admit_nothing(tmp_path):
+    """A proposal that names paths, or anything but a Digest Ref, in `sources` is refused:
+    only a ref a retained observation carries can back a claim."""
+    for name in ("a.txt", "b.txt"):
         (tmp_path / name).write_text(f"{name} observed\n")
     stage = Knowledge("repo")
     stage.workspace = tmp_path
     fold_events(stage, tmp_path, "s0", [
         claude_prompt("read a and b"),
         *claude_read(tmp_path, "a.txt", 0), *claude_read(tmp_path, "b.txt", 1)])
-    fold_events(stage, tmp_path, "s1", [
-        claude_prompt("read a and b again", "2026-11-24T10:05:00.000Z"),
-        *claude_read(tmp_path, "a.txt", 2), *claude_read(tmp_path, "b.txt", 3)])
-    fold_events(stage, tmp_path, "s2", [
-        claude_prompt("read b and c", "2026-11-24T10:10:00.000Z"),
-        *claude_read(tmp_path, "b.txt", 4), *claude_read(tmp_path, "c.txt", 5)])
     view = digest_view(stage)
-    assert view["signals"]["cooccurrence"] == [
-        {"paths": ["a.txt", "b.txt"], "sessions": 2},
-        {"paths": ["b.txt", "c.txt"], "sessions": 1}]
-    # The same digest, read twice, adds nothing and reorders nothing.
-    assert stage.digest.view()["cooccurrence"] == view["signals"]["cooccurrence"]
-    assert stage.digest.view()["counts"] == {"reads": 6, "sessions": 3}
-    # A pair is not a source: offering one instead of a ref is refused, and admits nothing.
+    assert view["signals"]["counts"] == {"reads": 2, "sessions": 1}
+    # The view carries no co-occurrence: nothing pairs the reads any more.
+    assert "cooccurrence" not in stage.digest.view()
+    # A path is not a source: naming one instead of a ref is refused, and admits nothing.
     base = {"id": "k", "claim": "a and b work together",
             "detector": {"scope": "pytest", "confirm": "passed"}}
     assert stage._admit(dict(base, sources=[{"paths": ["a.txt", "b.txt"]}])) == (
@@ -1820,7 +1809,7 @@ def test_co_occurrence_is_counted_per_session_and_admits_nothing(tmp_path):
 
 
 def test_the_catalogue_and_its_signals_come_back_identical_after_a_reload(tmp_path):
-    """Merged entries, their refs, the counts and the pairs are read from the saved state, so a
+    """Merged entries, their refs and the counts are read from the saved state, so a
     reload shows exactly the same digest."""
     for name in ("a.txt", "b.txt"):
         (tmp_path / name).write_text(f"{name} observed\n")
@@ -1843,7 +1832,6 @@ def test_the_catalogue_and_its_signals_come_back_identical_after_a_reload(tmp_pa
          {"reads": 4, "sessions": 2}),
         ("b.txt", ["s0/0.2", "s1/0.2"], {"reads": 2, "sessions": 2})]
     assert view["counts"] == {"reads": 6, "sessions": 2}
-    assert view["cooccurrence"] == [{"paths": ["a.txt", "b.txt"], "sessions": 2}]
 
 
 # ---- the agent's own comments: what it concluded, next to the reads they are about ----------

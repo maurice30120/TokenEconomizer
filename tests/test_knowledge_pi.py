@@ -1,9 +1,14 @@
 import json
 from pathlib import Path
 
-from tokeneconomizer.knowledge.observation import observations
+from tokeneconomizer.knowledge.observation import reads, records
 from tokeneconomizer.knowledge.stage import Knowledge, match_strength
 from tests.fixtures import work_sequences
+
+
+def session_reads(path, root, captures=None):
+    """The reads a Pi session log yields, in read order: what every read of the session attests."""
+    return reads(records(path, "pi"), root, host="pi", captures=captures)
 
 
 def test_real_pi_session_recordings(tmp_path):
@@ -11,8 +16,8 @@ def test_real_pi_session_recordings(tmp_path):
     for case in ("complete", "partial", "large"):
         transcript = tmp_path / f"{case}.jsonl"
         transcript.write_text((fixtures / f"pi-{case}.jsonl").read_text().replace("__WORKSPACE__", str(tmp_path)))
-        found = observations(transcript, tmp_path, host="pi")
-        assert ("source.txt" in found) == (case == "complete")
+        paths = {read["path"] for _position, read in session_reads(transcript, tmp_path)}
+        assert ("source.txt" in paths) == (case == "complete")
 
 
 def session(path, root, args, output, *, details=None, failed=False):
@@ -28,8 +33,9 @@ def test_pi_complete_read_uses_bytes_observed_before_file_changes(tmp_path):
     path = tmp_path / "session.jsonl"
     session(path, tmp_path, {"path": "source.txt"}, "old version\n")
     (tmp_path / "source.txt").write_text("changed\n")
-    found = observations(path, tmp_path, host="pi")
-    assert found["source.txt"]["proof"]["sha256"] == "6e7b43edb0cd439076a2dab27515ed5d563dda0acc5639ae1f6c922d92d7871c"
+    (_position, read), = session_reads(path, tmp_path)
+    assert read["path"] == "source.txt"
+    assert read["record"]["proof"]["sha256"] == "6e7b43edb0cd439076a2dab27515ed5d563dda0acc5639ae1f6c922d92d7871c"
 
 
 def test_pi_rejects_partial_failed_and_truncated_results(tmp_path):
@@ -43,7 +49,7 @@ def test_pi_rejects_partial_failed_and_truncated_results(tmp_path):
         ({"path": "source.txt"}, "invalid \ufffd bytes", None, False),
     ]:
         session(path, tmp_path, args, text, details=details, failed=failed)
-        assert observations(path, tmp_path, host="pi") == {}
+        assert session_reads(path, tmp_path) == []
 
 
 def test_pi_hook_learns_from_recorded_active_sessions(tmp_path, monkeypatch):
@@ -190,8 +196,9 @@ def test_a_partial_read_proves_the_symbol_it_crossed(tmp_path):
     path = tmp_path / "session.jsonl"
     reads_session(path, tmp_path, [("r", args, text, False)])
     captures = capture_read(tmp_path, args, text)
-    found = observations(path, tmp_path, host="pi", captures=captures)
-    record = found["source.py"]
+    (_position, read), = session_reads(path, tmp_path, captures)
+    assert read["path"] == "source.py"
+    record = read["record"]
     assert "proof" not in record and record is not None
     assert record["partial"] is True
     assert sorted(record["symbols"]) == ["alpha"]
@@ -209,9 +216,8 @@ def test_a_partial_read_without_its_capture_is_not_an_observation(tmp_path):
     args, text = {"path": "source.py", "offset": 2, "limit": 1}, pi_read(SOURCE, 2, 1)
     path = tmp_path / "session.jsonl"
     reads_session(path, tmp_path, [("r", args, text, False)])
-    assert observations(path, tmp_path, host="pi") == {}
-    assert observations(path, tmp_path, host="pi",
-                        captures=tmp_path / "missing") == {}
+    assert session_reads(path, tmp_path) == []
+    assert session_reads(path, tmp_path, captures=tmp_path / "missing") == []
 
 
 def test_a_capture_of_another_version_proves_nothing(tmp_path):
@@ -223,7 +229,7 @@ def test_a_capture_of_another_version_proves_nothing(tmp_path):
     source.write_bytes(old.replace(b"return 1", b"return 4"))
     path = tmp_path / "session.jsonl"
     reads_session(path, tmp_path, [("r", args, pi_read(source.read_bytes(), 2, 1), False)])
-    assert observations(path, tmp_path, host="pi", captures=captures) == {}
+    assert session_reads(path, tmp_path, captures) == []
 
 
 def test_a_capture_outside_the_workspace_proves_nothing(tmp_path):
@@ -236,7 +242,7 @@ def test_a_capture_outside_the_workspace_proves_nothing(tmp_path):
     (captures / "index.json").write_text(json.dumps(index))
     path = tmp_path / "session.jsonl"
     reads_session(path, tmp_path, [("r", args, text, False)])
-    assert observations(path, tmp_path, host="pi", captures=str(captures)) == {}
+    assert session_reads(path, tmp_path, str(captures)) == []
 
 
 def test_a_failed_read_never_becomes_an_observation(tmp_path):
@@ -246,26 +252,13 @@ def test_a_failed_read_never_becomes_an_observation(tmp_path):
     captures = capture_read(tmp_path, args, text)
     path = tmp_path / "session.jsonl"
     reads_session(path, tmp_path, [("r", args, text, True)])
-    assert observations(path, tmp_path, host="pi", captures=captures) == {}
+    assert session_reads(path, tmp_path, captures) == []
 
 
-def test_two_partial_reads_of_one_file_merge_their_symbols_and_ranges(tmp_path):
-    source = tmp_path / "source.py"
-    source.write_bytes(SOURCE)
-    first = {"path": "source.py", "offset": 2, "limit": 1}
-    second = {"path": "source.py", "offset": 6, "limit": 1}
-    path = tmp_path / "session.jsonl"
-    reads_session(path, tmp_path, [("a", first, pi_read(SOURCE, 2, 1), False),
-                                   ("b", second, pi_read(SOURCE, 6, 1), False)])
-    captures = capture_read(tmp_path, first, pi_read(SOURCE, 2, 1), tool_use_id="a")
-    assert capture_read(tmp_path, second, pi_read(SOURCE, 6, 1), tool_use_id="b") == captures
-    record = observations(path, tmp_path, host="pi", captures=captures)["source.py"]
-    assert sorted(record["symbols"]) == ["alpha", "beta"]
-    assert record["observed"] == {"reads": [{"offset": 2, "lines": 1},
-                                            {"offset": 6, "lines": 1}], "total_lines": 7}
-
-
-def test_a_complete_read_replaces_an_earlier_partial_one(tmp_path):
+def test_a_complete_read_subsumes_an_earlier_partial_one(tmp_path):
+    """The digest consolidates the session's reads: a whole-file read of the same version answers
+    for everything the partial read returned, so the session retains one complete unit."""
+    from tokeneconomizer.knowledge.digest import session_unit
     source = tmp_path / "source.py"
     source.write_bytes(SOURCE)
     first = {"path": "source.py", "offset": 2, "limit": 1}
@@ -275,9 +268,9 @@ def test_a_complete_read_replaces_an_earlier_partial_one(tmp_path):
                                    ("b", whole, pi_read(SOURCE, 1, 99), False)])
     captures = capture_read(tmp_path, first, pi_read(SOURCE, 2, 1), tool_use_id="a")
     capture_read(tmp_path, whole, pi_read(SOURCE, 1, 99), tool_use_id="b")
-    record = observations(path, tmp_path, host="pi", captures=captures)["source.py"]
-    assert record.get("partial") is None and record["content"] == SOURCE.decode()
-    assert record["proof"]["sha256"]
+    (unit,) = session_unit(path, tmp_path, "s0", host="pi", captures=captures)["units"]
+    assert unit.get("partial") is None and unit["content"] == SOURCE.decode()
+    assert unit["proof"]["sha256"]
 
 
 def test_a_partial_read_that_covers_the_file_is_a_complete_observation(tmp_path):
@@ -287,7 +280,9 @@ def test_a_partial_read_that_covers_the_file_is_a_complete_observation(tmp_path)
     path = tmp_path / "session.jsonl"
     reads_session(path, tmp_path, [("r", args, text, False)])
     captures = capture_read(tmp_path, args, text)
-    record = observations(path, tmp_path, host="pi", captures=captures)["source.py"]
+    (_position, read), = session_reads(path, tmp_path, captures)
+    assert read["path"] == "source.py"
+    record = read["record"]
     assert record.get("partial") is None
     assert record["content"] == SOURCE.decode()
 
@@ -355,7 +350,9 @@ def test_a_read_pi_truncated_is_observable_through_its_capture(tmp_path):
     reads_session(path, tmp_path, [("r", args, text, False)],
                   details={"truncation": {"truncated": True}})
     captures = capture_read(tmp_path, args, text)
-    record = observations(path, tmp_path, host="pi", captures=captures)["big.py"]
+    (_position, read), = session_reads(path, tmp_path, captures)
+    assert read["path"] == "big.py"
+    record = read["record"]
     assert record["partial"] is True
     assert record["observed"] == {"reads": [{"offset": 1, "lines": 2000}], "total_lines": 3001}
 
@@ -395,16 +392,21 @@ def test_a_capture_that_raises_keeps_the_hook_answer_and_the_guard(tmp_path, mon
 
 
 def test_partial_reads_of_two_versions_of_a_file_do_not_merge():
-    from tokeneconomizer.knowledge.observation import _merge_read
+    """The digest's consolidation is the production merge: overlapping partial reads share one
+    unit only on the same version of the file; another version never joins them."""
+    from tokeneconomizer.knowledge.digest import _merge
+    lines = {1: "one", 2: "two", 3: "three"}
 
-    def read(version, offset):
-        return {"record": {"partial": True, "version": version, "symbols": {version: {}},
-                           "observed": {"reads": [{"offset": offset, "lines": 1}], "total_lines": 7}}}
-    same = _merge_read(read("v1", 1)["record"], read("v1", 4))
-    assert sorted(same["symbols"]) == ["v1"] and len(same["observed"]["reads"]) == 2
-    changed = _merge_read(read("v1", 1)["record"], read("v2", 4))
-    assert sorted(changed["symbols"]) == ["v2"]
-    assert changed["observed"]["reads"] == [{"offset": 4, "lines": 1}]
+    def unit(version, offset):
+        return {"path": "source.py", "refs": [f"s0/0.{offset}"], "partial": True,
+                "version": version,
+                "content": "\n".join(lines[number] for number in range(offset, offset + 2)),
+                "symbols": {version: {}},
+                "observed": {"reads": [{"offset": offset, "lines": 2}], "total_lines": 7}}
+
+    same = _merge(unit("v1", 1), unit("v1", 2))
+    assert sorted(same["symbols"]) == ["v1"] and len(same["refs"]) == 2
+    assert _merge(unit("v1", 1), unit("v2", 2)) is None
 
 
 # ---- the digest on Pi: real messages, the active branch, one session each ----------------

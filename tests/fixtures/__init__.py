@@ -23,7 +23,7 @@ def write_claude_transcript(path, calls):
 def knowledge_digest(prompt):
     """The digest a Knowledge proposal prompt shows, parsed back out of its labelled JSON blocks:
     the sessions the proposer may draw on, the catalogue of retained observations it cites
-    by ref, the agent's own comments about those refs, and the counts and co-occurrence pairs it
+    by ref, the agent's own comments about those refs, and the counts of reads and sessions it
     must treat as signals only
     (`tokeneconomizer.knowledge.stage.DIGEST_HEADER`/`EXCERPTS_HEADER`/`COMMENTS_HEADER`/
     `SIGNALS_HEADER`)."""
