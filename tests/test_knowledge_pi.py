@@ -502,7 +502,7 @@ def test_a_capture_that_raises_keeps_the_hook_answer_and_the_guard(tmp_path, mon
     def boom(*args, **kwargs):
         raise RuntimeError("capture bug")
 
-    monkeypatch.setattr(capture, "_record", boom)
+    monkeypatch.setattr(capture, "record", boom)
     assert call(env, payload("broken"), host="pi") == expected
     # the guard still folded and saved the call: only the capture was lost
     state = store_for(env, str(repo), host="pi").read("sessions/broken.json")
