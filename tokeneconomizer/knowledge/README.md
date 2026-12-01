@@ -282,39 +282,7 @@ records, not in a missing parser. The refusing predicates live in
 
 Pi and Claude Code are not symmetric with each other either, but they give more: Pi attests a
 partial `read` through the bytes its hook captured (so it does prove a declaration the read
-crossed), and both expose the agent's own `text` blocks, which Copilot does not. What each of the
-two digests costs on real Pi session logs is measured in `rapport-campagne-341.md`, at the root of
-the workspace this repository is checked out in (TokenEconomizer keeps no run outputs in git).
-
-## Measuring the digest on Pi session logs
-
-`experiments/scripts/knowledge_digest_measure.py` folds a directory of Pi `*.jsonl` session logs through the
-real Knowledge stage -- `Knowledge.load` then `update`, with the host's own conversion for the
-digest, the raw log for the observations and no captures -- with a stub proposer that records the
-prompt and answers `{"facts": []}`. No model is called, no network is used and no clock is read.
-
-```
-PYTHONPATH=$PWD python experiments/scripts/knowledge_digest_measure.py \
-    --traces <dir-of-pi-jsonl> --workspace <the repo those reads happened in>
-```
-
-It measures two arms on the same traces: this tree, and `--baseline-ref` (default `f1a6c18`, the
-integration tip before the session digest) materialised with `git archive` in a temporary
-directory outside the checkout. Each arm runs in its own subprocess, because both export the same
-module names. Per fold it writes, as JSON and as a table, the prompt's size and its per-block split,
-the sessions, catalogue entries and reads the digest offered, the units its budget dropped, the
-characters of user messages the session holds outside that budget, whether the proposal tick was
-due and whether it fired, and what admission answers for a minimal candidate built from the first
-observation offered -- the candidate itself, the same claim twice
-(`duplicate`), and the same candidate after the file changed (`stale-proof`, probed against a copy:
-the real workspace is never touched) -- plus the lifecycle of an admitted fact whose detector then
-contradicts a later fold: its state and what `render()` returns before and after, or `not measured`
-with the reason where a trace cannot be cited. `--control <dir>` writes and measures a synthetic
-witness for the cases real logs do not exercise; `--arm current` skips the baseline. The JSON goes
-to `--out`, which defaults to a temporary file outside the checkout. State lives in temporary
-directories, so `~/.tokeneconomizer` is never written. `experiments/tests/test_knowledge_digest_measure.py`
-pins the report's shape, the cadence, the two-session window, the contradiction probe and the
-determinism.
+crossed), and both expose the agent's own `text` blocks, which Copilot does not.
 
 ## Symbol contracts
 
@@ -370,14 +338,6 @@ the same read is replayed, the candidate and its proof are supplied by a stub ra
 than a real model. It does not measure real-world proposal quality,
 latency, token savings or cost. Proof validity does not establish semantic truth.
 Already-injected context cannot be retracted from a conversation.
-
-`rapport-campagne-341.md`, at the root of the workspace this repository is checked out in, is the
-measurement this paragraph is not: it replays real Pi session logs through the per-prompt
-digest this change replaced and through the `observed_sources` view it replaced, and reports the
-volume each puts in front of the proposer, what the 16 000-character budget dropped, and how
-often admission was reachable. Its harness is `experiments/scripts/knowledge_digest_measure.py` (see above),
-but its figures predate the session digest and were not re-run on it: they are the per-prompt
-calibration (8 work sequences, 16 000 characters), not a measured comparison of the new unit.
 
 ## Upstream maintenance surface
 
