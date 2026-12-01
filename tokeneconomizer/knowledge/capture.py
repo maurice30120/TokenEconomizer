@@ -156,10 +156,6 @@ def session_dir(store, session_id):
 
 def record(store, session_id, ctx, payload):
     """Keep the proofs and metadata this `read` yielded; the hook is where a failure is logged."""
-    _record(store, session_id, ctx, payload)
-
-
-def _record(store, session_id, ctx, payload):
     response, args = payload.get("tool_response"), payload.get("tool_input")
     if (payload.get("tool_name") != "read" or not isinstance(response, dict)
             or response.get("isError") is not False or not isinstance(args, dict)):
