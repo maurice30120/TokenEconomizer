@@ -135,6 +135,19 @@ def test_an_empty_file_is_a_complete_read_of_one_empty_line():
 
 
 # ---- capture store -----------------------------------------------------------------------
+"""The metadata a `record` keeps: the fingerprints and proofs of what one read returned.
+
+The whole file is never copied -- only what the fold needs to check the transcript and use
+the proofs computed at read time, so a capture is a few hundred bytes, not the file.
+"""
+import hashlib
+import json
+from pathlib import Path
+
+from tokeneconomizer.knowledge.capture import (MAX_CAPTURE_BYTES, discard, load, match_read,
+                                               record, session_dir)
+from tokeneconomizer.knowledge.proof import symbol_proof
+from tokeneconomizer.plugin.store import Store
 def partial_read_payload(root, path="source.py", limit=1, tool_use_id="call_1",
                          is_error=False, tool="read"):
     data = (root / path).read_bytes()
@@ -154,24 +167,43 @@ def workspace(tmp_path):
     return root
 
 
-def test_record_keeps_the_bytes_the_read_returned(tmp_path):
+def test_record_keeps_the_metadata_and_proofs_of_the_read(tmp_path):
     root, store = workspace(tmp_path), Store(str(tmp_path / "state"))
     ctx = SimpleNamespace(repo=SimpleNamespace(root=str(root)))
-    record(store, "s1", ctx, partial_read_payload(root))
+    payload = partial_read_payload(root)
+    record(store, "s1", ctx, payload)
+    data = (root / "source.py").read_bytes()
     captured = load(session_dir(store, "s1"))
-    assert captured == {"call_1": {"path": "source.py",
-                                   "bytes": (root / "source.py").read_bytes(),
-                                   "offset": 1, "lines": 1}}
+    assert captured == {"call_1": {
+        "tool_use_id": "call_1", "path": "source.py",
+        "version": hashlib.sha256(data).hexdigest(),
+        "offset": 1, "lines": 1, "total_lines": 3,
+        "result": hashlib.sha256(payload["tool_response"]["content"]
+                                  .encode("utf-8")).hexdigest(),
+        "symbols": {"target": symbol_proof(root, "source.py", data, "target")}}}
+    # the file's bytes are not kept: no copy, only the metadata the fold needs
+    directory = Path(session_dir(store, "s1"))
+    assert [p.name for p in directory.iterdir()] == ["index.json"]
 
 
-def test_record_dedupes_the_bytes_and_keeps_one_entry_per_read(tmp_path):
+def test_record_keeps_one_entry_per_read_and_no_file_copy(tmp_path):
     root, store = workspace(tmp_path), Store(str(tmp_path / "state"))
     ctx = SimpleNamespace(repo=SimpleNamespace(root=str(root)))
     record(store, "s1", ctx, partial_read_payload(root, tool_use_id="a"))
     record(store, "s1", ctx, partial_read_payload(root, tool_use_id="b"))
     captured = load(session_dir(store, "s1"))
     assert sorted(captured) == ["a", "b"]
-    assert len(list((tmp_path / "state").glob("knowledge_captures/*/*.bin"))) == 1
+    assert captured["a"]["version"] == captured["b"]["version"]
+    assert [p.name for p in (tmp_path / "state").glob("knowledge_captures/*/*")] \
+        == ["index.json"]
+
+
+def test_a_file_past_the_capture_bound_is_not_captured(tmp_path):
+    root, store = workspace(tmp_path), Store(str(tmp_path / "state"))
+    ctx = SimpleNamespace(repo=SimpleNamespace(root=str(root)))
+    (root / "huge.py").write_bytes(b"x\n" * (MAX_CAPTURE_BYTES // 2 + 1))
+    record(store, "s1", ctx, partial_read_payload(root, path="huge.py"))
+    assert load(session_dir(store, "s1")) == {}
 
 
 def test_record_refuses_what_it_cannot_vouch_for(tmp_path):
@@ -249,27 +281,32 @@ def test_a_replayed_hook_never_replaces_the_capture_of_the_read(tmp_path):
     ctx = SimpleNamespace(repo=SimpleNamespace(root=str(root)))
     payload = partial_read_payload(root)
     record(store, "s1", ctx, payload)
-    # the same call delivered again once the file has changed under it
+    first = load(session_dir(store, "s1"))["call_1"]
+    # the same call delivered again, on the unchanged file: the first capture is the closest to
+    # the read, so a later one never replaces it
+    record(store, "s1", ctx, payload)
+    assert load(session_dir(store, "s1"))["call_1"] == first
+    # and once the file has changed under it, the replay still proves the read that happened
     (root / "source.py").write_text("def target():\n    return 2\n")
     record(store, "s1", ctx, payload)
-    captured = load(session_dir(store, "s1"))["call_1"]
-    assert captured["bytes"] == b"def target():\n    return 1\n"
+    assert load(session_dir(store, "s1"))["call_1"] == first
+    assert first["version"] == hashlib.sha256(b"def target():\n    return 1\n").hexdigest()
 
 
-def test_a_capture_writes_its_bytes_through_the_store(tmp_path, monkeypatch):
+def test_a_capture_writes_its_metadata_through_the_store(tmp_path, monkeypatch):
     root, store = workspace(tmp_path), Store(str(tmp_path / "state"))
     ctx = SimpleNamespace(repo=SimpleNamespace(root=str(root)))
     written = []
-    original = Store.write_bytes
+    original = Store.write
 
-    def spy(self, name, data):
-        written.append((name, data))
-        return original(self, name, data)
+    def spy(self, name, obj):
+        written.append((name, obj))
+        return original(self, name, obj)
 
-    monkeypatch.setattr(Store, "write_bytes", spy)
+    monkeypatch.setattr(Store, "write", spy)
     record(store, "s1", ctx, partial_read_payload(root))
-    assert written and written[0][0].endswith(".bin")
-    assert written[0][1] == (root / "source.py").read_bytes()
+    assert written and written[0][0].endswith("index.json")
+    assert written[0][1]["captures"][-1]["tool_use_id"] == "call_1"
     assert not list((tmp_path / "state").glob("knowledge_captures/*/*.tmp"))
 
 
@@ -300,13 +337,43 @@ def test_the_controller_loads_knowledge_only_for_a_pi_read():
     assert out.stdout.strip() == "False"
 
 
-def test_a_capture_whose_bytes_changed_on_disk_is_not_loaded(tmp_path):
+def test_a_capture_whose_metadata_cannot_be_read_is_not_loaded(tmp_path):
+    """A tampered entry has no metadata the fold can trust: it is ignored, never guessed from
+    what remains. The entries of the old whole-file layout have none of these fields either,
+    so a session directory a previous version wrote is simply empty."""
     root, store = workspace(tmp_path), Store(str(tmp_path / "state"))
     ctx = SimpleNamespace(repo=SimpleNamespace(root=str(root)))
     record(store, "s1", ctx, partial_read_payload(root))
-    directory = session_dir(store, "s1")
-    for name in os.listdir(directory):
-        if name.endswith(".bin"):
-            with open(os.path.join(directory, name), "wb") as stream:
-                stream.write(b"tampered")
+    directory = Path(session_dir(store, "s1"))
+    document = json.loads((directory / "index.json").read_text())
+    old_layout = dict(document["captures"][0], sha256=document["captures"][0]["version"])
+    for field in ("version", "result", "symbols", "offset", "lines", "total_lines"):
+        del old_layout[field]
+    for entry in (old_layout,
+                  dict(document["captures"][0], offset="1"),
+                  dict(document["captures"][0], lines=None),
+                  dict(document["captures"][0], total_lines=3.0),
+                  dict(document["captures"][0], version=12),
+                  dict(document["captures"][0], result=[]),
+                  dict(document["captures"][0], symbols="target")):
+        (directory / "index.json").write_text(json.dumps({"captures": [entry]}))
+        assert load(directory) == {}
+
+
+def test_a_historical_capture_of_the_old_layout_is_ignored_cleanly(tmp_path):
+    """A capture that kept the whole file's bytes is not metadata the fold can read: it is
+    skipped without a crash and without inferring a proof, and a fresh capture still lands."""
+    root, store = workspace(tmp_path), Store(str(tmp_path / "state"))
+    ctx = SimpleNamespace(repo=SimpleNamespace(root=str(root)))
+    directory = Path(session_dir(store, "s1"))
+    directory.mkdir(parents=True)
+    data = (root / "source.py").read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    (directory / "index.json").write_text(json.dumps({"captures": [
+        {"tool_use_id": "old", "path": "source.py", "sha256": digest,
+         "offset": 1, "lines": 2}]}))
+    (directory / (digest + ".bin")).write_bytes(data)
     assert load(directory) == {}
+    record(store, "s1", ctx, partial_read_payload(root, tool_use_id="new"))
+    assert sorted(load(directory)) == ["new"]
+    # the old layout's bytes are left to the expiry and the discard that clean the directory

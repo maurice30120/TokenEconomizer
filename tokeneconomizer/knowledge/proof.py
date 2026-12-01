@@ -108,11 +108,24 @@ def _node_hash(data, node):
     return hashlib.sha256(b"".join(tokens)).hexdigest()
 
 
+_VERSIONS = {}
+
+
+def _versions():
+    """The grammar and runtime versions a proof records: constant for one process, so read
+    once -- a capture computes one proof per declaration its window crossed."""
+    if not _VERSIONS:
+        from importlib.metadata import version
+        _VERSIONS["grammar"] = version("tree-sitter-language-pack")
+        _VERSIONS["runtime"] = version("tree-sitter")
+    return _VERSIONS
+
+
 def _proof(file, language, symbol, digest):
-    from importlib.metadata import version
+    versions = _versions()
     return {"kind": "symbol", "path": file["path"], "symbol": symbol,
-            "language": language, "grammar_version": version("tree-sitter-language-pack"),
-            "runtime_version": version("tree-sitter"), "sha256": digest}
+            "language": language, "grammar_version": versions["grammar"],
+            "runtime_version": versions["runtime"], "sha256": digest}
 
 
 def _symbol_proof(file, data, language, symbol):

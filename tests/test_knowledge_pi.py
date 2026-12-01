@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 
@@ -207,7 +208,15 @@ def test_a_partial_read_proves_the_symbol_it_crossed(tmp_path):
     # the part that was never read is not presented as observed
     assert record["content"] == "    return 1"
     assert "beta marker" not in json.dumps(record)
-    assert load(captures)["r"]["bytes"] == SOURCE
+    # the capture keeps the read's metadata and proofs, never a copy of the file
+    from tokeneconomizer.knowledge.capture import load
+    assert load(captures)["r"] == {
+        "tool_use_id": "r", "path": "source.py",
+        "version": hashlib.sha256(SOURCE).hexdigest(),
+        "offset": 2, "lines": 1, "total_lines": 7,
+        "result": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        "symbols": {"alpha": record["symbols"]["alpha"]}}
+    assert not [p for p in Path(captures).iterdir() if p.name != "index.json"]
 
 
 def test_a_partial_read_without_its_capture_is_not_an_observation(tmp_path):
@@ -253,6 +262,118 @@ def test_a_failed_read_never_becomes_an_observation(tmp_path):
     path = tmp_path / "session.jsonl"
     reads_session(path, tmp_path, [("r", args, text, True)])
     assert session_reads(path, tmp_path, captures) == []
+
+
+def test_a_file_changed_between_the_read_and_the_fold_still_proves_the_read(tmp_path):
+    """The proofs were computed at read time over the bytes the read returned: a later edit of
+    the file neither rewrites them nor invalidates the observation -- it only makes them stale,
+    which delivery checks against the file as it is now."""
+    from tokeneconomizer.knowledge.proof import verify_proof
+    source = tmp_path / "source.py"
+    source.write_bytes(SOURCE)
+    args, text = {"path": "source.py", "offset": 2, "limit": 1}, pi_read(SOURCE, 2, 1)
+    captures = capture_read(tmp_path, args, text)
+    source.write_bytes(SOURCE.replace(b"return 1", b"return 9"))
+    path = tmp_path / "session.jsonl"
+    reads_session(path, tmp_path, [("r", args, text, False)])
+    (_position, read), = session_reads(path, tmp_path, captures)
+    proof = read["record"]["symbols"]["alpha"]
+    assert proof["symbol"] == "alpha" and verify_proof(tmp_path, proof) is False
+    # the file's own version as it was read is what the record carries
+    assert read["record"]["version"] == hashlib.sha256(SOURCE).hexdigest()
+    assert read["record"]["observed"] == {"reads": [{"offset": 2, "lines": 1}],
+                                           "total_lines": 7}
+
+
+def test_a_captured_read_whose_transcript_text_no_longer_agrees_is_refused(tmp_path):
+    """The capture answers for one result text, pinned by its fingerprint: another range's
+    text, an edited body or an edited footer is not the read it vouches for."""
+    source = tmp_path / "source.py"
+    source.write_bytes(SOURCE)
+    args, text = {"path": "source.py", "offset": 2, "limit": 1}, pi_read(SOURCE, 2, 1)
+    captures = capture_read(tmp_path, args, text)
+    path = tmp_path / "session.jsonl"
+    for other in (pi_read(SOURCE, 6, 1),                       # another range's text
+                  pi_read(SOURCE, 2, 1).replace("return 1", "return 9"),  # an edited body
+                  pi_read(SOURCE, 2, 1).replace("[5 more", "[4 more")):   # an edited footer
+        reads_session(path, tmp_path, [("r", args, other, False)])
+        assert session_reads(path, tmp_path, captures) == []
+
+
+def test_a_capture_whose_stored_range_disagrees_with_its_text_is_refused(tmp_path):
+    """The result text and the stored range must still describe the same window: metadata that
+    no longer reads as the text's own range proves nothing, whatever its fingerprint says."""
+    source = tmp_path / "source.py"
+    source.write_bytes(SOURCE)
+    args, text = {"path": "source.py", "offset": 2, "limit": 1}, pi_read(SOURCE, 2, 1)
+    captures = Path(capture_read(tmp_path, args, text))
+    path = tmp_path / "session.jsonl"
+    reads_session(path, tmp_path, [("r", args, text, False)])
+    document = json.loads((captures / "index.json").read_text())
+    for field, value in (("offset", 3), ("lines", 2), ("total_lines", 6)):
+        entry = dict(document["captures"][0])
+        entry[field] = value
+        (captures / "index.json").write_text(json.dumps({"captures": [entry]}))
+        assert session_reads(path, tmp_path, captures) == []
+
+
+def test_an_ambiguous_symbol_never_becomes_a_file_proof(tmp_path):
+    """Two declarations of one name prove nothing, and a partial read has no file proof to fall
+    back on: the observation is kept with no symbols, and no proof is inferred for it."""
+    data = b"def alpha():\n    return 1\n\n\ndef alpha():\n    return 2\n"
+    source = tmp_path / "source.py"
+    source.write_bytes(data)
+    args, text = {"path": "source.py", "offset": 2, "limit": 1}, pi_read(data, 2, 1)
+    path = tmp_path / "session.jsonl"
+    reads_session(path, tmp_path, [("r", args, text, False)])
+    captures = capture_read(tmp_path, args, text)
+    (_position, read), = session_reads(path, tmp_path, captures)
+    record = read["record"]
+    assert record["partial"] is True and record["symbols"] == {}
+    assert "proof" not in record
+
+
+def test_a_historical_capture_proves_nothing_at_the_fold(tmp_path):
+    """A capture written by the whole-file layout carries no result fingerprint, so the fold
+    cannot check the transcript against it: it is ignored cleanly, without a crash and without
+    inferring a proof from the bytes it still holds."""
+    source = tmp_path / "source.py"
+    source.write_bytes(SOURCE)
+    args, text = {"path": "source.py", "offset": 2, "limit": 1}, pi_read(SOURCE, 2, 1)
+    captures = Path(capture_read(tmp_path, args, text))
+    document = json.loads((captures / "index.json").read_text())
+    entry = document["captures"][0]
+    digest = hashlib.sha256(SOURCE).hexdigest()
+    (captures / (digest + ".bin")).write_bytes(SOURCE)
+    (captures / "index.json").write_text(json.dumps({"captures": [
+        {"tool_use_id": "r", "path": "source.py", "sha256": digest,
+         "offset": 2, "lines": 1}]}))
+    path = tmp_path / "session.jsonl"
+    reads_session(path, tmp_path, [("r", args, text, False)])
+    assert session_reads(path, tmp_path, captures) == []
+
+
+def test_a_capture_directory_that_cannot_be_read_proves_nothing(tmp_path):
+    source = tmp_path / "source.py"
+    source.write_bytes(SOURCE)
+    args, text = {"path": "source.py", "offset": 2, "limit": 1}, pi_read(SOURCE, 2, 1)
+    path = tmp_path / "session.jsonl"
+    reads_session(path, tmp_path, [("r", args, text, False)])
+    broken = tmp_path / "broken"
+    broken.mkdir()
+    (broken / "index.json").write_text("not json at all")
+    for captures in (broken, tmp_path / "missing"):
+        assert session_reads(path, tmp_path, captures) == []
+
+
+def test_reading_the_same_session_again_yields_the_same_observations(tmp_path):
+    source = tmp_path / "source.py"
+    source.write_bytes(SOURCE)
+    args, text = {"path": "source.py", "offset": 2, "limit": 1}, pi_read(SOURCE, 2, 1)
+    path = tmp_path / "session.jsonl"
+    reads_session(path, tmp_path, [("r", args, text, False)])
+    captures = capture_read(tmp_path, args, text)
+    assert session_reads(path, tmp_path, captures) == session_reads(path, tmp_path, captures)
 
 
 def test_a_complete_read_subsumes_an_earlier_partial_one(tmp_path):
@@ -318,7 +439,7 @@ def test_a_pi_partial_read_reaches_the_fold_creates_and_invalidates_knowledge(tm
                    "tool_name": "read", "tool_use_id": "r", "tool_input": args,
                    "tool_response": {"content": text, "isError": False}}, host="pi")
         captures = session_dir(ctx.store, f"s{i}")
-        assert load(captures)["r"]["bytes"] == SOURCE
+        assert load(captures)["r"]["version"] == hashlib.sha256(SOURCE).hexdigest()
         run_session(env, str(repo), f"s{i}", str(transcript), host="pi")
         assert load(captures) == {}, "the fold takes the capture and removes it"
     stage = Knowledge.load(workspace_id(ctx.repo.label, str(repo)), ctx.mech_dir)
