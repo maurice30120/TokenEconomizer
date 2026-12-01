@@ -789,6 +789,26 @@ def test_five_knowledge_proposals_then_four_native_facts_take_their_own_first_fo
     assert result["knowledge"] == {f"candidate {i}" for i in (1, 2, 3)}
 
 
+def test_the_one_shared_proposer_call_is_charged_once_in_the_ledger(
+        tmp_path, env, repo, monkeypatch):
+    """The single call that proposes both kinds is paid once: its tokens belong to the
+    session's native row alone, the Knowledge row carries none of them, and the overhead the
+    ledger reports for that session is the one call's tokens -- never both mechanisms'
+    shares added up."""
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, shared_response("nk"))
+    assert len(result["calls"]) == 1
+    enabled = dict(env, TE_KNOWLEDGE="on", TE_MICROSKILLS="distiller",
+                   TE_LOOPGUARD="off", TE_TOOLPRUNE="off")
+    ctx = LiveContext.build(ClaudeCode(), repo, enabled)
+    (row,) = [row for row in ctx.store.read_lines("ledger.jsonl")
+              if "shared_proposals" in (row.get("injection") or {})]
+    assert row["injection"]["optimizer_tokens"] == 5.0
+    assert row["knowledge"]["optimizer_tokens"] == 0.0
+    assert row["overhead"]["optimizer_tokens"] == 5.0
+
+
 def test_a_forgotten_native_id_uses_no_native_place(tmp_path, env, repo, monkeypatch):
     """The first of five native Facts names an id this repository has already forgotten: it is
     dropped before the native cap, so the four after it are submitted and the cap refuses none
@@ -922,6 +942,54 @@ def test_native_proposal_survives_unavailable_knowledge_context(tmp_path, env, r
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
     native = Distiller.load(ctx.repo.label, ctx.mech_dir)
     assert "native" in native.facts
+
+
+def test_a_knowledge_fold_that_fails_outright_is_isolated_from_the_native_fold(
+        tmp_path, env, repo, monkeypatch):
+    """A Knowledge fold that fails outright never takes the native fold with it: the same
+    SessionEnd still learns the native Facts (its proposer runs alone, once at its cadence),
+    the ledger records the Knowledge failure as an error row instead of charging tokens for
+    it, and no Knowledge state is saved."""
+    from tokeneconomizer.knowledge import cli as knowledge_cli
+    from tokeneconomizer.plugin import sidecall
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode
+    from tokeneconomizer.microskills.distiller import Distiller
+
+    calls = []
+    candidate = {"id": "native", "claim": "native claim", "cite": ["s0", "s1"],
+                 "detector": {"scope": "pytest", "confirm": "passed"}}
+
+    def runner(prompt, model):
+        calls.append(prompt)
+        return json.dumps({"facts": [candidate]}), 5
+
+    monkeypatch.setattr(sidecall, "runner_for", lambda *a, **kw: runner)
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("the Knowledge fold broke")
+
+    monkeypatch.setattr(Knowledge, "update", boom)
+    enabled = dict(env, TE_KNOWLEDGE="on", TE_MICROSKILLS="distiller",
+                   TE_LOOPGUARD="off", TE_TOOLPRUNE="off")
+    for i in range(3):
+        path = tmp_path / f"native{i}.jsonl"
+        events = [
+            {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "sh", "name": "Bash", "input": {"command": "pytest"}}]}},
+            {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "sh", "content": "passed"}]}},
+        ]
+        path.write_text("\n".join(map(json.dumps, events)))
+        run_session(enabled, repo, f"s{i}", str(path))
+    assert len(calls) == 1                      # the native proposer ran alone, once
+    ctx = LiveContext.build(ClaudeCode(), repo, enabled)
+    native = Distiller.load(ctx.repo.label, ctx.mech_dir)
+    assert "native" in native.facts
+    rows = [row for row in ctx.store.read_lines("ledger.jsonl")
+            if "knowledge" in row]
+    assert rows and all(row["knowledge"] == {"error": "knowledge fold failed"}
+                        for row in rows)
+    assert not Path(knowledge_cli.state_path(ctx.repo.label, ctx.repo.root,
+                                             ctx.mech_dir)).exists()
 
 
 # ---- Knowledge from a Pi read of part of a file -------------------------------------------
