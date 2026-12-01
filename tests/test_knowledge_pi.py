@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from tokeneconomizer.knowledge.observation import observations
-from tokeneconomizer.knowledge.stage import Knowledge
+from tokeneconomizer.knowledge.stage import Knowledge, match_strength
 from tests.fixtures import work_sequences
 
 
@@ -76,7 +76,11 @@ def test_pi_hook_learns_from_recorded_active_sessions(tmp_path, monkeypatch):
         run_session(env, str(repo), f"s{i}", str(transcript), host="pi")
         stage = Knowledge.load(workspace_id(ctx.repo.label, str(repo)), ctx.mech_dir)
         stage.workspace = repo
-        counts.append((len(stage.facts), int("Pi observation" in stage.render())))
+        # A call naming the covered file is the only way the card reaches a context.
+        mentions = [(s, p, match_strength("cat source.txt", s, k), k)
+                    for s, p, k in stage.nameable()]
+        counts.append((len(stage.facts),
+                      int("Pi observation" in stage.selection(mentions=mentions)[0])))
     # Admitted on the fold that proposes it, and injectable at once: no confirmation to earn.
     assert counts == [(0, 0), (1, 1), (1, 1), (1, 1), (1, 1)]
     start = {"hook_event_name": "SessionStart", "source": "startup", "session_id": "next", "cwd": str(repo)}
@@ -326,7 +330,9 @@ def test_a_pi_partial_read_reaches_the_fold_creates_and_invalidates_knowledge(tm
     stage.workspace, stage.host = repo, "pi"
     assert len(stage.facts) == 1
     assert next(iter(stage.facts.values())).spec["proof"][0]["kind"] == "symbol"
-    assert "Alpha returns one" in stage.render()
+    mentions = [(s, p, match_strength("call alpha()", s, k), k)
+                for s, p, k in stage.nameable()]
+    assert "Alpha returns one" in stage.selection(mentions=mentions)[0]
     start = {"hook_event_name": "PostToolUse", "cwd": str(repo), "tool_name": "read",
              "tool_input": {"path": "source.py"}, "tool_response": {"content": "observed"}}
     assert "Alpha returns one" in json.dumps(call(env, dict(start, session_id="next"), host="pi"))
