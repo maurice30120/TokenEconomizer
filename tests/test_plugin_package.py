@@ -620,6 +620,82 @@ def test_package_imports_are_bounded_and_never_touch_the_benchmark_harness():
                     "tokeneconomizer", "tomllib", "tree_sitter_language_pack"), f"{path} imports non-stdlib {mod}"
 
 
+# ---- Knowledge stays behind its activation-guarded connectors ------------------------------
+
+# The native runtime reaches Knowledge only through these connectors, and each imports it
+# inside the function the Knowledge activation guards, so a Knowledge-off session loads,
+# reads and searches nothing of it -- tests/test_knowledge_off_guardrail.py proves that live.
+# The tickets that move Knowledge's work into its package (#32-#37) shrink this list; it
+# reflects the branch exactly, and a failure says how to keep it honest.
+ADMITTED_KNOWLEDGE_CONNECTORS = ("plugin/cli.py", "plugin/controller.py", "plugin/fold.py",
+                                 "plugin/hosts.py", "microskills/stage.py")
+
+
+def _knowledge_imports(path):
+    """(absolute import, column) of every import statement in `path` that can reach the
+    Knowledge package, relative imports resolved to their absolute spelling."""
+    import ast
+    parts = os.path.relpath(path, os.path.join(REPO, "tokeneconomizer"))[:-3].split(os.sep)
+    parts = parts[:-1]                                    # the module's own package
+    tree = ast.parse(open(path, encoding="utf-8").read())
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                if "knowledge" in a.name.split("."):
+                    yield a.name, node.col_offset
+        elif isinstance(node, ast.ImportFrom):
+            base = parts[:len(parts) - node.level + 1] if node.level else []
+            mod = (node.module or "").split(".")
+            for a in node.names:
+                resolved = ".".join(base + mod + [a.name])
+                if "knowledge" in resolved.split("."):
+                    yield resolved, node.col_offset
+
+
+def test_native_modules_import_knowledge_only_through_the_admitted_connectors():
+    """Checked on the source -- a native module outside the admitted connectors imports
+    nothing of Knowledge, and an admitted connector keeps its imports inside the functions
+    the activation guards (never at module top level, which a Knowledge-off import would
+    pay for) -- and live: importing every native module loads no Knowledge at all."""
+    pkg = os.path.join(REPO, "tokeneconomizer")
+    for top, dirs, files in os.walk(pkg):
+        dirs[:] = [d for d in dirs if d != "__pycache__" and d != "knowledge"]
+        for name in sorted(files):
+            if not name.endswith(".py"):
+                continue
+            path = os.path.join(top, name)
+            rel = os.path.relpath(path, pkg).replace(os.sep, "/")
+            for resolved, col in _knowledge_imports(path):
+                if rel in ADMITTED_KNOWLEDGE_CONNECTORS:
+                    assert col > 0, f"{rel} imports {resolved} at module top level: an " \
+                        "admitted connector pays for Knowledge only inside the function " \
+                        "its activation guards"
+                    continue
+                pytest.fail(f"{rel} imports {resolved}: the native runtime reaches Knowledge "
+                            f"only through its admitted activation-guarded connectors "
+                            f"{ADMITTED_KNOWLEDGE_CONNECTORS}. Route the call through one "
+                            "of them, or -- if this is a new connector that Knowledge's "
+                            "activation guards -- keep its import inside the guarded "
+                            "function and add it to ADMITTED_KNOWLEDGE_CONNECTORS in "
+                            "tests/test_plugin_package.py.")
+    # And live: importing every native module (the map generator runs as a subprocess under
+    # another Python and nothing imports it) loads no Knowledge module at all.
+    mods = set()
+    for top, dirs, files in os.walk(pkg):
+        dirs[:] = [d for d in dirs if d != "__pycache__" and d != "knowledge"]
+        for name in sorted(files):
+            if not name.endswith(".py") or name == "repomap_gen.py":
+                continue
+            rel = os.path.relpath(os.path.join(top, name), pkg)[:-3].replace(os.sep, ".")
+            mods.add("tokeneconomizer." + (rel[:-9] if rel.endswith(".__init__") else rel))
+    probe = ("import sys\n" + "".join(f"import {m}\n" for m in sorted(mods))
+             + "print(sorted(m for m in sys.modules "
+               "if m.startswith('tokeneconomizer.knowledge')))")
+    out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True,
+                         cwd=REPO)
+    assert out.stdout.strip() == "[]", out.stdout + out.stderr
+
+
 def test_a_resumed_pi_conversation_keeps_the_section_it_carries():
     """Pi rebuilds a conversation's system message from its system entries, so a resumed one is
     given back the facts section it carries, byte for byte: unwrapped from the `<name>` tags Pi

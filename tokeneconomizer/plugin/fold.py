@@ -666,11 +666,15 @@ def fold_locked(ctx, session_id, transcript_path=None, imported=False, span=None
                     ctx, adapter, run_dir, session_id, transcript=transcript,
                     workdir=workdir, prompts=prompts, imported=imported)
             record["injection"] = inj
-            record["knowledge"] = knowledge
+            # A session that folded no Knowledge leaves the row exactly as an install without
+            # Knowledge writes it: no key at all, never a null placeholder.
+            if knowledge is not None:
+                record["knowledge"] = knowledge
             if not imported and sess.get("knowledge_injected_cards"):
-                if not isinstance(record["knowledge"], dict):
-                    record["knowledge"] = {}
-                record["knowledge"]["injected_cards"] = sess["knowledge_injected_cards"]
+                # The cards were delivered while Knowledge was on; the fold may run with it
+                # off, so the key is created only here, for the cards there are to merge.
+                record.setdefault("knowledge", {})["injected_cards"] = sess[
+                    "knowledge_injected_cards"]
                 record["knowledge"]["injected_tokens"] = sess.get("knowledge_injected_tokens", 0)
             record["untool"] = unt
             if unt and unt.get("pending") and not imported:

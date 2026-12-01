@@ -133,13 +133,6 @@ class LiveController:
             return self._compact_pi_knowledge(retained)
         fresh = source in ("startup", "new", "clear", "compact")
         s = self._session()
-        # A host can aggregate multiple hooks for the same start. Share the delivery guard
-        # for native Facts and Knowledge, including when the host rebuilds context on resume.
-        timestamp = self.p.get("timestamp")
-        start_event = [source, timestamp]
-        if timestamp is not None and s.get("start_event") == start_event:
-            return {}
-        s["start_event"] = start_event
         s["source"] = source
         if fresh:
             s.pop("knowledge_given", None)
