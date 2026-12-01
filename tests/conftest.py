@@ -2,6 +2,7 @@
 import os
 import shutil
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -37,6 +38,22 @@ def pytest_configure(config):
                                        "(their subprocess is faked inside the test)")
     config.addinivalue_line("markers", "powershell: launches native Windows PowerShell; CI runs "
                                        "these on one Python of the Windows matrix (tests.yml)")
+
+
+@pytest.fixture(autouse=True)
+def _exact_text_bytes(monkeypatch):
+    """Fixtures write the bytes the tests then assert on. `Path.write_text` opens in text mode,
+    where Windows turns "\\n" into "\\r\\n": a test that writes "observed\\n" and reports
+    "observed\\n" to the hook would then attest a proof over a file that holds "\\r\\n", and
+    every Knowledge proof would fail on Windows only. `newline=""` writes the text as given, so
+    a test can still ask for translation by passing its own `newline`. The hooks write their
+    own files, so this changes nothing about what the plugin does on the platform."""
+    write_text = Path.write_text
+
+    def exact(self, data, encoding=None, errors=None, newline=""):
+        return write_text(self, data, encoding=encoding, errors=errors, newline=newline)
+
+    monkeypatch.setattr(Path, "write_text", exact)
 
 
 @pytest.fixture(autouse=True)

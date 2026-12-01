@@ -20,6 +20,12 @@ def write_claude_transcript(path, calls):
     return path
 
 
+def workspace_json(root):
+    r"""A workspace path as it must appear INSIDE a JSON string: `str(root)` pasted into a
+    transcript would carry Windows backslashes (`\U`, `\t`, ...), which JSON reads as escapes."""
+    return json.dumps(str(root))[1:-1]
+
+
 def knowledge_digest(prompt):
     """The digest a Knowledge proposal prompt shows, parsed back out of its labelled JSON blocks:
     the sessions the proposer may draw on, the catalogue of retained observations it cites

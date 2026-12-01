@@ -4,7 +4,7 @@ from pathlib import Path
 
 from tokeneconomizer.knowledge.observation import reads, records
 from tokeneconomizer.knowledge.stage import Knowledge, match_strength
-from tests.fixtures import work_sequences
+from tests.fixtures import work_sequences, workspace_json
 
 
 def session_reads(path, root, captures=None):
@@ -16,7 +16,7 @@ def test_real_pi_session_recordings(tmp_path):
     fixtures = Path(__file__).parent / "fixtures" / "knowledge"
     for case in ("complete", "partial", "large"):
         transcript = tmp_path / f"{case}.jsonl"
-        transcript.write_text((fixtures / f"pi-{case}.jsonl").read_text().replace("__WORKSPACE__", str(tmp_path)))
+        transcript.write_text((fixtures / f"pi-{case}.jsonl").read_text().replace("__WORKSPACE__", workspace_json(tmp_path)))
         paths = {read["path"] for _position, read in session_reads(transcript, tmp_path)}
         assert ("source.txt" in paths) == (case == "complete")
 
@@ -74,7 +74,7 @@ def test_pi_hook_learns_from_recorded_active_sessions(tmp_path, monkeypatch):
     ctx = LiveContext.build(Pi(), str(repo), env)
     for i in range(5):
         transcript = tmp_path / f"s{i}.jsonl"
-        transcript.write_text((fixtures / "pi-complete.jsonl").read_text().replace("__WORKSPACE__", str(repo)))
+        transcript.write_text((fixtures / "pi-complete.jsonl").read_text().replace("__WORKSPACE__", workspace_json(repo)))
         with transcript.open("a") as f:
             f.write("\n" + json.dumps({"type": "message", "id": "x", "parentId": "474c3ba4", "message": {"role": "assistant", "content": [{"type": "toolCall", "id": "other", "name": "read", "arguments": {"path": "support.txt"}}]}}))
             f.write("\n" + json.dumps({"type": "message", "id": "y", "parentId": "x", "message": {"role": "toolResult", "toolCallId": "other", "toolName": "read", "isError": False, "content": [{"type": "text", "text": "support\n"}]}}))
@@ -572,7 +572,7 @@ def test_a_recorded_pi_request_opens_the_first_session(tmp_path):
     fixtures = Path(__file__).parent / "fixtures" / "knowledge"
     transcript = tmp_path / "complete.jsonl"
     transcript.write_text((fixtures / "pi-complete.jsonl").read_text()
-                          .replace("__WORKSPACE__", str(tmp_path)))
+                          .replace("__WORKSPACE__", workspace_json(tmp_path)))
     (tmp_path / "source.txt").write_text("observed\nsecond\n")
     stage = Knowledge("repo")
     stage.workspace, stage.host = tmp_path, "pi"

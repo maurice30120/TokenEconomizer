@@ -3,7 +3,7 @@ from pathlib import Path
 
 from tokeneconomizer.knowledge.observation import reads, records
 from tokeneconomizer.knowledge.proof import verify_file
-from tests.fixtures import work_sequences
+from tests.fixtures import work_sequences, workspace_json
 
 
 FIXTURES = Path(__file__).parent / "fixtures" / "knowledge"
@@ -12,7 +12,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "knowledge"
 def replay(tmp_path, case):
     transcript = tmp_path / "session.jsonl"
     text = (FIXTURES / f"copilot-{case}.jsonl").read_text()
-    transcript.write_text(text.replace("__WORKSPACE__", str(tmp_path)))
+    transcript.write_text(text.replace("__WORKSPACE__", workspace_json(tmp_path)))
     return transcript
 
 
@@ -85,7 +85,7 @@ def test_copilot_recorded_views_flow_through_hook(tmp_path, monkeypatch):
     monkeypatch.setattr(sidecall, "runner_for", lambda *a, **kw: lambda *a: (json.dumps({"facts": [candidate]}), 0))
     for i in range(5):
         transcript = tmp_path / f"s{i}.jsonl"
-        text = (FIXTURES / "copilot-complete.jsonl").read_text().replace("__WORKSPACE__", str(repo))
+        text = (FIXTURES / "copilot-complete.jsonl").read_text().replace("__WORKSPACE__", workspace_json(repo))
         # The recorded session starts with its request; the fixture begins at the view.
         text = json.dumps({"type": "user.message", "timestamp": "2026-11-24T10:00:00.000Z",
                            "data": {"content": "check"}}) + "\n" + text
