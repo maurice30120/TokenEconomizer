@@ -7,7 +7,7 @@ several requests is one unit, and a session that read nothing still takes its sl
 
 Inside a session, every real user message opens a work sequence (GLOSSARY) that keeps its own
 bounded message and the reads that followed it, up to the next message. A sequence is a
-subdivision, never a unit: it shares its session's slot, budget and co-occurrence count, and it
+subdivision, never a unit: it shares its session's slot and budget, and it
 stays visible to the proposer with its message and its refs, empty when it retained nothing.
 
 Each session retains the observations its reads produced, in read order across all its sequences,
@@ -27,8 +27,8 @@ identical symbol fingerprint is not proof of the same snapshot.
 Every read has a stable `ref` naming the work sequence it belongs to and its rank there
 (`s<iid>/<sequence>.<rank>`); a Knowledge proposal cites refs, never paths, so `evidence`
 resolves a ref against the retained digest alone and a fragment the budget dropped (`out-of-digest`)
-proves nothing. The counts of reads and sessions, and the pairs of paths read in one session,
-are signals for the proposer: nothing in this module lets a pair admit anything.
+proves nothing. The counts of reads and sessions
+are signals for the proposer: nothing in this module lets them admit anything.
 
 A session also keeps what the agent itself wrote (GLOSSARY: Knowledge Comment), attached to the
 reads of the call series it followed: a reply's text joins that series before the reply's own
@@ -49,7 +49,6 @@ SESSIONS = 8         # sessions in the digest, newest by their newest message em
 BUDGET = 16_000      # characters of observations one session retains; its messages are not charged
 MESSAGE_CAP = 2_000  # characters of a user message kept as its work sequence's context
 VERSION_CHARS = 12   # how much of a version the proposer is shown
-PAIRS = 32           # pairs of paths read in one session, most recurrent first
 
 
 def session_unit(transcript, root, iid, host="claude", captures=None):
@@ -360,26 +359,6 @@ def _counts(shown, sessions):
             "sessions": len(sessions)}
 
 
-def _cooccurrence(shown):
-    """Which paths were read in the same session, and in how many sessions.
-
-    A signal that two files were explored together -- converging explorations worth a look --
-    never evidence that they are related: nothing here can back a proposal, and `evidence` never
-    reads it. Most recurrent first, then by path, so the list is deterministic.
-    """
-    by_session = {}
-    for session, unit in shown:
-        by_session.setdefault(session["id"], set()).add(unit["path"])
-    counts = {}
-    for paths in (sorted(group) for group in by_session.values()):
-        for index, first in enumerate(paths):
-            for second in paths[index + 1:]:
-                counts[(first, second)] = counts.get((first, second), 0) + 1
-    pairs = [{"paths": [first, second], "sessions": count}
-             for (first, second), count in counts.items()]
-    return sorted(pairs, key=lambda pair: (-pair["sessions"], pair["paths"]))[:PAIRS]
-
-
 def _comments(sessions, shown):
     """The agent's own comments as the proposer reads them: what it wrote, the refs of the
     shown observations it is about, how many times it wrote exactly that, and where -- the
@@ -461,8 +440,8 @@ class Digest:
 
     def _shown(self):
         """The retained observations a proposal may cite, as `(session, unit)` pairs in digest
-        order: the one place `citable` is asked, so the catalogue, the comments, the counts and
-        the pairs all speak of the same units."""
+        order: the one place `citable` is asked, so the catalogue, the comments and the counts
+        all speak of the same units."""
         return [(session, unit) for session in self.sessions
                 for unit in session["units"] if citable(unit)]
 
@@ -470,7 +449,7 @@ class Digest:
         """What the proposer sees: the sessions, each divided into its work sequences with the
         bounded message and the refs of the reads that sequence made, the catalogue of the code
         they read, oldest first, the agent's own comments next to the refs they are about, and
-        the counts and pairs that are signals only."""
+        the counts that are signals only."""
         shown = self._shown()
         refs = {}
         for session, unit in shown:
@@ -480,8 +459,7 @@ class Digest:
                              for session in self.sessions],
                 "excerpts": _catalogue(shown),
                 "comments": _comments(self.sessions, shown),
-                "counts": _counts(shown, self.sessions),
-                "cooccurrence": _cooccurrence(shown)}
+                "counts": _counts(shown, self.sessions)}
 
     def evidence(self, entry, root):
         """Resolve one proposal entry (`{ref, symbol?}`) against the retained digest: the contract
