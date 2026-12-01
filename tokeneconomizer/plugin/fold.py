@@ -2,7 +2,9 @@
 
 It runs the mechanisms' own classes over the finished session: `PrefixStage` learns and renders
 the micro-skills (the LLM-free facts, plus the paid proposer when allowed), and `ToolingStage`
-accrues tool pruning's used-tool and unused-streak evidence.
+accrues tool pruning's used-tool and unused-streak evidence. Knowledge's own fold step lives in
+the Knowledge package (`tokeneconomizer.knowledge.fold`); this file keeps only its call site,
+the execution order, the locks and the ledger rows.
 A session is one "task" of the repository's stream for both, the unit they were built around.
 
 Two adaptations, both forced by the setting:
@@ -73,6 +75,16 @@ def _microskills_config(ctx, profile):
                            max_tokens=ctx.config.microskills_max_tokens)
 
 
+def _proposer_runner(ctx):
+    """The paid proposer's runner for this fold: the host's CLI unless it is not signed in
+    (`sidecall.paused`), when the local fallback answers. The micro-skills fold and the
+    Knowledge fold build the same runner (the latter receives it: Knowledge must not import
+    the plugin runtime)."""
+    return (sidecall.runner_for(ctx.host.name, ctx.config, role="proposer")
+            if not sidecall.paused(ctx.host.name, ctx.root)
+            else sidecall.local_runner("proposer", ctx.config))
+
+
 def _fold_microskills(ctx, adapter, run_dir, session_id, injected=None, imported=False, shared=None):
     profile = ctx.config.microskills
     if profile == "off":
@@ -84,9 +96,7 @@ def _fold_microskills(ctx, adapter, run_dir, session_id, injected=None, imported
     # layer learns from it, and the proposer waits for sessions the plugin sees end.
     runner = None
     if icfg.paid and not imported:
-        runner = (sidecall.runner_for(ctx.host.name, ctx.config, role="proposer")
-                  if not sidecall.paused(ctx.host.name, ctx.root)
-                  else sidecall.local_runner("proposer", ctx.config))
+        runner = _proposer_runner(ctx)
     stage = PrefixStage(icfg, ctx.repo.label, ctx.mech_dir, False, runner=runner,
                         optimizer_model="agent", adapter=adapter, agent=ctx.host.name,
                         shared_propose=shared.propose if shared is not None else None)
@@ -107,104 +117,6 @@ def _fold_microskills(ctx, adapter, run_dir, session_id, injected=None, imported
     if shared is not None and shared.counts is not None:
         result["shared_proposals"] = shared.counts
     return result
-
-
-def _fold_knowledge(ctx, adapter, transcript, session_id, imported=False, trace_path=None, shared=None):
-    if not ctx.config.knowledge or not transcript or ctx.host.name not in ("claude", "pi", "copilot"):
-        return None
-    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
-    from tokeneconomizer.knowledge import capture
-    from tokeneconomizer.microskills import distiller
-    distiller.PROPOSE_EVERY = ctx.config.microskills_propose_every
-    runner = None
-    if not imported and shared is None:
-        runner = (sidecall.runner_for(ctx.host.name, ctx.config, role="proposer")
-                  if not sidecall.paused(ctx.host.name, ctx.root)
-                  else sidecall.local_runner("proposer", ctx.config))
-    stage = Knowledge.load(workspace_id(ctx.repo.label, ctx.repo.root), ctx.mech_dir, runner=runner,
-                           vocab=adapter.env_vocabulary())
-    stage.workspace = ctx.repo.root
-    stage.host = ctx.host.name
-    before = stage.opt_tokens
-    captures = capture.session_dir(ctx.store, session_id)
-    stage.update(trace_path or transcript, iid=session_id, observed_transcript=transcript,
-                 captures=captures)
-    stage.save(ctx.mech_dir)
-    # Kept on failure: a retried fold still needs them, and only a read-time capture is evidence.
-    capture.discard(captures)
-    if shared is not None:
-        shared.stage, shared.root = stage, ctx.mech_dir
-    return {"optimizer_tokens": stage.opt_tokens - before}
-
-
-def _kind_row(eligible, batch, admitted):
-    """One kind's share of the ledger: the candidates it submitted to admission, how many of
-    them were admitted, and the eligible ones its own cap refused. A refusal inside the batch
-    uses its place, so the batch never grows past the cap."""
-    return {"proposed": len(batch), "admitted": admitted,
-            "dropped_by_cap": len(eligible) - len(batch)}
-
-
-class _SharedProposer:
-    """Propose native Facts and Knowledge on the same tick with independent caps."""
-    stage = None
-    root = None
-    counts = None
-
-    def propose(self, native):
-        from tokeneconomizer.microskills.distiller import MAX_CANDS, parse_payload
-        stage = self.stage
-        try:
-            if stage is None or not stage.has_proposal_sources():
-                return False
-            knowledge_prompt = stage._proposal_prompt()
-        except Exception:
-            return False  # Knowledge context is optional; keep the native tick.
-        prompt = ("One proposer call produces two distinct kinds of candidates. "
-                  "Native Fact rules apply only to candidates WITHOUT sources; "
-                  "Knowledge rules apply only to candidates WITH sources. "
-                  "Native command detectors, two citations and revision restrictions "
-                  "are not Knowledge requirements. Each context's schema and evidence "
-                  "rules apply only to its own kind.\n\n"
-                  f"Native Fact context -- at most {MAX_CANDS} native Facts this cycle:\n"
-                  + native._proposal_prompt()
-                  + f"\n\nKnowledge context -- at most {MAX_CANDS} Knowledge candidates "
-                  "this cycle:\n" + knowledge_prompt
-                  + f"\nReturn one facts list with up to {MAX_CANDS} native Facts. "
-                  f"Include up to {MAX_CANDS} Knowledge candidates in that same list. "
-                  "Include sources only on Knowledge. "
-                  "Return one JSON object {extractors, facts}; preserve any native extractors "
-                  "in extractors, even though Knowledge alone needs none.")
-        try:
-            raw, tokens = native.runner(prompt, native.model)
-        except Exception:
-            native.last_propose = native.now
-            return True
-        if tokens is not None:
-            native.opt_tokens += tokens
-        extractors, facts = parse_payload(raw)
-        # The whole response is parsed and classified before either cap: one kind's candidates
-        # never truncate the other's, and each kind fills only its own places.
-        # The Knowledge stage also rejects the retired source/dependencies forms.
-        kinds = ("source", "sources", "dependencies")
-        native_eligible = [f for f in facts if not any(k in f for k in kinds)]
-        knowledge_eligible = [f for f in facts if any(k in f for k in kinds)]
-        # A forgotten id is refused at admission anyway: keep it from taking a native place.
-        native_eligible = [f for f in native_eligible if f.get("id") not in native.forgotten]
-        native_batch = native_eligible[:MAX_CANDS]
-        knowledge_batch = knowledge_eligible[:MAX_CANDS]
-        self.counts = {
-            "native": _kind_row(native_eligible, native_batch,
-                                native._apply_proposals(extractors, native_batch)),
-            "knowledge": _kind_row(knowledge_eligible, knowledge_batch, 0)}
-        try:
-            admitted = stage._apply_proposals(extractors, knowledge_batch)
-            stage.save(self.root)
-            self.counts["knowledge"]["admitted"] = admitted
-        except Exception:
-            # A failed Knowledge save must not discard the native response.
-            self.counts["knowledge"]["error"] = "proposal not saved"
-        return True
 
 
 class Busy(RuntimeError):
@@ -647,16 +559,24 @@ def fold_locked(ctx, session_id, transcript_path=None, imported=False, span=None
             adapter = LiveAdapter(ctx.host, ctx.repo.root, vocabulary=ctx.config.vocabulary,
                                   catalog=catalog, protect=ctx.config.toolprune_protect)
             with ctx.store.locked("mechanisms"):
-                shared = (_SharedProposer() if ctx.config.knowledge and not imported
-                          and ctx.host.name in ("claude", "pi", "copilot")
-                          and "distiller" in ctx.config.microskills else None)
-                try:
-                    knowledge = _fold_knowledge(ctx, adapter, transcript, session_id, imported,
-                                                trace_path=trace_path, shared=shared)
-                except Exception:
-                    # One malformed knowledge record must not prevent the other mechanisms
-                    # from folding this session.
-                    knowledge = {"error": "knowledge fold failed"}
+                # Knowledge's own fold step and the proposer shared with the native Facts live
+                # in the Knowledge package; this file keeps only the call, the order and the
+                # locking. The import stays behind the activation so a Knowledge-off session
+                # loads none of it.
+                knowledge = None
+                if ctx.config.knowledge:
+                    from tokeneconomizer.knowledge import fold as knowledge_fold
+                    shared = knowledge_fold.shared_for(ctx, imported)
+                    try:
+                        knowledge = knowledge_fold.fold_knowledge(
+                            ctx, adapter, transcript, session_id, runner_for=_proposer_runner,
+                            imported=imported, trace_path=trace_path, shared=shared)
+                    except Exception:
+                        # One malformed knowledge record must not prevent the other mechanisms
+                        # from folding this session.
+                        knowledge = {"error": "knowledge fold failed"}
+                        shared = None
+                else:
                     shared = None
                 inj = _fold_microskills(ctx, adapter, run_dir, session_id,
                                         injected=sess.get("injected_ids"), imported=imported,

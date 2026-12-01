@@ -817,17 +817,24 @@ def test_six_eligible_knowledge_proposals_submit_four_and_drop_the_last_two(
     assert result["knowledge"] == {f"candidate {i}" for i in (0, 2, 3)}
 
 
-def test_the_shared_prompt_states_each_kinds_own_cap(tmp_path, env, repo, monkeypatch):
-    """The model is told each kind's cap inside that kind's own context block, and both caps
-    again for the one facts list it returns, in one JSON object."""
+def test_the_shared_prompt_states_the_common_rules_once_and_each_kinds_own_cap(
+        tmp_path, env, repo, monkeypatch):
+    """The instructions genuinely common to both kinds -- the one JSON object the call returns
+    and the two independent caps -- are stated once, before the contexts; each context keeps
+    its own kind's cap and its own rules, so neither mechanism's specific instructions are
+    stated for the other or repeated after them."""
     result = shared_cycle(tmp_path, env, repo, monkeypatch, shared_response("nnnnkkkk"))
     (prompt,) = result["calls"]
-    native_context, knowledge_context = prompt.split("Knowledge context", 1)
+    shared_rules, contexts = prompt.split("Native Fact context", 1)
+    native_context, knowledge_context = contexts.split("Knowledge context", 1)
+    assert "Return one JSON object {extractors, facts}" in shared_rules
+    assert "up to 4 native Facts" in shared_rules
+    assert "up to 4 Knowledge candidates in that same list" in shared_rules
+    assert "include sources only on Knowledge" in shared_rules
+    assert prompt.count("Return one JSON object {extractors, facts}") == 1
+    assert prompt.count("Return one facts list") == 1
     assert "at most 4 native Facts this cycle" in native_context
     assert "at most 4 Knowledge candidates this cycle" in knowledge_context
-    assert "Return one facts list with up to 4 native Facts" in knowledge_context
-    assert "up to 4 Knowledge candidates in that same list" in knowledge_context
-    assert "one JSON object {extractors, facts}" in knowledge_context
 
 
 def test_one_observed_source_still_shares_the_proposal_call(tmp_path, env, repo, monkeypatch):
@@ -1207,8 +1214,8 @@ def test_status_reports_knowledge_beside_micro_skills(env, repo, monkeypatch, ca
 
 def test_a_failed_fold_keeps_the_captures_for_a_retry(tmp_path, env, repo, monkeypatch):
     from tokeneconomizer.knowledge import capture
+    from tokeneconomizer.knowledge.fold import fold_knowledge
     from tokeneconomizer.plugin.context import LiveContext
-    from tokeneconomizer.plugin.fold import _fold_knowledge
     from tokeneconomizer.plugin.hosts import ClaudeCode
     from types import SimpleNamespace
     adapter = SimpleNamespace(env_vocabulary=lambda: {})
@@ -1223,11 +1230,11 @@ def test_a_failed_fold_keeps_the_captures_for_a_retry(tmp_path, env, repo, monke
         raise RuntimeError("fold failed")
     monkeypatch.setattr(Knowledge, "update", boom)
     with pytest.raises(RuntimeError):
-        _fold_knowledge(ctx, adapter, str(transcript), "s1")
+        fold_knowledge(ctx, adapter, str(transcript), "s1")
     assert directory.exists()
 
     monkeypatch.setattr(Knowledge, "update", lambda *a, **kw: None)
-    _fold_knowledge(ctx, adapter, str(transcript), "s1")
+    fold_knowledge(ctx, adapter, str(transcript), "s1")
     assert not directory.exists()
 
 
