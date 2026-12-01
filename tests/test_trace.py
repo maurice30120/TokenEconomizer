@@ -330,3 +330,12 @@ def test_the_loop_guard_and_the_capability_audit_skip_a_non_object_line(tmp_path
     p = tmp_path / "exec.jsonl"
     p.write_text("\n".join(_around_non_objects([reconnect])))
     assert inspect_usage(str(p))["reconnects"] == 1
+
+
+def test_the_package_surface_carries_no_knowledge_only_reader():
+    """The trace package exports only what the native mechanisms call: Knowledge reads its
+    sessions through the reader modules directly (`trace.claude`, `trace.copilot`, `trace.pi`),
+    so a Knowledge-only reader with no native caller never joins the package surface (#43)."""
+    for name in ("claude_prompt_text", "claude_prompts", "claude_replies", "copilot_prompts",
+                 "pi_prompts", "pi_replies", "pi_positions", "epoch"):
+        assert not hasattr(trace, name), name
