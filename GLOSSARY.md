@@ -77,13 +77,8 @@ A user message and the work that follows it until the next user message or the e
 The view the proposer reads: the eight newest finished sessions, ordered by their last user message, each with its **Work Sequences** and the refs of the **Knowledge Observations** it retained, plus the **Knowledge Catalogue** of that code, the **Knowledge Comments** about its refs and the counts of its reads and sessions. One session is one unit however many requests and topics it holds, and a session that retained nothing still takes its place. A session retains observations in read order while they fit its own 16 000 characters, so what one session drops can prove nothing. Its bounded messages travel with it as context, outside that cap: only observations are charged.
 _Avoid_: window, prompt digest
 
-**Recurrent Code**:
-A symbol, or a file when no symbol applies, read in at least two distinct **Sessions** of the **Knowledge Digest**. Several reads in one session count once, and reads of different versions of the file count for the same symbol. Recurrence selects what the proposer sees, and is never **Knowledge Evidence**.
-Recurrent code is shown to the proposer only when it has a read newer than the last proposal that showed it, together with the claims of the valid **Knowledge** already covering it, so the proposer can find another mechanism rather than restate one. With nothing to show, the proposer is not consulted.
-_Avoid_: confirmed code, validated code
-
 **Knowledge Catalogue**:
-The retained **Recurrent Code** a **Knowledge Digest** shows the proposer, one entry per path and compatible version of the file, with every ref that hit it and the work sequence, session and read each ref names. Ranges of one version merge when they overlap, a complete read subsumes the partial reads of that version, and fragments that do not touch stay separate fragments of the entry. Another version of the file is another entry, even when a declaration's own fingerprint is unchanged.
+The retained **Knowledge Observations** a **Knowledge Digest** shows the proposer, gathered into one entry per path and compatible version of the file, with every ref that hit it and the work sequence, session and read each ref names. Ranges of one version merge when they overlap, a complete read subsumes the partial reads of that version, and fragments that do not touch stay separate fragments of the entry. Another version of the file is another entry, even when a declaration's own fingerprint is unchanged.
 
 **Knowledge Comment**:
 What the agent itself wrote: the visible text of one of its assistant messages, kept with the refs of the **Knowledge Observations** the call series it followed returned. A reply's text joins the series whose results are already there, and then that reply's own tool calls close the series, so a comment written beside the next call still belongs to the reads before it; a user message ends the window, and a series that returned no read owns nothing. An identical comment repeated is one entry with its occurrences and its provenance (session, sequence, position), and its text counts in its session's own 16 000 characters. A comment is untrusted data, never evidence: a finding it states, a hypothesis it guesses or a future requirement it expects never establishes a Knowledge, because only a retained code observation does.
@@ -97,7 +92,7 @@ _Avoid_: source id, anchor
 What a session actually read of a source: the whole file for a complete read, the returned lines for a partial one. Its scope is recorded; the part that was not read is never presented as observed.
 
 **Read Capture**:
-The bytes of a file kept by the hook as a Pi `read` returned them, so a partial read can be proved against the version it observed. Bounded per session, discarded once the session is folded, and never shown to the model as reading.
+The metadata and proofs a Pi `read` returned, kept by the hook at the instant the read returned: the call, the path, the file version, the observed range, the result's fingerprint and the proofs computed over what the read returned. No copy of the file is kept. Bounded per session, discarded once the session is folded, and never shown to the model as reading.
 
 **Knowledge Signal**:
 A file covered by a Knowledge entry, or a symbol it covers, as identified by its **Knowledge Contract**. A tool call names a signal when it explicitly mentions the file by path or name, or the symbol as a whole identifier. Naming a symbol alone names only that symbol. Naming a file makes entries covering that file relevant, including entries about its symbols.

@@ -24,9 +24,10 @@ ask the user to start a new Codex session in this repository first.
 
 Knowledge is enabled with one setting: `set knowledge=on` (`knowledge=off` disables it).
 Relevant Knowledge then arrives only after a tool call that names a covered file or symbol, on
-Pi, Copilot and Claude Code. There is no other delivery point and nothing else to choose: no
-Knowledge at session start, on resume or after a prompt, and no Knowledge at all on Codex,
-Cursor, Antigravity, Grok, Hermes, Droid or opencode.
+Pi, Copilot and Claude Code. There is no other delivery point: no Knowledge at session start,
+on resume or after a prompt, and no Knowledge at all on Codex, Cursor, Antigravity, Grok,
+Hermes, Droid or opencode. Two settings bound what a conversation may receive in total,
+`knowledge_max_cards` and `knowledge_max_tokens`; there is nothing else to choose.
 
 The old `knowledge_injection` and `knowledge_startup_share` settings no longer exist. `set`
 refuses each one and says where its behaviour went; `unset` still accepts it and removes the
