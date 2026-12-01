@@ -183,7 +183,8 @@ def _dump_state(home):
             path = os.path.join(dirpath, name)
             with open(path, encoding="utf-8") as fh:
                 text = fh.read()
-            state[os.path.relpath(path, home)] = _scrub(text, home)
+            # POSIX separators: the goldens are one capture, and Windows writes `repos\\<id>`.
+            state[os.path.relpath(path, home).replace(os.sep, "/")] = _scrub(text, home)
     return state
 
 
@@ -207,6 +208,9 @@ def _scrub(text, home):
     for path, marker in ((os.path.realpath(work), "<WORK>"), (os.path.realpath(home), "<HOME>"),
                          (work, "<WORK>"), (home, "<HOME>")):
         text = text.replace(path, marker)
+    # A path joined onto a marker keeps its native separator: `<WORK>\\repo` is `<WORK>/repo`.
+    if os.sep != "/":
+        text = text.replace("<WORK>" + os.sep, "<WORK>/").replace("<HOME>" + os.sep, "<HOME>/")
     try:
         return json.dumps(_scrub_times(json.loads(text)), sort_keys=True)
     except ValueError:

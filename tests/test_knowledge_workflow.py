@@ -1460,7 +1460,8 @@ def test_a_small_budget_keeps_the_stronger_match_then_the_higher_firing_rate(
     both = "grep -n x lib/twin.txt lib/rare.txt"
     assert "lib/twin.txt is observed" in command(enabled, repo, "d", both, **one)
     stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
-    by_source = {f.spec["proof"][0]["path"]: f for f in stage.facts.values()}
+    # The recorded path is relative and keeps the platform's separator; the fixture names POSIX.
+    by_source = {Path(f.spec["proof"][0]["path"]).as_posix(): f for f in stage.facts.values()}
     rare, twin = by_source["lib/rare.txt"].life, by_source["lib/twin.txt"].life
     rare.fire_num, rare.fire_den, twin.fire_num, twin.fire_den = 9, 10, 5, 10
     stage.save(ctx.mech_dir)
