@@ -1,18 +1,18 @@
-"""The file bytes a Pi `read` returned, kept for the fold that must prove things about them.
+"""The metadata and proofs a Pi `read` returned, kept for the fold that must prove things about them.
 
-A Pi read may return only part of a file (`offset` and/or `limit`), and its result is stored
-in the session log as text: by the time the session is folded, the file may have changed, and
-re-reading it then would prove nothing about what the model actually saw. So the hook keeps a
-copy of the file's bytes as soon as the read returns -- no later pass could attribute them to
-that read -- and the fold only accepts a partial read whose logged text still matches them,
-footer included. An edit inside the returned lines, or anywhere that changes the line total the
-footer declares, therefore fails closed; an edit elsewhere that keeps that total cannot be told
-apart from the bytes the read saw.
+A Pi read may return only part of a file (`offset` and/or `limit`), and its result is stored in
+the session log as text: by the time the session is folded, the file may have changed, and
+re-reading it then would prove nothing about what the model actually saw. So the hook validates
+the logged result against the file bytes at the instant the read returns -- `match_read` is the
+contract, and it recovers exactly one line window whose bytes are the result's body -- and it
+computes the proofs of the observed window right then, with Tree-sitter, over the bytes the
+read returned. Only metadata is kept: the call, the path, the file version, the observed range,
+the result's fingerprint and the proofs. No copy of the file is stored, so nothing later could
+re-derive or replace what the read saw; the fold checks the transcript against that metadata
+and uses the proofs as they were computed.
 
-`match_read` is the contract: given the tool result and the candidate file, it recovers exactly
-one line window whose bytes are the result's body, and validates the footer Pi appends while
-content remains past that window. Anything it cannot pin down -- a lossy result, a footer whose
-counts disagree, a window that is not there -- yields no match, and therefore no proof.
+Anything the hook cannot pin down -- a lossy result, a footer whose counts disagree, a window
+that is not there -- yields no match, and therefore no proof.
 """
 import hashlib
 import json
@@ -21,9 +21,11 @@ import re
 import shutil
 import time
 
+from .proof import file_proof, symbol_proofs_in
+
 MAX_CAPTURE_BYTES = 8 * 1024 * 1024   # one captured file
-MAX_CAPTURES = 12                     # captured files kept per session
-MAX_SESSION_BYTES = 8 * 1024 * 1024   # captured bytes kept per session
+MAX_CAPTURES = 12                     # captured reads kept per session
+MAX_SESSION_BYTES = 8 * 1024 * 1024   # captured metadata kept per session
 EXPIRE_SECONDS = 7 * 24 * 3600        # older session directories go
 
 # Pi appends one footer while content remains, and only then: `<body>\n\n[<footer>]`. The
@@ -99,6 +101,47 @@ def _window(lines, body, footer, start, total, limit):
             "complete": start == 1 and end == total}
 
 
+def result_fingerprint(text):
+    """The identity of one read's result text: what ties a stored capture to its transcript."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def observed_body(text, offset, lines, total):
+    """The observed lines of a captured read's result text, when its stored range still agrees.
+
+    `match_read` pinned the text against the file's bytes when the read returned, and the
+    stored range is the window it found; here, without the bytes, the text and the range must
+    still tell one story. The text is either the window itself -- the read ran to the file's
+    end and Pi appended no footer -- or the window plus the footer, whose counts must describe
+    the stored range. A range that fits both readings is the ambiguity `match_read` refuses,
+    so it is refused here too, as is a range that fits neither.
+    """
+    if (not isinstance(text, str) or type(offset) is not int or type(lines) is not int
+            or type(total) is not int or offset < 1 or lines < 1
+            or offset + lines - 1 > total):
+        return None
+    plain = text if offset + lines - 1 == total and len(text.split("\n")) == lines else None
+    cut = None
+    footer = _FOOTER.search(text)
+    if footer is not None:
+        cut = text[:footer.start()]
+        if not _footer_agrees(footer, offset, lines, total) or len(cut.split("\n")) != lines:
+            cut = None
+    if plain is not None and cut is not None:
+        return None
+    return plain if plain is not None else cut
+
+
+def _footer_agrees(footer, offset, lines, total):
+    last = offset + lines - 1
+    if int(footer.group("next")) != last + 1:
+        return False
+    if footer.group("showing") is not None:
+        return (int(footer.group("first")) == offset and int(footer.group("last")) == last
+                and int(footer.group("total")) == total)
+    return int(footer.group("more")) == total - last
+
+
 def session_dir(store, session_id):
     """Where one session's captures live: the hook that writes them and the fold share a store.
 
@@ -112,7 +155,7 @@ def session_dir(store, session_id):
 
 
 def record(store, session_id, ctx, payload):
-    """Keep the bytes this `read` returned; the hook is where a failure is logged."""
+    """Keep the proofs and metadata this `read` yielded; the hook is where a failure is logged."""
     _record(store, session_id, ctx, payload)
 
 
@@ -140,21 +183,31 @@ def _record(store, session_id, ctx, payload):
         data = stream.read(MAX_CAPTURE_BYTES + 1)
     if len(data) > MAX_CAPTURE_BYTES:
         return
-    match = match_read(response.get("content"), data, offset, limit)
+    text = response.get("content")
+    match = match_read(text, data, offset, limit)
     if match is None:
         return
-    _store_capture(store, session_id, {
-        "tool_use_id": tool_use_id, "path": os.path.relpath(target, root),
-        "sha256": hashlib.sha256(data).hexdigest(), "offset": match["offset"],
-        "lines": match["lines"]}, data)
+    file = file_proof(root, os.path.relpath(target, root), data, complete=True)
+    if not file:
+        return
+    # The proofs are computed now, while the bytes are still the ones the read returned: a later
+    # pass could not attribute them to that read. A read that covers the file keeps the file
+    # contract instead, which the stored range lets the fold recognize.
+    first = match["offset"]
+    entry = {"tool_use_id": tool_use_id, "path": file["path"], "version": file["sha256"],
+             "offset": first, "lines": match["lines"], "total_lines": match["total_lines"],
+             "result": result_fingerprint(text),
+             "symbols": {} if match["complete"]
+             else symbol_proofs_in(root, file["path"], data, first, first + match["lines"] - 1)}
+    _store_capture(store, session_id, entry)
 
 
 def _count(value, floor):
     return value if type(value) is int and value >= floor else None
 
 
-def _store_capture(store, session_id, entry, data):
-    """Add the entry and its bytes to the session, under the store's capture lock.
+def _store_capture(store, session_id, entry):
+    """Add the entry to the session's index, under the store's capture lock.
 
     Two hooks of one session may run at once; a lock that stayed taken skips the capture,
     which fails closed: the read then has nothing to prove itself against at the fold.
@@ -169,15 +222,13 @@ def _store_capture(store, session_id, entry, data):
         # to the read, so a later one never replaces it.
         if any(c.get("tool_use_id") == entry["tool_use_id"] for c in index):
             return
-        captures = list(index)
-        known = {c.get("sha256") for c in captures}
-        if entry["sha256"] not in known:
-            if (len(known) >= MAX_CAPTURES
-                    or _bytes_on_disk(directory) + len(data) > MAX_SESSION_BYTES):
-                return
-            store.write_bytes(_relative(store, directory, entry["sha256"] + ".bin"), data)
-        captures.append(entry)
-        store.write(_relative(store, directory, "index.json"), {"captures": captures})
+        captures = [c for c in index if _valid(c)]
+        size = sum(len(json.dumps(c, sort_keys=True)) for c in captures)
+        if (len(captures) >= MAX_CAPTURES
+                or size + len(json.dumps(entry, sort_keys=True)) > MAX_SESSION_BYTES):
+            return
+        store.write(_relative(store, directory, "index.json"),
+                    {"captures": list(index) + [entry]})
 
 
 def _relative(store, directory, name):
@@ -194,16 +245,19 @@ def _read_index(directory):
     return [c for c in captures if isinstance(c, dict)] if isinstance(captures, list) else []
 
 
-def _bytes_on_disk(directory):
-    total = 0
-    try:
-        with os.scandir(directory) as entries:
-            for entry in entries:
-                if entry.name.endswith(".bin") and entry.is_file():
-                    total += entry.stat().st_size
-    except OSError:
-        return 0
-    return total
+def _valid(entry):
+    """A capture the fold can read: the metadata and proofs one read-time capture stored.
+
+    An entry of an older layout -- the whole-file bytes this fold no longer reads -- has none
+    of these fields, and is ignored rather than guessed from.
+    """
+    return (isinstance(entry, dict) and isinstance(entry.get("tool_use_id"), str)
+            and isinstance(entry.get("path"), str) and isinstance(entry.get("version"), str)
+            and isinstance(entry.get("result"), str)
+            and type(entry.get("offset")) is int and type(entry.get("lines")) is int
+            and type(entry.get("total_lines")) is int
+            and isinstance(entry.get("symbols"), dict)
+            and all(isinstance(proof, dict) for proof in entry["symbols"].values()))
 
 
 def _expire(store):
@@ -219,22 +273,11 @@ def _expire(store):
 
 
 def load(directory):
-    """The captures of one session directory, by the tool call that made them."""
-    out = {}
-    for entry in _read_index(directory):
-        try:
-            with open(os.path.join(directory, entry["sha256"] + ".bin"), "rb") as stream:
-                data = stream.read()
-            if hashlib.sha256(data).hexdigest() != entry["sha256"]:
-                continue
-            record = {"path": entry["path"], "bytes": data, "offset": entry["offset"],
-                      "lines": entry["lines"]}
-        except (OSError, KeyError, TypeError):
-            continue
-        if (isinstance(record["path"], str) and isinstance(record["offset"], int)
-                and isinstance(record["lines"], int)):
-            out[entry["tool_use_id"]] = record
-    return out
+    """The captures of one session directory, by the tool call that made them: the metadata
+    and the proofs computed when the read returned. Historical captures -- the old whole-file
+    layout the fold no longer reads -- are ignored cleanly, never inferred."""
+    return {entry["tool_use_id"]: entry
+            for entry in _read_index(directory) if _valid(entry)}
 
 
 def discard(directory):

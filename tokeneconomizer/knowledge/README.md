@@ -7,24 +7,27 @@ accepts:
 - Claude Code `Read` results with complete-file metadata and matching model-visible content;
 - Pi `read` results on the active session branch. A complete file read must carry no
   truncation details or notices; a read of part of a file (`offset` and/or `limit`) counts only
-  when the PostToolUse hook kept the file's bytes immediately after the read returned, and the
-  logged result -- the body plus the line total its footer declares -- still matches those
-  bytes, footer included. An edit inside the read's window between the read and the capture
-  fails closed; an edit outside that window is caught only when it changes the line count the
-  footer declares. This adapter was checked against the locally installed Pi 1.2.0, and the
+  when the PostToolUse hook validated the logged result against the file's bytes immediately
+  after the read returned -- body plus footer -- and computed the proofs of the observed window
+  then. The fold accepts it only when the logged result still carries its capture's fingerprint
+  and range. An edit inside the read's window between the read and the capture fails closed; an
+  edit outside that window is caught only when it changes the line count the footer declares.
+  This adapter was checked against the locally installed Pi 1.2.0, and the
   result formats against Pi 1.6.0;
 - Copilot `view` file results from session format version 1.0.105, without a range or avoided
   large output, with telemetry confirming that the whole result reached the model. Files at or
   above 20 KiB and sessions without the required telemetry are rejected conservatively.
 
 Failed, lossy, transformed and unverifiable reads are ignored, as is a partial read whose
-capture is missing or no longer describes the file. Captures are kept per Pi session (at most
-12 files and 8 MiB, expiring after 7 days) and removed after the session is folded: each one
-holds the file's bytes, bounded, only until then. They live under
-`knowledge_captures/<session>-<digest>/` in the store: an `index.json` and one `<sha256>.bin`
-per capture, whose content is checked against its name on load. Treat that name and layout as a
-compatibility surface. Several partial reads of one file add up only when they were captured on
-the same version of the file; after a change in between, the later read stands alone. The captured file itself is never stored in
+capture is missing or no longer agrees with its transcript. Captures are kept per Pi session
+(at most 12 reads and 8 MiB of metadata, expiring after 7 days) and removed after the session
+is folded: each holds only metadata -- the call, the path, the file version, the observed
+range, the result's fingerprint and the proofs computed at read time -- never a copy of the
+file. They live under `knowledge_captures/<session>-<digest>/` in the store as one
+`index.json`; captures written by the earlier whole-file layout are ignored cleanly. Treat
+that name and layout as a compatibility surface. Several partial reads of one file add up only
+when they were captured on the same version of the file; after a change in between, the later
+read stands alone. The captured file itself is never stored in
 the observation or in the persisted Knowledge state, where only the excerpt the model received
 appears. Other hosts, Copilot versions and read formats do not yet supply evidence. The Pi and
 Copilot test fixtures are sanitized local sessions recorded with a simulated model provider;
@@ -278,7 +281,8 @@ records, not in a missing parser. The refusing predicates live in
   with a corrupted tail yields no observation.
 
 Pi and Claude Code are not symmetric with each other either, but they give more: Pi attests a
-partial `read` through the bytes its hook captured (so it does prove a declaration the read
+partial `read` through the proofs its hook computed at read time (so it does prove a declaration
+the read
 crossed), and both expose the agent's own `text` blocks, which Copilot does not.
 
 ## Symbol contracts

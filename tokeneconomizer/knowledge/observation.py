@@ -2,9 +2,10 @@
 import json
 import os
 import re
+from pathlib import Path
 
-from .capture import load as load_captures, match_read
-from .proof import file_proof, symbol_proofs_in
+from .capture import load as load_captures, observed_body, result_fingerprint
+from .proof import file_proof
 
 
 def _visible_complete(raw, visible, total):
@@ -177,32 +178,41 @@ def _pi_reads(events, root, captures=None):
 
 
 def _captured_read(root, capture, text):
-    """One partial read, matched against the bytes captured when it returned; None if not.
+    """One partial read, proven by the metadata captured when it returned; None if not.
 
-    The proof is over the whole declaration the read crossed, never over the file: the model
-    read an excerpt, so `content` is that excerpt (without Pi's footer) and there is no file
-    proof to fall back on.
+    The capture holds the fingerprints and the proofs computed at read time, over the bytes the
+    read returned -- there is no copy to re-read here. What is checked is agreement with the
+    transcript: the result text's fingerprint, and the range its body and footer still describe.
+    A read that covered the file keeps the file-proof contract; otherwise the proof is over the
+    whole declaration the read crossed, never over the file: the model read an excerpt, so
+    `content` is that excerpt and no file proof is ever the fallback.
     """
-    if not isinstance(capture, dict) or not isinstance(capture.get("path"), str):
+    if not isinstance(capture, dict) or not isinstance(capture.get("path"), str) \
+            or not isinstance(text, str):
         return None
-    data = capture.get("bytes")
-    match = match_read(text, data, capture.get("offset"))
-    if match is None or match["lines"] != capture.get("lines"):
+    try:
+        base = Path(root).resolve()
+        relative = str((base / capture["path"]).resolve().relative_to(base))
+    except (OSError, RuntimeError, TypeError, ValueError):
         return None
-    file = file_proof(root, capture["path"], data, complete=True)
-    if not file:
+    offset, lines, total = capture.get("offset"), capture.get("lines"), capture.get("total_lines")
+    if (type(offset) is not int or type(lines) is not int or type(total) is not int
+            or not isinstance(capture.get("version"), str)
+            or not isinstance(capture.get("result"), str)
+            or not isinstance(capture.get("symbols"), dict)
+            or result_fingerprint(text) != capture["result"]):
         return None
-    lines = data.decode("utf-8").split("\n")
-    body = "\n".join(lines[match["offset"] - 1:match["offset"] - 1 + match["lines"]])
-    if match["complete"]:
-        return _complete(file["path"], file, text, body)
-    first = match["offset"]
-    last = first + match["lines"] - 1
-    return {"path": file["path"], "record": {
-        "partial": True, "version": file["sha256"], "excerpt": text[:2000], "content": body,
-        "symbols": symbol_proofs_in(root, file["path"], data, first, last),
-        "observed": {"reads": [{"offset": first, "lines": match["lines"]}],
-                     "total_lines": match["total_lines"]}}}
+    body = observed_body(text, offset, lines, total)
+    if body is None:
+        return None
+    proof = {"path": relative, "sha256": capture["version"]}
+    if offset == 1 and offset + lines - 1 == total:
+        return _complete(relative, proof, text, body)
+    return {"path": relative, "record": {
+        "partial": True, "version": capture["version"], "excerpt": text[:2000],
+        "content": body, "symbols": capture["symbols"],
+        "observed": {"reads": [{"offset": offset, "lines": lines}],
+                     "total_lines": total}}}
 
 
 def _copilot_reads(events, root):
