@@ -1,11 +1,13 @@
 """The one seam that answers which workspace files a tool call names.
 
-`Host.named_files` is the seam both callers share: the gate that admits Knowledge after a tool
-call (`LiveController._reports_named`) and the recorder of what the session named
-(`LiveController._knowledge_from_tool`). A mention is a Knowledge Signal found in the call's
-text -- a symbol as a whole identifier, its path, or its bare file name -- whatever the tool:
-a shell `grep` or `cat` naming a covered file, an edit or a write naming it, a host tool with
-its own name for reading. The ranking is the Knowledge Signal matcher (`match_strength`).
+`knowledge.mentions.named_files` is the seam both callers share: the gate that admits
+Knowledge after a tool call (`KnowledgeController.reports_named`) and the recorder of what
+the session named (`KnowledgeController.on_tool`). A mention is a Knowledge Signal found in
+the call's text -- a symbol as a whole identifier, its path, or its bare file name --
+whatever the tool: a shell `grep` or `cat` naming a covered file, an edit or a write naming
+it, a host tool with its own name for reading. The ranking is the Knowledge Signal matcher
+(`match_strength`). The seam reads the host's own `tool_call` report; the host adapter is
+otherwise free of Knowledge.
 """
 import json
 from pathlib import Path
@@ -51,32 +53,34 @@ def _signals(rel=STORAGE):
      [(STORAGE, STORAGE, 2, "file")]),
 ])
 def test_the_seam_names_every_call_that_mentions_a_signal(payload, signals, cwd, root, expected):
+    from tokeneconomizer.knowledge.mentions import named_files
     from tokeneconomizer.plugin.hosts import Host
     host = Host()
     p = dict(payload, hook_event_name="PostToolUse", tool_response={"content": "ok"})
-    assert host.named_files(p, signals, cwd=cwd, root=root) == expected
+    assert named_files(host, p, signals, cwd=cwd, root=root) == expected
 
 
 def test_the_seam_names_nothing_for_a_call_that_mentions_nothing_a_failure_or_a_missing_path():
+    from tokeneconomizer.knowledge.mentions import named_files
     from tokeneconomizer.plugin.hosts import Host
     host = Host()
     base = {"hook_event_name": "PostToolUse", "tool_response": {"content": "ok"}}
     signals = _signals()
     # A call that names nothing covered names nothing.
-    assert host.named_files(dict(base, tool_name="bash",
+    assert named_files(host, dict(base, tool_name="bash",
                                  tool_input={"command": "git status"}),
                             signals, cwd="/w", root="/w") == []
     # A failed call names nothing, whatever its text.
-    assert host.named_files(dict(base, tool_name="read", tool_input={"path": "storage.ts"},
+    assert named_files(host, dict(base, tool_name="read", tool_input={"path": "storage.ts"},
                                  tool_response={"content": "no", "isError": True}),
                             signals, cwd="/w", root="/w") == []
-    assert host.named_files(dict(base, tool_name="bash",
+    assert named_files(host, dict(base, tool_name="bash",
                                  tool_input={"command": "cat storage.ts"},
                                  tool_response={"content": "no", "isError": False, "exit_code": 1}),
                             signals, cwd="/w", root="/w") == []
     # A read whose path lies outside the workspace names nothing, even when the bare name
     # matches a covered file: that mention is ignored.
-    assert host.named_files(dict(base, tool_name="read",
+    assert named_files(host, dict(base, tool_name="read",
                                  tool_input={"path": "../outside/storage.ts"}),
                             signals, cwd="/w", root="/w") == []
     for tool, args in [("edit", {"path": "/tmp/storage.ts"}),
@@ -87,14 +91,15 @@ def test_the_seam_names_nothing_for_a_call_that_mentions_nothing_a_failure_or_a_
                        ("bash", {"command": r"cat C:\outside\storage.ts"}),
                        ("bash", {"command": r"cat dir\..\..\outside\storage.ts"}),
                        ("bash", {"command": r"cat \\server\share\storage.ts"})]:
-        assert host.named_files(dict(base, tool_name=tool, tool_input=args),
+        assert named_files(host, dict(base, tool_name=tool, tool_input=args),
                                 signals, cwd="/w", root="/w") == []
-    assert host.named_files(dict(base, tool_name="bash",
+    assert named_files(host, dict(base, tool_name="bash",
                                  tool_input={"command": "cat /tmp/storage.ts storage.ts"}),
                             signals, cwd="/w", root="/w") == [(STORAGE, STORAGE, 1, "file")]
 
 
 def test_shell_path_through_symlink_outside_workspace_is_ignored(tmp_path):
+    from tokeneconomizer.knowledge.mentions import named_files
     from tokeneconomizer.plugin.hosts import Host
     root = tmp_path / "root"
     root.mkdir()
@@ -103,27 +108,28 @@ def test_shell_path_through_symlink_outside_workspace_is_ignored(tmp_path):
     (root / "external").symlink_to(outside, target_is_directory=True)
     payload = {"tool_name": "bash", "tool_input": {"command": "cat external/storage.ts"},
                "tool_response": {"content": "ok"}}
-    assert Host().named_files(payload, _signals(), cwd=str(root), root=str(root)) == []
+    assert named_files(Host(), payload, _signals(), cwd=str(root), root=str(root)) == []
 
 
 def test_the_seam_ranks_a_mention_with_the_knowledge_signal_matcher(monkeypatch):
     """A symbol as a whole identifier outranks the file by its full path, which outranks the
     bare file name; the matcher runs on the call's own text, never on a parsed command."""
-    import tokeneconomizer.knowledge.stage as stage_mod
+    import tokeneconomizer.knowledge.mentions as mentions_mod
+    from tokeneconomizer.knowledge.mentions import named_files
     from tokeneconomizer.plugin.hosts import Host
     seen = []
-    real = stage_mod.match_strength
+    real = mentions_mod.match_strength
 
     def recording_matcher(text, signal, kind):
         seen.append((text, signal, kind))
         return real(text, signal, kind)
 
-    monkeypatch.setattr(stage_mod, "match_strength", recording_matcher)
+    monkeypatch.setattr(mentions_mod, "match_strength", recording_matcher)
     host = Host()
     base = {"hook_event_name": "PostToolUse", "tool_response": {"content": "ok"}}
 
     def call(command):
-        return host.named_files(dict(base, tool_name="bash",
+        return named_files(host, dict(base, tool_name="bash",
                                      tool_input={"command": command}), _signals(),
                                 cwd="/w", root="/w")
     assert call("grep moveCurrentCodeTourForward storage.ts") == [
@@ -220,12 +226,12 @@ def test_a_replayed_hook_injects_nothing_and_the_card_is_given_once(
                "tool_name": "bash", "tool_input": {"command": "grep -n observed source.txt"},
                "tool_use_id": "c1", "tool_response": {"content": "ok"}}
     ctx = LiveContext.build(Pi(), repo, enabled)
-    first = LiveController(ctx, payload)._knowledge_from_tool()
+    first = LiveController(ctx, payload)._knowledge().on_tool()
     assert "Source is observed" in json.dumps(first)
     replayed = LiveController(ctx, payload)
     replayed.replaying = True
-    assert replayed._knowledge_from_tool() == {}
-    again = LiveController(ctx, payload)._knowledge_from_tool()
+    assert replayed._knowledge().on_tool() == {}
+    again = LiveController(ctx, payload)._knowledge().on_tool()
     assert again == {}          # already given: once per session
 
 
@@ -300,7 +306,7 @@ def test_multiple_files_share_a_budget_and_pi_compaction_tracks_the_whole_block(
     assert len(doc["knowledge_read_blocks"]["call-1"]["cards"]) == 2
     assert len(doc["knowledge_given"]) == 2
     controller = LiveController(ctx, payload)
-    controller._compact_pi_knowledge([])
+    controller._knowledge().compact_pi([])
     assert len(ctx.store.read("sessions/multi.json")["knowledge_given"]) == 0
     assert "first card" in json.dumps(call(enabled, payload, "pi"))
     limited = dict(enabled, TE_KNOWLEDGE_MAX_CARDS="1")
@@ -321,7 +327,7 @@ def test_the_session_list_says_named_and_an_older_files_read_state_still_loads(
                "tool_name": "bash", "tool_use_id": "c1",
                "tool_input": {"command": "grep -n observed source.txt"},
                "tool_response": {"content": "ok"}}
-    LiveController(ctx, payload)._knowledge_from_tool()
+    LiveController(ctx, payload)._knowledge().on_tool()
     doc = ctx.store.read("sessions/k6.json")
     assert doc.get("files_named") == ["source.txt"] and "files_read" not in doc
     # A pre-change state file is read as it was and migrated on the next write.
@@ -331,6 +337,6 @@ def test_the_session_list_says_named_and_an_older_files_read_state_still_loads(
               "prompt": "check source.txt"}
     LiveController(ctx, prompt).user_prompt()
     assert ctx.store.read("sessions/k7.json").get("files_read") == ["source.txt"]
-    LiveController(ctx, dict(payload, session_id="k7"))._knowledge_from_tool()  # migrated
+    LiveController(ctx, dict(payload, session_id="k7"))._knowledge().on_tool()  # migrated
     doc = ctx.store.read("sessions/k7.json")
     assert doc.get("files_named") == ["source.txt"] and "files_read" not in doc

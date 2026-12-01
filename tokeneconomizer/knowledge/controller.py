@@ -1,0 +1,181 @@
+"""Knowledge's share of one live hook call.
+
+The live controller (`plugin.controller.LiveController`) keeps the event connectors: the
+hookqueue asks `LiveController.knowledge_on_tool()` whether a PostToolUse may carry
+Knowledge, and its PostToolUse connector delegates here. Everything Knowledge does at a
+hook -- loading its stage, detecting what the call names, selecting and injecting within
+the session's Knowledge Allowance, tracking what a Pi compaction kept, recording the files
+the session named -- lives in this module, so the native controller carries no Knowledge
+logic and the host adapter no mention search.
+
+The live controller is handed in and used as it is: this package never imports the plugin's
+runtime, and the native plumbing it reaches through here -- the session document, the events
+log, the store and the error record -- is what both sides of that line already share.
+
+The mentions of an event are detected once and reused for the queue decision, the
+`files_named` record and the injection; the final selection -- the contract validation
+included -- runs under the mechanisms lock, and a state that changed under it (a fold
+committed between the detection and the selection) is re-detected there.
+"""
+from . import mentions
+from .stage import Knowledge, knowledge_tokens, workspace_id
+
+NAMED = 500                    # files a session remembers having named
+
+
+class KnowledgeController:
+    """One hook call's Knowledge: what the event's tool call names, and what that gives the
+    conversation within its allowance."""
+
+    def __init__(self, live):
+        self.live = live
+        self.ctx = live.ctx
+        self.host = live.host
+        self.cfg = live.cfg
+        self.p = live.p
+        self.sid = live.sid
+        # (signals, files): this event's detection, with the nameable signals it ran against.
+        self._mentions = None
+
+    # ---- the stage -----------------------------------------------------------------------
+    def stage(self):
+        """The repository's Knowledge stage, its workspace pinned to the checkout the session
+        runs in (its contracts are verified against these files)."""
+        stage = Knowledge.load(workspace_id(self.ctx.repo.label, self.ctx.repo.root),
+                               self.ctx.mech_dir)
+        stage.workspace = self.ctx.repo.root
+        return stage
+
+    def detect(self):
+        """The files and symbols this event's tool call names, as `(signal, path, strength,
+        kind)` mentions, strongest first, with the nameable signals the detection ran
+        against: detected once per event, and reused by everything that asks -- the queue
+        decision, the `files_named` record, the injection -- while the state holds."""
+        if self._mentions is None:
+            signals = self.stage().nameable()
+            self._mentions = (signals, self._search(signals))
+        return self._mentions
+
+    def _search(self, signals):
+        return mentions.named_files(self.host, self.p, signals,
+                                    cwd=self.host.cwd(self.p, self.ctx.env),
+                                    root=self.ctx.repo.root)
+
+    def _selecting(self, stage):
+        """The mentions to select on, against the stage as the mechanisms lock holds it: the
+        event's detection, reused while the state it was detected on holds, and run again
+        when a fold committed in between -- a call that named a file may now name entries
+        that did not exist, or no longer do."""
+        signals, files = self.detect()
+        current = stage.nameable()
+        if current != signals:
+            files = self._search(current)
+            self._mentions = (current, files)
+        return files
+
+    # ---- the PostToolUse connector ---------------------------------------------------------
+    def reports_named(self):
+        """Did the host report a tool call that names a Knowledge's file, whether or not it
+        could inject? A state that cannot be read answers no and the hook moves on."""
+        try:
+            return bool(self.detect()[1])
+        except Exception:
+            self.live._record_error()
+            return False
+
+    def injects(self):
+        """Whether a mention here may reach the model: Knowledge on, not shadow, on a host
+        verified to put its context after the result without rewriting the cached prefix."""
+        return bool(self.cfg.knowledge and not self.cfg.shadow and self.host.tool_context)
+
+    def on_tool(self):
+        """Remember the files the call named (`files_named`), and where the host allows it
+        give the Knowledge those mentions make relevant -- a named file every entry covering
+        it, including its symbols' entries; a named symbol only the entries covering that
+        symbol -- logged with the matched signal, the tool that named it, `after_call` and
+        whether one of the Knowledge's own files had been named earlier in the session. {}
+        when none is given; a failure leaves the output as it would be without Knowledge."""
+        try:
+            files = self.detect()[1]
+            if not files:
+                return {}
+            tool, _args, _text, _code = self.host.tool_call(self.p)
+            s = self.live._session()
+            read = self._named_files(s)
+            paths = list(dict.fromkeys(path for _signal, path, _strength, _kind in files))
+            named = [path for path in paths if path not in read]
+            if named or s.get("files_read") is not None:
+                s["files_named"] = (read + named)[-NAMED:]
+                s.pop("files_read", None)   # the pre-tool-trigger name of the same list
+            block = ""
+            if self.injects() and not self.live.replaying:
+                block = self.inject(
+                    s, "tool", files,
+                    extra=lambda stage, fact, _signal: {
+                        "when": "after_call",
+                        "read_before": any(f in read for f in stage.files(fact)),
+                        "tool": tool,
+                        **({"tool_use_id": self.p["tool_use_id"]}
+                           if self.p.get("tool_use_id") else {})})
+            self.live._save(s)
+            return self.host.context("PostToolUse", block) if block else {}
+        except Exception:
+            self.live._record_error()
+            return {}
+
+    def inject(self, s, trigger, files, extra=None):
+        """Deliver eligible cards within the budget left in this conversation context."""
+        given = list(s.get("knowledge_given") or [])
+        # Old sessions recorded IDs but not the token cost. Keep their deduplication and
+        # conservatively wait for a context reset before giving more cards.
+        tokens_used = s.get("knowledge_tokens", self.cfg.knowledge_max_tokens if given else 0)
+        facts = self.cfg.knowledge_max_cards - len(given)
+        tokens = self.cfg.knowledge_max_tokens - tokens_used
+        if facts <= 0 or tokens <= 0:
+            return ""
+        with self.ctx.store.locked("mechanisms") as got:
+            if not got:
+                raise RuntimeError("a fold of this repository's sessions holds its state")
+            stage = self.stage()
+            text, chosen = stage.selection(mentions=self._selecting(stage), max_facts=facts,
+                                           max_tokens=tokens, given=given)
+            for fact, signal in chosen:
+                self.live._log("knowledge", knowledge_id=fact.id, signal=signal,
+                               trigger=trigger,
+                               **(extra(stage, fact, signal) if extra else {}))
+            if text:
+                cost = knowledge_tokens(text)
+                delivered = s.setdefault("knowledge_injected_cards", [])
+                for fact, _ in chosen:
+                    if fact.id not in delivered:
+                        delivered.append(fact.id)
+                s["knowledge_injected_tokens"] = s.get("knowledge_injected_tokens", 0) + cost
+                s["knowledge_given"] = given
+                s["knowledge_tokens"] = tokens_used + cost
+                if trigger == "tool" and self.host.name == "pi" and self.p.get("tool_use_id"):
+                    s.setdefault("knowledge_read_blocks", {})[self.p["tool_use_id"]] = {
+                        "cards": [fact.id for fact, _ in chosen], "tokens": cost,
+                    }
+            return text
+
+    def _named_files(self, s):
+        """The files this session named, whichever way an older state recorded them."""
+        named = s.get("files_named")
+        return list(named) if isinstance(named, list) else list(s.get("files_read") or [])
+
+    # ---- Pi compaction --------------------------------------------------------------------
+    def compact_pi(self, retained):
+        """Pi keeps the messages after the compaction boundary: the read blocks it no longer
+        carries are dropped from the session's allowance, and the cards only they delivered
+        are giveable again."""
+        s = self.live._session()
+        blocks = s.get("knowledge_read_blocks") or {}
+        dropped = [block for call_id, block in blocks.items() if call_id not in retained]
+        if dropped:
+            ids = {fid for block in dropped for fid in block["cards"]}
+            s["knowledge_given"] = [fid for fid in s["knowledge_given"] if fid not in ids]
+            s["knowledge_tokens"] -= sum(block["tokens"] for block in dropped)
+            s["knowledge_read_blocks"] = {call_id: block for call_id, block in blocks.items()
+                                          if call_id in retained}
+            self.live._save(s)
+        return {}

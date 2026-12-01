@@ -150,16 +150,15 @@ def test_session_start_answers_itself(env, repo, short_waits):
 def test_a_hook_that_may_carry_context_is_not_queued():
     def ctrl(repomap, knowledge=False, prompt_context=True, tool_context=False, shadow=False):
         """A controller enough for `_queues`: the real predicates, over the host's flags."""
-        host = SimpleNamespace(prompt_context=prompt_context, tool_context=tool_context,
-                               named_files=lambda p, signals=(), cwd="", root="": [("/r/a.py", 0)],
-                               cwd=lambda p, env: "/r")
+        host = SimpleNamespace(prompt_context=prompt_context, tool_context=tool_context)
         c = SimpleNamespace(cfg=SimpleNamespace(repomap=repomap, knowledge=knowledge,
                                                shadow=shadow),
                             host=host, p={"hook_event_name": "PostToolUse"},
                             ctx=SimpleNamespace(repo=SimpleNamespace(root="/r"), env={}))
         c.knowledge_on_tool = MethodType(LiveController.knowledge_on_tool, c)
-        c._reports_named = MethodType(LiveController._reports_named, c)
-        c._knowledge_stage = lambda: SimpleNamespace(nameable=lambda: [])
+        # Knowledge's share of the controller, as its controller would answer it: this call
+        # names a covered file. Everything else here is the native guard around that answer.
+        c._knowledge = lambda: SimpleNamespace(reports_named=lambda: True)
         return c
     # A prompt that may carry the repository map waits for the lock, and then runs.
     assert hookqueue._queues(ctrl("off"), "UserPromptSubmit")
