@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from tokeneconomizer.knowledge.observation import observations
+from tokeneconomizer.knowledge.observation import reads, records
 from tokeneconomizer.knowledge.proof import verify_file
 from tests.fixtures import work_sequences
 
@@ -16,22 +16,29 @@ def replay(tmp_path, case):
     return transcript
 
 
+def views(transcript, root):
+    """The reads a Copilot log yields, in read order: what every view of the session attests."""
+    return reads(records(transcript, "copilot"), root, host="copilot")
+
+
 def test_actual_copilot_complete_view_attests_observed_content(tmp_path):
     transcript = replay(tmp_path, "complete")
     (tmp_path / "source.txt").write_text("changed\n")
-    proof = observations(transcript, tmp_path, host="copilot")["source.txt"]["proof"]
+    (_position, read), = views(transcript, tmp_path)
+    assert read["path"] == "source.txt"
+    proof = read["record"]["proof"]
     assert proof["sha256"] == "08cfb1f08c9a2b3985853df5336808a27d616d731c6e944ff0a4e8e74dde5e5f"
 
 
 def test_actual_copilot_partial_and_large_reads_do_not_attest(tmp_path):
     for case in ("partial", "large"):
-        assert observations(replay(tmp_path, case), tmp_path, host="copilot") == {}
+        assert views(replay(tmp_path, case), tmp_path) == []
 
 
 def test_actual_copilot_preserves_unicode_and_crlf(tmp_path):
     transcript = replay(tmp_path, "unicode")
     (tmp_path / "source.txt").write_bytes("é🙂\r\nend\r\n".encode())
-    proof = observations(transcript, tmp_path, host="copilot")["source.txt"]["proof"]
+    proof = views(transcript, tmp_path)[0][1]["record"]["proof"]
     assert verify_file(tmp_path, proof)
 
 
@@ -40,7 +47,7 @@ def test_copilot_without_truncation_telemetry_is_not_evidence(tmp_path):
     events = [json.loads(x) for x in transcript.read_text().splitlines()]
     del events[-1]["data"]["toolTelemetry"]
     transcript.write_text("\n".join(map(json.dumps, events)))
-    assert observations(transcript, tmp_path, host="copilot") == {}
+    assert views(transcript, tmp_path) == []
 
 
 def test_copilot_changed_version_or_model_truncation_is_not_evidence(tmp_path):
@@ -53,14 +60,14 @@ def test_copilot_changed_version_or_model_truncation_is_not_evidence(tmp_path):
         else:
             events[-1]["data"]["toolTelemetry"]["metrics"]["resultForLlmLength"] = 3
         transcript.write_text("\n".join(map(json.dumps, events)))
-        assert observations(transcript, tmp_path, host="copilot") == {}
+        assert views(transcript, tmp_path) == []
 
 
 def test_corrupted_recording_cannot_attest_a_file(tmp_path):
     transcript = replay(tmp_path, "complete")
     with transcript.open("ab") as stream:
         stream.write(b"\n\xff\n")
-    assert observations(transcript, tmp_path, host="copilot") == {}
+    assert views(transcript, tmp_path) == []
 
 
 def test_copilot_recorded_views_flow_through_hook(tmp_path, monkeypatch):
