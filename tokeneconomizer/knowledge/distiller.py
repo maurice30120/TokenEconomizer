@@ -233,6 +233,6 @@ class KnowledgeDistiller(Distiller):
         self.facts[original_id] = self.FACT_CLS(spec, now=self.now)
         return True, "revised"
 
-    def _contract_valid(self, fact):
+    def contract_valid(self, fact):
         proofs = proofs_of(fact.spec)
         return bool(proofs) and all(verify_proof(self.workspace, proof) for proof in proofs)

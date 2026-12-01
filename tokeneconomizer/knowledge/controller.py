@@ -8,32 +8,43 @@ the session's Knowledge Allowance, tracking what a Pi compaction kept, recording
 the session named -- lives in this module, so the native controller carries no Knowledge
 logic and the host adapter no mention search.
 
-The live controller is handed in and used as it is: this package never imports the plugin's
-runtime, and the native plumbing it reaches through here -- the session document, the events
-log, the store and the error record -- is what both sides of that line already share.
+This package never imports the plugin's runtime: the live controller hands in `NativeSeams`,
+the session document, events log and error record both sides of that line already share.
 
 The mentions of an event are detected once and reused for the queue decision, the
 `files_named` record and the injection; the final selection -- the contract validation
 included -- runs under the mechanisms lock, and a state that changed under it (a fold
 committed between the detection and the selection) is re-detected there.
 """
+from dataclasses import dataclass
+from typing import Any, Callable
+
 from . import mentions
 from .stage import Knowledge, knowledge_tokens, workspace_id
 
 NAMED = 500                    # files a session remembers having named
 
 
+@dataclass(frozen=True)
+class NativeSeams:
+    """What Knowledge uses of the native hook call, and nothing more."""
+    session: Callable[[], dict]
+    save: Callable[[dict], None]
+    log: Callable[..., None]
+    record_error: Callable[[], None]
+    replaying: Callable[[], bool]
+
+
 class KnowledgeController:
     """One hook call's Knowledge: what the event's tool call names, and what that gives the
     conversation within its allowance."""
 
-    def __init__(self, live):
-        self.live = live
-        self.ctx = live.ctx
-        self.host = live.host
-        self.cfg = live.cfg
-        self.p = live.p
-        self.sid = live.sid
+    def __init__(self, ctx: Any, host: Any, cfg: Any, p: dict, native: NativeSeams):
+        self.ctx = ctx
+        self.host = host
+        self.cfg = cfg
+        self.p = p
+        self.native = native
         # (signals, files): this event's detection, with the nameable signals it ran against.
         self._mentions = None
 
@@ -80,7 +91,7 @@ class KnowledgeController:
         try:
             return bool(self.detect()[1])
         except Exception:
-            self.live._record_error()
+            self.native.record_error()
             return False
 
     def injects(self):
@@ -100,7 +111,7 @@ class KnowledgeController:
             if not files:
                 return {}
             tool, _args, _text, _code = self.host.tool_call(self.p)
-            s = self.live._session()
+            s = self.native.session()
             read = self._named_files(s)
             paths = list(dict.fromkeys(path for _signal, path, _strength, _kind in files))
             named = [path for path in paths if path not in read]
@@ -108,7 +119,7 @@ class KnowledgeController:
                 s["files_named"] = (read + named)[-NAMED:]
                 s.pop("files_read", None)   # the pre-tool-trigger name of the same list
             block = ""
-            if self.injects() and not self.live.replaying:
+            if self.injects() and not self.native.replaying():
                 block = self.inject(
                     s, "tool", files,
                     extra=lambda stage, fact, _signal: {
@@ -117,10 +128,10 @@ class KnowledgeController:
                         "tool": tool,
                         **({"tool_use_id": self.p["tool_use_id"]}
                            if self.p.get("tool_use_id") else {})})
-            self.live._save(s)
+            self.native.save(s)
             return self.host.context("PostToolUse", block) if block else {}
         except Exception:
-            self.live._record_error()
+            self.native.record_error()
             return {}
 
     def inject(self, s, trigger, files, extra=None):
@@ -140,7 +151,7 @@ class KnowledgeController:
             text, chosen = stage.selection(mentions=self._selecting(stage), max_facts=facts,
                                            max_tokens=tokens, given=given)
             for fact, signal in chosen:
-                self.live._log("knowledge", knowledge_id=fact.id, signal=signal,
+                self.native.log("knowledge", knowledge_id=fact.id, signal=signal,
                                trigger=trigger,
                                **(extra(stage, fact, signal) if extra else {}))
             if text:
@@ -168,7 +179,7 @@ class KnowledgeController:
         """Pi keeps the messages after the compaction boundary: the read blocks it no longer
         carries are dropped from the session's allowance, and the cards only they delivered
         are giveable again."""
-        s = self.live._session()
+        s = self.native.session()
         blocks = s.get("knowledge_read_blocks") or {}
         dropped = [block for call_id, block in blocks.items() if call_id not in retained]
         if dropped:
@@ -177,5 +188,5 @@ class KnowledgeController:
             s["knowledge_tokens"] -= sum(block["tokens"] for block in dropped)
             s["knowledge_read_blocks"] = {call_id: block for call_id, block in blocks.items()
                                           if call_id in retained}
-            self.live._save(s)
+            self.native.save(s)
         return {}

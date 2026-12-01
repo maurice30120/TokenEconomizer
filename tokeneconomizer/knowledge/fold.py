@@ -60,6 +60,17 @@ def shared_for(ctx, imported=False):
     return SharedProposer()
 
 
+def _context(distiller):
+    """A distiller's proposer context: the one place the shared proposer reaches the
+    protected template method both kinds override."""
+    return distiller._proposal_prompt()
+
+
+def _admit(distiller, extractors, batch):
+    """Admit a kind's candidates through its own protected admission step."""
+    return distiller._apply_proposals(extractors, batch)
+
+
 def _kind_row(eligible, batch, admitted):
     """One kind's share of the ledger: the candidates it submitted to admission, how many of
     them were admitted, and the eligible ones its own cap refused. A refusal inside the batch
@@ -79,7 +90,7 @@ class SharedProposer:
         try:
             if stage is None or not stage.has_proposal_sources():
                 return False
-            knowledge_prompt = stage._proposal_prompt()
+            knowledge_prompt = _context(stage)
         except Exception:
             return False  # Knowledge context is optional; keep the native tick.
         # The instructions both kinds share -- the one JSON object the call returns, and the
@@ -97,7 +108,7 @@ class SharedProposer:
                   f"up to {MAX_CANDS} Knowledge candidates in that same list; include "
                   "sources only on Knowledge.\n\n"
                   f"Native Fact context -- at most {MAX_CANDS} native Facts this cycle:\n"
-                  + native._proposal_prompt()
+                  + _context(native)
                   + f"\n\nKnowledge context -- at most {MAX_CANDS} Knowledge candidates "
                   "this cycle:\n" + knowledge_prompt)
         try:
@@ -120,10 +131,10 @@ class SharedProposer:
         knowledge_batch = knowledge_eligible[:MAX_CANDS]
         self.counts = {
             "native": _kind_row(native_eligible, native_batch,
-                                native._apply_proposals(extractors, native_batch)),
+                                _admit(native, extractors, native_batch)),
             "knowledge": _kind_row(knowledge_eligible, knowledge_batch, 0)}
         try:
-            admitted = stage._apply_proposals(extractors, knowledge_batch)
+            admitted = _admit(stage, extractors, knowledge_batch)
             stage.save(self.root)
             self.counts["knowledge"]["admitted"] = admitted
         except Exception:

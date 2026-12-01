@@ -88,7 +88,7 @@ def print_diagnostics(repo, workspace, mechanism_dir):
         except (KeyError, TypeError, ValueError):
             continue
     for fid, fact, forgotten in sorted(entries, key=lambda item: item[0]):
-        valid = stage._contract_valid(fact)
+        valid = stage.contract_valid(fact)
         for proof in proofs_of(fact.spec):
             if proof.get("fallback"):
                 print(f"  fallback {fid}: {proof['fallback']}")

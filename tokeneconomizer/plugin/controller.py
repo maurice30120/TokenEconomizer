@@ -132,8 +132,12 @@ class LiveController:
         detection, reused by everything that asks (the queue decision, the `files_named`
         record, the injection) while the Knowledge state holds."""
         if self._knowledge_ctl is None:
-            from ..knowledge.controller import KnowledgeController
-            self._knowledge_ctl = KnowledgeController(self)
+            from ..knowledge.controller import KnowledgeController, NativeSeams
+            self._knowledge_ctl = KnowledgeController(
+                self.ctx, self.host, self.cfg, self.p,
+                NativeSeams(session=self._session, save=self._save, log=self._log,
+                            record_error=self._record_error,
+                            replaying=lambda: self.replaying))
         return self._knowledge_ctl
 
     def knowledge_on_tool(self):

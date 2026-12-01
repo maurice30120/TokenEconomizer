@@ -110,7 +110,7 @@ class Knowledge(KnowledgeDistiller):
         registration order."""
         out = []
         for order, fact in enumerate(self.facts.values()):
-            if fact.injectable() and path in self.files(fact) and self._contract_valid(fact):
+            if fact.injectable() and path in self.files(fact) and self.contract_valid(fact):
                 out.append(((-fact.firing_rate(), order), fact))
         return [(fact, path) for _key, fact in sorted(out, key=lambda o: o[0])]
 
@@ -120,7 +120,7 @@ class Knowledge(KnowledgeDistiller):
         out = []
         for order, fact in enumerate(self.facts.values()):
             if (fact.injectable() and (symbol, "symbol") in self.signals(fact)
-                    and self._contract_valid(fact)):
+                    and self.contract_valid(fact)):
                 out.append(((-fact.firing_rate(), order), fact))
         return [(fact, symbol) for _key, fact in sorted(out, key=lambda o: o[0])]
 
