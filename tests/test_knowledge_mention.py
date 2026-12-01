@@ -114,7 +114,7 @@ def dotless_cards(repo, env, monkeypatch):
     from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode
-    monkeypatch.setattr("tokeneconomizer.knowledge.stage.verify_proof",
+    monkeypatch.setattr("tokeneconomizer.knowledge.distiller.verify_proof",
                         lambda root, proof: True)
     enabled = dict(env, TE_KNOWLEDGE="on", TE_MICROSKILLS="off", TE_LOOPGUARD="off",
                    TE_TOOLPRUNE="off")

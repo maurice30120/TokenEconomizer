@@ -491,7 +491,7 @@ PROPOSER_SYSTEM_GENERIC = (_GENERIC_HEAD + PROPOSER_SYSTEM[len(_PROPOSER_HEAD):]
 
 
 def build_proposer_prompt(repo, window, existing, existing_feats, raw_excerpts,
-                          external=(), generic=False, max_candidates=MAX_CANDS):
+                          external=(), generic=False):
     """`existing` maps each fact id to its claim (ids alone are accepted). The plugin's
     (`generic`) prompt shows the claims, so a fact already held is not authored again under a
     new id; the experiments' prompt names the ids alone, as the paper ran it."""
@@ -507,11 +507,7 @@ def build_proposer_prompt(repo, window, existing, existing_feats, raw_excerpts,
         known = ("\n\nExisting fact ids (re-emit an id with ONLY detector.contradict changed to "
                  "revise its contradiction condition, else use a NEW id):\n"
                  + (", ".join(sorted(existing)) or "(none)"))
-    system = PROPOSER_SYSTEM_GENERIC if generic else PROPOSER_SYSTEM
-    if max_candidates != MAX_CANDS:
-        system = system.replace(f"JSON list of <={MAX_CANDS} such objects",
-                                f"facts list of at most {max_candidates} such objects")
-    p = (system
+    p = ((PROPOSER_SYSTEM_GENERIC if generic else PROPOSER_SYSTEM)
          + f"\n\nRepo: {repo}"
          + known
          + "\n\nExisting feature names:\n" + (", ".join(sorted(existing_feats)) or "(none)")
@@ -532,7 +528,7 @@ def build_proposer_prompt(repo, window, existing, existing_feats, raw_excerpts,
     return p
 
 
-def parse_payload(raw, max_candidates=None):
+def parse_payload(raw):
     m = re.search(r"\{.*\}", raw or "", re.S)
     if not m:
         return [], []
@@ -544,8 +540,7 @@ def parse_payload(raw, max_candidates=None):
     exts = [e for e in (exts if isinstance(exts, list) else [])
             if isinstance(e, dict) and isinstance(e.get("name"), str) and e.get("name")
             and isinstance(e.get("pattern"), str) and e.get("pattern")]
-    facts = facts if isinstance(facts, list) else []
-    facts = [f for f in facts[:max_candidates]
+    facts = [f for f in (facts if isinstance(facts, list) else [])
              if isinstance(f, dict) and isinstance(f.get("id"), str) and f.get("id")
              and isinstance(f.get("detector"), dict) and f.get("detector")
              and _detector_fields_ok(f["detector"])
@@ -655,7 +650,7 @@ class Distiller(Forgetting):
         return out[:RAW_SAMPLE * 4]
 
     # ---- proposer tick (the only paid step) --------------------------------
-    def _proposal_prompt(self, max_candidates=MAX_CANDS):
+    def _proposal_prompt(self):
         cov = [self._coverage(c) for c in self.raw_window[-WINDOW:]]
         abstaining = cov and (sum(cov) / len(cov)) < ABSTAIN_GATE
         excerpts = self._abstaining_excerpts()[:RAW_SAMPLE] if abstaining else []
@@ -663,7 +658,7 @@ class Distiller(Forgetting):
         return build_proposer_prompt(self.repo, self.window,
                                      {i: f.claim for i, f in self.facts.items()},
                                      set(self.extractors), excerpts, external=external,
-                                     generic=self.generic, max_candidates=max_candidates)
+                                     generic=self.generic)
 
     def _maybe_propose(self):
         if self.runner is None or not self.window:
