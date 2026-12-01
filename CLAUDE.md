@@ -11,12 +11,14 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   - `microskills/` — learn repository facts from finished sessions; render the injected block
   - `toolprune/` — unused-tool evidence and the deny-list proposal; Codex capability packages
   - `loopguard/` — the per-call failure-loop guard and its per-repository envelope
-  - `knowledge/` — Knowledge: what sessions read, the evidence-backed maps proposed from it,
-    and the injection of Relevant Knowledge (symbol or file contracts)
+  - `knowledge/` — Knowledge (experimental, off by default): what sessions verifiably read, the
+    evidence-backed Knowledge proposed from it, and the injection of Relevant Knowledge after a
+    tool call names a covered file or symbol (symbol or file contracts)
   - `trace/` — each agent's session-log format (Claude Code, Codex, Copilot CLI, Pi, opencode,
     Cursor, Grok Build, Hermes Agent, Antigravity CLI, Factory Droid)
   - `plugin/` — the runtime: hook dispatch, per-repository state, settings, the `te` CLI
-  - `config.py`, `ledger.py`, `pricing.py`, `domain.py`, `stage.py` — shared by all three
+  - `config.py`, `ledger.py`, `pricing.py`, `domain.py`, `stage.py` — shared by all the
+    mechanisms
 - `plugin/` — the installable plugin directory: manifests per agent, hook files, launchers
   (`scripts/te`, `scripts/te-hook`), slash commands (`slash-commands/`, named in the Claude Code
   and Copilot manifests, since Codex would turn a `commands/` folder into duplicate skills), Codex

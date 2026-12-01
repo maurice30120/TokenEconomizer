@@ -1,13 +1,39 @@
-# The proposer sees only recurrent code with new reads
+# Considered: the proposer would have seen only recurrent code with new reads
 
-The Knowledge proposer is shown a symbol (or a file, when no symbol applies) only once it has been read in at least two distinct sessions of the Knowledge Digest, and then only when it has a read newer than the last proposal that showed it; a tick with nothing to show calls no model. We chose this because the proposer's cost is driven by what the Digest carries, and on recorded sessions each tick re-read the same files and saturated its four candidates on code read once (12 admissions over 8 sessions, co-occurrence pairs on `rules.py` and `accounting.py`, a digest signal since removed). Recurrence only selects what is shown: admission is unchanged, one valid proof still makes a Knowledge active in the cycle that proposes it, and recurrence is never evidence.
+Status: considered, and not implemented. No shipped version limits what the Knowledge
+proposer sees by recurrence: the **Knowledge Digest** shows the proposer every citable
+retained **Knowledge Observation**, and one retained observation is enough for the
+proposer to be consulted on the shared tick. Recurrence appears only as the counts of
+reads and sessions -- signals the prompt itself says are never evidence. This record
+keeps the option as it was weighed.
 
-## Considered Options
+## The option
 
-- **A confirmation count at admission**, as native Facts have: rejected, it would delay every Knowledge and contradict proof-based admission.
-- **Hide code already covered by a valid Knowledge**: rejected, several Knowledge may cover one symbol when they describe different mechanisms; covered code is instead shown again on a new read, with the existing claims beside it.
-- **Only a slower cadence** (`microskills_propose_every`): fewer calls, but each still pays for the whole Digest.
+The Knowledge proposer would have been shown a symbol (or a file, when no symbol
+applies) only once it had been read in at least two distinct sessions of the Knowledge
+Digest, and then only when it had a read newer than the last proposal that showed it; a
+tick with nothing to show would have called no model. The motivation: the proposer's cost
+is driven by what the Digest carries, and on recorded sessions each tick re-read the same
+files and saturated its four candidates on code read once (12 admissions over 8 sessions,
+co-occurrence pairs on `rules.py` and `accounting.py`, a digest signal since removed).
+
+Recurrence would only have selected what was shown: admission was to stay unchanged, one
+valid proof still making a Knowledge active in the cycle that proposes it, and recurrence
+would never have been evidence.
+
+## Considered options
+
+- **A confirmation count at admission**, as native Facts have: rejected, it would delay every
+  Knowledge and contradict proof-based admission.
+- **Hide code already covered by a valid Knowledge**: rejected, several Knowledge may cover
+  one symbol when they describe different mechanisms; covered code is instead shown again on
+  a new read, with the existing claims beside it.
+- **Only a slower cadence** (`microskills_propose_every`): fewer calls, but each still pays for
+  the whole Digest.
 
 ## Consequences
 
-Code read in a single session never reaches the proposer, so a repository yields its first Knowledge only after some code is read twice; the threshold is a setting.
+None in the code. What bounds the proposer's cost is the Knowledge Digest itself: eight
+sessions, each retaining observations only while they fit its own 16 000 characters. The
+counts of reads and sessions remain signals, never evidence, and admission needs one
+valid proof, with no second session and no confirmation count.
