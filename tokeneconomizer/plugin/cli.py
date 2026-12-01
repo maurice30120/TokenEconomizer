@@ -207,34 +207,10 @@ def _status_explanations(ctx, inj, unt, tracker, applied):
     return notes
 
 
-def _knowledge_state(ctx):
-    """What Knowledge keeps for this repository: the sessions it folded, and the cards it holds.
-
-    Knowledge has no session-start block -- a card follows a tool call that names the file or
-    symbol it covers -- so its state file is the only place these live; what the sessions were
-    given comes from their ledger records (see `accounting.summarize`).
-    """
-    from ..knowledge.stage import workspace_id
-    from ..names import repo_filename
-    path = os.path.join(ctx.mech_dir, "knowledge_state",
-                        repo_filename(workspace_id(ctx.repo.label, ctx.repo.root)) + ".json")
-    try:
-        with open(path, encoding="utf-8") as fh:
-            state = json.load(fh)
-    except (OSError, ValueError):
-        return {"sessions_folded": 0, "stored": 0, "active": 0}
-    state = state if isinstance(state, dict) else {}
-    facts = state.get("facts")
-    facts = facts if isinstance(facts, dict) else {}
-    return {"sessions_folded": int(state.get("now") or 0),
-            "stored": len(facts),
-            "active": sum(1 for f in facts.values()
-                          if isinstance(f, dict) and f.get("state") == "ACTIVE")}
-
-
 def cmd_status(args):
     ctx = _ctx(args)
     cfg = ctx.config
+    from ..knowledge import cli as knowledge_cli
     out = {"repo": ctx.repo.label, "repo_root": ctx.repo.root, "repo_key": ctx.repo.key,
            "identified_by": ctx.repo.how, "host": ctx.host.name,
            "state": ctx.store.base, "config": cfg.as_dict(), "warnings": cfg.warnings,
@@ -244,7 +220,6 @@ def cmd_status(args):
     env_tracker = loopguard.load_envelope(ctx.store, cfg.loopguard_aggr,
                                           cfg.loopguard_thresholds)
     ledger = accounting.summarize(ctx.store.read_lines("ledger.jsonl"))
-    known = _knowledge_state(ctx)
     # Sessions imported from the agent's history are counted apart from the plugin's own.
     inj_imported = int(inj.get("imported_sessions", 0) or 0)
     unt_imported = int(unt.get("imported_sessions", 0) or 0)
@@ -266,12 +241,8 @@ def cmd_status(args):
                                                       ctx.host.name)},
         "loopguard": {"mode": cfg.loopguard, "envelope": env_tracker.envelope,
                       "ended_green_turns": len(env_tracker.resolved_turns)},
-        "knowledge": {"enabled": bool(cfg.knowledge),
-                      "injected_cards": ledger["knowledge_cards"],
-                      "sessions_folded": max(0, known["sessions_folded"]
-                                             - ledger["knowledge_imported_sessions"]),
-                      "imported_sessions": ledger["knowledge_imported_sessions"],
-                      "stored": known["stored"], "active": known["active"]},
+        "knowledge": knowledge_cli.status_row(cfg.knowledge, ledger, ctx.repo.label,
+                                              ctx.repo.root, ctx.mech_dir),
         "history": history.summary(ctx),
         "ledger": ledger})
     if getattr(args, "explain", False):
@@ -311,10 +282,7 @@ def cmd_status(args):
           + (f", +{i['imported_sessions']} from earlier history" if i["imported_sessions"]
              else "") + ")")
     k = out["knowledge"]
-    print(f"  knowledge    {k['injected_cards']} Knowledge entry(s) injected after a tool call "
-          f"({k['sessions_folded']} sessions learned from"
-          + (f", +{k['imported_sessions']} from earlier history" if k["imported_sessions"]
-             else "") + ")")
+    print("  knowledge    " + knowledge_cli.status_line(k))
     u = out["toolprune"]
     if not denylist.supports(ctx.host.name):
         print("  toolprune    not available on this host")
@@ -345,16 +313,14 @@ def cmd_microskills(args):
         return 2
     ctx = _ctx(args)
     inj = ctx.store.read("injection.json") or {}
-    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
-    from tokeneconomizer.names import repo_filename
-    key = workspace_id(ctx.repo.label, ctx.repo.root)
     mechanism_dir = os.path.join(ctx.store.base, "mechanisms")
-    knowledge_path = os.path.join(mechanism_dir, "knowledge_state", repo_filename(key) + ".json")
+    from ..knowledge import cli as knowledge_cli
     if ctx.config.microskills == "off":
         print(f"micro-skills is off here (the default). `config set microskills=on` turns it on: "
               f"facts are then learned from finished sessions, and a model proposes more every "
               f"{ctx.config.microskills_propose_every} sessions, through this agent")
-        if not inj and not os.path.exists(knowledge_path):
+        if not inj and not knowledge_cli.has_state(ctx.repo.label, ctx.repo.root,
+                                                   mechanism_dir):
             return 0
     text = inj.get("rendered") or ""
     print(text.rstrip() or "(nothing injected yet: no fact has cleared its firing gate)")
@@ -365,41 +331,9 @@ def cmd_microskills(args):
         for k, v in sorted(rows):
             print(f"  {v.get('state', '?'):9s} fire={v.get('fire', '?'):>5s} "
                   f"{'INJECTED' if v.get('inject') else '        '} {k}")
-    stage = Knowledge.load(key, mechanism_dir) if os.path.exists(knowledge_path) else None
-    if stage:
-        stage.workspace = ctx.repo.root
-        from tokeneconomizer.knowledge.proof import verify_proof, available_languages
-        print("\nknowledge symbol grammars: " + (", ".join(f"{ext}={lang}" for ext, lang in sorted(available_languages().items())) or "none"))
-    if stage and (stage.facts or stage.forgotten):
-        from tokeneconomizer.knowledge.stage import proofs_of
-        print("\nknowledge tracked:")
-        entries = [(fid, fact, False) for fid, fact in stage.facts.items()]
-        for fid, record in stage.forgotten.items():
-            try:
-                entries.append((fid, stage.FACT_CLS.from_dict(record["record"]), True))
-            except (KeyError, TypeError, ValueError):
-                continue
-        for fid, fact, forgotten in sorted(entries, key=lambda item: item[0]):
-            valid = stage._contract_valid(fact)
-            for proof in proofs_of(fact.spec):
-                if proof.get("fallback"):
-                    print(f"  fallback {fid}: {proof['fallback']}")
-            provenance = fact.spec.get("provenance") or {}
-            sources = [s for s in provenance.get("sources") or [] if isinstance(s, dict)]
-            print(f"  {fact.state:9s} rev={fact.spec.get('rev', 1)} "
-                  f"proof={'valid' if valid else 'invalid'} "
-                  f"{'forgotten ' if forgotten else ''}{fid}  {_short(fact.claim)}")
-            print("    sources=" + (", ".join(s.get("path", "?") for s in sources) or "?"))
-            for source in sources:
-                print(f"    evidence={source.get('path', '?')} "
-                      f"session={source.get('session', '?')}"
-                      + (f" symbol={source['symbol']}" if source.get("symbol") else ""))
-            # A partial read's real scope: which lines it returned, out of how many.
-            if isinstance(provenance.get("observed"), dict):
-                print("    observed=" + json.dumps(provenance["observed"], sort_keys=True))
+    knowledge_cli.print_diagnostics(ctx.repo.label, ctx.repo.root, mechanism_dir)
     from tokeneconomizer.microskills import forgotten_facts
-    gone = forgotten_facts(ctx.repo.label, os.path.join(ctx.store.base, "mechanisms"),
-                           workspace=ctx.repo.root)
+    gone = forgotten_facts(ctx.repo.label, mechanism_dir, workspace=ctx.repo.root)
     if gone:
         print("\nforgotten (`microskills unforget ID` brings one back):")
         for k, claim in sorted(gone.items()):

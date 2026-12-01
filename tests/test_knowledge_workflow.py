@@ -1212,6 +1212,70 @@ def test_status_reports_knowledge_beside_micro_skills(env, repo, monkeypatch, ca
         "imported_sessions": 1, "stored": 2, "active": 1}
 
 
+def test_status_keeps_the_knowledge_row_with_knowledge_off(env, repo, monkeypatch, capsys):
+    """Knowledge off is an install without Knowledge, and `te status` keeps saying so the
+    same way: the row keeps its exact shape with `enabled` false, and what it still holds is
+    read from Knowledge's own state file, delivered or not."""
+    import os
+    from tokeneconomizer.names import repo_filename
+    from tokeneconomizer.plugin import cli
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode
+    ctx = LiveContext.build(ClaudeCode(), repo, dict(env))
+    directory = os.path.join(ctx.mech_dir, "knowledge_state")
+    os.makedirs(directory, exist_ok=True)
+    key = workspace_id(ctx.repo.label, ctx.repo.root)
+    (Path(directory) / (repo_filename(key) + ".json")).write_text(json.dumps({
+        "now": 3, "facts": {"k1": {"state": "ACTIVE"}, "k2": {"state": "RETIRED"}}}))
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    assert cli.main(["--host", "claude", "--cwd", repo, "status"]) == 0
+    out = capsys.readouterr().out
+    assert ("knowledge    0 Knowledge entry(s) injected after a tool call "
+            "(3 sessions learned from)") in out
+    assert cli.main(["--host", "claude", "--cwd", repo, "status", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["knowledge"] == {
+        "enabled": False, "injected_cards": 0, "sessions_folded": 3,
+        "imported_sessions": 0, "stored": 2, "active": 1}
+
+
+def test_te_config_shows_and_sets_the_knowledge_settings(env, repo, monkeypatch, capsys):
+    """Knowledge's settings live in the native configuration: `te config show` lists them
+    with Knowledge off (the default) as with it on, and `te config set` changes them there."""
+    from tokeneconomizer.plugin import cli
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    assert cli.main(["--host", "claude", "--cwd", repo, "config", "show"]) == 0
+    shown = json.loads(capsys.readouterr().out)["other"]
+    assert (shown["knowledge"], shown["knowledge_max_cards"], shown["knowledge_max_tokens"]) \
+        == (False, 4, 300)
+    assert cli.main(["--host", "claude", "--cwd", repo, "config", "set",
+                     "knowledge=on", "knowledge_max_tokens=123"]) == 0
+    capsys.readouterr()
+    assert cli.main(["--host", "claude", "--cwd", repo, "config", "show"]) == 0
+    shown = json.loads(capsys.readouterr().out)["other"]
+    assert (shown["knowledge"], shown["knowledge_max_tokens"]) == (True, 123)
+
+
+def test_te_microskills_shows_no_knowledge_sections_without_knowledge_state(
+        env, repo, monkeypatch, capsys):
+    """With Knowledge never having learned here, `te microskills` shows only the micro-skills
+    sections: Knowledge's diagnostics (grammars, tracked cards, forgotten records) stay
+    absent, with Knowledge on or off."""
+    from tokeneconomizer.plugin import cli
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    for switch in (None, "on"):
+        if switch:
+            monkeypatch.setenv("TE_KNOWLEDGE", switch)
+        else:
+            monkeypatch.delenv("TE_KNOWLEDGE", raising=False)
+        assert cli.main(["--host", "claude", "--cwd", repo, "microskills"]) == 0
+        out = capsys.readouterr().out
+        assert "knowledge symbol grammars" not in out
+        assert "knowledge tracked" not in out
+
+
 def test_a_failed_fold_keeps_the_captures_for_a_retry(tmp_path, env, repo, monkeypatch):
     from tokeneconomizer.knowledge import capture
     from tokeneconomizer.knowledge.fold import fold_knowledge
