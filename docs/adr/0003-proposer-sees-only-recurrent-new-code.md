@@ -1,6 +1,6 @@
 # The proposer sees only recurrent code with new reads
 
-The Knowledge proposer is shown a symbol (or a file, when no symbol applies) only once it has been read in at least two distinct sessions of the Knowledge Digest, and then only when it has a read newer than the last proposal that showed it; a tick with nothing to show calls no model. We chose this because the proposer's cost is driven by what the Digest carries, and on recorded sessions each tick re-read the same files and saturated its four candidates on code read once (12 admissions over 8 sessions, pairs on `rules.py` and `accounting.py`). Recurrence only selects what is shown: admission is unchanged, one valid proof still makes a Knowledge active in the cycle that proposes it, and recurrence is never evidence.
+The Knowledge proposer is shown a symbol (or a file, when no symbol applies) only once it has been read in at least two distinct sessions of the Knowledge Digest, and then only when it has a read newer than the last proposal that showed it; a tick with nothing to show calls no model. We chose this because the proposer's cost is driven by what the Digest carries, and on recorded sessions each tick re-read the same files and saturated its four candidates on code read once (12 admissions over 8 sessions, co-occurrence pairs on `rules.py` and `accounting.py`, a digest signal since removed). Recurrence only selects what is shown: admission is unchanged, one valid proof still makes a Knowledge active in the cycle that proposes it, and recurrence is never evidence.
 
 ## Considered Options
 

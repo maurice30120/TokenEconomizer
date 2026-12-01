@@ -84,11 +84,9 @@ entry answers only for the declarations its lines crossed, so no entry becomes c
 code it did not keep, and a partial read that crossed no declaration is neither shown nor
 citable.
 
-The prompt also shows the counts of reads and sessions, and the pairs of
-paths read in the same session with how many sessions show each pair. Those pairs are
-signals only -- converging explorations worth a look -- never evidence: two files read
-together say nothing about a functional relation, recurrence is not proof, and no code path
-admits a proposal from one.
+The prompt also shows the counts of reads and sessions. Those counts are
+signals only -- never evidence: how often code was read says nothing about a functional
+relation, recurrence is not proof, and no code path admits a proposal from one.
 
 What the prompt asks the proposer for is a **Knowledge Relation**: a durable mechanism that
 explains how code symbols interact. Each candidate names the symbols involved, says which way
@@ -96,10 +94,9 @@ the interaction goes -- which one calls, supplies, guards or is changed by the o
 what behaviour results. A summary of a file, of a request or of what an agent did is not a
 mechanism and is out of scope. The citation rule follows from the relation: a relation between
 symbols in different files cites at least one Digest Ref for each file involved, while a
-relation inside one file needs one ref, as long as that read covers the whole interaction. A
-pair of paths read together is only a lead to check, never one of those refs. When the retained
-observations do not establish an interaction, the proposer is told to return an empty `facts`
-list, and that is an accepted answer -- including when the files were only read together.
+relation inside one file needs one ref, as long as that read covers the whole interaction. When
+the retained observations do not establish an interaction, the proposer is told to return an
+empty `facts` list, and that is an accepted answer.
 
 The agent's comments are shown next to the refs they are about, labelled untrusted data, and
 the contract tells the proposer to keep a finding (what the retained code shows), a hypothesis
