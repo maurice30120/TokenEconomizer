@@ -1,5 +1,7 @@
 # TokenEconomizer: Experience-Driven Black-Box Cost Control for Coding Agents
 
+> **Try the beta (Pi and Copilot CLI, with Knowledge and micro-skills):** `curl -fsSL https://github.com/maurice30120/TokenEconomizer/releases/download/beta/install.sh | bash -s -- --knowledge --microskills`
+
 <p align="center">
   Aaron J. Li<sup>1</sup>,
   Weijia Xu<sup>2</sup>,
