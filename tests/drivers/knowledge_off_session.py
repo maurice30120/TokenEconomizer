@@ -203,24 +203,39 @@ def _dump_ledger(home):
 def _scrub(text, home):
     """Nothing of this run's temporary directories or clock survives into the comparison:
     paths become markers (their realpath spellings too, which differ per platform), and a
-    field that holds a moment in time becomes <TS>."""
+    field that holds a moment in time becomes <TS>.
+
+    The paths are scrubbed inside the decoded JSON, not in its text: a state file holds a
+    Windows path with its backslashes doubled, so the text spelling of the directory is not
+    in it -- and a joined path keeps the platform's separator (`<WORK>\\repo`)."""
     work = os.path.dirname(home)
-    for path, marker in ((os.path.realpath(work), "<WORK>"), (os.path.realpath(home), "<HOME>"),
-                         (work, "<WORK>"), (home, "<HOME>")):
-        text = text.replace(path, marker)
-    # A path joined onto a marker keeps its native separator: `<WORK>\\repo` is `<WORK>/repo`.
-    if os.sep != "/":
-        text = text.replace("<WORK>" + os.sep, "<WORK>/").replace("<HOME>" + os.sep, "<HOME>/")
+    markers = ((os.path.realpath(work), "<WORK>"), (os.path.realpath(home), "<HOME>"),
+               (work, "<WORK>"), (home, "<HOME>"))
     try:
-        return json.dumps(_scrub_times(json.loads(text)), sort_keys=True)
+        return json.dumps(_scrub_times(_scrub_paths(json.loads(text), markers)), sort_keys=True)
     except ValueError:
         pass
     try:                                    # a .jsonl append-log: one object per line
         lines = text.splitlines()
-        return "\n".join(json.dumps(_scrub_times(json.loads(ln)), sort_keys=True)
+        return "\n".join(json.dumps(_scrub_times(_scrub_paths(json.loads(ln), markers)),
+                                     sort_keys=True)
                          for ln in lines) + ("\n" if text.endswith("\n") else "")
     except ValueError:                       # a launcher script, a lock, a log: its text as-is
-        return text
+        for path, marker in markers:
+            text = text.replace(path, marker)
+        return text.replace("<WORK>" + os.sep, "<WORK>/").replace("<HOME>" + os.sep, "<HOME>/")
+
+
+def _scrub_paths(value, markers):
+    if isinstance(value, dict):
+        return {_scrub_paths(k, markers): _scrub_paths(v, markers) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_scrub_paths(v, markers) for v in value]
+    if isinstance(value, str):
+        for path, marker in markers:
+            value = value.replace(path, marker)
+        return value.replace("<WORK>" + os.sep, "<WORK>/").replace("<HOME>" + os.sep, "<HOME>/")
+    return value
 
 
 def _scrub_times(value):
