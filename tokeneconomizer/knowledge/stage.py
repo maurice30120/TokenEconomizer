@@ -275,26 +275,6 @@ class Knowledge(Distiller):
                 out.append((signal, kind))
         return out
 
-    def relevant(self, task):
-        """The eligible Knowledge a request shares a signal with, as `(fact, signal)` pairs,
-        strongest match first, then highest firing rate, then registration order; every eligible
-        one when there is no request to match."""
-        out = []
-        for order, fact in enumerate(self.facts.values()):
-            if not fact.injectable():
-                continue
-            if task is None:
-                signal, strength = "", 0
-            else:
-                signal, strength = max(((s, match_strength(task, s, kind))
-                                        for s, kind in self.signals(fact)),
-                                       key=lambda match: match[1], default=(None, 0))
-                if not strength:
-                    continue
-            if self._contract_valid(fact):
-                out.append(((-strength, -fact.firing_rate(), order), fact, signal))
-        return [(fact, signal) for _key, fact, signal in sorted(out, key=lambda o: o[0])]
-
     def files(self, fact):
         """The files a Knowledge covers: one per source."""
         out = []
@@ -369,19 +349,16 @@ class Knowledge(Distiller):
                 ranked.append(((-strength, -fact.firing_rate(), order[fact.id]), fact, matched))
         return [(fact, matched) for _key, fact, matched in sorted(ranked, key=lambda r: r[0])]
 
-    def selection(self, task=None, max_facts=4, max_tokens=150, given=None, read=None,
-                  mentions=None):
-        """What `render` puts in context: its text ("" when nothing fits) and the `(fact, signal)`
-        pairs that fit the budget, ranked before the cut: those a request shares a signal with,
-        with `read` those covering that file, or, with `mentions`, those the signals a tool call
-        named make eligible. `given`, when a list, holds the ids already injected: those are left
-        out, and the ids chosen here are appended to it (the caller's list is mutated)."""
+    def selection(self, mentions=None, max_facts=4, max_tokens=150, given=None):
+        """What the mentions of one tool call put in context: its text ("" when nothing fits)
+        and the `(fact, signal)` pairs that fit the budget, ranked before the cut -- the eligible
+        Knowledge the `(signal, path, strength, kind)` mentions make eligible, a file mention
+        every entry covering that file including its symbols' entries, a symbol mention only
+        the entries covering that symbol. `given`, when a list, holds the ids already injected:
+        those are left out, and the ids chosen here are appended to it (the caller's list is
+        mutated)."""
         chosen, lines, seen = [], [], set(given or ())
-        if mentions is not None:
-            candidates = self.named(mentions)
-        else:
-            candidates = self.covering(read) if read is not None else self.relevant(task)
-        for fact, signal in candidates:
+        for fact, signal in self.named(mentions or ()):
             if len(lines) >= max_facts:
                 break
             if fact.id in seen:
@@ -399,6 +376,3 @@ class Knowledge(Distiller):
     @staticmethod
     def _card_line(fact):
         return "- " + json.dumps(fact.injection, ensure_ascii=False)
-
-    def render(self, task=None, max_facts=4, max_tokens=150, given=None):
-        return self.selection(task, max_facts, max_tokens, given)[0]

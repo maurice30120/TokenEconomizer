@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+from tokeneconomizer.knowledge.stage import Knowledge, match_strength, workspace_id
 from tokeneconomizer.plugin.config import load_config
 from tests.fixtures import work_sequences
 from tests.test_knowledge_pi import SOURCE, capture_read, pi_read, reads_session
@@ -59,10 +59,30 @@ def observed_stage(tmp_path, names=("source.txt",), sessions=1):
     return stage
 
 
+def named_mentions(stage, text):
+    """The mentions a tool call whose text is `text` makes, as the plugin's tool-call seam
+    computes them from the stage's nameable signals: every signal the text names, with the
+    strength of its match and the kind the contract carries."""
+    return [(signal, path, match_strength(text, signal, kind), kind)
+            for signal, path, kind in stage.nameable()
+            if match_strength(text, signal, kind)]
+
+
+def test_the_mentions_of_a_tool_call_are_the_only_selection_entry_point(tmp_path):
+    """Task matching, selection by read and the render variant are gone: the structured
+    mentions of one tool call are the only way Knowledge reaches a context."""
+    (tmp_path / "source.txt").write_text("observed\n")
+    stage = observed_stage(tmp_path)
+    assert not hasattr(stage, "relevant")
+    for removed in ("task", "read"):
+        with pytest.raises(TypeError):
+            stage.selection(**{removed: "source.txt"})
+
+
 def test_one_complete_read_admits_and_injects_a_knowledge_in_the_same_cycle(tmp_path):
     (tmp_path / "source.txt").write_text("observed\n")
     stage = observed_stage(tmp_path)
-    assert stage.render() == ""
+    assert stage.selection(mentions=named_mentions(stage, "cat source.txt")) == ("", [])
     assert stage._admit({
         "id": "k", "claim": "Source is observed",
         "injection": "source.txt holds the observed value",
@@ -74,7 +94,9 @@ def test_one_complete_read_admits_and_injects_a_knowledge_in_the_same_cycle(tmp_
     assert (fact.spec["rev"], fact.state) == (1, "ACTIVE")
     assert [proof["path"] for proof in fact.spec["proof"]] == ["source.txt"]
     assert fact.spec["provenance"] == {"sources": [{"path": "source.txt", "session": "s0"}]}
-    assert "source.txt holds the observed value" in stage.render()
+    # Naming the read file is what delivers the card the same cycle admitted.
+    text, _chosen = stage.selection(mentions=named_mentions(stage, "cat source.txt"))
+    assert "source.txt holds the observed value" in text
 
 
 def test_one_observed_read_is_proposed_admitted_and_injected_in_the_next_cycle(
@@ -304,25 +326,30 @@ def test_a_revision_replaces_the_stored_contract_at_once(tmp_path, monkeypatch):
     stage.runner = lambda *args: (json.dumps({"facts": [candidate()]}), 0)
     for i in range(3):
         fold_session(stage, tmp_path, i, names)
-    assert "Source contains observed" in stage.render()
+    assert "Source contains observed" in stage.selection(
+        mentions=named_mentions(stage, "cat source.txt"))[0]
     fid = next(k for k in stage.debug_row() if not k.startswith("_"))
     # The same contract again is no revision.
     for i in range(3, 6):
         fold_session(stage, tmp_path, i, names)
     assert stage.debug_row()[fid]["rev"] == 1
-    assert "Source contains observed" in stage.render()
+    assert "Source contains observed" in stage.selection(
+        mentions=named_mentions(stage, "cat source.txt"))[0]
     # A changed claim is one, and it is available at once.
     stage.runner = lambda *args: (
         json.dumps({"facts": [candidate("Revised observation", "s6", fid)]}), 0)
     for i in range(6, 9):
         fold_session(stage, tmp_path, i, names)
     assert stage.debug_row()[fid]["rev"] == 2
-    assert "Revised observation" in stage.render()
+    assert "Revised observation" in stage.selection(
+        mentions=named_mentions(stage, "cat source.txt"))[0]
     # The new contract is verified again before every delivery.
     (tmp_path / "source.txt").write_text("changed\n")
-    assert "Revised observation" not in stage.render()
+    assert "Revised observation" not in stage.selection(
+        mentions=named_mentions(stage, "cat source.txt"))[0]
     (tmp_path / "source.txt").write_text("observed\n")
-    assert "Revised observation" in stage.render()
+    assert "Revised observation" in stage.selection(
+        mentions=named_mentions(stage, "cat source.txt"))[0]
 
 
 def test_a_detector_revision_bumps_the_revision_and_stays_injectable(tmp_path, monkeypatch):
@@ -340,7 +367,8 @@ def test_a_detector_revision_bumps_the_revision_and_stays_injectable(tmp_path, m
     stage.workspace = tmp_path
     for i in range(3):
         fold_session(stage, tmp_path, i, names)
-    assert "Source contains observed" in stage.render()
+    assert "Source contains observed" in stage.selection(
+        mentions=named_mentions(stage, "cat source.txt"))[0]
     fid = next(k for k in stage.debug_row() if not k.startswith("_"))
     # Changing only the contradiction detector is still a Knowledge revision, and it retires
     # the fact once a folded session contradicts it.
@@ -348,11 +376,13 @@ def test_a_detector_revision_bumps_the_revision_and_stays_injectable(tmp_path, m
     for i in range(3, 6):
         fold_session(stage, tmp_path, i, names)
     assert stage.debug_row()[fid]["rev"] == 2
-    assert "Source contains observed" in stage.render()
+    assert "Source contains observed" in stage.selection(
+        mentions=named_mentions(stage, "cat source.txt"))[0]
     for i in range(6, 8):
         fold_session(stage, tmp_path, i, names, output="failed")
     assert stage.debug_row()[fid]["state"] == "RETIRED"
-    assert "Source contains observed" not in stage.render()
+    assert "Source contains observed" not in stage.selection(
+        mentions=named_mentions(stage, "cat source.txt"))[0]
 
 
 @pytest.mark.parametrize("parser_available", [True, False])
@@ -376,7 +406,9 @@ def test_symbol_requested_in_session_survives_unrelated_edits_and_fails_closed(t
     stage.workspace = tmp_path
     for i in range(5):
         fold_session(stage, tmp_path, i, ("source.py", "support.txt"))
-    assert "Target returns one" in stage.render()
+    # A file mention makes every entry on the file eligible, its symbols' included.
+    assert "Target returns one" in stage.selection(
+        mentions=named_mentions(stage, "cat source.py"))[0]
     fact = next(iter(stage.facts.values()))
     evidence = fact.spec["proof"][0]
     assert evidence["kind"] == ("symbol" if parser_available else "file")
@@ -387,9 +419,11 @@ def test_symbol_requested_in_session_survives_unrelated_edits_and_fails_closed(t
     if not parser_available:
         assert evidence["fallback"] == {"symbol": "target", "reason": "symbol-unresolvable"}
     source.write_text(content.replace("return 2", "return 3"))
-    assert ("Target returns one" in stage.render()) == parser_available
+    # The symbol's own proof survives the edit of another symbol; the file proof cannot.
+    assert ("Target returns one" in stage.selection(
+        mentions=named_mentions(stage, "call target()"))[0]) == parser_available
     source.write_text(content.replace("return 1", "return 4"))
-    assert not stage.render()
+    assert stage.selection(mentions=named_mentions(stage, "call target()")) == ("", [])
 
 
 def test_a_knowledge_about_several_files_holds_while_all_of_them_do(tmp_path, monkeypatch):
@@ -406,8 +440,9 @@ def test_a_knowledge_about_several_files_holds_while_all_of_them_do(tmp_path, mo
     for i in range(5):
         fold_session(stage, tmp_path, i,
                      ("a.txt",) if i == 0 else ("b.txt",) if i == 1 else ("a.txt", "b.txt"))
-    assert "a and b agree" in stage.render()
-    assert stage.selection(read="a.txt", max_tokens=5) == ("", [])
+    assert "a and b agree" in stage.selection(mentions=named_mentions(stage, "cat a.txt"))[0]
+    assert stage.selection(mentions=named_mentions(stage, "cat a.txt"),
+                           max_tokens=5) == ("", [])
     stage.save(tmp_path)
     stage = Knowledge.load("repo", tmp_path)
     stage.workspace = tmp_path
@@ -417,10 +452,12 @@ def test_a_knowledge_about_several_files_holds_while_all_of_them_do(tmp_path, mo
     assert fact.spec["provenance"]["sources"] == [{"path": "a.txt", "session": "s0"},
                                                   {"path": "b.txt", "session": "s1"}]
     assert [proof["path"] for proof in fact.spec["proof"]] == ["a.txt", "b.txt"]
-    assert "a and b agree" in stage.render("look at b.txt")
+    # A mention of either covered file delivers the card that covers both.
+    assert "a and b agree" in stage.selection(mentions=named_mentions(stage, "cat b.txt"))[0]
     assert [f.id for f, _ in stage.covering("a.txt")] == [fact.id] == [f.id for f, _ in stage.covering("b.txt")]
     (tmp_path / "b.txt").write_text("changed\n")
-    assert "a and b agree" not in stage.render()
+    assert "a and b agree" not in stage.selection(
+        mentions=named_mentions(stage, "cat a.txt b.txt"))[0]
 
 
 def test_a_knowledge_that_synthesizes_other_knowledge_is_refused(tmp_path, monkeypatch):
@@ -503,9 +540,106 @@ def test_two_observed_symbols_in_distinct_files_are_admitted(tmp_path):
     assert set(stage.signals(fact)) == {("alpha", "symbol"), ("beta", "symbol")}
     assert [source["symbol"] for source in fact.spec["provenance"]["sources"]] == [
         "alpha", "beta"]
-    assert "both return one" in stage.render()
+    assert "both return one" in stage.selection(
+        mentions=named_mentions(stage, "call alpha()"))[0]
     fact.injection = "é" * 100
-    assert stage.selection(read="a.py", max_tokens=100)[0]
+    assert stage.selection(mentions=named_mentions(stage, "call alpha()"),
+                           max_tokens=100)[0]
+
+
+# ---- what one call's mentions make eligible: file mentions and symbol mentions -------------
+def mention_stage(tmp_path):
+    """A `Knowledge` over `a.py` -- two entries about its symbols, one about the file -- and
+    one entry about `other.txt`: the entries the mention tests tell apart, keyed by claim."""
+    pytest.importorskip("tree_sitter_language_pack")
+    (tmp_path / "a.py").write_text("def alpha():\n    return 1\n\n\ndef beta():\n    return 2\n")
+    (tmp_path / "other.txt").write_text("observed\n")
+    stage = observed_stage(tmp_path, names=("a.py", "other.txt"))
+    detector = {"scope": "pytest", "confirm": "passed"}
+    for spec in ({"id": "alpha", "claim": "alpha returns one",
+                  "sources": [{"ref": "s0/0.0", "symbol": "alpha"}]},
+                 {"id": "beta", "claim": "beta returns two",
+                  "sources": [{"ref": "s0/0.0", "symbol": "beta"}]},
+                 {"id": "afile", "claim": "a.py holds the helpers",
+                  "sources": [{"ref": "s0/0.0"}]},
+                 {"id": "other", "claim": "other.txt is observed",
+                  "sources": [{"ref": "s0/0.1"}]}):
+        assert stage._admit(dict(spec, detector=detector)) == (True, "admitted")
+    return stage
+
+
+def test_a_file_mention_makes_every_entry_on_the_file_eligible(tmp_path):
+    """Naming `a.py` -- the one mention of a whole file -- makes the entries covering it
+    eligible: its symbols' entries and the file's own, and never another file's."""
+    stage = mention_stage(tmp_path)
+    _text, chosen = stage.selection(mentions=named_mentions(stage, "cat a.py"))
+    assert [fact.claim for fact, _signal in chosen] == [
+        "alpha returns one", "beta returns two", "a.py holds the helpers"]
+
+
+def test_a_symbol_mention_makes_only_that_symbols_entries_eligible(tmp_path):
+    """Naming `alpha` alone makes only the entry covering that symbol eligible: the other
+    symbol's entry, the file's own and another file's stay out, so the path a symbol was
+    inferred in never counts as a file mention."""
+    stage = mention_stage(tmp_path)
+    _text, chosen = stage.selection(mentions=named_mentions(stage, "call alpha()"))
+    assert [(fact.claim, signal) for fact, signal in chosen] == [
+        ("alpha returns one", "alpha")]
+    # The symbol is named by its whole identifier only: a longer name names nothing.
+    assert stage.selection(mentions=named_mentions(stage, "call alphabeta()")) == ("", [])
+
+
+def test_several_mentions_in_one_call_make_their_entries_eligible_together(tmp_path):
+    """One call can name several signals of several kinds: a file mention and a symbol
+    mention each deliver their own entries, in one selection."""
+    stage = mention_stage(tmp_path)
+    _text, chosen = stage.selection(
+        mentions=named_mentions(stage, "cat other.txt && call beta()"))
+    assert [fact.claim for fact, _signal in chosen] == [
+        "beta returns two", "other.txt is observed"]
+
+
+def test_a_mention_of_a_file_whose_proof_went_stale_delivers_nothing(tmp_path):
+    """The proof is checked at delivery for every mention: once `a.py` no longer matches the
+    observed version -- file and symbols both -- neither its file mention nor its symbols'
+    mentions deliver anything."""
+    stage = mention_stage(tmp_path)
+    (tmp_path / "a.py").write_text("def alpha():\n    return 9\n\n\ndef beta():\n    return 8\n")
+    for text in ("cat a.py", "call alpha()", "call beta()"):
+        assert stage.selection(mentions=named_mentions(stage, text)) == ("", [])
+    # The other file's proof still holds: its own entry is still delivered.
+    _text, chosen = stage.selection(mentions=named_mentions(stage, "cat other.txt"))
+    assert [fact.claim for fact, _signal in chosen] == ["other.txt is observed"]
+
+
+def test_the_budget_cuts_what_the_mentions_made_eligible(tmp_path):
+    """The card and token budgets cut the ranked mentions: the first cards fit until the cut,
+    and a token budget too small for the block delivers nothing."""
+    stage = mention_stage(tmp_path)
+    _text, chosen = stage.selection(mentions=named_mentions(stage, "cat a.py"),
+                                    max_facts=2)
+    assert [fact.claim for fact, _signal in chosen] == [
+        "alpha returns one", "beta returns two"]
+    assert stage.selection(mentions=named_mentions(stage, "cat a.py"),
+                           max_tokens=5) == ("", [])
+
+
+def test_a_fact_two_mentions_name_is_delivered_once(tmp_path):
+    """Two mentions naming the same file deliver its entries once, and an entry already given
+    is left out while the ids chosen now are appended to the caller's list."""
+    stage = mention_stage(tmp_path)
+    by_claim = {fact.claim: fact for fact in stage.facts.values()}
+    _text, chosen = stage.selection(
+        mentions=named_mentions(stage, "cat a.py; cat a.py"))
+    assert [fact.claim for fact, _signal in chosen] == [
+        "alpha returns one", "beta returns two", "a.py holds the helpers"]
+    given = [by_claim["alpha returns one"].id]
+    _text, chosen = stage.selection(mentions=named_mentions(stage, "cat a.py"),
+                                    given=given)
+    assert [fact.claim for fact, _signal in chosen] == [
+        "beta returns two", "a.py holds the helpers"]
+    assert given == [by_claim[claim].id for claim in
+                     ("alpha returns one", "beta returns two", "a.py holds the helpers")]
 
 
 # ---- one shared proposer call, one cap per kind --------------------------------------------
@@ -852,18 +986,23 @@ def test_partial_knowledge_refuses_anything_but_an_observed_symbol(tmp_path):
 def test_partial_proof_follows_the_whole_symbol_before_and_after_injection(tmp_path):
     stage, source = partial_stage(tmp_path, sessions=5)
     assert stage._admit(partial_candidate()) == (True, "admitted")
-    assert "Alpha returns one" in stage.render()
+    assert "Alpha returns one" in stage.selection(
+        mentions=named_mentions(stage, "call alpha()"))[0]
     # a line of the symbol the read never returned is part of its proof
     source.write_bytes(SOURCE.replace(b"    return 1", b"    return 9"))
-    assert "Alpha returns one" not in stage.render()
+    assert "Alpha returns one" not in stage.selection(
+        mentions=named_mentions(stage, "call alpha()"))[0]
     source.write_bytes(SOURCE)
-    assert "Alpha returns one" in stage.render()
+    assert "Alpha returns one" in stage.selection(
+        mentions=named_mentions(stage, "call alpha()"))[0]
     # a comment inside the symbol changes nothing it attests
     source.write_bytes(SOURCE.replace(b"    return 1", b"    # the one\n    return 1"))
-    assert "Alpha returns one" in stage.render()
+    assert "Alpha returns one" in stage.selection(
+        mentions=named_mentions(stage, "call alpha()"))[0]
     # neither does another symbol
     source.write_bytes(SOURCE.replace(b"return 2", b"return 3"))
-    assert "Alpha returns one" in stage.render()
+    assert "Alpha returns one" in stage.selection(
+        mentions=named_mentions(stage, "call alpha()"))[0]
 
 
 def test_a_partial_observation_never_stores_the_captured_file(tmp_path):
