@@ -70,9 +70,10 @@ together with the read it was attached to, and a comment about a read the budget
 neither shown nor citable. Identical comments are one entry,
 oldest first, keeping their occurrences, the refs they are about and their provenance
 (session, work sequence, position). They cost neither a model call nor a tool call: they come
-from the transcript the fold already reads. Pi assistant messages and Claude Code assistant
-`text` blocks are the sources; Copilot has no assistant-message reader, so its sessions
-carry no comments and none is invented.
+from the transcript the fold already reads. Pi assistant messages, Claude Code assistant
+`text` blocks and the visible `content` of a Copilot `assistant.message` are the sources, and
+none is invented: no reasoning block, no tool result and no injected text ever becomes a
+comment.
 
 The proposer reads a catalogue of that retained code, one entry per path and compatible
 version, in first-appearance order: an entry lists every `ref` that hit it, in read order,

@@ -169,10 +169,7 @@ def forget_facts(repo, root, ids, vocab=None, undo=False):
         did = layer.unforget(fid) if undo else layer.forget(fid)
         if did and layer not in changed:
             changed.append(layer)
-        fact = layer.facts.get(fid)
-        claim = (layer._claim_of(fact) if fact is not None
-                 else layer.forgotten.get(fid, {}).get("claim", ""))
-        out.append((fid, did, claim))
+        out.append((fid, did, layer.claim_of(fid)))
     for layer in changed:
         layer.save(root)
     return out
