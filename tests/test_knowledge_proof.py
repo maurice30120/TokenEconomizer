@@ -129,3 +129,57 @@ def test_a_typescript_exported_function_is_a_symbol_too(tmp_path):
     assert verify_proof(tmp_path, proofs["alpha"])
     (tmp_path / "code.ts").write_bytes(data.replace(b"return 1", b"return 3"))
     assert not verify_proof(tmp_path, proofs["alpha"])
+
+
+STORE = b"class Store:\n    def read(self):\n        return 1\n\n\nclass Buffer:\n    def read(self):\n        return 2\n"
+
+
+def test_a_declaration_is_proved_under_its_container_chain(tmp_path):
+    """A method is proved under the container that declares it, so two methods of one leaf name
+    are two symbols, each proved by the read that crossed it; a declaration no container holds
+    keeps its bare name."""
+    from tokeneconomizer.knowledge.proof import symbol_proof, symbol_proofs_in, verify_proof
+    (tmp_path / "store.py").write_bytes(STORE)
+    crossed = symbol_proofs_in(tmp_path, "store.py", STORE, 3, 3)
+    # The method is named by what declares it, and the class itself has no container.
+    assert "Store.read" in crossed and "read" not in crossed and "Store" in crossed
+    assert verify_proof(tmp_path, crossed["Store.read"])
+    assert "Buffer.read" in symbol_proofs_in(tmp_path, "store.py", STORE, 8, 8)
+    # A short name the file declares more than once designates no single declaration.
+    assert symbol_proof(tmp_path, "store.py", STORE, "read") is None
+    nested = b"class Outer:\n    class Inner:\n        def go(self):\n            return 1\n"
+    (tmp_path / "nested.py").write_bytes(nested)
+    assert "Outer.Inner.go" in symbol_proofs_in(tmp_path, "nested.py", nested, 4, 4)
+    plain = b"def parse_token():\n    return 1\n"
+    (tmp_path / "plain.py").write_bytes(plain)
+    assert list(symbol_proofs_in(tmp_path, "plain.py", plain, 1, 1)) == ["parse_token"]
+
+
+def test_a_short_symbol_is_resolved_to_the_one_declaration_the_file_holds(tmp_path):
+    """The proposer may name a declaration by its leaf name: the proof it makes is stored under
+    the qualified form, which is the name it answers to from then on."""
+    from tokeneconomizer.knowledge.proof import symbol_proof, verify_proof
+    data = b"class Store:\n    def read(self):\n        return 1\n"
+    (tmp_path / "store.py").write_bytes(data)
+    proof = symbol_proof(tmp_path, "store.py", data, "read")
+    assert proof["symbol"] == "Store.read" and verify_proof(tmp_path, proof)
+    (tmp_path / "store.py").write_bytes(data.replace(b"return 1", b"return 2"))
+    assert not verify_proof(tmp_path, proof)
+
+
+def test_one_qualified_name_declared_twice_proves_nothing(tmp_path):
+    from tokeneconomizer.knowledge.proof import symbol_proof, symbol_proofs_in
+    data = b"class Store:\n    def read(self):\n        return 1\n    def read(self):\n        return 2\n"
+    (tmp_path / "store.py").write_bytes(data)
+    assert symbol_proof(tmp_path, "store.py", data, "Store.read") is None
+    assert symbol_proof(tmp_path, "store.py", data, "read") is None
+    assert "Store.read" not in symbol_proofs_in(tmp_path, "store.py", data, 3, 3)
+
+
+def test_a_go_method_is_qualified_by_the_type_it_is_declared_on(tmp_path):
+    from tokeneconomizer.knowledge.proof import symbol_proofs_in
+    data = (b"package main\n\nfunc (s *Store) Read() int {\n\treturn 1\n}\n\n"
+            b"func (b *Buffer) Read() int {\n\treturn 2\n}\n")
+    (tmp_path / "main.go").write_bytes(data)
+    assert list(symbol_proofs_in(tmp_path, "main.go", data, 4, 4)) == ["Store.Read"]
+    assert list(symbol_proofs_in(tmp_path, "main.go", data, 8, 8)) == ["Buffer.Read"]

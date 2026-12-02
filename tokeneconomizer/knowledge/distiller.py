@@ -10,10 +10,11 @@ import json
 import os
 import re
 import uuid
+from collections import Counter
 
 from ..microskills.distiller import MAX_CANDS, Distiller, Fact
-from ..names import repo_filename
 from .digest import Digest, session_unit
+from .paths import state_path
 from .proof import verify_proof
 
 
@@ -67,12 +68,22 @@ SIGNALS_HEADER = ("\nCounts of reads and sessions -- signals only, "
 
 class KnowledgeFact(Fact):
     """A Knowledge enters ACTIVE on admission: its proofs, not shared confirmations, are what
-    make it durable, so the cycle that learns it can already inject it. The shared lifecycle
-    keeps running, so a contradiction still retires it."""
+    make it durable, so the cycle that learns it can already inject it. What observes a
+    Knowledge is its contract: the command detector a native Fact is judged by -- regexes over a
+    folded session's commands and outputs -- says nothing about code, so no command verdict ever
+    moves a Knowledge's lifecycle."""
 
     def __init__(self, spec, now=0):
         super().__init__(spec)
         self.life.state, self.life.promoted_at = "ACTIVE", now
+
+    def observe(self, now, dg, files):
+        """Nothing to fold in: a Knowledge is observed on the proof of the code it cites, which
+        `contract_valid` verifies against the workspace where a card would be delivered. A
+        proof that stops verifying takes the card away and the restored code brings it back,
+        with no fold and no lifecycle transition either way; only an explicit forget, or a
+        retirement an earlier version recorded, keeps an entry out."""
+        return None, False, False
 
     def injectable(self):
         return self.life.state == "ACTIVE"
@@ -91,13 +102,33 @@ class KnowledgeDistiller(Distiller):
 
     @staticmethod
     def _path(root, repo):
-        directory = os.path.join(root, "knowledge_state")
-        os.makedirs(directory, exist_ok=True)
-        return os.path.join(directory, repo_filename(repo) + ".json")
+        """The file this stage saves to and loads from: `repo` is the workspace id the stage
+        is filed under (see `paths.state_path`). Pure, as `paths.state_path` is: reading a
+        repository Knowledge never learned in creates nothing, and `save` makes the
+        directory its write needs."""
+        return state_path(root, repo)
+
+    def save(self, root):
+        """Write the state, creating the directory that holds it: the only writer of this
+        file is the one that needs the directory."""
+        os.makedirs(os.path.dirname(self._path(root, self.repo)), exist_ok=True)
+        super().save(root)
 
     def __init__(self, repo, *args, **kwargs):
         super().__init__(repo, *args, **kwargs)
         self.digest = Digest()
+        # What the last proposal cycle's admission refused, by reason; None until one runs.
+        self.rejected = None
+
+    def _apply_proposals(self, extractors, facts):
+        """Admit one proposal batch, keeping what admission refused by reason: the Knowledge
+        row of the fold ledger counts them, while a native Fact row carries none."""
+        for spec in extractors:
+            self._admit_extractor(spec)
+        outcomes = [self._admit(spec) for spec in facts]
+        self.last_propose = self.now
+        self.rejected = dict(Counter(reason for admitted, reason in outcomes if not admitted))
+        return sum(admitted for admitted, _reason in outcomes)
 
     def _state_extra(self):
         """The session digest goes in the Knowledge state file, under its own key."""
@@ -142,11 +173,14 @@ class KnowledgeDistiller(Distiller):
             '"claim": "Explanation grounded in the retained code", '
             '"injection": "Explanation grounded in the retained code", '
             '"sources": [{"ref": "session/0.0"}], '
-            '"detector": {"scope": "(?!)", "confirm": "(?!)"}}]}\n\n'
-            "Use a short id and declarative claim/injection. The required detector controls "
-            "later command-based lifecycle observations, never admission. The example's "
-            "regexes never match; replace scope/confirm and optionally add contradict/fired "
-            "Python regexes only for observed command conditions.\n"
+            '"detector": {"kind": "proof"}}]}\n\n'
+            "Use a short id and declarative claim/injection. The required detector is "
+            "the proof marker {\"kind\": \"proof\"}, and it carries nothing else: a "
+            "Knowledge is judged on the proof the engine builds from its sources -- "
+            "verified at admission and again before every delivery -- never on a "
+            "command. scope, confirm, contradict and fired are the native Fact's command "
+            "regexes and mean nothing to a Knowledge. The engine computes and verifies "
+            "the proof; do not propose one.\n"
             "Existing Knowledge as id: claim (reuse an id to revise content, sources or "
             "detector; do not paraphrase under a new id):\n"
             + json.dumps(existing, ensure_ascii=False)
@@ -156,8 +190,14 @@ class KnowledgeDistiller(Distiller):
             "interaction: a relation between symbols in different files cites at least one "
             "Digest Ref for each file involved, and a relation inside one file needs one ref, "
             "when that read covers the whole interaction. Several refs on one entry name the "
-            "same version: cite the one you mean. For observed_lines (read only in part), "
-            "symbol must name a unique, unqualified declaration crossed by that read. "
+            "same version: cite the one you mean. An optional symbol names one declaration, "
+            "stored under the qualified form the digest lists for it (`Store.read`, or the bare "
+            "name of a declaration no container holds). Prefer a symbol proof when the claim "
+            "describes a specific declaration, on a complete read as on a partial one. A short "
+            "name is resolved when the cited read declares it once; for observed_lines (read "
+            "only in part) the declaration must also be one that read crossed. A symbol the read "
+            "does not show, or one several declarations answer to, refuses the whole candidate: "
+            "omit it then, and a source with no symbol stays admissible on a file proof. "
             "Do not add flow, role or cite to a Knowledge; the engine builds proofs from refs. "
             "Counts are signals, not evidence: how often code was read says nothing about a "
             "functional relation, and recurrence is not proof. "

@@ -59,28 +59,37 @@ and lives in its own package, `tokeneconomizer/knowledge/`:
 - `proof.py` — file and Tree-sitter symbol contracts.
 - `mentions.py` — what a tool call names (the seam the queue decision, the injection and the
   `files_named` record share).
-- `controller.py` — Knowledge's share of one live hook call.
-- `cli.py` — its rows in `te status` and `te microskills`.
+- `controller.py` — Knowledge's share of one live hook call, the session keys a fresh
+  conversation resets included.
+- `cli.py` — Knowledge's own commands (`te knowledge`, `te knowledge forget`/`unforget`) and
+  the summary row `te status` prints.
+- `paths.py` — the one place a checkout's state path is built, used by the distiller and the
+  CLI.
 
-The native side keeps only the connectors, and each import of `tokeneconomizer.knowledge` is
-a function-local import behind the activation gate, so an install with Knowledge off loads
-no Knowledge module at all (pinned live and on the source by `tests/test_plugin_package.py`):
+The native side keeps only the connectors. Live hooks and automatic session folds use
+function-local imports behind the Knowledge activation gate, so those paths load no Knowledge
+modules when it is off. The `te knowledge` and `te status` commands can load Knowledge's CLI
+module to inspect existing state even when Knowledge is off.
 
 - `plugin/controller.py` — the activation gates and the delegation to Knowledge's controller;
-  the Pi read capture at the instant of the read; the session keys a fresh start or a Pi
-  compaction resets.
+  the Pi read capture at the instant of the read; one conditional call for a fresh
+  conversation's reset, which the Knowledge controller performs.
 - `plugin/hosts.py` — the per-host `tool_context` flag (Claude Code, Pi and Copilot are the
   hosts verified to put hook context after the tool's result).
 - `plugin/hookqueue.py` — a `PostToolUse` that may carry Knowledge waits for the lock instead
   of queueing (`LiveController.knowledge_on_tool()`).
-- `plugin/fold.py` — the call site of `knowledge.fold` (`fold_knowledge`, `shared_for`), the
+- `plugin/fold.py` — the call site of `knowledge.fold` (`fold_knowledge`, `shared_for`), in
+  one `try` so a Knowledge that cannot even be built leaves the native fold its own; the
   execution order and the ledger rows.
-- `plugin/cli.py` — one delegation per view to `knowledge.cli`.
+- `plugin/cli.py` — the registration of `te knowledge`, its mechanisms lock, and one
+  delegation per view to `knowledge.cli`; the `knowledge` row of `te status`.
 - `plugin/config.py` — the settings themselves (`knowledge`, `knowledge_max_cards`,
   `knowledge_max_tokens`, their `TE_KNOWLEDGE*` variables, the obsolete keys).
 - `plugin/accounting.py` — the `knowledge_cards` and `knowledge_imported_sessions` rows of the
   ledger summary.
 - `microskills/distiller.py` — the generic extension points the Knowledge distiller
   specializes (proposal prompt, admission, fact class, state keys, `shared_propose`).
-- `microskills/stage.py` — the `workspace` parameter that adds the Knowledge layer to
-  `te microskills forget` / `unforget` and the forgotten list.
+
+The micro-skills hold no Knowledge seam at all: `microskills/stage.py` inspects, forgets and
+lists the Facts alone, and `tests/test_plugin_package.py` fails if that module imports
+Knowledge again.

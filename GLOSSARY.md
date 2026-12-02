@@ -62,6 +62,7 @@ It is grounded in an observation from each participating file, or one observatio
 
 **Knowledge Evidence**:
 An observation supporting Knowledge whose validity establishes that the relevant code still matches the observed version, but does not establish that the finding is correct.
+A complete read that names a declaration proves that declaration, under the **Knowledge Signal** name that designates it. In a file that can be analysed, a name the observed version does not declare (`symbol-absent`) or one several declarations answer to (`symbol-ambiguous`) proves nothing: no whole-file proof stands in for it, and one refused source refuses the whole Knowledge. A whole-file proof stands in for a named declaration only when that declaration cannot be analysed at all — no grammar for the language, no parser available, a file that does not parse. A complete read that names no declaration keeps its whole-file proof, and a partial read keeps its own rules and never falls back to the file.
 
 **Knowledge Contract**:
 The evidence that determines whether a **Knowledge** entry remains valid in the current checkout.
@@ -95,7 +96,7 @@ What a session actually read of a source: the whole file for a complete read, th
 The metadata and proofs a Pi `read` returned, kept by the hook at the instant the read returned: the call, the path, the file version, the observed range, the result's fingerprint and the proofs computed over what the read returned. No copy of the file is kept. Bounded per session, discarded once the session is folded, and never shown to the model as reading.
 
 **Knowledge Signal**:
-A file covered by a Knowledge entry, or a symbol it covers, as identified by its **Knowledge Contract**. A tool call names a signal when it explicitly mentions the file by path or name, or the symbol as a whole identifier. Naming a symbol alone names only that symbol. Naming a file makes entries covering that file relevant, including entries about its symbols.
+A file covered by a Knowledge entry, or a symbol it covers, as identified by its **Knowledge Contract**. A symbol is named as its code designates it: qualified by the containers it is declared in when it has any, outermost first, and by its bare name only when no container holds it. A tool call names a signal when it explicitly mentions the file by path or name, or the symbol by its entire qualified or bare name. A dot between adjacent identifiers joins them into one name. Surrounding punctuation delimits the name, as in `...Store.read`, `Store.read.`, `"Store.read"` and `Store.read()`. Naming a symbol alone names only that symbol. Naming a file makes entries covering that file relevant, including entries about its symbols.
 
 **Relevant Knowledge**:
 Knowledge with a valid **Knowledge Contract** and at least one **Knowledge Signal** explicitly named by the current tool call. The agent may receive it immediately after that call when its host supports delivery at that point.

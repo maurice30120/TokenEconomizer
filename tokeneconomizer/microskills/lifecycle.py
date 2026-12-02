@@ -161,6 +161,14 @@ class Forgetting:
         claim = fact.claim
         return claim() if callable(claim) else claim
 
+    def claim_of(self, fid):
+        """The claim the entry `fid` makes, tracked or forgotten, as text; empty when no entry
+        of this layer has that id."""
+        fact = self.facts.get(fid)
+        if fact is not None:
+            return self._claim_of(fact)
+        return self.forgotten.get(fid, {}).get("claim", "")
+
     def known_ids(self):
         return set(self.facts) | set(self.forgotten)
 

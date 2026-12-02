@@ -136,28 +136,26 @@ class PrefixStage(Stage):
 
 
 # ---- forgetting a fact by hand ---------------------------------------------
-def _saved_layers(repo, root, vocab=None, workspace=None):
-    """The distillers with state saved under `root`, loaded: the environment layer first."""
+def _saved_layers(repo, root, vocab=None):
+    """The distillers with state saved under `root`, loaded: the environment layer first.
+
+    The micro-skill layers alone: Knowledge keeps its own entries, with their own ids, in its
+    own state, and `te knowledge` forgets them."""
     from . import envfacts
-    from ..knowledge.stage import Knowledge, workspace_id
     out = []
     for cls, sub in ((envfacts.EnvFactsDistiller, envfacts.STATE_SUBDIR),
                      (Distiller, _distiller.STATE_SUBDIR)):
         if os.path.exists(os.path.join(root, sub, repo_filename(repo) + ".json")):
             out.append(cls.load(repo, root, vocab=vocab))
-    if workspace:
-        key = workspace_id(repo, workspace)
-        if os.path.exists(os.path.join(root, "knowledge_state", repo_filename(key) + ".json")):
-            out.append(Knowledge.load(key, root, vocab=vocab))
     return out
 
 
-def forget_facts(repo, root, ids, vocab=None, undo=False, workspace=None):
+def forget_facts(repo, root, ids, vocab=None, undo=False):
     """Forget the facts `ids` (or, with `undo`, bring them back) in whichever saved layer holds
     each, and save the layers that changed. A forgotten fact is no longer rendered, and is not
     learned again under its id. Returns [(id, changed, claim)] in the order given. When an id
     is unknown to every layer nothing is changed, and KeyError carries the unknown ids."""
-    layers = _saved_layers(repo, root, vocab, workspace)
+    layers = _saved_layers(repo, root, vocab)
     owner = {}
     for layer in layers:
         for fid in layer.known_ids():
@@ -171,19 +169,16 @@ def forget_facts(repo, root, ids, vocab=None, undo=False, workspace=None):
         did = layer.unforget(fid) if undo else layer.forget(fid)
         if did and layer not in changed:
             changed.append(layer)
-        fact = layer.facts.get(fid)
-        claim = (layer._claim_of(fact) if fact is not None
-                 else layer.forgotten.get(fid, {}).get("claim", ""))
-        out.append((fid, did, claim))
+        out.append((fid, did, layer.claim_of(fid)))
     for layer in changed:
         layer.save(root)
     return out
 
 
-def forgotten_facts(repo, root, vocab=None, workspace=None):
+def forgotten_facts(repo, root, vocab=None):
     """{id: the claim it made} for every forgotten fact saved under `root`."""
     out = {}
-    for layer in _saved_layers(repo, root, vocab, workspace):
+    for layer in _saved_layers(repo, root, vocab):
         for fid, rec in layer.forgotten.items():
             out.setdefault(fid, rec.get("claim", ""))
     return out

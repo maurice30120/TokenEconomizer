@@ -4,18 +4,13 @@ What a tool call that names a file or a symbol is given: the eligible Knowledge 
 make eligible, ranked and cut to the budgets, as the text the plugin injects after that call.
 The distiller specialization -- the proposal, admission and state -- is `distiller`; the fold
 step that drives it on a finished session is `fold`."""
-import hashlib
 import json
 import os
 import re
 
 from .distiller import (COMMENTS_HEADER, DIGEST_HEADER, EXCERPTS_HEADER,  # re-exported
                         KnowledgeDistiller, SIGNALS_HEADER, proofs_of)
-
-
-def workspace_id(repo, workspace):
-    key = hashlib.sha256(os.fsencode(os.path.realpath(workspace))).hexdigest()
-    return repo + "--" + key
+from .paths import workspace_id  # re-exported: the identity a stage is loaded under
 
 
 # Strength of a match; 0 means the request does not name it. A signal's kind -- `"symbol"` or
@@ -37,19 +32,27 @@ def knowledge_tokens(text):
     return (len(text) + 3) // 4
 
 
+# A dot extends the name only between identifier characters. A leading ellipsis or a
+# sentence-ending dot still delimits it.
+_WHOLE_NAME_LEFT = r"(?<!\w)(?<!\w\.)"
+_WHOLE_NAME_RIGHT = r"(?!\w)(?!\.\w)"
+
+
 def match_strength(text, signal, kind):
     """How strongly a text names this signal, whose `kind` -- "symbol" or "file" -- the contract
-    carries: a symbol named as a whole identifier beats the file named by its full path, which
-    beats its bare file name; never a piece of a longer name. The kind is never guessed from the
-    name's shape, which would make `Makefile` a symbol and `target` a file."""
+    carries: a symbol named as its whole name, dotted chain included, beats the file named by its
+    full path, which beats its bare file name; never a piece of a longer name. The kind is never
+    guessed from the name's shape, which would make `Makefile` a symbol and `target` a file."""
     if not isinstance(signal, str) or not signal:
         return 0
     text = text.replace("\\", "/")
     if kind == "symbol":
-        return SYMBOL if re.search(rf"(?<!\w){re.escape(signal)}(?!\w)", text) else 0
+        return SYMBOL if re.search(
+            rf"{_WHOLE_NAME_LEFT}{re.escape(signal)}{_WHOLE_NAME_RIGHT}", text) else 0
     path = signal.replace("\\", "/")
     for name, strength in ((path, PATH), (path.rsplit("/", 1)[-1], FILE_NAME)):
-        if re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-]|\.\w)", text, re.IGNORECASE):
+        if name and re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-]|\.\w)", text,
+                              re.IGNORECASE):
             return strength
     return 0
 
@@ -57,7 +60,7 @@ def match_strength(text, signal, kind):
 class Knowledge(KnowledgeDistiller):
     """The Knowledge stage the plugin runs: the specialized distiller, plus the selection a
     tool call's mentions drive. `Knowledge` stays importable from here -- the controller, the
-    CLI and the micro-skills' forgetting load it by this name."""
+    CLI and the tests load it by this name."""
 
     def signals(self, fact):
         """A Knowledge's signals, one per source, as `(signal, kind)` pairs: the symbol its
@@ -104,25 +107,32 @@ class Knowledge(KnowledgeDistiller):
                 out.append((path, path, "file"))
         return out
 
+    def _covering(self, match):
+        """The eligible Knowledge `match` accepts, as `(fact, matched)` pairs: highest firing
+        rate first, then registration order. `match(fact)` answers the signal the entry covers
+        -- always a non-empty string -- or None when it covers nothing of the kind asked for.
+        The walk, the eligibility, the proof check and the ranking are one thing; what an
+        entry has to cover is all that the file and symbol paths decide."""
+        ranked = []
+        for order, fact in enumerate(self.facts.values()):
+            if not fact.injectable():
+                continue
+            matched = match(fact)
+            if matched and self.contract_valid(fact):
+                ranked.append(((-fact.firing_rate(), order), fact, matched))
+        return [(fact, matched) for _key, fact, matched in sorted(ranked, key=lambda r: r[0])]
+
     def covering(self, path):
         """The eligible Knowledge covering a file named by its path or bare name (a
         workspace-relative path), as `(fact, path)` pairs, highest firing rate first, then
         registration order."""
-        out = []
-        for order, fact in enumerate(self.facts.values()):
-            if fact.injectable() and path in self.files(fact) and self.contract_valid(fact):
-                out.append(((-fact.firing_rate(), order), fact))
-        return [(fact, path) for _key, fact in sorted(out, key=lambda o: o[0])]
+        return self._covering(lambda fact: path if path in self.files(fact) else None)
 
     def covering_symbol(self, symbol):
         """The eligible Knowledge covering a symbol named as a whole identifier, as `(fact,
         symbol)` pairs, highest firing rate first, then registration order."""
-        out = []
-        for order, fact in enumerate(self.facts.values()):
-            if (fact.injectable() and (symbol, "symbol") in self.signals(fact)
-                    and self.contract_valid(fact)):
-                out.append(((-fact.firing_rate(), order), fact))
-        return [(fact, symbol) for _key, fact in sorted(out, key=lambda o: o[0])]
+        return self._covering(
+            lambda fact: symbol if (symbol, "symbol") in self.signals(fact) else None)
 
     def named(self, mentions):
         """The eligible Knowledge these `(signal, path, strength, kind)` mentions make eligible,

@@ -205,6 +205,36 @@ def test_a_claude_session_counts_the_prompts_the_person_gave(tmp_path):
     assert trace.claude_prompt_count(p) == 3
 
 
+def test_a_claude_prompt_is_one_the_extracted_text_recognises(tmp_path):
+    """One rule recognises a prompt and reads it: string and block content are prompts, and
+    what the reader reports is what the person typed. Absent or non-textual content is no
+    prompt, while empty text still is one; a tool result, a local command's output, an
+    interrupt marker and a compaction summary are none, and a background-task notification
+    stays out of the count (it still starts a turn)."""
+    from tokeneconomizer.trace import claude as claude_reader
+
+    def user(content):
+        return {"type": "user", "message": {"role": "user", "content": content}}
+    events = [
+        user("fix the test"),
+        user([{"type": "text", "text": "and the docs"}, {"type": "image", "source": {}}]),
+        user([]),
+        user([{"type": "image", "source": {}}]),
+        user(""),
+        user(None),
+        {"type": "user", "message": {"role": "user"}},
+        user({"unexpected": "shape"}),
+        user([{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]),
+        user("<local-command-stdout>done</local-command-stdout>"),
+        user("[Request interrupted by user]"),
+        {"type": "user", "isCompactSummary": True, "message": {"role": "user",
+                                                              "content": "continued"}},
+    ]
+    assert [text for _pos, _at, text in claude_reader.claude_prompts(events)] == [
+        "fix the test", "and the docs", "", "", ""]
+    assert trace.claude_prompt_count(_jsonl(tmp_path / "c.jsonl", events)) == 5
+
+
 def test_a_claude_background_task_notification_is_no_prompt(tmp_path):
     """Claude Code tells the model that a background task finished in a `user` entry of its
     own, `origin.kind` "task-notification" (2.1.317). The person typed one prompt here. The
@@ -337,5 +367,5 @@ def test_the_package_surface_carries_no_knowledge_only_reader():
     sessions through the reader modules directly (`trace.claude`, `trace.copilot`, `trace.pi`),
     so a Knowledge-only reader with no native caller never joins the package surface (#43)."""
     for name in ("claude_prompt_text", "claude_prompts", "claude_replies", "copilot_prompts",
-                 "pi_prompts", "pi_replies", "pi_positions", "epoch"):
+                 "copilot_replies", "pi_prompts", "pi_replies", "pi_positions", "epoch"):
         assert not hasattr(trace, name), name

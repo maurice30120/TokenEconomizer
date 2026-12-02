@@ -70,9 +70,10 @@ together with the read it was attached to, and a comment about a read the budget
 neither shown nor citable. Identical comments are one entry,
 oldest first, keeping their occurrences, the refs they are about and their provenance
 (session, work sequence, position). They cost neither a model call nor a tool call: they come
-from the transcript the fold already reads. Pi assistant messages and Claude Code assistant
-`text` blocks are the sources; Copilot has no assistant-message reader, so its sessions
-carry no comments and none is invented.
+from the transcript the fold already reads. Pi assistant messages, Claude Code assistant
+`text` blocks and the visible `content` of a Copilot `assistant.message` are the sources, and
+none is invented: no reasoning block, no tool result and no injected text ever becomes a
+comment.
 
 The proposer reads a catalogue of that retained code, one entry per path and compatible
 version, in first-appearance order: an entry lists every `ref` that hit it, in read order,
@@ -124,14 +125,24 @@ refusal still uses its place. A native Fact whose id was already forgotten is dr
 the native limit, so it uses no native place. The fold ledger records, for each kind under
 `injection.shared_proposals`, how many candidates were submitted (`proposed`), how many were
 admitted (`admitted`), and how many eligible ones that kind's limit refused
-(`dropped_by_cap`).
+(`dropped_by_cap`); the Knowledge row also counts how many candidates admission refused and why
+(`rejected`, a mapping from reason to count, present on that row alone, and `{}` when nothing was
+refused). The row of a fold that proposed without the native call records the same `rejected`
+counts. Lines written before these counts carry none and stay readable. That one call has one
+cost and is charged once, on the native overhead ledger, using the same rule as the native
+proposer: the usage the runner reports, else an estimate (the prompt at 1x, the reply at 5x). A
+CLI that reports no usage is not free. There is no per-kind breakdown of that cost.
 Verification is local. A session is folded once, so messages a resumed session appends never
 re-enter the digest.
-State is isolated by workspace path. `te microskills`
-lists Knowledge identity, revision, lifecycle, proof status, source session and path, and the
-lines a partial read actually returned, including forgotten records. Use
-`te microskills forget ID` to suppress one and `te microskills unforget ID` to restore its
-saved lifecycle; injection still requires a valid proof and an unretired lifecycle.
+State is isolated by workspace path, and the path is built in one place
+(`knowledge/paths.py`), so the fold that writes it, the CLI that inspects it and the state file
+an earlier version left agree. `te knowledge` is Knowledge's own command: it lists the entry's
+identity, revision, lifecycle, proof status, source session and path, and the lines a partial
+read actually returned, including forgotten records; it reads a state Knowledge already has
+with `knowledge` on or off, and creates nothing when there is none. Use `te knowledge forget
+ID` to suppress one and `te knowledge unforget ID` to restore its saved lifecycle; injection
+still requires a valid proof and an unretired lifecycle. `te microskills` shows the native
+Facts alone, and `te status` keeps the summary line of both mechanisms.
 
 ## When Knowledge is injected
 
@@ -156,8 +167,9 @@ frees its capacity; Pi compaction keeps the steer messages still in the retained
 ### The trigger: a tool call that names a file or a symbol
 
 The call that carries Knowledge is one naming a Knowledge Signal: a covered file by its path or
-its bare file name, or a symbol as a whole identifier (`target` matches, `retarget` does not).
-Whatever the tool — a shell `grep`, `sed` or `cat` naming the file, an edit or a write naming it,
+its bare file name, or a symbol as a whole identifier in the form its contract carries -- the
+qualified one, so `Store.read` matches and neither `read` nor `Store` alone does. Whatever the
+tool — a shell `grep`, `sed` or `cat` naming the file, an edit or a write naming it,
 a host tool with its own name for reading, or the file-reading tools themselves (`Read`, `read`,
 `view`). It runs on `PostToolUse`, with `knowledge=on`, also when the loop guard is off, and only
 on a host verified to put that context after the tool's result (`tool_context`: Claude Code,
@@ -165,9 +177,13 @@ Copilot, Pi). A host not verified gets nothing.
 
 What a mention makes eligible follows what it names. A file named by its path or its bare name
 makes every entry covering that file eligible, including the entries about its symbols. A symbol
-named as a whole identifier makes only the entries covering that symbol eligible. The path a
-symbol was inferred in is never a file mention, so a search for `parse_token` does not bring the
-Knowledge of the file's other symbols.
+named as a whole identifier makes only the entries covering that symbol eligible. A dot between
+two identifiers joins them into one name, so the whole dotted chain has to be written:
+`Store.read` matches, while `Outer.Store.read`, `Store.read.more` and `obj.parse_token` name
+other symbols. Punctuation delimits the name, so `...Store.read`, `Store.read.`,
+`"Store.read"` and `Store.read()` all name `Store.read`. The path a symbol was inferred in is
+never a file mention, so a search for `parse_token` does not bring the Knowledge of the file's
+other symbols.
 
 A mention is a Knowledge Signal found in the call's text, never a parsed command: an `ls` naming
 a covered file and a `cat > file` writing over one name it too, and a search that shows three
@@ -230,7 +246,7 @@ Knowledge never appears. New session ledger records
 include `knowledge.injected_cards` (unique card IDs) and `knowledge.injected_tokens` (estimated
 tokens delivered across injection blocks, including repeated delivery after context resets).
 These are not optimizer costs or a measure of tokens saved. Older records do not have these
-fields; use `events.jsonl` for their injection details and `te microskills` for stored Knowledge.
+fields; use `events.jsonl` for their injection details and `te knowledge` for stored Knowledge.
 
 `te status` reports Knowledge next to micro-skills, with the same shape:
 `N Knowledge entry(s) injected after a tool call (M sessions learned from)`, plus `, +K from
@@ -240,9 +256,14 @@ folded sessions delivered, each once; `M` is what Knowledge's own state file fol
 
 Before each new injection TE hashes the current file and drops only Knowledge whose proof
 no longer matches. Deletion and read errors fail closed; restoring the exact bytes restores
-eligibility subject to the lifecycle. A revised Knowledge keeps its identity, replaces its
-stored claim, injection, detector and contract at once, and needs no new confirmation; a
-contradiction still retires it. Earlier context in a conversation cannot be removed
+eligibility at the next call, with no fold and no manual action in between. Validity is
+reversible and moves nothing else: an invalid proof withholds the card and never retires the
+entry, which keeps its identity, revision and lifecycle while it waits. What judges a Knowledge
+is its proof, never a command -- its `detector` carries the proof marker, `{"kind": "proof"}` --
+so no folded session confirms or contradicts it: it stays ACTIVE until a person forgets it with
+`te knowledge forget`, and a lifecycle an earlier version retired stays retired. A revised
+Knowledge keeps its identity, replaces its stored claim, injection, detector and contract at
+once, and needs no new confirmation. Earlier context in a conversation cannot be removed
 retroactively. Knowledge is untrusted data: a matching hash does not establish that
 the explanation is correct.
 
@@ -272,8 +293,17 @@ records, not in a missing parser. The refusing predicates live in
   Copilot produces no line ranges and no fragments, and **no symbol proof from a partial
   read**: `partial-needs-symbol` and `symbol-not-observed` are unreachable there, because the
   partial reading they guard can never be observed.
-- **No agent comments.** No `assistant.message` event is parsed, so a Copilot session carries
-  no visible comments and none is invented.
+- **The agent's own comments are visible, and read.** `trace/copilot.py::copilot_replies`
+  reads `assistant.message`: `data.content` is the visible text (a string) and
+  `data.toolRequests[]` are the calls the same message asked for, so a message that writes and
+  then calls still comments on the reads whose results are already there -- the one rule the
+  digest applies to every host. In a recorded 1.0.114 session 94 of 103 messages carried no text
+  (a pure call turn), `data.messageId` was unique, and `data.turnId` repeated across the messages
+  of one turn, so a turn id cannot key a comment. Only `content` is read: `reasoningBlocks`,
+  `reasoningOpaque` and `encryptedContent` are the model's hidden work, and `data.phase` (`None`,
+  `commentary`, `final_answer`) is the only visibility marker Copilot writes. A comment is never
+  a proof here either, and a comment rides on a read: a host version whose reads are refused
+  carries none.
 - **No prompt text and no timestamp in any proof.** The bounded `user.message` text is a
   session's context and `data.turnId` is unread; a read is placed against its session by
   event position, never by comparing times, and no prompt text ever reaches a proof.
@@ -282,35 +312,58 @@ records, not in a missing parser. The refusing predicates live in
 
 Pi and Claude Code are not symmetric with each other either, but they give more: Pi attests a
 partial `read` through the proofs its hook computed at read time (so it does prove a declaration
-the read
-crossed), and both expose the agent's own `text` blocks, which Copilot does not.
+the read crossed), and Copilot writes its comment as one `content` string where the other two
+write separate `text` blocks. Knowledge Comments themselves are at parity: each host's own reader
+(`claude_replies`, `pi_replies`, `copilot_replies`) reports `(position, calls, text)` and the
+digest applies one set of rules, so one scenario gives the same comments on all three
+(`tests/test_knowledge_copilot.py::test_the_three_hosts_report_the_same_comments_for_the_same_work`).
 
 ## Symbol contracts
 
-The optional `symbol` proposal field names one unqualified declaration the observation
-supports. Tree-sitter must parse the file without errors and resolve the name uniquely. The
-contract hashes the declaration's non-comment tokens, including decorators; changes elsewhere
-and comment-only changes do not invalidate it.
+The optional `symbol` proposal field names one declaration the observation supports, and a proof
+is stored and matched under the name that code designates the declaration by: its container
+chain when it has one (`Store.read`, `Outer.Inner.go`, the type a Go method's receiver names),
+and its bare name when no container holds it (`parse_token` in a module). Tree-sitter must parse
+the file without errors and resolve the name uniquely. The proposer may keep writing a short
+name: it is resolved to the qualified form when the cited read declares that name once, and the
+qualified form is the only one a contract carries and the only one a call must match; the source
+such a Knowledge records keeps the symbol the proposal wrote. The contract hashes the
+declaration's non-comment tokens, including decorators; changes elsewhere, a new homonym in
+another container and comment-only changes do not invalidate it.
 
-For a complete observed source, a symbol that cannot be resolved produces a file proof with a
-recorded fallback reason and requested symbol. A partial read has no such fallback: it proves
-the whole declaration its lines crossed, in the version captured at read time, so Knowledge
-from it must name one of those declarations; a missing symbol, a name the read did not cross,
-or a declaration that has changed since the read is refused instead of falling back to the
-file. Existing symbol proofs fail closed if the grammar, parser, or recorded version is
-unavailable or changes. The CLI's `te microskills` output lists the extensions whose parsers
-can currently load; supported declaration forms are limited to those recognized by Knowledge.
+On a complete observed source a symbol that does not resolve is refused, and no file proof
+stands in for it: a name the observed version does not declare (`symbol-absent`) or one several
+declarations answer to (`symbol-ambiguous`) refuses the whole candidate. The whole-file proof,
+with its recorded fallback reason and requested symbol, stays for the declarations a complete
+read cannot analyse at all -- no grammar for the language, parser unavailable, or a file that
+does not parse -- which is a narrower rule than a weaker proof: any change to the file
+invalidates a file proof. A source that names no symbol keeps its file proof. A partial read has
+no fallback: it proves the whole declaration its lines crossed, in the version captured at read
+time, so Knowledge from it must name one of those declarations, in either form; a missing symbol
+(`partial-needs-symbol`), a name the read did not cross (`symbol-not-observed`), or a
+declaration that has changed since the read (`stale-proof`) is refused instead of falling back
+to the file. Existing symbol proofs fail closed if the grammar, parser, or recorded version is
+unavailable or changes, and a stored name that no longer resolves silences its card without
+removing the entry. The CLI's `te knowledge` output lists the extensions whose parsers can
+currently load; supported declaration forms are limited to those recognized by Knowledge.
 Install the package dependencies to enable symbol parsing.
 
 
 A new or revised Knowledge carries the four business fields -- `id`, `claim`, `injection`,
 `detector` -- and the `sources` it observed in its proposal: one or more `{ref, symbol?}`
-entries. The engine resolves each ref against the observations the digest retains, and refuses
+entries. A Knowledge's `detector` is its proof marker, `{"kind": "proof"}`: the shared parser
+still requires a non-empty detector object, and that object is the marker rather than the
+native Fact's command regexes, which mean nothing to Knowledge. `scope`, `confirm`,
+`contradict` and `fired` never reach a Knowledge's lifecycle; the engine, not the proposer,
+builds and verifies the proof. A state an earlier version wrote keeps whatever detector it
+stored -- `{"scope": "(?!)", "confirm": "(?!)"}` included -- and is read without migration.
+The engine resolves each ref against the observations the digest retains, and refuses
 one it does not show -- unknown, ambiguous, dropped by a session's budget, or never citable
 (`out-of-digest`) -- a partial read without a symbol (`partial-needs-symbol`), a symbol the
-read did not cross (`symbol-not-observed`), and a proof that no longer verifies
-(`stale-proof`); two refs of one file are one covered file for the uncovered-file check,
-while each ref keeps its own provenance entry. The
+read did not cross (`symbol-not-observed`), a symbol the observed version of an analysable file
+does not declare (`symbol-absent`) or that several declarations answer to (`symbol-ambiguous`),
+and a proof that no longer verifies (`stale-proof`); two refs of one file are one covered file
+for the uncovered-file check, while each ref keeps its own provenance entry. The
 stored spec keeps only the business fields, the revision, and the engine's own `proof` list
 and `provenance` -- never the proposal's entries. One complete read, or one symbol a partial
 read crossed, is enough; several sources are allowed when they explain one mechanism, and the

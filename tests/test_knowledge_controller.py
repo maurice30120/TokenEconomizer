@@ -24,7 +24,7 @@ def knowledge_on(env):
                 TE_TOOLPRUNE="off")
 
 
-def _cover(enabled, repo, path, claim):
+def cover(enabled, repo, path, claim):
     """Commit one card covering `path` to the repository's Knowledge state, as a fold would:
     a complete file proof over the file as it is now."""
     from tokeneconomizer.knowledge.proof import file_proof
@@ -39,7 +39,7 @@ def _cover(enabled, repo, path, claim):
     stage.facts[path] = Knowledge.FACT_CLS(
         {"id": path, "claim": claim, "injection": claim, "detector": {},
          "proof": [file_proof(repo, path, (Path(repo) / path).read_bytes(), complete=True)],
-         "provenance": {"sources": []}})
+         "provenance": {"sources": [{"path": path, "session": "s0"}]}})
     stage.save(ctx.mech_dir)
 
 
@@ -67,7 +67,7 @@ def test_one_tool_event_searches_for_its_mentions_once(repo, monkeypatch, knowle
     """The queue decision, the `files_named` record and the injection all ask what one call
     names; without a concurrent change they share a single search, not one each. Driven with
     the session's lock held, so the hook misses it and the queue decision asks first."""
-    _cover(knowledge_on, repo, "source.txt", "Source is observed")
+    cover(knowledge_on, repo, "source.txt", "Source is observed")
     calls = _search_spy(monkeypatch)
     out = behind_the_lock(knowledge_on, _post(repo, "once", "cat source.txt"), sid="once")
     assert "Source is observed" in json.dumps(out)
@@ -83,7 +83,7 @@ def test_a_fold_between_the_detection_and_the_selection_is_selected_on(
     recomputed there -- the newly covered file's card is given with the one detected first."""
     (Path(repo) / "a.txt").write_text("one\n")
     (Path(repo) / "b.txt").write_text("two\n")
-    _cover(knowledge_on, repo, "a.txt", "card for a.txt")
+    cover(knowledge_on, repo, "a.txt", "card for a.txt")
     calls = []
     # The state change lands between the detection and the selection: after the search has
     # answered with the coverage it was given, and before the lock is taken.
@@ -93,7 +93,7 @@ def test_a_fold_between_the_detection_and_the_selection_is_selected_on(
     def folding(host, p, signals=(), cwd="", root=""):
         found = real(host, p, signals, cwd=cwd, root=root)
         if not calls:
-            _cover(knowledge_on, repo, "b.txt", "card for b.txt")
+            cover(knowledge_on, repo, "b.txt", "card for b.txt")
         calls.append(p)
         return found
 
@@ -112,7 +112,7 @@ def test_a_replayed_event_searches_for_its_mentions_again(env, repo, monkeypatch
     assert behind_the_lock(knowledge_on, _post(repo, "replay", "cat source.txt"),
                            sid="replay") == {}
     assert waiting(env, sid="replay") == 1 and len(calls) == 1
-    _cover(knowledge_on, repo, "source.txt", "Source is observed")
+    cover(knowledge_on, repo, "source.txt", "Source is observed")
     # Any later hook of the session applies the queue before its own event.
     assert call(knowledge_on, {"hook_event_name": "UserPromptSubmit",
                                "session_id": "replay", "cwd": repo,
@@ -123,3 +123,29 @@ def test_a_replayed_event_searches_for_its_mentions_again(env, repo, monkeypatch
     assert "knowledge_given" not in doc
     assert not [e for e in store_for(env, repo).read_lines("events.jsonl")
                 if e["kind"] == "knowledge"]
+
+
+def test_a_fresh_conversation_resets_knowledge_tracking_and_nothing_else(
+        repo, knowledge_on):
+    """The session keys a fresh conversation drops are Knowledge's alone: what it was given,
+    what that cost, the blocks a compaction tracked and the files it named go -- including the
+    earlier name of that list -- and the rest of the session's record stays. The new
+    conversation then has its whole allowance again."""
+    cover(knowledge_on, repo, "source.txt", "Source is observed")
+    assert "Source is observed" in json.dumps(
+        call(knowledge_on, _post(repo, "fresh", "cat source.txt")))
+    doc = store_for(knowledge_on, repo).read("sessions/fresh.json")
+    assert doc["knowledge_given"] and doc["files_named"] == ["source.txt"]
+    doc["files_read"] = ["source.txt"]        # a state an earlier version wrote
+    doc.pop("files_named")
+    store_for(knowledge_on, repo).write("sessions/fresh.json", doc)
+
+    call(knowledge_on, {"hook_event_name": "SessionStart", "source": "clear",
+                        "session_id": "fresh", "cwd": repo})
+    doc = store_for(knowledge_on, repo).read("sessions/fresh.json")
+    for key in ("knowledge_given", "knowledge_tokens", "knowledge_read_blocks",
+                "files_named", "files_read"):
+        assert key not in doc
+    assert doc["session_id"] == "fresh" and doc["source"] == "clear"
+    assert "Source is observed" in json.dumps(
+        call(knowledge_on, _post(repo, "fresh", "cat source.txt")))

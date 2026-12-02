@@ -142,3 +142,111 @@ def test_a_bare_name_of_a_dotless_file_makes_its_symbols_entry_eligible(dotless_
     symbol = json.dumps(_call(dotless_cards, repo, "claude", "bash", "command",
                               "grep -rn release src", "dotless-symbol"))
     assert RELEASE in symbol and FILE_MAKE not in symbol
+
+
+STORE = "src/store.py"
+STORE_CODE = ("class Store:\n"
+              "    def read(self, key):\n        return key\n"
+              "\n\ndef parse_token(text):\n    return text\n")
+READ = "Store.read returns the key"
+TOKEN = "parse_token reads one"
+
+
+@pytest.fixture
+def method_cards(tmp_path, env, repo, monkeypatch):
+    """Two entries on one file: one about a method, one about a module function, learned through
+    Claude Code and given to the hosts these tests call."""
+    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode, Copilot, Pi
+    enabled = learn_knowledge(
+        tmp_path, env, repo, monkeypatch, {STORE: STORE_CODE},
+        [{"id": "read", "claim": READ, "source": STORE, "symbol": "Store.read"},
+         {"id": "token", "claim": TOKEN, "source": STORE, "symbol": "parse_token"}])
+    source = LiveContext.build(ClaudeCode(), repo, enabled)
+    stage = Knowledge.load(workspace_id(source.repo.label, repo), source.mech_dir)
+    for host in (Pi(), Copilot()):
+        stage.save(LiveContext.build(host, repo, enabled).mech_dir)
+    return enabled
+
+
+@pytest.mark.parametrize("host,shell", [(host, shell) for host, _read, _key, shell in HOSTS])
+def test_a_method_card_arrives_on_its_qualified_identifier_only(method_cards, repo, host, shell):
+    """A declaration is named as its code names it: a call writing `Store.read` gets its card,
+    while a call writing only `read`, `Store` or a command rewritten as `rtk read` names no
+    declaration and gets nothing -- on every host. Naming the file itself still names it."""
+    named = json.dumps(_call(method_cards, repo, host, shell, "command",
+                             "grep -rn Store.read src", f"{host}-qualified"))
+    assert READ in named and TOKEN not in named
+    for text in ("grep -rn read src", "grep -rn Store src", "rtk read"):
+        out = json.dumps(_call(method_cards, repo, host, shell, "command", text,
+                               f"{host}-{text}"))
+        assert READ not in out and TOKEN not in out, text
+    by_file = json.dumps(_call(method_cards, repo, host, shell, "command", "cat store.py",
+                               f"{host}-file"))
+    assert READ in by_file and TOKEN in by_file
+    by_path = json.dumps(_call(method_cards, repo, host, shell, "command", f"cat {STORE}",
+                              f"{host}-path"))
+    assert READ in by_path and TOKEN in by_path
+
+
+@pytest.mark.parametrize("host,shell", [(host, shell) for host, _read, _key, shell in HOSTS])
+@pytest.mark.parametrize("text", ["grep -rn Outer.Store.read src",
+                                  "grep -rn Store.read.more src"])
+def test_a_call_that_names_a_longer_dot_chain_names_no_shorter_symbol(
+        method_cards, repo, host, shell, text):
+    """A dot between identifiers joins them into one symbol name, so a call naming a longer
+    chain names another symbol: `Outer.Store.read` and `Store.read.more` are not `Store.read`,
+    and neither entry of the file arrives."""
+    out = json.dumps(_call(method_cards, repo, host, shell, "command", text,
+                           f"{host}-chain-{text}"))
+    assert READ not in out and TOKEN not in out
+
+
+@pytest.mark.parametrize("host,shell", [(host, shell) for host, _read, _key, shell in HOSTS])
+def test_a_bare_symbol_is_not_named_as_the_leaf_of_a_dot_chain(
+        method_cards, repo, host, shell):
+    """`obj.parse_token` names a different symbol from the bare `parse_token`."""
+    out = json.dumps(_call(method_cards, repo, host, shell, "command",
+                           "grep -rn obj.parse_token src", f"{host}-leaf"))
+    assert TOKEN not in out and READ not in out
+
+
+@pytest.mark.parametrize("text, signal, named", [
+    ("Outer.Store.read", "Store.read", False),
+    ("Store.read.more", "Store.read", False),
+    ("xStore.read", "Store.read", False),
+    ("obj.parse_token", "parse_token", False),
+    ("results[0].parse_token", "parse_token", True),
+    ("factory().Store.read", "Store.read", True),
+    (".Store.read", "Store.read", True),
+    ("...Store.read", "Store.read", True),
+    ("Store.read", "Store.read", True),
+    ("--flag=Store.read", "Store.read", True),
+    ("Store.read.", "Store.read", True),
+    ('"Store.read"', "Store.read", True),
+    ("Store.read()", "Store.read", True)])
+def test_a_symbol_is_named_only_by_its_whole_dotted_name(text, signal, named):
+    """Only dots between identifier characters extend the name on either side."""
+    from tokeneconomizer.knowledge.stage import SYMBOL, match_strength
+    assert match_strength(text, signal, "symbol") == (SYMBOL if named else 0)
+
+
+def test_a_path_with_no_file_name_names_no_file():
+    """A derived bare name of `""` would match every text; it names nothing instead."""
+    from tokeneconomizer.knowledge.stage import FILE_NAME, match_strength
+    assert match_strength("anything at all here", "src/", "file") == 0
+    assert match_strength("anything at all here", "src/", "file") != FILE_NAME
+
+
+@pytest.mark.parametrize("host,shell", [(host, shell) for host, _read, _key, shell in HOSTS])
+@pytest.mark.parametrize("text", ["grep -rn Store.read src", "grep -rn Store.read. src",
+                                  'grep -rn "Store.read" src',
+                                  "grep -rn Store.read() src",
+                                  "grep -F '...Store.read' src"])
+def test_punctuation_delimits_the_symbol(
+        method_cards, repo, host, shell, text):
+    """Punctuation on either side leaves the entire symbol visible to the hook."""
+    out = json.dumps(_call(method_cards, repo, host, shell, "command", text,
+                           f"{host}-delimited-{text}"))
+    assert READ in out and TOKEN not in out
