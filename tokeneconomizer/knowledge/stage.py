@@ -32,11 +32,9 @@ def knowledge_tokens(text):
     return (len(text) + 3) // 4
 
 
-# A name is matched whole, never as a piece of a longer one: no identifier and no dot may sit
-# on either side. A dot joins the name to what precedes it, so `Outer.Store.read`,
-# `Store.read.more` and `arr[0].parse_token` each name another symbol; a dot that no identifier
-# follows delimits it instead (`Store.read.`), as quotes and parentheses do.
-_WHOLE_NAME_LEFT = r"(?<!\w)(?<!\.)"
+# A dot extends the name only between identifier characters. A leading ellipsis or a
+# sentence-ending dot still delimits it.
+_WHOLE_NAME_LEFT = r"(?<!\w)(?<!\w\.)"
 _WHOLE_NAME_RIGHT = r"(?!\w)(?!\.\w)"
 
 

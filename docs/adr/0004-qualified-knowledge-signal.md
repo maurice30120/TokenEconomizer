@@ -2,9 +2,9 @@
 
 ## Status
 
-Accepted, and implemented. Every contract carries the container qualification, and the one
-matcher shared by the injection gate and the `files_named` record now enforces the
-whole-chain textual rule below on all three hosts. ADR 0002 keeps its rule unchanged:
+Accepted and implemented. A symbol contract carries the container qualification when its
+declaration has a container. The injection gate and the `files_named` record share the
+whole-name matching rule below on all three hosts. ADR 0002 keeps its rule unchanged:
 Knowledge still reaches the agent only after a tool call that names it, and only on a host
 verified to put context after the tool's result. This record settles what a name has to be,
 never when Knowledge is given.
@@ -34,13 +34,12 @@ write that name as a whole identifier: `Store.read` names the entry about that m
 name -- still makes every entry covering that file eligible, the entries about its symbols
 included, so a reader that reaches code by path loses nothing.
 
-For textual matching, a dot joins a name to whatever directly precedes it -- an identifier,
-and also a closing parenthesis or bracket -- so a tool call must name that entire chain.
-`Outer.Store.read`, `Store.read.more`, `obj.parse_token` and `arr[0].parse_token` each name
-a different symbol from the name they end with. A dot that no identifier follows delimits
-the name instead: a sentence-ending dot, quotes, and parentheses end it, so `Store.read.`,
-`"Store.read"`, and `Store.read()` all name `Store.read`. The same rule applies to the
-executed arguments on Pi, Copilot CLI, and Claude Code.
+For textual matching, a dot joins two adjacent identifiers into one name. A call naming
+`Outer.Store.read` or `Store.read.more` names a different symbol from `Store.read`.
+Likewise, `obj.parse_token` names a different symbol from the bare `parse_token`.
+Punctuation delimits the name. For example, `...Store.read`, `Store.read.`,
+`"Store.read"`, and `Store.read()` all name `Store.read`. The same rule applies to
+the executed arguments on Pi, Copilot CLI, and Claude Code.
 
 The proposer may keep writing the short form of a name: when the read it cites declares that
 name once, the engine resolves it to the qualified form, which is the one a contract carries

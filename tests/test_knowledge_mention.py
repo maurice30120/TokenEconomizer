@@ -204,15 +204,11 @@ def test_a_call_that_names_a_longer_dot_chain_names_no_shorter_symbol(
 
 
 @pytest.mark.parametrize("host,shell", [(host, shell) for host, _read, _key, shell in HOSTS])
-@pytest.mark.parametrize("text", ["grep -rn obj.parse_token src",
-                                  "grep -rn results[0].parse_token src"])
 def test_a_bare_symbol_is_not_named_as_the_leaf_of_a_dot_chain(
-        method_cards, repo, host, shell, text):
-    """`obj.parse_token` names the leaf of another chain, not the bare `parse_token`, and so
-    does a chain hung on an expression: the module function's entry stays out, and the call
-    names nothing of the file."""
-    out = json.dumps(_call(method_cards, repo, host, shell, "command", text,
-                           f"{host}-leaf-{text}"))
+        method_cards, repo, host, shell):
+    """`obj.parse_token` names a different symbol from the bare `parse_token`."""
+    out = json.dumps(_call(method_cards, repo, host, shell, "command",
+                           "grep -rn obj.parse_token src", f"{host}-leaf"))
     assert TOKEN not in out and READ not in out
 
 
@@ -221,15 +217,17 @@ def test_a_bare_symbol_is_not_named_as_the_leaf_of_a_dot_chain(
     ("Store.read.more", "Store.read", False),
     ("xStore.read", "Store.read", False),
     ("obj.parse_token", "parse_token", False),
-    ("results[0].parse_token", "parse_token", False),
+    ("results[0].parse_token", "parse_token", True),
+    ("factory().Store.read", "Store.read", True),
+    (".Store.read", "Store.read", True),
+    ("...Store.read", "Store.read", True),
     ("Store.read", "Store.read", True),
     ("--flag=Store.read", "Store.read", True),
     ("Store.read.", "Store.read", True),
     ('"Store.read"', "Store.read", True),
     ("Store.read()", "Store.read", True)])
 def test_a_symbol_is_named_only_by_its_whole_dotted_name(text, signal, named):
-    """The rule at its seam: a dot joins the name to whatever precedes it, so only a name with
-    nothing dotted on either side is named, and a dot, quotes or parentheses end it."""
+    """Only dots between identifier characters extend the name on either side."""
     from tokeneconomizer.knowledge.stage import SYMBOL, match_strength
     assert match_strength(text, signal, "symbol") == (SYMBOL if named else 0)
 
@@ -244,11 +242,11 @@ def test_a_path_with_no_file_name_names_no_file():
 @pytest.mark.parametrize("host,shell", [(host, shell) for host, _read, _key, shell in HOSTS])
 @pytest.mark.parametrize("text", ["grep -rn Store.read src", "grep -rn Store.read. src",
                                   'grep -rn "Store.read" src',
-                                  "grep -rn Store.read() src"])
-def test_a_sentence_dot_quotes_or_parentheses_delimit_the_symbol(
+                                  "grep -rn Store.read() src",
+                                  "grep -F '...Store.read' src"])
+def test_punctuation_delimits_the_symbol(
         method_cards, repo, host, shell, text):
-    """Only a dot joining the name to a following identifier extends it: a final dot, quotes,
-    and parentheses end it, so all four texts name `Store.read` and its entry arrives."""
+    """Punctuation on either side leaves the entire symbol visible to the hook."""
     out = json.dumps(_call(method_cards, repo, host, shell, "command", text,
                            f"{host}-delimited-{text}"))
     assert READ in out and TOKEN not in out

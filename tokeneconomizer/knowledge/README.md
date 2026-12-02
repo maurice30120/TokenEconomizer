@@ -180,7 +180,7 @@ makes every entry covering that file eligible, including the entries about its s
 named as a whole identifier makes only the entries covering that symbol eligible. A dot between
 two identifiers joins them into one name, so the whole dotted chain has to be written:
 `Store.read` matches, while `Outer.Store.read`, `Store.read.more` and `obj.parse_token` name
-other symbols; a final dot, quotes and parentheses only delimit the name, so `Store.read.`,
+other symbols. Punctuation delimits the name, so `...Store.read`, `Store.read.`,
 `"Store.read"` and `Store.read()` all name `Store.read`. The path a symbol was inferred in is
 never a file mention, so a search for `parse_token` does not bring the Knowledge of the file's
 other symbols.
