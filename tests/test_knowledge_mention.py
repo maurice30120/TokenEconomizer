@@ -142,3 +142,46 @@ def test_a_bare_name_of_a_dotless_file_makes_its_symbols_entry_eligible(dotless_
     symbol = json.dumps(_call(dotless_cards, repo, "claude", "bash", "command",
                               "grep -rn release src", "dotless-symbol"))
     assert RELEASE in symbol and FILE_MAKE not in symbol
+
+
+STORE = "src/store.py"
+STORE_CODE = ("class Store:\n"
+              "    def read(self, key):\n        return key\n"
+              "\n\ndef parse_token(text):\n    return text\n")
+READ = "Store.read returns the key"
+TOKEN = "parse_token reads one"
+
+
+@pytest.fixture
+def method_cards(tmp_path, env, repo, monkeypatch):
+    """Two entries on one file: one about a method, one about a module function, learned through
+    Claude Code and given to the hosts these tests call."""
+    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode, Copilot, Pi
+    enabled = learn_knowledge(
+        tmp_path, env, repo, monkeypatch, {STORE: STORE_CODE},
+        [{"id": "read", "claim": READ, "source": STORE, "symbol": "Store.read"},
+         {"id": "token", "claim": TOKEN, "source": STORE, "symbol": "parse_token"}])
+    source = LiveContext.build(ClaudeCode(), repo, enabled)
+    stage = Knowledge.load(workspace_id(source.repo.label, repo), source.mech_dir)
+    for host in (Pi(), Copilot()):
+        stage.save(LiveContext.build(host, repo, enabled).mech_dir)
+    return enabled
+
+
+@pytest.mark.parametrize("host,shell", [(host, shell) for host, _read, _key, shell in HOSTS])
+def test_a_method_card_arrives_on_its_qualified_identifier_only(method_cards, repo, host, shell):
+    """A declaration is named as its code names it: a call writing `Store.read` gets its card,
+    while a call writing only `read`, `Store` or a command rewritten as `rtk read` names no
+    declaration and gets nothing -- on every host. Naming the file itself still names it."""
+    named = json.dumps(_call(method_cards, repo, host, shell, "command",
+                             "grep -rn Store.read src", f"{host}-qualified"))
+    assert READ in named and TOKEN not in named
+    for text in ("grep -rn read src", "grep -rn Store src", "rtk read"):
+        out = json.dumps(_call(method_cards, repo, host, shell, "command", text,
+                               f"{host}-{text}"))
+        assert READ not in out and TOKEN not in out, text
+    by_file = json.dumps(_call(method_cards, repo, host, shell, "command", "cat store.py",
+                               f"{host}-file"))
+    assert READ in by_file and TOKEN in by_file

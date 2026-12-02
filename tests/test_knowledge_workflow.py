@@ -521,6 +521,22 @@ def test_the_file_fallback_stays_for_declarations_that_cannot_be_read(tmp_path):
     assert next(iter(broken.facts.values())).spec["proof"][0]["kind"] == "file"
 
 
+def test_a_name_that_no_longer_resolves_silences_the_card_and_keeps_the_entry(tmp_path):
+    """A stored proof answers for the name it was admitted on: a file that now declares that
+    qualified name twice no longer resolves it, so no card arrives -- and the entries stay,
+    the one holding the file proof included, which such an edit cannot keep valid either."""
+    stage = symbols_stage(tmp_path)
+    assert stage._admit(symbol_candidate()) == (True, "admitted")
+    assert stage._admit(symbol_candidate(id="file", claim="store.py holds the readers",
+                                         sources=[{"ref": "s0/0.0"}])) == (True, "admitted")
+    (tmp_path / "store.py").write_text(
+        SYMBOLS + "\n\nclass Store:\n    def read(self):\n        return 3\n")
+    assert stage.selection(mentions=named_mentions(stage, "grep -rn Store.read src")) == ("", [])
+    assert len(stage.facts) == 2
+    assert all(fact.injectable() for fact in stage.facts.values())
+    assert not any(stage.contract_valid(fact) for fact in stage.facts.values())
+
+
 def test_a_partial_read_resolves_a_short_symbol_to_the_one_it_crossed(tmp_path):
     """The partial read's rules are unchanged, but its declarations carry their qualified names:
     a short form resolves to the one declaration the read crossed."""
