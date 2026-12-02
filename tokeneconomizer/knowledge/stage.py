@@ -32,19 +32,29 @@ def knowledge_tokens(text):
     return (len(text) + 3) // 4
 
 
+# A name is matched whole, never as a piece of a longer one: no identifier and no dot may sit
+# on either side. A dot joins the name to what precedes it, so `Outer.Store.read`,
+# `Store.read.more` and `arr[0].parse_token` each name another symbol; a dot that no identifier
+# follows delimits it instead (`Store.read.`), as quotes and parentheses do.
+_WHOLE_NAME_LEFT = r"(?<!\w)(?<!\.)"
+_WHOLE_NAME_RIGHT = r"(?!\w)(?!\.\w)"
+
+
 def match_strength(text, signal, kind):
     """How strongly a text names this signal, whose `kind` -- "symbol" or "file" -- the contract
-    carries: a symbol named as a whole identifier beats the file named by its full path, which
-    beats its bare file name; never a piece of a longer name. The kind is never guessed from the
-    name's shape, which would make `Makefile` a symbol and `target` a file."""
+    carries: a symbol named as its whole name, dotted chain included, beats the file named by its
+    full path, which beats its bare file name; never a piece of a longer name. The kind is never
+    guessed from the name's shape, which would make `Makefile` a symbol and `target` a file."""
     if not isinstance(signal, str) or not signal:
         return 0
     text = text.replace("\\", "/")
     if kind == "symbol":
-        return SYMBOL if re.search(rf"(?<!\w){re.escape(signal)}(?!\w)", text) else 0
+        return SYMBOL if re.search(
+            rf"{_WHOLE_NAME_LEFT}{re.escape(signal)}{_WHOLE_NAME_RIGHT}", text) else 0
     path = signal.replace("\\", "/")
     for name, strength in ((path, PATH), (path.rsplit("/", 1)[-1], FILE_NAME)):
-        if re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-]|\.\w)", text, re.IGNORECASE):
+        if name and re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-]|\.\w)", text,
+                              re.IGNORECASE):
             return strength
     return 0
 

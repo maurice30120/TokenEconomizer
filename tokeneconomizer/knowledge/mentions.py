@@ -26,9 +26,9 @@ def named_files(host, p, signals=(), cwd="", root=""):
     inferred in, and the kind is the one the Knowledge's contract carries, never a guess
     from the signal's shape.
 
-    A mention is a Knowledge Signal found in the call's text -- its symbol as a whole
-    identifier, its path, or its bare file name -- whatever the tool: a shell `grep`, `sed`
-    or `cat` naming a covered file, an edit or a write naming it, a host tool with its own
+    A mention is a Knowledge Signal found in the call's text -- its symbol as its whole name,
+    a dotted chain included, its path, or its bare file name -- whatever the tool: a shell `grep`,
+    `sed` or `cat` naming a covered file, an edit or a write naming it, a host tool with its own
     name for reading. `signals` triples each nameable signal with the workspace-relative file
     it belongs to and what it is. A mention is never a parsed command: no shell parser lives
     here, so an `ls` naming a covered file and a `cat > file` writing over one name it too,

@@ -177,9 +177,13 @@ Copilot, Pi). A host not verified gets nothing.
 
 What a mention makes eligible follows what it names. A file named by its path or its bare name
 makes every entry covering that file eligible, including the entries about its symbols. A symbol
-named as a whole identifier makes only the entries covering that symbol eligible. The path a
-symbol was inferred in is never a file mention, so a search for `parse_token` does not bring the
-Knowledge of the file's other symbols.
+named as a whole identifier makes only the entries covering that symbol eligible. A dot between
+two identifiers joins them into one name, so the whole dotted chain has to be written:
+`Store.read` matches, while `Outer.Store.read`, `Store.read.more` and `obj.parse_token` name
+other symbols; a final dot, quotes and parentheses only delimit the name, so `Store.read.`,
+`"Store.read"` and `Store.read()` all name `Store.read`. The path a symbol was inferred in is
+never a file mention, so a search for `parse_token` does not bring the Knowledge of the file's
+other symbols.
 
 A mention is a Knowledge Signal found in the call's text, never a parsed command: an `ls` naming
 a covered file and a `cat > file` writing over one name it too, and a search that shows three

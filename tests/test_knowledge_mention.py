@@ -185,3 +185,70 @@ def test_a_method_card_arrives_on_its_qualified_identifier_only(method_cards, re
     by_file = json.dumps(_call(method_cards, repo, host, shell, "command", "cat store.py",
                                f"{host}-file"))
     assert READ in by_file and TOKEN in by_file
+    by_path = json.dumps(_call(method_cards, repo, host, shell, "command", f"cat {STORE}",
+                              f"{host}-path"))
+    assert READ in by_path and TOKEN in by_path
+
+
+@pytest.mark.parametrize("host,shell", [(host, shell) for host, _read, _key, shell in HOSTS])
+@pytest.mark.parametrize("text", ["grep -rn Outer.Store.read src",
+                                  "grep -rn Store.read.more src"])
+def test_a_call_that_names_a_longer_dot_chain_names_no_shorter_symbol(
+        method_cards, repo, host, shell, text):
+    """A dot between identifiers joins them into one symbol name, so a call naming a longer
+    chain names another symbol: `Outer.Store.read` and `Store.read.more` are not `Store.read`,
+    and neither entry of the file arrives."""
+    out = json.dumps(_call(method_cards, repo, host, shell, "command", text,
+                           f"{host}-chain-{text}"))
+    assert READ not in out and TOKEN not in out
+
+
+@pytest.mark.parametrize("host,shell", [(host, shell) for host, _read, _key, shell in HOSTS])
+@pytest.mark.parametrize("text", ["grep -rn obj.parse_token src",
+                                  "grep -rn results[0].parse_token src"])
+def test_a_bare_symbol_is_not_named_as_the_leaf_of_a_dot_chain(
+        method_cards, repo, host, shell, text):
+    """`obj.parse_token` names the leaf of another chain, not the bare `parse_token`, and so
+    does a chain hung on an expression: the module function's entry stays out, and the call
+    names nothing of the file."""
+    out = json.dumps(_call(method_cards, repo, host, shell, "command", text,
+                           f"{host}-leaf-{text}"))
+    assert TOKEN not in out and READ not in out
+
+
+@pytest.mark.parametrize("text, signal, named", [
+    ("Outer.Store.read", "Store.read", False),
+    ("Store.read.more", "Store.read", False),
+    ("xStore.read", "Store.read", False),
+    ("obj.parse_token", "parse_token", False),
+    ("results[0].parse_token", "parse_token", False),
+    ("Store.read", "Store.read", True),
+    ("--flag=Store.read", "Store.read", True),
+    ("Store.read.", "Store.read", True),
+    ('"Store.read"', "Store.read", True),
+    ("Store.read()", "Store.read", True)])
+def test_a_symbol_is_named_only_by_its_whole_dotted_name(text, signal, named):
+    """The rule at its seam: a dot joins the name to whatever precedes it, so only a name with
+    nothing dotted on either side is named, and a dot, quotes or parentheses end it."""
+    from tokeneconomizer.knowledge.stage import SYMBOL, match_strength
+    assert match_strength(text, signal, "symbol") == (SYMBOL if named else 0)
+
+
+def test_a_path_with_no_file_name_names_no_file():
+    """A derived bare name of `""` would match every text; it names nothing instead."""
+    from tokeneconomizer.knowledge.stage import FILE_NAME, match_strength
+    assert match_strength("anything at all here", "src/", "file") == 0
+    assert match_strength("anything at all here", "src/", "file") != FILE_NAME
+
+
+@pytest.mark.parametrize("host,shell", [(host, shell) for host, _read, _key, shell in HOSTS])
+@pytest.mark.parametrize("text", ["grep -rn Store.read src", "grep -rn Store.read. src",
+                                  'grep -rn "Store.read" src',
+                                  "grep -rn Store.read() src"])
+def test_a_sentence_dot_quotes_or_parentheses_delimit_the_symbol(
+        method_cards, repo, host, shell, text):
+    """Only a dot joining the name to a following identifier extends it: a final dot, quotes,
+    and parentheses end it, so all four texts name `Store.read` and its entry arrives."""
+    out = json.dumps(_call(method_cards, repo, host, shell, "command", text,
+                           f"{host}-delimited-{text}"))
+    assert READ in out and TOKEN not in out
