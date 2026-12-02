@@ -2330,20 +2330,6 @@ class PiWebBenchRunner(WebBenchRunner):
         row["num_turns_recovered"] = False
         return row
 
-    def _make_guard(self, run_kwargs):
-        """Refuse the spiral arm rather than run it inert.
-
-        `NudgeGuard` reads the Claude/Codex stream shapes; pi's `turn_end`/`tool_execution_*`
-        events are neither, so a guard here would see no turns, never fire, and write a row
-        that looks like an arm whose spiral never triggered. That is the exact confusion the
-        other lanes' `usage_incomplete` fields exist to prevent, so it is an error.
-        """
-        if run_kwargs.get("spiral_guard"):
-            raise RuntimeError(
-                "the spiral guard has no pi stream adapter yet: a trimech/spiral arm on "
-                "--agent pi would run inert and read as a mechanism that never fired. "
-                "Use a baseline arm, or teach te_bench.nudge_guard pi's event stream.")
-        return None
 
     # ---- the mechanisms' own calls --------------------------------------------------------
     def optimizer_call(self, prompt, model="agent"):

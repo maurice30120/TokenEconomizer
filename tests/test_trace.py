@@ -362,6 +362,48 @@ def test_the_loop_guard_and_the_capability_audit_skip_a_non_object_line(tmp_path
     assert inspect_usage(str(p))["reconnects"] == 1
 
 
+def test_the_loop_guard_folds_the_pi_streams_tool_calls():
+    """pi's agent loop streams `tool_execution_start/end` under its own names. A guard that
+    read only the Claude/Copilot schemas would see no completed calls on a pi lane, never
+    fire, and file a row that reads like a mechanism with nothing to do -- so the fold is
+    here, in the shared parser, rather than in a second one per agent."""
+    import json
+    from tokeneconomizer.loopguard.state import completed_calls
+    pend = {}
+    start = {"type": "tool_execution_start", "toolCallId": "c1", "toolName": "bash",
+             "args": {"command": "pytest -q"}}
+    end = {"type": "tool_execution_end", "toolCallId": "c1", "toolName": "bash",
+           "result": {"content": [{"type": "text", "text": "2 failed"},
+                                  {"type": "text", "text": "see log"}]}}
+    assert list(completed_calls(json.dumps(start), pend)) == []
+    assert list(completed_calls(json.dumps(end), pend)) == [
+        ("bash", {"command": "pytest -q"}, "2 failed\nsee log")]
+    # A start with no end leaves the call pending rather than inventing a result.
+    assert pend == {}
+    list(completed_calls(json.dumps({"type": "tool_execution_start", "toolCallId": "c2",
+                                     "toolName": "read", "args": {"path": "a.ts"}}), pend))
+    assert "c2" in pend
+
+
+def test_a_pi_run_reports_the_tools_it_actually_loaded(tmp_path):
+    """The untooling judge reads the catalog to know what it could drop. pi's `toolsAdded`
+    rides on the system `message_start` (inside `message`, not on the event), so a parser
+    that looked at the event's top level would return {} and the arm would silently behave
+    as its baseline -- the defect the harness logs as "can drop NOTHING"."""
+    from tokeneconomizer import trace
+    import json
+    run = tmp_path / "run"
+    run.mkdir()
+    event = {"type": "message_start", "message": {
+        "role": "system", "toolsAdded": [
+            {"name": "read", "description": "Read file contents"},
+            {"name": "bash", "description": "Execute bash commands"}]}}
+    (run / "transcript.jsonl").write_text(json.dumps(event) + "\nnot json\n")
+    cat, source = trace.parse_catalog_with_source(str(run), "pi")
+    assert source == "pi_tools_added"
+    assert cat == {"read": "Read file contents", "bash": "Execute bash commands"}
+
+
 def test_the_package_surface_carries_no_knowledge_only_reader():
     """The trace package exports only what the native mechanisms call: Knowledge reads its
     sessions through the reader modules directly (`trace.claude`, `trace.copilot`, `trace.pi`),

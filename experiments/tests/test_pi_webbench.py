@@ -158,13 +158,25 @@ def test_a_router_directive_is_not_a_cost_basis():
         pi.validate_priceable(pi.normalize_model("auto"), "pi")
 
 
-def test_the_spiral_arm_is_refused_rather_than_run_inert():
-    """A guard with no pi stream adapter would see no turns and never fire: the row would
-    read like an arm whose mechanism never triggered, which is the one reading that must not
-    be available."""
-    r = _stub(None)
-    with pytest.raises(RuntimeError, match="spiral guard has no pi stream adapter"):
-        r._make_guard({"spiral_guard": True})
+def test_the_spiral_arm_reads_this_lanes_stream():
+    """The guard folds pi's `tool_execution_start/end` into completed calls, so a pi stream
+    that is failing the same way trip it. Without that fold the guard would see no turns,
+    never fire, and file a row that reads like a mechanism with nothing to do."""
+    from tokeneconomizer.loopguard.state import completed_calls
+    pend = {}
+    start = {"type": "tool_execution_start", "toolCallId": "a", "toolName": "bash",
+             "args": {"command": "npm test"}}
+    end = {"type": "tool_execution_end", "toolCallId": "a", "toolName": "bash",
+           "result": {"content": [{"type": "text", "text": "Error: 3 failed"}]}}
+    assert list(completed_calls(json.dumps(start), pend)) == []
+    assert list(completed_calls(json.dumps(end), pend)) == [
+        ("bash", {"command": "npm test"}, "Error: 3 failed")]
+
+
+def test_the_spiral_guard_is_built_for_this_lane(tmp_path):
+    guard = _stub(tmp_path)._make_guard({"spiral_guard": True})
+    assert guard is not None and hasattr(guard, "monitor")
+    assert _stub(tmp_path)._make_guard({}) is None
 
 
 def test_a_scaffold_is_refused_on_this_lane():
