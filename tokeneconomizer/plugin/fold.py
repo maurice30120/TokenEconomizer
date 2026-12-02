@@ -561,22 +561,22 @@ def fold_locked(ctx, session_id, transcript_path=None, imported=False, span=None
                 # Knowledge's own fold step and the proposer shared with the native Facts live
                 # in the Knowledge package; this file keeps only the call, the order and the
                 # locking. The import stays behind the activation so a Knowledge-off session
-                # loads none of it.
-                knowledge = None
+                # loads none of it, and the whole of it is inside the try: a Knowledge
+                # proposer or fold that cannot even be built leaves the native fold its own.
+                knowledge, shared = None, None
                 if ctx.config.knowledge:
-                    from tokeneconomizer.knowledge import fold as knowledge_fold
-                    shared = knowledge_fold.shared_for(ctx, imported)
                     try:
+                        from tokeneconomizer.knowledge import fold as knowledge_fold
+                        shared = knowledge_fold.shared_for(ctx, imported)
                         knowledge = knowledge_fold.fold_knowledge(
                             ctx, adapter, transcript, session_id, runner_for=_proposer_runner,
                             imported=imported, trace_path=trace_path, shared=shared)
                     except Exception:
-                        # One malformed knowledge record must not prevent the other mechanisms
-                        # from folding this session.
+                        # One malformed knowledge record -- or none at all -- must not prevent
+                        # the other mechanisms from folding this session: the native proposer
+                        # then runs alone, and tool pruning and the micro-skills carry on.
                         knowledge = {"error": "knowledge fold failed"}
                         shared = None
-                else:
-                    shared = None
                 inj = _fold_microskills(ctx, adapter, run_dir, session_id,
                                         injected=sess.get("injected_ids"), imported=imported,
                                         shared=shared)

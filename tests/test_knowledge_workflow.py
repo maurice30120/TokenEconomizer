@@ -1017,6 +1017,51 @@ def test_a_knowledge_fold_that_fails_outright_is_isolated_from_the_native_fold(
                                              ctx.mech_dir)).exists()
 
 
+def test_a_shared_proposer_that_cannot_be_built_leaves_the_native_fold_its_own(
+        tmp_path, env, repo, monkeypatch):
+    """Building the shared proposer is as fallible as the fold that uses it: a Knowledge
+    package that raises on the way in costs the native fold nothing. The native proposer runs
+    alone and once at its cadence, tool pruning still folds its evidence, and the ledger
+    records the Knowledge failure as an error row."""
+    from tokeneconomizer.knowledge import fold as knowledge_fold
+    from tokeneconomizer.plugin import sidecall
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode
+    from tokeneconomizer.microskills.distiller import Distiller
+
+    calls = []
+    candidate = {"id": "native", "claim": "native claim", "cite": ["s0", "s1"],
+                 "detector": {"scope": "pytest", "confirm": "passed"}}
+
+    def runner(prompt, model):
+        calls.append(prompt)
+        return json.dumps({"facts": [candidate]}), 5
+
+    monkeypatch.setattr(sidecall, "runner_for", lambda *a, **kw: runner)
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("the shared proposer could not be built")
+
+    monkeypatch.setattr(knowledge_fold, "shared_for", boom)
+    enabled = dict(env, TE_KNOWLEDGE="on", TE_MICROSKILLS="distiller", TE_LOOPGUARD="off")
+    for i in range(3):
+        path = tmp_path / f"shared{i}.jsonl"
+        events = [
+            {"type": "user", "message": {"role": "user", "content": "make it pass"}},
+            {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "sh", "name": "Bash", "input": {"command": "pytest"}}]}},
+            {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "sh", "content": "passed"}]}},
+        ]
+        path.write_text("\n".join(map(json.dumps, events)))
+        run_session(enabled, repo, f"s{i}", str(path))
+    assert len(calls) == 1                      # the native proposer ran alone, once
+    ctx = LiveContext.build(ClaudeCode(), repo, enabled)
+    assert "native" in Distiller.load(ctx.repo.label, ctx.mech_dir).facts
+    rows = ctx.store.read_lines("ledger.jsonl")
+    assert all(row["knowledge"] == {"error": "knowledge fold failed"} for row in rows)
+    # Tool pruning folded its evidence all the same.
+    assert all(row.get("untool") is not None for row in rows)
+
+
 # ---- Knowledge from a Pi read of part of a file -------------------------------------------
 def claude_trace(path, command="pytest", output="passed"):
     """The digest's view of a session: one finished check (observations read the Pi log)."""
