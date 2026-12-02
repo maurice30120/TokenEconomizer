@@ -54,6 +54,9 @@ export PATH="/opt/homebrew/bin:/opt/homebrew/opt/coreutils/libexec/gnubin:$PATH"
 bash --version | head -1        # 5.x, not 3.2
 ```
 
+`setsid` is missing there too, so a detached lane is started under `nohup` and its stop hint
+names a pid rather than a process group; the lane still outlives the terminal that started it.
+
 **2. SWE-Bench.** Pick a data directory outside the repository, and use its canonical path:
 Web-Bench fails every test when reached through a symlink.
 

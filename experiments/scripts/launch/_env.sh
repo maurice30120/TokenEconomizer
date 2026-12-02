@@ -91,13 +91,29 @@ te_detach() {
   export PYTHONUNBUFFERED=1          # else the driver's progress sits in a pipe buffer
   # The inner shell records its OWN pid (the session leader) -- $! here would be setsid's,
   # which is not the group the run ends up in.
-  setsid nohup bash -c 'echo $$ > "$1"; shift; exec bash "$@"' _ "$pidfile" "$@" \
-    >"$log" 2>&1 &
+  # `setsid` puts the run in its own session so `kill -TERM -<pid>` stops the whole tree
+  # (launcher -> driver -> agent). macOS ships no `setsid`: there `nohup` alone keeps the
+  # run alive across a closed terminal, and the stop hint names the single pid instead of
+  # a group that would not exist. Failing outright would be worse than either -- the whole
+  # point of detaching is that a sweep outlives the shell that started it.
+  local grouped=0
+  if command -v setsid >/dev/null 2>&1; then
+    grouped=1
+    setsid nohup bash -c 'echo $$ > "$1"; shift; exec bash "$@"' _ "$pidfile" "$@" \
+      >"$log" 2>&1 &
+  else
+    nohup bash -c 'echo $$ > "$1"; shift; exec bash "$@"' _ "$pidfile" "$@" \
+      >"$log" 2>&1 &
+  fi
   disown 2>/dev/null || true
   echo "[detach] $tag started in the background (DETACH=0 to run in the foreground)"
   echo "[detach] log:    $log"
   echo "[detach] follow: tail -f $log"
-  echo "[detach] stop:   kill -TERM -\$(cat $pidfile)     # leading '-' = whole group"
+  if ((grouped)); then
+    echo "[detach] stop:   kill -TERM -\$(cat $pidfile)     # leading '-' = whole group"
+  else
+    echo "[detach] stop:   kill -TERM \$(cat $pidfile)      # no setsid on this host: pid, not group"
+  fi
   exit 0
 }
 
