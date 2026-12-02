@@ -17,6 +17,8 @@ original launches used:
     trimech         inject-only + untool-only + spiral-only         (Claude / Copilot)
     trimech-web     trimech + --spiral-nudge-llm --spiral-frozen-envelope 30
                                                                     (short Web-Bench streams)
+    knowledge-only  Knowledge alone; tool pruning and loop guard off (ticket #29)
+    knowledge-microskills  knowledge-only + inject-only (tool pruning and loop guard off)
     codex-untool    --codex-recent-adaptive-untool-v7               (Codex untooling)
     codex-spiral    --codex-spiral-resume --codex-spiral-profile defensive
     codex-spiral-postgreen   the shipped post-green-v3 finalize alone (ablation)
@@ -31,7 +33,13 @@ original launches used:
     trimech-rtk / -repomap     trimech co-activated with one of them
 
 The single-mechanism arms use the SAME parameters trimech co-activates, so each is a true
-ablation of it rather than a separately tuned arm. The external tool scaffolds are
+ablation of it rather than a separately tuned arm. The Knowledge arms are the same idea
+against the naive cell: `knowledge-only` is `baseline` plus Knowledge, and
+`knowledge-microskills` is `knowledge-only` plus `inject-only`'s own settings. Knowledge does
+not ride the `injected` prefix -- it is delivered by a `knowledge_after_tool` hook that a
+runner calls after an executed tool call -- so a runner without that parameter is REFUSED for
+these arms instead of running as a baseline under their name (see
+`require_knowledge_channel`). The external tool scaffolds are
 implemented in `experiments/te_bench/baselines/` and install into the task container; a
 misconfigured one fails at runner construction rather than producing rows that merely look
 like a scaffold result.
