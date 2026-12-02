@@ -93,6 +93,7 @@ def _declarations(root_node, data):
 
 
 def _text(data, node):
+    """The bytes one node covers, decoded as the name or token they carry."""
     return data[node.start_byte:node.end_byte].decode("utf-8", "replace")
 
 
@@ -214,12 +215,13 @@ def symbol_proof(root, path, observed, symbol):
 
 
 def symbol_proofs_in(root, path, data, first_line, last_line):
-    """Proofs, by name, over every declaration a read of these lines crossed.
+    """Proofs, by qualified name, over every declaration a read of these lines crossed.
 
     `data` is the file as the read returned it: the proof is over the WHOLE declaration in
     that version, comments excluded, so a later change anywhere in it -- read or not --
     invalidates the proof while a comment-only change does not. A name declared more than
-    once in the file is ambiguous and proves nothing.
+    once in the file -- `read` in two containers being two names, `Store.read` twice being
+    one -- is ambiguous and proves nothing.
     """
     language = LANGUAGES.get(Path(path).suffix.lower()) if isinstance(path, str) else None
     file = file_proof(root, path, data, complete=True)
