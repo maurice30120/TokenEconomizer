@@ -103,10 +103,16 @@ class KnowledgeDistiller(Distiller):
     @staticmethod
     def _path(root, repo):
         """The file this stage saves to and loads from: `repo` is the workspace id the stage
-        is filed under (see `paths.state_path`); the directory is this writer's to make."""
-        path = state_path(root, repo)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
+        is filed under (see `paths.state_path`). Pure, as `paths.state_path` is: reading a
+        repository Knowledge never learned in creates nothing, and `save` makes the
+        directory its write needs."""
+        return state_path(root, repo)
+
+    def save(self, root):
+        """Write the state, creating the directory that holds it: the only writer of this
+        file is the one that needs the directory."""
+        os.makedirs(os.path.dirname(self._path(root, self.repo)), exist_ok=True)
+        super().save(root)
 
     def __init__(self, repo, *args, **kwargs):
         super().__init__(repo, *args, **kwargs)

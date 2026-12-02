@@ -103,6 +103,22 @@ def test_te_knowledge_says_so_and_creates_nothing_when_knowledge_never_learned(
     assert not os.path.exists(knowledge_state(env, repo))
 
 
+def test_loading_creates_no_state_directory_and_only_saving_does(env, repo):  # noqa: F811
+    """Building the state path is pure: a load -- what an inspection and every tool hook do --
+    leaves no `knowledge_state/` behind, and the save that writes the state creates the
+    directory it needs."""
+    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode
+    ctx = LiveContext.build(ClaudeCode(), repo, env)
+    directory = os.path.join(ctx.mech_dir, "knowledge_state")
+    stage = Knowledge.load(workspace_id(ctx.repo.label, ctx.repo.root), ctx.mech_dir)
+    assert stage.facts == {}
+    assert not os.path.exists(directory)
+    stage.save(ctx.mech_dir)
+    assert os.path.exists(knowledge_state(env, repo))
+
+
 def test_te_microskills_shows_the_facts_alone_with_knowledge_state_present(
         knowledge, repo, te):  # noqa: F811
     """The two mechanisms have two views: a stored Knowledge entry never appears under
