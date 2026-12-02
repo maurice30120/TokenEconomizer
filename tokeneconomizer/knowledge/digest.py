@@ -40,7 +40,7 @@ none of them is ever a proof.
 Everything here is deterministic: no filesystem order, no set iteration, no wall clock.
 """
 from ..trace.claude import claude_prompts, claude_replies
-from ..trace.copilot import copilot_prompts
+from ..trace.copilot import copilot_prompts, copilot_replies
 from ..trace.pi import pi_prompts, pi_replies
 from .observation import reads, records
 from .proof import symbol_proof
@@ -134,10 +134,12 @@ def _prompts(events, host):
 
 
 def _replies(events, host):
-    """The messages the agent itself wrote, in log order, as `(position, calls, text)`. Copilot
-    has no assistant-message reader, so it reports none; see `knowledge/README.md`."""
+    """The messages the agent itself wrote, in log order, as `(position, calls, text)`, read from
+    the host's own trace: Claude Code's and Pi's `text` blocks, Copilot's `assistant.message`."""
     if host == "pi":
         return pi_replies(events)
+    if host == "copilot":
+        return copilot_replies(events)
     return claude_replies(events) if host == "claude" else []
 
 
