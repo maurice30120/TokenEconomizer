@@ -137,9 +137,7 @@ def forget(repo, workspace, mechanism_dir, ids, undo=False):
         return 1
     done, changed = [], False
     for fid in dict.fromkeys(ids):
-        fact = stage.facts.get(fid)
-        claim = (stage._claim_of(fact) if fact is not None
-                 else stage.forgotten.get(fid, {}).get("claim", ""))
+        claim = stage.claim_of(fid)
         did = stage.unforget(fid) if undo else stage.forget(fid)
         changed = changed or bool(did)
         done.append((fid, did, claim))
