@@ -80,6 +80,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from te_bench import baselines as scaffolds_pkg
+from te_bench.knowledge_channel import KnowledgeChannel
 from tokeneconomizer import pricing
 from te_bench.nudge_guard import NudgeGuard
 
@@ -981,6 +982,82 @@ class WebBenchRunner:
             pass
         return True
 
+    # ---- 2c. the Knowledge channel (Knowledge arms only) --------------------------------
+    # The agent runs on the HOST in this lane, so its Knowledge cannot be computed in the
+    # agent's own process: the driver is what folds each finished task, holds the series'
+    # state and keeps the conversation's allowance. So the lane registers a `PostToolUse`
+    # hook that relays each executed call to the driver's own hook over a unix socket
+    # (`te_bench.knowledge_channel`) and appends what it answers after the tool's result --
+    # Knowledge's delivery rule, never a task prefix. Nothing here runs without the hook:
+    # an arm that existed before this wiring writes no new field and starts no listener.
+    KNOWLEDGE_HOOK_KEY = "PostToolUse"
+
+    def knowledge_settings_path(self, home, run_dir_path):
+        """The hook file THIS agent reads -- the same one the network guard writes.
+
+        Deliberately the same seam: a path that differs by a character is a file the CLI
+        never reads while the install reports success.
+        """
+        return self.net_guard_settings_path(home, run_dir_path)
+
+    def knowledge_hook_entry(self, command):
+        """Claude Code's `PostToolUse` entry: nested, and no matcher, so every tool call
+        reaches it.
+
+        The guard's `matcher: "Bash"` answers a different question -- which calls can fetch
+        an answer key -- and reusing it here would leave every Read, Grep and Edit call
+        undelivered, which is most of what Knowledge fires on. Same shape as the plugin's own
+        `hooks/hooks.json`, so the lane registers what the product registers.
+        """
+        return {"hooks": [{"type": "command", "command": command, "timeout": "60"}]}
+
+    def _open_knowledge_channel(self, after_tool, home, run_dir_path):
+        """Start this task's channel and register the hook the agent will run.
+
+        Returns `(channel, installed)`. A task whose registration failed still runs -- costing
+        the task instead of the stream is the rule everywhere else here -- and the row carries
+        `knowledge_channel_installed: false`, so a Knowledge cell with no channel is
+        filterable rather than a Knowledge result with nothing injected.
+        """
+        if after_tool is None:
+            return None, False
+        channel = KnowledgeChannel(after_tool, self.agent).start()
+        try:
+            if self._register_knowledge_hook(home, run_dir_path, channel):
+                return channel, True
+            _log(f"{self.agent}: Knowledge hook registered but did NOT answer its probe "
+                 f"-- this task delivers nothing")
+        except Exception as e:                                          # noqa: BLE001
+            _log(f"Knowledge hook install FAILED ({type(e).__name__}: {e}) "
+                 f"-- this task delivers nothing")
+        channel.stop()
+        return None, False
+
+    def _register_knowledge_hook(self, home, run_dir_path, channel):
+        """Append the channel's hook to the agent's settings and prove it answers.
+
+        APPENDED, and idempotently, so a scaffold's own `PostToolUse` entry (rtk's, say)
+        coexists with it: both land in the list instead of overwriting each other.
+        """
+        path = self.knowledge_settings_path(home, run_dir_path)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        try:
+            with open(path, encoding="utf-8") as fh:
+                settings = json.load(fh)
+        except Exception:                                               # noqa: BLE001
+            settings = {}
+        entry = self.knowledge_hook_entry(channel.hook_command(sys.executable))
+        calls = settings.setdefault("hooks", {}).setdefault(self.KNOWLEDGE_HOOK_KEY, [])
+        # Replaced, not appended to, when this lane already registered one: a settings file
+        # written for a previous task names a socket that is gone, and two entries would run
+        # two hooks, one of which always answers nothing.
+        calls[:] = [existing for existing in calls
+                    if "knowledge_hook" not in json.dumps(existing)]
+        calls.append(entry)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(settings, fh, indent=2)
+        return channel.probe(sys.executable)
+
     def _apply_scaffold(self, workspace, home, task, run_dir_path):
         """Install the arm's scaffold for this task. Returns a notes dict.
 
@@ -1194,223 +1271,241 @@ class WebBenchRunner:
         return out, deleted, skipped
 
     # ---- the AgentRunner entry point --------------------------------------------------
-    def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path, **run_kwargs):
-        task_id = self._current_task = task["instance_id"]
-        set_optimizer_context(arm=arm, instance_id=task_id, model=self.model,
-                              agent=self.agent, cell=_cell_of(run_dir_path),
-                              run_dir=os.path.basename(run_dir_path))
-        project = (task.get("repo") or "").split("/")[-1]
-        if not project:
-            raise RuntimeError(f"webbench task {task_id!r} carries no project in `repo`; "
-                               f"the driver's --repo selects the Web-Bench project")
-        os.makedirs(run_dir_path, exist_ok=True)
-        max_turns = int(run_kwargs.get("max_turns") or os.environ.get("TE_MAX_TURNS", 80))
-        t0 = time.time()
-        project_dir = os.path.join(self.repo, "projects", project)
+    def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,
+                 knowledge_after_tool=None, **run_kwargs):
+        # The Knowledge channel this task's agent calls after each executed tool call (see
+        # te_bench.knowledge_channel and `_open_knowledge_channel`). Started here, before the
+        # agent, and stopped however the task ends: a task that raised must not leave a
+        # listener and a socket behind in the driver.
+        channel, channel_installed = self._open_knowledge_channel(
+            knowledge_after_tool, self.agent_home(run_dir_path), run_dir_path)
+        try:
+            task_id = self._current_task = task["instance_id"]
+            set_optimizer_context(arm=arm, instance_id=task_id, model=self.model,
+                                  agent=self.agent, cell=_cell_of(run_dir_path),
+                                  run_dir=os.path.basename(run_dir_path))
+            project = (task.get("repo") or "").split("/")[-1]
+            if not project:
+                raise RuntimeError(f"webbench task {task_id!r} carries no project in `repo`; "
+                                   f"the driver's --repo selects the Web-Bench project")
+            os.makedirs(run_dir_path, exist_ok=True)
+            max_turns = int(run_kwargs.get("max_turns") or os.environ.get("TE_MAX_TURNS", 80))
+            t0 = time.time()
+            project_dir = os.path.join(self.repo, "projects", project)
 
-        row = {"instance": task_id, "repo": task.get("repo", ""),
-               "model": self.model, "agent": self.agent, "arm": arm,
-               "effort": self.effort, "cli_version": self.cli_version,
-               "domain": "webbench", "webbench_project": project}
+            row = {"instance": task_id, "repo": task.get("repo", ""),
+                   "model": self.model, "agent": self.agent, "arm": arm,
+                   "effort": self.effort, "cli_version": self.cli_version,
+                   "domain": "webbench", "webbench_project": project}
 
-        sess = self.session_for(project)
+            sess = self.session_for(project)
 
-        # A Web-Bench stream is sequentially dependent: once a task has failed every
-        # attempt the evaluator stops, and the tasks after it were never attempted. Return
-        # that fact rather than blocking on a Started line that will never come -- and
-        # rather than billing a zero-cost "failure" that reads as a cheap success.
-        if self._stream_broken or sess.finished:
-            with open(os.path.join(run_dir_path, "transcript.jsonl"), "w",
-                      encoding="utf-8"):
-                pass                    # an empty transcript, so trace-readers find a file
-            row.update(self._row_from_segment({}))
-            row.update({"resolved": False, "stream_broken": True, "unreached": True,
-                        # None, not False: an unreached task was never attempted, so it has
-                        # no pass@1 or pass@N verdict to report.
-                        "resolved_p1": None, "resolved_p2": None,
-                        "webbench_attempt_results": [],
-                        "webbench_attempts": 0,
-                        "wall_s": round(time.time() - t0, 1),
-                        "untooled_excluded": list(exclude_tools or [])})
-            _log(f"{task_id} arm={arm} UNREACHED (stream stopped earlier)")
-            return row, run_dir_path
+            # A Web-Bench stream is sequentially dependent: once a task has failed every
+            # attempt the evaluator stops, and the tasks after it were never attempted. Return
+            # that fact rather than blocking on a Started line that will never come -- and
+            # rather than billing a zero-cost "failure" that reads as a cheap success.
+            if self._stream_broken or sess.finished:
+                with open(os.path.join(run_dir_path, "transcript.jsonl"), "w",
+                          encoding="utf-8"):
+                    pass                    # an empty transcript, so trace-readers find a file
+                row.update(self._row_from_segment({}))
+                row.update({"resolved": False, "stream_broken": True, "unreached": True,
+                            # None, not False: an unreached task was never attempted, so it has
+                            # no pass@1 or pass@N verdict to report.
+                            "resolved_p1": None, "resolved_p2": None,
+                            "webbench_attempt_results": [],
+                            "webbench_attempts": 0,
+                            "wall_s": round(time.time() - t0, 1),
+                            "untooled_excluded": list(exclude_tools or [])})
+                _log(f"{task_id} arm={arm} UNREACHED (stream stopped earlier)")
+                return row, run_dir_path
 
-        self._write_run_config(run_dir_path, task, arm, injected, exclude_tools,
-                               max_turns, run_kwargs, sess, project)
-        # Installed per TASK rather than per segment: a subclass may override `_segment`
-        # (webbench_smoke does), and a guard that a runner can opt out of by overriding one
-        # method is not a guard.
-        net_guard_installed = self._install_net_guard(
-            self.agent_home(run_dir_path), run_dir_path)
+            self._write_run_config(run_dir_path, task, arm, injected, exclude_tools,
+                                   max_turns, run_kwargs, sess, project)
+            # Installed per TASK rather than per segment: a subclass may override `_segment`
+            # (webbench_smoke does), and a guard that a runner can opt out of by overriding one
+            # method is not a guard.
+            net_guard_installed = self._install_net_guard(
+                self.agent_home(run_dir_path), run_dir_path)
 
-        transcript = os.path.join(run_dir_path, "transcript.jsonl")
-        merged, resolved, attempts = {}, False, 0
-        attempt_results = []   # per-attempt verdict, for pass@1 vs pass@N
-        deleted_all, skipped_all, answered = [], [], []
-        scaffold_notes = {}
-        # One guard per ATTEMPT, not per task: each retry is a fresh rollout with its own
-        # turn envelope, and a guard that spent its nudge budget on attempt 1 would leave
-        # attempt 2 unguarded -- understating the mechanism it is there to measure.
-        guards = []
+            transcript = os.path.join(run_dir_path, "transcript.jsonl")
+            merged, resolved, attempts = {}, False, 0
+            attempt_results = []   # per-attempt verdict, for pass@1 vs pass@N
+            deleted_all, skipped_all, answered = [], [], []
+            scaffold_notes = {}
+            # One guard per ATTEMPT, not per task: each retry is a fresh rollout with its own
+            # turn envelope, and a guard that spent its nudge budget on attempt 1 would leave
+            # attempt 2 unguarded -- understating the mechanism it is there to measure.
+            guards = []
 
-        with open(transcript, "w", encoding="utf-8") as tfh:
-            for attempt in range(self.retry):
-                # 1. the evaluator announces the attempt it is starting ...
-                started = sess.next_event("started", self.start_timeout)
-                if started is None:
-                    _log(f"{task_id}: evaluator produced no attempt "
-                         f"(exited={sess.finished}) -- stream broken")
-                    row["stream_broken"] = self._stream_broken = True
-                    break
-                if started["task"] != task_id:
-                    raise RuntimeError(
-                        f"webbench loop desync: the driver is on {task_id!r} but the "
-                        f"evaluator started {started['task']!r}. The driver's task order "
-                        f"must match projects/{project}/tasks.jsonl.")
-
-                # 2. ... then asks the agent for files.
-                req, reply_q = sess.next_request(self.start_timeout)
-                if req is None:
-                    _log(f"{task_id}: no agent request after the Started line")
-                    row["stream_broken"] = self._stream_broken = True
-                    break
-                attempts += 1
-                req_files = req.get("files") or {}
-                guard = self._make_guard(run_kwargs)
-                if guard is not None:
-                    guards.append(guard)
-
-                workspace = os.path.join(run_dir_path, f"ws-attempt{attempt + 1}")
-                self._materialize(workspace, req_files)
-                # Install the arm's external tool baseline ONCE per task-run, before the
-                # first segment. The agent's HOME is per task-run and shared across
-                # attempts and spiral segments, so re-installing per attempt would only
-                # repeat the work; the notes from the first install describe the whole row.
-                if self.scaffold is not None and not scaffold_notes:
-                    scaffold_notes = self._apply_scaffold(
-                        workspace, self.agent_home(run_dir_path), task, run_dir_path)
-                prompt = build_prompt(task, injected, req, project,
-                                      workspace=workspace)
-                with open(os.path.join(run_dir_path,
-                                       f"agent_request_{attempt + 1}.json"), "w",
-                          encoding="utf-8") as fh:
-                    json.dump({"type": req.get("type"), "task": req.get("task"),
-                               "error": req.get("error"),
-                               "files": sorted(req_files)}, fh, indent=2)
-
-                result = self._segment(workspace, prompt, tfh, exclude_tools,
-                                       max_turns, guard)
-                # Spiral rung 1: re-invoke in the SAME workspace on top of the agent's own
-                # edits, with the leakage-safe redirect appended.
-                while guard is not None:
-                    nxt = guard.continuation(prompt)
-                    if not nxt:
+            with open(transcript, "w", encoding="utf-8") as tfh:
+                for attempt in range(self.retry):
+                    # 1. the evaluator announces the attempt it is starting ...
+                    started = sess.next_event("started", self.start_timeout)
+                    if started is None:
+                        _log(f"{task_id}: evaluator produced no attempt "
+                             f"(exited={sess.finished}) -- stream broken")
+                        row["stream_broken"] = self._stream_broken = True
                         break
-                    _log(f"{task_id}: spiral nudge -> segment {guard.segment}")
-                    seg = self._segment(workspace, nxt, tfh, exclude_tools,
-                                        max_turns, guard)
-                    result = self._merge_segments(result, seg)
-                merged = self._merge_segments(merged, result) if merged else result
+                    if started["task"] != task_id:
+                        raise RuntimeError(
+                            f"webbench loop desync: the driver is on {task_id!r} but the "
+                            f"evaluator started {started['task']!r}. The driver's task order "
+                            f"must match projects/{project}/tasks.jsonl.")
 
-                # 3. answer with the files that changed, and let it grade.
-                files, deleted, skipped = self._collect(workspace, req_files, project_dir)
-                deleted_all += deleted
-                skipped_all += skipped
-                answered.append(sorted(files))
-                usage = self._segment_usage(result)
-                reply_q.put({
-                    "files": files,
-                    "inputTokens": (usage.get("input_tokens") or 0)
-                                   + (usage.get("cache_read_input_tokens") or 0)
-                                   + (usage.get("cache_creation_input_tokens") or 0),
-                    "outputTokens": usage.get("output_tokens") or 0,
-                    "trajectory": os.path.join(run_dir_path, "transcript.jsonl"),
-                })
+                    # 2. ... then asks the agent for files.
+                    req, reply_q = sess.next_request(self.start_timeout)
+                    if req is None:
+                        _log(f"{task_id}: no agent request after the Started line")
+                        row["stream_broken"] = self._stream_broken = True
+                        break
+                    attempts += 1
+                    req_files = req.get("files") or {}
+                    guard = self._make_guard(run_kwargs)
+                    if guard is not None:
+                        guards.append(guard)
 
-                verdict = sess.next_event("verdict", self.verdict_timeout)
-                if verdict is None:
-                    _log(f"{task_id}: no verdict within {self.verdict_timeout}s "
-                         f"(exited={sess.finished})")
-                    row["stream_broken"] = self._stream_broken = True
-                    break
-                if verdict["task"] != task_id:
-                    raise RuntimeError(
-                        f"webbench loop desync: verdict for {verdict['task']!r} while the "
-                        f"driver is on {task_id!r}")
-                if not self.keep_workspaces:
-                    shutil.rmtree(workspace, ignore_errors=True)
-                attempt_results.append(bool(verdict["ok"]))
-                if verdict["ok"]:
-                    resolved = True
-                    break
+                    workspace = os.path.join(run_dir_path, f"ws-attempt{attempt + 1}")
+                    self._materialize(workspace, req_files)
+                    # Install the arm's external tool baseline ONCE per task-run, before the
+                    # first segment. The agent's HOME is per task-run and shared across
+                    # attempts and spiral segments, so re-installing per attempt would only
+                    # repeat the work; the notes from the first install describe the whole row.
+                    if self.scaffold is not None and not scaffold_notes:
+                        scaffold_notes = self._apply_scaffold(
+                            workspace, self.agent_home(run_dir_path), task, run_dir_path)
+                    prompt = build_prompt(task, injected, req, project,
+                                          workspace=workspace)
+                    with open(os.path.join(run_dir_path,
+                                           f"agent_request_{attempt + 1}.json"), "w",
+                              encoding="utf-8") as fh:
+                        json.dump({"type": req.get("type"), "task": req.get("task"),
+                                   "error": req.get("error"),
+                                   "files": sorted(req_files)}, fh, indent=2)
 
-        # An `init` task is the one exception: the evaluator's InitTaskRunner reports success
-        # regardless and falls back to src-init, so a failed init does NOT end the stream.
-        if not resolved and task_id != "init" and attempts >= self.retry:
-            self._stream_broken = True
-            _log(f"{task_id}: failed all {attempts} attempts -- the Web-Bench stream ends "
-                 f"here, later tasks are unreached")
+                    result = self._segment(workspace, prompt, tfh, exclude_tools,
+                                           max_turns, guard)
+                    # Spiral rung 1: re-invoke in the SAME workspace on top of the agent's own
+                    # edits, with the leakage-safe redirect appended.
+                    while guard is not None:
+                        nxt = guard.continuation(prompt)
+                        if not nxt:
+                            break
+                        _log(f"{task_id}: spiral nudge -> segment {guard.segment}")
+                        seg = self._segment(workspace, nxt, tfh, exclude_tools,
+                                            max_turns, guard)
+                        result = self._merge_segments(result, seg)
+                    merged = self._merge_segments(merged, result) if merged else result
 
-        row.update(self._row_from_segment(merged))
-        # Web-Bench grades each task with up to TE_WEBBENCH_RETRY attempts, so a task has
-        # TWO defensible resolve metrics and they differ materially (measured on prisma:
-        # 1-4 tasks per arm). Record both rather than picking one:
-        #   resolved_p1  the FIRST attempt passed -- Web-Bench's own headline metric
-        #   resolved_p2  ANY attempt passed (pass@N at the configured retry)
-        # `resolved` stays pass@N: it is what the evaluator itself acts on (a task that
-        # fails every attempt ends the stream), so changing it would change the run, not
-        # just the report. Quote which one you mean -- they are not interchangeable.
-        row["resolved"] = resolved
-        row["resolved_p1"] = attempt_results[0] if attempt_results else None
-        row["resolved_p2"] = any(attempt_results) if attempt_results else None
-        row["webbench_attempt_results"] = attempt_results
-        row["webbench_attempts"] = attempts
-        row["webbench_answered_files"] = answered
-        if deleted_all:
-            row["webbench_unexpressible_deletions"] = sorted(set(deleted_all))
-        if skipped_all:
-            row["webbench_skipped_files"] = sorted(set(skipped_all))
-        row["wall_s"] = round(time.time() - t0, 1)
-        row["untooled_excluded"] = list(exclude_tools or [])
-        # How many times the PreToolUse guard refused a Bash command that reached for the
-        # benchmark's own answers (see te_harness.guards.net_guard). Recorded on EVERY row,
-        # zero included: a guard is only trustworthy if you can see it firing, and a model
-        # that starts routing around it shows up here as a count that falls to zero while
-        # the traces still contain fetches.
-        row["net_guard_blocks"] = self._net_guard_blocks(run_dir_path)
-        # Whether the guard was actually ARMED, which the block count cannot tell you: 0
-        # blocks on an armed guard and 0 blocks on a guard that was never registered are
-        # the same number. Recorded here for the same reason SWE-bench records it -- an
-        # unguarded row must be filterable rather than silently pooled with guarded ones.
-        row["net_guard_installed"] = net_guard_installed
-        # The agent-independent half of the same question, counted off the trace rather
-        # than off the hook: `net_guard_blocks: 0` reads identically on an armed guard that
-        # never fired and on a guard that was never registered, so a row needs both. It
-        # matters most on the Codex lane, where the hook is the second layer and
-        # `answer_key_hosts_blocked` the first.
-        row["answer_key_attempts"] = answer_key_attempts(run_dir_path)
-        # Scaffold provenance (rtk_installed / rtk_hook_registered / scaffold_error / ...).
-        # A failed install ran the task NATIVE, so these fields are what tells a real
-        # scaffold row from a baseline row wearing a scaffold's name -- filter on them
-        # before quoting a scaffold arm's mean.
-        if scaffold_notes:
-            row.update(scaffold_notes)
-            row["scaffold"] = self.scaffold.name
-        if guards:
-            # Summed over the task's attempts, so the ledger sees the total the mechanism
-            # actually spent rather than only the last rollout's share.
-            row["aborted"] = any(g.aborted for g in guards)
-            row["spiral_abort"] = row["aborted"]
-            row["spiral_nudges"] = sum(g.nudges_done for g in guards)
-            row["spiral_abort_suppressed"] = any(
-                getattr(g, "abort_suppressed", False) for g in guards)
-            row["spiral_events"] = [e for g in guards for e in (g.events or [])]
-            row["spiral_judge_tokens"] = sum(g.judge_tokens for g in guards)
-            row["spiral_nudge_writer_tokens"] = sum(g.nudge_writer_tokens for g in guards)
-        _log(f"{task_id} arm={arm} resolved={resolved} attempts={attempts} "
-             f"turns={row.get('num_turns')} eff_tok={pricing.effective_tokens(row):.0f} "
-             f"{row['wall_s']}s")
-        return row, run_dir_path
+                    # 3. answer with the files that changed, and let it grade.
+                    files, deleted, skipped = self._collect(workspace, req_files, project_dir)
+                    deleted_all += deleted
+                    skipped_all += skipped
+                    answered.append(sorted(files))
+                    usage = self._segment_usage(result)
+                    reply_q.put({
+                        "files": files,
+                        "inputTokens": (usage.get("input_tokens") or 0)
+                                       + (usage.get("cache_read_input_tokens") or 0)
+                                       + (usage.get("cache_creation_input_tokens") or 0),
+                        "outputTokens": usage.get("output_tokens") or 0,
+                        "trajectory": os.path.join(run_dir_path, "transcript.jsonl"),
+                    })
+
+                    verdict = sess.next_event("verdict", self.verdict_timeout)
+                    if verdict is None:
+                        _log(f"{task_id}: no verdict within {self.verdict_timeout}s "
+                             f"(exited={sess.finished})")
+                        row["stream_broken"] = self._stream_broken = True
+                        break
+                    if verdict["task"] != task_id:
+                        raise RuntimeError(
+                            f"webbench loop desync: verdict for {verdict['task']!r} while the "
+                            f"driver is on {task_id!r}")
+                    if not self.keep_workspaces:
+                        shutil.rmtree(workspace, ignore_errors=True)
+                    attempt_results.append(bool(verdict["ok"]))
+                    if verdict["ok"]:
+                        resolved = True
+                        break
+
+            # An `init` task is the one exception: the evaluator's InitTaskRunner reports success
+            # regardless and falls back to src-init, so a failed init does NOT end the stream.
+            if not resolved and task_id != "init" and attempts >= self.retry:
+                self._stream_broken = True
+                _log(f"{task_id}: failed all {attempts} attempts -- the Web-Bench stream ends "
+                     f"here, later tasks are unreached")
+
+            row.update(self._row_from_segment(merged))
+            # Web-Bench grades each task with up to TE_WEBBENCH_RETRY attempts, so a task has
+            # TWO defensible resolve metrics and they differ materially (measured on prisma:
+            # 1-4 tasks per arm). Record both rather than picking one:
+            #   resolved_p1  the FIRST attempt passed -- Web-Bench's own headline metric
+            #   resolved_p2  ANY attempt passed (pass@N at the configured retry)
+            # `resolved` stays pass@N: it is what the evaluator itself acts on (a task that
+            # fails every attempt ends the stream), so changing it would change the run, not
+            # just the report. Quote which one you mean -- they are not interchangeable.
+            row["resolved"] = resolved
+            row["resolved_p1"] = attempt_results[0] if attempt_results else None
+            row["resolved_p2"] = any(attempt_results) if attempt_results else None
+            row["webbench_attempt_results"] = attempt_results
+            row["webbench_attempts"] = attempts
+            row["webbench_answered_files"] = answered
+            if deleted_all:
+                row["webbench_unexpressible_deletions"] = sorted(set(deleted_all))
+            if skipped_all:
+                row["webbench_skipped_files"] = sorted(set(skipped_all))
+            row["wall_s"] = round(time.time() - t0, 1)
+            row["untooled_excluded"] = list(exclude_tools or [])
+            # How many times the PreToolUse guard refused a Bash command that reached for the
+            # benchmark's own answers (see te_harness.guards.net_guard). Recorded on EVERY row,
+            # zero included: a guard is only trustworthy if you can see it firing, and a model
+            # that starts routing around it shows up here as a count that falls to zero while
+            # the traces still contain fetches.
+            row["net_guard_blocks"] = self._net_guard_blocks(run_dir_path)
+            # Whether the guard was actually ARMED, which the block count cannot tell you: 0
+            # blocks on an armed guard and 0 blocks on a guard that was never registered are
+            # the same number. Recorded here for the same reason SWE-bench records it -- an
+            # unguarded row must be filterable rather than silently pooled with guarded ones.
+            row["net_guard_installed"] = net_guard_installed
+            # The agent-independent half of the same question, counted off the trace rather
+            # than off the hook: `net_guard_blocks: 0` reads identically on an armed guard that
+            # never fired and on a guard that was never registered, so a row needs both. It
+            # matters most on the Codex lane, where the hook is the second layer and
+            # `answer_key_hosts_blocked` the first.
+            row["answer_key_attempts"] = answer_key_attempts(run_dir_path)
+            # Scaffold provenance (rtk_installed / rtk_hook_registered / scaffold_error / ...).
+            # A failed install ran the task NATIVE, so these fields are what tells a real
+            # scaffold row from a baseline row wearing a scaffold's name -- filter on them
+            # before quoting a scaffold arm's mean.
+            if scaffold_notes:
+                row.update(scaffold_notes)
+                row["scaffold"] = self.scaffold.name
+            if guards:
+                # Summed over the task's attempts, so the ledger sees the total the mechanism
+                # actually spent rather than only the last rollout's share.
+                row["aborted"] = any(g.aborted for g in guards)
+                row["spiral_abort"] = row["aborted"]
+                row["spiral_nudges"] = sum(g.nudges_done for g in guards)
+                row["spiral_abort_suppressed"] = any(
+                    getattr(g, "abort_suppressed", False) for g in guards)
+                row["spiral_events"] = [e for g in guards for e in (g.events or [])]
+                row["spiral_judge_tokens"] = sum(g.judge_tokens for g in guards)
+                row["spiral_nudge_writer_tokens"] = sum(g.nudge_writer_tokens for g in guards)
+            _log(f"{task_id} arm={arm} resolved={resolved} attempts={attempts} "
+                 f"turns={row.get('num_turns')} eff_tok={pricing.effective_tokens(row):.0f} "
+                 f"{row['wall_s']}s")
+            if knowledge_after_tool is not None:
+                # What the hook did, where both facts stay visible: a channel that never
+                # answered reads as 0 calls and 0 characters, which is otherwise
+                # indistinguishable from an arm that was given nothing to deliver.
+                row["knowledge_after_tool_calls"] = channel.calls if channel else 0
+                row["knowledge_injected_chars"] = channel.chars if channel else 0
+                row["knowledge_channel_installed"] = channel_installed
+            return row, run_dir_path
+        finally:
+            if channel is not None:
+                channel.stop()
 
     # ---- accounting hooks (overridden per agent) ---------------------------------------
     # Claude Code reports its token breakdown in the stream's terminal `result` event.

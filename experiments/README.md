@@ -216,16 +216,17 @@ DRYRUN=1 AGENT=claude MODEL=claude-sonnet-5 DOMAIN=swebench LIMIT=1 SEEDS=0 REPO
   bash scripts/launch/main_sweep.sh
 ```
 
-Both need a runner that takes `knowledge_after_tool` first — see the first limit below. The
-two shipped harnesses do not yet, so the driver refuses them for these arms; that integration
-is the next step, and it is deliberately NOT part of the wiring (ticket #29's first
-deliverable is the wiring, and no campaign was run).
+`te_harness.webbench` delivers the channel, so the three arms run on Web-Bench with a real
+per-call delivery; `te_harness.swebench` does not yet, and the driver refuses it there rather
+than filing rows with no injection — see the limits below.
 
 **Compatibility limits — read before planning a campaign.**
 
 | Limit | What it means |
 |---|---|
-| No historical runner delivers the hook yet | `te_harness.swebench` and `te_harness.webbench` do not take `knowledge_after_tool`, so the driver REFUSES a Knowledge arm on them instead of filing rows with no injection. Only `--runner stub` takes the channel today, and it injects nothing (see the next row). A campaign needs a runner that names the parameter, calls it after each executed tool call, and appends the block it returns after that result. |
+| `te_harness.swebench` does not deliver the hook yet | Its agent runs INSIDE the task container, where this repository's Knowledge is not importable and the series' state is not mounted, so the driver REFUSES a Knowledge arm on that lane instead of filing rows with no injection. `te_harness.webbench` runs its agent on the host and does deliver it (next row). |
+| How Web-Bench delivers it | The lane registers a `PostToolUse` hook in the agent's own settings file (`$HOME/.claude/settings.json`, or `$COPILOT_HOME/settings.json` on the Copilot lane) which relays each executed call to the driver's Knowledge over a private unix socket; the block lands after that tool's result. The row carries `knowledge_after_tool_calls`, `knowledge_injected_chars` and `knowledge_channel_installed` — filter on the last before quoting an arm. What the harness PROVES is that the registered command reaches Knowledge (it runs it as the CLI would); that the CLI invokes it rests on the file, the key and the entry shape, and needs one live task to confirm. |
+| An attempt reuses the task's allowance | Web-Bench retries a failed task, and each retry is a fresh rollout, but the 4-card / 300-token allowance is reset per TASK (Knowledge's own rule: one task is one conversation). A second attempt therefore has what the first one left. It can only understate delivery, never double it, and the Knowledge arms run no spiral segment for the same reason. |
 | The stub is a channel check, not a measurement | It runs no agent and names no checkout, so its Knowledge counters read 1 call and 0 cards: it proves the wiring, never a delivery. |
 | The workspace must be a host checkout at the agent's revision | `knowledge_workspace` on the row is where proofs are verified. A container lane must map its own paths to workspace-relative ones in the calls it reports; otherwise detection rejects the path as outside the workspace and nothing is delivered. |
 | No Pi lane | The harness runs Claude Code, Codex and the Copilot CLI. Knowledge is documented for Claude Code, Copilot and Pi; the Pi channel (and its compaction/read-block bookkeeping) is not exercised here. |
@@ -236,6 +237,11 @@ deliverable is the wiring, and no campaign was run).
 `optimizer_tokens`; the per-task Knowledge counters (`facts`, `injectable`, `stale_facts`,
 `after_tool_calls`, `cards_injected`, `proposer_tokens`, `workspace`) ride the stream row in
 `_streams/<repo>__<mode>__stream.jsonl`, exactly as `manual_facts` does on the historical arms.
+The lane that runs the agent on the host adds its delivery's own three, on the stream row too:
+`knowledge_after_tool_calls` (hook payloads answered), `knowledge_injected_chars` (characters
+of Knowledge delivered) and `knowledge_channel_installed` (the hook answered the installer's
+probe). Read them together: a cell with 0 calls on `knowledge_channel_installed: true` was
+given nothing to deliver, while `false` means the delivery never had a chance.
 Cost and resolve rate are read separately (`aggregate.py`, `compare_arms.py`), paired by task
 and seed, and never pooled across agents or models.
 
