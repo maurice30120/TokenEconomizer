@@ -43,6 +43,22 @@ te_dryrun_skips_billed() {
   return 0
 }
 
+# te_require_timeout — the billed preflights below bound the CLI with `timeout`, which macOS
+# does NOT ship. Without it the probe's subshell exits 127 with "timeout: command not
+# found", and every "did the CLI refuse?" test below reads that as a REFUSAL-FREE answer:
+# te_check_copilot_model would print "serves; effort accepted" for a model nobody asked
+# about, then launch a 200-cell lane on credentials that were never checked. So this is a
+# launch-time error, in the same class as a missing key, not a warning.
+te_require_timeout() {
+  command -v timeout >/dev/null 2>&1 && return 0
+  echo "!! 'timeout' is not on PATH, and every billed preflight below bounds the CLI with it." >&2
+  echo "   macOS does not ship it; install GNU coreutils and put its gnubin on PATH:" >&2
+  echo "     brew install coreutils" >&2
+  echo "     export PATH=\"\$(brew --prefix coreutils)/libexec/gnubin:\$PATH\"" >&2
+  echo "   (a shell function named 'timeout' is not enough: the probes run it in a subshell)" >&2
+  exit 2
+}
+
 # te_require_key <VAR> [...] — fail fast before burning Docker time on a missing credential.
 te_require_key() {
   local missing=() k
@@ -319,6 +335,7 @@ te_check_copilot_auth() {
     echo "[env] routing: native Copilot (on-disk GitHub auth, not probed on a dry run)"
     return 0
   fi
+  te_require_timeout
   local try
   for try in 1 2; do
     out="$(timeout 120 "$bin" -p "ok" --no-color --output-format json \
@@ -361,6 +378,7 @@ te_check_copilot_model() {
   # 'auto' (the router) never takes an effort level; the runner already records null.
   [[ -z "$model" || "$model" == "auto" ]] && return 0
   te_dryrun_skips_billed "copilot model/effort" && return 0
+  te_require_timeout
   # Idempotent, but keyed to the MODEL it was decided for: te_detach re-execs this script
   # and the exports below survive into the detached copy, so without this the probe is paid
   # for twice per launch -- while a bare "already set" check would let a stale value from a

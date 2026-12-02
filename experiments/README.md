@@ -41,6 +41,19 @@ python -m pytest tests -q
 bash scripts/launch/smoke_test.sh         # every arm wired end to end, with a stub agent
 ```
 
+**1b. macOS hosts.** The stock `/bin/bash` is 3.2 (2006), and the launchers use `mapfile` and
+empty arrays under `set -u`, so they fail on it before planning a cell (`ARM_ARGS[@]: unbound
+variable`). Run them with a bash 5, and put GNU `timeout` on PATH: macOS has neither, and the
+launchers' billed preflights bound the CLI with `timeout` — its absence turns "the probe could
+not run" into "the model serves", and a lane then runs on unchecked credentials
+(`te_require_timeout` now refuses at launch rather than guessing).
+
+```bash
+brew install bash coreutils
+export PATH="/opt/homebrew/bin:/opt/homebrew/opt/coreutils/libexec/gnubin:$PATH"
+bash --version | head -1        # 5.x, not 3.2
+```
+
 **2. SWE-Bench.** Pick a data directory outside the repository, and use its canonical path:
 Web-Bench fails every test when reached through a symlink.
 
@@ -67,6 +80,18 @@ export TOKENECONOMIZER_WEBBENCH_PROJECTS="$DATA/web-bench/projects"
 export TOKENECONOMIZER_WEBBENCH_TASKS="$DATA/webbench_tasks.json"
 python scripts/webbench_tasks_from_yaml.py --all    # zustand ships only tasks.yml
 python scripts/export_webbench_tasks.py
+```
+
+Web-Bench ships `libraries/test-util/test.sh` with CRLF line endings, and the evaluator runs it
+with bash: every test then fails with `\r: command not found` and `syntax error near unexpected
+token 'elif'`, i.e. a zero that has nothing to do with the agent. Fix it once — the five projects
+symlink to this one file:
+
+```bash
+python3 - "$DATA/web-bench/libraries/test-util/test.sh" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1]); p.write_bytes(p.read_bytes().replace(b"\r\n", b"\n"))
+PY
 ```
 
 **4. Keys and paths.** `cp .env.example .env`, then fill it in with absolute paths (the file
@@ -225,7 +250,7 @@ than filing rows with no injection — see the limits below.
 | Limit | What it means |
 |---|---|
 | `te_harness.swebench` does not deliver the hook yet | Its agent runs INSIDE the task container, where this repository's Knowledge is not importable and the series' state is not mounted, so the driver REFUSES a Knowledge arm on that lane instead of filing rows with no injection. `te_harness.webbench` runs its agent on the host and does deliver it (next row). |
-| How Web-Bench delivers it | The lane registers a `PostToolUse` hook in the agent's own settings file (`$HOME/.claude/settings.json`, or `$COPILOT_HOME/settings.json` on the Copilot lane) which relays each executed call to the driver's Knowledge over a private unix socket; the block lands after that tool's result. The row carries `knowledge_after_tool_calls`, `knowledge_injected_chars` and `knowledge_channel_installed` — filter on the last before quoting an arm. What the harness PROVES is that the registered command reaches Knowledge (it runs it as the CLI would); that the CLI invokes it rests on the file, the key and the entry shape, which are per agent and were not re-verified live here: Claude Code gets `PostToolUse` with the nested handler list, the Copilot lane `postToolUse` with a flat one (its own spelling, as for the network guard). No matcher is registered on either, so "every tool reaches it" is unproven. Provenance, so nobody quotes more than was shown: the file, the nested entry and the interpreter are the ones the guard already arms on that CLI (live, 2026-09-08), and `docs/PLUGIN.md` §3 records `PostToolUse` `additionalContext` reaching Claude Code's model (2.1.286, 2026-09-30) -- but this registration was NOT run live: the development machine has no Claude Code subscription (the CLI is there, the credentials are not). Assembling two verified halves is not a verified whole. The Copilot lane has both the CLI and a `~/.copilot` config there, so it is the lane a one-task probe can confirm first. |
+| How Web-Bench delivers it | The lane registers a `PostToolUse` hook in the agent's own settings file (`$HOME/.claude/settings.json`, or `$COPILOT_HOME/settings.json` on the Copilot lane) which relays each executed call to the driver's Knowledge over a private unix socket; the block lands after that tool's result. The row carries `knowledge_after_tool_calls`, `knowledge_injected_chars` and `knowledge_channel_installed` — filter on the last before quoting an arm, and on `knowledge_after_tool_calls > 0` on the first task that reads a covered file. One half is now live, not assembled: `experiments/scripts/knowledge_copilot_probe.py` (Copilot 1.0.119, 2026-12-02) watched the CLI invoke the registered `postToolUse` entry on BOTH tool calls of a task (`view` and `bash`), and append its `additionalContext` to that tool's result — `Tool "view" succeeded. Additional guidance from postToolUse hooks: …` — carrying a random nonce only a delivered block can reveal. No matcher is registered, so every call type reaches it; on this lane that is now measured rather than argued. What the probe had to fix first is worth knowing before reading any earlier Copilot row: this CLI validates `timeout` as a NUMBER, and the string `"60"` Claude Code accepts made it reject the WHOLE settings document — the network guard's entry with it — so a lane whose hooks were never armed looked like one whose hooks never had to fire. The CLAUDE half still rests on the file rather than a live run: `PostToolUse` with the nested handler list is what the guard already arms there (live, 2026-09-08), and `docs/PLUGIN.md` §3 records its `additionalContext` reaching Claude Code's model (2.1.286, 2026-09-30) — but this registration was never run on that CLI: the development machine has no Claude Code subscription (the CLI is there, the credentials are not). Assembling two verified halves is not a verified whole. |
 | A Knowledge task keeps its checkouts | The fold runs after the task returns and verifies each proof against a revision root, so the attempt workspaces survive on a Knowledge arm and `knowledge_workspace` names the last one; an earlier attempt's ref is re-verified against it and refused if it no longer holds. Every other arm still deletes them (and `TE_KEEP_WORKSPACES=1` keeps them for all arms, for debugging). |
 | An attempt reuses the task's allowance | Web-Bench retries a failed task, and each retry is a fresh rollout, but the 4-card / 300-token allowance is reset per TASK (Knowledge's own rule: one task is one conversation). A second attempt therefore has what the first one left. It can only understate delivery, never double it, and the Knowledge arms run no spiral segment for the same reason. |
 | The stub is a channel check, not a measurement | It runs no agent and names no checkout, so its Knowledge counters read 1 call and 0 cards: it proves the wiring, never a delivery. |

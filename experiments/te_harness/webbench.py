@@ -1863,8 +1863,15 @@ class CopilotWebBenchRunner(WebBenchRunner):
         The guard's `matcher: "bash"` is the guard's question, not Knowledge's. No matcher is
         what the plugin's own Copilot manifest registers, i.e. every tool; matching every call
         on THIS CLI is the part a live task still has to confirm -- as the README says.
+
+        `timeout` is a NUMBER here, not the `"60"` Claude Code accepts (1.0.119, verified live
+        by `experiments/scripts/knowledge_copilot_probe.py`): given a string, this CLI rejects
+        the WHOLE settings document -- `hooks.postToolUse[0].timeout: timeout must be a
+        number` -- so the file loads, nothing is armed, and `net_guard_blocks: 0` looks exactly
+        like a guard that never fired. The first live probe of this lane registered `"60"`,
+        the agent made its two tool calls, and the hook was never invoked.
         """
-        return {"type": "command", "command": command, "timeout": "60"}
+        return {"type": "command", "command": command, "timeout": 60}
 
     def prepare_agent_home(self, home):
         """Link the per-task HOME's package cache to the real one before installing.

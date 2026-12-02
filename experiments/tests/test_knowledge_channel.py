@@ -348,6 +348,11 @@ def test_the_copilot_lane_speaks_copilot_hook_shapes(tmp_path):
         assert "PostToolUse" not in hooks and "PreToolUse" not in hooks
         # FLAT: the handler sits at the entry's own level, not under a nested `hooks` list
         assert entry["type"] == "command" and "hooks" not in entry
+        # The CLI validates `timeout` as a NUMBER. Given the `"60"` Claude Code accepts, it
+        # rejects the WHOLE settings document -- the net guard's entry with it -- so nothing
+        # is armed and a live row reads exactly like a lane whose hooks never had to fire
+        # (verified live on 1.0.119: "hooks.postToolUse[0].timeout: timeout must be a number").
+        assert entry["timeout"] == 60, "a string timeout disarms this CLI's whole settings file"
         done = _run_hook(entry["command"], _claude(checkout / "concat.py", checkout))
         assert json.loads(done.stdout)["additionalContext"] == BLOCK
     finally:
