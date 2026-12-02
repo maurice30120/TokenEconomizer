@@ -451,6 +451,17 @@ def symbol_candidate(**fields):
     return {key: value for key, value in candidate.items() if value is not None}
 
 
+def test_the_proposer_prompt_asks_for_a_declaration_as_the_digest_lists_it(tmp_path):
+    """The prompt asks for the qualified form the digest lists, prefers a symbol proof when the
+    claim describes a specific declaration -- a complete read included -- and no longer asks for
+    a bare name. The phrasing is the prompt's own: this holds the rules it states, not a
+    sentence."""
+    prompt = symbols_stage(tmp_path)._proposal_prompt()
+    assert "qualified" in prompt and "unqualified" not in prompt
+    assert "symbol proof" in prompt
+    assert "complete read" in prompt
+
+
 def test_a_complete_read_proves_a_short_symbol_under_its_qualified_form(tmp_path):
     """The proposer may keep writing the short form: the file declares it once, so it resolves,
     and the only form stored and matched is the qualified one."""
