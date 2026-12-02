@@ -4,18 +4,13 @@ What a tool call that names a file or a symbol is given: the eligible Knowledge 
 make eligible, ranked and cut to the budgets, as the text the plugin injects after that call.
 The distiller specialization -- the proposal, admission and state -- is `distiller`; the fold
 step that drives it on a finished session is `fold`."""
-import hashlib
 import json
 import os
 import re
 
 from .distiller import (COMMENTS_HEADER, DIGEST_HEADER, EXCERPTS_HEADER,  # re-exported
                         KnowledgeDistiller, SIGNALS_HEADER, proofs_of)
-
-
-def workspace_id(repo, workspace):
-    key = hashlib.sha256(os.fsencode(os.path.realpath(workspace))).hexdigest()
-    return repo + "--" + key
+from .paths import workspace_id  # re-exported: the identity a stage is loaded under
 
 
 # Strength of a match; 0 means the request does not name it. A signal's kind -- `"symbol"` or
