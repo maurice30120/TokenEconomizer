@@ -16,10 +16,16 @@ runner is threaded) and calls each mechanism's post-task hook in a fixed order
 `adapter` is the DomainAdapter the mechanisms read the task domain through (default
 SwebenchAdapter). `runner` may be an AgentRunner or a bare ``(prompt, model) ->
 (text, eff_tokens)`` optimizer callable; it is adapted for the mechanisms automatically.
+
+Knowledge is wired through the same hooks, but it does not deliver a prefix: `run_kwargs`
+hands the runner a `knowledge_after_tool` hook, which the runner calls after each executed
+tool call (see `te_bench.knowledge_stage`). A config with Knowledge off builds nothing, so
+an arm that existed before it behaves exactly as it did.
 """
 from tokeneconomizer.config import EconomizerConfig
 from .runner import as_optimizer_callable
 from .adapters.swebench import SwebenchAdapter
+from .knowledge_stage import KnowledgeStage
 from tokeneconomizer.microskills import PrefixStage
 from tokeneconomizer.toolprune import ToolingStage
 from .spiral_stage import SpiralStage
@@ -64,6 +70,18 @@ class Economizer:
             runner=spiral_runner, optimizer_model=optimizer_model,
             adapter=self.adapter, agent=agent)
 
+        # ---- knowledge ----
+        # The real `tokeneconomizer.knowledge` cycle: the paid proposer after each task, the
+        # live injection hook inside it. `results_root` is the series' own cell, which is
+        # what keeps one arm's or one seed's state out of another's. Off (the default)
+        # builds nothing at all, so no historical arm pays for it.
+        self.knowledge = None
+        if config.knowledge.enabled:
+            self.knowledge = KnowledgeStage(
+                config.knowledge, repo, results_root, fresh,
+                runner=_resolve() if config.knowledge.paid else None,
+                optimizer_model=optimizer_model, agent=agent)
+
     @classmethod
     def from_args(cls, args, *, repo, results_root, fresh, runner=None,
                   make_runner=None, adapter=None):
@@ -83,16 +101,24 @@ class Economizer:
         return self.tooling.build_tools(task, i)
 
     def run_kwargs(self, task):
-        """Per-task runner kwargs from the tooling and spiral mechanisms."""
+        """Per-task runner kwargs from the tooling, spiral and knowledge mechanisms."""
         out = dict(self.tooling.run_kwargs(task))
         out.update(self.spiral.run_kwargs(task))
+        if self.knowledge is not None:
+            out.update(self.knowledge.run_kwargs(task))
         return out
 
     def after_task(self, task, row, run_dir_path, srow):
         """Run every mechanism's post-task hook in a fixed order and return
-        (opt_tokens, reason|None). `reason` is set only by the injection stage."""
+        (opt_tokens, reason|None). `reason` names the injection stage that ran, else
+        Knowledge when it is the one that folded the task."""
         self.tooling.after_task(task, row, run_dir_path, srow)
         self.spiral.after_task(task, row, run_dir_path, srow)
+        opt_tokens, reason = 0, None
         if self.config.injection.enabled:
-            return self.injection.after_task(task, row, run_dir_path, srow)
-        return 0, None
+            opt_tokens, reason = self.injection.after_task(task, row, run_dir_path, srow)
+        if self.knowledge is not None:
+            paid, knowledge_reason = self.knowledge.after_task(task, row, run_dir_path, srow)
+            opt_tokens += paid
+            reason = reason or knowledge_reason
+        return opt_tokens, reason

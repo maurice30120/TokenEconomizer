@@ -122,6 +122,10 @@ class Host:
     end_run = "Press Ctrl+C to end the run."
     # Whether context returned from UserPromptSubmit reaches the model (verified per host).
     prompt_context = False
+    # Whether context returned from PostToolUse reaches the model after the tool's result, at
+    # the end of the conversation (verified per host, 2026-11-24: Claude Code, Copilot, Pi).
+    # No host accepts it before the call: see "PreToolUse" in docs/PLUGIN.md.
+    tool_context = False
 
     def session_id(self, p):
         return str(p.get("session_id") or "")
@@ -311,6 +315,7 @@ class ClaudeCode(Host):
     # `claude -p` prints it not at all; Claude's own reply is in the main view and in the output.
     relays_notices = True
     prompt_context = True
+    tool_context = True                # verified: PostToolUse additionalContext follows the call
 
     def turn_key(self, p):
         return str(p.get("prompt_id") or "")
@@ -436,6 +441,8 @@ class Pi(Host):
     """
     name = "pi"
     prompt_context = True              # the extension appends it to the session's section
+    tool_context = True                # verified 1.6.0: its steering message follows the result
+
     # 1.3.0: Esc aborts the turn and its command; Ctrl+C ends `pi -p`, but a command it started
     # runs on (detached) until it finishes.
     interrupt = "Press Esc to abort it."
@@ -1135,6 +1142,7 @@ class Copilot(Host):
     name = "copilot"
     interrupt = "Press Esc twice to interrupt it."  # 1.0.101: "esc esc interrupt"
     prompt_context = True              # verified: top-level additionalContext
+    tool_context = True                # verified 1.0.114: appended to the tool's result
     # 1.0.102 rebuilds a resumed conversation's first message without it, dropping the facts
     # and missing the prompt cache; the same text given again rebuilds it as it was.
     keeps_start_context = False

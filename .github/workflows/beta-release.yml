@@ -1,0 +1,42 @@
+name: beta-release
+
+# Publishes the plugin bundle of feat/knowledge on the rolling `beta` pre-release, with the
+# installer next to it: scripts/install-beta.sh is what `curl ... | bash` runs.
+on:
+  push:
+    branches: [feat/knowledge]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: beta-release
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: python -m pip install pytest
+      - name: Fast checks
+        run: python -m pytest tests/test_plugin_package.py -q
+      - name: Build the bundle
+        run: |
+          python scripts/build_plugin.py --out dist/marketplace
+          (cd dist/marketplace && python -m zipfile -c ../tokeneconomizer-beta.zip .)
+          (cd dist && sha256sum tokeneconomizer-beta.zip > tokeneconomizer-beta.zip.sha256)
+          cp scripts/install-beta.sh dist/install.sh
+      - name: Publish the beta pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete beta --cleanup-tag --yes || true
+          gh release create beta dist/tokeneconomizer-beta.zip dist/tokeneconomizer-beta.zip.sha256 \
+            dist/install.sh --prerelease --target "$GITHUB_SHA" --title "beta (${GITHUB_SHA::7})" \
+            --notes "Rolling build of feat/knowledge at $GITHUB_SHA. Install: \`curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/download/beta/install.sh | bash -s -- --knowledge --microskills\`"

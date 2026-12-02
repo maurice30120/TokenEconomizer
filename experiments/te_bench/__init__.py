@@ -6,6 +6,8 @@ run those mechanisms over benchmark streams, and nothing in the core or the plug
 
   * `adapters/`   -- the benchmark domains (SWE-bench, Web-Bench, CredData, ReposVul, ...).
   * `facade`      -- `Economizer`, the three mechanisms wired around one adapter.
+  * `knowledge_stage` -- Knowledge on a stream: the real cycle after each task, and the
+                    per-tool-call delivery hook a runner calls inside it.
   * `runner`      -- the `AgentRunner` seam a harness implements (te_harness is the reference).
   * `workloads`   -- the exact task sets the experiments ran.
   * `arms`, `mechanism_arms`, `_armspec` -- the named experiment arms.

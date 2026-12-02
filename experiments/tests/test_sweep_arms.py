@@ -36,7 +36,7 @@ SP = _load("_sweep_plan", os.path.join(_REPO, "scripts", "sweep_plan.py"))
 
 def _active(cfg):
     """The set of mechanism names this config switches on."""
-    return {name for name in ("injection", "tooling", "spiral")
+    return {name for name in ("injection", "tooling", "spiral", "knowledge")
             if getattr(cfg, name).enabled}
 
 

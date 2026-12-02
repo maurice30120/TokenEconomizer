@@ -1,0 +1,185 @@
+from tokeneconomizer.knowledge.proof import file_proof, verify_file
+
+
+def test_file_proof_attests_observed_bytes_and_can_recover(tmp_path):
+    path = tmp_path / "source.txt"
+    path.write_bytes(b"original\n")
+    proof = file_proof(tmp_path, "source.txt", b"original\n", complete=True)
+    assert proof is not None
+    assert verify_file(tmp_path, proof)
+    path.write_bytes(b"changed\n")
+    assert not verify_file(tmp_path, proof)
+    path.unlink()
+    assert not verify_file(tmp_path, proof)
+    path.write_bytes(b"original\n")
+    assert verify_file(tmp_path, proof)
+
+
+def test_partial_or_unverifiable_observation_is_not_a_proof(tmp_path):
+    assert file_proof(tmp_path, "source.txt", b"prefix", complete=False) is None
+    assert file_proof(tmp_path, "source.txt", "text", complete=True) is None
+    assert file_proof(tmp_path, "../outside", b"data", complete=True) is None
+
+
+def test_malformed_or_cyclic_proof_fails_closed(tmp_path):
+    (tmp_path / "cycle").symlink_to("cycle")
+    assert not verify_file(tmp_path, {"path": "cycle", "sha256": "x"})
+    assert not verify_file(tmp_path, {})
+
+
+def test_symbol_proof_tracks_code_but_not_comments_or_other_symbols(tmp_path):
+    from tokeneconomizer.knowledge.proof import symbol_proof, verify_proof
+    path = tmp_path / "source.py"
+    original = b"def alpha():\n    # old\n    return 1\n\ndef beta():\n    return 2\n"
+    path.write_bytes(original)
+    proof = symbol_proof(tmp_path, "source.py", original, "alpha")
+    assert proof and verify_proof(tmp_path, proof)
+    path.write_bytes(original.replace(b"# old", b"# new").replace(b"return 2", b"return 3"))
+    assert verify_proof(tmp_path, proof)
+    path.write_bytes(original.replace(b"return 1", b"return 9"))
+    assert not verify_proof(tmp_path, proof)
+
+
+def test_multiple_languages_and_ambiguity(tmp_path):
+    from tokeneconomizer.knowledge.proof import symbol_proof, verify_proof
+    examples = {"code.js": b"function foo() { return 1; }\n", "code.go": b"package main\nfunc foo() int { return 1 }\n", "code.rs": b"fn foo() -> i32 { 1 }\n", "code.c": b"int foo() { return 1; }\n", "code.java": b"class A { int foo() { return 1; } }\n"}
+    for filename, data in examples.items():
+        (tmp_path / filename).write_bytes(data)
+        proof = symbol_proof(tmp_path, filename, data, "foo")
+        assert proof and verify_proof(tmp_path, proof), filename
+    duplicate = b"def foo(): pass\ndef foo(): pass\n"
+    assert symbol_proof(tmp_path, "code.py", duplicate, "foo") is None
+    assert symbol_proof(tmp_path, "code.unknown", b"foo", "foo") is None
+
+
+def test_missing_parser_invalidates_existing_symbol(tmp_path, monkeypatch):
+    from tokeneconomizer.knowledge.proof import symbol_proof, verify_proof
+    import tree_sitter_language_pack
+    data = b"def foo():\n    return 1\n"
+    (tmp_path / "code.py").write_bytes(data)
+    proof = symbol_proof(tmp_path, "code.py", data, "foo")
+    assert proof
+    def unavailable(*args):
+        raise LookupError("unavailable")
+    monkeypatch.setattr(tree_sitter_language_pack, "get_parser", unavailable)
+    assert not verify_proof(tmp_path, proof)
+
+
+def test_a_read_crossing_a_declaration_proves_only_that_whole_symbol(tmp_path):
+    from tokeneconomizer.knowledge.proof import symbol_proofs_in, verify_proof
+    data = b"def alpha():\n    return 1\n\ndef beta():\n    return 2\n"
+    (tmp_path / "source.py").write_bytes(data)
+    # the read saw one line inside `alpha`, and nothing of `beta`
+    proofs = symbol_proofs_in(tmp_path, "source.py", data, 2, 2)
+    assert list(proofs) == ["alpha"]
+    assert proofs["alpha"]["kind"] == "symbol" and proofs["alpha"]["path"] == "source.py"
+    assert verify_proof(tmp_path, proofs["alpha"])
+    # the proof is over the whole declaration: an unread line of it still invalidates
+    (tmp_path / "source.py").write_bytes(data.replace(b"return 1", b"return 9"))
+    assert not verify_proof(tmp_path, proofs["alpha"])
+    (tmp_path / "source.py").write_bytes(data.replace(b"    return 1", b"    return 1  # why"))
+    assert verify_proof(tmp_path, proofs["alpha"])
+
+
+def test_a_read_crossing_no_declaration_proves_nothing(tmp_path):
+    from tokeneconomizer.knowledge.proof import symbol_proofs_in
+    data = b"# header\nimport os\n\ndef alpha():\n    return 1\n"
+    (tmp_path / "source.py").write_bytes(data)
+    assert symbol_proofs_in(tmp_path, "source.py", data, 1, 2) == {}
+    assert symbol_proofs_in(tmp_path, "source.py", data, 3, 3) == {}
+    assert list(symbol_proofs_in(tmp_path, "source.py", data, 4, 4)) == ["alpha"]
+
+
+def test_decorators_belong_to_the_symbol_a_read_crossed(tmp_path):
+    from tokeneconomizer.knowledge.proof import symbol_proofs_in, verify_proof
+    data = b"@cached\ndef alpha():\n    return 1\n"
+    (tmp_path / "source.py").write_bytes(data)
+    # the decorator line alone crosses the declaration, and the proof covers the decorator
+    proof = symbol_proofs_in(tmp_path, "source.py", data, 1, 1)["alpha"]
+    assert verify_proof(tmp_path, proof)
+    (tmp_path / "source.py").write_bytes(data.replace(b"@cached", b"@chached"))
+    assert not verify_proof(tmp_path, proof)
+
+
+def test_a_read_inside_a_nested_symbol_proves_both(tmp_path):
+    from tokeneconomizer.knowledge.proof import symbol_proofs_in
+    data = b"def outer():\n    def inner():\n        return 1\n    return inner\n"
+    (tmp_path / "source.py").write_bytes(data)
+    assert sorted(symbol_proofs_in(tmp_path, "source.py", data, 3, 3)) == ["inner", "outer"]
+
+
+def test_an_ambiguous_or_unparsable_file_proves_nothing(tmp_path):
+    from tokeneconomizer.knowledge.proof import symbol_proofs_in
+    duplicate = b"def alpha():\n    return 1\n\ndef alpha():\n    return 2\n"
+    (tmp_path / "source.py").write_bytes(duplicate)
+    assert symbol_proofs_in(tmp_path, "source.py", duplicate, 2, 2) == {}
+    broken = b"def alpha(:\n    return 1\n"
+    assert symbol_proofs_in(tmp_path, "broken.py", broken, 1, 1) == {}
+    assert symbol_proofs_in(tmp_path, "notes.txt", b"def alpha():\n    return 1\n", 1, 1) == {}
+    assert symbol_proofs_in(tmp_path, "source.py", duplicate, 4, 99) == {}
+
+
+def test_a_typescript_exported_function_is_a_symbol_too(tmp_path):
+    from tokeneconomizer.knowledge.proof import symbol_proofs_in, verify_proof
+    data = (b"export function alpha(): number {\n  return 1;\n}\n\nexport function beta() {\n"
+            b"  return 2;\n}\n")
+    (tmp_path / "code.ts").write_bytes(data)
+    proofs = symbol_proofs_in(tmp_path, "code.ts", data, 3, 4)
+    assert list(proofs) == ["alpha"]
+    assert verify_proof(tmp_path, proofs["alpha"])
+    (tmp_path / "code.ts").write_bytes(data.replace(b"return 1", b"return 3"))
+    assert not verify_proof(tmp_path, proofs["alpha"])
+
+
+STORE = b"class Store:\n    def read(self):\n        return 1\n\n\nclass Buffer:\n    def read(self):\n        return 2\n"
+
+
+def test_a_declaration_is_proved_under_its_container_chain(tmp_path):
+    """A method is proved under the container that declares it, so two methods of one leaf name
+    are two symbols, each proved by the read that crossed it; a declaration no container holds
+    keeps its bare name."""
+    from tokeneconomizer.knowledge.proof import symbol_proof, symbol_proofs_in, verify_proof
+    (tmp_path / "store.py").write_bytes(STORE)
+    crossed = symbol_proofs_in(tmp_path, "store.py", STORE, 3, 3)
+    # The method is named by what declares it, and the class itself has no container.
+    assert "Store.read" in crossed and "read" not in crossed and "Store" in crossed
+    assert verify_proof(tmp_path, crossed["Store.read"])
+    assert "Buffer.read" in symbol_proofs_in(tmp_path, "store.py", STORE, 8, 8)
+    # A short name the file declares more than once designates no single declaration.
+    assert symbol_proof(tmp_path, "store.py", STORE, "read") is None
+    nested = b"class Outer:\n    class Inner:\n        def go(self):\n            return 1\n"
+    (tmp_path / "nested.py").write_bytes(nested)
+    assert "Outer.Inner.go" in symbol_proofs_in(tmp_path, "nested.py", nested, 4, 4)
+    plain = b"def parse_token():\n    return 1\n"
+    (tmp_path / "plain.py").write_bytes(plain)
+    assert list(symbol_proofs_in(tmp_path, "plain.py", plain, 1, 1)) == ["parse_token"]
+
+
+def test_a_short_symbol_is_resolved_to_the_one_declaration_the_file_holds(tmp_path):
+    """The proposer may name a declaration by its leaf name: the proof it makes is stored under
+    the qualified form, which is the name it answers to from then on."""
+    from tokeneconomizer.knowledge.proof import symbol_proof, verify_proof
+    data = b"class Store:\n    def read(self):\n        return 1\n"
+    (tmp_path / "store.py").write_bytes(data)
+    proof = symbol_proof(tmp_path, "store.py", data, "read")
+    assert proof["symbol"] == "Store.read" and verify_proof(tmp_path, proof)
+    (tmp_path / "store.py").write_bytes(data.replace(b"return 1", b"return 2"))
+    assert not verify_proof(tmp_path, proof)
+
+
+def test_one_qualified_name_declared_twice_proves_nothing(tmp_path):
+    from tokeneconomizer.knowledge.proof import symbol_proof, symbol_proofs_in
+    data = b"class Store:\n    def read(self):\n        return 1\n    def read(self):\n        return 2\n"
+    (tmp_path / "store.py").write_bytes(data)
+    assert symbol_proof(tmp_path, "store.py", data, "Store.read") is None
+    assert symbol_proof(tmp_path, "store.py", data, "read") is None
+    assert "Store.read" not in symbol_proofs_in(tmp_path, "store.py", data, 3, 3)
+
+
+def test_a_go_method_is_qualified_by_the_type_it_is_declared_on(tmp_path):
+    from tokeneconomizer.knowledge.proof import symbol_proofs_in
+    data = (b"package main\n\nfunc (s *Store) Read() int {\n\treturn 1\n}\n\n"
+            b"func (b *Buffer) Read() int {\n\treturn 2\n}\n")
+    (tmp_path / "main.go").write_bytes(data)
+    assert list(symbol_proofs_in(tmp_path, "main.go", data, 4, 4)) == ["Store.Read"]
+    assert list(symbol_proofs_in(tmp_path, "main.go", data, 8, 8)) == ["Buffer.Read"]

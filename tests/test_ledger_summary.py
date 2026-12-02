@@ -44,6 +44,21 @@ def test_a_session_priced_at_zero_is_priced():
     assert (s["sessions"], s["priced_sessions"], s["effective_tokens"]) == (1, 1, 0)
 
 
+def test_knowledge_cards_are_counted_once_and_imported_sessions_apart():
+    """A Knowledge is delivered after a tool call, so its cards come from the session records:
+    a card given in two sessions is one card, and an imported session folded Knowledge without
+    delivering any of its own."""
+    s = accounting.summarize([
+        {"kind": "session", "knowledge": {"injected_cards": ["a", "b"]}},
+        {"kind": "session", "knowledge": {"injected_cards": ["b", "c"]}},
+        {"kind": "session"},
+        {"kind": "session", "imported": True, "knowledge": {"optimizer_tokens": 12}},
+        {"kind": "session", "imported": True},
+    ])
+    assert s["knowledge_cards"] == 3
+    assert s["knowledge_imported_sessions"] == 1
+
+
 def test_an_empty_ledger_has_no_overhead_share():
     s = accounting.summarize([])
     assert (s["sessions"], s["effective_tokens"], s["overhead_tokens"]) == (0, 0, 0)

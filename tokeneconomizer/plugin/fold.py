@@ -2,7 +2,9 @@
 
 It runs the mechanisms' own classes over the finished session: `PrefixStage` learns and renders
 the micro-skills (the LLM-free facts, plus the paid proposer when allowed), and `ToolingStage`
-accrues tool pruning's used-tool and unused-streak evidence.
+accrues tool pruning's used-tool and unused-streak evidence. Knowledge's own fold step lives in
+the Knowledge package (`tokeneconomizer.knowledge.fold`); this file keeps only its call site,
+the execution order, the locks and the ledger rows.
 A session is one "task" of the repository's stream for both, the unit they were built around.
 
 Two adaptations, both forced by the setting:
@@ -19,6 +21,7 @@ Each session is folded once, at its first end, keyed by session id; a resumed se
 re-folded, because counting the same trajectory twice would hand the fact lifecycle confirmations
 it did not earn.
 """
+import json
 import os
 import shutil
 import tempfile
@@ -72,7 +75,17 @@ def _microskills_config(ctx, profile):
                            max_tokens=ctx.config.microskills_max_tokens)
 
 
-def _fold_microskills(ctx, adapter, run_dir, session_id, injected=None, imported=False):
+def _proposer_runner(ctx):
+    """The paid proposer's runner for this fold: the host's CLI unless it is not signed in
+    (`sidecall.paused`), when the local fallback answers. The micro-skills fold and the
+    Knowledge fold build the same runner (the latter receives it: Knowledge must not import
+    the plugin runtime)."""
+    return (sidecall.runner_for(ctx.host.name, ctx.config, role="proposer")
+            if not sidecall.paused(ctx.host.name, ctx.root)
+            else sidecall.local_runner("proposer", ctx.config))
+
+
+def _fold_microskills(ctx, adapter, run_dir, session_id, injected=None, imported=False, shared=None):
     profile = ctx.config.microskills
     if profile == "off":
         return None
@@ -83,11 +96,10 @@ def _fold_microskills(ctx, adapter, run_dir, session_id, injected=None, imported
     # layer learns from it, and the proposer waits for sessions the plugin sees end.
     runner = None
     if icfg.paid and not imported:
-        runner = (sidecall.runner_for(ctx.host.name, ctx.config, role="proposer")
-                  if not sidecall.paused(ctx.host.name, ctx.root)
-                  else sidecall.local_runner("proposer", ctx.config))
+        runner = _proposer_runner(ctx)
     stage = PrefixStage(icfg, ctx.repo.label, ctx.mech_dir, False, runner=runner,
-                        optimizer_model="agent", adapter=adapter, agent=ctx.host.name)
+                        optimizer_model="agent", adapter=adapter, agent=ctx.host.name,
+                        shared_propose=shared.propose if shared is not None else None)
     srow = {"resolved": None}
     task = {"instance_id": session_id}
     if injected is not None:
@@ -101,7 +113,10 @@ def _fold_microskills(ctx, adapter, run_dir, session_id, injected=None, imported
         "facts": srow.get("manual_facts"), "updated": time.time(),
         "sessions": int(prior.get("sessions", 0)) + 1,
         "imported_sessions": int(prior.get("imported_sessions", 0)) + bool(imported)})
-    return {"optimizer_tokens": float(opt_tokens or 0), "rendered_chars": len(rendered)}
+    result = {"optimizer_tokens": float(opt_tokens or 0), "rendered_chars": len(rendered)}
+    if shared is not None and shared.counts is not None:
+        result["shared_proposals"] = shared.counts
+    return result
 
 
 class Busy(RuntimeError):
@@ -543,13 +558,43 @@ def fold_locked(ctx, session_id, transcript_path=None, imported=False, span=None
             adapter = LiveAdapter(ctx.host, ctx.repo.root, vocabulary=ctx.config.vocabulary,
                                   catalog=catalog, protect=ctx.config.toolprune_protect)
             with ctx.store.locked("mechanisms"):
+                # Knowledge's own fold step and the proposer shared with the native Facts live
+                # in the Knowledge package; this file keeps only the call, the order and the
+                # locking. The import stays behind the activation so a Knowledge-off session
+                # loads none of it, and the whole of it is inside the try: a Knowledge
+                # proposer or fold that cannot even be built leaves the native fold its own.
+                knowledge, shared = None, None
+                if ctx.config.knowledge:
+                    try:
+                        from tokeneconomizer.knowledge import fold as knowledge_fold
+                        shared = knowledge_fold.shared_for(ctx, imported)
+                        knowledge = knowledge_fold.fold_knowledge(
+                            ctx, adapter, transcript, session_id, runner_for=_proposer_runner,
+                            imported=imported, trace_path=trace_path, shared=shared)
+                    except Exception:
+                        # One malformed knowledge record -- or none at all -- must not prevent
+                        # the other mechanisms from folding this session: the native proposer
+                        # then runs alone, and tool pruning and the micro-skills carry on.
+                        knowledge = {"error": "knowledge fold failed"}
+                        shared = None
                 inj = _fold_microskills(ctx, adapter, run_dir, session_id,
-                                        injected=sess.get("injected_ids"), imported=imported)
+                                        injected=sess.get("injected_ids"), imported=imported,
+                                        shared=shared)
                 # A session that ran no prompt is no evidence about the tools.
                 unt = None if prompts == 0 else _fold_toolprune(
                     ctx, adapter, run_dir, session_id, transcript=transcript,
                     workdir=workdir, prompts=prompts, imported=imported)
             record["injection"] = inj
+            # A session that folded no Knowledge leaves the row exactly as an install without
+            # Knowledge writes it: no key at all, never a null placeholder.
+            if knowledge is not None:
+                record["knowledge"] = knowledge
+            if not imported and sess.get("knowledge_injected_cards"):
+                # The cards were delivered while Knowledge was on; the fold may run with it
+                # off, so the key is created only here, for the cards there are to merge.
+                record.setdefault("knowledge", {})["injected_cards"] = sess[
+                    "knowledge_injected_cards"]
+                record["knowledge"]["injected_tokens"] = sess.get("knowledge_injected_tokens", 0)
             record["untool"] = unt
             if unt and unt.get("pending") and not imported:
                 schedule_pending(ctx)
@@ -572,8 +617,9 @@ def fold_locked(ctx, session_id, transcript_path=None, imported=False, span=None
             "untool_applied": [] if imported else denylist.applied_for(
                 ctx.store, ctx.repo.root, ctx.host.name),
             "overhead": {
-                "optimizer_tokens": ((record.get("injection") or {}).get("optimizer_tokens")
-                                     or 0),
+                "optimizer_tokens": (((record.get("injection") or {}).get("optimizer_tokens")
+                                     or 0) + ((record.get("knowledge") or {}).get("optimizer_tokens")
+                                              or 0)),
                 "spiral_judge_tokens": float(sess.get("judge_tokens", 0) or 0),
                 "spiral_nudge_writer_tokens": float(sess.get("writer_tokens", 0) or 0)}})
         ctx.store.append("ledger.jsonl", record)

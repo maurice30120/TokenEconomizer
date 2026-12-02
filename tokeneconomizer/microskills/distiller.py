@@ -595,6 +595,7 @@ class Distiller(Forgetting):
         self.facts = {}                 # id -> Fact
         self.window = []                # rolling digests since last propose
         self.runner = runner
+        self.shared_propose = None
         self.model = model
         self.opt_tokens = 0.0           # cumulative effective proposer cost
         self.last_propose = -1
@@ -649,17 +650,22 @@ class Distiller(Forgetting):
         return out[:RAW_SAMPLE * 4]
 
     # ---- proposer tick (the only paid step) --------------------------------
-    def _maybe_propose(self):
-        if self.runner is None or not self.window:
-            return
+    def _proposal_prompt(self):
         cov = [self._coverage(c) for c in self.raw_window[-WINDOW:]]
         abstaining = cov and (sum(cov) / len(cov)) < ABSTAIN_GATE
         excerpts = self._abstaining_excerpts()[:RAW_SAMPLE] if abstaining else []
         external = list(self.external_facts()) if self.external_facts else []
-        prompt = build_proposer_prompt(self.repo, self.window,
-                                       {i: f.claim for i, f in self.facts.items()},
-                                       set(self.extractors), excerpts, external=external,
-                                       generic=self.generic)
+        return build_proposer_prompt(self.repo, self.window,
+                                     {i: f.claim for i, f in self.facts.items()},
+                                     set(self.extractors), excerpts, external=external,
+                                     generic=self.generic)
+
+    def _maybe_propose(self):
+        if self.runner is None or not self.window:
+            return
+        if self.shared_propose is not None and self.shared_propose(self):
+            return
+        prompt = self._proposal_prompt()
         # A side call that fails (a CLI error, a timeout) skips this tick instead of aborting the
         # fold, as the loop guard's judge does (#131). It still counts as the tick: a runner
         # that keeps failing is tried every PROPOSE_EVERY sessions, not at every fold.
@@ -672,13 +678,16 @@ class Distiller(Forgetting):
         # the same basis (prompt at 1x, reply at 5x), so a CLI that reports none is not free.
         self.opt_tokens += runner_effective_or_approx(self.runner, prompt, raw or "", eff)
         exts, facts = parse_payload(raw)
-        for e in exts:
-            self._admit_extractor(e)              # append-only
         # A forgotten id is refused at admission anyway: keep it from taking a candidate slot.
         facts = [f for f in facts if f.get("id") not in self.forgotten]
-        for spec in facts[:MAX_CANDS]:
-            self._admit(spec)
+        self._apply_proposals(exts, facts[:MAX_CANDS])
+
+    def _apply_proposals(self, extractors, facts):
+        for spec in extractors:
+            self._admit_extractor(spec)
+        admitted = sum(self._admit(spec)[0] for spec in facts)
         self.last_propose = self.now
+        return admitted
 
     def _admit_extractor(self, spec):
         if spec["name"] in self.extractors or len(self.extractors) >= MAX_EXTRACTORS:
@@ -835,6 +844,14 @@ class Distiller(Forgetting):
         os.makedirs(d, exist_ok=True)
         return os.path.join(d, repo_filename(repo) + ".json")
 
+    def _state_extra(self):
+        """A subclass's own state, written to its state file under its own keys (`Knowledge`
+        keeps its session digest there)."""
+        return {}
+
+    def _restore_extra(self, state):
+        """Take back what `_state_extra` wrote; `state` is the loaded state file."""
+
     def save(self, root):
         # The window goes with the facts: a proposer reloaded for each session (the plugin's
         # fold) must see the recent sessions, as one kept in memory over a stream (the
@@ -843,14 +860,16 @@ class Distiller(Forgetting):
         window = [dict(dg, _cmd_blob=dg.get("_cmd_blob", "")[-BLOB_CAP:],
                        _out_blob=dg.get("_out_blob", "")[-2 * BLOB_CAP:])
                   for dg in self.window[-WINDOW:]]
-        write_json_atomic(self._path(root, self.repo), {
+        state = {
             "repo": self.repo, "now": self.now, "opt_tokens": self.opt_tokens,
             "last_propose": self.last_propose,
             "extractors": {k: e.to_dict() for k, e in self.extractors.items()},
             "facts": {k: f.to_dict() for k, f in self.facts.items()},
             "forgotten": self.forgotten,
             "window": window,
-            "raw_cmds": [[c for c, _ in cmds] for cmds in self.raw_window[-WINDOW:]]})
+            "raw_cmds": [[c for c, _ in cmds] for cmds in self.raw_window[-WINDOW:]]}
+        state.update(self._state_extra())
+        write_json_atomic(self._path(root, self.repo), state)
 
     @classmethod
     def load(cls, repo, root, runner=None, model="agent", external_facts=None, vocab=None):
@@ -863,10 +882,11 @@ class Distiller(Forgetting):
         self.opt_tokens = d.get("opt_tokens", 0.0)
         self.last_propose = d.get("last_propose", -1)
         self.extractors = {k: Extractor(v) for k, v in d.get("extractors", {}).items()}
-        self.facts = {k: Fact.from_dict(v) for k, v in d.get("facts", {}).items()}
+        self.facts = {k: cls.FACT_CLS.from_dict(v) for k, v in d.get("facts", {}).items()}
         self.window = list(d.get("window") or [])[-WINDOW:]
         self.raw_window = [[(c, "") for c in cmds] for cmds in d.get("raw_cmds") or []]
         self.forgotten = dict(d.get("forgotten") or {})
+        self._restore_extra(d)
         self.drop_forgotten()
         return self
 

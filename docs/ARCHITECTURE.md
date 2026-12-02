@@ -1,8 +1,9 @@
 # Architecture
 
-The three mechanisms (see the [main README](../README.md)) know neither the agent, the harness
+The mechanisms (see the [main README](../README.md)) know neither the agent, the harness
 nor the task domain. Everything specific to those enters through a few small interfaces in the
-standard-library-only package `tokeneconomizer`:
+package `tokeneconomizer` (standard library only, plus the Tree-sitter pair Knowledge uses
+for its symbol contracts, with a file-proof fallback when the parser is unavailable):
 
 - `tokeneconomizer.trace` is the one place a saved session log is read (`load_trajectory`,
   `call_cwds`, `tool_usage`, `parse_catalog`), with one module per agent's format. A new agent
@@ -35,3 +36,60 @@ Two callers run the stages, and the mechanisms import neither:
 
 `tests/test_plugin_package.py` pins both boundaries: the mechanisms never import
 `tokeneconomizer.plugin`, and nothing under `tokeneconomizer/` imports `experiments/`.
+
+## Knowledge (experimental, off by default)
+
+Knowledge is the fourth mechanism: what sessions verifiably read of a repository, the
+evidence-backed Knowledge proposed from it, and the Relevant Knowledge given after a tool
+call names a covered file or symbol. It is off by default (`knowledge=on`, `TE_KNOWLEDGE`)
+and lives in its own package, `tokeneconomizer/knowledge/`:
+
+- `stage.py` — selection and injection preparation: the eligible Knowledge a mention makes
+  relevant, ranked and cut to the conversation's allowance.
+- `distiller.py` — the proposer, admission and state specialized for Knowledge, over the
+  micro-skills `Distiller`'s generic extension points.
+- `fold.py` — the fold step on a finished session, and the proposer it shares with the native
+  Facts (one model call, an independent cap of four candidates per kind).
+- `digest.py` — the proposer's digest: the newest finished sessions and what each verifiably
+  read.
+- `observation.py` — complete, byte-preserving file reads recovered from transcripts
+  (Claude Code, Pi, Copilot).
+- `capture.py` — the metadata and proofs a Pi partial `read` returned, kept at the instant of
+  the read.
+- `proof.py` — file and Tree-sitter symbol contracts.
+- `mentions.py` — what a tool call names (the seam the queue decision, the injection and the
+  `files_named` record share).
+- `controller.py` — Knowledge's share of one live hook call, the session keys a fresh
+  conversation resets included.
+- `cli.py` — Knowledge's own commands (`te knowledge`, `te knowledge forget`/`unforget`) and
+  the summary row `te status` prints.
+- `paths.py` — the one place a checkout's state path is built, used by the distiller and the
+  CLI.
+
+The native side keeps only the connectors. Live hooks and automatic session folds use
+function-local imports behind the Knowledge activation gate, so those paths load no Knowledge
+modules when it is off. The `te knowledge` and `te status` commands can load Knowledge's CLI
+module to inspect existing state even when Knowledge is off.
+
+- `plugin/controller.py` — the activation gates and the delegation to Knowledge's controller;
+  the Pi read capture at the instant of the read; one conditional call for a fresh
+  conversation's reset, which the Knowledge controller performs.
+- `plugin/hosts.py` — the per-host `tool_context` flag (Claude Code, Pi and Copilot are the
+  hosts verified to put hook context after the tool's result).
+- `plugin/hookqueue.py` — a `PostToolUse` that may carry Knowledge waits for the lock instead
+  of queueing (`LiveController.knowledge_on_tool()`).
+- `plugin/fold.py` — the call site of `knowledge.fold` (`fold_knowledge`, `shared_for`), in
+  one `try` so a Knowledge that cannot even be built leaves the native fold its own; the
+  execution order and the ledger rows.
+- `plugin/cli.py` — the registration of `te knowledge`, its mechanisms lock, and one
+  delegation per view to `knowledge.cli`; the `knowledge` row of `te status`.
+- `plugin/config.py` — the settings themselves (`knowledge`, `knowledge_max_cards`,
+  `knowledge_max_tokens`, their `TE_KNOWLEDGE*` variables, the obsolete keys).
+- `plugin/accounting.py` — the `knowledge_cards` and `knowledge_imported_sessions` rows of the
+  ledger summary.
+- `microskills/distiller.py` — the generic extension points the Knowledge distiller
+  specializes (proposal prompt, admission, fact class, state keys, `shared_propose`).
+
+The micro-skills hold no Knowledge seam at all: `microskills/stage.py` inspects, forgets and
+lists the Facts alone, and `tests/test_plugin_package.py` fails if that module imports
+Knowledge again.
