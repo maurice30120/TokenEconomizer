@@ -988,7 +988,7 @@ def test_a_knowledge_fold_that_fails_outright_is_isolated_from_the_native_fold(
             if "knowledge" in row]
     assert rows and all(row["knowledge"] == {"error": "knowledge fold failed"}
                         for row in rows)
-    assert not Path(knowledge_cli.state_path(ctx.repo.label, ctx.repo.root,
+    assert not Path(knowledge_cli.state_file(ctx.repo.label, ctx.repo.root,
                                              ctx.mech_dir)).exists()
 
 
@@ -1240,7 +1240,7 @@ def test_the_cli_shows_the_scope_a_partial_knowledge_really_read(tmp_path, env, 
     stage.save(ctx.mech_dir)
     for key, value in env.items():
         monkeypatch.setenv(key, value)
-    assert cli.main(["--host", "claude", "--cwd", repo, "microskills"]) == 0
+    assert cli.main(["--host", "claude", "--cwd", repo, "knowledge"]) == 0
     out = capsys.readouterr().out
     assert "sources=source.py" in out
     assert "ACTIVE" in out and "rev=1" in out and "proof=valid" in out

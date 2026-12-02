@@ -112,7 +112,7 @@ def test_pi_hook_learns_from_recorded_active_sessions(tmp_path, monkeypatch):
     for key, value in env.items():
         monkeypatch.setenv(key, value)
     def command(action):
-        return cli.main(["--host", "pi", "--cwd", str(repo), "microskills", action, fid])
+        return cli.main(["--host", "pi", "--cwd", str(repo), "knowledge", action, fid])
     assert command("forget") == 0
     assert "Pi observation" not in json.dumps(call(env, dict(read, session_id="forgotten"), host="pi"))
     (repo / "source.txt").unlink()

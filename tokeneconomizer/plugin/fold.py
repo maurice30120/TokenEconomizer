@@ -136,8 +136,7 @@ def forget_microskills(ctx, ids, undo=False):
     with ctx.store.locked("mechanisms") as got:
         if not got:
             raise Busy("a fold of this repository's sessions holds its state")
-        out = forget_facts(ctx.repo.label, ctx.mech_dir, ids, vocab=vocab, undo=undo,
-                           workspace=ctx.repo.root)
+        out = forget_facts(ctx.repo.label, ctx.mech_dir, ids, vocab=vocab, undo=undo)
         prior = ctx.store.read("injection.json")
         profile = (ctx.config.microskills if ctx.config.microskills != "off"
                    else (prior or {}).get("profile"))
