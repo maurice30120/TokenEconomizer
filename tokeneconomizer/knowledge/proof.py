@@ -36,6 +36,12 @@ _DECLARATIONS = {"function_definition", "class_definition", "function_declaratio
                  "class_declaration", "method_definition", "method_declaration",
                  "function_item", "struct_item", "enum_item", "interface_declaration",
                  "type_declaration", "struct_specifier", "enum_specifier"}
+# Declarations a declaration is named after: the field its container's own name is read from.
+_CONTAINERS = {"class_definition": "name", "class_declaration": "name",
+               "class_specifier": "name", "struct_specifier": "name",
+               "struct_item": "name", "enum_item": "name", "enum_specifier": "name",
+               "interface_declaration": "name", "trait_item": "name",
+               "impl_item": "type"}
 
 
 def available_languages():
@@ -54,16 +60,6 @@ def available_languages():
     return available
 
 
-def _symbol_hash(data, language, symbol):
-    root_node = _parse(data, language)
-    if root_node is None:
-        return None
-    matches = [node for node, name in _declarations(root_node, data) if name == symbol]
-    if len(matches) != 1:
-        return None
-    return _node_hash(data, matches[0])
-
-
 def _parse(data, language):
     """The parsed tree's root, or None when the file does not parse."""
     from tree_sitter_language_pack import get_parser
@@ -72,7 +68,11 @@ def _parse(data, language):
 
 
 def _declarations(root_node, data):
-    """(node, name) per declaration in the tree, decorators included."""
+    """(node, qualified name) per declaration in the tree, decorators included.
+
+    The name is the one its code designates it by: the container chain it is declared in --
+    `Store.read`, `Outer.Inner.go` -- and the bare leaf when no container holds it.
+    """
     out = []
     stack = [root_node]
     while stack:
@@ -87,9 +87,41 @@ def _declarations(root_node, data):
             if name:
                 # Decorators belong to the declared symbol.
                 out.append((node.parent if node.parent and node.parent.type == "decorated_definition"
-                            else node, data[name.start_byte:name.end_byte].decode("utf-8", "replace")))
+                            else node, _qualified(node, _text(data, name), data)))
         stack.extend(node.children)
     return out
+
+
+def _text(data, node):
+    """The bytes one node covers, decoded as the name or token they carry."""
+    return data[node.start_byte:node.end_byte].decode("utf-8", "replace")
+
+
+def _first(node, kinds):
+    """The first node of one of these types under `node`, in the grammar's own order."""
+    queue = [node] if node is not None else []
+    while queue:
+        current = queue.pop(0)
+        if current.type in kinds:
+            return current
+        queue.extend(current.children)
+    return None
+
+
+def _qualified(node, leaf, data):
+    """The name the code designates a declaration by: its containers, outermost first, then the
+    leaf. A Go method's container is the type its receiver names, which encloses it in no tree
+    but is what tells two `Read`s of one file apart."""
+    containers, parent = [], node.parent
+    while parent is not None:
+        field = _CONTAINERS.get(parent.type)
+        name = parent.child_by_field_name(field) if field else None
+        if name is not None:
+            containers.append(_text(data, name))
+        parent = parent.parent
+    receiver = _first(node.child_by_field_name("receiver"), {"type_identifier"})
+    innermost = [_text(data, receiver)] if receiver else []
+    return ".".join([*innermost, *reversed(containers), leaf])
 
 
 def _node_hash(data, node):
@@ -128,30 +160,68 @@ def _proof(file, language, symbol, digest):
             "runtime_version": versions["runtime"], "sha256": digest}
 
 
-def _symbol_proof(file, data, language, symbol):
-    digest = _symbol_hash(data, language, symbol)
-    return None if digest is None else _proof(file, language, symbol, digest)
+def _resolved(declared, symbol):
+    """The qualified name a proposal's `symbol` designates, and why none does.
+
+    The qualified form is the identity a proof is stored and matched under, so a short name is
+    resolved to the one declaration whose leaf it is -- a proposer may keep writing the short
+    form of a name the file declares once. Two declarations that answer to one name, of one
+    leaf or of one qualified form, designate neither: `(None, "symbol-ambiguous")`.
+    """
+    counts = Counter(name for _node, name in declared)
+    name = symbol
+    if name not in counts:
+        short = [candidate for candidate in counts if candidate.rsplit(".", 1)[-1] == symbol]
+        if not short:
+            return None, "symbol-absent"
+        if len(short) > 1:
+            return None, "symbol-ambiguous"
+        name = short[0]
+    if counts[name] != 1:
+        return None, "symbol-ambiguous"
+    return name, None
+
+
+def resolve_symbol(root, path, observed, symbol):
+    """The proof a `symbol` proposal is stored with over the observed version, and why there is
+    none: `(proof, None)` when one declaration answers to the name -- the proof carries the
+    qualified form, a short name resolved to it -- `(None, "symbol-absent")` when the file
+    declares none, `(None, "symbol-ambiguous")` when several do, and
+    `(None, "symbol-unresolvable")` when its declarations cannot be read at all: no grammar for
+    the language, parser unavailable, or a file that does not parse. Only the last is an
+    impossibility of analysis, which is what a whole-file proof may stand in for.
+    """
+    file = file_proof(root, path, observed, complete=True)
+    language = LANGUAGES.get(Path(path).suffix.lower()) if isinstance(path, str) else None
+    if not file or not language or not isinstance(symbol, str) or not symbol:
+        return None, "symbol-unresolvable"
+    try:
+        root_node = _parse(observed, language)
+        if root_node is None:
+            return None, "symbol-unresolvable"
+        declared = _declarations(root_node, observed)
+        name, reason = _resolved(declared, symbol)
+        if reason is not None:
+            return None, reason
+        node = next(node for node, declared_name in declared if declared_name == name)
+        return _proof(file, language, name, _node_hash(observed, node)), None
+    except Exception:
+        return None, "symbol-unresolvable"
 
 
 def symbol_proof(root, path, observed, symbol):
     """Create only an unambiguous proof over the observed version."""
-    file = file_proof(root, path, observed, complete=True)
-    language = LANGUAGES.get(Path(path).suffix.lower()) if isinstance(path, str) else None
-    if not file or not language or not isinstance(symbol, str) or not symbol:
-        return None
-    try:
-        return _symbol_proof(file, observed, language, symbol)
-    except Exception:
-        return None
+    return resolve_symbol(root, path, observed, symbol)[0]
 
 
 def symbol_proofs_in(root, path, data, first_line, last_line):
-    """Proofs, by name, over every declaration a read of these lines crossed.
+    """Proofs, by qualified name, over every declaration a read of these lines crossed.
 
     `data` is the file as the read returned it: the proof is over the WHOLE declaration in
     that version, comments excluded, so a later change anywhere in it -- read or not --
     invalidates the proof while a comment-only change does not. A name declared more than
-    once in the file is ambiguous and proves nothing.
+    once in the file -- `read` in two containers being two names, `Store.read` twice being
+    one -- is ambiguous and proves nothing.
     """
     language = LANGUAGES.get(Path(path).suffix.lower()) if isinstance(path, str) else None
     file = file_proof(root, path, data, complete=True)

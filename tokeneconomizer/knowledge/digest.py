@@ -43,7 +43,7 @@ from ..trace.claude import claude_prompts, claude_replies
 from ..trace.copilot import copilot_prompts
 from ..trace.pi import pi_prompts, pi_replies
 from .observation import reads, records
-from .proof import symbol_proof
+from .proof import resolve_symbol
 
 SESSIONS = 8         # sessions in the digest, newest by their newest message emission time
 BUDGET = 16_000      # characters of observations one session retains; its messages are not charged
@@ -419,6 +419,16 @@ def _readable(session):
             and isinstance(session.get("units"), list))
 
 
+def _crossed_name(symbols, symbol):
+    """The name a partial read proves for a proposal's `symbol`: the qualified one it writes, or
+    the single crossed declaration a short name designates. A short name several crossed
+    declarations answer to designates none: what a partial read refuses is unchanged."""
+    if symbol in symbols:
+        return symbol
+    short = [name for name in symbols if name.rsplit(".", 1)[-1] == symbol]
+    return short[0] if len(short) == 1 else None
+
+
 class Digest:
     """The rolling window of finished sessions, kept with the Knowledge state."""
 
@@ -471,7 +481,12 @@ class Digest:
         `out-of-digest`, so a fragment the proposer was not shown proves nothing. A partial
         read proves only a declaration its lines crossed and never falls back to the file
         (`partial-needs-symbol`, `symbol-not-observed`), and a ref never answers through a
-        sibling fragment of the same entry. The proof is returned unverified:
+        sibling fragment of the same entry. A complete read proves the declaration its
+        `symbol` designates, under the qualified form the code names it by; a name the file
+        does not declare (`symbol-absent`) or several declarations answer to
+        (`symbol-ambiguous`) proves nothing and falls back to nothing, while declarations that
+        cannot be read at all -- no grammar, no parser, a file that does not parse -- keep the
+        whole-file proof with its fallback record. The proof is returned unverified:
         `Knowledge._admit` checks it again (`stale-proof`).
         """
         units = [(session["session"], unit) for session in self.sessions
@@ -482,20 +497,24 @@ class Digest:
         session, unit = units[0]
         symbol = entry.get("symbol")
         if unit.get("partial"):
+            symbols = unit.get("symbols") or {}
             if symbol is None:
                 return None, None, "partial-needs-symbol"
-            proof = (unit.get("symbols") or {}).get(symbol)
+            name = _crossed_name(symbols, symbol)
+            proof = symbols.get(name) if name is not None else None
             if proof is None:
                 return None, None, "symbol-not-observed"
             return dict(proof, observed=dict(unit["observed"])), session, None
         if symbol is not None:
             content = unit.get("content")
-            proof = (symbol_proof(root, unit["path"], content.encode("utf-8"), symbol)
-                     if isinstance(content, str) else None)
-            if proof is None:
-                proof = dict(unit["proof"], kind="file",
-                             fallback={"symbol": symbol, "reason": "symbol-unresolvable"})
-            return dict(proof), session, None
+            proof, reason = (resolve_symbol(root, unit["path"], content.encode("utf-8"), symbol)
+                             if isinstance(content, str) else (None, "symbol-unresolvable"))
+            if reason is None:
+                return dict(proof), session, None
+            if reason != "symbol-unresolvable":
+                return None, None, reason
+            return dict(unit["proof"], kind="file",
+                        fallback={"symbol": symbol, "reason": "symbol-unresolvable"}), session, None
         return dict(unit["proof"]), session, None
 
     def state(self):

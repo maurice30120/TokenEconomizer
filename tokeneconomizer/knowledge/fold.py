@@ -47,7 +47,12 @@ def fold_knowledge(ctx, adapter, transcript, session_id, runner_for=None, import
     capture.discard(captures)
     if shared is not None:
         shared.stage, shared.root = stage, ctx.mech_dir
-    return {"optimizer_tokens": stage.opt_tokens - before}
+    row = {"optimizer_tokens": stage.opt_tokens - before}
+    # A proposal this fold made alone records its refusals where its own outcome is recorded;
+    # with `shared`, the shared row carries both kinds' counts instead.
+    if stage.rejected is not None:
+        row["rejected"] = dict(stage.rejected)
+    return row
 
 
 def shared_for(ctx, imported=False):
@@ -78,6 +83,12 @@ def _kind_row(eligible, batch, admitted):
     uses its place, so the batch never grows past the cap."""
     return {"proposed": len(batch), "admitted": admitted,
             "dropped_by_cap": len(eligible) - len(batch)}
+
+
+def _knowledge_row(eligible, batch, admitted, rejected):
+    """Knowledge's row: the kind row, plus how many candidates admission refused and why. The
+    native row keeps its own shape, and a line written before these counts stays readable."""
+    return dict(_kind_row(eligible, batch, admitted), rejected=dict(rejected or {}))
 
 
 class SharedProposer:
@@ -135,11 +146,12 @@ class SharedProposer:
         self.counts = {
             "native": _kind_row(native_eligible, native_batch,
                                 _admit(native, extractors, native_batch)),
-            "knowledge": _kind_row(knowledge_eligible, knowledge_batch, 0)}
+            "knowledge": _knowledge_row(knowledge_eligible, knowledge_batch, 0, {})}
         try:
             admitted = _admit(stage, extractors, knowledge_batch)
             stage.save(self.root)
-            self.counts["knowledge"]["admitted"] = admitted
+            self.counts["knowledge"] = _knowledge_row(
+                knowledge_eligible, knowledge_batch, admitted, stage.rejected)
         except Exception:
             # A failed Knowledge save must not discard the native response.
             self.counts["knowledge"]["error"] = "proposal not saved"

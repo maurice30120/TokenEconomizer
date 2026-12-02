@@ -10,6 +10,7 @@ import json
 import os
 import re
 import uuid
+from collections import Counter
 
 from ..microskills.distiller import MAX_CANDS, Distiller, Fact
 from ..names import repo_filename
@@ -98,6 +99,18 @@ class KnowledgeDistiller(Distiller):
     def __init__(self, repo, *args, **kwargs):
         super().__init__(repo, *args, **kwargs)
         self.digest = Digest()
+        # What the last proposal cycle's admission refused, by reason; None until one runs.
+        self.rejected = None
+
+    def _apply_proposals(self, extractors, facts):
+        """Admit one proposal batch, keeping what admission refused by reason: the Knowledge
+        row of the fold ledger counts them, while a native Fact row carries none."""
+        for spec in extractors:
+            self._admit_extractor(spec)
+        outcomes = [self._admit(spec) for spec in facts]
+        self.last_propose = self.now
+        self.rejected = dict(Counter(reason for admitted, reason in outcomes if not admitted))
+        return sum(admitted for admitted, _reason in outcomes)
 
     def _state_extra(self):
         """The session digest goes in the Knowledge state file, under its own key."""
@@ -156,8 +169,14 @@ class KnowledgeDistiller(Distiller):
             "interaction: a relation between symbols in different files cites at least one "
             "Digest Ref for each file involved, and a relation inside one file needs one ref, "
             "when that read covers the whole interaction. Several refs on one entry name the "
-            "same version: cite the one you mean. For observed_lines (read only in part), "
-            "symbol must name a unique, unqualified declaration crossed by that read. "
+            "same version: cite the one you mean. An optional symbol names one declaration, "
+            "stored under the qualified form the digest lists for it (`Store.read`, or the bare "
+            "name of a declaration no container holds). Prefer a symbol proof when the claim "
+            "describes a specific declaration, on a complete read as on a partial one. A short "
+            "name is resolved when the cited read declares it once; for observed_lines (read "
+            "only in part) the declaration must also be one that read crossed. A symbol the read "
+            "does not show, or one several declarations answer to, refuses the whole candidate: "
+            "omit it then, and a source with no symbol stays admissible on a file proof. "
             "Do not add flow, role or cite to a Knowledge; the engine builds proofs from refs. "
             "Counts are signals, not evidence: how often code was read says nothing about a "
             "functional relation, and recurrence is not proof. "

@@ -426,6 +426,146 @@ def test_symbol_requested_in_session_survives_unrelated_edits_and_fails_closed(t
     assert stage.selection(mentions=named_mentions(stage, "call target()")) == ("", [])
 
 
+# ---- a complete read proves the declaration its `symbol` names -----------------------------
+SYMBOLS = ("class Store:\n"
+           "    def read(self):\n"
+           "        return 1\n"
+           "\n"
+           "\n"
+           "class Buffer:\n"
+           "    def write(self):\n"
+           "        return 2\n")
+
+
+def symbols_stage(tmp_path, code=SYMBOLS, name="store.py"):
+    """A `Knowledge` whose window holds one complete read of `name`, holding `code`."""
+    (tmp_path / name).write_text(code)
+    return observed_stage(tmp_path, names=(name,))
+
+
+def symbol_candidate(**fields):
+    """A proposal about the complete read of `store.py`, with the symbol it names."""
+    candidate = {"id": "k", "claim": "Store.read returns one",
+                 "sources": [{"ref": "s0/0.0", "symbol": "read"}]}
+    candidate.update(fields)
+    return {key: value for key, value in candidate.items() if value is not None}
+
+
+def test_the_proposer_prompt_asks_for_a_declaration_as_the_digest_lists_it(tmp_path):
+    """The prompt asks for the qualified form the digest lists, prefers a symbol proof when the
+    claim describes a specific declaration -- a complete read included -- and no longer asks for
+    a bare name. The phrasing is the prompt's own: this holds the rules it states, not a
+    sentence."""
+    prompt = symbols_stage(tmp_path)._proposal_prompt()
+    assert "qualified" in prompt and "unqualified" not in prompt
+    assert "symbol proof" in prompt
+    assert "complete read" in prompt
+
+
+def test_a_complete_read_proves_a_short_symbol_under_its_qualified_form(tmp_path):
+    """The proposer may keep writing the short form: the file declares it once, so it resolves,
+    and the only form stored and matched is the qualified one."""
+    stage = symbols_stage(tmp_path)
+    assert stage._admit(symbol_candidate()) == (True, "admitted")
+    fact = next(iter(stage.facts.values()))
+    assert (fact.spec["proof"][0]["kind"], fact.spec["proof"][0]["symbol"]) == (
+        "symbol", "Store.read")
+    assert stage.signals(fact) == [("Store.read", "symbol")]
+    assert stage._admit(symbol_candidate(id="w", claim="Buffer.write returns two",
+                                         sources=[{"ref": "s0/0.0",
+                                                   "symbol": "write"}])) == (True, "admitted")
+
+
+def test_a_complete_read_refuses_a_symbol_the_file_does_not_declare(tmp_path):
+    stage = symbols_stage(tmp_path)
+    assert stage._admit(symbol_candidate(sources=[{"ref": "s0/0.0",
+                                                    "symbol": "missing"}])) == (
+        False, "symbol-absent")
+    # No whole-file proof stands in for a symbol the observed code does not show ...
+    assert not stage.facts
+    # ... and one refused source refuses the candidate whole.
+    assert stage._admit(symbol_candidate(sources=[
+        {"ref": "s0/0.0", "symbol": "read"},
+        {"ref": "s0/0.0", "symbol": "missing"}])) == (False, "symbol-absent")
+
+
+def test_a_complete_read_refuses_a_symbol_several_declarations_answer_to(tmp_path):
+    """Two methods of one leaf name in two containers are two symbols, each proved by its own
+    qualified form; the short form names neither, and one name declared twice names nothing."""
+    twins = ("class A:\n    def read(self):\n        return 1\n"
+             "\n\nclass B:\n    def read(self):\n        return 2\n")
+    stage = symbols_stage(tmp_path, twins)
+    assert stage._admit(symbol_candidate()) == (False, "symbol-ambiguous")
+    assert not stage.facts
+    assert stage._admit(symbol_candidate(claim="B.read returns two", sources=[
+        {"ref": "s0/0.0", "symbol": "B.read"}])) == (True, "admitted")
+    assert next(iter(stage.facts.values())).spec["proof"][0]["symbol"] == "B.read"
+    duplicate = ("class Store:\n    def read(self):\n        return 1\n"
+                 "    def read(self):\n        return 2\n")
+    again = symbols_stage(tmp_path, duplicate, name="again.py")
+    assert again._admit(symbol_candidate(sources=[{"ref": "s0/0.0",
+                                                    "symbol": "Store.read"}])) == (
+        False, "symbol-ambiguous")
+
+
+def test_a_complete_read_without_a_symbol_keeps_its_file_proof(tmp_path):
+    stage = symbols_stage(tmp_path)
+    assert stage._admit(symbol_candidate(sources=[{"ref": "s0/0.0"}])) == (True, "admitted")
+    proof = next(iter(stage.facts.values())).spec["proof"][0]
+    assert "symbol" not in proof and "fallback" not in proof
+
+
+def test_the_file_fallback_stays_for_declarations_that_cannot_be_read(tmp_path):
+    """Only an impossibility of analysis -- no grammar for the language, no parser, a file that
+    does not parse -- makes a whole-file proof stand in for the symbol a source names."""
+    build = symbols_stage(tmp_path, "release:\n\tpython -m build\n", name="Makefile")
+    assert build._admit(symbol_candidate(sources=[{"ref": "s0/0.0",
+                                                    "symbol": "release"}])) == (
+        True, "admitted")
+    proof = next(iter(build.facts.values())).spec["proof"][0]
+    assert proof["kind"] == "file"
+    assert proof["fallback"] == {"symbol": "release", "reason": "symbol-unresolvable"}
+    broken = symbols_stage(tmp_path, "def (:(\n", name="broken.py")
+    assert broken._admit(symbol_candidate(sources=[{"ref": "s0/0.0",
+                                                     "symbol": "alpha"}])) == (
+        True, "admitted")
+    assert next(iter(broken.facts.values())).spec["proof"][0]["kind"] == "file"
+
+
+def test_a_name_that_no_longer_resolves_silences_the_card_and_keeps_the_entry(tmp_path):
+    """A stored proof answers for the name it was admitted on: a file that now declares that
+    qualified name twice no longer resolves it, so no card arrives -- and the entries stay,
+    the one holding the file proof included, which such an edit cannot keep valid either."""
+    stage = symbols_stage(tmp_path)
+    assert stage._admit(symbol_candidate()) == (True, "admitted")
+    assert stage._admit(symbol_candidate(id="file", claim="store.py holds the readers",
+                                         sources=[{"ref": "s0/0.0"}])) == (True, "admitted")
+    (tmp_path / "store.py").write_text(
+        SYMBOLS + "\n\nclass Store:\n    def read(self):\n        return 3\n")
+    assert stage.selection(mentions=named_mentions(stage, "grep -rn Store.read src")) == ("", [])
+    assert len(stage.facts) == 2
+    assert all(fact.injectable() for fact in stage.facts.values())
+    assert not any(stage.contract_valid(fact) for fact in stage.facts.values())
+
+
+def test_a_partial_read_resolves_a_short_symbol_to_the_one_it_crossed(tmp_path):
+    """The partial read's rules are unchanged, but its declarations carry their qualified names:
+    a short form resolves to the one declaration the read crossed."""
+    code = b"class Store:\n    def read(self):\n        return 1\n"
+    (tmp_path / "store.py").write_bytes(code)
+    args, text = {"path": "store.py", "offset": 3, "limit": 1}, pi_read(code, 3, 1)
+    captures = capture_read(tmp_path, args, text)
+    stage = Knowledge("repo")
+    stage.workspace, stage.host = tmp_path, "pi"
+    pi, trace = tmp_path / "pi.jsonl", tmp_path / "trace.jsonl"
+    reads_session(pi, tmp_path, [("r", args, text, False)])
+    claude_trace(trace)
+    stage.update(trace, iid="s0", observed_transcript=pi, captures=captures)
+    assert stage._admit(symbol_candidate(claim="Store.read returns one")) == (True, "admitted")
+    proof = next(iter(stage.facts.values())).spec["proof"][0]
+    assert (proof["kind"], proof["symbol"]) == ("symbol", "Store.read")
+
+
 def test_a_knowledge_about_several_files_holds_while_all_of_them_do(tmp_path, monkeypatch):
     from tokeneconomizer.microskills import distiller
     monkeypatch.setattr(distiller, "PROPOSE_EVERY", 3)
@@ -673,21 +813,23 @@ def forget_native_fact(repo, env, fact_id):
     forget_facts(ctx.repo.label, ctx.mech_dir, [fact_id])
 
 
-def shared_cycle(tmp_path, env, repo, monkeypatch, response, forgotten=(), usage=5):
-    """Fold three sessions that each read two covered files and ran pytest, in a repository
-    whose shared proposer answers with `response` (after `forgotten` ids are forgotten), and
-    reports `usage` tokens (None when its CLI reports none). Returns the prompts it was given,
-    the reply, the counters the fold wrote to the ledger, the native proposer's charged tokens,
-    and the native and Knowledge claims it kept."""
+def shared_cycle(tmp_path, env, repo, monkeypatch, response, forgotten=(), usage=5,
+                 files=(("source.txt", "observed\n"), ("support.txt", "support\n"))):
+    """Fold three sessions that each read every one of `files` completely and ran pytest, in a
+    repository whose shared proposer answers with `response` (after `forgotten` ids are
+    forgotten), and reports `usage` tokens (None when its CLI reports none). The first read of
+    the first file is the unit `s<i>/0.0`. Returns the prompts it was given, the reply, the
+    counters the fold wrote to the ledger, the native proposer's charged tokens, and the native
+    and Knowledge claims it kept."""
     from tokeneconomizer.plugin import sidecall
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode
     from tokeneconomizer.microskills.distiller import Distiller
     calls = []
-    source = Path(repo) / "source.txt"
-    source.write_text("observed\n")
-    support = Path(repo) / "support.txt"
-    support.write_text("support\n")
+    paths = []
+    for name, content in files:
+        paths.append(Path(repo) / name)
+        paths[-1].write_text(content)
 
     reply = json.dumps({"facts": response})
 
@@ -702,12 +844,24 @@ def shared_cycle(tmp_path, env, repo, monkeypatch, response, forgotten=(), usage
         forget_native_fact(repo, enabled, fact_id)
     for i in range(3):
         path = tmp_path / f"shared{i}.jsonl"
+        uses, results = [], []
+        for n, target in enumerate(paths):
+            content = target.read_text()
+            lines = len(content.splitlines())
+            uses.append({"type": "tool_use", "id": f"r{n}", "name": "Read",
+                         "input": {"file_path": str(target)}})
+            results.append({"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": f"r{n}", "content": content}]},
+                "toolUseResult": {"type": "text", "file": {
+                    "filePath": str(target), "content": content, "startLine": 1,
+                    "numLines": lines, "totalLines": lines}}})
+        uses.append({"type": "tool_use", "id": "sh", "name": "Bash",
+                     "input": {"command": "pytest"}})
         events = [
-            claude_prompt("read both files"),
-            {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "r", "name": "Read", "input": {"file_path": str(source)}}, {"type": "tool_use", "id": "other", "name": "Read", "input": {"file_path": str(support)}}, {"type": "tool_use", "id": "sh", "name": "Bash", "input": {"command": "pytest"}}]}},
-            {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "r", "content": "observed\n"}]}, "toolUseResult": {"type": "text", "file": {"filePath": str(source), "content": "observed\n", "startLine": 1, "numLines": 1, "totalLines": 1}}},
-            {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "other", "content": "support\n"}]}, "toolUseResult": {"type": "text", "file": {"filePath": str(support), "content": "support\n", "startLine": 1, "numLines": 1, "totalLines": 1}}},
-            {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "sh", "content": "passed"}]}},
+            claude_prompt("read every file"),
+            {"type": "assistant", "message": {"content": uses}}, *results,
+            {"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "sh", "content": "passed"}]}},
         ]
         path.write_text("\n".join(map(json.dumps, events)))
         run_session(enabled, repo, f"s{i}", str(path))
@@ -756,7 +910,8 @@ def test_four_native_facts_and_four_knowledge_proposals_each_reach_admission(
     assert "observed_sources" not in result["calls"][0]
     assert result["counters"] == {
         "native": {"proposed": 4, "admitted": 4, "dropped_by_cap": 0},
-        "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 0},
+        "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 0,
+                      "rejected": {"invalid-source-or-content": 1}},
     }
     assert result["native"] == {f"candidate {i}" for i in range(4)}
     assert result["knowledge"] == {f"candidate {i}" for i in (5, 6, 7)}
@@ -765,13 +920,16 @@ def test_four_native_facts_and_four_knowledge_proposals_each_reach_admission(
 @pytest.mark.parametrize("order, expected", [
     # Eight native Facts alone: four places, four eligible candidates refused by the native cap.
     ("nnnnnnnn", {"native": {"proposed": 4, "admitted": 4, "dropped_by_cap": 4},
-                  "knowledge": {"proposed": 0, "admitted": 0, "dropped_by_cap": 0}}),
+                  "knowledge": {"proposed": 0, "admitted": 0, "dropped_by_cap": 0,
+                                "rejected": {}}}),
     # Eight Knowledge proposals alone: Knowledge's own four places, none borrowed, none lent.
     ("kkkkkkkk", {"native": {"proposed": 0, "admitted": 0, "dropped_by_cap": 0},
-                  "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 4}}),
+                  "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 4,
+                                "rejected": {"invalid-source-or-content": 1}}}),
     # Interleaved: five of each kind, four submitted each, one refused by each cap.
     ("nknknknknk", {"native": {"proposed": 4, "admitted": 4, "dropped_by_cap": 1},
-                    "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 1}}),
+                    "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 1,
+                                  "rejected": {"invalid-source-or-content": 1}}}),
 ])
 def test_one_kind_never_borrows_the_other_kinds_places(tmp_path, env, repo, monkeypatch,
                                                       order, expected):
@@ -793,7 +951,8 @@ def test_five_native_facts_then_four_knowledge_proposals_take_their_own_first_fo
     result = shared_cycle(tmp_path, env, repo, monkeypatch, response)
     assert result["counters"] == {
         "native": {"proposed": 4, "admitted": 4, "dropped_by_cap": 1},
-        "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 0},
+        "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 0,
+                      "rejected": {"invalid-source-or-content": 1}},
     }
     assert result["native"] == {f"candidate {i}" for i in range(4)}
     assert result["knowledge"] == {f"candidate {i}" for i in (6, 7, 8)}
@@ -808,7 +967,8 @@ def test_five_knowledge_proposals_then_four_native_facts_take_their_own_first_fo
     result = shared_cycle(tmp_path, env, repo, monkeypatch, response)
     assert result["counters"] == {
         "native": {"proposed": 4, "admitted": 4, "dropped_by_cap": 0},
-        "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 1},
+        "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 1,
+                      "rejected": {"invalid-source-or-content": 1}},
     }
     assert result["native"] == {f"candidate {i}" for i in (5, 6, 7, 8)}
     assert result["knowledge"] == {f"candidate {i}" for i in (1, 2, 3)}
@@ -843,7 +1003,7 @@ def test_a_forgotten_native_id_uses_no_native_place(tmp_path, env, repo, monkeyp
     result = shared_cycle(tmp_path, env, repo, monkeypatch, response, forgotten=["head"])
     assert result["counters"] == {
         "native": {"proposed": 4, "admitted": 4, "dropped_by_cap": 0},
-        "knowledge": {"proposed": 0, "admitted": 0, "dropped_by_cap": 0},
+        "knowledge": {"proposed": 0, "admitted": 0, "dropped_by_cap": 0, "rejected": {}},
     }
     assert result["native"] == {f"candidate {i}" for i in range(1, 5)}
 
@@ -857,9 +1017,83 @@ def test_six_eligible_knowledge_proposals_submit_four_and_drop_the_last_two(
     result = shared_cycle(tmp_path, env, repo, monkeypatch, response)
     assert result["counters"] == {
         "native": {"proposed": 0, "admitted": 0, "dropped_by_cap": 0},
-        "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 2},
+        "knowledge": {"proposed": 4, "admitted": 3, "dropped_by_cap": 2,
+                      "rejected": {"invalid-source-or-content": 1}},
     }
     assert result["knowledge"] == {f"candidate {i}" for i in (0, 2, 3)}
+
+
+OBJECTIVE = {"scope": "pytest", "confirm": "passed"}
+
+
+def test_the_knowledge_row_counts_what_admission_refused_by_reason(
+        tmp_path, env, repo, monkeypatch):
+    """One admitted candidate, one citing a symbol the file does not declare and one citing a ref
+    the digest does not retain: the Knowledge row of the shared proposal says how many were
+    refused and why, and the native row keeps the shape it always had."""
+    response = [
+        {"id": "n", "claim": "native", "cite": ["s0", "s1"], "detector": OBJECTIVE},
+        {"id": "ok", "claim": "Store.read returns one", "detector": OBJECTIVE,
+         "sources": [{"ref": "s1/0.0", "symbol": "Store.read"}]},
+        {"id": "absent", "claim": "read returns one", "detector": OBJECTIVE,
+         "sources": [{"ref": "s1/0.0", "symbol": "missing"}]},
+        {"id": "dropped", "claim": "a ref the digest does not retain", "detector": OBJECTIVE,
+         "sources": [{"ref": "s9/0.0"}]},
+    ]
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, response,
+                          files=(("store.py", SYMBOLS),))
+    assert result["counters"] == {
+        "native": {"proposed": 1, "admitted": 1, "dropped_by_cap": 0},
+        "knowledge": {"proposed": 3, "admitted": 1, "dropped_by_cap": 0,
+                      "rejected": {"symbol-absent": 1, "out-of-digest": 1}},
+    }
+    assert result["native"] == {"native"}
+    assert result["knowledge"] == {"Store.read returns one"}
+
+
+def test_a_knowledge_only_cycle_records_its_refusals_in_its_own_row(
+        tmp_path, env, repo, monkeypatch):
+    """Without the native proposer there is no shared row: the Knowledge row of the fold record
+    says which refusals its own call earned, by reason."""
+    from tokeneconomizer.plugin import sidecall
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode
+    Path(repo, "store.py").write_text(SYMBOLS)
+    response = [{"id": "ok", "claim": "Store.read returns one", "detector": OBJECTIVE,
+                 "sources": [{"ref": "s0/0.0", "symbol": "read"}]},
+                {"id": "absent", "claim": "read returns one", "detector": OBJECTIVE,
+                 "sources": [{"ref": "s0/0.0", "symbol": "missing"}]}]
+
+    def runner(prompt, model):
+        return json.dumps({"facts": response}), 0
+
+    monkeypatch.setattr(sidecall, "runner_for", lambda *a, **kw: runner)
+    enabled = dict(env, TE_KNOWLEDGE="on", TE_MICROSKILLS="off",
+                   TE_LOOPGUARD="off", TE_TOOLPRUNE="off")
+    for i in range(3):
+        content = Path(repo, "store.py").read_text()
+        events = [claude_prompt("read store.py"),
+                  {"type": "assistant", "message": {"content": [
+                      {"type": "tool_use", "id": "r", "name": "Read",
+                       "input": {"file_path": str(Path(repo, "store.py"))}}]}},
+                  {"type": "user", "message": {"content": [
+                      {"type": "tool_result", "tool_use_id": "r", "content": content}]},
+                   "toolUseResult": {"type": "text", "file": {
+                       "filePath": str(Path(repo, "store.py")), "content": content,
+                       "startLine": 1, "numLines": len(content.splitlines()),
+                       "totalLines": len(content.splitlines())}}}]
+        path = tmp_path / f"only{i}.jsonl"
+        path.write_text("\n".join(map(json.dumps, events)))
+        run_session(enabled, repo, f"s{i}", str(path))
+    ctx = LiveContext.build(ClaudeCode(), repo, enabled)
+    # Only the fold whose own call proposed records refusals: a fold that proposed nothing says
+    # nothing about them, and no shared row exists to carry them.
+    (row,) = [row["knowledge"] for row in ctx.store.read_lines("ledger.jsonl")
+              if "rejected" in (row.get("knowledge") or {})]
+    assert row["rejected"] == {"symbol-absent": 1}
+    assert row["optimizer_tokens"] == 0
+    knowledge = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+    assert {fact.claim for fact in knowledge.facts.values()} == {"Store.read returns one"}
 
 
 def test_the_shared_prompt_states_the_common_rules_once_and_each_kinds_own_cap(

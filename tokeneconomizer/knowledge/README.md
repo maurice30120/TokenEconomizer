@@ -124,10 +124,13 @@ refusal still uses its place. A native Fact whose id was already forgotten is dr
 the native limit, so it uses no native place. The fold ledger records, for each kind under
 `injection.shared_proposals`, how many candidates were submitted (`proposed`), how many were
 admitted (`admitted`), and how many eligible ones that kind's limit refused
-(`dropped_by_cap`). That one call has one cost and is charged once, on the native overhead
-ledger, using the same rule as the native proposer: the usage the runner reports, else an
-estimate (the prompt at 1x, the reply at 5x). A CLI that reports no usage is not free. There is
-no per-kind breakdown of that cost.
+(`dropped_by_cap`); the Knowledge row also counts how many candidates admission refused and why
+(`rejected`, a mapping from reason to count, present on that row alone, and `{}` when nothing was
+refused). The row of a fold that proposed without the native call records the same `rejected`
+counts. Lines written before these counts carry none and stay readable. That one call has one
+cost and is charged once, on the native overhead ledger, using the same rule as the native
+proposer: the usage the runner reports, else an estimate (the prompt at 1x, the reply at 5x). A
+CLI that reports no usage is not free. There is no per-kind breakdown of that cost.
 Verification is local. A session is folded once, so messages a resumed session appends never
 re-enter the digest.
 State is isolated by workspace path. `te microskills`
@@ -159,8 +162,9 @@ frees its capacity; Pi compaction keeps the steer messages still in the retained
 ### The trigger: a tool call that names a file or a symbol
 
 The call that carries Knowledge is one naming a Knowledge Signal: a covered file by its path or
-its bare file name, or a symbol as a whole identifier (`target` matches, `retarget` does not).
-Whatever the tool — a shell `grep`, `sed` or `cat` naming the file, an edit or a write naming it,
+its bare file name, or a symbol as a whole identifier in the form its contract carries -- the
+qualified one, so `Store.read` matches and neither `read` nor `Store` alone does. Whatever the
+tool — a shell `grep`, `sed` or `cat` naming the file, an edit or a write naming it,
 a host tool with its own name for reading, or the file-reading tools themselves (`Read`, `read`,
 `view`). It runs on `PostToolUse`, with `knowledge=on`, also when the loop guard is off, and only
 on a host verified to put that context after the tool's result (`tool_context`: Claude Code,
@@ -290,20 +294,31 @@ crossed), and both expose the agent's own `text` blocks, which Copilot does not.
 
 ## Symbol contracts
 
-The optional `symbol` proposal field names one unqualified declaration the observation
-supports. Tree-sitter must parse the file without errors and resolve the name uniquely. The
-contract hashes the declaration's non-comment tokens, including decorators; changes elsewhere
-and comment-only changes do not invalidate it.
+The optional `symbol` proposal field names one declaration the observation supports, and a proof
+is stored and matched under the name that code designates the declaration by: its container
+chain when it has one (`Store.read`, `Outer.Inner.go`, the type a Go method's receiver names),
+and its bare name when no container holds it (`parse_token` in a module). Tree-sitter must parse
+the file without errors and resolve the name uniquely. The proposer may keep writing a short
+name: it is resolved to the qualified form when the cited read declares that name once, and the
+qualified form is the only one stored, matched and reported. The contract hashes the
+declaration's non-comment tokens, including decorators; changes elsewhere, a new homonym in
+another container and comment-only changes do not invalidate it.
 
-For a complete observed source, a symbol that cannot be resolved produces a file proof with a
-recorded fallback reason and requested symbol. A partial read has no such fallback: it proves
-the whole declaration its lines crossed, in the version captured at read time, so Knowledge
-from it must name one of those declarations; a missing symbol, a name the read did not cross,
-or a declaration that has changed since the read is refused instead of falling back to the
-file. Existing symbol proofs fail closed if the grammar, parser, or recorded version is
-unavailable or changes. The CLI's `te microskills` output lists the extensions whose parsers
-can currently load; supported declaration forms are limited to those recognized by Knowledge.
-Install the package dependencies to enable symbol parsing.
+On a complete observed source a symbol that does not resolve is refused, and no file proof
+stands in for it: a name the observed version does not declare (`symbol-absent`) or one several
+declarations answer to (`symbol-ambiguous`) refuses the whole candidate. The whole-file proof,
+with its recorded fallback reason and requested symbol, stays for the declarations a complete
+read cannot analyse at all -- no grammar for the language, parser unavailable, or a file that
+does not parse -- which is a narrower rule than a weaker proof: any change to the file
+invalidates a file proof. A source that names no symbol keeps its file proof. A partial read has
+no fallback: it proves the whole declaration its lines crossed, in the version captured at read
+time, so Knowledge from it must name one of those declarations, in either form; a missing
+symbol, a name the read did not cross, or a declaration that has changed since the read is
+refused (`symbol-not-observed`). Existing symbol proofs fail closed if the grammar, parser, or
+recorded version is unavailable or changes, and a stored name that no longer resolves silences
+its card without removing the entry. The CLI's `te microskills` output lists the extensions
+whose parsers can currently load; supported declaration forms are limited to those recognized by
+Knowledge. Install the package dependencies to enable symbol parsing.
 
 
 A new or revised Knowledge carries the four business fields -- `id`, `claim`, `injection`,
