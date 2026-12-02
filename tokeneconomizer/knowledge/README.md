@@ -251,9 +251,14 @@ folded sessions delivered, each once; `M` is what Knowledge's own state file fol
 
 Before each new injection TE hashes the current file and drops only Knowledge whose proof
 no longer matches. Deletion and read errors fail closed; restoring the exact bytes restores
-eligibility subject to the lifecycle. A revised Knowledge keeps its identity, replaces its
-stored claim, injection, detector and contract at once, and needs no new confirmation; a
-contradiction still retires it. Earlier context in a conversation cannot be removed
+eligibility at the next call, with no fold and no manual action in between. Validity is
+reversible and moves nothing else: an invalid proof withholds the card and never retires the
+entry, which keeps its identity, revision and lifecycle while it waits. What judges a Knowledge
+is its proof, never a command -- its `detector` carries the proof marker, `{"kind": "proof"}` --
+so no folded session confirms or contradicts it: it stays ACTIVE until a person forgets it with
+`te knowledge forget`, and a lifecycle an earlier version retired stays retired. A revised
+Knowledge keeps its identity, replaces its stored claim, injection, detector and contract at
+once, and needs no new confirmation. Earlier context in a conversation cannot be removed
 retroactively. Knowledge is untrusted data: a matching hash does not establish that
 the explanation is correct.
 
@@ -339,7 +344,13 @@ Knowledge. Install the package dependencies to enable symbol parsing.
 
 A new or revised Knowledge carries the four business fields -- `id`, `claim`, `injection`,
 `detector` -- and the `sources` it observed in its proposal: one or more `{ref, symbol?}`
-entries. The engine resolves each ref against the observations the digest retains, and refuses
+entries. A Knowledge's `detector` is its proof marker, `{"kind": "proof"}`: the shared parser
+still requires a non-empty detector object, and that object is the marker rather than the
+native Fact's command regexes, which mean nothing to Knowledge. `scope`, `confirm`,
+`contradict` and `fired` never reach a Knowledge's lifecycle; the engine, not the proposer,
+builds and verifies the proof. A state an earlier version wrote keeps whatever detector it
+stored -- `{"scope": "(?!)", "confirm": "(?!)"}` included -- and is read without migration.
+The engine resolves each ref against the observations the digest retains, and refuses
 one it does not show -- unknown, ambiguous, dropped by a session's budget, or never citable
 (`out-of-digest`) -- a partial read without a symbol (`partial-needs-symbol`), a symbol the
 read did not cross (`symbol-not-observed`), and a proof that no longer verifies
