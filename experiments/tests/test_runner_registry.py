@@ -125,16 +125,23 @@ def test_each_runner_declares_a_scaffold_profile():
             f"artifacts would be graded as part of the agent's fix")
 
 
-def test_the_registries_carry_exactly_the_three_agent_labels():
-    """`claude`, `copilot`, `codex` -- one label per agent, each billing its own vendor's
-    API natively, and the same three on both domains. Codex is a first-class Web-Bench
-    agent too."""
+def test_each_domain_registers_exactly_the_agents_it_hosts():
+    """`claude`, `copilot`, `codex` on BOTH domains -- and `pi` on Web-Bench only.
+
+    pi is a Web-Bench lane because that is the domain whose runner it was written for: the
+    task runs on the HOST, its hooks are an extension, and its accounting comes from
+    `--mode json`. A SWE-bench pi lane needs the container seed and the patch grading to be
+    wired first, so `swebench.RUNNERS` deliberately does not carry the label -- and
+    `test_an_unregistered_label_is_refused_not_mapped`'s "pi" case pins that a caller gets
+    an ERROR rather than a Claude lane filing rows under a pi name.
+    """
     from te_harness import swebench, webbench
-    assert sorted(swebench.RUNNERS) == sorted(webbench.RUNNERS) == ["claude", "codex",
-                                                                    "copilot"]
+    assert sorted(swebench.RUNNERS) == ["claude", "codex", "copilot"]
+    assert sorted(webbench.RUNNERS) == ["claude", "codex", "copilot", "pi"]
     assert swebench.RUNNERS["codex"] is swebench.CodexSwebenchRunner
     assert webbench.RUNNERS["codex"] is webbench.CodexWebBenchRunner
     assert issubclass(webbench.CodexWebBenchRunner, webbench.WebBenchRunner)
+    assert issubclass(webbench.PiWebBenchRunner, webbench.WebBenchRunner)
 
 
 @pytest.mark.parametrize("label", ["claude-code", "copilot-cli", "openai", "nope"])
@@ -147,6 +154,18 @@ def test_an_unregistered_label_is_refused_not_mapped(label, monkeypatch):
         swebench.make_runner(agent=label)
     with pytest.raises(RuntimeError, match="no Web-Bench runner"):
         webbench.make_runner(agent=label)
+
+
+def test_pi_is_a_webbench_lane_only():
+    """A `pi` request names a lane, not a fallback: SWE-bench has no pi runner, so the label
+    must be refused there rather than reach a Claude lane that files rows under `pi`. On
+    Web-Bench the label IS hosted, and what it refuses instead is a run with no pinned model
+    (a router directive is not a cost basis)."""
+    from te_harness import swebench, webbench
+    with pytest.raises(RuntimeError, match="no SWE-bench runner"):
+        swebench.make_runner(agent="pi")
+    with pytest.raises(RuntimeError, match="pinned model"):
+        webbench.make_runner(agent="pi")
 
 
 def test_the_webbench_adapter_carries_a_node_vocabulary():

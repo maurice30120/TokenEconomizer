@@ -237,8 +237,8 @@ te_check_routing() {
   case "$1" in
     claude)  te_drop_anthropic_endpoint ;;
     codex)   te_check_openai_base_url ;;
-    copilot) ;;
-    *) echo "!! unknown agent '$1' (claude | copilot | codex)" >&2; exit 2 ;;
+    copilot|pi) ;;
+    *) echo "!! unknown agent '$1' (claude | copilot | codex | pi)" >&2; exit 2 ;;
   esac
   # The stub writes plausible rows with a FIXED resolve pattern and no agent behind them.
   # Its output is indistinguishable from a real sweep once it is sitting in results/, so say
@@ -263,6 +263,12 @@ te_check_routing() {
     codex)
       te_require_key OPENAI_API_KEY
       echo "[env] routing: OpenAI API at ${OPENAI_BASE_URL:-https://api.openai.com/v1} (key ...${OPENAI_API_KEY: -4})" ;;
+    pi)
+      # pi bills through ITS OWN auth store (`pi auth`), whatever the operator configured:
+      # there is no key variable to require here, and demanding one would refuse to start on
+      # a box where the lane runs fine. Name the provider the lane pins instead -- an
+      # unprefixed model on a lane with no TE_PI_PROVIDER would be sent to that default.
+      echo "[env] routing: pi CLI, provider ${TE_PI_PROVIDER:-(unset -- the lane pins one)}, on its own auth (pi auth check)" ;;
   esac
 }
 

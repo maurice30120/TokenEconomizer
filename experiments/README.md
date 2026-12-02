@@ -1,7 +1,7 @@
 # Reproducing the experiments
 
-This directory is the code behind the paper's results: a harness that runs Claude Code, Codex
-and the Copilot CLI on SWE-Bench and Web-Bench, the launchers, and the aggregation scripts. It
+This directory is the code behind the paper's results: a harness that runs Claude Code, Codex,
+the Copilot CLI and pi on SWE-Bench and Web-Bench, the launchers, and the aggregation scripts. It
 is not part of the plugin; the method is described in the [main README](../README.md).
 
 | Path | Contents |
@@ -94,6 +94,16 @@ p = pathlib.Path(sys.argv[1]); p.write_bytes(p.read_bytes().replace(b"\r\n", b"\
 PY
 ```
 
+**3b. pi (optional lane).** `AGENT=pi` needs the managed pi (1.7.0 or newer), an authenticated
+provider, and the provider named explicitly — an unprefixed model with no `TE_PI_PROVIDER`
+would be sent to whatever provider the operator's settings prefer, which is not a cost basis.
+
+```bash
+~/.pi/agent/bin/pi --version          # the managed install; a stale npm `pi` on PATH is refused
+~/.pi/agent/bin/pi auth check --provider mistral
+export TE_PI_PROVIDER=mistral        # the lane pins it into every invocation
+```
+
 **4. Keys and paths.** `cp .env.example .env`, then fill it in with absolute paths (the file
 does not expand variables):
 
@@ -119,7 +129,7 @@ should show `num_turns` above zero, token counts, and a `resolved` value.
 
 ## Running the paper's experiments
 
-`main_sweep.sh` runs Claude Code and the Copilot CLI, `codex_ab.sh` runs Codex. Each command
+`main_sweep.sh` runs Claude Code, the Copilot CLI and pi, `codex_ab.sh` runs Codex. Each command
 below is one lane, one agent and model on one benchmark: every arm it names, on every
 repository or project, with seeds 0, 1 and 2. A lane runs in the background and prints where
 its log is and how to stop it, so the commands in a loop run in parallel. Run a command again
@@ -255,7 +265,7 @@ than filing rows with no injection — see the limits below.
 | An attempt reuses the task's allowance | Web-Bench retries a failed task, and each retry is a fresh rollout, but the 4-card / 300-token allowance is reset per TASK (Knowledge's own rule: one task is one conversation). A second attempt therefore has what the first one left. It can only understate delivery, never double it, and the Knowledge arms run no spiral segment for the same reason. |
 | The stub is a channel check, not a measurement | It runs no agent and names no checkout, so its Knowledge counters read 1 call and 0 cards: it proves the wiring, never a delivery. |
 | The workspace must be a host checkout at the agent's revision | `knowledge_workspace` on the row is where proofs are verified. A container lane must map its own paths to workspace-relative ones in the calls it reports; otherwise detection rejects the path as outside the workspace and nothing is delivered. |
-| No Pi lane | The harness runs Claude Code, Codex and the Copilot CLI. Knowledge is documented for Claude Code, Copilot and Pi; the Pi channel (and its compaction/read-block bookkeeping) is not exercised here. |
+| Pi lane: Web-Bench only, baseline arms today | `AGENT=pi` runs the pi coding agent on Web-Bench (`te_harness/pi.py`, `PiWebBenchRunner`), with its guard and this Knowledge channel relayed through an extension (`te_harness/guards/pi_hooks.mjs`) because pi has no settings-file hook. Three limits are deliberate and refuse rather than degrade: no SWE-bench pi runner (a `pi` request there is an error), no external scaffold (rtk registers a per-agent hook file), and no spiral arm (`te_bench.nudge_guard` has no pi stream adapter, so a `trimech`/`spiral` arm would run inert). A pi trial is at least 1.7.0 — `--agent-dir`, which isolates each task's config and auth, is rejected by older builds — and it pins the provider with `TE_PI_PROVIDER` (`pi auth` supplies the credential). Because the CLI reports its own per-turn cost, a pi row's `cost_usd_vendor` is the vendor's figure rather than an estimate. |
 | Codex is refused | Knowledge has no Codex delivery channel the plugin verifies, so a Codex `knowledge-*` arm raises at construction rather than passing for a Knowledge result. |
 | Two proposers tick in `knowledge-microskills` | The plugin proposes native Facts and Knowledge in ONE call; the harness keeps micro-skills' historical proposer and Knowledge's apart, so this arm pays two cadences. It is charged as two, never as one. |
 

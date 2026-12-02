@@ -229,6 +229,7 @@ check_tree() {  # <agent> <expect-tree>
   check_tree claude  claude_swebench
   check_tree copilot copilot_swebench
   check_tree codex   codex_swebench
+  check_tree pi      pi_swebench
   out="$(te_check_routing claude 2>&1; echo "left=${ANTHROPIC_BASE_URL:-}${ANTHROPIC_AUTH_TOKEN:-}")"
   grep -q "IGNORED" <<<"$out" || fail "a set ANTHROPIC_BASE_URL was not reported: $out"
   grep -qx "left=" <<<"$out"  || fail "ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN survived: $out"
@@ -241,7 +242,7 @@ check_tree() {  # <agent> <expect-tree>
     && fail "a non-OpenAI OPENAI_BASE_URL was accepted"
   true
 ) || exit 1
-echo "  ok  <agent>_<domain> for claude/copilot/codex; ANTHROPIC_BASE_URL reported and dropped"
+echo "  ok  <agent>_<domain> for claude/copilot/codex/pi; ANTHROPIC_BASE_URL reported and dropped"
 echo "  ok  unknown agent labels and a non-OpenAI OPENAI_BASE_URL refused"
 
 echo "[smoke] the model tag separates trees"

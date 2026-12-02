@@ -369,7 +369,7 @@ def main():
                     help="arm to run; %s additionally install an external tool scaffold "
                          "(experiments/te_bench/baselines/)"
                          % ", ".join(sorted(SCAFFOLD_ARMS)))
-    ap.add_argument("--agent", default="claude", choices=["claude", "copilot", "codex"],
+    ap.add_argument("--agent", default="claude", choices=["claude", "copilot", "codex", "pi"],
                     help="the sealed agent (selects transcript schema + generic-vs-codex "
                          "mechanisms)")
     ap.add_argument("--repo", default="", help="repo slug, e.g. pydata/xarray")
@@ -397,7 +397,7 @@ def main():
     # no such calls. A model id is refused rather than quietly diverting the ledger.
     ap.add_argument("--optimizer-model", default="agent",
                     help="agent label whose model runs the between-task optimizer "
-                         "(agent|claude|copilot|codex...); NOT a model id")
+                         "(agent|claude|copilot|codex|pi...); NOT a model id")
     ap.add_argument("--max-turns", type=int, default=80)
     ap.add_argument("--fresh", action="store_true",
                     help="ignore any saved cross-task state (start the stream cold)")

@@ -74,6 +74,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -86,6 +87,7 @@ from te_bench.nudge_guard import NudgeGuard
 
 from . import copilot
 from . import codex
+from . import pi
 from te_bench import codex_spiral
 
 from .guards import net_guard
@@ -2067,6 +2069,310 @@ class CopilotWebBenchRunner(WebBenchRunner):
 
 
 
+class PiWebBenchRunner(WebBenchRunner):
+    """AgentRunner: the pi coding agent against Web-Bench, graded by Web-Bench's evaluator.
+
+    pi runs on the HOST like the other two Web-Bench lanes, so the evaluator session,
+    workspace round-trip and file collection are inherited unchanged. What this subclass
+    owns is the three things that are pi's alone:
+
+      * **The launch.** `pi -p --mode json --no-session --agent-dir <per-task>`, with the
+        provider and model PINNED (a pi row's cost basis is the id the CLI billed) and
+        `--thinking` carrying TE's effort knob.
+      * **The hooks.** pi has no settings-file hook: its seam is an EXTENSION whose
+        `tool_call` can block a call and whose `tool_result` can rewrite the result. The
+        harness's guard and Knowledge channel are relayed through
+        `guards/pi_hooks.mjs`, so the definitions of "reads the answer key" and "what does
+        this call bring" stay the ones the other lanes use.
+      * **The accounting.** `--mode json` reports usage AND the vendor's own cost per turn,
+        so `tokens_source` is `json_stream` and `cost_usd_vendor` is the provider's figure
+        rather than an estimate from a price table.
+
+    What this lane does NOT host yet, said plainly so an arm cannot be read as measured:
+    the spiral guard (`_make_guard` refuses instead of running inert) and external
+    scaffolds (`rtk`/`repomap` need a per-agent hook file pi does not have).
+    """
+
+    def __init__(self, agent="pi", model=None, repo=None, scaffold=None):
+        self.agent = agent
+        # Checked FIRST, before any credential, catalog or checkout work: what this lane can
+        # host is not a function of its endpoint. rtk and the repository map register a
+        # per-agent hook file; pi's seam is an extension, so a scaffold arm here would run
+        # NATIVE and file its rows under the scaffold's name -- a wrong number, not a crash.
+        if scaffold is not None or os.environ.get("TE_SCAFFOLD"):
+            raise RuntimeError(
+                "no pi lane hosts an external scaffold: rtk and the repository map "
+                "register a per-agent hook file, and pi's seam is an extension. Pass no "
+                "scaffold, or add the scaffold as an extension first.")
+        self.model = pi.normalize_model(model or os.environ.get("TE_PI_MODEL")
+                                        or os.environ.get("MODEL"))
+        pi.validate_priceable(self.model, self.agent)
+        if os.environ.get("TE_OPTIMIZER_MODEL"):
+            raise RuntimeError(
+                "TE_OPTIMIZER_MODEL is no longer honoured: the between-task optimizer "
+                "runs on the agent's own model so mechanism overhead is priced on the "
+                "same basis as the task rows. Unset it.")
+        self.provider = pi.provider_for(self.model)
+        self.optimizer_model = self.model
+        self.effort_requested = (os.environ.get("TE_EFFORT_LEVEL")
+                                 or os.environ.get("PI_THINKING_LEVEL") or "high")
+        if self.effort_requested not in pi.EFFORT_LEVELS:
+            raise RuntimeError(f"TE_EFFORT_LEVEL={self.effort_requested!r} is not one of "
+                               f"{sorted(pi.EFFORT_LEVELS)}")
+        self.effort = self.effort_requested if pi.effort_applies(self.model) else None
+        self.pi = pi.require_install()
+        self.agent_bin = self.pi
+        self.protected_tools = pi.PROTECTED_TOOLS
+        self.routing_base = f"pi:{self.provider}"
+        self.optimizer_transport = "cli"
+        self.cli_version = pi.cli_version(self.pi)
+        self.repo = os.path.realpath(repo) if repo else webbench_repo()
+        self.node = node_bin()
+        self.scaffold = None
+        self.scaffold_name = None
+        self.optimizer_max_tokens = int(os.environ.get("TE_OPTIMIZER_MAX_TOKENS", "16384"))
+        self.task_timeout = webbench_task_timeout()
+        self.retry = max(1, int(os.environ.get("TE_WEBBENCH_RETRY", "2")))
+        self.max_workers = int(os.environ.get("TE_WEBBENCH_MAX_WORKERS", "4"))
+        self.verdict_timeout = int(os.environ.get("TE_WEBBENCH_VERDICT_TIMEOUT", "1800"))
+        self._guard_path = None
+        self._knowledge_socket = None
+        self._init_stream_state()
+
+    # ---- the per-task config dir ---------------------------------------------------------
+    def agent_home(self, run_dir_path):
+        """pi's config dir (settings, extensions, auth) for THIS task-run."""
+        return pi.agent_dir(run_dir_path)
+
+    def prepare_agent_home(self, home):
+        """Seed the isolated agent dir with the operator's AUTH, and nothing else.
+
+        `--agent-dir` means the child reads settings, extensions and credentials from this
+        directory. Without the credential files every task would fail its first request,
+        which reads downstream as `resolved: false` -- a run that looks like a bad model
+        instead of a lane that never authenticated. Only the two small auth/config files are
+        copied: the operator's settings (model preferences, extensions) must NOT travel with
+        them, or the lane's pinned model and empty tool surface would be overridden.
+        """
+        os.makedirs(home, exist_ok=True)
+        real = os.path.expanduser(os.environ.get("PI_AGENT_DIR") or "~/.pi/agent")
+        for name in ("auth.json", "models.json"):
+            src = os.path.join(real, name)
+            dst = os.path.join(home, name)
+            if os.path.isfile(src) and not os.path.exists(dst):
+                shutil.copy2(src, dst)
+
+    # ---- the network guard, as an extension ----------------------------------------------
+    def _extension_path(self):
+        return os.path.join(os.path.dirname(net_guard.__file__), "pi_hooks.mjs")
+
+    def net_guard_settings_path(self, home, run_dir_path):
+        """Nothing to write: the guard is the extension file, wired by `_segment`."""
+        return os.path.join(home, "te_hooks.json")
+
+    def _install_net_guard(self, home, run_dir_path=None):
+        """Arm the extension. True only when it would actually block this agent's shell.
+
+        Two things can be wrong and both are checked, because neither is visible from a
+        `net_guard_blocks: 0` row: the extension file can be missing or not parse (pi then
+        loads nothing and runs on), and the guard script can stop refusing. What this
+        cannot prove is that pi LOADS the extension in `-e` -- only a live call that
+        attempts a fetch does, which is why the gate's own probe is a fetch-shaped command
+        and not a claim.
+        """
+        self.prepare_agent_home(home)
+        path = self._extension_path()
+        self._guard_path = path if os.path.isfile(path) else None
+        if self._guard_path is None:
+            _log("pi: guards/pi_hooks.mjs is missing -- the row runs UNGUARDED")
+            return False
+        try:
+            check = subprocess.run(["node", "--check", self._guard_path],
+                                   capture_output=True, text=True, timeout=60)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            _log(f"pi: node --check failed ({type(e).__name__}: {e}) -- row runs UNGUARDED")
+            return False
+        if check.returncode != 0:
+            _log(f"pi: the hooks extension does not parse ({(check.stderr or '').strip()[:200]})"
+                 f" -- row runs UNGUARDED")
+            return False
+        return self._verify_net_guard(home)
+
+    def _verify_net_guard(self, home):
+        """Feed the guard its probe, in the payload the extension relays."""
+        probe = json.dumps({"tool_name": "bash",
+                            "tool_input": {"command": self.NET_GUARD_PROBE}})
+        env = dict(os.environ)
+        env[net_guard.LOG_ENV] = self._net_guard_log(home)
+        try:
+            r = subprocess.run([sys.executable, net_guard.__file__], input=probe,
+                               capture_output=True, text=True, timeout=60, env=env)
+        except Exception as e:                                          # noqa: BLE001
+            _log(f"pi net guard verify FAILED ({type(e).__name__}: {e}) -- row runs UNGUARDED")
+            return False
+        try:
+            os.remove(self._net_guard_log(home))
+        except OSError:
+            pass
+        if r.returncode != 2:
+            _log(f"pi net guard installed but did NOT refuse its probe (rc={r.returncode}) "
+                 f"-- row runs UNGUARDED")
+            return False
+        return True
+
+    # ---- the Knowledge channel, through the same extension -------------------------------
+    def _register_knowledge_hook(self, home, run_dir_path, channel):
+        """Record the socket `_segment` hands the extension, then prove the relay answers.
+
+        No settings file on this lane: `tool_result` in `pi_hooks.mjs` is what carries the
+        call, and the probe runs the very script that handler spawns -- so a channel that
+        cannot answer is caught here rather than showing up as a silent `injected: 0`.
+        """
+        self._knowledge_socket = channel.path
+        return channel.probe(sys.executable)
+
+    # ---- one streamed agent segment ------------------------------------------------------
+    def _segment(self, workspace, prompt, transcript_fh, exclude_tools, max_turns, guard):
+        """Run `pi -p` once in `workspace`; returns the parsed usage dict.
+
+        `max_turns` is accepted and ignored: pi has no turn cap on this surface, so the
+        wall-clock `task_timeout` is the real bound (same rule as the Copilot lane, and it
+        must stay under the evaluator's ~300 s undici header timeout).
+        """
+        home = self.agent_home(os.path.dirname(workspace))
+        self.prepare_agent_home(home)
+        extensions = [self._guard_path] if self._guard_path else []
+        if self._knowledge_socket:
+            # The same extension file carries both handlers; adding it twice would be two
+            # relays and a doubled block count.
+            if not extensions:
+                extensions = [os.path.join(os.path.dirname(net_guard.__file__), "pi_hooks.mjs")]
+        argv = pi.build_argv(prompt, binary=self.pi, agent_dir_path=home, model=self.model,
+                             provider=self.provider, thinking=self.effort,
+                             exclude_tools=[t for t in (exclude_tools or [])
+                                            if t not in self.protected_tools],
+                             extensions=extensions)
+        extra = {}
+        if self._guard_path:
+            extra["TE_PI_NET_GUARD"] = net_guard.__file__
+            extra["TE_PI_NET_GUARD_LOG"] = self._net_guard_log(home)
+        if self._knowledge_socket:
+            extra["TE_PI_KNOWLEDGE"] = os.path.join(
+                os.path.dirname(net_guard.__file__), "knowledge_hook.py")
+            extra["TE_PI_KNOWLEDGE_SOCKET"] = self._knowledge_socket
+        env = pi.run_env(extra)
+
+        proc = subprocess.Popen(argv, cwd=workspace, env=env, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, bufsize=1, start_new_session=True)
+        stream_lines, stopped = [], False
+        deadline = time.time() + self.task_timeout
+        for line in proc.stdout:
+            line = line.strip()
+            if not line:
+                continue
+            transcript_fh.write(line + "\n")
+            transcript_fh.flush()
+            stream_lines.append(line)
+            if guard is not None and guard.monitor(line):
+                stopped = True
+                break
+            if time.time() > deadline:
+                _log("webbench pi segment hit TE_TASK_TIMEOUT; stopping the agent")
+                stopped = True
+                break
+        if stopped:
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+                time.sleep(2)
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+            proc.kill()
+        try:
+            proc.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        err = (proc.stderr.read() or "")[-600:]
+
+        bad = pi.fatal_config_error(err)
+        if bad:
+            raise RuntimeError(
+                f"pi refused this configuration: {bad}\n"
+                f"  model={self.model!r} provider={self.provider!r} "
+                f"thinking={self.effort!r}\n"
+                "  fix MODEL / TE_PI_PROVIDER / TE_EFFORT_LEVEL.")
+        usage = pi.parse_stream(stream_lines)
+        if err.strip() and not usage.get("num_turns"):
+            _log(f"webbench pi stderr: {err.strip()[:300]}")
+        return usage
+
+    def _merge_segments(self, a, b):
+        return pi.merge_usage(a, b)
+
+    def _segment_usage(self, result):
+        return {k: (result or {}).get(k) or 0
+                for k in ("input_tokens", "cache_read_input_tokens",
+                          "cache_creation_input_tokens", "output_tokens")}
+
+    def _row_from_segment(self, result):
+        row = dict(result or {})
+        row.setdefault("is_error", False)
+        row.setdefault("cost_usd_vendor", None)
+        # Every other lane's row carries this, and the aggregator/compare scripts read it:
+        # leaving it null on pi alone would make a pi cell drop out of any total that uses it.
+        if row.get("tokens_total") is None:
+            row["tokens_total"] = sum(int(row.get(k) or 0) for k in (
+                "input_tokens", "cache_read_input_tokens",
+                "cache_creation_input_tokens", "output_tokens"))
+        row["usage_incomplete"] = (row.get("tokens_source") or "json_stream") != "json_stream"
+        row["output_tokens_missing"] = row.get("output_tokens") is None
+        row["num_turns_recovered"] = False
+        return row
+
+    def _make_guard(self, run_kwargs):
+        """Refuse the spiral arm rather than run it inert.
+
+        `NudgeGuard` reads the Claude/Codex stream shapes; pi's `turn_end`/`tool_execution_*`
+        events are neither, so a guard here would see no turns, never fire, and write a row
+        that looks like an arm whose spiral never triggered. That is the exact confusion the
+        other lanes' `usage_incomplete` fields exist to prevent, so it is an error.
+        """
+        if run_kwargs.get("spiral_guard"):
+            raise RuntimeError(
+                "the spiral guard has no pi stream adapter yet: a trimech/spiral arm on "
+                "--agent pi would run inert and read as a mechanism that never fired. "
+                "Use a baseline arm, or teach te_bench.nudge_guard pi's event stream.")
+        return None
+
+    # ---- the mechanisms' own calls --------------------------------------------------------
+    def optimizer_call(self, prompt, model="agent"):
+        """One between-task proposer / judge / nudge-writer call on the lane's own model.
+
+        Same contract as the other lanes -- `(text, effective_tokens)` -- so the mechanisms
+        and the ledger need no pi special-case, and a pi cell's overhead is priced on the
+        same scale as its task rows. Tool-less and context-file-less (see `pi.call`), for
+        the same two reasons the Copilot path is: it must not read whatever repo the
+        orchestrator sits in, and a proposer that could read the testbed would leak task
+        content into the between-task manual. Never raises: a transport failure returns
+        ("", None), which the mechanisms read as "no verdict".
+        """
+        usage_home = os.path.join(tempfile.gettempdir(), f"te-pi-optimizer-{os.getpid()}")
+        self.prepare_agent_home(usage_home)
+        text, usage = pi.call(prompt, binary=self.pi, agent_dir_path=usage_home,
+                              model=self.model, provider=self.provider,
+                              thinking=self.effort, timeout=self.verdict_timeout)
+        try:
+            from .swebench import _log_optimizer_call
+            _log_optimizer_call(self.model, prompt, text, usage or {})
+        except Exception:                                               # noqa: BLE001
+            pass
+        if not usage:
+            return text, None
+        rec = dict(usage, agent=self.agent, model=self.model)
+        return text, pricing.effective_tokens(rec)
+
+
 class CodexWebBenchRunner(WebBenchRunner):
     """AgentRunner: Codex against Web-Bench, graded by Web-Bench's own evaluator.
 
@@ -2484,6 +2790,7 @@ RUNNERS = {
     "claude": WebBenchRunner,
     "copilot": CopilotWebBenchRunner,
     "codex": CodexWebBenchRunner,
+    "pi": PiWebBenchRunner,
 }
 
 
