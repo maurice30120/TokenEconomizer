@@ -207,14 +207,14 @@ def _stub(agent="claude", cls=None):
     runner = object.__new__(cls or wb.WebBenchRunner)
     runner.agent = agent
     runner.scaffold = None
+    runner.keep_workspaces = False
     return runner
 
 
-def _hook_in(settings_path):
-    """The Knowledge entry a lane registered, as the CLI would read it."""
+def _hook_in(settings_path, key="PostToolUse"):
+    """The Knowledge entries a lane registered, under the event key THAT agent spells."""
     settings = json.loads(open(settings_path, encoding="utf-8").read())
-    return [entry for entry in settings["hooks"]["PostToolUse"]
-            if "knowledge_hook" in json.dumps(entry)]
+    return [entry for entry in settings["hooks"][key] if "knowledge_hook" in json.dumps(entry)]
 
 
 def test_the_lane_registers_the_hook_in_the_file_the_agent_reads(tmp_path):
@@ -277,7 +277,7 @@ def test_the_copilot_lane_registers_where_that_cli_reads(tmp_path):
         _channel(agent="copilot").after_tool, str(home), str(run_dir))
     try:
         assert installed is True
-        assert _hook_in(run_dir / ".copilot-home" / "settings.json")
+        assert _hook_in(run_dir / ".copilot-home" / "settings.json", key="postToolUse")
         assert not (home / ".claude" / "settings.json").exists()
     finally:
         channel.stop()
@@ -327,3 +327,53 @@ def _driver_module():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def test_the_copilot_lane_speaks_copilot_hook_shapes(tmp_path):
+    """Copilot keys the event camelCase and takes a FLAT entry; Claude Code nests it under
+    `PostToolUse`. A lane that inherited the Claude shape would write a hook this CLI never
+    fires, and the probe would still pass -- the row would read `installed: true` over an arm
+    that delivers nothing for the whole series."""
+    home, run_dir = tmp_path / "home", tmp_path / "run"
+    run_dir.mkdir()
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    runner = _stub(agent="copilot", cls=wb.CopilotWebBenchRunner)
+    channel, installed = runner._open_knowledge_channel(
+        _channel(agent="copilot").after_tool, str(home), str(run_dir))
+    try:
+        assert installed is True
+        hooks = json.loads((run_dir / ".copilot-home" / "settings.json").read_text())["hooks"]
+        entry = hooks["postToolUse"][0]
+        assert "PostToolUse" not in hooks and "PreToolUse" not in hooks
+        # FLAT: the handler sits at the entry's own level, not under a nested `hooks` list
+        assert entry["type"] == "command" and "hooks" not in entry
+        done = _run_hook(entry["command"], _claude(checkout / "concat.py", checkout))
+        assert json.loads(done.stdout)["additionalContext"] == BLOCK
+    finally:
+        channel.stop()
+
+
+# ---- what the fold reads afterwards ---------------------------------------------------------
+def test_a_knowledge_task_keeps_the_revision_the_fold_must_verify(tmp_path):
+    """The fold runs AFTER `run_task` returns and verifies every proof against a revision root.
+    Deleting the attempt's checkout at the verdict -- the default -- leaves it verifying against
+    a path that is gone: every proof refused, nothing learned, nothing delivered for the rest of
+    the series, and no field on the row to say why. So a Knowledge task keeps its attempts and
+    states the last one for the fold, which re-verifies an earlier attempt's refs against it."""
+    workspace = tmp_path / "ws-attempt1"
+    workspace.mkdir()
+    (workspace / "app.ts").write_text("export const a = 1\n")
+
+    historical = {}
+    _stub()._discard_workspace(historical, None, str(workspace))
+    assert not workspace.exists(), "an arm without Knowledge still deletes its checkout"
+    assert historical == {}, "and records nothing new"
+
+    row = {}
+    kept = tmp_path / "ws-attempt2"
+    kept.mkdir()
+    (kept / "app.ts").write_text("export const a = 2\n")
+    _stub()._discard_workspace(row, _channel(), str(kept))
+    assert (kept / "app.ts").is_file(), "a Knowledge task keeps the tree its fold must read"
+    assert row["knowledge_workspace"] == str(kept)

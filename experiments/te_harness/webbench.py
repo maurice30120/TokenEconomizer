@@ -1033,6 +1033,23 @@ class WebBenchRunner:
         channel.stop()
         return None, False
 
+    def _discard_workspace(self, row, channel, workspace):
+        """Delete this attempt's checkout -- unless Knowledge must fold it afterwards.
+
+        The fold runs AFTER `run_task` returns and verifies every proof against a revision root
+        (`knowledge_stage.after_task` reads `knowledge_workspace`, else the hook's last `cwd`).
+        Deleting the tree at the verdict therefore leaves it verifying against a path that is
+        gone: every proof is refused, the arm learns nothing for the rest of the series, and
+        nothing on the row says why. So a Knowledge task keeps its attempts and states the LAST
+        one; a ref from an earlier attempt is re-verified against it and refused if it no longer
+        holds, which is Knowledge's own stale-proof rule.
+        """
+        if self.keep_workspaces or channel is not None:
+            if channel is not None and workspace:
+                row["knowledge_workspace"] = workspace
+            return
+        shutil.rmtree(workspace, ignore_errors=True)
+
     def _register_knowledge_hook(self, home, run_dir_path, channel):
         """Append the channel's hook to the agent's settings and prove it answers.
 
@@ -1422,8 +1439,7 @@ class WebBenchRunner:
                         raise RuntimeError(
                             f"webbench loop desync: verdict for {verdict['task']!r} while the "
                             f"driver is on {task_id!r}")
-                    if not self.keep_workspaces:
-                        shutil.rmtree(workspace, ignore_errors=True)
+                    self._discard_workspace(row, channel, workspace)
                     attempt_results.append(bool(verdict["ok"]))
                     if verdict["ok"]:
                         resolved = True
@@ -1834,6 +1850,21 @@ class CopilotWebBenchRunner(WebBenchRunner):
     def net_guard_hook_entry(self, command):
         """Copilot's entry shape: FLAT, matcher `bash` lower-case."""
         return {"matcher": "bash", "type": "command", "command": command}
+
+    # The same three knobs as the guard, and for the same reason: this CLI keys the event
+    # camelCase and takes a FLAT entry, so the inherited Claude name and shape would register
+    # a hook it never fires. Delivery is Knowledge's only channel here, so a wrong key does not
+    # degrade the arm -- it empties it, while the probe still passes.
+    KNOWLEDGE_HOOK_KEY = "postToolUse"
+
+    def knowledge_hook_entry(self, command):
+        """Copilot's `postToolUse` entry: FLAT, and no matcher, so every tool call reaches it.
+
+        The guard's `matcher: "bash"` is the guard's question, not Knowledge's. No matcher is
+        what the plugin's own Copilot manifest registers, i.e. every tool; matching every call
+        on THIS CLI is the part a live task still has to confirm -- as the README says.
+        """
+        return {"type": "command", "command": command, "timeout": "60"}
 
     def prepare_agent_home(self, home):
         """Link the per-task HOME's package cache to the real one before installing.
