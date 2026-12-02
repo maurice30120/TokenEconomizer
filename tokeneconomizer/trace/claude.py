@@ -70,6 +70,15 @@ def claude_calls(lines):
     return out
 
 
+def claude_prompt_text(ev):
+    """What the person typed in one prompt entry: its text blocks joined, or its string."""
+    content = (ev.get("message") or {}).get("content")
+    if isinstance(content, list):
+        return " ".join(b.get("text") or "" for b in content
+                        if isinstance(b, dict) and b.get("type") == "text")
+    return content if isinstance(content, str) else ""
+
+
 def _is_prompt(ev):
     """Is this entry a prompt the person gave, typed or as a slash command? Its own `user`
     entries, less tool results, a local command's output, an interrupt marker, a compaction
@@ -79,12 +88,13 @@ def _is_prompt(ev):
         return False
     content = (ev.get("message") or {}).get("content")
     if isinstance(content, list):
-        blocks = [b for b in content if isinstance(b, dict)]
-        if any(b.get("type") == "tool_result" for b in blocks):
+        # A tool result is the agent's own data, whatever else the entry carries.
+        if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
             return False
-        content = " ".join(b.get("text") or "" for b in blocks if b.get("type") == "text")
-    return isinstance(content, str) and not content.startswith(("<local-command",
-                                                                "[Request interrupted"))
+    elif not isinstance(content, str):
+        return False        # absent or non-textual content is no prompt; empty text is one
+    return not claude_prompt_text(ev).startswith(("<local-command",
+                                                  "[Request interrupted"))
 
 
 def _is_notification(ev):
@@ -92,15 +102,6 @@ def _is_notification(ev):
     turn, as a prompt does, but nobody typed it (2.1.317: `origin.kind` "task-notification")."""
     origin = ev.get("origin")
     return isinstance(origin, dict) and origin.get("kind") == "task-notification"
-
-
-def claude_prompt_text(ev):
-    """What the person typed in one prompt entry: its text blocks joined, or its string."""
-    content = (ev.get("message") or {}).get("content")
-    if isinstance(content, list):
-        return " ".join(b.get("text") or "" for b in content
-                        if isinstance(b, dict) and b.get("type") == "text")
-    return content if isinstance(content, str) else ""
 
 
 def claude_prompts(events):
