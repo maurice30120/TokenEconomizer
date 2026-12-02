@@ -343,3 +343,45 @@ def test_a_historical_arm_builds_no_knowledge_stage_and_records_nothing(tmp_path
     run_dir.mkdir()
     assert econ.after_task(task, {}, str(run_dir), srow) == (0, None)
     assert "knowledge" not in srow
+
+
+# ---- the artifacts stay what the aggregator reads ---------------------------------------
+def test_a_knowledge_cell_keeps_the_results_format_the_aggregator_reads(tmp_path):
+    """The arms go through the real driver and the real aggregator, offline: a Knowledge
+    cell writes the same `row.json` / `transcript.jsonl` / stream layout every other arm
+    writes, plus its own `knowledge_config`, and the index pairs it like any other arm."""
+    import subprocess
+    import sys
+
+    tasks = tmp_path / "tasks.json"
+    tasks.write_text(json.dumps([
+        {"instance_id": "xarray-1", "problem_statement": "fix", "repo": "pydata/xarray"},
+        {"instance_id": "xarray-2", "problem_statement": "fix", "repo": "pydata/xarray"}]))
+    results = tmp_path / "results"
+    for arm in ("baseline", "knowledge-only"):
+        done = subprocess.run(
+            [sys.executable, os.path.join(_EXPERIMENTS, "scripts", "run_experiment.py"),
+             "--arm", arm, "--agent", "claude", "--repo", "pydata/xarray", "--seed", "0",
+             "--adapter", "swebench", "--tasks-file", str(tasks),
+             "--results-root", str(results), "--runner", "stub", "--fresh"],
+            cwd=_EXPERIMENTS, capture_output=True, text=True, timeout=300)
+        assert done.returncode == 0, done.stderr[-2000:]
+
+    rows = sorted(results.glob("knowledge-only/xarray_s0/*/row.json"))
+    assert len(rows) == 2
+    row = json.loads(rows[-1].read_text())
+    assert row["knowledge_config"] == {"enabled": True, "max_cards": 4, "max_tokens": 300,
+                                       "propose_every": 3}
+    assert row["knowledge_after_tool_calls"] == 1
+    assert (rows[-1].parent / "transcript.jsonl").is_file()
+    assert list((results / "knowledge-only" / "xarray_s0" / "_streams").glob("*.jsonl"))
+    # the historical arm's row carries nothing this wiring added
+    base = json.loads(sorted(results.glob("baseline/xarray_s0/*/row.json"))[-1].read_text())
+    assert not [key for key in base if "knowledge" in key]
+
+    agg = subprocess.run(
+        [sys.executable, os.path.join(_EXPERIMENTS, "scripts", "aggregate.py"), str(results)],
+        cwd=_EXPERIMENTS, capture_output=True, text=True, timeout=300)
+    assert agg.returncode == 0, agg.stderr[-2000:]
+    by_cell = (results / "index" / "summary_by_cell.csv").read_text()
+    assert "knowledge-only,xarray,0" in by_cell and "baseline,xarray,0" in by_cell
