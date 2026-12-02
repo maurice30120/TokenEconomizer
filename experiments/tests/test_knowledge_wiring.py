@@ -10,14 +10,21 @@ What these tests pin, in this order:
   * a task is a conversation: nothing is delivered before a tool call, and the block a call
     brings is the one the PREVIOUS tasks taught (inter-task state, one series);
   * a series' state is its own: another arm or seed directory starts empty;
-  * the proofs are checked against the revision the agent sees, so a stale one is not given;
-  * a lane that cannot deliver is refused instead of filed as a Knowledge result.
+  * the proofs are checked against the revision the agent sees, so a stale one is not given,
+    and a task the series has not run proves nothing;
+  * a lane that cannot deliver is refused instead of filed as a Knowledge result;
+  * an arm without Knowledge builds no stage and records nothing new.
 """
+import importlib.util
 import json
 import os
 
+import pytest
+
 from te_bench.arms import ARMS
 from te_bench.facade import Economizer
+
+_EXPERIMENTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def _active(cfg):
@@ -192,3 +199,147 @@ def test_a_later_task_is_given_what_this_series_learned(tmp_path):
     hook = econ.run_kwargs({"instance_id": "pydata__xarray-5"})["knowledge_after_tool"]
     assert "concat() joins the arrays" in hook(
         "Bash", {"command": "cat xarray/core/concat.py"}, "", workspace=str(checkout))
+
+
+def test_another_arm_or_seed_cannot_see_this_series_state(tmp_path):
+    """A series is repository/project x agent/model x arm x seed, and its state is the cell
+    the driver hands the facade: another arm, or another seed of the same arm, starts empty.
+    The same series resumed (`fresh=False`) finds what it learned."""
+    checkout = tmp_path / "checkout"
+    _checkout(checkout)
+    cfg = ARMS["knowledge-only"].cfg()
+    series = tmp_path / "knowledge-only" / "xarray_s0"
+    learn = _economizer(cfg, series, runner=_runner([_candidate("pydata__xarray-1/0.0")]))
+    for i in (1, 2):
+        _fold(learn, series, checkout, f"pydata__xarray-{i}", tmp_path / f"run{i}")
+
+    def _nothing(candidate_arm, cell):
+        # resumed, not fresh: a state keyed too widely (by repository alone, say) would be
+        # read back here and delivered
+        other = _economizer(candidate_arm, cell, fresh=False,
+                            runner=_runner([_candidate("pydata__xarray-1/0.0")]))
+        hook = other.run_kwargs({"instance_id": "pydata__xarray-9"})["knowledge_after_tool"]
+        return hook("Bash", {"command": "cat xarray/core/concat.py"}, "",
+                    workspace=str(checkout))
+
+    assert _nothing(ARMS["knowledge-microskills"].cfg(),
+                    tmp_path / "knowledge-microskills" / "xarray_s0") == ""
+    assert _nothing(cfg, tmp_path / "knowledge-only" / "xarray_s1") == ""
+
+    resumed = _economizer(cfg, series, fresh=False)
+    hook = resumed.run_kwargs({"instance_id": "pydata__xarray-9"})["knowledge_after_tool"]
+    assert "concat() joins the arrays" in hook(
+        "Bash", {"command": "cat xarray/core/concat.py"}, "", workspace=str(checkout))
+
+
+def test_a_knowledge_whose_proof_no_longer_holds_is_not_given(tmp_path):
+    """Proofs are checked against the revision the agent sees, at delivery time. The card is
+    given while the file is the one that was observed; once the file changes under it, the
+    same call brings nothing and the row counts the stale entry."""
+    checkout = tmp_path / "checkout"
+    path = _checkout(checkout)
+    cfg = ARMS["knowledge-only"].cfg()
+    series = tmp_path / "knowledge-only" / "xarray_s0"
+    econ = _economizer(cfg, series, runner=_runner([_candidate("pydata__xarray-1/0.0")]))
+    for i in (1, 2):
+        _fold(econ, series, checkout, f"pydata__xarray-{i}", tmp_path / f"run{i}")
+    call = ("Bash", {"command": "cat xarray/core/concat.py"}, "")
+    given = econ.run_kwargs({"instance_id": "pydata__xarray-3"})["knowledge_after_tool"]
+    assert "concat() joins the arrays" in given(*call, workspace=str(checkout))
+
+    # the agent now sees a revision the observation no longer describes
+    path.write_text(CONCAT.replace("list(itertools.chain.from_iterable(arrays))",
+                                   "list(arrays)"))
+    stale = econ.run_kwargs({"instance_id": "pydata__xarray-4"})["knowledge_after_tool"]
+    assert stale(*call, workspace=str(checkout)) == ""
+    srow = {"resolved": True}
+    econ.after_task({"instance_id": "pydata__xarray-4"},
+                    {"knowledge_workspace": str(checkout)}, str(tmp_path / "run4"), srow)
+    assert srow["knowledge"]["stale_facts"] == 1
+
+
+def test_a_proof_from_a_task_the_series_has_not_run_yet_proves_nothing(tmp_path):
+    """A series learns from the tasks it folded, in stream order. A candidate citing a task
+    that has not run (a future one, or a reference patch turned into a citation) resolves
+    against no retained observation, so it is refused and nothing is delivered."""
+    checkout = tmp_path / "checkout"
+    _checkout(checkout)
+    series = tmp_path / "knowledge-only" / "xarray_s0"
+    econ = _economizer(ARMS["knowledge-only"].cfg(), series,
+                       runner=_runner([_candidate("pydata__xarray-7/0.0")]))
+    for i in (1, 2):
+        _paid, _reason, srow = _fold(econ, series, checkout, f"pydata__xarray-{i}",
+                                     tmp_path / f"run{i}")
+    assert srow["knowledge"]["facts"] == 0
+    hook = econ.run_kwargs({"instance_id": "pydata__xarray-3"})["knowledge_after_tool"]
+    assert hook("Bash", {"command": "cat xarray/core/concat.py"}, "",
+                workspace=str(checkout)) == ""
+
+
+# ---- a lane that cannot deliver is refused, not filed as a Knowledge result -------------
+def test_an_arm_on_a_host_without_a_verified_channel_is_refused(tmp_path):
+    """Knowledge is documented for Claude Code, Copilot and Pi. A Codex arm has no channel
+    the plugin verifies, so it is refused instead of producing rows that read as Knowledge
+    cells with nothing injected."""
+    with pytest.raises(RuntimeError, match="documented for claude, pi, copilot"):
+        _economizer(ARMS["knowledge-only"].cfg(), tmp_path / "cell", agent="codex")
+
+
+def _driver():
+    """`scripts/run_experiment.py` as a module, as tests/test_sweep_arms.py loads it."""
+    path = os.path.join(_EXPERIMENTS, "scripts", "run_experiment.py")
+    spec = importlib.util.spec_from_file_location("_run_experiment_knowledge", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_driver_refuses_a_runner_that_cannot_deliver_the_hook():
+    """The hook rides in `run_kwargs`, so a runner that only takes `**run_kwargs` would
+    swallow it and run as a baseline wearing the arm's name."""
+    driver = _driver()
+
+    class SwallowingRunner:
+        def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path, **run_kwargs):
+            return {}, run_dir_path
+
+    with pytest.raises(SystemExit, match="knowledge_after_tool"):
+        driver.require_knowledge_channel(SwallowingRunner(), "my_harness:make_runner")
+    # the offline stub takes it explicitly, which is what makes the arms runnable offline
+    driver.require_knowledge_channel(driver.StubRunner("claude"), "stub")
+
+
+def test_the_offline_stub_runner_calls_the_hook_the_driver_hands_it(tmp_path):
+    """The one runner that runs offline delivers the hook, so the arms exercise the channel
+    end to end through the real driver (--runner stub) instead of only in unit tests."""
+    seen = []
+
+    def hook(tool, args, output, *, workspace=None, ok=True):
+        seen.append((tool, args, workspace, ok))
+        return ""
+
+    runner = _driver().StubRunner("claude")
+    row, _run_dir = runner.run_task({"instance_id": "x", "_index": 0}, arm="knowledge-only",
+                                    injected="", exclude_tools=[],
+                                    run_dir_path=str(tmp_path / "run"),
+                                    knowledge_after_tool=hook)
+    # the file its synthetic transcript reads, named with no checkout: the call is made and
+    # injects nothing, which proves the channel rather than a delivery
+    assert seen == [("Read", {"file_path": "setup.py"}, None, True)]
+    assert row["knowledge_after_tool_calls"] == 1
+
+
+# ---- Knowledge off changes nothing ------------------------------------------------------
+def test_a_historical_arm_builds_no_knowledge_stage_and_records_nothing(tmp_path):
+    """The wiring is inert for every arm that existed before it: no stage, no hook in the
+    launcher's kwargs, and no field on the stream row -- so a stored cell re-run today is
+    the same cell it was."""
+    econ = _economizer(ARMS["baseline"].cfg(), tmp_path / "baseline" / "xarray_s0")
+    assert econ.knowledge is None
+    task = {"instance_id": "pydata__xarray-1"}
+    assert "knowledge_after_tool" not in econ.run_kwargs(task)
+    srow = {"resolved": True}
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    assert econ.after_task(task, {}, str(run_dir), srow) == (0, None)
+    assert "knowledge" not in srow

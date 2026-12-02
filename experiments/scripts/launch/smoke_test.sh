@@ -85,6 +85,14 @@ run_arm claude  swebench trimech      gen
 run_arm claude  swebench trimech-web  gen
 run_arm copilot swebench trimech      cop
 
+# Knowledge's arms deliver through a per-tool-call hook, not a prefix. The stub names the
+# file its synthetic transcript read and a Knowledge arm takes the call off run_kwargs, so
+# what these two prove is the CHANNEL (a runner that cannot take the hook is refused by the
+# driver); a delivery needs a checkout and a paid proposer, which is a campaign.
+echo "[smoke] knowledge arms"
+run_arm claude  swebench knowledge-only        kno
+run_arm claude  swebench knowledge-microskills kno
+
 echo "[smoke] Codex-native arms"
 run_arm codex swebench baseline     cdx
 run_arm codex swebench codex-untool cdx
