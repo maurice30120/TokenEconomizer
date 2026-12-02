@@ -25,12 +25,12 @@ def state_file(repo, workspace, mechanism_dir):
 
 
 def state_summary(repo, workspace, mechanism_dir):
-    """What Knowledge keeps for this repository: the sessions it folded, and the cards it
+    """What Knowledge keeps for this repository: the sessions it folded, and the entries it
     holds.
 
-    Knowledge has no session-start block -- a card follows a tool call that names the file or
-    symbol it covers -- so its state file is the only place these live; what the sessions were
-    given comes from their ledger records (see `accounting.summarize`)."""
+    Knowledge has no session-start block -- an entry follows a tool call that names the file
+    or symbol it covers -- so its state file is the only place these live; what the sessions
+    were given comes from their ledger records (see `accounting.summarize`)."""
     try:
         with open(state_file(repo, workspace, mechanism_dir), encoding="utf-8") as fh:
             state = json.load(fh)
@@ -52,7 +52,7 @@ def has_state(repo, workspace, mechanism_dir):
 
 
 def status_row(enabled, ledger, repo, workspace, mechanism_dir):
-    """The `knowledge` row of `te status`, the shape its JSON form prints: cards delivered
+    """The `knowledge` row of `te status`, the shape its JSON form prints: entries delivered
     follow a tool call, never a session start, so what the sessions were given comes from
     their ledger records and what is stored from Knowledge's own state."""
     known = state_summary(repo, workspace, mechanism_dir)
