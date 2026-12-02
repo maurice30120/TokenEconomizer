@@ -123,3 +123,29 @@ def test_a_replayed_event_searches_for_its_mentions_again(env, repo, monkeypatch
     assert "knowledge_given" not in doc
     assert not [e for e in store_for(env, repo).read_lines("events.jsonl")
                 if e["kind"] == "knowledge"]
+
+
+def test_a_fresh_conversation_resets_knowledge_tracking_and_nothing_else(
+        repo, knowledge_on):
+    """The session keys a fresh conversation drops are Knowledge's alone: what it was given,
+    what that cost, the blocks a compaction tracked and the files it named go -- including the
+    earlier name of that list -- and the rest of the session's record stays. The new
+    conversation then has its whole allowance again."""
+    cover(knowledge_on, repo, "source.txt", "Source is observed")
+    assert "Source is observed" in json.dumps(
+        call(knowledge_on, _post(repo, "fresh", "cat source.txt")))
+    doc = store_for(knowledge_on, repo).read("sessions/fresh.json")
+    assert doc["knowledge_given"] and doc["files_named"] == ["source.txt"]
+    doc["files_read"] = ["source.txt"]        # a state an earlier version wrote
+    doc.pop("files_named")
+    store_for(knowledge_on, repo).write("sessions/fresh.json", doc)
+
+    call(knowledge_on, {"hook_event_name": "SessionStart", "source": "clear",
+                        "session_id": "fresh", "cwd": repo})
+    doc = store_for(knowledge_on, repo).read("sessions/fresh.json")
+    for key in ("knowledge_given", "knowledge_tokens", "knowledge_read_blocks",
+                "files_named", "files_read"):
+        assert key not in doc
+    assert doc["session_id"] == "fresh" and doc["source"] == "clear"
+    assert "Source is observed" in json.dumps(
+        call(knowledge_on, _post(repo, "fresh", "cat source.txt")))

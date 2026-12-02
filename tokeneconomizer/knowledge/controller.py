@@ -84,6 +84,15 @@ class KnowledgeController:
             self._mentions = (current, files)
         return files
 
+    # ---- a fresh conversation -------------------------------------------------------------
+    def reset(self, s):
+        """A fresh conversation starts with Knowledge's whole allowance, and with nothing
+        named yet: a conversation started, cleared or compacted anew no longer holds the
+        context those counters described. Only Knowledge's own session keys are touched."""
+        for key in ("knowledge_given", "knowledge_tokens", "knowledge_read_blocks",
+                    "files_named", "files_read"):   # `files_read`: the earlier name of the list
+            s.pop(key, None)
+
     # ---- the PostToolUse connector ---------------------------------------------------------
     def reports_named(self):
         """Did the host report a tool call that names a Knowledge's file, whether or not it
