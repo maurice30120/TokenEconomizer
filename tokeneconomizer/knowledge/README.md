@@ -130,11 +130,15 @@ estimate (the prompt at 1x, the reply at 5x). A CLI that reports no usage is not
 no per-kind breakdown of that cost.
 Verification is local. A session is folded once, so messages a resumed session appends never
 re-enter the digest.
-State is isolated by workspace path. `te microskills`
-lists Knowledge identity, revision, lifecycle, proof status, source session and path, and the
-lines a partial read actually returned, including forgotten records. Use
-`te microskills forget ID` to suppress one and `te microskills unforget ID` to restore its
-saved lifecycle; injection still requires a valid proof and an unretired lifecycle.
+State is isolated by workspace path, and the path is built in one place
+(`knowledge/paths.py`), so the fold that writes it, the CLI that inspects it and the state file
+an earlier version left agree. `te knowledge` is Knowledge's own command: it lists the entry's
+identity, revision, lifecycle, proof status, source session and path, and the lines a partial
+read actually returned, including forgotten records; it reads a state Knowledge already has
+with `knowledge` on or off, and creates nothing when there is none. Use `te knowledge forget
+ID` to suppress one and `te knowledge unforget ID` to restore its saved lifecycle; injection
+still requires a valid proof and an unretired lifecycle. `te microskills` shows the native
+Facts alone, and `te status` keeps the summary line of both mechanisms.
 
 ## When Knowledge is injected
 
@@ -233,7 +237,7 @@ Knowledge never appears. New session ledger records
 include `knowledge.injected_cards` (unique card IDs) and `knowledge.injected_tokens` (estimated
 tokens delivered across injection blocks, including repeated delivery after context resets).
 These are not optimizer costs or a measure of tokens saved. Older records do not have these
-fields; use `events.jsonl` for their injection details and `te microskills` for stored Knowledge.
+fields; use `events.jsonl` for their injection details and `te knowledge` for stored Knowledge.
 
 `te status` reports Knowledge next to micro-skills, with the same shape:
 `N Knowledge entry(s) injected after a tool call (M sessions learned from)`, plus `, +K from
@@ -301,7 +305,7 @@ the whole declaration its lines crossed, in the version captured at read time, s
 from it must name one of those declarations; a missing symbol, a name the read did not cross,
 or a declaration that has changed since the read is refused instead of falling back to the
 file. Existing symbol proofs fail closed if the grammar, parser, or recorded version is
-unavailable or changes. The CLI's `te microskills` output lists the extensions whose parsers
+unavailable or changes. The CLI's `te knowledge` output lists the extensions whose parsers
 can currently load; supported declaration forms are limited to those recognized by Knowledge.
 Install the package dependencies to enable symbol parsing.
 
