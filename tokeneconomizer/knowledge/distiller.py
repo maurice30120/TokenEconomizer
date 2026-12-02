@@ -13,8 +13,8 @@ import uuid
 from collections import Counter
 
 from ..microskills.distiller import MAX_CANDS, Distiller, Fact
-from ..names import repo_filename
 from .digest import Digest, session_unit
+from .paths import state_path
 from .proof import verify_proof
 
 
@@ -92,9 +92,11 @@ class KnowledgeDistiller(Distiller):
 
     @staticmethod
     def _path(root, repo):
-        directory = os.path.join(root, "knowledge_state")
-        os.makedirs(directory, exist_ok=True)
-        return os.path.join(directory, repo_filename(repo) + ".json")
+        """The file this stage saves to and loads from: `repo` is the workspace id the stage
+        is filed under (see `paths.state_path`); the directory is this writer's to make."""
+        path = state_path(root, repo)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        return path
 
     def __init__(self, repo, *args, **kwargs):
         super().__init__(repo, *args, **kwargs)

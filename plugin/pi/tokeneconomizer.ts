@@ -157,6 +157,7 @@ export function carriedSection(entries: any[]): string {
 export const TE_COMMANDS: Record<string, { actions: string[]; flags: string[] }> = {
   status: { actions: [], flags: ["--json", "--explain"] },
   microskills: { actions: ["show", "forget", "unforget"], flags: [] },
+  knowledge: { actions: ["show", "forget", "unforget"], flags: [] },
   toolprune: {
     actions: ["show", "apply", "restore", "refresh-catalog", "measure", "apply-pending"],
     flags: [],

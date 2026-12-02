@@ -627,8 +627,7 @@ def test_package_imports_are_bounded_and_never_touch_the_benchmark_harness():
 # reads and searches nothing of it -- tests/test_knowledge_off_guardrail.py proves that live.
 # The tickets that move Knowledge's work into its package (#32-#37) shrink this list; it
 # reflects the branch exactly, and a failure says how to keep it honest.
-ADMITTED_KNOWLEDGE_CONNECTORS = ("plugin/cli.py", "plugin/controller.py", "plugin/fold.py",
-                                 "microskills/stage.py")
+ADMITTED_KNOWLEDGE_CONNECTORS = ("plugin/cli.py", "plugin/controller.py", "plugin/fold.py")
 
 
 def _knowledge_imports(path):

@@ -159,12 +159,8 @@ class LiveController:
         fresh = source in ("startup", "new", "clear", "compact")
         s = self._session()
         s["source"] = source
-        if fresh:
-            s.pop("knowledge_given", None)
-            s.pop("knowledge_tokens", None)
-            s.pop("knowledge_read_blocks", None)
-            s.pop("files_named", None)
-            s.pop("files_read", None)   # the pre-tool-trigger name of the same list
+        if fresh and self.cfg.knowledge:
+            self._knowledge().reset(s)
         s.setdefault("cwd", self.host.cwd(self.p, self.ctx.env))
         outputs = []
         seen = self.store.read("notices.json") or {}
