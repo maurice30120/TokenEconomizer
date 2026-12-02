@@ -367,5 +367,5 @@ def test_the_package_surface_carries_no_knowledge_only_reader():
     sessions through the reader modules directly (`trace.claude`, `trace.copilot`, `trace.pi`),
     so a Knowledge-only reader with no native caller never joins the package surface (#43)."""
     for name in ("claude_prompt_text", "claude_prompts", "claude_replies", "copilot_prompts",
-                 "pi_prompts", "pi_replies", "pi_positions", "epoch"):
+                 "copilot_replies", "pi_prompts", "pi_replies", "pi_positions", "epoch"):
         assert not hasattr(trace, name), name

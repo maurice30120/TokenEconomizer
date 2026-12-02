@@ -283,8 +283,17 @@ records, not in a missing parser. The refusing predicates live in
   Copilot produces no line ranges and no fragments, and **no symbol proof from a partial
   read**: `partial-needs-symbol` and `symbol-not-observed` are unreachable there, because the
   partial reading they guard can never be observed.
-- **No agent comments.** No `assistant.message` event is parsed, so a Copilot session carries
-  no visible comments and none is invented.
+- **The agent's own comments are visible, and read.** `trace/copilot.py::copilot_replies`
+  reads `assistant.message`: `data.content` is the visible text (a string) and
+  `data.toolRequests[]` are the calls the same message asked for, so a message that writes and
+  then calls still comments on the reads whose results are already there -- the one rule the
+  digest applies to every host. In a recorded 1.0.114 session 94 of 103 messages carried no text
+  (a pure call turn), `data.messageId` was unique, and `data.turnId` repeated across the messages
+  of one turn, so a turn id cannot key a comment. Only `content` is read: `reasoningBlocks`,
+  `reasoningOpaque` and `encryptedContent` are the model's hidden work, and `data.phase` (`None`,
+  `commentary`, `final_answer`) is the only visibility marker Copilot writes. A comment is never
+  a proof here either, and a comment rides on a read: a host version whose reads are refused
+  carries none.
 - **No prompt text and no timestamp in any proof.** The bounded `user.message` text is a
   session's context and `data.turnId` is unread; a read is placed against its session by
   event position, never by comparing times, and no prompt text ever reaches a proof.
@@ -293,8 +302,11 @@ records, not in a missing parser. The refusing predicates live in
 
 Pi and Claude Code are not symmetric with each other either, but they give more: Pi attests a
 partial `read` through the proofs its hook computed at read time (so it does prove a declaration
-the read
-crossed), and both expose the agent's own `text` blocks, which Copilot does not.
+the read crossed), and Copilot writes its comment as one `content` string where the other two
+write separate `text` blocks. Knowledge Comments themselves are at parity: each host's own reader
+(`claude_replies`, `pi_replies`, `copilot_replies`) reports `(position, calls, text)` and the
+digest applies one set of rules, so one scenario gives the same comments on all three
+(`tests/test_knowledge_copilot.py::test_the_three_hosts_report_the_same_comments_for_the_same_work`).
 
 ## Symbol contracts
 

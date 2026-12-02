@@ -1,4 +1,5 @@
-"""The GitHub Copilot CLI's session log: tool calls, usage, prompt-turns, MCP servers.
+"""The GitHub Copilot CLI's session log: tool calls, usage, prompt-turns, the agent's own
+messages, MCP servers.
 
 Copilot writes each session to `<COPILOT_HOME>/session-state/<id>/events.jsonl`: the same
 `tool.execution_start` / `tool.execution_complete` event stream `copilot --output-format json`
@@ -155,6 +156,30 @@ def copilot_prompts(events):
         data = event.get("data")
         text = data.get("content") if isinstance(data, dict) else None
         out.append((position, epoch(event.get("timestamp")),
+                    text if isinstance(text, str) else ""))
+    return out
+
+
+def copilot_replies(events):
+    """Every message the agent itself wrote, in log order, as `(position, calls, text)`:
+    `assistant.message` events, whose `data.content` is the visible text (a string) and whose
+    `data.toolRequests` are the calls the same message asked for. Copilot writes one message per
+    event -- `data.messageId` is unique, `data.turnId` repeats across the messages of one assistant
+    turn -- so a message's text and its calls are read together, which is what tells the digest
+    that the text belongs to the call series before it. The model's hidden work (`reasoningBlocks`,
+    `reasoningOpaque`, `encryptedContent`) is no message and never a comment. `position` is the
+    event's index in `events` -- the same index `copilot_prompts` and
+    `knowledge.observation.reads` report."""
+    out = []
+    for position, event in enumerate(events):
+        if not isinstance(event, dict) or event.get("type") != "assistant.message":
+            continue
+        data = event.get("data")
+        if not isinstance(data, dict):
+            continue
+        text = data.get("content")
+        requests = data.get("toolRequests")
+        out.append((position, len(requests) if isinstance(requests, list) else 0,
                     text if isinstance(text, str) else ""))
     return out
 
