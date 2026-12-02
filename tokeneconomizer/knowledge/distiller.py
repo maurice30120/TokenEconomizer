@@ -10,6 +10,7 @@ import json
 import os
 import re
 import uuid
+from collections import Counter
 
 from ..microskills.distiller import MAX_CANDS, Distiller, Fact
 from ..names import repo_filename
@@ -98,6 +99,18 @@ class KnowledgeDistiller(Distiller):
     def __init__(self, repo, *args, **kwargs):
         super().__init__(repo, *args, **kwargs)
         self.digest = Digest()
+        # What the last proposal cycle's admission refused, by reason; None until one runs.
+        self.rejected = None
+
+    def _apply_proposals(self, extractors, facts):
+        """Admit one proposal batch, keeping what admission refused by reason: the Knowledge
+        row of the fold ledger counts them, while a native Fact row carries none."""
+        for spec in extractors:
+            self._admit_extractor(spec)
+        outcomes = [self._admit(spec) for spec in facts]
+        self.last_propose = self.now
+        self.rejected = dict(Counter(reason for admitted, reason in outcomes if not admitted))
+        return sum(admitted for admitted, _reason in outcomes)
 
     def _state_extra(self):
         """The session digest goes in the Knowledge state file, under its own key."""
