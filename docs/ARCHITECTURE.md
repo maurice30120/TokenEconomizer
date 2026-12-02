@@ -66,9 +66,10 @@ and lives in its own package, `tokeneconomizer/knowledge/`:
 - `paths.py` — the one place a checkout's state path is built, used by the distiller and the
   CLI.
 
-The native side keeps only the connectors, and each import of `tokeneconomizer.knowledge` is
-a function-local import behind the activation gate, so an install with Knowledge off loads
-no Knowledge module at all (pinned live and on the source by `tests/test_plugin_package.py`):
+The native side keeps only the connectors. Live hooks and automatic session folds use
+function-local imports behind the Knowledge activation gate, so those paths load no Knowledge
+modules when it is off. The `te knowledge` and `te status` commands can load Knowledge's CLI
+module to inspect existing state even when Knowledge is off.
 
 - `plugin/controller.py` — the activation gates and the delegation to Knowledge's controller;
   the Pi read capture at the instant of the read; one conditional call for a fresh
