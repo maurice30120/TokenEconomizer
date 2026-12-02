@@ -426,6 +426,119 @@ def test_symbol_requested_in_session_survives_unrelated_edits_and_fails_closed(t
     assert stage.selection(mentions=named_mentions(stage, "call target()")) == ("", [])
 
 
+# ---- a complete read proves the declaration its `symbol` names -----------------------------
+SYMBOLS = ("class Store:\n"
+           "    def read(self):\n"
+           "        return 1\n"
+           "\n"
+           "\n"
+           "class Buffer:\n"
+           "    def write(self):\n"
+           "        return 2\n")
+
+
+def symbols_stage(tmp_path, code=SYMBOLS, name="store.py"):
+    """A `Knowledge` whose window holds one complete read of `name`, holding `code`."""
+    (tmp_path / name).write_text(code)
+    return observed_stage(tmp_path, names=(name,))
+
+
+def symbol_candidate(**fields):
+    """A proposal about the complete read of `store.py`, with the symbol it names."""
+    candidate = {"id": "k", "claim": "Store.read returns one",
+                 "sources": [{"ref": "s0/0.0", "symbol": "read"}]}
+    candidate.update(fields)
+    return {key: value for key, value in candidate.items() if value is not None}
+
+
+def test_a_complete_read_proves_a_short_symbol_under_its_qualified_form(tmp_path):
+    """The proposer may keep writing the short form: the file declares it once, so it resolves,
+    and the only form stored and matched is the qualified one."""
+    stage = symbols_stage(tmp_path)
+    assert stage._admit(symbol_candidate()) == (True, "admitted")
+    fact = next(iter(stage.facts.values()))
+    assert (fact.spec["proof"][0]["kind"], fact.spec["proof"][0]["symbol"]) == (
+        "symbol", "Store.read")
+    assert stage.signals(fact) == [("Store.read", "symbol")]
+    assert stage._admit(symbol_candidate(id="w", claim="Buffer.write returns two",
+                                         sources=[{"ref": "s0/0.0",
+                                                   "symbol": "write"}])) == (True, "admitted")
+
+
+def test_a_complete_read_refuses_a_symbol_the_file_does_not_declare(tmp_path):
+    stage = symbols_stage(tmp_path)
+    assert stage._admit(symbol_candidate(sources=[{"ref": "s0/0.0",
+                                                    "symbol": "missing"}])) == (
+        False, "symbol-absent")
+    # No whole-file proof stands in for a symbol the observed code does not show ...
+    assert not stage.facts
+    # ... and one refused source refuses the candidate whole.
+    assert stage._admit(symbol_candidate(sources=[
+        {"ref": "s0/0.0", "symbol": "read"},
+        {"ref": "s0/0.0", "symbol": "missing"}])) == (False, "symbol-absent")
+
+
+def test_a_complete_read_refuses_a_symbol_several_declarations_answer_to(tmp_path):
+    """Two methods of one leaf name in two containers are two symbols, each proved by its own
+    qualified form; the short form names neither, and one name declared twice names nothing."""
+    twins = ("class A:\n    def read(self):\n        return 1\n"
+             "\n\nclass B:\n    def read(self):\n        return 2\n")
+    stage = symbols_stage(tmp_path, twins)
+    assert stage._admit(symbol_candidate()) == (False, "symbol-ambiguous")
+    assert not stage.facts
+    assert stage._admit(symbol_candidate(claim="B.read returns two", sources=[
+        {"ref": "s0/0.0", "symbol": "B.read"}])) == (True, "admitted")
+    assert next(iter(stage.facts.values())).spec["proof"][0]["symbol"] == "B.read"
+    duplicate = ("class Store:\n    def read(self):\n        return 1\n"
+                 "    def read(self):\n        return 2\n")
+    again = symbols_stage(tmp_path, duplicate, name="again.py")
+    assert again._admit(symbol_candidate(sources=[{"ref": "s0/0.0",
+                                                    "symbol": "Store.read"}])) == (
+        False, "symbol-ambiguous")
+
+
+def test_a_complete_read_without_a_symbol_keeps_its_file_proof(tmp_path):
+    stage = symbols_stage(tmp_path)
+    assert stage._admit(symbol_candidate(sources=[{"ref": "s0/0.0"}])) == (True, "admitted")
+    proof = next(iter(stage.facts.values())).spec["proof"][0]
+    assert "symbol" not in proof and "fallback" not in proof
+
+
+def test_the_file_fallback_stays_for_declarations_that_cannot_be_read(tmp_path):
+    """Only an impossibility of analysis -- no grammar for the language, no parser, a file that
+    does not parse -- makes a whole-file proof stand in for the symbol a source names."""
+    build = symbols_stage(tmp_path, "release:\n\tpython -m build\n", name="Makefile")
+    assert build._admit(symbol_candidate(sources=[{"ref": "s0/0.0",
+                                                    "symbol": "release"}])) == (
+        True, "admitted")
+    proof = next(iter(build.facts.values())).spec["proof"][0]
+    assert proof["kind"] == "file"
+    assert proof["fallback"] == {"symbol": "release", "reason": "symbol-unresolvable"}
+    broken = symbols_stage(tmp_path, "def (:(\n", name="broken.py")
+    assert broken._admit(symbol_candidate(sources=[{"ref": "s0/0.0",
+                                                     "symbol": "alpha"}])) == (
+        True, "admitted")
+    assert next(iter(broken.facts.values())).spec["proof"][0]["kind"] == "file"
+
+
+def test_a_partial_read_resolves_a_short_symbol_to_the_one_it_crossed(tmp_path):
+    """The partial read's rules are unchanged, but its declarations carry their qualified names:
+    a short form resolves to the one declaration the read crossed."""
+    code = b"class Store:\n    def read(self):\n        return 1\n"
+    (tmp_path / "store.py").write_bytes(code)
+    args, text = {"path": "store.py", "offset": 3, "limit": 1}, pi_read(code, 3, 1)
+    captures = capture_read(tmp_path, args, text)
+    stage = Knowledge("repo")
+    stage.workspace, stage.host = tmp_path, "pi"
+    pi, trace = tmp_path / "pi.jsonl", tmp_path / "trace.jsonl"
+    reads_session(pi, tmp_path, [("r", args, text, False)])
+    claude_trace(trace)
+    stage.update(trace, iid="s0", observed_transcript=pi, captures=captures)
+    assert stage._admit(symbol_candidate(claim="Store.read returns one")) == (True, "admitted")
+    proof = next(iter(stage.facts.values())).spec["proof"][0]
+    assert (proof["kind"], proof["symbol"]) == ("symbol", "Store.read")
+
+
 def test_a_knowledge_about_several_files_holds_while_all_of_them_do(tmp_path, monkeypatch):
     from tokeneconomizer.microskills import distiller
     monkeypatch.setattr(distiller, "PROPOSE_EVERY", 3)
