@@ -124,7 +124,10 @@ refusal still uses its place. A native Fact whose id was already forgotten is dr
 the native limit, so it uses no native place. The fold ledger records, for each kind under
 `injection.shared_proposals`, how many candidates were submitted (`proposed`), how many were
 admitted (`admitted`), and how many eligible ones that kind's limit refused
-(`dropped_by_cap`).
+(`dropped_by_cap`). That one call has one cost and is charged once, on the native overhead
+ledger, using the same rule as the native proposer: the usage the runner reports, else an
+estimate (the prompt at 1x, the reply at 5x). A CLI that reports no usage is not free. There is
+no per-kind breakdown of that cost.
 Verification is local. A session is folded once, so messages a resumed session appends never
 re-enter the digest.
 State is isolated by workspace path. `te microskills`

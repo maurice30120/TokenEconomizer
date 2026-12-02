@@ -673,11 +673,12 @@ def forget_native_fact(repo, env, fact_id):
     forget_facts(ctx.repo.label, ctx.mech_dir, [fact_id])
 
 
-def shared_cycle(tmp_path, env, repo, monkeypatch, response, forgotten=()):
+def shared_cycle(tmp_path, env, repo, monkeypatch, response, forgotten=(), usage=5):
     """Fold three sessions that each read two covered files and ran pytest, in a repository
-    whose shared proposer answers with `response` (after `forgotten` ids are forgotten).
-    Returns the prompts it was given, the counters the fold wrote to the ledger, and the native
-    and Knowledge claims it kept."""
+    whose shared proposer answers with `response` (after `forgotten` ids are forgotten), and
+    reports `usage` tokens (None when its CLI reports none). Returns the prompts it was given,
+    the reply, the counters the fold wrote to the ledger, the native proposer's charged tokens,
+    and the native and Knowledge claims it kept."""
     from tokeneconomizer.plugin import sidecall
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode
@@ -688,9 +689,11 @@ def shared_cycle(tmp_path, env, repo, monkeypatch, response, forgotten=()):
     support = Path(repo) / "support.txt"
     support.write_text("support\n")
 
+    reply = json.dumps({"facts": response})
+
     def runner(prompt, model):
         calls.append(prompt)
-        return json.dumps({"facts": response}), 5
+        return reply, usage
 
     monkeypatch.setattr(sidecall, "runner_for", lambda *a, **kw: runner)
     enabled = dict(env, TE_KNOWLEDGE="on", TE_MICROSKILLS="distiller",
@@ -714,9 +717,31 @@ def shared_cycle(tmp_path, env, repo, monkeypatch, response, forgotten=()):
     (counters,) = [row["injection"]["shared_proposals"]
                    for row in ctx.store.read_lines("ledger.jsonl")
                    if "shared_proposals" in (row.get("injection") or {})]
-    return {"calls": calls, "counters": counters,
+    return {"calls": calls, "reply": reply, "counters": counters,
+            "native_tokens": native.opt_tokens,
             "native": {fact.claim for fact in native.facts.values()},
             "knowledge": {fact.claim for fact in knowledge.facts.values()}}
+
+
+def test_the_shared_call_is_charged_even_when_its_runner_reports_no_usage(
+        tmp_path, env, repo, monkeypatch):
+    """The shared Facts + Knowledge tick is the plugin's largest prompt, so a CLI that reports
+    no usage is not free: the tick is charged the same estimate the native proposer charges for
+    a call with no usage, and charged once rather than once per kind."""
+    from tokeneconomizer import pricing
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, shared_response("nnkk"), usage=None)
+    assert len(result["calls"]) == 1
+    want = pricing.runner_effective_or_approx(
+        lambda prompt, model: (result["reply"], None),
+        result["calls"][0], result["reply"], None)
+    assert result["native_tokens"] == want > 0
+
+
+def test_the_shared_call_is_charged_the_usage_its_runner_reports(
+        tmp_path, env, repo, monkeypatch):
+    """Recovered usage is still charged as before, and still once for the shared call."""
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, shared_response("nnkk"), usage=321.5)
+    assert result["native_tokens"] == 321.5
 
 
 def test_four_native_facts_and_four_knowledge_proposals_each_reach_admission(
