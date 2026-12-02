@@ -10,6 +10,7 @@ other's. Nothing here knows the plugin runtime: the fold context and the paid si
 runner are handed in by the plugin's call site.
 """
 from ..microskills.distiller import MAX_CANDS, parse_payload
+from ..pricing import runner_effective_or_approx
 
 # The hosts whose tool-call seam reads a session well enough to fold Knowledge from it; the
 # same set the plugin's injection path supports.
@@ -127,8 +128,10 @@ class SharedProposer:
         except Exception:
             native.last_propose = native.now
             return True
-        if tokens is not None:
-            native.opt_tokens += tokens
+        # A CLI that reports no usage is not free: the shared tick is the plugin's largest
+        # prompt, so it is charged the same effective-or-approximate tokens the native
+        # proposer charges, once, with the existing attribution.
+        native.opt_tokens += runner_effective_or_approx(native.runner, prompt, raw or "", tokens)
         extractors, facts = parse_payload(raw)
         # The whole response is parsed and classified before either cap: one kind's candidates
         # never truncate the other's, and each kind fills only its own places.

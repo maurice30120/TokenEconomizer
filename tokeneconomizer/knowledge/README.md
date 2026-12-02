@@ -127,7 +127,10 @@ admitted (`admitted`), and how many eligible ones that kind's limit refused
 (`dropped_by_cap`); the Knowledge row also counts how many candidates admission refused and why
 (`rejected`, a mapping from reason to count, present on that row alone, and `{}` when nothing was
 refused). The row of a fold that proposed without the native call records the same `rejected`
-counts. Lines written before these counts carry none and stay readable.
+counts. Lines written before these counts carry none and stay readable. That one call has one
+cost and is charged once, on the native overhead ledger, using the same rule as the native
+proposer: the usage the runner reports, else an estimate (the prompt at 1x, the reply at 5x). A
+CLI that reports no usage is not free. There is no per-kind breakdown of that cost.
 Verification is local. A session is folded once, so messages a resumed session appends never
 re-enter the digest.
 State is isolated by workspace path. `te microskills`
