@@ -210,7 +210,9 @@ def test_needs_optimizer_agrees_with_the_facade_for_every_arm():
         facade_would_resolve = bool(
             (cfg.injection.enabled and "distiller" in cfg.injection.profile)
             or cfg.tooling.judge
-            or (cfg.spiral.guard and (cfg.spiral.judge or cfg.spiral.nudge_llm)))
+            or (cfg.spiral.guard and (cfg.spiral.judge or cfg.spiral.nudge_llm))
+            # Knowledge's only model call is its proposer, made whenever it is on
+            or cfg.knowledge.enabled)
         assert needs_optimizer(cfg) is facade_would_resolve, name
 
 

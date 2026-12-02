@@ -111,6 +111,7 @@ The arms, by the names the paper uses:
 | `trimech-rtk`, `trimech-repomap` (`codex-trimech-…`) | TokenEconomizer+RTK, TokenEconomizer+RepoMap |
 | `inject-only`, `untool-only`, `spiral-only` | micro-skills, tool pruning and the failure-loop guard alone |
 | `trimech-web` | TokenEconomizer on Web-Bench, whose streams are short |
+| `knowledge-only`, `knowledge-microskills` | Knowledge alone, then Knowledge with the micro-skills arm — see below |
 
 **SWE-Bench: Table 1, Figures 1(b) and 5, and the ablation in Table 2(a).**
 
@@ -150,6 +151,98 @@ grade them.
 
 Every arm, the baseline included, runs behind an answer-key guard that blocks the benchmarks'
 public answers on GitHub. The rtk binary is downloaded into `$DATA/scaffolds`.
+
+## Knowledge on the historical benchmark (ticket #29)
+
+Knowledge is evaluated on this same harness, not on a benchmark of its own. The three arms are
+registered in `te_bench/arms.py` and selectable with `--arm` like any other:
+
+| Arm | What it activates |
+|---|---|
+| `baseline` | nothing (unchanged: it is the historical naive cell) |
+| `knowledge-only` | Knowledge alone |
+| `knowledge-microskills` | Knowledge plus micro-skills, at `inject-only`'s own parameters |
+
+Tool pruning and the loop guard are OFF in all three, so against `baseline` the only difference
+is Knowledge and the only extra factor in `knowledge-microskills` is micro-skills. The two arms
+that activate Knowledge read ONE settings dict (`KNOWLEDGE` in `te_bench/mechanism_arms.py`), so
+neither can retune Knowledge behind the other's back.
+
+**Configuration actually used.** `KnowledgeConfig` (`tokeneconomizer/config.py`) carries the
+plugin's native settings — `max_cards` 4 and `max_tokens` 300, which is the whole allowance of
+ONE conversation, and a task is one conversation — plus its own `propose_every` of 3. That is
+the plugin's default cadence (`microskills_propose_every`), stated separately so an arm that ran
+micro-skills at another cadence could not move Knowledge with it. Every row records the settings
+it ran under in `row.json -> knowledge_config`; `run_config.json` is the harness's and knows
+nothing of a mechanism it does not implement.
+
+**What the arms do.** The facade builds `te_bench/knowledge_stage.py::KnowledgeStage`, which
+drives the real `tokeneconomizer/knowledge` cycle and nothing of its own:
+
+- after each task, the finished transcript is folded into the real Knowledge state (proposer,
+admission, proofs, lifecycle) and the proposer's spend is charged to that task's
+`optimizer_tokens`;
+- during a task, the block is delivered by a per-tool-call hook, never as a task prefix: after
+an EXECUTED tool call that names a file or a symbol a Knowledge covers, and nothing before that
+(`injection_prefix` stays empty on `knowledge-only`);
+- a series is repository/project × agent/model × arm × seed, and its state is the cell the
+driver hands the facade, under `knowledge_state/` (`--fresh` starts it empty, and the launcher
+always passes `--fresh`). Two arms, two seeds or two models cannot see each other's state, and
+one series spans tasks whose containers and revisions differ;
+- proofs are verified against the revision the agent actually saw, at admission and again at
+delivery, so a Knowledge whose file or symbol changed under it is not given. A task whose
+revision the runner does not state admits nothing, because an unverifiable proof proves
+nothing;
+- a series learns only from the tasks it folded, in stream order: no future task, and no
+reference patch, is ever read.
+
+**Running one arm.** The offline command below needs no Docker, no dataset and no key: it
+proves the channel end to end (the stub's synthetic task names a file and the arm's hook is
+called for it).
+
+```bash
+python scripts/run_experiment.py --arm knowledge-only --agent claude --repo pydata/xarray \
+  --seed 0 --adapter swebench --tasks-file "$TOKENECONOMIZER_SWEBENCH_TASKS" \
+  --workload workloads/swebench.json --results-root /tmp/te_knowledge --runner stub --fresh
+```
+
+A PAID cell is the same command with `--runner <module:factory>`, or the same arms through
+the launcher — `main_sweep.sh` plans any registered arm named in `ARMS=`
+(`DRYRUN=1` prints the plan and its estimate first, and is free):
+
+```
+DRYRUN=1 AGENT=claude MODEL=claude-sonnet-5 DOMAIN=swebench LIMIT=1 SEEDS=0 REPOS=sympy/sympy
+  ARMS="baseline knowledge-only knowledge-microskills" RUNNER=<a runner with the channel>
+  bash scripts/launch/main_sweep.sh
+```
+
+Both need a runner that takes `knowledge_after_tool` first — see the first limit below. The
+two shipped harnesses do not yet, so the driver refuses them for these arms; that integration
+is the next step, and it is deliberately NOT part of the wiring (ticket #29's first
+deliverable is the wiring, and no campaign was run).
+
+**Compatibility limits — read before planning a campaign.**
+
+| Limit | What it means |
+|---|---|
+| No historical runner delivers the hook yet | `te_harness.swebench` and `te_harness.webbench` do not take `knowledge_after_tool`, so the driver REFUSES a Knowledge arm on them instead of filing rows with no injection. Only `--runner stub` takes the channel today, and it injects nothing (see the next row). A campaign needs a runner that names the parameter, calls it after each executed tool call, and appends the block it returns after that result. |
+| The stub is a channel check, not a measurement | It runs no agent and names no checkout, so its Knowledge counters read 1 call and 0 cards: it proves the wiring, never a delivery. |
+| The workspace must be a host checkout at the agent's revision | `knowledge_workspace` on the row is where proofs are verified. A container lane must map its own paths to workspace-relative ones in the calls it reports; otherwise detection rejects the path as outside the workspace and nothing is delivered. |
+| No Pi lane | The harness runs Claude Code, Codex and the Copilot CLI. Knowledge is documented for Claude Code, Copilot and Pi; the Pi channel (and its compaction/read-block bookkeeping) is not exercised here. |
+| Codex is refused | Knowledge has no Codex delivery channel the plugin verifies, so a Codex `knowledge-*` arm raises at construction rather than passing for a Knowledge result. |
+| Two proposers tick in `knowledge-microskills` | The plugin proposes native Facts and Knowledge in ONE call; the harness keeps micro-skills' historical proposer and Knowledge's apart, so this arm pays two cadences. It is charged as two, never as one. |
+
+**Reading the result.** `row.json` carries `knowledge_config` and the paid proposer cost in
+`optimizer_tokens`; the per-task Knowledge counters (`facts`, `injectable`, `stale_facts`,
+`after_tool_calls`, `cards_injected`, `proposer_tokens`, `workspace`) ride the stream row in
+`_streams/<repo>__<mode>__stream.jsonl`, exactly as `manual_facts` does on the historical arms.
+Cost and resolve rate are read separately (`aggregate.py`, `compare_arms.py`), paired by task
+and seed, and never pooled across agents or models.
+
+**Not a reference: the offline digest benchmark.** `experiments/scripts/knowledge_digest_measure.py`
+(an offline digest harness) is DEPRECATED: it is not maintained, and it must not be used as a
+reference for Knowledge. Knowledge's evaluation is the historical benchmark described here. No
+conclusion may be drawn from the offline stub either.
 
 ## Results
 
