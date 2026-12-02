@@ -68,12 +68,22 @@ SIGNALS_HEADER = ("\nCounts of reads and sessions -- signals only, "
 
 class KnowledgeFact(Fact):
     """A Knowledge enters ACTIVE on admission: its proofs, not shared confirmations, are what
-    make it durable, so the cycle that learns it can already inject it. The shared lifecycle
-    keeps running, so a contradiction still retires it."""
+    make it durable, so the cycle that learns it can already inject it. What observes a
+    Knowledge is its contract: the command detector a native Fact is judged by -- regexes over a
+    folded session's commands and outputs -- says nothing about code, so no command verdict ever
+    moves a Knowledge's lifecycle."""
 
     def __init__(self, spec, now=0):
         super().__init__(spec)
         self.life.state, self.life.promoted_at = "ACTIVE", now
+
+    def observe(self, now, dg, files):
+        """Nothing to fold in: a Knowledge is observed on the proof of the code it cites, which
+        `contract_valid` verifies against the workspace where a card would be delivered. A
+        proof that stops verifying takes the card away and the restored code brings it back,
+        with no fold and no lifecycle transition either way; only an explicit forget, or a
+        retirement an earlier version recorded, keeps an entry out."""
+        return None, False, False
 
     def injectable(self):
         return self.life.state == "ACTIVE"
@@ -157,11 +167,14 @@ class KnowledgeDistiller(Distiller):
             '"claim": "Explanation grounded in the retained code", '
             '"injection": "Explanation grounded in the retained code", '
             '"sources": [{"ref": "session/0.0"}], '
-            '"detector": {"scope": "(?!)", "confirm": "(?!)"}}]}\n\n'
-            "Use a short id and declarative claim/injection. The required detector controls "
-            "later command-based lifecycle observations, never admission. The example's "
-            "regexes never match; replace scope/confirm and optionally add contradict/fired "
-            "Python regexes only for observed command conditions.\n"
+            '"detector": {"kind": "proof"}}]}\n\n'
+            "Use a short id and declarative claim/injection. The required detector is "
+            "the proof marker {\"kind\": \"proof\"}, and it carries nothing else: a "
+            "Knowledge is judged on the proof the engine builds from its sources -- "
+            "verified at admission and again before every delivery -- never on a "
+            "command. scope, confirm, contradict and fired are the native Fact's command "
+            "regexes and mean nothing to a Knowledge. The engine computes and verifies "
+            "the proof; do not propose one.\n"
             "Existing Knowledge as id: claim (reuse an id to revise content, sources or "
             "detector; do not paraphrase under a new id):\n"
             + json.dumps(existing, ensure_ascii=False)

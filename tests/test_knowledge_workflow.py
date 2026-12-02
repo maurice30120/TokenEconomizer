@@ -22,6 +22,11 @@ def claude_prompt(text, stamp="2026-11-24T10:00:00.000Z"):
             "message": {"role": "user", "content": [{"type": "text", "text": text}]}}
 
 
+# The detector an earlier version's required shape put on every Knowledge: a command
+# detector that never matches. Stored states carry it, and stay readable as they are.
+LEGACY_DETECTOR = {"scope": "(?!)", "confirm": "(?!)"}
+
+
 def fold_session(stage, tmp_path, i, names=("source.txt",), command="pytest",
                  output="passed"):
     """Fold one Claude session whose request read each of `names` completely and ran
@@ -163,7 +168,7 @@ def test_read_only_knowledge_has_its_own_proposal_contract(
     source.write_text("observed\n")
     candidate = {"id": "read-only", "claim": "source.txt contains observed",
                  "sources": [{"ref": "s0/0.0"}],
-                 "detector": {"scope": "(?!)", "confirm": "(?!)"}}
+                 "detector": {"kind": "proof"}}
 
     def runner(prompt, model):
         prompts.append(prompt)
@@ -182,7 +187,9 @@ def test_read_only_knowledge_has_its_own_proposal_contract(
     prompt = prompts[0]
     assert "No commands, tests, second session or confirmation count are required" in prompt
     assert '"sources": [{"ref":' in prompt
-    assert '"detector": {"scope": "(?!)", "confirm": "(?!)"}' in prompt
+    assert '"detector": {"kind": "proof"}' in prompt
+    assert "proof marker" in prompt
+    assert "(?!)" not in prompt
     assert "source.txt" in prompt and '"s0/0.0"' in prompt
     if microskills == "off":
         assert "2 citations" not in prompt and ">=2 iids" not in prompt
@@ -352,7 +359,9 @@ def test_a_revision_replaces_the_stored_contract_at_once(tmp_path, monkeypatch):
         mentions=named_mentions(stage, "cat source.txt"))[0]
 
 
-def test_a_detector_revision_bumps_the_revision_and_stays_injectable(tmp_path, monkeypatch):
+def test_a_command_detector_never_moves_a_knowledge_lifecycle(tmp_path, monkeypatch):
+    """A stored detector's regexes are the native Fact's own: a session whose command matches
+    one still changes nothing for a Knowledge, which only an explicit forget takes away."""
     from tokeneconomizer.microskills import distiller
     monkeypatch.setattr(distiller, "PROPOSE_EVERY", 3)
     (tmp_path / "source.txt").write_text("observed\n")
@@ -370,19 +379,86 @@ def test_a_detector_revision_bumps_the_revision_and_stays_injectable(tmp_path, m
     assert "Source contains observed" in stage.selection(
         mentions=named_mentions(stage, "cat source.txt"))[0]
     fid = next(k for k in stage.debug_row() if not k.startswith("_"))
-    # Changing only the contradiction detector is still a Knowledge revision, and it retires
-    # the fact once a folded session contradicts it.
+    # A changed detector field is still a revision: what the entry stores changed and the proof
+    # it stands on is verified again at delivery.
     stage.runner = lambda *args: (json.dumps({"facts": [candidate(fid, contradict="failed")]}), 0)
     for i in range(3, 6):
         fold_session(stage, tmp_path, i, names)
     assert stage.debug_row()[fid]["rev"] == 2
     assert "Source contains observed" in stage.selection(
         mentions=named_mentions(stage, "cat source.txt"))[0]
+    # The commands a stored detector names are the native Fact's own: they never contradict a
+    # Knowledge, so no session can retire it -- only an explicit forget takes it away.
     for i in range(6, 8):
         fold_session(stage, tmp_path, i, names, output="failed")
-    assert stage.debug_row()[fid]["state"] == "RETIRED"
-    assert "Source contains observed" not in stage.selection(
+    assert stage.debug_row()[fid]["state"] == "ACTIVE"
+    assert "Source contains observed" in stage.selection(
         mentions=named_mentions(stage, "cat source.txt"))[0]
+
+
+def test_a_fold_observes_a_knowledge_without_reading_its_proofs(tmp_path, monkeypatch):
+    """Observing a Knowledge costs no read: its contract is verified where a card would be
+    delivered, so a fold never re-reads a source to decide anything."""
+    import tokeneconomizer.knowledge.distiller as distiller
+    verified = []
+    monkeypatch.setattr(distiller, "verify_proof",
+                        lambda root, proof: verified.append(proof) or True)
+    (tmp_path / "source.txt").write_text("observed\n")
+    stage = observed_stage(tmp_path)
+    assert stage._admit({"id": "k", "claim": "Source is observed",
+                         "sources": [{"ref": "s0/0.0"}],
+                         "detector": {"kind": "proof"}}) == (True, "admitted")
+    verified.clear()
+    fold_session(stage, tmp_path, 3, ("source.txt",))
+    assert verified == []
+
+
+def test_a_proof_that_stops_verifying_removes_the_card_without_touching_the_entry(tmp_path):
+    """Verified at delivery: the code moving under a Knowledge takes its card away at once and
+    the restored code brings it back, with no fold and no manual action in between. The entry
+    itself is untouched -- an invalid proof is never a retirement, and its revision stands."""
+    (tmp_path / "source.txt").write_text("observed\n")
+    stage = observed_stage(tmp_path)
+    assert stage._admit({"id": "k", "claim": "Source is observed",
+                         "injection": "source.txt holds the observed value",
+                         "sources": [{"ref": "s0/0.0"}],
+                         "detector": {"kind": "proof"}}) == (True, "admitted")
+    fid = next(k for k in stage.debug_row() if not k.startswith("_"))
+    mentions = named_mentions(stage, "cat source.txt")
+    assert "source.txt holds the observed value" in stage.selection(mentions=mentions)[0]
+    (tmp_path / "source.txt").write_text("changed\n")
+    assert stage.selection(mentions=mentions) == ("", [])
+    assert (stage.debug_row()[fid]["state"], stage.debug_row()[fid]["rev"]) == ("ACTIVE", 1)
+    (tmp_path / "source.txt").write_text("observed\n")
+    assert "source.txt holds the observed value" in stage.selection(mentions=mentions)[0]
+
+
+def test_a_retired_entry_stays_retired_when_its_proof_verifies_again(tmp_path):
+    """A state an earlier version saved -- the command detector that never matched, a RETIRED
+    lifecycle -- is read back as it was: no migration, no card while it is retired, and no fold
+    or valid proof brings it back. Only `te knowledge unforget` does."""
+    from tokeneconomizer.knowledge.paths import state_path
+    (tmp_path / "source.txt").write_text("observed\n")
+    stage = observed_stage(tmp_path)
+    assert stage._admit({"id": "k", "claim": "Source is observed",
+                         "sources": [{"ref": "s0/0.0"}],
+                         "detector": LEGACY_DETECTOR}) == (True, "admitted")
+    fid = next(k for k in stage.debug_row() if not k.startswith("_"))
+    root = str(tmp_path / "state")
+    stage.save(root)
+    saved = json.loads(Path(state_path(root, "repo")).read_text())
+    assert saved["facts"][fid]["spec"]["detector"] == LEGACY_DETECTOR
+    saved["facts"][fid]["life"]["state"] = "RETIRED"
+    Path(state_path(root, "repo")).write_text(json.dumps(saved))
+    loaded = Knowledge.load("repo", root)
+    loaded.workspace = tmp_path
+    mentions = named_mentions(loaded, "cat source.txt")
+    assert loaded.debug_row()[fid]["state"] == "RETIRED"
+    assert loaded.selection(mentions=mentions) == ("", [])
+    # Its proofs verify and a fold observes it again: nothing revives it.
+    fold_session(loaded, tmp_path, 3, ("source.txt",))
+    assert loaded.debug_row()[fid]["state"] == "RETIRED"
+    assert loaded.selection(mentions=mentions) == ("", [])
 
 
 @pytest.mark.parametrize("parser_available", [True, False])
@@ -1766,8 +1842,11 @@ def test_a_small_budget_keeps_the_stronger_match_then_the_higher_firing_rate(
     stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
     # The recorded path is relative and keeps the platform's separator; the fixture names POSIX.
     by_source = {Path(f.spec["proof"][0]["path"]).as_posix(): f for f in stage.facts.values()}
-    rare, twin = by_source["lib/rare.txt"].life, by_source["lib/twin.txt"].life
-    rare.fire_num, rare.fire_den, twin.fire_num, twin.fire_den = 9, 10, 5, 10
+    # The rates selection ranks by are stored ones: a folded session never earns them, since a
+    # Knowledge is observed on its proofs and never on a command (#50).
+    for name, num in (("lib/full.txt", 9), ("lib/twin.txt", 5), ("lib/rare.txt", 9)):
+        life = by_source[name].life
+        life.fire_num, life.fire_den = num, 10
     stage.save(ctx.mech_dir)
     assert "lib/rare.txt is observed" in command(enabled, repo, "e", both, **one)
     # Delivered native facts do not alter the Knowledge limit.
