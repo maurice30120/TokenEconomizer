@@ -321,7 +321,8 @@ chain when it has one (`Store.read`, `Outer.Inner.go`, the type a Go method's re
 and its bare name when no container holds it (`parse_token` in a module). Tree-sitter must parse
 the file without errors and resolve the name uniquely. The proposer may keep writing a short
 name: it is resolved to the qualified form when the cited read declares that name once, and the
-qualified form is the only one stored, matched and reported. The contract hashes the
+qualified form is the only one a contract carries and the only one a call must match; the source
+such a Knowledge records keeps the symbol the proposal wrote. The contract hashes the
 declaration's non-comment tokens, including decorators; changes elsewhere, a new homonym in
 another container and comment-only changes do not invalidate it.
 
@@ -333,13 +334,14 @@ read cannot analyse at all -- no grammar for the language, parser unavailable, o
 does not parse -- which is a narrower rule than a weaker proof: any change to the file
 invalidates a file proof. A source that names no symbol keeps its file proof. A partial read has
 no fallback: it proves the whole declaration its lines crossed, in the version captured at read
-time, so Knowledge from it must name one of those declarations, in either form; a missing
-symbol, a name the read did not cross, or a declaration that has changed since the read is
-refused (`symbol-not-observed`). Existing symbol proofs fail closed if the grammar, parser, or
-recorded version is unavailable or changes, and a stored name that no longer resolves silences
-its card without removing the entry. The CLI's `te knowledge` output lists the extensions
-whose parsers can currently load; supported declaration forms are limited to those recognized by
-Knowledge. Install the package dependencies to enable symbol parsing.
+time, so Knowledge from it must name one of those declarations, in either form; a missing symbol
+(`partial-needs-symbol`), a name the read did not cross (`symbol-not-observed`), or a
+declaration that has changed since the read (`stale-proof`) is refused instead of falling back
+to the file. Existing symbol proofs fail closed if the grammar, parser, or recorded version is
+unavailable or changes, and a stored name that no longer resolves silences its card without
+removing the entry. The CLI's `te knowledge` output lists the extensions whose parsers can
+currently load; supported declaration forms are limited to those recognized by Knowledge.
+Install the package dependencies to enable symbol parsing.
 
 
 A new or revised Knowledge carries the four business fields -- `id`, `claim`, `injection`,
@@ -353,9 +355,10 @@ stored -- `{"scope": "(?!)", "confirm": "(?!)"}` included -- and is read without
 The engine resolves each ref against the observations the digest retains, and refuses
 one it does not show -- unknown, ambiguous, dropped by a session's budget, or never citable
 (`out-of-digest`) -- a partial read without a symbol (`partial-needs-symbol`), a symbol the
-read did not cross (`symbol-not-observed`), and a proof that no longer verifies
-(`stale-proof`); two refs of one file are one covered file for the uncovered-file check,
-while each ref keeps its own provenance entry. The
+read did not cross (`symbol-not-observed`), a symbol the observed version of an analysable file
+does not declare (`symbol-absent`) or that several declarations answer to (`symbol-ambiguous`),
+and a proof that no longer verifies (`stale-proof`); two refs of one file are one covered file
+for the uncovered-file check, while each ref keeps its own provenance entry. The
 stored spec keeps only the business fields, the revision, and the engine's own `proof` list
 and `provenance` -- never the proposal's entries. One complete read, or one symbol a partial
 read crossed, is enough; several sources are allowed when they explain one mechanism, and the
