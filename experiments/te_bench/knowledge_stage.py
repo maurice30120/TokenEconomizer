@@ -42,7 +42,7 @@ import os
 
 from tokeneconomizer.knowledge import capture as _capture
 from tokeneconomizer.knowledge import mentions
-from tokeneconomizer.knowledge.fold import KNOWLEDGE_HOSTS
+from tokeneconomizer.knowledge.fold import KNOWLEDGE_HOSTS, SharedProposer
 from tokeneconomizer.knowledge.provenance import Scope
 from tokeneconomizer.knowledge.stage import Knowledge, knowledge_tokens, workspace_id
 from tokeneconomizer.microskills import distiller as _distiller
@@ -50,6 +50,75 @@ from tokeneconomizer.plugin.store import Store
 from tokeneconomizer.stage import Stage
 
 from .attempt_context import AttemptContext
+
+
+class BenchmarkSharedProposer(SharedProposer):
+    """The product's ONE proposer, as a benchmark series observes it (ticket #74).
+
+    The call, the two contexts, the independent caps, admission and the error handling are all
+    `tokeneconomizer.knowledge.fold.SharedProposer`'s -- this class adds nothing to them. It
+    adds what a benchmark ROW needs and the plugin does not, because the plugin's fold is one
+    session and the harness's row is one task:
+
+      * a per-task reset (`begin_task`), so a row states THIS task's tick and the series total
+        stays the distiller's own cumulative `opt_tokens` -- never a second sum;
+      * an honest outcome: whether the product actually made the call, or skipped the tick
+        because the side call raised. A skipped tick's cost is UNKNOWN, and it is reported as
+        such, never as a free call;
+      * the attribution of the one call's cost (`row`), measured by the fold that paid it and
+        never re-derived here, so the shared tick cannot be counted twice.
+    """
+
+    engine = "knowledge.fold.SharedProposer"
+    charged_to = "optimizer_tokens"
+
+    def __init__(self):
+        super().__init__()
+        self.begin_task()
+
+    def begin_task(self):
+        """Start a task with no inherited proposal state: whose stock this tick may propose
+        on, and what the previous task's tick did, are both forgotten."""
+        self.stage, self.root = None, None
+        self.counts = None
+        self.called = self.failed = False
+
+    def propose(self, native):
+        """One tick: the product's own call, and whether it happened.
+
+        `False` means the product declined to use the shared path (no Knowledge stage to
+        propose on, or no retained observation yet): the micro-skills proposer then runs its
+        own call, which is one call for the tick either way.
+        """
+        self.counts = None              # never report the previous tick's outcome
+        ran = super().propose(native)
+        if ran:
+            # `SharedProposer` returns True with `counts` unset when the side call RAISED:
+            # its native error handling skips the tick and charges nothing.
+            self.failed = self.counts is None
+            self.called = not self.failed
+        return ran
+
+    def row(self, tokens):
+        """This task's tick as the benchmark row states it.
+
+        `tokens` is what the fold CHARGED the task for the tick (`optimizer_tokens`, the field
+        the cost basis sums): the same number, not a second one. A tick whose side call raised
+        reports `None` -- unavailable, never zero -- and a tick that had nothing to propose
+        says so.
+        """
+        if self.failed:
+            kind, charged = "failed", None
+        elif self.called:
+            kind, charged = "shared", round(float(tokens or 0.0), 3)
+        elif tokens:
+            # The product declined the shared path and the micro-skills proposer called alone.
+            kind, charged = "native-only", round(float(tokens or 0.0), 3)
+        else:
+            kind, charged = "none", 0.0
+        return {"engine": self.engine, "kind": kind, "charged_to": self.charged_to,
+                "called": self.called, "failed": self.failed,
+                "tokens": charged, "counts": self.counts}
 
 
 class HarnessCall:
@@ -130,11 +199,17 @@ class KnowledgeStage(Stage):
     name = "knowledge"
 
     def __init__(self, cfg, repo, results_root, fresh, runner=None, optimizer_model="agent",
-                 agent=None):
+                 agent=None, shared=None):
         """`results_root` is the series' cell (see the module docstring) and `agent` the
         host whose transcript schema the fold reads. `runner` supplies the paid proposer
         call; Knowledge on a host with no verified delivery channel is refused rather than
-        run, because its rows would look like a Knowledge result with no injection in it."""
+        run, because its rows would look like a Knowledge result with no injection in it.
+
+        `shared` is the ONE proposer a combined arm shares with micro-skills (ticket #74).
+        Given one, this stage makes NO paid call of its own: it folds, publishes its stock to
+        the shared proposer, and lets the micro-skills fold's single call propose both kinds.
+        The cost is then charged once, by the fold that paid it.
+        """
         if agent not in KNOWLEDGE_HOSTS:
             raise RuntimeError(
                 f"Knowledge is documented for {', '.join(KNOWLEDGE_HOSTS)}, not {agent!r}: "
@@ -145,6 +220,9 @@ class KnowledgeStage(Stage):
         self.results_root = results_root
         self.agent = agent
         self.series = workspace_id(repo, results_root)
+        self.shared = shared
+        if shared is not None:
+            runner = None           # the shared tick pays for both, once
         self.knowledge = (
             Knowledge(self.series, runner=runner, model=optimizer_model) if fresh
             else Knowledge.load(self.series, results_root, runner=runner,
@@ -224,6 +302,10 @@ class KnowledgeStage(Stage):
         self.attempts = AttemptContext(self.series,
                                        task.get("instance_id") if isinstance(task, dict) else None)
         self.attests, self.invalid, self.skipped, self._open = False, None, None, None
+        if self.shared is not None:
+            # A row states this task's tick: the previous task's stock and outcome are not
+            # this one's, and the series total is the distiller's own cumulative cost.
+            self.shared.begin_task()
         return {"knowledge_after_tool": self.hook}
 
     def after_tool(self, tool, args=None, output="", *, workspace=None, ok=True):
@@ -332,6 +414,7 @@ class KnowledgeStage(Stage):
             self.knowledge.save(self.results_root)
         finally:
             _distiller.PROPOSE_EVERY = previous
+        self._publish_shared()
         for attempt in attempts:
             if attempt.captures:
                 # The fold has taken what it can from them; a failed fold keeps them, as the
@@ -359,7 +442,19 @@ class KnowledgeStage(Stage):
             self.knowledge.save(self.results_root)
         finally:
             _distiller.PROPOSE_EVERY = previous
+        self._publish_shared()
         return self.knowledge.opt_tokens - before
+
+    def _publish_shared(self):
+        """Offer this task's folded stock to the ONE proposer (ticket #74).
+
+        Only a task that actually folded is offered: a task the series could not learn from
+        leaves the shared proposer without a stage, so its tick proposes native Facts alone
+        rather than Knowledge about a tree nobody attested. The product saves the stock it
+        admits, under the same series root.
+        """
+        if self.shared is not None:
+            self.shared.stage, self.shared.root = self.knowledge, self.results_root
 
     def _skip(self, srow, reason):
         """Learn nothing from this task, and say why.
@@ -387,6 +482,11 @@ class KnowledgeStage(Stage):
                "proposer_tokens": round(self.knowledge.opt_tokens, 3),
                "workspace": self.workspace,
                "attempts": self.attempts.row()}
+        if self.shared is not None:
+            # No second attribution and no zero-as-free: this stage made no paid call, and the
+            # one shared call's cost is charged to `optimizer_tokens` (see the stream row's
+            # `shared_proposer`, which carries the number and the per-kind counts).
+            out["shared_proposer"] = {"charged_to": self.shared.charged_to}
         if self.invalid:
             out["invalid"] = self.invalid
         if getattr(self, "skipped", None):

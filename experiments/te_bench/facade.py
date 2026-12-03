@@ -25,7 +25,7 @@ an arm that existed before it behaves exactly as it did.
 from tokeneconomizer.config import EconomizerConfig
 from .runner import as_optimizer_callable
 from .adapters.swebench import SwebenchAdapter
-from .knowledge_stage import KnowledgeStage
+from .knowledge_stage import BenchmarkSharedProposer, KnowledgeStage
 from tokeneconomizer.microskills import PrefixStage
 from tokeneconomizer.toolprune import ToolingStage
 from .spiral_stage import SpiralStage
@@ -40,6 +40,15 @@ class Economizer:
         AgentRunner or a bare optimizer callable. `adapter` defaults to SwebenchAdapter."""
         self.config = config
         self.adapter = adapter if adapter is not None else SwebenchAdapter()
+        # ---- the ONE proposer of a combined arm (ticket #74) ----------------------------
+        # The plugin proposes native Facts and Knowledge in ONE call. An arm that runs both
+        # mechanisms therefore shares ONE proposer instance: the Knowledge stage folds and
+        # publishes its stock, the micro-skills fold makes the single paid call, and that
+        # call's cost is charged once, to `optimizer_tokens`. Two independent proposers (the
+        # historical arrangement) would make two calls on the same tick and charge a cadence
+        # twice -- a comparison of arms that pay different numbers of proposers.
+        self.shared = (BenchmarkSharedProposer()
+                       if config.injection.paid and config.knowledge.enabled else None)
 
         def _resolve():
             r = runner if runner is not None else (make_runner() if make_runner else None)
@@ -52,7 +61,8 @@ class Economizer:
         self.injection = PrefixStage(
             config.injection, repo, results_root, fresh,
             runner=injection_runner, optimizer_model=optimizer_model,
-            adapter=self.adapter, agent=agent)
+            adapter=self.adapter, agent=agent,
+            shared_propose=self.shared.propose if self.shared is not None else None)
 
         # ---- tooling (untooling) ----
         judge_tool_runner = _resolve() if config.tooling.judge else None
@@ -79,8 +89,10 @@ class Economizer:
         if config.knowledge.enabled:
             self.knowledge = KnowledgeStage(
                 config.knowledge, repo, results_root, fresh,
-                runner=_resolve() if config.knowledge.paid else None,
-                optimizer_model=optimizer_model, agent=agent)
+                # With a shared proposer this stage makes no call of its own (see above).
+                runner=None if self.shared is not None
+                else (_resolve() if config.knowledge.paid else None),
+                optimizer_model=optimizer_model, agent=agent, shared=self.shared)
 
     @classmethod
     def from_args(cls, args, *, repo, results_root, fresh, runner=None,
@@ -114,6 +126,8 @@ class Economizer:
         Knowledge when it is the one that folded the task."""
         self.tooling.after_task(task, row, run_dir_path, srow)
         self.spiral.after_task(task, row, run_dir_path, srow)
+        if self.shared is not None:
+            return self._after_task_shared(task, row, run_dir_path, srow)
         opt_tokens, reason = 0, None
         if self.config.injection.enabled:
             opt_tokens, reason = self.injection.after_task(task, row, run_dir_path, srow)
@@ -122,3 +136,26 @@ class Economizer:
             opt_tokens += paid
             reason = reason or knowledge_reason
         return opt_tokens, reason
+
+    def _after_task_shared(self, task, row, run_dir_path, srow):
+        """One combined task: Knowledge folds, then micro-skills makes the ONE paid call.
+
+        The order is the plugin's own (`plugin.fold`: Knowledge's fold step, then the
+        micro-skills fold that carries the shared proposer), and it is what makes the call
+        able to propose Knowledge at all: the digest the proposer reads is the one this task
+        just absorbed. `srow["shared_proposer"]` states that tick -- whether the product made
+        the call, what each kind proposed and got admitted, and the cost the fold charged
+        (`optimizer_tokens`), which is the ONE charge: nothing is attributed twice and an
+        unavailable cost is reported as unknown.
+        """
+        opt_tokens, reason = 0, None
+        if self.knowledge is not None:
+            opt_tokens, reason = self.knowledge.after_task(task, row, run_dir_path, srow)
+        charged, injection_reason = self.injection.after_task(task, row, run_dir_path, srow)
+        srow["shared_proposer"] = self.shared.row(charged)
+        if self.knowledge is not None:
+            # The row is a snapshot of the stock, and the ONE call just admitted entries into
+            # it: re-taken here, it states what this task actually learned. It is a read, not
+            # an increment, so nothing is counted twice.
+            srow["knowledge"] = self.knowledge.row()
+        return opt_tokens + charged, injection_reason or reason
