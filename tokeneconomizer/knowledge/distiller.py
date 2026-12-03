@@ -23,6 +23,19 @@ def proofs_of(spec):
     return [p for p in spec.get("proof") or () if isinstance(p, dict)]
 
 
+def proof_set(spec):
+    """A Knowledge's contract as a set of canonical proof spellings.
+
+    Two entries that prove the same things are one contract whatever order the proposer cited
+    its sources in, and only the proofs are compared: a source's session and the checkout it was
+    read in are provenance, not contract. Deliberately narrow while variants do not exist (#79
+    owns full equivalence): each proof is compared exactly as it stands, so the same bytes proved
+    as a file and as a symbol stay two different contracts, and nothing is re-derived here.
+    """
+    return frozenset(json.dumps(proof, sort_keys=True, ensure_ascii=False)
+                     for proof in proofs_of(spec))
+
+
 def _file_identity(root, path):
     full = os.path.realpath(os.path.join(root, path))
     try:
@@ -310,10 +323,16 @@ class KnowledgeDistiller(Distiller):
             self.facts[spec["id"]] = self.FACT_CLS(spec, now=self.now)
             return True, "admitted"
         old = self.facts[original_id]
-        if (old.spec.get("proof") == spec["proof"] and old.claim == spec["claim"]
-                and old.injection == spec["injection"]
+        same_contract = proof_set(old.spec) == proof_set(spec)
+        if (same_contract and old.claim == spec["claim"] and old.injection == spec["injection"]
                 and old.spec.get("detector") == spec["detector"]):
             return False, "revise-noop"
+        if not same_contract:
+            # One entry, one contract. The stock is shared by every checkout of the repository,
+            # and an entry is valid wherever its code holds: a revision proposed on other proofs
+            # would overwrite what another checkout still verifies. Refused, and the stored entry
+            # is left exactly as it was, until variants can keep both (#79).
+            return False, "conflicting-proofs"
         spec["rev"] = old.spec.get("rev", 1) + 1
         self.facts[original_id] = self.FACT_CLS(spec, now=self.now)
         return True, "revised"
