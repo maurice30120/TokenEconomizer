@@ -90,14 +90,14 @@ Three consequences shape everything below.
 
 Knowledge's hosts are `("claude", "pi", "copilot")` (`tokeneconomizer/knowledge/fold.py:17`), and
 delivering into one additionally needs that agent's payload/answer adapter
-(`tokeneconomizer/plugin/hosts.py:1328-1330`). The intersection with this lane:
+(`tokeneconomizer/plugin/hosts.py:1373-1375`). The intersection with this lane:
 
 | | `claude` | `copilot` | `codex` |
 |---|---|---|---|
 | A Knowledge host | yes | yes | **no** -- refused twice, at the stage (`knowledge_stage.py:82-86`) and at the channel (`knowledge_channel.py:53-58`); documented at `experiments/README.md:272` |
 | Settings file that can carry a hook | `$HOME/.claude/settings.json` (`swebench.py:931-934`) | `$COPILOT_HOME/settings.json`, flat entry, matcher `bash` (`swebench.py:2109-2158`) | `$CODEX_HOME/hooks.json` (`swebench.py:2533-2552`, `experiments/te_harness/codex.py:89`) |
 | Post-tool entry registered today | **none**: only `PreToolUse`, matcher `Bash` (`swebench.py:920-921`, `:931-934`) | **none**: only `preToolUse` (`swebench.py:2135-2155`) | **none**: `PreToolUse` only (`swebench.py:2550`) |
-| Post-tool delivery evidence for this CLI | the model-side half is verified: `PostToolUse` `additionalContext` is followed in the same turn on 2.1.286, through the plugin (`docs/PLUGIN.md:105-111`); the **settings-file** entry this lane would write has never been watched firing (`experiments/README.md:266`) | **live on CLI 1.0.119**, but on the Web-Bench host lane, not in a container (`experiments/scripts/knowledge_copilot_probe.py:106`, `:198-206`, `:238`; `experiments/README.md:266`) | n/a |
+| Post-tool delivery evidence for this CLI | the model-side half is verified: `PostToolUse` `additionalContext` is followed in the same turn on 2.1.286, through the plugin (`docs/PLUGIN.md:110-116`); the **settings-file** entry this lane would write has never been watched firing (`experiments/README.md:266`) | **live on CLI 1.0.119**, but on the Web-Bench host lane, not in a container (`experiments/scripts/knowledge_copilot_probe.py:106`, `:198-206`, `:238`; `experiments/README.md:266`) | n/a |
 | Observation reader | `observation.py:78-116`: complete `Read` results from a recording, lenient reader, **no version gate** | `observation.py:218-260`: reads only when `session.start.context.copilotVersion` is exactly `1.0.105` (`:226-227`) **and** the result carries full truncation telemetry (`:237-256`) | — |
 | What the reader needs on disk | a `toolUseResult.file` block with `content`, `startLine`, `totalLines`, `numLines`, no `truncatedByTokenCap` and no `originalSize` (`observation.py:94-112`) | the CLI's own `session-state/<id>/events.jsonl` | — |
 | Path/proof correspondence | admission needs only a root string plus the observed bytes (`proof.py:7-17`); delivery re-reads `root/path` **on the host filesystem** and fails closed (`:20-28`) | same | — |
@@ -212,7 +212,7 @@ and does not settle it (see M2.4 in §8, and §11).
 
 The lane already has the honest fallback: `_session_log_text` reads Claude Code's own session log
 out of the container (`swebench.py:1191-1214`, `cat $HOME/.claude/projects/*/*.jsonl`), which is
-the format `tokeneconomizer/trace/claude.py:180-188` describes. #70 already ordered the native
+the format `tokeneconomizer/trace/claude.py:191-199` describes. #70 already ordered the native
 transcript for Pi, so harvesting the native log here is the same decision, not a new one.
 
 ### 4.4 Series identity across per-task revisions
@@ -228,7 +228,7 @@ This gap is smaller than Web-Bench's, and that is the finding:
   N+1's tree at a different revision and refused if the code moved (`proof.py:20-28`). That is the
   existing stale-proof rule -- a behaviour to pin with a test, not a mechanism to add.
 - One identity question is deliberately left open: whether the series key should move to the
-  product's native repository identity (`tokeneconomizer/plugin/paths.py:261-289`, keyed on the
+  product's native repository identity (`tokeneconomizer/plugin/paths.py:272-300`, keyed on the
   normalized `origin` remote) instead of the cell root that `paths.py:17-22` derives from a path.
   The native key is what #68 wants for ordinary repositories, and each image is a checkout of a
   real repository; but whether the images' `.git/config` carry an `origin` -- and which one -- is a
@@ -295,7 +295,7 @@ Not needed for this lane, and deliberately not invented:
 3. Its hook registration is the same settings-file merge this lane already performs and proves
    (`swebench.py:918-929`, `:931-934`, `:941-965`), so the delivery adaptation is one more entry in
    a file the lane already writes and probes -- and the model-side half of that entry is verified
-   behaviour on Claude Code 2.1.286 (`docs/PLUGIN.md:105-111`).
+   behaviour on Claude Code 2.1.286 (`docs/PLUGIN.md:110-116`).
 
 What that choice costs, stated plainly: the settings-file `PostToolUse` entry has never been
 watched firing on this CLI (`experiments/README.md:266`). That makes a live delivery probe the
@@ -327,7 +327,7 @@ spends money.
 - **M2.4 -- observation from a real recording.** Settle which recording yields a complete read
   through `observation.reads` with `host="claude"`: the streamed `transcript.jsonl`
   (`swebench.py:1152`) or the native session log `_session_log_text` already harvests
-  (`:1191-1214`, format at `tokeneconomizer/trace/claude.py:180-188`). Depends on nothing. *Proves*:
+  (`:1191-1214`, format at `tokeneconomizer/trace/claude.py:191-199`). Depends on nothing. *Proves*:
   Knowledge has something to learn from on this lane -- the difference between "no Knowledge was
   applicable" and "this lane cannot learn", which #29 requires to be distinguishable. A negative
   result here is a finding for #73/#75 too (§4.3).
@@ -384,11 +384,11 @@ first milestone covers this workload.
    (`observation.py:226-227`)? Or Copilot first because its delivery is the only one observed live,
    accepting that its learning half may be inert until that build question is settled?
 4. **Transcript source.** Fold the lane's streamed transcript, or harvest the native session log
-   (`swebench.py:1191-1214`, format at `tokeneconomizer/trace/claude.py:180-188`) as #70 ordered for
+   (`swebench.py:1191-1214`, format at `tokeneconomizer/trace/claude.py:191-199`) as #70 ordered for
    Pi? The second is more faithful and adds a container→host copy; M2.4 settles which one carries
    reads.
 5. **Series identity.** Keep the cell-derived key (`paths.py:17-22`) or move to the native
-   `origin`-based identity (`tokeneconomizer/plugin/paths.py:261-289`) once the images' remotes are
+   `origin`-based identity (`tokeneconomizer/plugin/paths.py:272-300`) once the images' remotes are
    verified? The first is what the harness already does; the second is what #68 wants for ordinary
    repositories.
 6. **Scope of the first paid run.** One repository, four arms, three seeds (468 task-runs, about
