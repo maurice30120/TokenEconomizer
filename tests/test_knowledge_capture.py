@@ -377,3 +377,31 @@ def test_a_historical_capture_of_the_old_layout_is_ignored_cleanly(tmp_path):
     record(store, "s1", ctx, partial_read_payload(root, tool_use_id="new"))
     assert sorted(load(directory)) == ["new"]
     # the old layout's bytes are left to the expiry and the discard that clean the directory
+
+
+def test_a_partial_read_of_another_attested_checkout_is_captured_with_its_root(tmp_path):
+    """A read of another checkout of the same repository is captured against the root it was
+    really made in: its version and symbol proofs come from that checkout's bytes, the capture
+    names the root so the fold proves the read where it happened, and a read no attested root
+    contains is not captured at all."""
+    from tokeneconomizer.knowledge.provenance import Scope
+    root = workspace(tmp_path)
+    other = tmp_path / "worktree"
+    other.mkdir()
+    (other / "source.py").write_text("def target():\n    return 2\n")
+    store = Store(str(tmp_path / "state"))
+    ctx = SimpleNamespace(repo=SimpleNamespace(root=str(root)))
+    scope = Scope(root, (other,))
+    there = partial_read_payload(other, path=str(other / "source.py"), tool_use_id="first")
+    record(store, "s1", ctx, there, scope=scope)
+    (tmp_path / "outside.py").write_text("def outside():\n    return 3\n")
+    record(store, "s1", ctx,
+           partial_read_payload(root, path="../outside.py", tool_use_id="second"), scope=scope)
+    data = (other / "source.py").read_bytes()
+    assert load(session_dir(store, "s1")) == {"first": {
+        "tool_use_id": "first", "path": "source.py",
+        "version": hashlib.sha256(data).hexdigest(),
+        "offset": 1, "lines": 1, "total_lines": 3,
+        "result": hashlib.sha256(there["tool_response"]["content"].encode("utf-8")).hexdigest(),
+        "symbols": {"target": symbol_proof(str(other), "source.py", data, "target")},
+        "origin": str(other.resolve())}}

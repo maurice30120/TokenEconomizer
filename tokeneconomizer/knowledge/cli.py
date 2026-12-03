@@ -112,7 +112,10 @@ def show(repo, workspace, mechanism_dir):
         for source in sources:
             print(f"    evidence={source.get('path', '?')} "
                   f"session={source.get('session', '?')}"
-                  + (f" symbol={source['symbol']}" if source.get("symbol") else ""))
+                  + (f" symbol={source['symbol']}" if source.get("symbol") else "")
+                  # The checkout the read was made in, when it is not this one: a proof is
+                  # relative to its own root, so a source of another checkout says which.
+                  + (f" origin={source['origin']}" if source.get("origin") else ""))
         # A partial read's real scope: which lines it returned, out of how many.
         if isinstance(provenance.get("observed"), dict):
             print("    observed=" + json.dumps(provenance["observed"], sort_keys=True))

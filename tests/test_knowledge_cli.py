@@ -84,6 +84,38 @@ def test_te_knowledge_lists_the_entries_with_their_proofs_and_sources(
     assert "evidence=source.txt session=s0" in out
 
 
+def test_te_knowledge_names_the_checkout_each_source_was_read_in(knowledge, repo, te):  # noqa: F811
+    """Inspection keeps the physical provenance: a source read in another checkout of the
+    repository is listed with the root its proof belongs to, and a source read in the checkout
+    itself keeps the line it always had."""
+    from pathlib import Path
+    from tokeneconomizer.knowledge.proof import file_proof
+    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode
+    ctx = LiveContext.build(ClaudeCode(), repo, knowledge)
+    (Path(repo) / "source.txt").write_text("observed\n")
+    worktree = Path(repo).parent / "worktree"
+    worktree.mkdir()
+    (worktree / "alpha.txt").write_text("observed there\n")
+    stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+    stage.facts["k"] = Knowledge.FACT_CLS({
+        "id": "k", "claim": "Alpha guards beta", "injection": "alpha guards beta",
+        "detector": {}, "rev": 1,
+        "proof": [file_proof(repo, "source.txt", b"observed\n", complete=True),
+                  file_proof(str(worktree), "alpha.txt", b"observed there\n", complete=True)],
+        "provenance": {"sources": [{"path": "source.txt", "session": "s0"},
+                                   {"path": "alpha.txt", "session": "s1",
+                                    "origin": str(worktree.resolve())}],
+                       "origin": str(worktree.resolve())}})
+    stage.save(ctx.mech_dir)
+    code, out = te(knowledge, "knowledge")
+    assert code == 0
+    assert "sources=source.txt, alpha.txt" in out
+    assert "evidence=source.txt session=s0\n" in out
+    assert f"evidence=alpha.txt session=s1 origin={worktree.resolve()}" in out
+
+
 def test_te_knowledge_inspects_a_state_knowledge_is_off_for(knowledge, repo, te):  # noqa: F811
     """An entry learned earlier stays inspectable with Knowledge off: reading it back never
     needs the mechanism to be learning anything."""
