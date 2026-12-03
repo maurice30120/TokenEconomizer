@@ -71,10 +71,12 @@ _REPOSVUL_ROOT). See README.md. The results root is git-ignored.
 """
 import argparse
 import collections
+import glob
 import importlib
 import inspect
 import json
 import os
+import shutil
 import sys
 import time
 from dataclasses import asdict
@@ -335,6 +337,42 @@ def load_tasks(tasks_file, repo, limit, workload=None):
     return tasks[:limit] if limit else tasks
 
 
+def restart_cell(cell, results_root, stamp=None):
+    """Move an interrupted series root aside so a relaunch starts from an EMPTY series.
+
+    A Web-Bench series is ONE sequential stream graded cumulatively: task i's verdict
+    assumes the project tasks 0..i-1 built. Relaunching such a series in the same cell root
+    (the historical resume: `--fresh` in place) therefore leaves the new rows of tasks 0..k
+    beside the previous invocation's rows for k+1..n -- a trajectory no single stream
+    produced, in which task k+1 is graded on files the current trajectory never built. The
+    cell also still holds the series' Knowledge state, so the relaunch would learn on top
+    of it.
+
+    `--restart` moves the whole cell root -- rows, transcripts, run configs and state --
+    under `<results_root>/_restarts/<UTC>/<arm>/<cell>`, then the driver runs the series
+    again from the beginning into an empty root. The old trials stay on disk for diagnosis,
+    outside the compared trajectory: aggregate.py skips `_`-prefixed top-level entries, so
+    the archive is never indexed as an arm. Returns the archive path, or None when there was
+    nothing to move (a lane starting from nothing must not create empty archives).
+    """
+    cell = os.path.abspath(cell)
+    if not os.path.isdir(cell):
+        return None
+    if not glob.glob(os.path.join(cell, "**", "row.json"), recursive=True):
+        return None
+    stem = stamp or time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    parent = os.path.join(os.path.abspath(results_root), "_restarts", stem,
+                          os.path.basename(os.path.dirname(cell)))
+    os.makedirs(parent, exist_ok=True)
+    dest = os.path.join(parent, os.path.basename(cell))
+    n = 2
+    while os.path.exists(dest):        # two restarts inside one second stay apart
+        dest = os.path.join(parent, f"{os.path.basename(cell)}__{n}")
+        n += 1
+    shutil.move(cell, dest)
+    return dest
+
+
 def lift_overhead(row, srow):
     """Copy mechanism-overhead fields a mechanism reported on `srow` into `row`.
 
@@ -401,6 +439,11 @@ def main():
     ap.add_argument("--max-turns", type=int, default=80)
     ap.add_argument("--fresh", action="store_true",
                     help="ignore any saved cross-task state (start the stream cold)")
+    ap.add_argument("--restart", action="store_true",
+                    help="move an existing cell root aside into "
+                         "<results-root>/_restarts/ and run the series again from the "
+                         "beginning in an empty one (the honest way to relaunch an "
+                         "interrupted series: see restart_cell)")
     args = ap.parse_args()
 
     if "-" in args.optimizer_model and any(
@@ -449,6 +492,12 @@ def main():
     repo_tag = (args.repo.split("/")[-1] or "repo").replace("-", "_")
     cell = f"{repo_tag}_s{args.seed}"
     arm_root = os.path.join(args.results_root, args.arm, cell)
+    if args.restart:
+        archived = restart_cell(arm_root, args.results_root)
+        if archived:
+            print(f"[restart] series root moved aside -> {archived}")
+            print("[restart] the series starts from task 0 with empty state; the old "
+                  "trials stay on disk, outside the compared trajectory")
     streams_dir = os.path.join(arm_root, "_streams")
     os.makedirs(streams_dir, exist_ok=True)
 
