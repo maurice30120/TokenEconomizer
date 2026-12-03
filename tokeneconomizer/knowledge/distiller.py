@@ -170,19 +170,26 @@ class KnowledgeDistiller(Distiller):
         return unit
 
     def update(self, transcript_path, iid="", resolved=None, edited=None, observed_transcript=None,
-               captures=None, scope=None):
+               captures=None, scope=None, absorb_digest=True):
         """Fold in one finished session and its digest unit.
 
         The digest is absorbed first, so this fold's own proposer tick can read it (see
         `absorb`); `scope` is passed to it. Building it fails open: a recording it cannot parse
         leaves the digest as it was and the fold completes, because the digest is an observer of
         the session, never a precondition of the mechanisms the fold exists to update.
+
+        `absorb_digest=False` folds the session WITHOUT absorbing a second unit for it: a
+        caller whose session was several physical attempts has already absorbed one unit per
+        attempt (`absorb`), and it wants this fold -- the cadence, the native window, the
+        proposer tick -- advanced once for the task. It is the only reason to pass it: with the
+        default, one call is one session, as the plugin's fold has always done.
         """
-        try:
-            self.absorb(observed_transcript or transcript_path, iid=iid, captures=captures,
-                        scope=scope)
-        except Exception:   # fail open: the digest observes the session, it never gates the fold
-            pass
+        if absorb_digest:
+            try:
+                self.absorb(observed_transcript or transcript_path, iid=iid, captures=captures,
+                            scope=scope)
+            except Exception:   # fail open: the digest observes the session, it never gates the fold
+                pass
         return super().update(transcript_path, iid=iid, resolved=resolved, edited=edited)
 
     def _proposal_prompt(self):

@@ -286,7 +286,9 @@ drives the real `tokeneconomizer/knowledge` cycle and nothing of its own:
 
 - after each task, the finished transcript is folded into the real Knowledge state (proposer,
 admission, proofs, lifecycle) and the proposer's spend is charged to that task's
-`optimizer_tokens`;
+`optimizer_tokens`. A Web-Bench TASK is several ATTEMPTS, each in its own physical tree
+(`ws-attempt1`, `ws-attempt2`, no Git metadata), so the fold is per attempt and the cadence is
+per task -- see "The attested attempt" below;
 - during a task, the block is delivered by a per-tool-call hook, never as a task prefix: after
 an EXECUTED tool call that names a file or a symbol a Knowledge covers, and nothing before that
 (`injection_prefix` stays empty on `knowledge-only`);
@@ -297,9 +299,46 @@ one series spans tasks whose containers and revisions differ;
 - proofs are verified against the revision the agent actually saw, at admission and again at
 delivery, so a Knowledge whose file or symbol changed under it is not given. A task whose
 revision the runner does not state admits nothing, because an unverifiable proof proves
-nothing;
+nothing. Which revision that is comes from the harness's attestation, never from the `cwd` a
+hook happens to report;
 - a series learns only from the tasks it folded, in stream order: no future task, and no
 reference patch, is ever read.
+
+**The attested attempt (ticket #73).** A Web-Bench workspace is not a checkout: it is the
+evaluator's file map written into a plain directory, one per attempt, with no `.git` anywhere.
+Two attempts of one task are therefore two physical roots, and `src/app.js` in each is a
+different file. Nothing about that is derivable from a directory name, a remote or a hook's
+`cwd`, so the driver ATTESTS it (`te_bench/attempt_context.py`,
+`docs/adr/0005-attested-benchmark-workspaces.md`): before an attempt runs, the runner tells the
+Knowledge stage its id (`<task>#attempt<N>`), the real path of its tree, its own transcript and
+(on the pi lane) the store its read-time captures go to. From that:
+
+- each attempt keeps its own `transcript-attempt<N>.jsonl` beside the historical aggregated
+transcript.jsonl, which is unchanged (every attempt, every segment, in the order the CLIs
+emitted them). On the pi lane the attempt's file is pi's own SESSION shape -- built from the
+events pi emitted on that attempt's stream by `te_harness.pi.native_transcript`, since a
+`--mode json --no-session` run writes no session file of its own -- which is the shape Knowledge
+reads a Pi conversation from; on the Claude Code and Copilot lanes the attempt's file is its own
+lines, because that is already their shape;
+- an event is bound to the ACTIVE attempt. A payload that names a tree the attempt does not own,
+or one that names none, is an event of another attempt: the measurement is invalid and the
+series stops with a diagnostic (`KnowledgeMeasurementInvalid`), never filed as a verdict;
+- one task is one fold, however many attempts it took: one digest unit per attempt, absorbed in
+the order they ran and against the tree each read happened in, then ONE native fold that
+advances the cadence and ticks the proposer. Learned state does not move between the attempts of
+a task, and each attempt -- a new conversation -- gets the whole 4-card / 300-token allowance,
+through the same mechanism that gives it to a new task: no arbitrary reset, and a compaction is
+not a new conversation;
+- a whole contract is validated in ONE cited attested root -- the tree the cited observations
+were read in -- and delivery is then checked against the LAST executed attempt, never a silent
+fallback to an earlier one. A task with no usable final root, or whose capture store the wiring
+lost, is NOT learned from: the row says which (`knowledge.skipped`), the stock is left as it
+was, and the benchmark row keeps its own verdict;
+- a proof that needed a capture the wiring never stored is refused and never re-read late,
+while independent proofs stay evaluable.
+
+A runner that attests nothing keeps the historical rule: the offline stub names no checkout, so
+its hook is given no revision, and it proves the channel rather than a delivery.
 
 **Running one arm.** The offline command below needs no Docker, no dataset and no key: it
 proves the channel end to end (the stub's synthetic task names a file and the arm's hook is
@@ -331,17 +370,21 @@ than filing rows with no injection — see the limits below.
 |---|---|
 | `te_harness.swebench` does not deliver the hook yet | Its agent runs INSIDE the task container, where this repository's Knowledge is not importable and the series' state is not mounted, so the driver REFUSES a Knowledge arm on that lane instead of filing rows with no injection. `te_harness.webbench` runs its agent on the host and does deliver it (next row). |
 | How Web-Bench delivers it | The lane registers a `PostToolUse` hook in the agent's own settings file (`$HOME/.claude/settings.json`, or `$COPILOT_HOME/settings.json` on the Copilot lane) which relays each executed call to the driver's Knowledge over a private unix socket; the block lands after that tool's result. The row carries `knowledge_after_tool_calls`, `knowledge_injected_chars` and `knowledge_channel_installed` — filter on the last before quoting an arm, and on `knowledge_after_tool_calls > 0` on the first task that reads a covered file. One half is now live, not assembled: `experiments/scripts/knowledge_copilot_probe.py` (Copilot 1.0.119, 2026-12-02) watched the CLI invoke the registered `postToolUse` entry on BOTH tool calls of a task (`view` and `bash`), and append its `additionalContext` to that tool's result — `Tool "view" succeeded. Additional guidance from postToolUse hooks: …` — carrying a random nonce only a delivered block can reveal. No matcher is registered, so every call type reaches it; on this lane that is now measured rather than argued. What the probe had to fix first is worth knowing before reading any earlier Copilot row: this CLI validates `timeout` as a NUMBER, and the string `"60"` Claude Code accepts made it reject the WHOLE settings document — the network guard's entry with it — so a lane whose hooks were never armed looked like one whose hooks never had to fire. The CLAUDE half still rests on the file rather than a live run: `PostToolUse` with the nested handler list is what the guard already arms there (live, 2026-09-08), and `docs/PLUGIN.md` §3 records its `additionalContext` reaching Claude Code's model (2.1.286, 2026-09-30) — but this registration was never run on that CLI: the development machine has no Claude Code subscription (the CLI is there, the credentials are not). Assembling two verified halves is not a verified whole. |
-| A Knowledge task keeps its checkouts | The fold runs after the task returns and verifies each proof against a revision root, so the attempt workspaces survive on a Knowledge arm and `knowledge_workspace` names the last one; an earlier attempt's ref is re-verified against it and refused if it no longer holds. Every other arm still deletes them (and `TE_KEEP_WORKSPACES=1` keeps them for all arms, for debugging). |
-| An attempt reuses the task's allowance | Web-Bench retries a failed task, and each retry is a fresh rollout, but the 4-card / 300-token allowance is reset per TASK (Knowledge's own rule: one task is one conversation). A second attempt therefore has what the first one left. It can only understate delivery, never double it, and the Knowledge arms run no spiral segment for the same reason. |
+| A Knowledge task HOLDS its checkouts until its fold has run | The fold verifies each proof against the tree the read happened in, so an attempt's workspace cannot be deleted at the verdict: it is held, and released once the fold has taken it -- at the next task's start, and at `end_stream` for the last one (`WebBenchRunner.release_workspaces`). `knowledge_workspace` still names the LAST attempt. Every other arm deletes at the verdict as before, and `TE_KEEP_WORKSPACES=1` keeps the trees for all arms with nothing released. |
+| Each attempt is attested and measured on its own | One attempt is one tree, one transcript and one conversation: `transcript-attempt<N>.jsonl`, `<task>#attempt<N>`, its own captures under `<cell>/knowledge_captures/`, its own Knowledge allowance, and `row.json -> knowledge_attempts` naming all of it. An event that cannot be bound to the active attempt stops the series (`KnowledgeMeasurementInvalid`); a task whose final tree is gone, or whose captures the wiring lost, is not learned from and reports why. |
+| A series' stock and captures live in its cell | `<cell>/knowledge_state/<key>.json` and `<cell>/knowledge_captures/`, so two projects, arms, seeds or models never share a stock. A fold discards a task's captures once it has taken them; the captures of a failed fold are kept, because only a read-time capture is evidence. |
 | The stub is a channel check, not a measurement | It runs no agent and names no checkout, so its Knowledge counters read 1 call and 0 cards: it proves the wiring, never a delivery. |
 | The workspace must be a host checkout at the agent's revision | `knowledge_workspace` on the row is where proofs are verified. A container lane must map its own paths to workspace-relative ones in the calls it reports; otherwise detection rejects the path as outside the workspace and nothing is delivered. |
 | Pi lane: Web-Bench only, baseline arms today | `AGENT=pi` runs the pi coding agent on Web-Bench (`te_harness/pi.py`, `PiWebBenchRunner`), with its guard and this Knowledge channel relayed through an extension (`te_harness/guards/pi_hooks.mjs`) because pi has no settings-file hook. Three limits are deliberate and refuse rather than degrade: no SWE-bench pi runner (a `pi` request there is an error), no external scaffold (rtk registers a per-agent hook file), and no spiral arm (`te_bench.nudge_guard` has no pi stream adapter, so a `trimech`/`spiral` arm would run inert). A pi trial is at least 1.7.0 — `--agent-dir`, which isolates each task's config and auth, is rejected by older builds — and it pins the provider with `TE_PI_PROVIDER` (`pi auth` supplies the credential). Because the CLI reports its own per-turn cost, a pi row's `cost_usd_vendor` is the vendor's figure rather than an estimate. A launch refusal or an accounting flag is explained in "The pi lane: what it refuses, and what stops a series" above. One consequence for reading a `trimech` row here: the lane loads only pi's four builtin tools, all of which are protected, so the UNTOOL rung has nothing it may drop and a pi `trimech` arm is injection + spiral in practice -- `trace.catalog_sources` reads the `toolsAdded` list the stream carries, so the row's catalog is real and this shows up as an empty prune rather than as a silent no-op. |
 | Codex is refused | Knowledge has no Codex delivery channel the plugin verifies, so a Codex `knowledge-*` arm raises at construction rather than passing for a Knowledge result. |
 | Two proposers tick in `knowledge-microskills` | The plugin proposes native Facts and Knowledge in ONE call; the harness keeps micro-skills' historical proposer and Knowledge's apart, so this arm pays two cadences. It is charged as two, never as one. |
 
-**Reading the result.** `row.json` carries `knowledge_config` and the paid proposer cost in
-`optimizer_tokens`; the per-task Knowledge counters (`facts`, `injectable`, `stale_facts`,
-`after_tool_calls`, `cards_injected`, `proposer_tokens`, `workspace`) ride the stream row in
+**Reading the result.** `row.json` carries `knowledge_config`, the paid proposer cost in
+`optimizer_tokens`, and -- on a runner that attests its attempts -- `knowledge_attempts`: the
+series, the task, how many attempts ran, and for each one its id, its real root, its transcript
+and whether it attested a capture store. The per-task Knowledge counters (`facts`, `injectable`,
+`stale_facts`, `after_tool_calls`, `cards_injected`, `proposer_tokens`, `workspace`, `attempts`,
+and `skipped` / `invalid` when the task taught nothing) ride the stream row in
 `_streams/<repo>__<mode>__stream.jsonl`, exactly as `manual_facts` does on the historical arms.
 The lane that runs the agent on the host adds its delivery's own three, on the stream row too:
 `knowledge_after_tool_calls` (hook payloads answered), `knowledge_injected_chars` (characters

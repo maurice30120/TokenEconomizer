@@ -57,10 +57,15 @@ export default function teHooks(pi) {
   const socket = process.env.TE_PI_KNOWLEDGE_SOCKET;
   if (knowledge && socket) {
     pi.on("tool_result", async (event) => {
+      // The call's own identity and outcome travel with it: a `read`'s capture is pinned to
+      // the call that made it (`tool_use_id`) and a failed one proves nothing (`isError`).
+      // Both are the fields pi's own extension sends the plugin (`plugin/pi`), so the
+      // harness's relay carries the payload shape the Knowledge code already reads.
       const out = relay(knowledge, [socket], {
         tool_name: event.toolName,
+        tool_use_id: event.toolCallId,
         tool_input: event.input || {},
-        tool_response: { content: event.content },
+        tool_response: { content: event.content, isError: event.isError === true },
       });
       let text = "";
       try {

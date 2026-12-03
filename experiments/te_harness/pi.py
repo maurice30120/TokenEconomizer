@@ -219,6 +219,98 @@ def build_argv(prompt, *, binary="pi", agent_dir_path, model, provider=None, thi
     return argv + list(extra)
 
 
+def native_transcript(lines, *, session_id, root, prompt, version=3, binary=""):
+    """One attempt's session in the shape pi records one, rebuilt from the events it emitted.
+
+    A pi lane here runs `pi -p --mode json --no-session`, so the only record of an attempt is
+    the JSON stream the CLI writes (`parse_stream` reads the same lines for its accounting).
+    That stream is pi's own EVENTS (`tool_execution_start` / `tool_execution_end` / `turn_end`),
+    not the session FILE the plugin's live path folds -- whose entries are `message`s on an
+    id/parentId tree, which is what `tokeneconomizer.knowledge.observation` reads a Pi
+    conversation from. This writes that session shape, and nothing else: the session header
+    (with the attempt's own absolute `cwd`, the root its reads happened in), the task prompt as
+    the conversation's one user message -- a read before it belongs to no work sequence and is
+    dropped -- one assistant message per tool call carrying pi's own `toolCallId` and
+    arguments, one `toolResult` message per result carrying its text and its error flag, and
+    the agent's own written text per turn (the Knowledge Comment). No timestamp is invented:
+    an event that carries one passes it through, and the digest orders what it can.
+
+    Nothing is reordered and nothing is re-read: an entry only restates what pi emitted on this
+    attempt's own stream, so a read is still attributed to the bytes of the tree the attempt
+    ran in. A stream that cannot be parsed contributes no entry rather than a guessed one.
+    """
+    sid = str(session_id)
+    header = {"type": "session", "version": version, "id": sid, "cwd": str(root)}
+    if binary:
+        header["binary"] = binary
+    entries, state = [header], {"parent": sid, "n": 0, "pending": []}
+
+    def add(message, timestamp=None):
+        state["n"] += 1
+        entry = {"type": "message", "id": f"{sid}#{state['n']}", "parentId": state["parent"],
+                 "message": message}
+        if timestamp is not None:
+            entry["timestamp"] = timestamp
+        entries.append(entry)
+        state["parent"] = entry["id"]
+        return entry
+
+    add({"role": "user", "content": [{"type": "text", "text": prompt or ""}]})
+    for line in lines or ():
+        try:
+            event = json.loads((line or "").strip() or "{}")
+        except ValueError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        kind = event.get("type")
+        stamp = event.get("timestamp")
+        if kind == "tool_execution_start":
+            call = event.get("toolCallId") or f"{sid}#call{state['n'] + 1}"
+            state["pending"].append(call)
+            add({"role": "assistant",
+                 "content": [{"type": "toolCall", "id": call,
+                              "name": event.get("toolName"),
+                              "arguments": event.get("args") or {}}]}, stamp)
+        elif kind == "tool_execution_end":
+            result = event.get("result") if isinstance(event.get("result"), dict) else {}
+            call = event.get("toolCallId") or (state["pending"].pop(0) if state["pending"]
+                                               else f"{sid}#call{state['n'] + 1}")
+            failed = event.get("isError")
+            if failed is None:
+                failed = result.get("isError")
+            add({"role": "toolResult", "toolCallId": call, "toolName": event.get("toolName"),
+                 "isError": bool(failed),
+                 "content": [{"type": "text", "text": _entry_text(result.get("content"))}]},
+                stamp)
+        elif kind == "turn_end":
+            message = event.get("message") if isinstance(event.get("message"), dict) else {}
+            text = _entry_text(message.get("content"))
+            if text.strip():
+                add({"role": "assistant", "content": [{"type": "text", "text": text}]},
+                    stamp or message.get("timestamp"))
+    return entries
+
+
+def _entry_text(content):
+    """The text a pi content field carries: a string, or its `text` blocks joined."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(block.get("text") or "" for block in content
+                         if isinstance(block, dict) and block.get("type") == "text")
+    return ""
+
+
+def write_native_transcript(path, lines, **kw):
+    """Write `native_transcript` as one JSONL session file; returns how many entries it holds."""
+    entries = native_transcript(lines, **kw)
+    with open(path, "w", encoding="utf-8") as fh:
+        for entry in entries:
+            fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    return len(entries)
+
+
 def parse_stream(lines):
     """Accounting for one segment out of pi's JSON stream lines.
 

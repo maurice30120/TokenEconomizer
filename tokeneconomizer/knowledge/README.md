@@ -432,7 +432,11 @@ window nor the proposer's clock: a session with no real user message has no unit
 session replaces its unit instead of counting a second one, and a fold is that absorption followed
 by the native `update` and its unchanged cadence. A harness that attests a benchmark attempt's
 workspace passes it to the same primitives as one more root; the native repository identity of
-ordinary repositories is untouched. A relative `read` path is still resolved against the checkout
+ordinary repositories is untouched. A benchmark TASK is several attempts in as many physical
+trees, so a harness that attests them absorbs one unit per attempt, in the order they ran, each
+against its own root, and then folds the task ONCE: `update(..., absorb_digest=False)` runs the
+native fold, the cadence and the proposer for the task without counting a second unit for the
+transcript it aggregates them in (`experiments/te_bench/knowledge_stage.py`). A relative `read` path is still resolved against the checkout
 the session started in, as before it: a host that changes directory per call is covered only when
 it logs absolute paths.
 
