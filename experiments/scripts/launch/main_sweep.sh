@@ -45,7 +45,19 @@
 #   SEEDS      space-separated seeds           (default "0 1 2")
 #   LIMIT      cap tasks per cell, 0 = all     (default 0)
 #   RUNNER     'stub' or 'module:factory'      (default stub -- SYNTHETIC, not a benchmark)
-#   SKIP_DONE  1 = skip a cell that already holds its full row count (default 1)
+#   SKIP_DONE  1 = skip a cell whose trajectory is COMPLETE and clean -- `compared` reaches
+#              the expected task count and aggregate.py reports no problem (a count of
+#              row.json is not enough: a superseded run inflates it and a re-run in place
+#              leaves two invocations stitched together)              (default 1)
+#   RESTART    1 = relaunch an interrupted cell from the BEGINNING: its series root (rows,
+#              transcripts, Knowledge state) is moved under <tree>/_restarts/ and the new
+#              run starts empty, so the compared trajectory is only the new invocation.
+#              The archive stays on disk for diagnosis and out of every index.
+#              0 = the historical in-place re-run (`--fresh` in the same cell root). The
+#              new rows then sit beside the previous invocation's, which aggregate.py
+#              reports as a MIXED trajectory -- Web-Bench grades cumulatively, so the
+#              later tasks were built by a stream the trajectory no longer contains.
+#                                                                       (default 1)
 #   DRYRUN     1 = print the plan and the estimate, run nothing      (default 0)
 #              The BILLED probes skip themselves, so a dry run never costs a request.
 #   ON_FAIL    continue | abort                (default continue: one bad cell must not
@@ -76,6 +88,7 @@ SEEDS="${SEEDS:-0 1 2}"
 LIMIT="${LIMIT:-0}"
 RUNNER="${RUNNER:-stub}"
 SKIP_DONE="${SKIP_DONE:-1}"
+RESTART="${RESTART:-1}"
 DRYRUN="${DRYRUN:-0}"
 ON_FAIL="${ON_FAIL:-continue}"
 
@@ -196,6 +209,9 @@ while IFS=$'\t' read -r g n; do GROUP_N["$g"]="$n"; done < <(
   "$PY" "$HERE/../sweep_plan.py" --domain "$DOMAIN" "${WORKLOAD_ARGS[@]}" --format counts)
 
 # cell_rows <arm> <repo> <seed> — how many row.json files that cell already holds.
+#
+# NOT the completion test any more (see RESTART): a superseded run inflates the count, so
+# only the state line below can say whether the trajectory is a complete series.
 cell_rows() {
   local tag="${2##*/}"; tag="${tag//-/_}"
   local dir="$DEST/$1/${tag}_s$3"
@@ -206,23 +222,45 @@ cell_rows() {
 FAILED=()
 SKIPPED=0
 RAN=0
+RESTARTED=0
 START=$SECONDS
 for line in "${PLAN[@]}"; do
   IFS=$'\t' read -r arm repo seed <<<"$line"
   want="${GROUP_N[$repo]:-0}"
   if [[ "$LIMIT" != "0" && "$want" -gt "$LIMIT" ]]; then want="$LIMIT"; fi
-  have="$(cell_rows "$arm" "$repo" "$seed")"
-  if [[ "$SKIP_DONE" == "1" && "$want" -gt 0 && "$have" -ge "$want" ]]; then
-    echo "[main_sweep] SKIP  $arm $repo s$seed ($have/$want rows already stored)"
+  cell="$(te_cell_dir "$DEST" "$arm" "$repo" "$seed")"
+  state="$(te_cell_state "$cell")"
+  have="$(te_cell_field compared "$state")"
+  rows="$(te_cell_field rows "$state")"
+  problems="$(te_cell_field problems "$state")"
+  if [[ "$SKIP_DONE" == "1" ]] && te_cell_complete "$want" "$state"; then
+    echo "[main_sweep] SKIP  $arm $repo s$seed ($have/$want tasks compared, no problem)"
     SKIPPED=$((SKIPPED + 1))
     continue
   fi
-  echo "[main_sweep] RUN   $arm $repo s$seed  (have $have of $want)"
+  if [[ "$problems" -gt 0 ]]; then
+    echo "[main_sweep] DAMAGED $arm $repo s$seed: $have/$want tasks compared, $problems problem(s):"
+    printf '%s\n' "$state" | grep '^problem=' | sed 's/^problem=/[main_sweep]   /'
+  fi
+  RESTART_ARGS=()
+  if [[ "$rows" -gt 0 && "$RESTART" == "1" ]]; then
+    RESTART_ARGS=(--restart)
+    echo "[main_sweep] RUN   $arm $repo s$seed  ($rows run dir(s), $have of $want tasks in the trajectory)"
+    echo "[main_sweep]       restarting into an EMPTY series root; the old trials move to $DEST/_restarts/"
+    RESTARTED=$((RESTARTED + 1))
+  elif [[ "$rows" -gt 0 ]]; then
+    echo "[main_sweep] RUN   $arm $repo s$seed  ($rows run dir(s), $have of $want tasks in the trajectory)"
+    echo "[main_sweep]       !! RESTART=0: re-running IN PLACE. The new rows will sit beside the"
+    echo "[main_sweep]       !! previous invocation's and aggregate.py will report this cell as a"
+    echo "[main_sweep]       !! MIXED trajectory (two invocations, one compared series)."
+  else
+    echo "[main_sweep] RUN   $arm $repo s$seed  (empty, $want tasks)"
+  fi
   if "$PY" "$HERE/../run_experiment.py" \
       --arm "$arm" --agent "$AGENT" --repo "$repo" --seed "$seed" --limit "$LIMIT" \
       --adapter "$DOMAIN" --tasks-file "$TASKS_FILE" "${WORKLOAD_ARGS[@]}" \
       --results-root "$DEST" --runner "$RUNNER" \
-      --model "$MODEL" --optimizer-model "$AGENT" --fresh; then
+      --model "$MODEL" --optimizer-model "$AGENT" --fresh "${RESTART_ARGS[@]}"; then
     RAN=$((RAN + 1))
   else
     echo "[main_sweep] FAILED $arm $repo s$seed"
@@ -236,10 +274,16 @@ done
 echo "[main_sweep] aggregating -> $DEST/index/"
 "$PY" "$HERE/../aggregate.py" "$DEST"
 
-echo "[main_sweep] DONE in $(( (SECONDS - START) / 60 )) min: ran=$RAN skipped=$SKIPPED failed=${#FAILED[@]}"
+echo "[main_sweep] DONE in $(( (SECONDS - START) / 60 )) min: ran=$RAN skipped=$SKIPPED restarted=$RESTARTED failed=${#FAILED[@]}"
+if ((RESTARTED)); then
+  echo "[main_sweep] $RESTARTED interrupted series relaunched from the beginning; their previous"
+  echo "[main_sweep] trials are archived under $DEST/_restarts/ -- kept for diagnosis, outside"
+  echo "[main_sweep] every index and out of every compared trajectory."
+fi
 if ((${#FAILED[@]})); then
   printf '[main_sweep]   FAILED: %s\n' "${FAILED[@]}"
-  echo "[main_sweep] re-run this same command to retry only the failed cells (SKIP_DONE=1"
-  echo "[main_sweep] skips the finished ones)."
+  echo "[main_sweep] re-run this same command to retry the failed cells: SKIP_DONE=1 skips the"
+  echo "[main_sweep] cells whose trajectory is complete, and RESTART=1 (the default) relaunches"
+  echo "[main_sweep] an interrupted one from the beginning instead of stitching two runs together."
   exit 1
 fi

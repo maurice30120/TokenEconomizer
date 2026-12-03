@@ -467,3 +467,50 @@ te_check_copilot_model() {
   echo "[env] copilot model '$model' serves; effort=${effort:-<unset>} accepted"
 
 }
+
+# te_cell_dir <dest> <arm> <repo> <seed> — the cell root a series writes (<arm>/<repo>_s<seed>).
+te_cell_dir() {
+  local tag="${3##*/}"; tag="${tag//-/_}"
+  printf '%s/%s/%s_s%s\n' "$1" "$2" "$tag" "$4"
+}
+
+# te_cell_state <cell-dir> — what that cell's compared trajectory actually IS, one line.
+#
+#   rows=<run dirs on disk> compared=<tasks in the trajectory> superseded=<rows - compared>
+#   stream_lines=<lines in the LAST invocation's stream file> unreached=<never attempted>
+#   problems=<count> proposer_tokens_final=<cumulative mechanism spend, or None>
+#
+# followed by one `problem=<text>` line per defect. aggregate.py owns the logic, because a
+# count of `row.json` cannot tell a finished cell from one holding two invocations' rows: a
+# relaunch in the same cell root leaves the new rows of tasks 0..k beside the old rows for
+# k+1..n, and a Web-Bench task graded cumulatively on the project is then scored on files
+# the current trajectory never built. A cell is complete only when `compared` reaches the
+# expected task count AND `problems` is 0.
+te_cell_state() {
+  local cell="$1" state scripts
+  if [[ ! -d "$cell" ]]; then
+    echo "rows=0 compared=0 superseded=0 stream_lines=0 unreached=0 problems=0 proposer_tokens_final=None"
+    return 0
+  fi
+  scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  state="$(PYTHONPATH="${PYTHONPATH:-}" "${PY:-python3}" "$scripts/aggregate.py" --cell-state "$cell" 2>/dev/null)" || state=""
+  [[ -n "$state" ]] || state="rows=0 compared=0 superseded=0 stream_lines=0 unreached=0 problems=0 proposer_tokens_final=None"
+  printf '%s\n' "$state"
+}
+
+# te_cell_field <name> <state> — one `name=value` field of te_cell_state, or 0 when absent.
+te_cell_field() {
+  local name="$1" state="$2" kv
+  for kv in $state; do
+    if [[ "${kv%%=*}" == "$name" ]]; then printf '%s\n' "${kv#*=}"; return 0; fi
+  done
+  printf '0\n'
+}
+
+# te_cell_complete <want> <state> — 0 when the cell's trajectory is complete and clean.
+te_cell_complete() {
+  local want="$1" state="$2" compared problems
+  compared="$(te_cell_field compared "$state")"
+  problems="$(te_cell_field problems "$state")"
+  [[ "$want" -gt 0 && "$compared" -ge "$want" && "$problems" -eq 0 ]]
+}
