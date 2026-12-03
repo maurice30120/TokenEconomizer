@@ -335,7 +335,11 @@ fallback to an earlier one. A task with no usable final root, or whose capture s
 lost, is NOT learned from: the row says which (`knowledge.skipped`), the stock is left as it
 was, and the benchmark row keeps its own verdict;
 - a proof that needed a capture the wiring never stored is refused and never re-read late,
-while independent proofs stay evaluable.
+while independent proofs stay evaluable;
+- the digest is the product's, unchanged: one attempt is one digest session, so its own
+per-session character budget and its window of newest sessions apply as they do for any plugin
+session. The harness caps nothing a second time and reorders nothing -- the attempts of a task
+are absorbed in the order they ran.
 
 A runner that attests nothing keeps the historical rule: the offline stub names no checkout, so
 its hook is given no revision, and it proves the channel rather than a delivery.

@@ -263,9 +263,11 @@ def _run(runner, econ, task, tmp_path, steps, *, verdicts=(False, True), files=N
 
 
 def _candidate(ref, symbol="mul", ident="mul-scales", claim="mul multiplies two numbers"):
+    source = {"ref": ref}
+    if symbol is not None:
+        source["symbol"] = symbol
     return {"id": ident, "claim": claim, "injection": claim + " (see src/math.js)",
-            "sources": [{"ref": ref, "symbol": symbol}],
-            "detector": {"kind": "proof"}}
+            "sources": [source], "detector": {"kind": "proof"}}
 
 
 def _ref(task_id, attempt, sequence=0, rank=0):
@@ -590,6 +592,77 @@ def test_a_capture_store_the_wiring_lost_invalidates_the_task(tmp_path):
     assert srow["knowledge"]["facts"] == 0
 
 
+def test_a_file_modified_between_read_and_fold_makes_that_proof_stale(tmp_path):
+    """A complete read is proved by the bytes the read returned, so a tree that changed under
+    it no longer holds the observation: the proposal citing it is refused as stale, the stock
+    is NOT purged, and the row's `stale_facts` is where that shows."""
+    cell = tmp_path / "cell"
+    econ = _economizer(cell, [_candidate(_ref("calculator-1", 1), None)])
+    # The agent reads the file, then edits it before the task ends: what it read is no longer
+    # what the tree holds at the fold.
+    result = _run(_runner(tmp_path), econ, {"instance_id": "calculator-1", "repo": "web-bench/calculator"},
+                  tmp_path, _steps(_read("src/math.js"), _write("src/math.js", MUL)),
+                  verdicts=(True,))
+    assert result["srow"]["knowledge"]["facts"] == 0
+    assert result["paid"] == 7.0, "the proposer still ticked: a refusal is not a free task"
+    # Nothing was invented and nothing was thrown away: the digest kept the observation, the
+    # contract simply does not hold against the tree it would be delivered in.
+    units = [unit for session in econ.knowledge.knowledge.digest.sessions
+             for unit in session["units"]]
+    assert len(units) == 1 and units[0]["path"] == "src/math.js"
+    assert not econ.knowledge.knowledge.facts
+
+
+def test_a_multi_source_contract_holds_in_one_cited_root_and_never_across_two(tmp_path):
+    """One mechanism spanning two files is admissible when both were read in the SAME attested
+    root, and refused when the citations come from two attempts: no single cited root holds the
+    whole contract, and it is never validated piecewise."""
+    cell = tmp_path / "cell"
+    econ = _economizer(cell, [
+        _candidate_multi([_ref("calculator-1", 2), _ref("calculator-1", 2, rank=1)],
+                         ident="both-in-2", claim="mul is used by scale"),
+        _candidate_multi([_ref("calculator-1", 1), _ref("calculator-1", 2, rank=1)],
+                         ident="split-across", claim="add is used by scale")])
+
+    def steps(ws):
+        return []
+    runner = _runner(tmp_path, retry=2)
+    result = _run(runner, econ, {"instance_id": "calculator-1", "repo": "web-bench/calculator"},
+                  tmp_path,
+                  _two_attempts(steps), verdicts=(False, False))
+    claims = sorted(fact.claim for fact in econ.knowledge.knowledge.facts.values())
+    assert claims == ["mul is used by scale"], claims
+    both = econ.knowledge.knowledge.facts
+    (admitted,) = list(both.values())
+    assert [proof["path"] for proof in admitted.spec["proof"]] == ["src/math.js", "src/util.js"]
+    assert econ.knowledge.knowledge.rejected == {"stale-proof": 1}
+
+
+def test_a_gitless_workspace_under_a_parent_checkout_is_attested_not_inferred(tmp_path):
+    """The run directory sits under the series' cell, which may itself sit in a checkout, and
+    the attempt's own tree has no `.git` at all: the attestation is what says which tree a read
+    happened in, so a `.git` ABOVE the workspace changes nothing -- and a `.git` BELOW it (a
+    nested checkout) is another repository's code, not this attempt's evidence."""
+    cell = tmp_path / "git-parent" / "results" / "knowledge-only" / "calculator_s0"
+    (tmp_path / "git-parent" / ".git").mkdir(parents=True)
+    econ = _economizer(cell, [_candidate(_ref("calculator-1", 1), "add")])
+    result = _run(_runner(tmp_path), econ, {"instance_id": "calculator-1", "repo": "web-bench/calculator"},
+                  tmp_path, _steps(_read("src/math.js")), verdicts=(True,))
+    assert not os.path.exists(os.path.join(result["run_dir"], "ws-attempt1", ".git"))
+    units = [unit for session in econ.knowledge.knowledge.digest.sessions
+             for unit in session["units"]]
+    assert [unit["path"] for unit in units] == ["src/math.js"]
+    assert result["srow"]["knowledge"]["facts"] == 1
+
+    nested = os.path.join(result["run_dir"], "ws-attempt1", "vendor")
+    os.makedirs(os.path.join(nested, ".git"))
+    with open(os.path.join(nested, "lib.js"), "w", encoding="utf-8") as fh:
+        fh.write("export const x = 1;\n")
+    ctx = econ.knowledge.attempts
+    assert ctx.root_of(os.path.join(result["run_dir"], "ws-attempt1", "src", "math.js"))
+    assert ctx.root_of(os.path.join(nested, "lib.js")) is None
+
+
 # ---- criterion 6: what is NOT evidence -----------------------------------------------------
 def test_an_external_read_or_an_outgoing_symlink_is_not_evidence(tmp_path):
     """A read of a path outside the attempt's tree, and a symlink whose real target leaves it,
@@ -729,6 +802,29 @@ def test_an_operator_asking_to_keep_the_workspaces_keeps_them(tmp_path):
 
 
 # ---- helpers -------------------------------------------------------------------------------
+def _candidate_multi(refs, *, ident, claim):
+    """A Knowledge whose mechanism spans several sources, each cited by ref."""
+    return {"id": ident, "claim": claim, "injection": claim,
+            "sources": [{"ref": ref} for ref in refs], "detector": {"kind": "proof"}}
+
+
+def _two_attempts(_unused):
+    """Attempt 1 reads one file, attempt 2 reads that file and another: two roots, three
+    observations, and a mechanism that can be cited inside one of them or across both."""
+    calls = {"n": 0}
+
+    def steps(ws):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return _steps(_read("src/math.js"))(ws)
+        with open(os.path.join(ws, "src", "math.js"), "w", encoding="utf-8") as fh:
+            fh.write(MUL)
+        with open(os.path.join(ws, "src", "util.js"), "w", encoding="utf-8") as fh:
+            fh.write("export function scale(a, n) {\n  return a * n;\n}\n")
+        return _steps(_read("src/math.js"), _read("src/util.js"))(ws)
+    return steps
+
+
 def _replace_second(default, second):
     """One steps factory whose SECOND attempt runs `second` instead of `default`."""
     calls = {"n": 0}
