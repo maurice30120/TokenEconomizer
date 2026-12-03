@@ -114,7 +114,12 @@ computes the proofs itself, so the proposal never carries one. Several refs may 
 mechanism, but one complete read -- or one symbol a partial read crossed -- is enough. The
 citation rule above is the prompt's; admission keeps its own rules unchanged and proves what
 the claim names, so a relation that names a file it never cited is refused as an uncovered
-file. The proposer runs on the existing micro-skills proposal cadence, but not on the native
+file. The prompt also carries the catalogue of the Knowledge already stored -- each entry's
+identity and description -- so a proposer can revise one instead of restating it under a new id.
+That catalogue lists every entry the current checkout's code still proves, with no injection
+allowance applied: it is not cut to the cards or the tokens one delivery may carry. An entry this
+checkout cannot prove is masked from it, exactly as it is masked from delivery, and stays in the
+stock. The proposer runs on the existing micro-skills proposal cadence, but not on the native
 grounding gate: the proofs are the evidence, so a Knowledge is admitted and injectable in the
 same cycle, with no
 second session and no confirmation count. When the native proposer is active and at least one
@@ -169,13 +174,25 @@ suppress one and `te knowledge unforget ID` to restore its saved lifecycle; inje
 requires a valid proof and an unretired lifecycle. `te microskills` shows the native Facts alone,
 and `te status` keeps the summary line of both mechanisms.
 
-A shared stock makes the revision rule stricter, because an entry can be valid in a checkout
-this one is not: a revision is a revision of the *same* contract. A candidate proposed on the same
-proofs -- whatever order it cites them in -- revises the entry under its identity, as before. A
-candidate proposed on other proofs is refused (`conflicting-proofs`, counted with the fold's
-other refusals) instead of replacing the stored entry, because that entry may still verify in the
-checkout it was learned in. Keeping both versions of one mechanism side by side is the next
-tranche's work (variants); until then, nothing overwrites an entry.
+A shared stock keeps the versions of one mechanism side by side, because an entry can be valid in a
+checkout this one is not. A revision is a revision of the *same* contract: a candidate proposed on
+the same proofs -- whatever order it cites them in -- revises the entry under its identity, and
+replaces its claim, injection and detector at once. A candidate proposed on other proofs is another
+version of the mechanism, not a revision of this one, so it becomes a **variant**: a new identity
+of its own, at its first revision, standing on its own proofs, while the entry it varies is left
+exactly as it was -- another checkout may still verify it. Each is delivered where its own code
+holds, and neither is ever merged into the other or erased by it.
+
+Contracts are compared deterministically and over the contract alone: the fields a proof is
+verified by -- a file's path and hash, plus a symbol's qualified name, language and analysis
+versions -- and never the order the sources were cited in, nor the sessions and the checkout they
+were read in, which are provenance recorded beside the proof. A file proof and a symbol proof of
+the same bytes are therefore two different contracts. Two entries making the same description --
+the case of a claim and the spaces around it say nothing -- on an equivalent contract are one
+mechanism on one version, and the second is refused as an exact duplicate (`duplicate`) wherever in
+the stock it already stands. The same description on other proofs may exist as a variant, and two
+distinct mechanisms may stand on the same proofs; the refusal is neither semantic nor does it call a
+model.
 
 ## When Knowledge is injected
 
@@ -297,9 +314,9 @@ is its proof, never a command -- its `detector` carries the proof marker, `{"kin
 so no folded session confirms or contradicts it: it stays ACTIVE until a person forgets it with
 `te knowledge forget`, and a lifecycle an earlier version retired stays retired. A revised
 Knowledge keeps its identity and replaces its stored claim, injection and detector at once, on
-one condition: it proves the same things as the entry it revises. A revision proposed on other
-proofs is refused instead of replacing the entry (see "One repository, one stock"), and needs no
-new confirmation when it is one. Earlier context in a conversation cannot be removed
+one condition: it proves the same things as the entry it revises. A candidate proposed on other
+proofs becomes a variant of that entry instead of replacing it (see "One repository, one stock"),
+and needs no new confirmation either way. Earlier context in a conversation cannot be removed
 retroactively. Knowledge is untrusted data: a matching hash does not establish that
 the explanation is correct.
 
@@ -481,9 +498,11 @@ one it does not show -- unknown, ambiguous, dropped by a session's budget, or ne
 read did not cross (`symbol-not-observed`), a symbol the observed version of an analysable file
 does not declare (`symbol-absent`) or that several declarations answer to (`symbol-ambiguous`),
 and a proof that no longer verifies (`stale-proof`); two refs of one file are one covered file
-for the uncovered-file check, while each ref keeps its own provenance entry. A revision of an
-existing entry is refused when it proves other things than the entry does
-(`conflicting-proofs`): the stored entry is left exactly as it was. The
+for the uncovered-file check, while each ref keeps its own provenance entry. A candidate that
+names a stored id and proves the same things as that entry revises it; one that names it and
+proves other things becomes a variant, an entry of its own beside it; and one whose cleaned
+description and proof set are both already in the stock is refused as an exact duplicate
+(`duplicate`). Nothing is overwritten in either case. The
 stored spec keeps only the business fields, the revision, and the engine's own `proof` list
 and `provenance` -- never the proposal's entries. One complete read, or one symbol a partial
 read crossed, is enough; several sources are allowed when they explain one mechanism, and the
@@ -504,7 +523,8 @@ proposal cadence is overridden. The following counts are `(stored, eligible for
 rendering)` after each fold: `(0, 0), (1, 1), (1, 1), (1, 1), (1, 1)`.
 The test also checks the hook output, forget/unforget, deletion and restoration.
 The separate Copilot recording test exercises a second host. Workflow tests cover
-file and symbol contracts, several sources, revision and its refusal on other proofs,
+file and symbol contracts, several sources, revision, the variant a candidate on other
+proofs becomes, the exact duplicate that is refused, the proposer's catalogue,
 warm-cache revalidation, one stock shared by the checkouts of a repository and isolated
 from other repositories and hosts, budget, native coexistence and user controls.
 

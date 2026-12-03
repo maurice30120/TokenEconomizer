@@ -106,8 +106,19 @@ _Avoid_: workspace state, per-checkout Knowledge, store
 
 **Knowledge Revision**:
 A marker identifying a particular revision of a Knowledge entry, separate from its stable identity.
-A revision restates one entry on the same proofs -- in any citation order -- and replaces its claim, injection and detector at once. A candidate that proves something else is not a revision of that entry: it is refused while one entry holds one contract, so nothing overwrites a **Knowledge Contract** another checkout may still verify.
-_Avoid_: version, variant (a variant keeps both entries, which this does not)
+A revision restates one entry on the same **Knowledge Contract** -- in any citation order -- and replaces its claim, injection and detector at once. A candidate that proves something else is a **Knowledge Variant** of that entry, never a revision of it, so nothing overwrites a **Knowledge Contract** another checkout may still verify.
+_Avoid_: version, update
+
+**Knowledge Variant**:
+An entry of the same **Knowledge Stock** that explains the same mechanism on a different **Knowledge Contract** -- typically the same code as another checkout holds it -- under its own stable identity.
+A variant is created instead of a revision when an explicitly requested revision stands on other proofs: both entries stay, each is delivered where its own proofs verify, and neither is merged into or erased by the other. The stock therefore holds every locally valid version of a mechanism, masked where the current checkout's code does not hold it.
+A description and a contract that are BOTH already in the stock are not a variant: they are an exact duplicate, and refused wherever in the stock it stands. The same description on other proofs, and two distinct mechanisms on the same proofs, are both legitimate.
+_Avoid_: copy, fork, override, duplicate
+
+**Knowledge Proposer Catalogue**:
+The listing of stored Knowledge the proposer reads: each entry's identity and description, for every entry the current checkout's code still proves. It is not the **Knowledge Catalogue**, which is the retained code a proposal cites.
+It is a listing, not a **Knowledge Allowance**: it is never cut to the cards or the tokens one delivery may carry, and an entry this checkout cannot prove is masked from it, as it is masked from delivery, and kept in the **Knowledge Stock**.
+_Avoid_: knowledge index, prompt facts, inventory
 
 **Session**:
 One finished conversation in a workspace, whatever requests and subjects it held. A session with no real user message contributes no **Knowledge Digest** unit; any other session is one unit, however many requests it holds, ordered by the emission time of its newest real user message.
