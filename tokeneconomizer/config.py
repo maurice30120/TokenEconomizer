@@ -6,7 +6,9 @@
   * `ToolingConfig`   -- tool pruning: the evidence threshold, the optional per-task judge, and
                          Codex's capability controller;
   * `SpiralConfig`    -- the loop guard as a benchmark harness runs it (the plugin's guard takes
-                         its settings from `plugin.config`).
+                         its settings from `plugin.config`);
+  * `KnowledgeConfig` -- Knowledge: the file- and symbol-level contract cycle, delivered in a
+                         benchmark harness after a tool call (the plugin's delivery rule).
 
 `EconomizerConfig` is their union, and `from_args` maps a harness's command-line flags onto it;
 unknown attributes default off, so a partial args object is fine.
@@ -103,14 +105,16 @@ class SpiralConfig:
 def needs_optimizer(config):
     """Whether ANY enabled mechanism will make a paid between-task LLM call.
 
-    The three clauses mirror `te_bench.facade.Economizer.__init__` exactly -- it resolves an
+    The clauses mirror `te_bench.facade.Economizer.__init__` exactly -- it resolves an
     optimizer runner for injection when `injection.paid` (enabled AND a profile that
     carries the paid `distiller`; the LLM-free `envfacts` profile never calls), for pruning when
-    `tooling.judge`, and for spiral when the guard is on AND it has a judge or an LLM
-    nudge writer. Kept as one predicate because callers OUTSIDE the facade need the
-    aggregate answer: a harness whose mechanism transport must be preflighted should not
-    pay for (or depend on) that probe when the arm will never call it. Arm `mode` is NOT
-    the test -- `spiral-only` and `untool-only` are `standalone` and do make paid calls.
+    `tooling.judge`, for spiral when the guard is on AND it has a judge or an LLM
+    nudge writer, and for Knowledge when it is on (its proposer is its only LLM call, and
+    a Knowledge tick makes one). Kept as one predicate because callers
+    OUTSIDE the facade need the aggregate answer: a harness whose mechanism transport must
+    be preflighted should not pay for (or depend on) that probe when the arm will never
+    call it. Arm `mode` is NOT the test -- `spiral-only` and `untool-only` are `standalone`
+    and do make paid calls.
 
     experiments/tests/test_optimizer_basis.py asserts this agrees with the facade for every
     arm in the registry, so the two cannot drift.
@@ -119,7 +123,31 @@ def needs_optimizer(config):
         config.injection.paid
         or config.tooling.judge
         or (config.spiral.guard and (config.spiral.judge or config.spiral.nudge_llm))
+        or config.knowledge.paid
     )
+
+
+@dataclass
+class KnowledgeConfig:
+    """Knowledge in a benchmark harness: the plugin's native settings, and its cadence.
+
+    `max_cards` and `max_tokens` are `knowledge_max_cards` and `knowledge_max_tokens` -- the
+    allowance ONE conversation has, so a harness task (a fresh conversation each time) starts
+    with the whole of it. `propose_every` is stated here rather than read from
+    `InjectionConfig`: in the plugin Knowledge ticks on `microskills_propose_every` (default
+    3), and an arm that ran micro-skills at a different cadence would otherwise move
+    Knowledge's cadence with it, which the two knowledge arms must not do.
+    """
+    enabled: bool = False
+    max_cards: int = 4
+    max_tokens: int = 300
+    propose_every: int = 3
+
+    @property
+    def paid(self):
+        """True when this stage will make a paid between-task LLM call. Knowledge's
+        proposer is the only model call it has, and it makes it whenever it is on."""
+        return bool(self.enabled)
 
 
 @dataclass
@@ -127,6 +155,7 @@ class EconomizerConfig:
     injection: InjectionConfig = field(default_factory=InjectionConfig)
     tooling: ToolingConfig = field(default_factory=ToolingConfig)
     spiral: SpiralConfig = field(default_factory=SpiralConfig)
+    knowledge: KnowledgeConfig = field(default_factory=KnowledgeConfig)
 
     @classmethod
     def from_args(cls, args):
@@ -149,4 +178,12 @@ class EconomizerConfig:
             frozen_envelope=getattr(args, "spiral_frozen_envelope", None),
             codex_spiral=bool(getattr(args, "codex_spiral", False)),
             codex_spiral_profile=getattr(args, "codex_spiral_profile", None) or "post-green")
-        return cls(injection=injection, tooling=tooling, spiral=spiral)
+        knowledge = KnowledgeConfig(
+            enabled=bool(getattr(args, "knowledge", False)),
+            max_cards=int(getattr(args, "knowledge_max_cards", 0)
+                          or KnowledgeConfig.max_cards),
+            max_tokens=int(getattr(args, "knowledge_max_tokens", 0)
+                           or KnowledgeConfig.max_tokens),
+            propose_every=int(getattr(args, "knowledge_propose_every", 0)
+                              or KnowledgeConfig.propose_every))
+        return cls(injection=injection, tooling=tooling, spiral=spiral, knowledge=knowledge)

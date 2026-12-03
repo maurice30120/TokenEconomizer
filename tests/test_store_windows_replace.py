@@ -1,6 +1,6 @@
 """On Windows `os.replace` and `open` raise PermissionError while another process holds or is
-replacing the file; `Store.write` and `Store.read` retry briefly there, and only there, so a state
-write is not lost and a blocked read is not taken for a missing document."""
+replacing the file; `Store.write` and `Store.read` retry briefly there, and only there, so a
+state write is not lost and a blocked read is not taken for a missing document."""
 import builtins
 import os
 import threading

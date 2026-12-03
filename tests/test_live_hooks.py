@@ -1019,10 +1019,16 @@ def test_a_fold_that_cannot_take_the_lock_skips_and_the_session_is_still_folded_
     assert len(st.read_lines("ledger.jsonl")) == 1
 
 
-def test_a_session_resumed_while_its_fold_runs_keeps_what_its_hooks_wrote(env, repo, tmp_path):
+@pytest.mark.parametrize(("knowledge", "microskills"), [
+    ("off", "envfacts"), ("on", "off"), ("on", "distiller"),
+])
+def test_a_session_resumed_while_its_fold_runs_keeps_what_its_hooks_wrote(
+        env, repo, tmp_path, knowledge, microskills):
     """The fold reads the session's document when it starts and marks it folded when it ends,
     seconds later when the proposer runs. A `--resume` of the same session in between writes
     its own turn and source there; marking the document folded must not put the old copy back."""
+    env.update(TE_KNOWLEDGE=knowledge, TE_MICROSKILLS=microskills,
+               TE_MICROSKILLS_PROPOSE_EVERY="100")
     t = trap_session(str(tmp_path / "s.jsonl"), repo, 0)
     base = {"session_id": "s", "transcript_path": t, "cwd": repo}
     call(env, dict(base, hook_event_name="SessionStart", source="startup"))
@@ -1040,7 +1046,9 @@ def test_a_session_resumed_while_its_fold_runs_keeps_what_its_hooks_wrote(env, r
                            tool_response={"stdout": "x", "stderr": "", "interrupted": False}))
         return usage(transcript)
     ctx.host.session_usage = resumed_meanwhile
-    assert fold.fold_session(ctx, "s") is not None
+    record = fold.fold_session(ctx, "s")
+    assert record is not None
+    assert ("knowledge" in record) == (knowledge == "on")
     sess = store_for(env, repo).read(os.path.join("sessions", "s.json"))
     assert sess["folded"] is True
     assert sess["source"] == "resume"

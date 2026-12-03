@@ -48,6 +48,14 @@ def summarize(records):
     # so a call that outlived its session's fold is still in the account.
     oh_total = sum(overhead_total(r.get("overhead")) for r in records
                    if r.get("kind") in ("session", "overhead"))
+    # A Knowledge card is delivered after a tool call, never at session start, so what the
+    # sessions were given is read back from their own records: the ids, deduplicated, and the
+    # imported sessions that folded a Knowledge apart from the plugin's own.
+    delivered = set()
+    for r in sessions:
+        knowledge = r.get("knowledge")
+        cards = knowledge.get("injected_cards") if isinstance(knowledge, dict) else None
+        delivered.update(cards or ())
     return {
         "sessions": len(sessions),
         "imported_sessions": len(imported),
@@ -62,6 +70,9 @@ def summarize(records):
         "aborts": sum(int(r.get("aborts") or 0) for r in sessions),
         "turns": sum(int(r.get("turns") or 0) for r in sessions),
         "injected_sessions": sum(1 for r in sessions if r.get("injected_chars")),
+        "knowledge_cards": len(delivered),
+        "knowledge_imported_sessions": sum(1 for r in imported
+                                           if isinstance(r.get("knowledge"), dict)),
     }
 
 

@@ -81,6 +81,24 @@ def completed_calls(line, pend):
             out.append(("edit", {"path": paths[0] if paths else "",
                                   "paths": paths, "changes": changes}, ""))
         return out
+    # ---- pi schema (tool_execution_start / tool_execution_end) ----
+    # pi's agent loop streams the same lifecycle as the others under its own names, which
+    # is why it is folded here rather than in a second parser: a guard that read another
+    # schema would see no completed calls at all, never fire, and file a row that looks
+    # like a mechanism which simply had nothing to do.
+    if t == "tool_execution_start":
+        pend[ev.get("toolCallId")] = {"name": ev.get("toolName"),
+                                      "args": ev.get("args") or {}}
+        return out
+    if t == "tool_execution_end":
+        info = pend.pop(ev.get("toolCallId"), {"name": "?", "args": {}})
+        res = ev.get("result") or {}
+        c = res.get("content") if isinstance(res, dict) else ""
+        if isinstance(c, list):                 # content is a list of typed blocks
+            c = "\n".join(x.get("text", "") for x in c if isinstance(x, dict))
+        out.append((canon_tool(info["name"]), info.get("args") or {},
+                    c if isinstance(c, str) else ""))
+        return out
     # ---- Copilot schema ----
     if t == "tool.execution_start":
         d = ev.get("data", {}) if isinstance(ev.get("data"), dict) else {}

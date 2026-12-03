@@ -1,5 +1,7 @@
 # TokenEconomizer: Experience-Driven Black-Box Cost Control for Coding Agents
 
+> **Try the beta (Pi and Copilot CLI, with Knowledge and micro-skills):** `curl -fsSL https://github.com/maurice30120/TokenEconomizer/releases/download/beta/install.sh | bash -s -- --knowledge --microskills`
+
 <p align="center">
   Aaron J. Li<sup>1</sup>,
   Weijia Xu<sup>2</sup>,
@@ -357,6 +359,7 @@ commands. They have the same names on every agent; only the way you type them di
 | `toolprune restore` | give them back; they will not be removed again |
 | `config` | every setting in effect |
 | `config set microskills=on` | turn a mechanism on (or `=off`) in this repository; add `--global` for every repository |
+| `config set knowledge=on` | enable experimental file-backed Knowledge independently; see [Knowledge](tokeneconomizer/knowledge/README.md) |
 
 Inside an agent, a command costs one model turn; from a terminal it is free. The other commands
 (`repos`, `doctor`, `config unset`, ...) and each agent's permission prompts are listed under
@@ -511,7 +514,8 @@ agent's own limits; afterwards, `te status` counts the redirects and "still stuc
 | [`docs`](docs/) | `PLUGIN.md` (design, verified agent behavior), `ARCHITECTURE.md` (how the package fits together) and `DROID.md` (the Factory Droid adapter) |
 | [`tests`](tests/) | Offline tests for the package and the plugin |
 
-The package is standard-library only and needs Python 3.10 or later. Run the tests with `python -m pytest tests` (add
+The core mechanisms use only the standard library and need Python 3.10 or later; experimental
+Knowledge also uses the tree-sitter dependencies. Run the tests with `python -m pytest tests` (add
 `experiments/tests` for the benchmark side), and build a self-contained plugin bundle with
 `python3 scripts/build_plugin.py --out dist/marketplace`.
 

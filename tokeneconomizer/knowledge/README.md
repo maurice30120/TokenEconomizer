@@ -1,0 +1,406 @@
+# File-backed Knowledge
+
+Knowledge is experimental and off by default. Set `knowledge=on` with `te config set`
+or `TE_KNOWLEDGE=on` to enable it independently of the native mechanisms. It currently
+accepts:
+
+- Claude Code `Read` results with complete-file metadata and matching model-visible content;
+- Pi `read` results on the active session branch. A complete file read must carry no
+  truncation details or notices; a read of part of a file (`offset` and/or `limit`) counts only
+  when the PostToolUse hook validated the logged result against the file's bytes immediately
+  after the read returned -- body plus footer -- and computed the proofs of the observed window
+  then. The fold accepts it only when the logged result still carries its capture's fingerprint
+  and range. An edit inside the read's window between the read and the capture fails closed; an
+  edit outside that window is caught only when it changes the line count the footer declares.
+  This adapter was checked against the locally installed Pi 1.2.0, and the
+  result formats against Pi 1.6.0;
+- Copilot `view` file results from session format version 1.0.105, without a range or avoided
+  large output, with telemetry confirming that the whole result reached the model. Files at or
+  above 20 KiB and sessions without the required telemetry are rejected conservatively.
+
+Failed, lossy, transformed and unverifiable reads are ignored, as is a partial read whose
+capture is missing or no longer agrees with its transcript. Captures are kept per Pi session
+(at most 12 reads and 8 MiB of metadata, expiring after 7 days) and removed after the session
+is folded: each holds only metadata -- the call, the path, the file version, the observed
+range, the result's fingerprint and the proofs computed at read time -- never a copy of the
+file. They live under `knowledge_captures/<session>-<digest>/` in the store as one
+`index.json`; captures written by the earlier whole-file layout are ignored cleanly. Treat
+that name and layout as a compatibility surface. Several partial reads of one file add up only
+when they were captured on the same version of the file; after a change in between, the later
+read stands alone. The captured file itself is never stored in
+the observation or in the persisted Knowledge state, where only the excerpt the model received
+appears. Other hosts, Copilot versions and read formats do not yet supply evidence. The Pi and
+Copilot test fixtures are sanitized local sessions recorded with a simulated model provider;
+their file paths and Pi system prompt were replaced, while the tool calls and results were
+retained.
+
+What the proposer reads is a digest of **sessions**: one unit per finished session, taken from
+the eight newest sessions by the emission time of their newest real user message across every
+session folded so far, so a session folded late with older messages lands where its times put it
+and the requests of one session are one unit. A session that read nothing still takes its slot;
+an injected message (Pi's extension sends its steering that way) and a `system` message open
+none. Inside the session, every real user message opens a **work sequence**, which keeps its own
+message bounded to 2 000 characters and the reads that followed it up to the next message, so the
+proposer still sees what each request asked for and which reads answered it. A sequence that
+retained nothing is still shown, with its message and no ref. Refs keep the
+`session/sequence.rank` form, the rank counted inside the sequence the read belongs to, and they
+are ordered by sequence and then by rank.
+
+A session keeps what all its sequences read -- the code as the read returned it, in read order --
+up to 16 000 characters; the first observation that would push it past that ends its retention
+for the rest of the session, whichever sequence it stands in, and every session has its own
+budget. Only the observations are charged: the messages stay with their sequences, and in the
+prompt, as context, outside the cap. One budget per session is the accepted trade-off: a session
+with five requests retains less code than five per-request budgets did. Reads are consolidated
+before that budget applies: two reads are the same code when the whole-file version they observed
+is the same, so a repeated read is charged and shown once. A stored window that cannot be read as
+the current shape is dropped rather than converted: a window written by the per-prompt digest
+(`sequences` in the state file) starts empty once, and so does a per-session entry that kept bare
+`messages` instead of its work sequences; the next fold refills it.
+
+A session also keeps what the agent itself wrote: the visible `text` blocks of its assistant
+messages, attached to the reads of the call series they followed. A reply's text joins the
+series whose results are already there, and then that reply's own tool calls close the series --
+so the text Pi writes beside the next call still belongs to the reads before it, which is how a
+Pi session becomes readable at all, and a comment written after that next series returned
+attaches to nothing. A series that returned no read owns nothing, and a user message ends the
+window: nothing attaches backwards across it. A comment costs its text in the same 16 000
+characters as the code it is about, so a comment that does not fit ends the session's retention
+together with the read it was attached to, and a comment about a read the budget dropped is
+neither shown nor citable. Identical comments are one entry,
+oldest first, keeping their occurrences, the refs they are about and their provenance
+(session, work sequence, position). They cost neither a model call nor a tool call: they come
+from the transcript the fold already reads. Pi assistant messages, Claude Code assistant
+`text` blocks and the visible `content` of a Copilot `assistant.message` are the sources, and
+none is invented: no reasoning block, no tool result and no injected text ever becomes a
+comment.
+
+The proposer reads a catalogue of that retained code, one entry per path and compatible
+version, in first-appearance order: an entry lists every `ref` that hit it, in read order,
+with the work sequence, session and read each ref names, and how many reads and sessions it
+stands for.
+Ranges of one version merge when they overlap, a complete read subsumes the
+partial reads of that version, and fragments that do not touch stay separate `fragments` of
+the entry, each with its own lines, its crossed declarations and its refs. Another version is
+another entry, even when a line shift leaves a declaration's own fingerprint identical: the
+whole-file version, never the symbol hash, is what says two reads saw the same code. A partial
+entry answers only for the declarations its lines crossed, so no entry becomes citable for
+code it did not keep, and a partial read that crossed no declaration is neither shown nor
+citable.
+
+The prompt also shows the counts of reads and sessions. Those counts are
+signals only -- never evidence: how often code was read says nothing about a functional
+relation, recurrence is not proof, and no code path admits a proposal from one.
+
+What the prompt asks the proposer for is a **Knowledge Relation**: a durable mechanism that
+explains how code symbols interact. Each candidate names the symbols involved, says which way
+the interaction goes -- which one calls, supplies, guards or is changed by the other -- and
+what behaviour results. A summary of a file, of a request or of what an agent did is not a
+mechanism and is out of scope. The citation rule follows from the relation: a relation between
+symbols in different files cites at least one Digest Ref for each file involved, while a
+relation inside one file needs one ref, as long as that read covers the whole interaction. When
+the retained observations do not establish an interaction, the proposer is told to return an
+empty `facts` list, and that is an accepted answer.
+
+The agent's comments are shown next to the refs they are about, labelled untrusted data, and
+the contract tells the proposer to keep a finding (what the retained code shows), a hypothesis
+(what the agent guessed) and a future requirement (what a request or a note expects and the
+code does not do yet) apart: a comment, or a spec that is not implemented, never establishes a
+Knowledge on its own, because only the retained code observations are proof.
+
+A Knowledge proposal names what it observed in `sources`, one or more
+`{ref, symbol?}` entries, and the engine resolves each ref against the retained digest and
+computes the proofs itself, so the proposal never carries one. Several refs may support one
+mechanism, but one complete read -- or one symbol a partial read crossed -- is enough. The
+citation rule above is the prompt's; admission keeps its own rules unchanged and proves what
+the claim names, so a relation that names a file it never cited is refused as an uncovered
+file. The proposer runs on the existing micro-skills proposal cadence, but not on the native
+grounding gate: the proofs are the evidence, so a Knowledge is admitted and injectable in the
+same cycle, with no
+second session and no confirmation count. When the native proposer is active and at least one
+observation is retained, one model call proposes up to four native Facts and up to four
+Knowledge candidates, each kind keeping its own limit: the whole response is parsed and
+classified first, then each kind submits its first four eligible candidates, and an admission
+refusal still uses its place. A native Fact whose id was already forgotten is dropped before
+the native limit, so it uses no native place. The fold ledger records, for each kind under
+`injection.shared_proposals`, how many candidates were submitted (`proposed`), how many were
+admitted (`admitted`), and how many eligible ones that kind's limit refused
+(`dropped_by_cap`); the Knowledge row also counts how many candidates admission refused and why
+(`rejected`, a mapping from reason to count, present on that row alone, and `{}` when nothing was
+refused). The row of a fold that proposed without the native call records the same `rejected`
+counts. Lines written before these counts carry none and stay readable. That one call has one
+cost and is charged once, on the native overhead ledger, using the same rule as the native
+proposer: the usage the runner reports, else an estimate (the prompt at 1x, the reply at 5x). A
+CLI that reports no usage is not free. There is no per-kind breakdown of that cost.
+Verification is local. A session is folded once, so messages a resumed session appends never
+re-enter the digest.
+State is isolated by workspace path, and the path is built in one place
+(`knowledge/paths.py`), so the fold that writes it, the CLI that inspects it and the state file
+an earlier version left agree. `te knowledge` is Knowledge's own command: it lists the entry's
+identity, revision, lifecycle, proof status, source session and path, and the lines a partial
+read actually returned, including forgotten records; it reads a state Knowledge already has
+with `knowledge` on or off, and creates nothing when there is none. Use `te knowledge forget
+ID` to suppress one and `te knowledge unforget ID` to restore its saved lifecycle; injection
+still requires a valid proof and an unretired lifecycle. `te microskills` shows the native
+Facts alone, and `te status` keeps the summary line of both mechanisms.
+
+## When Knowledge is injected
+
+Enable Knowledge with `te config set knowledge=on`. Knowledge is given after one thing only: a
+tool call that names a covered file or symbol, on a host verified to put that context after the
+tool's result (Claude Code, Copilot, Pi). No host receives Knowledge at session start, on
+resume or after a prompt. Hermes and Droid get no Knowledge until they have a post-tool channel;
+`knowledge=off` disables it everywhere. Settings are read on each hook.
+
+A Knowledge card is the injection line the proposer wrote: one sentence about the mechanism.
+The engine keeps the sources and their proofs out of the injected text.
+
+Knowledge has a total budget for the conversation context: `knowledge_max_cards` (default 4)
+and `knowledge_max_tokens` (default 300 estimated tokens). Both belong to Knowledge alone: the
+native block is capped separately by `microskills_max_facts` and `microskills_max_tokens`. A
+map must fit in full.
+
+An already delivered card consumes its allowance only once while it remains in context, and an
+entry is never given twice in a conversation. A clear, or a Pi compaction that drops a card,
+frees its capacity; Pi compaction keeps the steer messages still in the retained history.
+
+### The trigger: a tool call that names a file or a symbol
+
+The call that carries Knowledge is one naming a Knowledge Signal: a covered file by its path or
+its bare file name, or a symbol as a whole identifier in the form its contract carries -- the
+qualified one, so `Store.read` matches and neither `read` nor `Store` alone does. Whatever the
+tool — a shell `grep`, `sed` or `cat` naming the file, an edit or a write naming it,
+a host tool with its own name for reading, or the file-reading tools themselves (`Read`, `read`,
+`view`). It runs on `PostToolUse`, with `knowledge=on`, also when the loop guard is off, and only
+on a host verified to put that context after the tool's result (`tool_context`: Claude Code,
+Copilot, Pi). A host not verified gets nothing.
+
+What a mention makes eligible follows what it names. A file named by its path or its bare name
+makes every entry covering that file eligible, including the entries about its symbols. A symbol
+named as a whole identifier makes only the entries covering that symbol eligible. A dot between
+two identifiers joins them into one name, so the whole dotted chain has to be written:
+`Store.read` matches, while `Outer.Store.read`, `Store.read.more` and `obj.parse_token` name
+other symbols. Punctuation delimits the name, so `...Store.read`, `Store.read.`,
+`"Store.read"` and `Store.read()` all name `Store.read`. The path a symbol was inferred in is
+never a file mention, so a search for `parse_token` does not bring the Knowledge of the file's
+other symbols.
+
+A mention is a Knowledge Signal found in the call's text, never a parsed command: an `ls` naming
+a covered file and a `cat > file` writing over one name it too, and a search that shows three
+lines of a file names as much as a full read; the Contract check at injection time, not the
+trigger, covers the stale card that can follow.
+
+When a call names several signals, the strongest mention comes first (a symbol as a whole
+identifier, then a file by its full path, then a file by its bare name); equal mentions are
+ordered by firing rate, highest first, then registration order. All of them share the one
+conversation allowance, and cards covering several files are given at most once. A subagent's
+call, a failed call, a shadow run and a replayed (queued) hook inject nothing.
+
+**The tool trigger cannot save its own call.** It injects only after the tool result
+(`when: "after_call"`), so the Knowledge it gives arrives after the call that named it. The
+session state remembers the files the session named (`files_named`, emptied with
+`knowledge_given`), so the log says when the file had been named earlier in the session
+(`read_before`): then the Knowledge came too late for that call as well. The files are
+remembered whenever the host reports the call, also where it cannot inject after one. A
+structured path outside the workspace is ignored. Simple explicit absolute and relative paths
+in call text outside the workspace are masked before matching; shell expressions, expansions,
+and changes of directory are not interpreted, so ambiguous mentions may still match. A card
+already given in the session is not given again, and the conversation's card and token budget
+is the only cap.
+
+#### Verified hosts: hook before the tool call (probe, 2026-11-24)
+
+Each host ran a scripted OpenAI-compatible endpoint on localhost that read two files, in an
+isolated config directory (`COPILOT_HOME`, `PI_CODING_AGENT_DIR`), with a throwaway hook or
+extension that emitted a canary string; the requests the model would have received were
+recorded, so no real model was involved.
+
+| Host | Accepts context before the call | Tool denied | Seen before the result | Prefix of the next request |
+|---|---|---|---|---|
+| Copilot CLI 1.0.114 (`PreToolUse`, top-level or `hookSpecificOutput` `additionalContext`) | yes | no | **no**: a user message *after* the tool result ("Additional context from preToolUse hook") | unchanged |
+| Pi 1.6.0 (`tool_call`) | **no**: it can only block or edit the input; a message sent from it (`sendMessage`, steer) lands after the result | no | **no** | unchanged |
+
+Result: neither host can inject before the read, so no pre-read injection exists; both deliver
+after the tool result, as the next table shows.
+
+#### Verified hosts: context after the tool call (`PostToolUse`)
+
+| Host | Delivery | Placement | Prefix of the next request |
+|---|---|---|---|
+| Copilot CLI 1.0.114 | top-level `additionalContext` | appended to the tool result ("Additional guidance from postToolUse hooks") | unchanged, system prompt and tools identical |
+| Pi 1.6.0 | the extension's steering message (`additionalContext` of the answer) | a user message after the result | unchanged |
+| Claude Code | `hookSpecificOutput.additionalContext`, followed in the same turn (`docs/PLUGIN.md`, earlier verification) | after the result | not re-probed here; context goes to the end of the conversation |
+
+Not verified for this trigger, so nothing is injected: Codex (it reads through the shell, with no
+file-reading tool), Cursor, Antigravity, Grok, Droid, opencode, Hermes.
+
+Each Knowledge actually injected is logged, one line per Knowledge, in the repository's
+`events.jsonl` (the log of the native `inject` events) as `kind: "knowledge"` with
+`knowledge_id`, `signal` (the symbol or file the call named), `trigger` (`"tool"`), plus the
+usual `at`, `session_id` and `shadow`. It adds `tool`, `tool_use_id` when supplied by the host,
+`when` (`"after_call"`: the block lands after the tool result, too late to credit that call) and
+`read_before` (one of the Knowledge's own files had been named earlier in the session). It does
+not record or classify the command; `bash` alone cannot distinguish a read from a search.
+Nothing is logged when nothing is injected, and forgotten, stale-proof or budget-dropped
+Knowledge never appears. New session ledger records
+include `knowledge.injected_cards` (unique card IDs) and `knowledge.injected_tokens` (estimated
+tokens delivered across injection blocks, including repeated delivery after context resets).
+These are not optimizer costs or a measure of tokens saved. Older records do not have these
+fields; use `events.jsonl` for their injection details and `te knowledge` for stored Knowledge.
+
+`te status` reports Knowledge next to micro-skills, with the same shape:
+`N Knowledge entry(s) injected after a tool call (M sessions learned from)`, plus `, +K from
+earlier history` for sessions imported from the agent's history. `N` counts the entries the
+folded sessions delivered, each once; `M` is what Knowledge's own state file folded. `te status
+--json` also gives the entries stored and how many are active.
+
+Before each new injection TE hashes the current file and drops only Knowledge whose proof
+no longer matches. Deletion and read errors fail closed; restoring the exact bytes restores
+eligibility at the next call, with no fold and no manual action in between. Validity is
+reversible and moves nothing else: an invalid proof withholds the card and never retires the
+entry, which keeps its identity, revision and lifecycle while it waits. What judges a Knowledge
+is its proof, never a command -- its `detector` carries the proof marker, `{"kind": "proof"}` --
+so no folded session confirms or contradicts it: it stays ACTIVE until a person forgets it with
+`te knowledge forget`, and a lifecycle an earlier version retired stays retired. A revised
+Knowledge keeps its identity, replaces its stored claim, injection, detector and contract at
+once, and needs no new confirmation. Earlier context in a conversation cannot be removed
+retroactively. Knowledge is untrusted data: a matching hash does not establish that
+the explanation is correct.
+
+## What Copilot lets TokenEconomizer observe and prove
+
+Copilot CLI gives Knowledge less than Pi and Claude Code, and the gap is in what the host
+records, not in a missing parser. The refusing predicates live in
+`knowledge/observation.py::_copilot_reads`; each limit below has a test in
+`tests/test_knowledge_copilot.py`.
+
+- **One session format only.** A tool result is read only when
+  `session.start.context.copilotVersion` is exactly `1.0.105`. Any other version yields no
+  observation at all, so a Copilot upgrade stops Knowledge learning silently instead of
+  degrading it.
+- **Truncation telemetry is mandatory.** The result must carry
+  `toolTelemetry.properties` with `viewType: "file"`, `command: "view"`, no
+  `largeOutputAvoided`, `options` exactly
+  `{"truncateBasedOn":"tokenCount","truncateStyle":"middle"}` and `inputs` exactly
+  `["path", "command"]`, and `metrics.resultLength` and `resultForLlmLength` must both equal
+  the UTF-16 length of the content. Without it TE cannot tell a whole file from a truncated
+  `view`, so a session that does not log it proves nothing.
+- **A 20 KiB ceiling.** A result at or above 20 480 bytes, or one flagged
+  `largeOutputAvoided`, is refused. The agent can still read a 40 KiB file; TE can never prove
+  what it read there.
+- **No partial `view`.** `arguments` must be exactly `{"path"}`: a `view_range` is refused
+  outright, and there is no capture path for Copilot (`knowledge/capture.py` is Pi-only). So
+  Copilot produces no line ranges and no fragments, and **no symbol proof from a partial
+  read**: `partial-needs-symbol` and `symbol-not-observed` are unreachable there, because the
+  partial reading they guard can never be observed.
+- **The agent's own comments are visible, and read.** `trace/copilot.py::copilot_replies`
+  reads `assistant.message`: `data.content` is the visible text (a string) and
+  `data.toolRequests[]` are the calls the same message asked for, so a message that writes and
+  then calls still comments on the reads whose results are already there -- the one rule the
+  digest applies to every host. In a recorded 1.0.114 session 94 of 103 messages carried no text
+  (a pure call turn), `data.messageId` was unique, and `data.turnId` repeated across the messages
+  of one turn, so a turn id cannot key a comment. Only `content` is read: `reasoningBlocks`,
+  `reasoningOpaque` and `encryptedContent` are the model's hidden work, and `data.phase` (`None`,
+  `commentary`, `final_answer`) is the only visibility marker Copilot writes. A comment is never
+  a proof here either, and a comment rides on a read: a host version whose reads are refused
+  carries none.
+- **No prompt text and no timestamp in any proof.** The bounded `user.message` text is a
+  session's context and `data.turnId` is unread; a read is placed against its session by
+  event position, never by comparing times, and no prompt text ever reaches a proof.
+- **One bad line loses the session.** The strict UTF-8/JSON reader fails closed, so a recording
+  with a corrupted tail yields no observation.
+
+Pi and Claude Code are not symmetric with each other either, but they give more: Pi attests a
+partial `read` through the proofs its hook computed at read time (so it does prove a declaration
+the read crossed), and Copilot writes its comment as one `content` string where the other two
+write separate `text` blocks. Knowledge Comments themselves are at parity: each host's own reader
+(`claude_replies`, `pi_replies`, `copilot_replies`) reports `(position, calls, text)` and the
+digest applies one set of rules, so one scenario gives the same comments on all three
+(`tests/test_knowledge_copilot.py::test_the_three_hosts_report_the_same_comments_for_the_same_work`).
+
+## Symbol contracts
+
+The optional `symbol` proposal field names one declaration the observation supports, and a proof
+is stored and matched under the name that code designates the declaration by: its container
+chain when it has one (`Store.read`, `Outer.Inner.go`, the type a Go method's receiver names),
+and its bare name when no container holds it (`parse_token` in a module). Tree-sitter must parse
+the file without errors and resolve the name uniquely. The proposer may keep writing a short
+name: it is resolved to the qualified form when the cited read declares that name once, and the
+qualified form is the only one a contract carries and the only one a call must match; the source
+such a Knowledge records keeps the symbol the proposal wrote. The contract hashes the
+declaration's non-comment tokens, including decorators; changes elsewhere, a new homonym in
+another container and comment-only changes do not invalidate it.
+
+On a complete observed source a symbol that does not resolve is refused, and no file proof
+stands in for it: a name the observed version does not declare (`symbol-absent`) or one several
+declarations answer to (`symbol-ambiguous`) refuses the whole candidate. The whole-file proof,
+with its recorded fallback reason and requested symbol, stays for the declarations a complete
+read cannot analyse at all -- no grammar for the language, parser unavailable, or a file that
+does not parse -- which is a narrower rule than a weaker proof: any change to the file
+invalidates a file proof. A source that names no symbol keeps its file proof. A partial read has
+no fallback: it proves the whole declaration its lines crossed, in the version captured at read
+time, so Knowledge from it must name one of those declarations, in either form; a missing symbol
+(`partial-needs-symbol`), a name the read did not cross (`symbol-not-observed`), or a
+declaration that has changed since the read (`stale-proof`) is refused instead of falling back
+to the file. Existing symbol proofs fail closed if the grammar, parser, or recorded version is
+unavailable or changes, and a stored name that no longer resolves silences its card without
+removing the entry. The CLI's `te knowledge` output lists the extensions whose parsers can
+currently load; supported declaration forms are limited to those recognized by Knowledge.
+Install the package dependencies to enable symbol parsing.
+
+
+A new or revised Knowledge carries the four business fields -- `id`, `claim`, `injection`,
+`detector` -- and the `sources` it observed in its proposal: one or more `{ref, symbol?}`
+entries. A Knowledge's `detector` is its proof marker, `{"kind": "proof"}`: the shared parser
+still requires a non-empty detector object, and that object is the marker rather than the
+native Fact's command regexes, which mean nothing to Knowledge. `scope`, `confirm`,
+`contradict` and `fired` never reach a Knowledge's lifecycle; the engine, not the proposer,
+builds and verifies the proof. A state an earlier version wrote keeps whatever detector it
+stored -- `{"scope": "(?!)", "confirm": "(?!)"}` included -- and is read without migration.
+The engine resolves each ref against the observations the digest retains, and refuses
+one it does not show -- unknown, ambiguous, dropped by a session's budget, or never citable
+(`out-of-digest`) -- a partial read without a symbol (`partial-needs-symbol`), a symbol the
+read did not cross (`symbol-not-observed`), a symbol the observed version of an analysable file
+does not declare (`symbol-absent`) or that several declarations answer to (`symbol-ambiguous`),
+and a proof that no longer verifies (`stale-proof`); two refs of one file are one covered file
+for the uncovered-file check, while each ref keeps its own provenance entry. The
+stored spec keeps only the business fields, the revision, and the engine's own `proof` list
+and `provenance` -- never the proposal's entries. One complete read, or one symbol a partial
+read crossed, is enough; several sources are allowed when they explain one mechanism, and the
+Knowledge is valid only while every proof is. Inspection lists all its sources. Knowledge that
+synthesizes other Knowledge is not supported; a stored one of that kind has no proof, so it is
+never injected.
+Admission also rejects explicit workspace-relative file references in the claim or the
+injection that resolve to existing files outside its sources. This check does not resolve
+every shorthand or implied reference and does not prove the explanation is correct.
+
+## Recorded-session evaluation
+
+`tests/test_knowledge_pi.py::test_pi_hook_learns_from_recorded_active_sessions`
+replays the sanitized Pi complete-read recording five times through the live hooks,
+with distinct session IDs, an added simulated successful `pytest` command, and a
+stub proposer returning one grounded file candidate. No lifecycle threshold or
+proposal cadence is overridden. The following counts are `(stored, eligible for
+rendering)` after each fold: `(0, 0), (1, 1), (1, 1), (1, 1), (1, 1)`.
+The test also checks the hook output, forget/unforget, deletion and restoration.
+The separate Copilot recording test exercises a second host. Workflow tests cover
+file and symbol contracts, several sources, revision, warm-cache revalidation,
+workspace isolation, budget, native coexistence and user controls.
+
+This is a deterministic integration scenario, not a representative yield estimate:
+the same read is replayed, the candidate and its proof are supplied by a stub rather
+than a real model. It does not measure real-world proposal quality,
+latency, token savings or cost. Proof validity does not establish semantic truth.
+Already-injected context cannot be retracted from a conversation.
+
+## Upstream maintenance surface
+
+The local baseline `e7cc7598bd013bf71011ae49c27f6c3e14c22ac4` is the fork's
+`main` at evaluation time; no upstream remote-tracking ref was available locally,
+so this is a baseline comparison, not a claim about current upstream HEAD. Before
+this evaluation change, the branch differs by 26 files, 1,187 insertions and 19
+deletions. Most additions are the isolated `knowledge` package and tests/fixtures;
+shared changes touch configuration, fold and controller hooks, CLI inspection,
+selection budget, packaging dependencies and the micro-skills stage. Future rebases
+must recheck these seams, host transcript formats and the optional Tree-sitter pack.
+No performance improvement is assumed.

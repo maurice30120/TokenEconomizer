@@ -1,0 +1,535 @@
+"""The proposer's digest of recent work: the newest finished sessions, and what each one read.
+
+A session is one finished conversation, whatever requests and subjects it held (GLOSSARY). The
+digest keeps the `SESSIONS` newest sessions by the emission time of their newest real user
+message: a session folded late with older messages lands where its times put it, a session with
+several requests is one unit, and a session that read nothing still takes its slot.
+
+Inside a session, every real user message opens a work sequence (GLOSSARY) that keeps its own
+bounded message and the reads that followed it, up to the next message. A sequence is a
+subdivision, never a unit: it shares its session's slot and budget, and it
+stays visible to the proposer with its message and its refs, empty when it retained nothing.
+
+Each session retains the observations its reads produced, in read order across all its sequences,
+while they fit its own `BUDGET` characters: the first unit that would not fit ends retention for
+the rest of the session, so neither it nor anything after it can be cited, in whatever sequence
+it stands, and a session keeps nothing when its first unit is already too large. Only the
+observations are charged: the bounded user messages stay in the session, and in the prompt, as
+context, outside the cap.
+
+Two reads are the same code when the whole-file version they observed is the same, so they share
+one catalogue unit: an identical repeat only adds its ref, an overlapping partial read widens the
+unit's range, and a complete read subsumes the partial reads of that version. The unit is what the
+budget charges and what a proposal cites, so repeated code is neither shown nor charged twice. A
+read of another version is another unit, even when a symbol's tokens survived a line shift: an
+identical symbol fingerprint is not proof of the same snapshot.
+
+Every read has a stable `ref` naming the work sequence it belongs to and its rank there
+(`s<iid>/<sequence>.<rank>`); a Knowledge proposal cites refs, never paths, so `evidence`
+resolves a ref against the retained digest alone and a fragment the budget dropped (`out-of-digest`)
+proves nothing. The counts of reads and sessions
+are signals for the proposer: nothing in this module lets them admit anything.
+
+A session also keeps what the agent itself wrote (GLOSSARY: Knowledge Comment), attached to the
+reads of the call series it followed: a reply's text joins that series before the reply's own
+calls close it, so the text Pi writes beside the next call still belongs to the results before
+it, and the user message that opens the next sequence ends the window. Its characters count in
+the same budget, identical comments deduplicate with their occurrences and their provenance, and
+none of them is ever a proof.
+
+Everything here is deterministic: no filesystem order, no set iteration, no wall clock.
+"""
+from ..trace.claude import claude_prompts, claude_replies
+from ..trace.copilot import copilot_prompts, copilot_replies
+from ..trace.pi import pi_prompts, pi_replies
+from .observation import reads, records
+from .proof import resolve_symbol
+
+SESSIONS = 8         # sessions in the digest, newest by their newest message emission time
+BUDGET = 16_000      # characters of observations one session retains; its messages are not charged
+MESSAGE_CAP = 2_000  # characters of a user message kept as its work sequence's context
+VERSION_CHARS = 12   # how much of a version the proposer is shown
+
+
+def session_unit(transcript, root, iid, host="claude", captures=None):
+    """One finished session as one digest unit, or None when it logged no real user message.
+
+    `transcript` is what the agent logged and `root` the workspace the reads are proved against;
+    `captures` is that session's Pi capture directory, if any. Every real user message opens a
+    work sequence, which keeps its own bounded message and the reads that followed it, while all
+    of them share one budget in read order -- two requests are never two units. A read before the
+    first real message belongs to no sequence and is dropped. A comment belongs to the reads of
+    the last call series that returned reads: its text is attached before that reply's own calls
+    close the series, so the text a host writes beside the next call still belongs to the results
+    before it (see `_attach`). The unit is ordered by the emission time of the session's newest
+    datable message. Its refs keep the `session/sequence.rank` form (`s<iid>/<sequence>.<rank>`),
+    with the rank counted inside the work sequence the read belongs to.
+    """
+    events = records(transcript, host)
+    prompts = sorted(_prompts(events, host), key=lambda prompt: prompt[0])
+    if not prompts:
+        return None
+    found = reads(events, root, host=host, captures=captures)
+    replies = sorted(_replies(events, host), key=lambda reply: reply[0])
+    dated = [emitted for _position, emitted, _text in prompts if emitted is not None]
+    session = {"id": f"{iid}/0", "session": iid, "emitted": max(dated, default=None),
+               "sequences": [{"index": index, "message": _context(text)}
+                             for index, (_position, _emitted, text) in enumerate(prompts)],
+               "units": []}
+    stream = ([(position, "prompt", None) for position, _emitted, _text in prompts]
+              + [(position, "reply", (calls, text)) for position, calls, text in replies]
+              + [(position, "read", read) for position, read in found])
+    opened, upcoming, series = -1, 0, []
+    observed = [[] for _sequence in session["sequences"]]
+    for position, kind, payload in sorted(stream, key=lambda item: item[0]):
+        while upcoming < len(prompts) and prompts[upcoming][0] < position:
+            opened, upcoming = upcoming, upcoming + 1
+        if kind == "prompt":
+            series = []
+        elif opened >= 0 and kind == "reply":
+            calls, text = payload
+            if text.strip() and series:
+                _attach(iid, session["sequences"][opened], observed[opened], position, text,
+                        series)
+            if calls:
+                series = []
+        elif opened >= 0:
+            observed[opened].append(payload)
+            series.append(len(observed[opened]) - 1)
+    candidates = [unit for sequence, mine in zip(session["sequences"], observed)
+                  for unit in _candidates(iid, sequence, mine)]
+    session["units"] = _retain(_consolidate(candidates))
+    return session
+
+
+def unit_chars(unit):
+    """What one retained unit costs its session's budget: the code it kept, the path and the refs
+    it names, and the comments the reads it absorbed were followed by."""
+    return (len(unit["path"]) + sum(len(ref) for ref in unit["refs"])
+            + len(unit.get("content") or "")
+            + sum(len(comment["text"]) for comment in unit.get("comments") or ()))
+
+
+def citable(unit):
+    """Whether a proposal may cite this unit. A partial read that crossed no declaration (an
+    unparsed file, no supported extension, no declaration in the lines) could only be refused,
+    so the unit stays retained -- a refusal can then say exactly what is missing -- while the
+    proposer is neither shown it nor allowed to cite it."""
+    return not unit.get("partial") or bool(unit.get("symbols"))
+
+
+def observed_lines(unit):
+    """Which lines of the file a partial observation actually returned."""
+    spans = ", ".join(f"{read['offset']}-{read['offset'] + read['lines'] - 1}"
+                      for read in unit["observed"]["reads"])
+    return f"{spans} of {unit['observed']['total_lines']}"
+
+
+def _prompts(events, host):
+    if host == "pi":
+        return pi_prompts(events)
+    if host == "copilot":
+        return copilot_prompts(events)
+    return claude_prompts(events) if host == "claude" else []
+
+
+def _replies(events, host):
+    """The messages the agent itself wrote, in log order, as `(position, calls, text)`, read from
+    the host's own trace: Claude Code's and Pi's `text` blocks, Copilot's `assistant.message`."""
+    if host == "pi":
+        return pi_replies(events)
+    if host == "copilot":
+        return copilot_replies(events)
+    return claude_replies(events) if host == "claude" else []
+
+
+def _context(text):
+    """A user message as the digest keeps it: whitespace collapsed and bounded."""
+    text = " ".join((text or "").split())
+    return text if len(text) <= MESSAGE_CAP else text[:MESSAGE_CAP - 1] + "\u2026"
+
+
+def _version(unit):
+    """The whole-file version a unit observed: what a complete read proved, or the version a Pi
+    partial read was captured on. Two units hold the same code only when these are equal."""
+    return unit.get("version") if unit.get("partial") else (unit.get("proof") or {}).get("sha256")
+
+
+def _span(unit):
+    """The lines of the file a partial unit kept, as `(first, end)`: one read returns one
+    contiguous range, and a merged unit the range that covers the reads it merged."""
+    read = unit["observed"]["reads"][0]
+    return read["offset"], read["offset"] + read["lines"]
+
+
+def _lines(unit):
+    """A partial unit's retained text by the line number it holds in the file."""
+    first, _end = _span(unit)
+    return dict(enumerate(unit["content"].split("\n"), first))
+
+
+def _merge(existing, unit):
+    """The unit two reads of one path share, or None when they observed different code.
+
+    A complete read answers for the whole file, so it subsumes every partial read of that
+    version. Two partial reads share a unit only when their ranges overlap, and then the unit
+    keeps the lines either of them returned -- the same bytes, since the version is the same.
+    Another version never merges, however little changed: a symbol whose tokens survived a line
+    shift has the same fingerprint and is still another snapshot. A merge keeps what the agent
+    said about either read: the comments travel with the unit, in read order.
+    """
+    if existing["path"] != unit["path"] or _version(unit) is None \
+            or _version(existing) != _version(unit):
+        return None
+    refs = existing["refs"] + unit["refs"]
+    if not existing.get("partial") or not unit.get("partial"):
+        whole = existing if not existing.get("partial") else unit
+        return dict(whole, refs=refs, **_said(existing, unit))
+    first, end = _span(existing)
+    start, last = _span(unit)
+    if start >= end or first >= last:
+        return None
+    kept = _lines(existing)
+    for number, text in _lines(unit).items():
+        kept.setdefault(number, text)
+    start, end = min(first, start), max(end, last)
+    return {"path": existing["path"], "refs": refs, "partial": True,
+            "version": existing["version"],
+            "content": "\n".join(kept[number] for number in range(start, end)),
+            "symbols": dict(existing.get("symbols") or {}, **unit.get("symbols") or {}),
+            "observed": {"reads": [{"offset": start, "lines": end - start}],
+                         "total_lines": unit["observed"]["total_lines"]},
+            **_said(existing, unit)}
+
+
+def _said(first, second):
+    """The comments of two reads that became one unit, in read order: merging code never drops
+    what the agent said about either of the reads it absorbed."""
+    comments = list(first.get("comments") or []) + list(second.get("comments") or [])
+    return {"comments": comments} if comments else {}
+
+
+def _consolidate(candidates):
+    """The units a list of reads becomes: each takes the first existing unit it merges with
+    (`_merge`), and opens its own when it merges with none."""
+    merged = []
+    for unit in candidates:
+        for index, existing in enumerate(merged):
+            combined = _merge(existing, unit)
+            if combined is not None:
+                merged[index] = combined
+                break
+        else:
+            merged.append(unit)
+    return merged
+
+
+def _ref(session_id, sequence, rank):
+    """The ref of one read: its session, the work sequence it stands in, and its rank there."""
+    return f"{session_id}/{sequence['index']}.{rank}"
+
+
+def _candidates(session_id, sequence, found):
+    """One work sequence's reads as the candidate units of its session, in read order.
+
+    Each read takes the ref of its own rank in the sequence -- a unit the budget drops leaves a
+    gap, never a silent replacement -- and reads of one path on one version share a unit, so a
+    repeated read costs its characters once and keeps its own ref and provenance. The comments a
+    read was followed by travel with it, so a unit that absorbed it keeps them (`_merge`).
+    """
+    candidates = []
+    for rank, read in enumerate(found):
+        unit = {key: value for key, value in read["record"].items() if key != "excerpt"}
+        unit["path"] = read["path"]
+        unit["refs"] = [_ref(session_id, sequence, rank)]
+        if read.get("comments"):
+            unit["comments"] = list(read["comments"])
+        candidates.append(unit)
+    return candidates
+
+
+def _attach(session_id, sequence, found, position, text, ranks):
+    """Attach one visible comment to the reads its call series returned: `ranks` are those reads'
+    ranks in their sequence, and each becomes a ref the comment is about. The last read of the
+    series owns the record, so the budget counts the text once and `_merge` keeps it with the
+    unit that read became: a comment rides on a read, not on a unit, so consolidation cannot lose
+    it.
+    """
+    refs = []
+    for rank in ranks:
+        ref = _ref(session_id, sequence, rank)
+        if ref not in refs:
+            refs.append(ref)
+    found[ranks[-1]].setdefault("comments", []).append(
+        {"text": text, "refs": refs, "position": position})
+
+
+def _retain(units):
+    """The units a session keeps: the first ones in read order while they fit its budget.
+
+    The first unit that would push the session past `BUDGET` ends retention, so it is dropped
+    and so is every later one, however small. A first unit already too large therefore leaves the
+    session with no retained observation, and no session borrows from another's budget. The user
+    messages are context, not observations: they stay in the session and are not charged here.
+    """
+    kept, used = [], 0
+    for unit in units:
+        size = unit_chars(unit)
+        if used + size > BUDGET:
+            break
+        used += size
+        kept.append(unit)
+    return kept
+
+
+def _order(session):
+    """Oldest first by the session's newest message time; a session whose host recorded no time
+    sorts after the dated ones, by session, so the order stays deterministic."""
+    if session.get("emitted") is None:
+        return (1, 0.0, session["session"])
+    return (0, session["emitted"], session["session"])
+
+
+def _fragment(fragment):
+    """One contiguous region of a catalogue entry, with the lines it holds and the refs of the
+    reads that returned them."""
+    return {"refs": fragment["refs"], "observed_lines": observed_lines(fragment),
+            "symbols": sorted(fragment.get("symbols") or {}), "text": fragment["content"]}
+
+
+def _fragments(members):
+    """The disjoint regions of one entry: the partial reads of one version whose ranges touch
+    share a fragment, and a fragment that does not touch another stays its own."""
+    return [_fragment(fragment)
+            for fragment in _consolidate(dict(unit) for _session, unit in members)]
+
+
+def _read_rank(ref):
+    """Where a ref sits in its session's read order: the work sequence it names, then the rank of
+    the read inside that sequence. The trailing rank alone is not an order -- it would put
+    `s0/1.0` before `s0/0.1`."""
+    sequence, rank = ref.rsplit("/", 1)[-1].split(".", 1)
+    return int(sequence), int(rank)
+
+
+def _refs(members):
+    """Every ref an entry keeps, in read order: session by session in the digest's own order,
+    and inside a session the order the reads were made."""
+    by_session = {}
+    for session, unit in members:
+        by_session.setdefault(session["id"], []).extend(unit["refs"])
+    return [ref for refs in by_session.values() for ref in sorted(refs, key=_read_rank)]
+
+
+def _entry(members):
+    """One catalogue entry: the code of one path on one compatible version, however many reads
+    and sessions observed it, with the refs of every one of them."""
+    path, version = members[0][1]["path"], _version(members[0][1])
+    refs = _refs(members)
+    counts = {"reads": len(refs),
+              "sessions": len(dict.fromkeys(s["session"] for s, _unit in members))}
+    whole = next((unit for _session, unit in members if not unit.get("partial")), None)
+    if whole is not None:
+        return {"path": path, "version": version[:VERSION_CHARS], "refs": refs,
+                "counts": counts, "text": whole["content"]}
+    fragments = _fragments(members)
+    entry = {"path": path, "version": version[:VERSION_CHARS], "refs": refs, "counts": counts}
+    if len(fragments) == 1:
+        entry.update(fragments[0])
+    else:
+        entry["fragments"] = fragments
+    return entry
+
+
+def _catalogue(shown):
+    """The retained observations as the catalogue the proposer reads: one entry per path and
+    compatible version, in first-appearance order, session then read.
+
+    The same code appears once and keeps every ref, in read order, so a proposal still names the
+    read and the session it means and each ref resolves to the observation it was taken from.
+    """
+    groups = {}
+    for session, unit in shown:
+        groups.setdefault((unit["path"], _version(unit)), []).append((session, unit))
+    return [_entry(members) for members in groups.values()]
+
+
+def _counts(shown, sessions):
+    """What the digest holds, distinguished: the reads the shown observations kept, and the
+    sessions it covers (a session that read nothing is still one)."""
+    return {"reads": sum(len(unit["refs"]) for _session, unit in shown),
+            "sessions": len(sessions)}
+
+
+def _comments(sessions, shown):
+    """The agent's own comments as the proposer reads them: what it wrote, the refs of the
+    shown observations it is about, how many times it wrote exactly that, and where -- the
+    session, the work sequence of the reads it followed, and the position of its reply. A comment
+    about no shown observation cannot be shown -- its refs would point at text the digest does
+    not hold -- so it is left out, and one written twice is one entry with two occurrences.
+    Nothing a comment says is a proof, and a comment owned by an observation that could not be
+    shown is still kept when another ref of its series is shown.
+    """
+    refs_shown = {}
+    for session, unit in shown:
+        refs_shown.setdefault(session["id"], set()).update(unit["refs"])
+    entries, found = [], {}
+    for session in sessions:
+        shown_refs = refs_shown.get(session["id"], set())
+        for unit in session["units"]:
+            for comment in unit.get("comments") or ():
+                refs = [ref for ref in comment["refs"] if ref in shown_refs]
+                if not refs:
+                    continue
+                entry = found.get(comment["text"])
+                if entry is None:
+                    entry = found[comment["text"]] = {"text": comment["text"], "refs": [],
+                                                       "occurrences": 0, "provenance": []}
+                    entries.append(entry)
+                entry["occurrences"] += 1
+                entry["refs"] += [ref for ref in refs if ref not in entry["refs"]]
+                # A comment's refs are the reads of one call series, all in one work sequence:
+                # the ref names it (`s<iid>/<sequence>.<rank>`).
+                entry["provenance"].append({"session": session["session"],
+                                            "sequence": f"{session['session']}/"
+                                                        f"{_read_rank(refs[0])[0]}",
+                                            "position": comment["position"]})
+    return entries
+
+
+def _session_view(session, refs):
+    """One session as the proposer reads it: its identity, the refs of the observations it kept
+    in read order, and its work sequences -- each with its own index, its bounded message and the
+    refs of the retained reads of that sequence, none for a sequence that retained nothing. A
+    unit the reads of two sequences merged into keeps both refs, and each ref stays with the
+    sequence its own index names.
+    """
+    return {"id": session["id"], "session": session["session"], "refs": refs,
+            "sequences": [{"index": sequence["index"], "message": sequence["message"],
+                           "refs": [ref for ref in refs
+                                    if _read_rank(ref)[0] == sequence["index"]]}
+                          for sequence in session["sequences"]]}
+
+
+def _readable(session):
+    """Whether a saved entry can be read as one session of the current shape: the work sequences
+    it was divided into, and the units it retained. A per-session state saved before the
+    subdivision kept one bare `messages` list instead, so it names no work sequence a ref could
+    belong to.
+    """
+    return (isinstance(session, dict) and isinstance(session.get("sequences"), list)
+            and isinstance(session.get("units"), list))
+
+
+def _crossed_name(symbols, symbol):
+    """The name a partial read proves for a proposal's `symbol`: the qualified one it writes, or
+    the single crossed declaration a short name designates. A short name several crossed
+    declarations answer to designates none: what a partial read refuses is unchanged."""
+    if symbol in symbols:
+        return symbol
+    short = [name for name in symbols if name.rsplit(".", 1)[-1] == symbol]
+    return short[0] if len(short) == 1 else None
+
+
+class Digest:
+    """The rolling window of finished sessions, kept with the Knowledge state."""
+
+    def __init__(self, sessions=()):
+        self.sessions = [session for session in sessions if isinstance(session, dict)]
+
+    def absorb(self, session):
+        """Fold in one finished session, then keep the `SESSIONS` newest by their newest message
+        time across every session folded so far (a re-fold of one session replaces that session).
+        A session with no real user message has no unit and leaves the window as it was."""
+        if session is None:
+            return
+        kept = [s for s in self.sessions if s.get("session") != session.get("session")]
+        self.sessions = sorted(kept + [session], key=_order)[-SESSIONS:]
+
+    def retained(self):
+        """Whether any retained observation could back a proposal."""
+        return bool(self._shown())
+
+    def _shown(self):
+        """The retained observations a proposal may cite, as `(session, unit)` pairs in digest
+        order: the one place `citable` is asked, so the catalogue, the comments and the counts
+        all speak of the same units."""
+        return [(session, unit) for session in self.sessions
+                for unit in session["units"] if citable(unit)]
+
+    def view(self):
+        """What the proposer sees: the sessions, each divided into its work sequences with the
+        bounded message and the refs of the reads that sequence made, the catalogue of the code
+        they read, oldest first, the agent's own comments next to the refs they are about, and
+        the counts that are signals only."""
+        shown = self._shown()
+        refs = {}
+        for session, unit in shown:
+            refs.setdefault(session["id"], []).extend(unit["refs"])
+        return {"sessions": [_session_view(session, sorted(refs.get(session["id"], ()),
+                                                          key=_read_rank))
+                             for session in self.sessions],
+                "excerpts": _catalogue(shown),
+                "comments": _comments(self.sessions, shown),
+                "counts": _counts(shown, self.sessions)}
+
+    def evidence(self, entry, root):
+        """Resolve one proposal entry (`{ref, symbol?}`) against the retained digest: the contract
+        proving what the source says and the session it was observed in, or a reason it cannot
+        back the fact.
+
+        A ref that no citable retained observation carries -- unknown, dropped by a session's
+        budget, or never shown because no symbol its lines crossed could prove it -- is
+        `out-of-digest`, so a fragment the proposer was not shown proves nothing. A partial
+        read proves only a declaration its lines crossed and never falls back to the file
+        (`partial-needs-symbol`, `symbol-not-observed`), and a ref never answers through a
+        sibling fragment of the same entry. A complete read proves the declaration its
+        `symbol` designates, under the qualified form the code names it by; a name the file
+        does not declare (`symbol-absent`) or several declarations answer to
+        (`symbol-ambiguous`) proves nothing and falls back to nothing, while declarations that
+        cannot be read at all -- no grammar, no parser, a file that does not parse -- keep the
+        whole-file proof with its fallback record. The proof is returned unverified:
+        `Knowledge._admit` checks it again (`stale-proof`).
+        """
+        units = [(session["session"], unit) for session in self.sessions
+                 for unit in session["units"]
+                 if entry["ref"] in unit["refs"] and citable(unit)]
+        if len(units) != 1:
+            return None, None, "out-of-digest"
+        session, unit = units[0]
+        symbol = entry.get("symbol")
+        if unit.get("partial"):
+            symbols = unit.get("symbols") or {}
+            if symbol is None:
+                return None, None, "partial-needs-symbol"
+            name = _crossed_name(symbols, symbol)
+            proof = symbols.get(name) if name is not None else None
+            if proof is None:
+                return None, None, "symbol-not-observed"
+            return dict(proof, observed=dict(unit["observed"])), session, None
+        if symbol is not None:
+            content = unit.get("content")
+            proof, reason = (resolve_symbol(root, unit["path"], content.encode("utf-8"), symbol)
+                             if isinstance(content, str) else (None, "symbol-unresolvable"))
+            if reason is None:
+                return dict(proof), session, None
+            if reason != "symbol-unresolvable":
+                return None, None, reason
+            return dict(unit["proof"], kind="file",
+                        fallback={"symbol": symbol, "reason": "symbol-unresolvable"}), session, None
+        return dict(unit["proof"]), session, None
+
+    def state(self):
+        """The digest as the Knowledge state stores it, under its own key."""
+        return {"sessions": list(self.sessions)}
+
+    @classmethod
+    def restore(cls, state):
+        """The digest a saved state holds; empty when it holds none. A state written before the
+        digest became per session holds per-prompt work sequences under `sequences`; they are
+        not sessions, so they are not restored. A session entry that cannot be read as the
+        current shape -- the per-session state that kept one bare `messages` list instead of the
+        work sequences -- is dropped, never converted: the next fold refills the window."""
+        sessions = (state or {}).get("sessions") if isinstance(state, dict) else None
+        return cls([session for session in sessions if _readable(session)]
+                   if isinstance(sessions, list) else [])

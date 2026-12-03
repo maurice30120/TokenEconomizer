@@ -14,7 +14,9 @@ it is applied at most once.
 A queued hook has already answered, so what matters is what its answer would have been:
 
 - `SessionStart` carries the injected facts, and `UserPromptSubmit` the repository map under
-  `repomap=on`. These are not queued: they wait, and then run without the lock.
+  `repomap=on`. A `PostToolUse` whose call names a Knowledge's file or symbol, on a host whose
+  tool hook reaches the model (`knowledge=on`), brings the Knowledge that mention makes
+  relevant. These are not queued: they wait, and then run without the lock.
 - A loop-guard decision reached on a replayed `PostToolUse` is held on the turn, and the turn's next
   `PostToolUse` acts on it (`LiveController.post_tool`). Nothing is counted until then, and a turn
   that ends first drops it: there is no one left to redirect.
@@ -50,6 +52,8 @@ def _safe(text):
 def _queues(ctrl, event):
     """Is this event's answer always `{}`, so that the hook can leave it for another to apply?"""
     if event == "UserPromptSubmit" and ctrl.cfg.repomap == "on":
+        return False
+    if event == "PostToolUse" and ctrl.knowledge_on_tool():
         return False
     return event in QUEUED
 
