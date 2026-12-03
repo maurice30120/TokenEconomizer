@@ -85,6 +85,14 @@ run_arm claude  swebench trimech      gen
 run_arm claude  swebench trimech-web  gen
 run_arm copilot swebench trimech      cop
 
+# Knowledge's arms deliver through a per-tool-call hook, not a prefix. The stub names the
+# file its synthetic transcript read and a Knowledge arm takes the call off run_kwargs, so
+# what these two prove is the CHANNEL (a runner that cannot take the hook is refused by the
+# driver); a delivery needs a checkout and a paid proposer, which is a campaign.
+echo "[smoke] knowledge arms"
+run_arm claude  swebench knowledge-only        kno
+run_arm claude  swebench knowledge-microskills kno
+
 echo "[smoke] Codex-native arms"
 run_arm codex swebench baseline     cdx
 run_arm codex swebench codex-untool cdx
@@ -221,6 +229,7 @@ check_tree() {  # <agent> <expect-tree>
   check_tree claude  claude_swebench
   check_tree copilot copilot_swebench
   check_tree codex   codex_swebench
+  check_tree pi      pi_swebench
   out="$(te_check_routing claude 2>&1; echo "left=${ANTHROPIC_BASE_URL:-}${ANTHROPIC_AUTH_TOKEN:-}")"
   grep -q "IGNORED" <<<"$out" || fail "a set ANTHROPIC_BASE_URL was not reported: $out"
   grep -qx "left=" <<<"$out"  || fail "ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN survived: $out"
@@ -233,7 +242,7 @@ check_tree() {  # <agent> <expect-tree>
     && fail "a non-OpenAI OPENAI_BASE_URL was accepted"
   true
 ) || exit 1
-echo "  ok  <agent>_<domain> for claude/copilot/codex; ANTHROPIC_BASE_URL reported and dropped"
+echo "  ok  <agent>_<domain> for claude/copilot/codex/pi; ANTHROPIC_BASE_URL reported and dropped"
 echo "  ok  unknown agent labels and a non-OpenAI OPENAI_BASE_URL refused"
 
 echo "[smoke] the model tag separates trees"

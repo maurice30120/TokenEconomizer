@@ -43,6 +43,22 @@ te_dryrun_skips_billed() {
   return 0
 }
 
+# te_require_timeout — the billed preflights below bound the CLI with `timeout`, which macOS
+# does NOT ship. Without it the probe's subshell exits 127 with "timeout: command not
+# found", and every "did the CLI refuse?" test below reads that as a REFUSAL-FREE answer:
+# te_check_copilot_model would print "serves; effort accepted" for a model nobody asked
+# about, then launch a 200-cell lane on credentials that were never checked. So this is a
+# launch-time error, in the same class as a missing key, not a warning.
+te_require_timeout() {
+  command -v timeout >/dev/null 2>&1 && return 0
+  echo "!! 'timeout' is not on PATH, and every billed preflight below bounds the CLI with it." >&2
+  echo "   macOS does not ship it; install GNU coreutils and put its gnubin on PATH:" >&2
+  echo "     brew install coreutils" >&2
+  echo "     export PATH=\"\$(brew --prefix coreutils)/libexec/gnubin:\$PATH\"" >&2
+  echo "   (a shell function named 'timeout' is not enough: the probes run it in a subshell)" >&2
+  exit 2
+}
+
 # te_require_key <VAR> [...] — fail fast before burning Docker time on a missing credential.
 te_require_key() {
   local missing=() k
@@ -75,13 +91,29 @@ te_detach() {
   export PYTHONUNBUFFERED=1          # else the driver's progress sits in a pipe buffer
   # The inner shell records its OWN pid (the session leader) -- $! here would be setsid's,
   # which is not the group the run ends up in.
-  setsid nohup bash -c 'echo $$ > "$1"; shift; exec bash "$@"' _ "$pidfile" "$@" \
-    >"$log" 2>&1 &
+  # `setsid` puts the run in its own session so `kill -TERM -<pid>` stops the whole tree
+  # (launcher -> driver -> agent). macOS ships no `setsid`: there `nohup` alone keeps the
+  # run alive across a closed terminal, and the stop hint names the single pid instead of
+  # a group that would not exist. Failing outright would be worse than either -- the whole
+  # point of detaching is that a sweep outlives the shell that started it.
+  local grouped=0
+  if command -v setsid >/dev/null 2>&1; then
+    grouped=1
+    setsid nohup bash -c 'echo $$ > "$1"; shift; exec bash "$@"' _ "$pidfile" "$@" \
+      >"$log" 2>&1 &
+  else
+    nohup bash -c 'echo $$ > "$1"; shift; exec bash "$@"' _ "$pidfile" "$@" \
+      >"$log" 2>&1 &
+  fi
   disown 2>/dev/null || true
   echo "[detach] $tag started in the background (DETACH=0 to run in the foreground)"
   echo "[detach] log:    $log"
   echo "[detach] follow: tail -f $log"
-  echo "[detach] stop:   kill -TERM -\$(cat $pidfile)     # leading '-' = whole group"
+  if ((grouped)); then
+    echo "[detach] stop:   kill -TERM -\$(cat $pidfile)     # leading '-' = whole group"
+  else
+    echo "[detach] stop:   kill -TERM \$(cat $pidfile)      # no setsid on this host: pid, not group"
+  fi
   exit 0
 }
 
@@ -221,8 +253,8 @@ te_check_routing() {
   case "$1" in
     claude)  te_drop_anthropic_endpoint ;;
     codex)   te_check_openai_base_url ;;
-    copilot) ;;
-    *) echo "!! unknown agent '$1' (claude | copilot | codex)" >&2; exit 2 ;;
+    copilot|pi) ;;
+    *) echo "!! unknown agent '$1' (claude | copilot | codex | pi)" >&2; exit 2 ;;
   esac
   # The stub writes plausible rows with a FIXED resolve pattern and no agent behind them.
   # Its output is indistinguishable from a real sweep once it is sitting in results/, so say
@@ -247,6 +279,12 @@ te_check_routing() {
     codex)
       te_require_key OPENAI_API_KEY
       echo "[env] routing: OpenAI API at ${OPENAI_BASE_URL:-https://api.openai.com/v1} (key ...${OPENAI_API_KEY: -4})" ;;
+    pi)
+      # pi bills through ITS OWN auth store (`pi auth`), whatever the operator configured:
+      # there is no key variable to require here, and demanding one would refuse to start on
+      # a box where the lane runs fine. Name the provider the lane pins instead -- an
+      # unprefixed model on a lane with no TE_PI_PROVIDER would be sent to that default.
+      echo "[env] routing: pi CLI, provider ${TE_PI_PROVIDER:-(unset -- the lane pins one)}, on its own auth (pi auth check)" ;;
   esac
 }
 
@@ -319,6 +357,7 @@ te_check_copilot_auth() {
     echo "[env] routing: native Copilot (on-disk GitHub auth, not probed on a dry run)"
     return 0
   fi
+  te_require_timeout
   local try
   for try in 1 2; do
     out="$(timeout 120 "$bin" -p "ok" --no-color --output-format json \
@@ -361,6 +400,7 @@ te_check_copilot_model() {
   # 'auto' (the router) never takes an effort level; the runner already records null.
   [[ -z "$model" || "$model" == "auto" ]] && return 0
   te_dryrun_skips_billed "copilot model/effort" && return 0
+  te_require_timeout
   # Idempotent, but keyed to the MODEL it was decided for: te_detach re-execs this script
   # and the exports below survive into the detached copy, so without this the probe is paid
   # for twice per launch -- while a bare "already set" check would let a stale value from a

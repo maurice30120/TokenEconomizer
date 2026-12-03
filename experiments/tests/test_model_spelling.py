@@ -149,6 +149,21 @@ def test_copilot_model_check_refuses_when_neither_spelling_serves(stub_copilot):
     assert log.read_text().split() == ["claude-haiku-4.5", "claude-haiku-4-5"]
 
 
+def test_copilot_model_check_refuses_when_timeout_is_missing(stub_copilot):
+    """`timeout` is not a bash builtin, and macOS does not ship coreutils. The probe's subshell
+    then fails with `timeout: command not found`, which `te_copilot_model_unserved` does not
+    match -- so the check would print `serves; effort accepted` for a per-model question it
+    never asked, and the lane would spend a whole run on an id nobody verified. Refuse at
+    launch instead, before the first billed request."""
+    env, log = stub_copilot
+    p = _sh('te_check_copilot_model claude-opus-4.8 high',
+            dict(env, PATH="/usr/bin:/bin"))     # a PATH with bash's tools and no coreutils
+    assert p.returncode == 2
+    assert "'timeout' is not on PATH" in p.stderr
+    assert "serves" not in p.stdout
+    assert log.read_text() == "", "the CLI must not be billed by a probe that cannot bound it"
+
+
 def test_copilot_model_check_can_be_made_strict(stub_copilot):
     env, log = stub_copilot
     p = _sh('te_check_copilot_model claude-opus-4-8 high', dict(env, TE_STRICT_MODEL_ID="1"))

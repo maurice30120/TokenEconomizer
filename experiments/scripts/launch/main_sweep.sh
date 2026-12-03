@@ -35,7 +35,7 @@
 #     bash scripts/launch/main_sweep.sh
 #
 # Env:
-#   AGENT      claude | copilot                          (default claude)
+#   AGENT      claude | copilot | codex | pi             (default claude)
 #   MODEL      model id passed to the CLI and recorded   (default claude-sonnet-5)
 #              It also picks the tree suffix via te_model_tag, so it is REQUIRED to be a
 #              pinned id: `auto`/`agent` gives no tag and no controlled cost basis.
@@ -164,6 +164,13 @@ te_check_routing "$AGENT"
 # level would still surface at that arm rather than here.
 if [[ "$AGENT" == copilot && "${RUNNER:-stub}" != "stub" ]]; then
   te_check_copilot_model "$MODEL" "${TE_EFFORT_LEVEL:-high}"
+fi
+# pi bills its own provider through its own auth (`pi auth`), so the lane only needs the
+# model pinned and the provider named: an unprefixed id on a mistral lane would otherwise
+# be sent to whatever provider the operator's settings prefer, which is not a cost basis.
+if [[ "$AGENT" == pi && "${RUNNER:-stub}" != "stub" ]]; then
+  [[ -n "${TE_PI_PROVIDER:-}" ]] || { echo "!! AGENT=pi needs TE_PI_PROVIDER (e.g. mistral): the CLI otherwise falls back to the operator's default provider." >&2; exit 2; }
+  command -v "${PI_BIN:-pi}" >/dev/null 2>&1 || { echo "!! the pi CLI is not on PATH (or PI_BIN); install it first." >&2; exit 2; }
 fi
 
 # AFTER the preflights, so a dry run still refuses a missing credential. The BILLED probes
