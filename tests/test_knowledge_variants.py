@@ -97,7 +97,7 @@ def test_a_revision_whose_proofs_differ_becomes_a_variant_and_keeps_the_original
     assert len(stage.facts) == 2
     assert stage.facts[fid].spec["rev"] == 1
     assert json.dumps(stage.facts[fid].spec["proof"], sort_keys=True) == first
-    variant = next(fact for key, fact in stage.facts.items() if key != fid)
+    variant = next(fact for key, fact in stage.facts.items() if fact.id != fid)
     assert variant.id != fid and variant.spec["rev"] == 1
     assert variant.claim == stage.facts[fid].claim == "Source is observed"
 
@@ -152,7 +152,6 @@ def test_the_same_description_on_other_proofs_may_vary_and_two_mechanisms_may_sh
     (tmp_path / "source.txt").write_text("observed\n")
     stage = observed_stage(tmp_path)
     assert stage._admit(candidate()) == (True, "admitted")
-    (fid,) = stage.facts
 
     # Another version of the code, and no id to revise: a second entry, not a duplicate.
     (tmp_path / "source.txt").write_text("changed\n")
