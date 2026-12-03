@@ -104,7 +104,15 @@ _Avoid_: source id, anchor
 What a session actually read of a source: the whole file for a complete read, the returned lines for a partial one. Its scope is recorded; the part that was not read is never presented as observed.
 
 **Read Capture**:
-The metadata and proofs a Pi `read` returned, kept by the hook at the instant the read returned: the call, the path, the file version, the observed range, the result's fingerprint and the proofs computed over what the read returned. No copy of the file is kept. Bounded per session, discarded once the session is folded, and never shown to the model as reading.
+The metadata and proofs a Pi `read` returned, kept by the hook at the instant the read returned: the call, the path, the file version, the observed range, the result's fingerprint and the proofs computed over what the read returned. No copy of the file is kept. Bounded per session, discarded once the session is folded, and never shown to the model as reading. A capture taken in another **Attested Root** than the session's own records that root, because the read was proved against the checkout it really happened in.
+
+**Attested Root**:
+A checkout whose code one session's reads may be proved against, named by the caller and never guessed: the session's own checkout, and -- when the caller attests them -- other checkouts of the same logical repository (a clone and its linked worktree, two worktrees of one clone) or the workspace a benchmark attempt attests. A target no attested root really contains is not evidence: another repository's file, a path outside every root, a symlink whose real target leaves them, and a checkout nested below an attested root (a submodule) alike. Attesting the nested checkout itself is what makes its files readable.
+_Avoid_: workspace, worktree meaning the session's own checkout
+
+**Read Provenance**:
+Which **Attested Root** each **Knowledge Observation** of a session was read in. It travels with the observation and with the source it becomes, because a proof is a relative path and a version and means nothing in another checkout: the same relative path in two checkouts with divergent content is two observations. Admission requires one cited root to validate a whole **Knowledge Contract** together, so observations of two checkouts never add up, and an origin that changed or is gone is never replaced by a checkout that was not cited.
+_Avoid_: origin meaning a git remote
 
 **Knowledge Signal**:
 A file covered by a Knowledge entry, or a symbol it covers, as identified by its **Knowledge Contract**. A symbol is named as its code designates it: qualified by the containers it is declared in when it has any, outermost first, and by its bare name only when no container holds it. A tool call names a signal when it explicitly mentions the file by path or name, or the symbol by its entire qualified or bare name. A dot between adjacent identifiers joins them into one name. Surrounding punctuation delimits the name, as in `...Store.read`, `Store.read.`, `"Store.read"` and `Store.read()`. Naming a symbol alone names only that symbol. Naming a file makes entries covering that file relevant, including entries about its symbols.
