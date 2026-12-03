@@ -1,9 +1,12 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from tokeneconomizer.knowledge.observation import reads, records
 from tokeneconomizer.knowledge.proof import verify_file
 from tests.fixtures import work_sequences, workspace_json
+from tests.test_live_hooks import call, env, repo, store_for  # noqa: F401
 
 
 FIXTURES = Path(__file__).parent / "fixtures" / "knowledge"
@@ -471,3 +474,136 @@ def test_the_three_hosts_report_the_same_comments_for_the_same_work(tmp_path):
         digest = Digest([session_unit(transcript, tmp_path, "s0", host=host)])
         assert [(c["text"], c["refs"], c["occurrences"])
                 for c in digest.view()["comments"]] == expected, host
+
+
+# ---- the full text of an effective injection, shown in the CLI ---------------------------
+KNOWLEDGE_ON = {"TE_KNOWLEDGE": "on", "TE_MICROSKILLS": "off", "TE_LOOPGUARD": "off",
+                "TE_TOOLPRUNE": "off"}
+MULTILINE = "The retry bound is two attempts,\nand the second one is logged."
+LONG = ("Prefer `python -m pytest` over the bare command: the bare one is not installed "
+        "in this repository's environment, so it fails before any test is collected, and the "
+        "failure looks like a broken test file rather than a missing tool.")
+
+
+def knowledge_for(env, repo, claims):
+    """Commit one card per `(file, claim)` to this repository's Knowledge, as a fold would: a
+    complete file proof over the file it covers, saved for the hosts these tests drive. The
+    file itself is the mention that makes the card eligible."""
+    from tokeneconomizer.knowledge.proof import file_proof
+    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode, Copilot, Pi
+    enabled = dict(env, **KNOWLEDGE_ON)
+    source = LiveContext.build(ClaudeCode(), repo, enabled)
+    stage = Knowledge.load(workspace_id(source.repo.label, repo), source.mech_dir)
+    for path, claim in claims.items():
+        (Path(repo) / path).write_text("observed\n")
+        stage.facts[path] = Knowledge.FACT_CLS(
+            {"id": path, "claim": claim, "injection": claim, "detector": {},
+             "proof": [file_proof(repo, path, (Path(repo) / path).read_bytes(), complete=True)],
+             "provenance": {"sources": [{"path": path, "session": "s0"}]}})
+    for host in (ClaudeCode(), Copilot(), Pi()):
+        stage.save(LiveContext.build(host, repo, enabled).mech_dir)
+    return enabled
+
+
+def tool_call(repo, sid="shown", command="cat a.txt b.txt"):
+    """A Copilot PostToolUse whose shell command names the covered files of `knowledge_for`."""
+    return {"hook_event_name": "PostToolUse", "session_id": sid, "cwd": repo,
+            "tool_name": "Bash", "tool_input": {"command": command},
+            "tool_response": {"content": "observed\n"}}
+
+
+def test_an_effective_injection_is_shown_in_full_and_delivered_unchanged(env, repo):
+    """The CLI shows exactly the block the model was given -- every card, the multiline claim,
+    the long claim, no label, no summary, no truncation -- and the model channel is the same
+    object it would be without the display."""
+    enabled = knowledge_for(env, repo, {"a.txt": MULTILINE, "b.txt": LONG})
+    out = call(enabled, tool_call(repo), host="copilot")
+    block = out["additionalContext"]
+    # The model channel: one block, one line per card, the claim text verbatim as the card's.
+    assert block.endswith("\n") and block.count("\n- ") == 2
+    assert json.dumps(MULTILINE) in block and json.dumps(LONG) in block
+    assert len(block.splitlines()) == 4 and len(LONG) > 200
+    # The display channel: the same text, integral, and nothing else printed.
+    assert set(out) == {"additionalContext", "progress"}
+    assert out["progress"] == [block]
+    # The model channel is what it was without the display: a host that shows no notice
+    # delivers the same bytes for the same stage.
+    assert call(enabled, tool_call(repo, sid="no-display"), host="claude")[
+        "hookSpecificOutput"]["additionalContext"] == block
+    # One injection, accounted once.
+    doc = store_for(enabled, repo, "copilot").read("sessions/shown.json")
+    assert doc["knowledge_given"] == ["a.txt", "b.txt"]
+
+
+def _no_delivery(enabled, repo, case):
+    """The environment, or the repository state, of one case where nothing is delivered."""
+    if case == "off":
+        return dict(enabled, TE_KNOWLEDGE="off")
+    if case == "shadow":
+        return dict(enabled, TE_SHADOW="1")
+    if case == "budget":
+        return dict(enabled, TE_KNOWLEDGE_MAX_TOKENS="1")
+    if case == "stale":
+        (Path(repo) / "a.txt").write_text("changed\n")
+        return enabled
+    raise AssertionError(f"unknown case {case}")
+
+
+@pytest.mark.parametrize("case", ["off", "shadow", "budget", "stale"])
+def test_nothing_delivered_shows_nothing(env, repo, case):
+    """Knowledge off, shadow, an exhausted allowance and a card whose proof no longer matches
+    all deliver no block; none of them shows a notification either."""
+    enabled = knowledge_for(env, repo, {"a.txt": MULTILINE})
+    assert call(_no_delivery(enabled, repo, case), tool_call(repo, sid=f"no-{case}",
+                                                      command="cat a.txt"),
+                host="copilot") == {}
+
+
+def test_a_repeat_call_delivers_nothing_and_shows_nothing(env, repo):
+    """The card is given once per conversation; the repeat that the allowance refuses is as
+    silent in the display as it is for the model."""
+    enabled = knowledge_for(env, repo, {"a.txt": MULTILINE})
+    read = tool_call(repo, command="cat a.txt")
+    assert json.dumps(MULTILINE) in call(enabled, read, host="copilot")["additionalContext"]
+    assert call(enabled, read, host="copilot") == {}
+
+
+@pytest.mark.parametrize("host", ["claude", "pi"])
+def test_only_copilot_was_asked_for_the_display(env, repo, host):
+    """Claude Code's output is unchanged, and Pi's extension shows the same block itself
+    (`sendMessage` with `display: true`), so a notice here would show it twice."""
+    enabled = knowledge_for(env, repo, {"a.txt": MULTILINE})
+    out = call(enabled, tool_call(repo, sid=host, command="cat a.txt"),
+               host=None if host == "claude" else host)
+    assert json.dumps(MULTILINE) in out["hookSpecificOutput"]["additionalContext"]
+    assert set(out) == {"hookSpecificOutput"}
+
+
+def test_a_notice_another_mechanism_puts_on_the_same_hook_is_kept(env, repo, monkeypatch):
+    """Knowledge's notice rides the native merge: the loop guard's notice on the same
+    PostToolUse still reaches the CLI, and the model channel stays the block alone."""
+    from tokeneconomizer.plugin import hosts
+    from tokeneconomizer.plugin.controller import LiveController
+    enabled = knowledge_for(env, repo, {"a.txt": MULTILINE})
+    monkeypatch.setattr(LiveController, "_guard_tool",
+                        lambda _self: hosts.Copilot().notice("stuck turn notice"))
+    out = call(enabled, tool_call(repo, command="cat a.txt"), host="copilot")
+    assert out["progress"] == [out["additionalContext"], "stuck turn notice"]
+    assert set(out) == {"additionalContext", "progress"}
+
+
+def test_the_vs_code_chat_variant_carries_the_block_on_its_own_notice_key(env, repo):
+    """Copilot chat in VS Code is the same host on another surface: it reads
+    `hookSpecificOutput.additionalContext` and, having no progress line, answers
+    `notice` with `systemMessage`. Knowledge asks the host for a notice, so the block rides
+    that key there -- no `progress` line is invented -- and the model channel is unchanged."""
+    enabled = knowledge_for(env, repo, {"a.txt": MULTILINE})
+    payload = dict(tool_call(repo, sid="vscode", command="cat a.txt"),
+                   transcript_path="/h/workspaceStorage/x/GitHub.copilot-chat/transcripts/v.jsonl")
+    out = call(enabled, payload)                    # no `--host`: the transcript names the surface
+    block = out["hookSpecificOutput"]["additionalContext"]
+    assert json.dumps(MULTILINE) in block
+    assert out["systemMessage"] == block
+    assert set(out) == {"hookSpecificOutput", "systemMessage"}

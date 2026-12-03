@@ -114,7 +114,10 @@ class KnowledgeController:
         it, including its symbols' entries; a named symbol only the entries covering that
         symbol -- logged with the matched signal, the tool that named it, `after_call` and
         whether one of the Knowledge's own files had been named earlier in the session. {}
-        when none is given; a failure leaves the output as it would be without Knowledge."""
+        when none is given; a failure leaves the output as it would be without Knowledge.
+
+        Where the person reads the host's notices -- Copilot CLI's progress lines -- the same
+        block is shown, whole and unaltered, so what they see is what the model was given."""
         try:
             files = self.detect()[1]
             if not files:
@@ -138,7 +141,19 @@ class KnowledgeController:
                         **({"tool_use_id": self.p["tool_use_id"]}
                            if self.p.get("tool_use_id") else {})})
             self.native.save(s)
-            return self.host.context("PostToolUse", block) if block else {}
+            if not block:
+                return {}
+            delivered = self.host.context("PostToolUse", block)
+            if self.host.name != "copilot":
+                return delivered
+            # Copilot shows a notice only as a progress line ahead of the hook's output, and
+            # `hook.main` writes those lines out and drops the key, so the display never reaches
+            # the model. The line carries the block itself: no label, no summary, no truncation.
+            # Pi's extension renders the same text with `display: true` and every other host keeps
+            # the output it had, so only Copilot gets one. Its `context` and `notice` answer on
+            # different keys (`additionalContext`, the progress key), and the loop guard's own
+            # notice on this hook is concatenated after it by the native `merge_outputs`.
+            return {**delivered, **self.host.notice(block)}
         except Exception:
             self.native.record_error()
             return {}
