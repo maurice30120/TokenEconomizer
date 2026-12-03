@@ -1,3 +1,5 @@
+import hashlib
+
 from tokeneconomizer.knowledge.proof import file_proof, verify_file
 
 
@@ -183,3 +185,21 @@ def test_a_go_method_is_qualified_by_the_type_it_is_declared_on(tmp_path):
     (tmp_path / "main.go").write_bytes(data)
     assert list(symbol_proofs_in(tmp_path, "main.go", data, 4, 4)) == ["Store.Read"]
     assert list(symbol_proofs_in(tmp_path, "main.go", data, 8, 8)) == ["Buffer.Read"]
+
+
+def test_a_proof_answers_only_for_the_checkout_it_was_read_in(tmp_path):
+    """A proof is a relative path and a version, so it holds in the checkout the read was made
+    in and nowhere else: the same relative path of another checkout with other content verifies
+    nothing, and the same content makes the other checkout valid again. The proof itself keeps
+    no root -- which root it belongs to is the session's provenance, not the contract's."""
+    first, second = tmp_path / "a", tmp_path / "b"
+    first.mkdir()
+    second.mkdir()
+    for root, text in ((first, b"a version\n"), (second, b"b version\n")):
+        (root / "source.txt").write_bytes(text)
+    proof = file_proof(first, "source.txt", b"a version\n", complete=True)
+    assert proof == {"path": "source.txt", "sha256": hashlib.sha256(b"a version\n").hexdigest()}
+    assert verify_file(first, proof)
+    assert not verify_file(second, proof)
+    (second / "source.txt").write_bytes(b"a version\n")
+    assert verify_file(second, proof)

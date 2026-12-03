@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .capture import load as load_captures, observed_body, result_fingerprint
 from .proof import file_proof
+from .provenance import Scope
 
 
 def _visible_complete(raw, visible, total):
@@ -19,11 +20,21 @@ def _visible_complete(raw, visible, total):
                for lines in variants)
 
 
-def _complete(path, proof, text, content):
+def _read(scope, origin, path, record):
+    """One observation of `path`, relative to the root it was proved against: the read names
+    that root when it is not the session's own, so a session reading another attested checkout
+    keeps which checkout each observation belongs to."""
+    found = {"path": path, "record": record}
+    if origin != scope.primary:
+        found["origin"] = origin
+    return found
+
+
+def _complete(scope, origin, proof, text, content):
     """One complete observation: the proof the read yielded, the excerpt the per-session view
     shows, and the content the budget counts and the proposer reads."""
-    return {"path": path, "record": {"proof": proof, "excerpt": text[:2000],
-                                     "content": content}}
+    return _read(scope, origin, proof["path"],
+                 {"proof": proof, "excerpt": text[:2000], "content": content})
 
 
 def records(transcript, host="claude"):
@@ -50,32 +61,38 @@ def records(transcript, host="claude"):
         return []
 
 
-def reads(events, root, host="claude", captures=None):
+def reads(events, root, host="claude", captures=None, scope=None):
     """Every read of the session that can be evidence, in read order, as `(position, read)`
     pairs: `position` is the index in `events` of the event that returned the result, so a
     caller can place the reads against the session's user messages (the `trace` package's
-    `*_prompts` report the same index). `read` is `{"path": <workspace-relative>,
-    "record": <observation>}`.
+    `*_prompts` report the same index). `read` is `{"path": <root-relative>,
+    "record": <observation>}`, plus `"origin"` -- the root it was proved against -- when that
+    is not the session's own (see `provenance.Scope`).
+
+    `scope` names the roots the caller attests this session's reads may come from; the default
+    is `root` alone, so a read of another checkout, of another repository or of an external path
+    proves nothing, exactly as before scopes existed.
 
     Nothing is capped here: the digest needs every read in order and applies its own
     per-session budget.
     """
+    scope = scope if scope is not None else Scope(root)
     try:
-        return _host_reads(events, root, host, captures)
+        return _host_reads(events, root, host, captures, scope)
     except (OSError, UnicodeError, ValueError, TypeError, AttributeError):
         # A recording that cannot be read end to end yields no evidence at all.
         return []
 
 
-def _host_reads(events, root, host, captures):
+def _host_reads(events, root, host, captures, scope):
     if host == "pi":
-        return _pi_reads(events, root, captures)
+        return _pi_reads(events, root, captures, scope)
     if host == "copilot":
-        return _copilot_reads(events, root)
-    return _claude_reads(events, root) if host == "claude" else []
+        return _copilot_reads(events, scope)
+    return _claude_reads(events, scope) if host == "claude" else []
 
 
-def _claude_reads(events, root):
+def _claude_reads(events, scope):
     calls, found = {}, []
     for position, event in enumerate(events):
         blocks = (event.get("message") or {}).get("content") or []
@@ -110,9 +127,10 @@ def _claude_reads(events, root):
                     or file.get("totalLines") not in
                        (len(content.splitlines()), len(content.split("\n")))):
                 continue
-            proof = file_proof(root, path, content.encode("utf-8"), complete=True)
+            origin = scope.origin(path)
+            proof = origin and file_proof(origin, path, content.encode("utf-8"), complete=True)
             if proof:
-                found.append((position, _complete(proof["path"], proof, content, content)))
+                found.append((position, _complete(scope, origin, proof, content, content)))
     return found
 
 
@@ -124,7 +142,7 @@ def _strict_records(transcript):
     return events
 
 
-def _pi_reads(events, root, captures=None):
+def _pi_reads(events, root, captures=None, scope=None):
     from ..trace.pi import pi_active_branch, pi_positions
     header = events[0] if events and events[0].get("type") == "session" else {}
     cwd = header.get("cwd") if isinstance(header.get("cwd"), str) else None
@@ -135,6 +153,7 @@ def _pi_reads(events, root, captures=None):
         return []
     positions = pi_positions(events)
     calls, found = {}, []
+    scope = scope if scope is not None else Scope(root)
     captured = load_captures(captures) if captures else {}
     for event in branch:
         if event.get("type") != "message":
@@ -161,7 +180,7 @@ def _pi_reads(events, root, captures=None):
             if position is None:
                 continue
             if "offset" in args or "limit" in args:
-                partial = _captured_read(root, captured.get(message.get("toolCallId")), text)
+                partial = _captured_read(scope, captured.get(message.get("toolCallId")), text)
                 if partial:
                     found.append((position, partial))
                 continue
@@ -170,14 +189,15 @@ def _pi_reads(events, root, captures=None):
                     or len(text.splitlines()) >= 2000
                     or re.search(r"\[(?:Showing lines |\d+ more lines in file\.|Line \d+ is )", text)):
                 continue
-            proof = file_proof(root, os.path.join(cwd, args["path"]),
-                               text.encode("utf-8"), complete=True)
+            target = os.path.join(cwd, args["path"])
+            origin = scope.origin(target)
+            proof = origin and file_proof(origin, target, text.encode("utf-8"), complete=True)
             if proof:
-                found.append((position, _complete(proof["path"], proof, text, text)))
+                found.append((position, _complete(scope, origin, proof, text, text)))
     return found
 
 
-def _captured_read(root, capture, text):
+def _captured_read(scope, capture, text):
     """One partial read, proven by the metadata captured when it returned; None if not.
 
     The capture holds the fingerprints and the proofs computed at read time, over the bytes the
@@ -190,8 +210,13 @@ def _captured_read(root, capture, text):
     if not isinstance(capture, dict) or not isinstance(capture.get("path"), str) \
             or not isinstance(text, str):
         return None
+    # The capture was taken in one root, at read time: that root is the one it proves, and the
+    # fold must be given it, or the read stays unproven rather than being re-attributed.
+    origin = capture.get("origin") or scope.primary
+    if origin is None or not scope.holds(origin):
+        return None
     try:
-        base = Path(root).resolve()
+        base = Path(origin).resolve()
         relative = str((base / capture["path"]).resolve().relative_to(base))
     except (OSError, RuntimeError, TypeError, ValueError):
         return None
@@ -207,15 +232,15 @@ def _captured_read(root, capture, text):
         return None
     proof = {"path": relative, "sha256": capture["version"]}
     if offset == 1 and offset + lines - 1 == total:
-        return _complete(relative, proof, text, body)
-    return {"path": relative, "record": {
+        return _complete(scope, origin, proof, text, body)
+    return _read(scope, origin, relative, {
         "partial": True, "version": capture["version"], "excerpt": text[:2000],
         "content": body, "symbols": capture["symbols"],
         "observed": {"reads": [{"offset": offset, "lines": lines}],
-                     "total_lines": total}}}
+                     "total_lines": total}})
 
 
-def _copilot_reads(events, root):
+def _copilot_reads(events, scope):
     """Read the verified Copilot 1.0.105 event format, requiring truncation telemetry."""
     calls, found, cwd, supported = {}, [], None, False
     for position, event in enumerate(events):
@@ -254,8 +279,9 @@ def _copilot_reads(events, root):
                     or metrics["resultLength"] != metrics["resultForLlmLength"]
                     or metrics["resultLength"] != len(text.encode("utf-16-le")) // 2):
                 continue
-            proof = file_proof(root, os.path.join(cwd, args["path"]),
-                               text.encode("utf-8"), complete=True)
+            target = os.path.join(cwd, args["path"])
+            origin = scope.origin(target)
+            proof = origin and file_proof(origin, target, text.encode("utf-8"), complete=True)
             if proof:
-                found.append((position, _complete(proof["path"], proof, text, text)))
+                found.append((position, _complete(scope, origin, proof, text, text)))
     return found

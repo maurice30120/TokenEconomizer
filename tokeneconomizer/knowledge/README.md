@@ -137,7 +137,8 @@ re-enter the digest.
 State is isolated by workspace path, and the path is built in one place
 (`knowledge/paths.py`), so the fold that writes it, the CLI that inspects it and the state file
 an earlier version left agree. `te knowledge` is Knowledge's own command: it lists the entry's
-identity, revision, lifecycle, proof status, source session and path, and the lines a partial
+identity, revision, lifecycle, proof status, source session and path -- and the checkout a source
+was read in, when it is not this one -- and the lines a partial
 read actually returned, including forgotten records; it reads a state Knowledge already has
 with `knowledge` on or off, and creates nothing when there is none. Use `te knowledge forget
 ID` to suppress one and `te knowledge unforget ID` to restore its saved lifecycle; injection
@@ -350,6 +351,56 @@ write separate `text` blocks. Knowledge Comments themselves are at parity: each 
 (`claude_replies`, `pi_replies`, `copilot_replies`) reports `(position, calls, text)` and the
 digest applies one set of rules, so one scenario gives the same comments on all three
 (`tests/test_knowledge_copilot.py::test_the_three_hosts_report_the_same_comments_for_the_same_work`).
+
+## Read provenance across checkouts
+
+A session is pinned to one checkout, and a Knowledge proof is a relative path and a version, so a
+proof means something in the checkout the read was made in and nowhere else. An agent may also
+read a file of another checkout of the same logical repository -- a clone and its linked
+worktree, two worktrees of one clone -- and then the observation belongs to the checkout the read
+really happened in: its proof is built against that root. The roots a session's reads may come
+from are attested by the caller (`knowledge/provenance.py`, `Scope`), never guessed: the session's
+own checkout alone by default, which is exactly what every reader resolved before scopes existed,
+plus the other checkouts, or the workspace a benchmark attempt attests
+(`docs/adr/0005-attested-benchmark-workspaces.md`). Nothing here invents a remote, a repository
+or a proof; what the module decides on its own is only what the file system answers.
+
+An observation read in another attested root keeps that root; an observation of the session's own
+checkout keeps exactly the shape it had, its root being implied. The same relative path read in
+two checkouts with divergent content is two observations, and reads of one path consolidate only
+within one root, so a repeated read never borrows the other checkout's version. A partial read of
+another checkout is proved by the capture taken when it returned, in that root: the capture
+records it, and the fold accepts the read only when the caller attested that root too. Nothing
+re-reads a file later to stand in for a capture that is missing, changed, or of an unattested
+root. A read is attributed to the most specific attested root that really contains its target,
+symlinks resolved, so another repository's file, a path outside every root and a symlink whose
+real target leaves them are not this session's evidence. Neither is a target inside a checkout
+nested below an attested root -- a submodule, another clone inside the tree -- because that code
+is another repository's whatever root physically holds it; attesting that nested root itself is
+what makes its files readable, and that is the caller's decision.
+
+Admission keeps one rule for a whole contract: the cited observations must belong to ONE cited
+root, and that root must validate every proof together against the code it holds now. Two
+observations of two checkouts never add up -- each proof valid where it was read, the contract
+refused because no single cited root holds all of it -- and an origin that changed, or that is
+gone, refuses the proposal instead of being replaced by a checkout whose code happens to match.
+The admitted Knowledge records the origin it was proved against, for the entry and for each source
+that was not read in the session's own checkout; `te knowledge` prints it as `origin=...` beside
+that source. Validity for injection is still the target checkout's own: a card is delivered only
+where every proof verifies in the checkout it would be delivered to, so Knowledge learned from
+another worktree is masked, not erased, where that code differs.
+
+The engine exposes those primitives apart from the proposer. One unit per native session -- its
+id, its transcript, its captures and the root of every observation -- is built by
+`digest.session_unit` and absorbed by `Digest.absorb`; `KnowledgeDistiller.absorb` wraps both for
+a stage that wants the observations without proposing. Absorption advances neither the native
+window nor the proposer's clock: a session with no real user message has no unit, a re-absorbed
+session replaces its unit instead of counting a second one, and a fold is that absorption followed
+by the native `update` and its unchanged cadence. A harness that attests a benchmark attempt's
+workspace passes it to the same primitives as one more root; the native repository identity of
+ordinary repositories is untouched. A relative `read` path is still resolved against the checkout
+the session started in, as before it: a host that changes directory per call is covered only when
+it logs absolute paths.
 
 ## Symbol contracts
 

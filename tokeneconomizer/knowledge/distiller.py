@@ -137,19 +137,36 @@ class KnowledgeDistiller(Distiller):
     def _restore_extra(self, state):
         self.digest = Digest.restore(state.get("digest") or {})
 
+    def absorb(self, transcript_path, iid="", observed_transcript=None, captures=None, scope=None):
+        """Build this session's digest unit and absorb it; the unit, or None when it has none.
+
+        One unit per native session: its id, its transcript, its captures and the roots its
+        observations were proved against. Absorbing advances neither the native window nor the
+        proposer's clock, so a caller may build the digest without proposing -- the plugin's fold
+        absorbs and then folds natively (`update`), a harness that only wants the observations
+        calls this. A re-absorbed session replaces its unit instead of counting a second one.
+
+        `scope` names the roots the caller attests this session's reads may come from -- another
+        checkout of the same logical repository, or the workspace a harness attests for one
+        benchmark attempt; the default is the stage's own checkout alone (see `provenance.Scope`).
+        """
+        unit = session_unit(observed_transcript or transcript_path, self.workspace, iid,
+                            host=self.host, captures=captures, scope=scope)
+        self.digest.absorb(unit)
+        return unit
+
     def update(self, transcript_path, iid="", resolved=None, edited=None, observed_transcript=None,
-               captures=None):
+               captures=None, scope=None):
         """Fold in one finished session and its digest unit.
 
-        The digest is absorbed first, so this fold's own proposer tick can read it. Building it
-        fails open: a recording it cannot parse leaves the digest as it was and the fold
-        completes, because the digest is an observer of the session, never a precondition of the
-        mechanisms the fold exists to update.
+        The digest is absorbed first, so this fold's own proposer tick can read it (see
+        `absorb`); `scope` is passed to it. Building it fails open: a recording it cannot parse
+        leaves the digest as it was and the fold completes, because the digest is an observer of
+        the session, never a precondition of the mechanisms the fold exists to update.
         """
         try:
-            self.digest.absorb(session_unit(observed_transcript or transcript_path,
-                                            self.workspace, iid, host=self.host,
-                                            captures=captures))
+            self.absorb(observed_transcript or transcript_path, iid=iid, captures=captures,
+                        scope=scope)
         except Exception:   # fail open: the digest observes the session, it never gates the fold
             pass
         return super().update(transcript_path, iid=iid, resolved=resolved, edited=edited)
@@ -228,31 +245,58 @@ class KnowledgeDistiller(Distiller):
                 or not isinstance(spec.get("claim"), str) or not spec["claim"].strip()
                 or ("injection" in spec and not isinstance(spec["injection"], str))):
             return False, "invalid-source-or-content"
-        proofs, sources, observed, covered = [], [], {}, set()
+        resolved, observed = [], {}
         for entry in entries:
-            evidence, session, reason = self.digest.evidence(entry, self.workspace)
+            evidence, session, origin, reason = self.digest.evidence(entry, self.workspace)
             if evidence is None:
                 return False, reason
             if evidence.get("observed"):
                 observed[evidence["path"]] = evidence.pop("observed")
-            if not verify_proof(self.workspace, evidence):
-                return False, "stale-proof"
+            resolved.append((evidence, session, origin, entry))
+        origin = self._cited_origin([(evidence, cited)
+                                     for evidence, _session, cited, _entry in resolved])
+        if origin is None:
+            return False, "stale-proof"
+        proofs, sources, covered = [], [], set()
+        for evidence, session, cited, entry in resolved:
             try:
-                covered.add(_file_identity(self.workspace, evidence["path"]))
+                covered.add(_file_identity(origin, evidence["path"]))
             except (ValueError, OSError):
                 return False, "invalid-source-or-content"
             proofs.append(evidence)
-            sources.append(dict({"path": evidence["path"], "session": session},
-                                **({"symbol": entry["symbol"]} if "symbol" in entry else {})))
-        if _uncovered_file(self.workspace, spec, covered):
+            source = {"path": evidence["path"], "session": session}
+            if cited != self.workspace:
+                source["origin"] = cited
+            if "symbol" in entry:
+                source["symbol"] = entry["symbol"]
+            sources.append(source)
+        if _uncovered_file(origin, spec, covered):
             return False, "uncovered-file"
         provenance = {"sources": sources}
+        if origin != self.workspace:
+            provenance["origin"] = origin
         if observed:
             provenance["observed"] = observed
         return self._admit_knowledge({"id": spec["id"], "claim": spec["claim"],
                                       "injection": spec.get("injection", spec["claim"]),
                                       "detector": spec.get("detector", {}),
                                       "proof": proofs, "provenance": provenance})
+
+    @staticmethod
+    def _cited_origin(sources):
+        """The one cited root that validates a whole contract, or None.
+
+        `sources` are the `(proof, origin)` pairs the cited observations resolved to, in citation
+        order. Every candidate is a root the cited observations were actually read in: a proof
+        read in one checkout is never validated in another. A root's proofs are checked against
+        the code it holds now, so an origin that changed -- or that is gone -- validates nothing,
+        and an origin that became invalid is never replaced by a checkout that was not cited.
+
+        """
+        for origin in dict.fromkeys(root for _proof, root in sources):
+            if origin is not None and all(verify_proof(origin, proof) for proof, _root in sources):
+                return origin
+        return None
 
     def _admit_knowledge(self, spec):
         original_id = spec["id"]
