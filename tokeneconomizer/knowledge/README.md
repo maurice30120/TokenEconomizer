@@ -174,14 +174,14 @@ suppress one and `te knowledge unforget ID` to restore its saved lifecycle; inje
 requires a valid proof and an unretired lifecycle. `te microskills` shows the native Facts alone,
 and `te status` keeps the summary line of both mechanisms.
 
-A shared stock keeps the versions of one mechanism side by side, because an entry can be valid in a
-checkout this one is not. A revision is a revision of the *same* contract: a candidate proposed on
-the same proofs -- whatever order it cites them in -- revises the entry under its identity, and
-replaces its claim, injection and detector at once. A candidate proposed on other proofs is another
-version of the mechanism, not a revision of this one, so it becomes a **variant**: a new identity
-of its own, at its first revision, standing on its own proofs, while the entry it varies is left
-exactly as it was -- another checkout may still verify it. Each is delivered where its own code
-holds, and neither is ever merged into the other or erased by it.
+A shared stock keeps the versions of one mechanism side by side, because an entry can be valid
+in a checkout this one is not. A revision is a revision of the *same* contract: a candidate
+proposed on the same proofs -- whatever order it cites them in -- revises the entry under its
+identity, and replaces its claim, injection and detector at once. A candidate proposed on other
+proofs is another version of the mechanism, not a revision of this one, so it becomes a
+**variant**: a new identity of its own, at its first revision, standing on its own proofs, while
+the entry it varies is left exactly as it was -- another checkout may still verify it. Each is
+delivered where its own code holds, and neither is ever merged into the other or erased by it.
 
 Contracts are compared deterministically and over the contract alone: the fields a proof is
 verified by -- a file's path and hash, plus a symbol's qualified name, language and analysis
@@ -189,10 +189,10 @@ versions -- and never the order the sources were cited in, nor the sessions and 
 were read in, which are provenance recorded beside the proof. A file proof and a symbol proof of
 the same bytes are therefore two different contracts. Two entries making the same description --
 the case of a claim and the spaces around it say nothing -- on an equivalent contract are one
-mechanism on one version, and the second is refused as an exact duplicate (`duplicate`) wherever in
-the stock it already stands. The same description on other proofs may exist as a variant, and two
-distinct mechanisms may stand on the same proofs; the refusal is neither semantic nor does it call a
-model.
+mechanism on one version, and the second is refused as an exact duplicate (`duplicate`) wherever
+in the stock it already stands. The same description on other proofs may exist as a variant, and
+two distinct mechanisms may stand on the same proofs. Neither comparison infers meaning and
+neither calls a model.
 
 ## When Knowledge is injected
 
