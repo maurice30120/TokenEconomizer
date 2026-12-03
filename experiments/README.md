@@ -98,8 +98,9 @@ PY
 ```
 
 **3b. pi (optional lane).** `AGENT=pi` needs the managed pi (1.7.0 or newer), an authenticated
-provider, and the provider named explicitly — an unprefixed model with no `TE_PI_PROVIDER`
-would be sent to whatever provider the operator's settings prefer, which is not a cost basis.
+provider, and the provider named explicitly — an unprefixed model with no `TE_PI_PROVIDER` is
+refused, because it would otherwise be sent to whatever provider the operator's settings prefer,
+which is not a cost basis.
 
 ```bash
 ~/.pi/agent/bin/pi --version          # the managed install; a stale npm `pi` on PATH is refused
@@ -190,6 +191,69 @@ grade them.
 Every arm, the baseline included, runs behind an answer-key guard that blocks the benchmarks'
 public answers on GitHub. The rtk binary is downloaded into `$DATA/scaffolds`.
 
+### The pi lane: what it refuses, and what stops a series (ticket #71)
+
+The pi lane (`AGENT=pi`) reports what it actually ran, and stops rather than degrade. Read a
+failed cell's log for these, and filter rows on the flags below before quoting any number.
+
+**Refused at launch, never silently substituted.**
+
+- `PI_BIN` names the binary; when it is set it is used EXACTLY. A `PI_BIN` that does not exist
+  or is not executable is an error — the lane does not fall back to the managed install or to
+  `PATH`. Unset it to get the managed install (`~/.pi/agent/bin/pi`) first, then `PATH`.
+- The provider is pinned, not guessed. `TE_PI_PROVIDER`, or the vendor prefix of the model id
+  (`mistral/deepseek-v4-1-flash-1017`), must name it; an unprefixed id with no
+  `TE_PI_PROVIDER` is an error, which is what the DeepSeek lane (`deepseek-v4-1-flash-1017`)
+  hits first. A model that is a routing directive (`auto`, `agent`) is refused too: it is not a
+  cost basis.
+- The CLI must support `--agent-dir` (pi 1.7.0 or newer); an older `pi` is refused at
+  construction with the versions named.
+- A launch-level refusal inside a task's stderr (`Unknown provider`, `Model not found`, `No
+  auth for provider`, authentication/401) is raised as a configuration error instead of being
+  filed as `resolved: false`.
+
+**Recorded, so the effective configuration is verifiable after the fact.** Every run directory
+keeps `run_config.json`, which on this lane carries a `pi` block — `binary`, `cli_version`,
+`provider`, `model`, `thinking` — next to the historical `model`, `effort`, `agent_bin` and
+`routing.base_url` fields. That block is the authority for what a task was billed to; the
+shared fields cannot say which provider the CLI was pinned to.
+
+**Stops the series, with a diagnostic, before the task runs.**
+
+| Failure | What happens |
+|---|---|
+| The answer-key guard cannot be armed (missing `guards/pi_hooks.mjs`, a file node cannot parse, or a guard that no longer refuses its fetch-shaped probe) | `NetGuardNotArmed` is raised before the agent is launched. An unguarded row grades an agent that could read the benchmark's own spec, so the command is never launched and the series stops. This applies to EVERY arm, the historical ones included. |
+| A Knowledge arm's channel cannot be installed or answers no probe | `KnowledgeChannelNotArmed` is raised and the series stops. This is a DELIVERY failure, not an absence of applicable Knowledge: an arm with `knowledge=off` opens no channel at all, and an armed channel that has simply injected nothing yet (`knowledge_channel_installed: true`, `knowledge_after_tool_calls: 0`, `cards_injected: 0`) is a normal empty result. |
+
+Both surface as a non-zero `run_experiment.py` exit with the reason, so `main_sweep.sh` prints
+`FAILED <arm>/<repo>/s<seed>` for that cell; re-running the same launcher command retries it.
+
+**Accounting: a floor is labelled as a floor.**
+
+| Row field | Meaning |
+|---|---|
+| `usage_incomplete` + `usage_incomplete_reason` | The token counts are a LOWER BOUND. Set when a `turn_end` stated no usage, when the segment was stopped by `TE_TASK_TIMEOUT` or the spiral guard, when pi was killed by a signal before reporting its last turn, or when no turn completed at all. `aggregate.py` counts these separately (`n_usage_incomplete`). |
+| `cost_usd_vendor` | The vendor's own dollar figure (pi reports its cost per turn). `null` means NO turn reported one — unknown, never zero. |
+| `cost_usd_vendor_incomplete` | `true` when only some turns reported a cost: the figure is a lower bound on dollars while the token counts are complete. |
+| `net_guard_blocks`, `net_guard_installed` | On this lane `net_guard_installed` is always `true` on a row that exists (an unarmed guard stops the series instead); `net_guard_blocks: 0` is therefore a guard that never fired, not a guard that was absent. |
+
+Three cost states stay distinct on this lane, and no absent measurement is read as zero:
+
+- **known** — `cost_usd_vendor` is the vendor's own figure, and the token counts of a completed
+  segment are exact;
+- **estimated by the native rule** — a between-task side call (proposer, judge, nudge writer)
+  whose stream reported no completed turn comes back as `None` to the mechanisms, which then
+  price it with `pricing.runner_effective_or_approx` (prompt at x1, reply at x5) instead of
+  booking a free call. That estimate is a mechanism's `optimizer_tokens`, so it is charged
+  like any other overhead;
+- **unknown** — `cost_usd_vendor: null` on a task that ran. `aggregate.py` reports it as
+  `vendor_cost_missing` (this lane is not on its exempt list), so a cell whose dollars are
+  unknown is visible as such rather than summed as $0.
+
+The vendor's dollars are never inferred from the token counts here, and `usage_incomplete`
+never lowers a figure silently: it labels the bound and `aggregate.py` counts the row in
+`n_usage_incomplete`.
+
 ## Knowledge on the historical benchmark (ticket #29)
 
 Knowledge is evaluated on this same harness, not on a benchmark of its own. The three arms are
@@ -268,7 +332,7 @@ than filing rows with no injection — see the limits below.
 | An attempt reuses the task's allowance | Web-Bench retries a failed task, and each retry is a fresh rollout, but the 4-card / 300-token allowance is reset per TASK (Knowledge's own rule: one task is one conversation). A second attempt therefore has what the first one left. It can only understate delivery, never double it, and the Knowledge arms run no spiral segment for the same reason. |
 | The stub is a channel check, not a measurement | It runs no agent and names no checkout, so its Knowledge counters read 1 call and 0 cards: it proves the wiring, never a delivery. |
 | The workspace must be a host checkout at the agent's revision | `knowledge_workspace` on the row is where proofs are verified. A container lane must map its own paths to workspace-relative ones in the calls it reports; otherwise detection rejects the path as outside the workspace and nothing is delivered. |
-| Pi lane: Web-Bench only, baseline arms today | `AGENT=pi` runs the pi coding agent on Web-Bench (`te_harness/pi.py`, `PiWebBenchRunner`), with its guard and this Knowledge channel relayed through an extension (`te_harness/guards/pi_hooks.mjs`) because pi has no settings-file hook. Three limits are deliberate and refuse rather than degrade: no SWE-bench pi runner (a `pi` request there is an error), no external scaffold (rtk registers a per-agent hook file), and no spiral arm (`te_bench.nudge_guard` has no pi stream adapter, so a `trimech`/`spiral` arm would run inert). A pi trial is at least 1.7.0 — `--agent-dir`, which isolates each task's config and auth, is rejected by older builds — and it pins the provider with `TE_PI_PROVIDER` (`pi auth` supplies the credential). Because the CLI reports its own per-turn cost, a pi row's `cost_usd_vendor` is the vendor's figure rather than an estimate. One consequence for reading a `trimech` row here: the lane loads only pi's four builtin tools, all of which are protected, so the UNTOOL rung has nothing it may drop and a pi `trimech` arm is injection + spiral in practice -- `trace.catalog_sources` reads the `toolsAdded` list the stream carries, so the row's catalog is real and this shows up as an empty prune rather than as a silent no-op. |
+| Pi lane: Web-Bench only, baseline arms today | `AGENT=pi` runs the pi coding agent on Web-Bench (`te_harness/pi.py`, `PiWebBenchRunner`), with its guard and this Knowledge channel relayed through an extension (`te_harness/guards/pi_hooks.mjs`) because pi has no settings-file hook. Three limits are deliberate and refuse rather than degrade: no SWE-bench pi runner (a `pi` request there is an error), no external scaffold (rtk registers a per-agent hook file), and no spiral arm (`te_bench.nudge_guard` has no pi stream adapter, so a `trimech`/`spiral` arm would run inert). A pi trial is at least 1.7.0 — `--agent-dir`, which isolates each task's config and auth, is rejected by older builds — and it pins the provider with `TE_PI_PROVIDER` (`pi auth` supplies the credential). Because the CLI reports its own per-turn cost, a pi row's `cost_usd_vendor` is the vendor's figure rather than an estimate. A launch refusal or an accounting flag is explained in "The pi lane: what it refuses, and what stops a series" above. One consequence for reading a `trimech` row here: the lane loads only pi's four builtin tools, all of which are protected, so the UNTOOL rung has nothing it may drop and a pi `trimech` arm is injection + spiral in practice -- `trace.catalog_sources` reads the `toolsAdded` list the stream carries, so the row's catalog is real and this shows up as an empty prune rather than as a silent no-op. |
 | Codex is refused | Knowledge has no Codex delivery channel the plugin verifies, so a Codex `knowledge-*` arm raises at construction rather than passing for a Knowledge result. |
 | Two proposers tick in `knowledge-microskills` | The plugin proposes native Facts and Knowledge in ONE call; the harness keeps micro-skills' historical proposer and Knowledge's apart, so this arm pays two cadences. It is charged as two, never as one. |
 
