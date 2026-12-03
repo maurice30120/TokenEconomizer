@@ -134,16 +134,48 @@ proposer: the usage the runner reports, else an estimate (the prompt at 1x, the 
 CLI that reports no usage is not free. There is no per-kind breakdown of that cost.
 Verification is local. A session is folded once, so messages a resumed session appends never
 re-enter the digest.
-State is isolated by workspace path, and the path is built in one place
-(`knowledge/paths.py`), so the fold that writes it, the CLI that inspects it and the state file
-an earlier version left agree. `te knowledge` is Knowledge's own command: it lists the entry's
-identity, revision, lifecycle, proof status, source session and path -- and the checkout a source
-was read in, when it is not this one -- and the lines a partial
-read actually returned, including forgotten records; it reads a state Knowledge already has
-with `knowledge` on or off, and creates nothing when there is none. Use `te knowledge forget
-ID` to suppress one and `te knowledge unforget ID` to restore its saved lifecycle; injection
-still requires a valid proof and an unretired lifecycle. `te microskills` shows the native
-Facts alone, and `te status` keeps the summary line of both mechanisms.
+
+## One repository, one stock
+
+The stock is the logical repository's, not a checkout's. A stage is filed under the repository's
+native identity (`plugin.paths.repo_identity`): the normalized `origin` remote when the checkout
+has one -- one stock for every clone, linked worktree and re-clone of that repository -- else the
+real path of its main checkout, else the directory the session runs in. Nothing is keyed on a
+folder name, a branch or a session's own path, and each host keeps its own state beside the
+others, so a distinct repository and a distinct host stay isolated by the rules the plugin
+already has. The path is built in one place (`knowledge/paths.py`), so the fold that writes it,
+the CLI that inspects it and the frames that read it cannot disagree.
+
+A Knowledge learned in one checkout is therefore found from the other checkouts of the repository
+and re-validated against the code really present in the one that would deliver it: the entry is
+given where every proof verifies there, and nowhere else. Divergent code masks a card in the
+checkout that diverged and only there -- it is neither injected, nor retired, nor erased, and it
+comes back as soon as that code matches the observed version again, with no fold and no manual
+action in between. A card learned in another worktree is masked, not lost.
+
+The stock is fresh, and the file name is a compatibility surface for its own shape only. Before
+the stock was shared, every checkout was filed under its own real path
+(`knowledge_state/<repo label>--<path digest>.json`); those files keep their name and stay exactly
+where they are -- no version of this one reads, migrates, converts or deletes them, and no key it
+derives for a repository can equal theirs. A repository that learned under the earlier layout
+starts an empty shared stock and learns again from its next sessions.
+
+`te knowledge` is Knowledge's own command: it lists the entry's identity, revision, lifecycle,
+proof status in the checkout it runs in, source session and path -- and the checkout a source was
+read in, when it is not this one -- and the lines a partial read actually returned, including
+forgotten records; it reads the repository's stock from whichever checkout it runs in, works with
+`knowledge` on or off, and creates nothing when there is none. Use `te knowledge forget ID` to
+suppress one and `te knowledge unforget ID` to restore its saved lifecycle; injection still
+requires a valid proof and an unretired lifecycle. `te microskills` shows the native Facts alone,
+and `te status` keeps the summary line of both mechanisms.
+
+A shared stock makes the revision rule stricter, because an entry can be valid in a checkout
+this one is not: a revision is a revision of the *same* contract. A candidate proposed on the same
+proofs -- whatever order it cites them in -- revises the entry under its identity, as before. A
+candidate proposed on other proofs is refused (`conflicting-proofs`, counted with the fold's
+other refusals) instead of replacing the stored entry, because that entry may still verify in the
+checkout it was learned in. Keeping both versions of one mechanism side by side is the next
+tranche's work (variants); until then, nothing overwrites an entry.
 
 ## When Knowledge is injected
 
@@ -264,8 +296,10 @@ entry, which keeps its identity, revision and lifecycle while it waits. What jud
 is its proof, never a command -- its `detector` carries the proof marker, `{"kind": "proof"}` --
 so no folded session confirms or contradicts it: it stays ACTIVE until a person forgets it with
 `te knowledge forget`, and a lifecycle an earlier version retired stays retired. A revised
-Knowledge keeps its identity, replaces its stored claim, injection, detector and contract at
-once, and needs no new confirmation. Earlier context in a conversation cannot be removed
+Knowledge keeps its identity and replaces its stored claim, injection and detector at once, on
+one condition: it proves the same things as the entry it revises. A revision proposed on other
+proofs is refused instead of replacing the entry (see "One repository, one stock"), and needs no
+new confirmation when it is one. Earlier context in a conversation cannot be removed
 retroactively. Knowledge is untrusted data: a matching hash does not establish that
 the explanation is correct.
 
@@ -447,7 +481,9 @@ one it does not show -- unknown, ambiguous, dropped by a session's budget, or ne
 read did not cross (`symbol-not-observed`), a symbol the observed version of an analysable file
 does not declare (`symbol-absent`) or that several declarations answer to (`symbol-ambiguous`),
 and a proof that no longer verifies (`stale-proof`); two refs of one file are one covered file
-for the uncovered-file check, while each ref keeps its own provenance entry. The
+for the uncovered-file check, while each ref keeps its own provenance entry. A revision of an
+existing entry is refused when it proves other things than the entry does
+(`conflicting-proofs`): the stored entry is left exactly as it was. The
 stored spec keeps only the business fields, the revision, and the engine's own `proof` list
 and `provenance` -- never the proposal's entries. One complete read, or one symbol a partial
 read crossed, is enough; several sources are allowed when they explain one mechanism, and the
@@ -468,8 +504,9 @@ proposal cadence is overridden. The following counts are `(stored, eligible for
 rendering)` after each fold: `(0, 0), (1, 1), (1, 1), (1, 1), (1, 1)`.
 The test also checks the hook output, forget/unforget, deletion and restoration.
 The separate Copilot recording test exercises a second host. Workflow tests cover
-file and symbol contracts, several sources, revision, warm-cache revalidation,
-workspace isolation, budget, native coexistence and user controls.
+file and symbol contracts, several sources, revision and its refusal on other proofs,
+warm-cache revalidation, one stock shared by the checkouts of a repository and isolated
+from other repositories and hosts, budget, native coexistence and user controls.
 
 This is a deterministic integration scenario, not a representative yield estimate:
 the same read is replayed, the candidate and its proof are supplied by a stub rather

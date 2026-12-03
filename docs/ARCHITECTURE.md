@@ -63,8 +63,16 @@ and lives in its own package, `tokeneconomizer/knowledge/`:
   conversation resets included.
 - `cli.py` — Knowledge's own commands (`te knowledge`, `te knowledge forget`/`unforget`) and
   the summary row `te status` prints.
-- `paths.py` — the one place a checkout's state path is built, used by the distiller and the
-  CLI.
+- `paths.py` — the one place the stock's path is built, used by the distiller and the CLI:
+  one stock per logical repository and host, filed under the repository's native identity, so
+  the checkouts of that repository share it.
+
+The stock belongs to the logical repository, not to a checkout of it: it is keyed by the native
+`RepoId.key` (`plugin/paths.py`), which every clone, linked worktree and re-clone of a repository
+shares, so a Knowledge learned in one checkout is found from the others -- and another repository
+or another host keeps its own. Each delivery re-validates the entry's proofs against the code of
+the checkout it would inject into, so divergent code masks a card there without erasing it. The
+files the earlier per-checkout layout wrote are left in place and are never read.
 
 The native side keeps only the connectors. Live hooks and automatic session folds use
 function-local imports behind the Knowledge activation gate, so those paths load no Knowledge
