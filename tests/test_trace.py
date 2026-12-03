@@ -208,6 +208,36 @@ def test_a_claude_session_counts_the_prompts_the_person_gave(tmp_path):
     assert trace.claude_prompt_count(p) == 3
 
 
+def test_a_claude_prompt_is_one_the_extracted_text_recognises(tmp_path):
+    """One rule recognises a prompt and reads it: string and block content are prompts, and
+    what the reader reports is what the person typed. Absent or non-textual content is no
+    prompt, while empty text still is one; a tool result, a local command's output, an
+    interrupt marker and a compaction summary are none, and a background-task notification
+    stays out of the count (it still starts a turn)."""
+    from tokeneconomizer.trace import claude as claude_reader
+
+    def user(content):
+        return {"type": "user", "message": {"role": "user", "content": content}}
+    events = [
+        user("fix the test"),
+        user([{"type": "text", "text": "and the docs"}, {"type": "image", "source": {}}]),
+        user([]),
+        user([{"type": "image", "source": {}}]),
+        user(""),
+        user(None),
+        {"type": "user", "message": {"role": "user"}},
+        user({"unexpected": "shape"}),
+        user([{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]),
+        user("<local-command-stdout>done</local-command-stdout>"),
+        user("[Request interrupted by user]"),
+        {"type": "user", "isCompactSummary": True, "message": {"role": "user",
+                                                              "content": "continued"}},
+    ]
+    assert [text for _pos, _at, text in claude_reader.claude_prompts(events)] == [
+        "fix the test", "and the docs", "", "", ""]
+    assert trace.claude_prompt_count(_jsonl(tmp_path / "c.jsonl", events)) == 5
+
+
 def test_a_claude_local_command_is_no_prompt(tmp_path):
     """Claude Code runs a local command (`/context`, `/usage`, `/clear`, ...) itself and writes
     it as a meta caveat, the command as the caveat's child, and its output (2.1.325). The model
@@ -226,13 +256,20 @@ def test_a_claude_local_command_is_no_prompt(tmp_path):
              "            <command-args></command-args>"),
         user("c3", "c2", "<local-command-stdout>Context Usage</local-command-stdout>")]
     assert trace.claude_prompt_count(_jsonl(tmp_path / "l.jsonl", local)) == 0
-    p = _jsonl(tmp_path / "m.jsonl", [
+    events = [
         user("u1", None, "fix the test"),
         {"type": "assistant", "uuid": "a1", "parentUuid": "u1",
          "message": {"role": "assistant", "content": "done"}},
         *local,
-        user("u2", "c3", "<command-name>/tokeneconomizer:status</command-name>")])
-    assert trace.claude_prompt_count(p) == 2
+        user("u2", "c3", [{"type": "text", "text": "<command-name>/review</command-name>"}]),
+        user("u3", "u2", "[Request interrupted by user]"),
+        user("u4", "u3", "background task done", origin={"kind": "task-notification"}),
+    ]
+    from tokeneconomizer.trace.claude import claude_prompts
+    extracted = claude_prompts(events)
+    assert [(pos, text) for pos, _at, text in extracted] == [
+        (0, "fix the test"), (5, "<command-name>/review</command-name>")]
+    assert trace.claude_prompt_count(_jsonl(tmp_path / "m.jsonl", events)) == len(extracted)
 
 
 def test_a_claude_background_task_notification_is_no_prompt(tmp_path):
@@ -482,3 +519,54 @@ def test_the_loop_guard_and_the_capability_audit_skip_a_non_object_line(tmp_path
     p = tmp_path / "exec.jsonl"
     p.write_text("\n".join(_around_non_objects([reconnect])))
     assert inspect_usage(str(p))["reconnects"] == 1
+
+
+def test_the_loop_guard_folds_the_pi_streams_tool_calls():
+    """pi's agent loop streams `tool_execution_start/end` under its own names. A guard that
+    read only the Claude/Copilot schemas would see no completed calls on a pi lane, never
+    fire, and file a row that reads like a mechanism with nothing to do -- so the fold is
+    here, in the shared parser, rather than in a second one per agent."""
+    import json
+    from tokeneconomizer.loopguard.state import completed_calls
+    pend = {}
+    start = {"type": "tool_execution_start", "toolCallId": "c1", "toolName": "bash",
+             "args": {"command": "pytest -q"}}
+    end = {"type": "tool_execution_end", "toolCallId": "c1", "toolName": "bash",
+           "result": {"content": [{"type": "text", "text": "2 failed"},
+                                  {"type": "text", "text": "see log"}]}}
+    assert list(completed_calls(json.dumps(start), pend)) == []
+    assert list(completed_calls(json.dumps(end), pend)) == [
+        ("bash", {"command": "pytest -q"}, "2 failed\nsee log")]
+    # A start with no end leaves the call pending rather than inventing a result.
+    assert pend == {}
+    list(completed_calls(json.dumps({"type": "tool_execution_start", "toolCallId": "c2",
+                                     "toolName": "read", "args": {"path": "a.ts"}}), pend))
+    assert "c2" in pend
+
+
+def test_a_pi_run_reports_the_tools_it_actually_loaded(tmp_path):
+    """The untooling judge reads the catalog to know what it could drop. pi's `toolsAdded`
+    rides on the system `message_start` (inside `message`, not on the event), so a parser
+    that looked at the event's top level would return {} and the arm would silently behave
+    as its baseline -- the defect the harness logs as "can drop NOTHING"."""
+    from tokeneconomizer import trace
+    import json
+    run = tmp_path / "run"
+    run.mkdir()
+    event = {"type": "message_start", "message": {
+        "role": "system", "toolsAdded": [
+            {"name": "read", "description": "Read file contents"},
+            {"name": "bash", "description": "Execute bash commands"}]}}
+    (run / "transcript.jsonl").write_text(json.dumps(event) + "\nnot json\n")
+    cat, source = trace.parse_catalog_with_source(str(run), "pi")
+    assert source == "pi_tools_added"
+    assert cat == {"read": "Read file contents", "bash": "Execute bash commands"}
+
+
+def test_the_package_surface_carries_no_knowledge_only_reader():
+    """The trace package exports only what the native mechanisms call: Knowledge reads its
+    sessions through the reader modules directly (`trace.claude`, `trace.copilot`, `trace.pi`),
+    so a Knowledge-only reader with no native caller never joins the package surface (#43)."""
+    for name in ("claude_prompt_text", "claude_prompts", "claude_replies", "copilot_prompts",
+                 "copilot_replies", "pi_prompts", "pi_replies", "pi_positions", "epoch"):
+        assert not hasattr(trace, name), name

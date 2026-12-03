@@ -17,6 +17,8 @@ original launches used:
     trimech         inject-only + untool-only + spiral-only         (Claude / Copilot)
     trimech-web     trimech + --spiral-nudge-llm --spiral-frozen-envelope 30
                                                                     (short Web-Bench streams)
+    knowledge-only  Knowledge alone; tool pruning and loop guard off (ticket #29)
+    knowledge-microskills  knowledge-only + inject-only (tool pruning and loop guard off)
     codex-untool    --codex-recent-adaptive-untool-v7               (Codex untooling)
     codex-spiral    --codex-spiral-resume --codex-spiral-profile defensive
     codex-spiral-postgreen   the shipped post-green-v3 finalize alone (ablation)
@@ -31,7 +33,13 @@ original launches used:
     trimech-rtk / -repomap     trimech co-activated with one of them
 
 The single-mechanism arms use the SAME parameters trimech co-activates, so each is a true
-ablation of it rather than a separately tuned arm. The external tool scaffolds are
+ablation of it rather than a separately tuned arm. The Knowledge arms are the same idea
+against the naive cell: `knowledge-only` is `baseline` plus Knowledge, and
+`knowledge-microskills` is `knowledge-only` plus `inject-only`'s own settings. Knowledge does
+not ride the `injected` prefix -- it is delivered by a `knowledge_after_tool` hook that a
+runner calls after an executed tool call -- so a runner without that parameter is REFUSED for
+these arms instead of running as a baseline under their name (see
+`require_knowledge_channel`). The external tool scaffolds are
 implemented in `experiments/te_bench/baselines/` and install into the task container; a
 misconfigured one fails at runner construction rather than producing rows that merely look
 like a scaffold result.
@@ -69,6 +77,7 @@ import json
 import os
 import sys
 import time
+from dataclasses import asdict
 
 _EXPERIMENTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)),  # _env, sweep_plan
@@ -136,7 +145,8 @@ class StubRunner:
         with open(path, "w", encoding="utf-8") as fh:
             fh.write("\n".join(json.dumps(x) for x in lines))
 
-    def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path, **run_kwargs):
+    def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,
+                 knowledge_after_tool=None, **run_kwargs):
         os.makedirs(run_dir_path, exist_ok=True)
         self._write_transcript(run_dir_path)
         idx = int(task.get("_index", 0))
@@ -158,6 +168,14 @@ class StubRunner:
             "model": billed,
             "codex_spiral_nudges": 0,
         }
+        if knowledge_after_tool is not None:
+            # Delivered the way a real runner delivers it: after a call the transcript shows.
+            # No checkout is named, so a Knowledge arm runs its hook and injects nothing --
+            # the stub proves the CHANNEL, never a delivery.
+            block = knowledge_after_tool("Read", {"file_path": "setup.py"}, "...",
+                                         workspace=None, ok=True)
+            row["knowledge_after_tool_calls"] = 1
+            row["knowledge_injected_chars"] = len(block or "")
         return row, run_dir_path
 
 
@@ -213,6 +231,29 @@ def load_runner(spec, agent, model=None, scaffold=None):
                 f"experiments/te_bench/baselines/) or pick an arm without one.")
         os.environ.setdefault("TE_SCAFFOLD", scaffold)
     return factory(**kw) if kw else factory()
+
+
+def require_knowledge_channel(runner, spec):
+    """Refuse a runner that cannot deliver Knowledge after a tool call.
+
+    The hook rides in `run_kwargs`, so a runner that takes only `**run_kwargs` would swallow
+    it and run exactly as a baseline while its rows are filed under a Knowledge arm's name --
+    the same class of error as a harness that ignores `--agent`, and the same answer
+    `load_runner` gives a scaffold it cannot install: refuse, before the first paid task. A
+    runner delivers Knowledge by naming `knowledge_after_tool` in its `run_task` signature,
+    which is the only proof that it calls the hook.
+    """
+    try:
+        params = inspect.signature(runner.run_task).parameters
+    except (AttributeError, TypeError, ValueError):
+        params = {}
+    if "knowledge_after_tool" not in params:
+        raise SystemExit(
+            f"runner {spec!r} does not accept a `knowledge_after_tool` parameter, but this "
+            f"arm activates Knowledge. A runner that took the hook in **run_kwargs and "
+            f"dropped it would file rows that look like a Knowledge cell with nothing "
+            f"injected. Add the parameter and call it after each executed tool call (see "
+            f"`te_bench.knowledge_stage`), or pick an arm without Knowledge.")
 
 
 def load_adapter(name, tasks_file, repo=""):
@@ -328,7 +369,7 @@ def main():
                     help="arm to run; %s additionally install an external tool scaffold "
                          "(experiments/te_bench/baselines/)"
                          % ", ".join(sorted(SCAFFOLD_ARMS)))
-    ap.add_argument("--agent", default="claude", choices=["claude", "copilot", "codex"],
+    ap.add_argument("--agent", default="claude", choices=["claude", "copilot", "codex", "pi"],
                     help="the sealed agent (selects transcript schema + generic-vs-codex "
                          "mechanisms)")
     ap.add_argument("--repo", default="", help="repo slug, e.g. pydata/xarray")
@@ -356,7 +397,7 @@ def main():
     # no such calls. A model id is refused rather than quietly diverting the ledger.
     ap.add_argument("--optimizer-model", default="agent",
                     help="agent label whose model runs the between-task optimizer "
-                         "(agent|claude|copilot|codex...); NOT a model id")
+                         "(agent|claude|copilot|codex|pi...); NOT a model id")
     ap.add_argument("--max-turns", type=int, default=80)
     ap.add_argument("--fresh", action="store_true",
                     help="ignore any saved cross-task state (start the stream cold)")
@@ -397,6 +438,10 @@ def main():
     os.environ["TE_OPTIMIZER_PREFLIGHT"] = "1" if needs_optimizer(config) else "0"
     adapter = load_adapter(args.adapter, args.tasks_file, args.repo)
     runner = load_runner(args.runner, args.agent, args.model, arm.scaffold)
+    if config.knowledge.enabled:
+        # Before the first paid task: a runner with no delivery channel would file this
+        # arm's rows as a Knowledge cell that never injected anything.
+        require_knowledge_channel(runner, args.runner)
     tasks = load_tasks(args.tasks_file, args.repo, args.limit, args.workload)
     if not tasks:
         raise SystemExit("no tasks after filtering")
@@ -455,6 +500,11 @@ def main():
                 row.setdefault("seed", args.seed)
                 row.setdefault("run_dir", saved_dir)
                 row["optimizer_tokens"] = row.get("optimizer_tokens", 0) + (opt_tokens or 0)
+                if config.knowledge.enabled:
+                    # The parameters ACTUALLY used, in the artifact a reader and the
+                    # aggregator see: run_config.json is the harness's, and it knows nothing
+                    # of a mechanism the harness does not implement.
+                    row["knowledge_config"] = asdict(config.knowledge)
                 lift_overhead(row, srow)
 
                 with open(os.path.join(saved_dir, "row.json"), "w", encoding="utf-8") as fh:

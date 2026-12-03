@@ -28,19 +28,21 @@ meet, and the only place an arm name maps to either.
 """
 import collections
 
-from tokeneconomizer.config import EconomizerConfig, InjectionConfig, ToolingConfig, SpiralConfig
+from tokeneconomizer.config import (EconomizerConfig, InjectionConfig, KnowledgeConfig,
+                                    SpiralConfig, ToolingConfig)
 
 __all__ = ["Arm", "cfg", "arm"]
 
 Arm = collections.namedtuple("Arm", "mode cfg env scaffold")
 
 
-def cfg(injection=None, tooling=None, spiral=None):
+def cfg(injection=None, tooling=None, spiral=None, knowledge=None):
     """An `EconomizerConfig` with every unnamed mechanism left at its inert default."""
     return EconomizerConfig(
         injection=injection or InjectionConfig(),
         tooling=tooling or ToolingConfig(),
-        spiral=spiral or SpiralConfig())
+        spiral=spiral or SpiralConfig(),
+        knowledge=knowledge or KnowledgeConfig())
 
 
 def arm(mode, config, env=None, scaffold=None):

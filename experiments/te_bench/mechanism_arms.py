@@ -11,10 +11,10 @@ imports nothing from `te_bench.baselines`.
 mechanism active (`rtk`, `serena`, `repomap`).
 """
 from ._armspec import arm, cfg
-from tokeneconomizer.config import InjectionConfig, ToolingConfig, SpiralConfig
+from tokeneconomizer.config import InjectionConfig, KnowledgeConfig, SpiralConfig, ToolingConfig
 
-__all__ = ["MECHANISM_ARMS", "INJECT", "ENVFACTS", "ENVFACTS_PLUS", "UNTOOL", "SPIRAL",
-           "SPIRAL_WEB", "CODEX_UNTOOL", "CODEX_SPIRAL", "CODEX_SPIRAL_POSTGREEN"]
+__all__ = ["MECHANISM_ARMS", "INJECT", "KNOWLEDGE", "ENVFACTS", "ENVFACTS_PLUS", "UNTOOL",
+           "SPIRAL", "SPIRAL_WEB", "CODEX_UNTOOL", "CODEX_SPIRAL", "CODEX_SPIRAL_POSTGREEN"]
 
 # The proven single-mechanism flag sets, split out of `trimech` so each mechanism can be
 # measured on its own. They are the SAME parameters trimech co-activates -- an arm that
@@ -66,6 +66,14 @@ SPIRAL = dict(guard=True, judge=True, nudge=True)  # spiral guard -> judge -> nu
 # Web-Bench's streams are 20-21 tasks, too short for the within-stream p90 envelope to warm
 # up, so its spiral arms pre-register one and write the nudge with the LLM.
 SPIRAL_WEB = dict(SPIRAL, nudge_llm=True, frozen_envelope=30.0)
+
+
+# ---- Knowledge, on the same harness ------------------------------------------------------
+# The two arms of the Knowledge comparison (ticket #29). Both read THIS one dict, so the two
+# arms that activate Knowledge can never disagree about a Knowledge parameter, and neither
+# turns tool pruning or the loop guard back on: against `baseline` the only difference is
+# Knowledge, and `knowledge-microskills` adds the micro-skills arm (`inject-only`) on top.
+KNOWLEDGE = dict(enabled=True)
 
 
 def _trimech(spiral=SPIRAL, **kw):
@@ -120,6 +128,21 @@ MECHANISM_ARMS = {
     "spiral-only-web": arm(
         "standalone",
         lambda: cfg(spiral=SpiralConfig(**SPIRAL_WEB))),
+
+    # ---- Knowledge, alone and with micro-skills ------------------------------------------
+    # `knowledge-only` is naive plus Knowledge, with tool pruning and the loop guard inert:
+    # the arm that isolates Knowledge's own effect against `baseline`. Injection stays off, so
+    # `mode` stays `standalone` -- the micro-skill prefix is not what this arm delivers.
+    "knowledge-only": arm(
+        "standalone",
+        lambda: cfg(knowledge=KnowledgeConfig(**KNOWLEDGE))),
+    # Knowledge plus the micro-skills arm, at `inject-only`'s own parameters (never retuned
+    # here: an arm that moved both would not attribute a difference to either). `manual4` is
+    # the mode label injection carries, exactly as on `inject-only` and `trimech`.
+    "knowledge-microskills": arm(
+        "manual4",
+        lambda: cfg(injection=InjectionConfig(**INJECT),
+                    knowledge=KnowledgeConfig(**KNOWLEDGE))),
 
     # ---- all three active ----------------------------------------------------------------
     # trimech = manual4 injection + evidence untooling(3)+judge + spiral guard/judge/nudge

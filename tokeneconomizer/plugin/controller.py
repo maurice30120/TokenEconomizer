@@ -8,8 +8,12 @@
                       in the background
     UserPromptSubmit  open a prompt-turn for the loop guard; on a session's first prompt, add
                       the repository map (`repomap=on`)
-    PostToolUse       fold the call into the turn's guard; a redirect when it first says the
-                      turn is stuck, then a notice to the person saying how to stop it
+    PostToolUse       with `knowledge=on`, when the call names a Knowledge's file or one of its
+                      symbols, add the Knowledge that mention makes relevant (once per session,
+                      after the result: no host accepts context before); fold the call into the
+                      turn's guard; keep the bytes a Pi `read` returned, for the fold; a redirect
+                      when it first says the turn is stuck, then a notice to the person saying
+                      how to stop it
     Stop              close the turn; an ended-green turn feeds the repository's envelope
     SessionEnd        hand the session to a detached `te fold`
 
@@ -52,6 +56,7 @@ class LiveController:
         self.cfg = ctx.config
         self.sid = self.host.session_id(self.p)
         self.replaying = False      # a queued event applied later: no one reads its answer
+        self._knowledge_ctl = None  # built only where Knowledge is on (see `_knowledge`)
 
     # ---- plumbing -----------------------------------------------------------------------
     def _sess_name(self):
@@ -103,6 +108,15 @@ class LiveController:
         self.ctx.settle()
         self.cfg = self.ctx.config
         event = self.p.get("hook_event_name") or ""
+        if event == "PostToolUse" and self.cfg.knowledge and self.host.name == "pi":
+            # At the instant of the read, and only then: the file may change before the fold.
+            # Imported here, as the rest of the Knowledge code is: a host with Knowledge off
+            # never pays for it.
+            from ..knowledge import capture
+            try:
+                capture.record(self.store, self.sid, self.ctx, self.p)
+            except Exception:
+                self._record_error()
         if event in ("SessionStart", "UserPromptSubmit"):
             try:
                 ensure_launcher(self.ctx.env)
@@ -111,15 +125,47 @@ class LiveController:
         handler = self.handler(event)
         return hookqueue.run(self, event, handler) if handler else {}
 
+    # ---- Knowledge ------------------------------------------------------------------------
+    def _knowledge(self):
+        """The Knowledge controller of this hook call, imported and built only where Knowledge
+        is on, so a Knowledge-off session loads none of it. It owns this event's mention
+        detection, reused by everything that asks (the queue decision, the `files_named`
+        record, the injection) while the Knowledge state holds."""
+        if self._knowledge_ctl is None:
+            from ..knowledge.controller import KnowledgeController, NativeSeams
+            self._knowledge_ctl = KnowledgeController(
+                self.ctx, self.host, self.cfg, self.p,
+                NativeSeams(session=self._session, save=self._save, log=self._log,
+                            record_error=self._record_error,
+                            replaying=lambda: self.replaying))
+        return self._knowledge_ctl
+
+    def knowledge_on_tool(self):
+        """Does this tool hook bring Knowledge? Only when the call names a covered file or
+        symbol, on a host verified to put its context after the result without rewriting the
+        cached prefix."""
+        if not (self.cfg.knowledge and not self.cfg.shadow and self.host.tool_context
+                and self.p.get("hook_event_name") == "PostToolUse"):
+            return False
+        return self._knowledge().reports_named()
+
     # ---- SessionStart -----------------------------------------------------------------
     def session_start(self):
         source = self.p.get("source") or "startup"
+        retained = self.p.get("retained_knowledge_reads")
+        if (source == "compact" and self.host.name == "pi" and isinstance(retained, list)
+                and self.cfg.knowledge):
+            return self._knowledge().compact_pi(retained)
+        fresh = source in ("startup", "new", "clear", "compact")
         s = self._session()
         s["source"] = source
+        if fresh and self.cfg.knowledge:
+            self._knowledge().reset(s)
         s.setdefault("cwd", self.host.cwd(self.p, self.ctx.env))
         outputs = []
         seen = self.store.read("notices.json") or {}
         seen_before = dict(seen)
+        text = ""
 
         if self.cfg.microskills != "off":
             inj = self.store.read("injection.json") or {}
@@ -127,7 +173,6 @@ class LiveController:
             # A resumed or forked conversation already carries what the first start injected,
             # where the agent replays it; a cleared or compacted one has lost it. ("new" is
             # Copilot's word for "startup".)
-            fresh = source in ("startup", "new", "clear", "compact")
             if not fresh and not self.host.keeps_start_context:
                 # The agent rebuilt the conversation without what its first start added: the
                 # same text again puts it back as it was (and as its prompt cache has it), so a
@@ -301,8 +346,8 @@ class LiveController:
         return summary
 
     def user_prompt(self):
-        if self.cfg.loopguard == "off" and not (self.cfg.repomap == "on"
-                                             and self.host.prompt_context):
+        if self.cfg.loopguard == "off" and not (
+                self.cfg.repomap == "on" and self.host.prompt_context):
             return {}
         s = self._session()
         outputs = []
@@ -419,7 +464,15 @@ class LiveController:
         return AsyncJudge(self.ctx, self.sid, thr.get("judge_confidence"))
 
     def post_tool(self):
-        if self.cfg.loopguard == "off" or self.host.is_subagent(self.p):
+        if self.host.is_subagent(self.p):
+            return {}
+        out = {}
+        if self.cfg.knowledge and self.p.get("hook_event_name") == "PostToolUse":
+            out = self._knowledge().on_tool()
+        return merge_outputs(out, self._guard_tool()) if out else self._guard_tool()
+
+    def _guard_tool(self):
+        if self.cfg.loopguard == "off":
             return {}
         # The answer names the event it answers: Claude Code rejects a PostToolUseFailure answer
         # labelled PostToolUse ("Hook returned incorrect event name", 2.1.306) and drops it whole,

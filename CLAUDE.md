@@ -7,14 +7,18 @@ See `README.md` for the overview and the method, `docs/PLUGIN.md` for the design
 agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
 
 ## Layout
-- `tokeneconomizer/` — the one Python package, standard library only
+- `tokeneconomizer/` — the one Python package (Tree-sitter supports Knowledge symbol proofs)
   - `microskills/` — learn repository facts from finished sessions; render the injected block
   - `toolprune/` — unused-tool evidence and the deny-list proposal; Codex capability packages
   - `loopguard/` — the per-call failure-loop guard and its per-repository envelope
+  - `knowledge/` — Knowledge (experimental, off by default): what sessions verifiably read, the
+    evidence-backed Knowledge proposed from it, and the injection of Relevant Knowledge after a
+    tool call names a covered file or symbol (symbol or file contracts)
   - `trace/` — each agent's session-log format (Claude Code, Codex, Copilot CLI, Pi, opencode,
     Cursor, Grok Build, Hermes Agent, Antigravity CLI, Factory Droid)
   - `plugin/` — the runtime: hook dispatch, per-repository state, settings, the `te` CLI
-  - `config.py`, `ledger.py`, `pricing.py`, `domain.py`, `stage.py` — shared by all three
+  - `config.py`, `ledger.py`, `pricing.py`, `domain.py`, `stage.py` — shared by all the
+    mechanisms
 - `plugin/` — the installable plugin directory: manifests per agent, hook files, launchers
   (`scripts/te`, `scripts/te-hook`), slash commands (`slash-commands/`, named in the Claude Code
   and Copilot manifests, since Codex would turn a `commands/` folder into duplicate skills), Codex
@@ -31,10 +35,10 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
 - `tests/` — offline tests for the package and the plugin
 
 ## Conventions
-- The mechanisms (`microskills`, `toolprune`, `loopguard`, `trace`) never import
+- The mechanisms (`microskills`, `toolprune`, `loopguard`, `knowledge`, `trace`) never import
   `tokeneconomizer.plugin`, and nothing under `tokeneconomizer/` imports `experiments/`; both
   are pinned by `tests/test_plugin_package.py`.
-- Standard library only, Python >= 3.10. A hook must start fast and fail open: any exception in
+- Python >= 3.10; standard library only except the Tree-sitter dependencies used for Knowledge symbol proofs; proof falls back to file-level when the parser is unavailable. A hook must start fast and fail open: any exception in
   a hook becomes `{}` and a line in `~/.tokeneconomizer/errors.log`.
 - On-disk state names (`injection.json`, `untool.json`, `envelope.json`, event kinds) are a
   compatibility surface; renaming them strands what users have learned.

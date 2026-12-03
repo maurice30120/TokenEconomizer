@@ -350,7 +350,7 @@ start each session with `pi --extension /path/to/TokenEconomizer/plugin/pi/token
 using your clone's full path; `git pull` in the clone updates it.
 
 **2. Check it.** Start a new Pi session and type `/te status`. The commands are `/te status`,
-`/te microskills`, `/te config …` and `/te repos`; from a terminal, inside the repository,
+`/te microskills`, `/te knowledge`, `/te config …` and `/te repos`; from a terminal, inside the repository,
 `~/.tokeneconomizer/bin/te --host pi <command>`. Tool pruning does not apply: Pi loads four
 tools. In print and JSON modes the plugin's notices go to stderr. A turn that is still stuck
 after the loop guard's redirect gets a notice: press **Esc** to abort it, or Ctrl+C to end a
@@ -777,6 +777,9 @@ repository is not used by Codex there), while settings are shared by every agent
 | `microskills` | the facts it injects at session start, and those still forming |
 | `microskills forget ID …` | stop injecting the facts with these ids (as `microskills` lists them), and never learn them again under that id or from the same evidence; an unknown id changes nothing |
 | `microskills unforget ID …` | bring forgotten facts back, with the evidence they had |
+| `knowledge` | the Knowledge entries learned here, with their proofs, sources and the range a partial read returned (Knowledge on or off) |
+| `knowledge forget ID …` | stop injecting those entries, and never learn them again under that id; an unknown id changes nothing |
+| `knowledge unforget ID …` | bring forgotten Knowledge entries back, as they were |
 | `toolprune` | the deny list: what it left out, what it would leave out next, and the evidence |
 | `toolprune apply [ITEM …]` | apply a waiting proposal (with `toolprune=propose`), or the named items; from the next session |
 | `toolprune restore [ITEM …]` | give back the plugin's entries (all, or the named ones); they are not removed again |
@@ -806,9 +809,13 @@ How to run them:
 | Antigravity CLI | none (run from a terminal) | `~/.tokeneconomizer/bin/te --host antigravity <command>` (on Windows: `<plugin>\scripts\te.cmd --host antigravity <command>`, in the repository) |
 | Factory Droid | `/tokeneconomizer-<command>` | `~/.tokeneconomizer/bin/te --host droid <command>` |
 
-`doctor`, `history`, `repomap` and `microskills forget`/`unforget` run from a terminal (or as `/te …` on
-Pi); there is no slash command or Codex skill for them. Quote a fact id that holds spaces or shell
-characters: `te microskills forget 'form_repair:run_tests:pytest -q'`.
+`doctor`, `history`, `repomap`, `knowledge` and `microskills forget`/`unforget` run from a
+terminal (or as `/te …` on Pi); there is no slash command or Codex skill for them. Quote an id
+that holds spaces or shell characters: `te microskills forget 'form_repair:run_tests:pytest -q'`.
+
+`microskills` and `knowledge` are two mechanisms with two views: `microskills` lists the facts
+injected at session start, `knowledge` the entries given after a tool call names a covered file
+or symbol, and `status` summarises both.
 
 Inside an agent, each command is one model turn; from a terminal it costs nothing. Codex asks
 before a command that changes something (`config set`, `toolprune restore`, ...), since it

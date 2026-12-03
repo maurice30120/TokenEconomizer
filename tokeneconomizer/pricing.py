@@ -74,6 +74,9 @@ MODEL_WEIGHTS = {
                                     cache_write_1h=2.0),
     "claude-sonnet-5":         dict(input=1.0, cache_read=0.10,   cache_write=1.25,  output=5.0,
                                     cache_write_1h=2.0),
+    # Mistral's list price for this id (pi's model catalog, 2026-12-02): $0.30 in /
+    # $0.007 cached / $1.20 out per 1M, so ratios against a $0.30 input.
+    "deepseek-v4-1-flash-1017": dict(input=1.0, cache_read=0.0233, cache_write=0.0,  output=4.0),
     "gemini-2.5-pro":          dict(input=1.0, cache_read=0.096,  cache_write=0.0,   output=8.0),
     "gemini-3-flash-preview":  dict(input=1.0, cache_read=0.10,   cache_write=0.0,   output=6.0),
     "gemini-3.1-pro-preview":  dict(input=1.0, cache_read=0.10,   cache_write=0.0,   output=6.0),

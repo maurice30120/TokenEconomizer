@@ -65,7 +65,8 @@ class PrefixStage(Stage):
     name = "prefix"
 
     def __init__(self, cfg, repo, results_root, fresh,
-                 runner=None, optimizer_model="agent", adapter=None, agent=None):
+                 runner=None, optimizer_model="agent", adapter=None, agent=None,
+                 shared_propose=None):
         self.results_root = results_root
         self.adapter = adapter
         self.agent = agent
@@ -99,6 +100,7 @@ class PrefixStage(Stage):
                     else Distiller.load(repo, results_root, runner=runner,
                                         model=optimizer_model, external_facts=external,
                                         vocab=vocab))
+            dist.shared_propose = shared_propose
             if env is not None:
                 self.reason = "envfacts+manual-distill"
                 self.distiller = ComposedDistiller(env, dist)
@@ -135,7 +137,10 @@ class PrefixStage(Stage):
 
 # ---- forgetting a fact by hand ---------------------------------------------
 def _saved_layers(repo, root, vocab=None):
-    """The distillers with state saved under `root`, loaded: the environment layer first."""
+    """The distillers with state saved under `root`, loaded: the environment layer first.
+
+    The micro-skill layers alone: Knowledge keeps its own entries, with their own ids, in its
+    own state, and `te knowledge` forgets them."""
     from . import envfacts
     out = []
     for cls, sub in ((envfacts.EnvFactsDistiller, envfacts.STATE_SUBDIR),
@@ -164,10 +169,7 @@ def forget_facts(repo, root, ids, vocab=None, undo=False):
         did = layer.unforget(fid) if undo else layer.forget(fid)
         if did and layer not in changed:
             changed.append(layer)
-        fact = layer.facts.get(fid)
-        claim = (layer._claim_of(fact) if fact is not None
-                 else layer.forgotten.get(fid, {}).get("claim", ""))
-        out.append((fid, did, claim))
+        out.append((fid, did, layer.claim_of(fid)))
     for layer in changed:
         layer.save(root)
     return out

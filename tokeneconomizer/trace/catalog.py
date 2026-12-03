@@ -134,6 +134,42 @@ def parse_tool_catalog_claude(transcript_text, max_desc=200, snapshot=None):
     return {n: (snap.get(n, "") or "")[:max_desc] for n in names}
 
 
+def parse_tool_catalog_pi(transcript_text, max_desc=200):
+    """Extract {tool_name: short_description} for a pi run, from its own JSON stream.
+
+    pi does not dump a tool schema the way the Claude init event or the Copilot debug log
+    does; what it does emit, on the system `message_start`, is the `toolsAdded` list -- every tool it
+    actually loaded, WITH its description. That is the same fact the other two sources
+    carry (what the agent was really sent, not a static default surface), so this reads it
+    rather than returning a fixed catalog: an arm whose tool set changed must show that.
+
+    A `-e` extension's tools appear there too, which is what makes this usable for a lane
+    that installs one. Lines that do not parse, and events without the key, are skipped.
+    """
+    if not transcript_text:
+        return {}
+    cat = {}
+    for line in transcript_text.splitlines():
+        if "toolsAdded" not in line:
+            continue
+        try:
+            ev = json.loads(line)
+        except Exception:
+            continue
+        # `toolsAdded` rides on the `message_start` event's MESSAGE, not on the event
+        # itself (pi 1.7.0), so read both spellings rather than pinning one.
+        added = ((ev or {}).get("toolsAdded")
+                 or ((ev or {}).get("message") or {}).get("toolsAdded") or [])
+        for item in added:
+            if not isinstance(item, dict):
+                continue
+            name = item.get("name")
+            if not name:
+                continue
+            cat[name] = str(item.get("description") or "")[:max_desc]
+    return cat
+
+
 def _read(path):
     try:
         return open(path, encoding="utf-8", errors="replace").read()
@@ -149,6 +185,10 @@ def catalog_sources(run_dir_path, agent):
         cat = parse_tool_catalog_claude(
             _read(os.path.join(run_dir_path, "transcript.jsonl")))
         return [("claude_transcript", cat)] if cat else []
+    if agent == "pi":
+        cat = parse_tool_catalog_pi(
+            _read(os.path.join(run_dir_path, "transcript.jsonl")))
+        return [("pi_tools_added", cat)] if cat else []
     dbg = _read(os.path.join(run_dir_path, "copilot_debug.log"))
     tr = _read(os.path.join(run_dir_path, "transcript.jsonl"))
     out = []
