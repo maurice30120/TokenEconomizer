@@ -513,12 +513,12 @@ class KnowledgeStage(Stage):
             for key in ("cards", "injected_tokens", "proposer_tokens"):
                 self.series_totals[key] = round(self.series_totals[key] + mine[key], 3)
         self._task = {
-            "ids": dict.fromkeys(self.knowledge.facts), "revs": {},
+            "ids": dict.fromkeys(self.knowledge.facts),
+            "revs": {fid: fact.spec.get("rev", 1)
+                     for fid, fact in self.knowledge.facts.items()},
             "last_propose": self.knowledge.last_propose,
             "injected": self.injected, "injected_tokens": self.injected_tokens,
             "opt_tokens": self.knowledge.opt_tokens}
-        self._task["revs"] = {fid: f.spec.get("rev", 1)
-                              for fid, f in self.knowledge.facts.items()}
 
     def ledger(self):
         """The mechanism ledger as the row states it: THIS task, and the series beside it.

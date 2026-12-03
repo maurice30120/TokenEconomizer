@@ -29,6 +29,15 @@ import pytest
 
 from te_bench.facade import Economizer
 
+# The series these tests drive, and the stand-ins it needs (see bench_series).
+from bench_series import (MATH, SeriesRunner, knowledge_candidate,  # noqa: E402
+                          native_candidate, run_series)
+
+
+def _reply(*candidates):
+    """The proposer's answer: the candidates it was given, and nothing else."""
+    return json.dumps({"extractors": [], "facts": list(candidates)})
+
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -169,15 +178,6 @@ def test_a_knowledge_arm_is_refused_on_the_lane_that_cannot_deliver_it():
         SP.resolve_arms("swebench", ["four-arms"])
     # the lane that does deliver them plans all four
     assert SP.resolve_arms("webbench", list(FOUR)) == list(FOUR)
-
-
-# =========================================================================================
-# criterion 3 / 5: the series these tests drive (see bench_series for the stand-ins)
-# =========================================================================================
-from bench_series import (MATH, SeriesRunner, knowledge_candidate,  # noqa: E402
-                          native_candidate, run_series)
-
-_reply = lambda *candidates: json.dumps({"extractors": [], "facts": list(candidates)})
 
 
 def test_the_combined_arm_proposes_once_for_both_kinds(tmp_path):
