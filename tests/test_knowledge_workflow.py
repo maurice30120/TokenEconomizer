@@ -360,11 +360,12 @@ def test_a_revision_replaces_the_stored_contract_at_once(tmp_path, monkeypatch):
         mentions=named_mentions(stage, "cat source.txt"))[0]
 
 
-def test_a_revision_whose_proofs_differ_is_refused_instead_of_overwriting(tmp_path):
+def test_a_revision_on_other_proofs_is_a_variant_and_overwrites_nothing(tmp_path):
     """A revision is a revision of the SAME contract. A candidate proposed on another version of
-    the code would replace a contract that is still valid in the checkout it was learned in, so
-    it is refused -- nothing overwrites an entry, and the refusal is what the fold records, with
-    the entry left exactly as it was. A revision whose proofs are the same is still a revision."""
+    the code cannot replace a contract that is still valid in the checkout it was learned in, so
+    it becomes a variant: a new identity standing on its own proofs, at its first revision, while
+    the entry it varies is left exactly as it was. A revision whose proofs are the same is still
+    a revision of the same entry."""
     from pathlib import Path
     (tmp_path / "source.txt").write_text("observed\n")
     stage = observed_stage(tmp_path)
@@ -374,20 +375,25 @@ def test_a_revision_whose_proofs_differ_is_refused_instead_of_overwriting(tmp_pa
     (fid,) = stage.facts
     observed_proof = [dict(proof) for proof in stage.facts[fid].spec["proof"]]
 
-    # The proposal now rests on another version of the file: another contract, not a revision.
+    # The proposal now rests on another version of the file: another contract, so a variant.
     (tmp_path / "source.txt").write_text("changed\n")
     fold_session(stage, tmp_path, 1, ("source.txt",))
-    assert stage._apply_proposals([], [{"id": fid, "claim": "Source is changed",
+    assert stage._apply_proposals([], [{"id": fid, "claim": "Source is observed",
                                        "injection": "card two",
                                        "sources": [{"ref": "s1/0.0"}],
-                                       "detector": {"kind": "proof"}}]) == 0
-    assert stage.rejected == {"conflicting-proofs": 1}
+                                       "detector": {"kind": "proof"}}]) == 1
+    assert stage.rejected == {}
+    variant = next(key for key in stage.facts if key != fid)
     assert (stage.facts[fid].spec["rev"], stage.facts[fid].claim) == (1, "Source is observed")
     assert stage.facts[fid].spec["proof"] == observed_proof
+    assert (stage.facts[variant].spec["rev"], stage.facts[variant].injection) == (1, "card two")
 
-    # The entry is still delivered where what it proves is still there.
+    # Each is delivered where what it proves is still there, and only there.
+    assert "card two" in stage.selection(mentions=named_mentions(stage, "cat source.txt"))[0]
+    assert "card one" not in stage.selection(mentions=named_mentions(stage, "cat source.txt"))[0]
     (tmp_path / "source.txt").write_text("observed\n")
     assert "card one" in stage.selection(mentions=named_mentions(stage, "cat source.txt"))[0]
+    assert "card two" not in stage.selection(mentions=named_mentions(stage, "cat source.txt"))[0]
 
     # The same proofs with a new wording is the revision revisions exist for.
     assert stage._admit({"id": fid, "claim": "Source is observed, restated",

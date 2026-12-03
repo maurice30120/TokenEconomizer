@@ -23,17 +23,56 @@ def proofs_of(spec):
     return [p for p in spec.get("proof") or () if isinstance(p, dict)]
 
 
-def proof_set(spec):
-    """A Knowledge's contract as a set of canonical proof spellings.
+# What makes a proof the contract it is, by the native evidence it stands on: a whole file's
+# bytes, or one declaration inside them. A symbol proof carries the qualified name and the
+# analysis versions its verification depends on; a file proof only its path and hash. Anything
+# else a stored proof carries is not what it proves.
+CONTRACT_FIELDS = {
+    "file": ("path", "sha256"),
+    "symbol": ("path", "symbol", "language", "grammar_version", "runtime_version", "sha256"),
+}
 
-    Two entries that prove the same things are one contract whatever order the proposer cited
-    its sources in, and only the proofs are compared: a source's session and the checkout it was
-    read in are provenance, not contract. Deliberately narrow while variants do not exist (#79
-    owns full equivalence): each proof is compared exactly as it stands, so the same bytes proved
-    as a file and as a symbol stay two different contracts, and nothing is re-derived here.
+
+def _hashable(value):
+    """A proof field as something a set can hold: a stored stock is a file a hand may edit, and a
+    contract this version cannot read still has to compare without raising."""
+    if isinstance(value, (str, int, float, bool, type(None))):
+        return value
+    return json.dumps(value, sort_keys=True, ensure_ascii=False)
+
+
+def proof_key(proof):
+    """One proof's contract spelling: the fields it is verified by, and the kind of native
+    evidence it is.
+
+    A proof with no kind is a file proof -- that is what `verify_proof` reads it as -- so the
+    two spellings are one contract. A symbol proof differs from a file proof of the same bytes by
+    its first element alone, and an unrecognised kind is compared whole rather than folded into
+    one of these: a contract this version cannot read is never equal to one it can.
     """
-    return frozenset(json.dumps(proof, sort_keys=True, ensure_ascii=False)
-                     for proof in proofs_of(spec))
+    kind = _hashable(proof.get("kind"))
+    kind = "file" if kind in (None, "file") else kind
+    fields = CONTRACT_FIELDS.get(kind)
+    if fields is None:
+        return ("other", json.dumps(proof, sort_keys=True, ensure_ascii=False))
+    return (kind,) + tuple(_hashable(proof.get(field)) for field in fields)
+
+
+def proof_set(spec):
+    """A Knowledge's contract: the set of its proofs' spellings (`proof_key`).
+
+    Two entries that prove the same things are one contract whatever order the proposer cited its
+    sources in, so the comparison is over a set and not over the stored list. Only the proofs are
+    compared: a source's session, and the checkout it was read in, are provenance recorded beside
+    the contract, not part of it.
+    """
+    return frozenset(proof_key(proof) for proof in proofs_of(spec))
+
+
+def description(claim):
+    """A Knowledge's description as duplication is judged: the case of a claim and the spaces
+    around it say nothing about which mechanism it explains."""
+    return claim.strip().casefold() if isinstance(claim, str) else claim
 
 
 def _file_identity(root, path):
@@ -185,9 +224,23 @@ class KnowledgeDistiller(Distiller):
             pass
         return super().update(transcript_path, iid=iid, resolved=resolved, edited=edited)
 
+    def proposer_catalogue(self):
+        """The stock as the proposer reads it: every entry this checkout's code still proves, as
+        `{id, claim}` pairs, with no Knowledge Allowance applied.
+
+        Validity is local, exactly as it is at delivery: an entry whose proofs these files no
+        longer hold is masked from the catalogue -- it would be masked from the conversation too
+        -- and kept in the stock, because another checkout may still verify it and nothing here
+        erases what it cannot prove. The catalogue is a listing, not a selection: it is what the
+        proposer may revise, and it is never cut to the cards or the tokens of one delivery.
+        """
+        return [{"id": fact.id, "claim": fact.claim}
+                for fact in self.facts.values()
+                if fact.injectable() and self.contract_valid(fact)]
+
     def _proposal_prompt(self):
         view = self.digest.view()
-        existing = {i: f.claim for i, f in self.facts.items()}
+        catalogue = self.proposer_catalogue()
         return (
             "Mine repository-specific Knowledge: explain one coherent, reusable mechanism "
             "per candidate, grounded only in retained code observations. A mechanism is how "
@@ -212,9 +265,12 @@ class KnowledgeDistiller(Distiller):
             "command. scope, confirm, contradict and fired are the native Fact's command "
             "regexes and mean nothing to a Knowledge. The engine computes and verifies "
             "the proof; do not propose one.\n"
-            "Existing Knowledge as id: claim (reuse an id to revise content, sources or "
-            "detector; do not paraphrase under a new id):\n"
-            + json.dumps(existing, ensure_ascii=False)
+            "Existing Knowledge, as id and claim: every entry this checkout's code still "
+            "proves, the whole stock and not a selection (reuse an id to revise that entry on "
+            "the proofs it stands on; a candidate that proves other things becomes an entry of "
+            "its own, beside the one it varies, and the same claim on equivalent proofs is an "
+            "exact duplicate and is refused):\n"
+            + json.dumps(catalogue, ensure_ascii=False)
             + f"\nRepo: {self.repo}\n\n"
             "sources must contain one or more {ref, symbol?} entries from the digest below, "
             "all supporting the same mechanism, each enough to establish one side of the "
@@ -312,30 +368,50 @@ class KnowledgeDistiller(Distiller):
                 return origin
         return None
 
+    def exact_duplicate(self, spec):
+        """Is some entry of this stock already the same mechanism on the same contract?
+
+        A duplicate is both halves at once: the same description -- the case of a claim and the
+        spaces around it say nothing -- and an equivalent proof set. Either half alone is an
+        entry of its own: another version of the code may carry the same description, and two
+        distinct mechanisms may stand on the same proofs. Deciding it over the whole stock keeps
+        the refusal independent of the id a proposal happens to name, and saying nothing about
+        meaning keeps it deterministic: no semantics are inferred and no model is asked.
+        """
+        key, contract = description(spec.get("claim")), proof_set(spec)
+        return any(description(self._claim_of(fact)) == key and proof_set(fact.spec) == contract
+                   for fact in self.facts.values())
+
     def _admit_knowledge(self, spec):
+        """Admit one Knowledge, as a new entry, a revision of the entry the proposal names, or a
+        variant of it.
+
+        A revision is asked for by naming a stored id, and changes what that entry says on the
+        same contract: the identity, the proofs and the lifecycle stay, the revision number
+        moves. The stock is shared by every checkout of the repository and the code each one holds
+        differs, so a proposal on OTHER proofs is another version of the mechanism, not a
+        revision of this one: it becomes a variant -- a new identity of its own, at its first
+        revision, standing on its own proofs -- and the entry it varies is left exactly as it was,
+        because another checkout may still verify it. A description and a contract that are both
+        already in the stock are refused as an exact duplicate instead (`exact_duplicate`).
+        """
         original_id = spec["id"]
         if original_id in self.forgotten:
             return False, "forgotten"
-        if original_id not in self.facts:
-            if any(f.claim == spec["claim"] for f in self.facts.values()):
-                return False, "duplicate"
-            spec["id"], spec["rev"] = uuid.uuid4().hex, 1
-            self.facts[spec["id"]] = self.FACT_CLS(spec, now=self.now)
-            return True, "admitted"
-        old = self.facts[original_id]
-        same_contract = proof_set(old.spec) == proof_set(spec)
-        if (same_contract and old.claim == spec["claim"] and old.injection == spec["injection"]
-                and old.spec.get("detector") == spec["detector"]):
-            return False, "revise-noop"
-        if not same_contract:
-            # One entry, one contract. The stock is shared by every checkout of the repository,
-            # and an entry is valid wherever its code holds: a revision proposed on other proofs
-            # would overwrite what another checkout still verifies. Refused, and the stored entry
-            # is left exactly as it was, until variants can keep both (#79).
-            return False, "conflicting-proofs"
-        spec["rev"] = old.spec.get("rev", 1) + 1
-        self.facts[original_id] = self.FACT_CLS(spec, now=self.now)
-        return True, "revised"
+        old = self.facts.get(original_id)
+        if old is not None and proof_set(old.spec) == proof_set(spec):
+            if (description(self._claim_of(old)) == description(spec.get("claim"))
+                    and old.injection == spec.get("injection")
+                    and old.spec.get("detector") == spec.get("detector")):
+                return False, "revise-noop"
+            spec["rev"] = old.spec.get("rev", 1) + 1
+            self.facts[original_id] = self.FACT_CLS(spec, now=self.now)
+            return True, "revised"
+        if self.exact_duplicate(spec):
+            return False, "duplicate"
+        spec["id"], spec["rev"] = uuid.uuid4().hex, 1
+        self.facts[spec["id"]] = self.FACT_CLS(spec, now=self.now)
+        return True, "admitted" if old is None else "variant"
 
     def contract_valid(self, fact):
         proofs = proofs_of(fact.spec)
