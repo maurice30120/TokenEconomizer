@@ -172,137 +172,12 @@ def test_a_knowledge_arm_is_refused_on_the_lane_that_cannot_deliver_it():
 
 
 # =========================================================================================
-# criterion 3: ONE proposer in combined mode, counted once
+# criterion 3 / 5: the series these tests drive (see bench_series for the stand-ins)
 # =========================================================================================
-MATH = '''export function add(a, b) {
-  return a + b;
-}
+from bench_series import (MATH, SeriesRunner, knowledge_candidate,  # noqa: E402
+                          native_candidate, run_series)
 
-export function mul(a, b) {
-  return a * b;
-}
-'''
-
-
-def _path(value):
-    """A path as a `pathlib.Path`, whichever form a caller hands in."""
-    return value if hasattr(value, "write_text") else pathlib.Path(str(value))
-
-
-def _task_transcript(run_dir, checkout, name="src/math.js"):
-    """One finished task as Claude Code logs one: a read of `name`, then a test run.
-
-    The read carries the `toolUseResult.file` block the product's own reader needs to see a
-    COMPLETE observation, so the Knowledge proofs are built from what the agent really read.
-    """
-    content = (checkout / name).read_text(encoding="utf-8")
-    path = str(checkout / name)
-    lines = len(content.splitlines())
-    events = [
-        {"type": "user", "timestamp": "2026-12-03T10:00:00.000Z",
-         "message": {"role": "user", "content": [{"type": "text", "text": f"fix {name}"}]}},
-        {"type": "assistant", "message": {"content": [
-            {"type": "tool_use", "id": "r0", "name": "Read",
-             "input": {"file_path": path}}]}},
-        {"type": "user", "message": {"content": [
-            {"type": "tool_result", "tool_use_id": "r0", "content": content}]},
-         "toolUseResult": {"type": "text", "file": {
-             "filePath": path, "content": content, "startLine": 1,
-             "numLines": lines, "totalLines": lines}}},
-        {"type": "assistant", "message": {"content": [
-            {"type": "tool_use", "id": "sh", "name": "Bash",
-             "input": {"command": "pytest -q"}}]}},
-        {"type": "user", "message": {"content": [
-            {"type": "tool_result", "tool_use_id": "sh", "content": "1 passed"}]}},
-    ]
-    run_dir = _path(run_dir)
-    os.makedirs(str(run_dir), exist_ok=True)
-    (run_dir / "transcript.jsonl").write_text(
-        "\n".join(json.dumps(event) for event in events), encoding="utf-8")
-
-
-class _SeriesRunner:
-    """One benchmark series without a benchmark: N tasks, one conversation each.
-
-    It is the `AgentRunner` seam the driver uses -- `run_task` writes the transcript the
-    mechanisms fold and calls the hook the runner is handed, `optimizer_call` is the paid
-    proposer every mechanism shares -- so what the test measures is the facade's wiring, not
-    a second harness. No agent runs, no model is called, and `replies` is canned.
-    """
-
-    def __init__(self, root, replies):
-        self.root = root
-        self.replies = list(replies)
-        self.calls = []             # (prompt) per paid proposer call, in order
-        self.tasks = []             # (task id, workspace, injected prefix, blocks delivered)
-
-    def optimizer_call(self, prompt, model="agent"):
-        self.calls.append(prompt)
-        return self.replies[min(len(self.calls) - 1, len(self.replies) - 1)], 7.0
-
-    def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,
-                 knowledge_after_tool=None, **run_kwargs):
-        task_id = task["instance_id"]
-        checkout = pathlib.Path(str(self.root)) / "trees" / task_id
-        (checkout / "src").mkdir(parents=True, exist_ok=True)
-        (checkout / "src" / "math.js").write_text(MATH, encoding="utf-8")
-        _task_transcript(run_dir_path, checkout)
-        blocks = []
-        if knowledge_after_tool is not None:
-            blocks.append(knowledge_after_tool(
-                "Read", {"file_path": str(checkout / "src" / "math.js")}, MATH,
-                workspace=str(checkout), ok=True))
-        self.tasks.append((task_id, checkout, injected, blocks))
-        row = {"resolved": True, "num_turns": 4, "tokens_total": 100, "input_tokens": 10,
-               "output_tokens": 10, "cache_read_input_tokens": 0,
-               "cache_creation_input_tokens": 0, "instance": task_id}
-        if knowledge_after_tool is not None:
-            row["knowledge_after_tool_calls"] = len(blocks)
-            row["knowledge_injected_chars"] = sum(len(b or "") for b in blocks)
-            # What every real lane reports: the revision the task ended in, which is where a
-            # task that attests nothing is folded against (see `KnowledgeStage.after_task`).
-            row["knowledge_workspace"] = str(checkout)
-        return row, str(run_dir_path)
-
-
-def _native_candidate(cite):
-    """A native Fact: no `sources` key, which is what makes it the micro-skills kind.
-    `cite` and a confirming detector are the product's own admission requirements."""
-    return {"id": "pytest-first", "claim": "the suite runs before an edit",
-            "injection": "run `pytest -q` before editing a module",
-            "detector": {"scope": "pytest", "confirm": "passed"}, "cite": list(cite)}
-
-
-def _knowledge_candidate(ref, symbol="mul"):
-    """A Knowledge: any `sources`/`source`/`dependencies` key makes it that kind."""
-    return {"id": "mul-scales", "claim": "mul multiplies two numbers",
-            "injection": "mul() multiplies the two numbers it is given",
-            "sources": [{"ref": ref, "symbol": symbol}],
-            "detector": {"kind": "proof"}}
-
-
-def _series(tmp_path, arm, replies, tasks=4):
-    """Run `tasks` tasks of one arm through the facade, in the driver's own order."""
-    cfg = RX.ARMS[arm].cfg()
-    cell = tmp_path / arm / "calculator_s0"
-    runner = _SeriesRunner(tmp_path, replies)
-    econ = Economizer(cfg, agent="claude", repo="web-bench/calculator",
-                      results_root=str(cell), fresh=True, runner=runner)
-    rows = []
-    for i in range(tasks):
-        task = {"instance_id": f"calculator-{i + 1}", "_index": i,
-                "repo": "web-bench/calculator"}
-        injected = econ.injection_prefix(task)
-        kwargs = econ.run_kwargs(task)
-        run_dir = str(tmp_path / "runs" / arm / task["instance_id"])
-        row, saved = runner.run_task(task, arm=arm, injected=injected, exclude_tools=[],
-                                     run_dir_path=run_dir, **kwargs)
-        srow = {"resolved": row.get("resolved"), "instance": task["instance_id"]}
-        paid, reason = econ.after_task(task, row, saved, srow)
-        row["optimizer_tokens"] = (row.get("optimizer_tokens") or 0) + (paid or 0)
-        rows.append({"row": row, "srow": srow, "paid": paid, "reason": reason,
-                     "injected": injected})
-    return econ, runner, rows, cell
+_reply = lambda *candidates: json.dumps({"extractors": [], "facts": list(candidates)})
 
 
 def test_the_combined_arm_proposes_once_for_both_kinds(tmp_path):
@@ -310,9 +185,9 @@ def test_the_combined_arm_proposes_once_for_both_kinds(tmp_path):
     two -- one proposer per mechanism -- and paid two cadences. Driven through the facade, the
     series must make ONE call, and that call must produce both kinds."""
     replies = [json.dumps({"extractors": [], "facts": [
-        _native_candidate(["calculator-1", "calculator-2"]),
-        _knowledge_candidate("calculator-1/0.0")]})]
-    _econ, runner, rows, _cell = _series(tmp_path, "knowledge-microskills", replies)
+        native_candidate(["calculator-1", "calculator-2"]),
+        knowledge_candidate("calculator-1/0.0")]})]
+    _econ, runner, rows, _cell = run_series(tmp_path, "knowledge-microskills", replies)
 
     # four tasks, one cadence of five: exactly one tick, and so exactly one call
     assert len(runner.calls) == 1, len(runner.calls)
@@ -344,9 +219,9 @@ def test_the_shared_call_is_counted_once_and_never_as_free(tmp_path):
     to the task's `optimizer_tokens` -- the field the cost basis sums -- and the Knowledge side
     says where it went instead of reporting a zero that a report could read as free."""
     replies = [json.dumps({"extractors": [], "facts": [
-        _native_candidate(["calculator-1", "calculator-2"]),
-        _knowledge_candidate("calculator-1/0.0")]})]
-    _econ, runner, rows, _cell = _series(tmp_path, "knowledge-microskills", replies)
+        native_candidate(["calculator-1", "calculator-2"]),
+        knowledge_candidate("calculator-1/0.0")]})]
+    _econ, runner, rows, _cell = run_series(tmp_path, "knowledge-microskills", replies)
 
     assert len(runner.calls) == 1
     assert rows[-1]["row"]["optimizer_tokens"] == 7.0, "the one call, charged once"
@@ -366,7 +241,7 @@ def test_a_failed_shared_call_is_reported_not_recorded_as_a_free_one(tmp_path):
     """The product's native error handling skips a tick whose side call raised. The benchmark
     must not turn that into a zero cost: the row says the call failed and that its cost is
     unknown, and the cadence still advances so the series does not retry every task."""
-    class _Failing(_SeriesRunner):
+    class _Failing(SeriesRunner):
         def optimizer_call(self, prompt, model="agent"):
             self.calls.append(prompt)
             raise RuntimeError("the CLI answered nothing")
@@ -402,8 +277,8 @@ def test_the_combined_arm_folds_knowledge_before_the_one_tick(tmp_path):
     the plugin's fold order does. A tick made before the fold would propose on a digest that
     does not yet hold the task it is about."""
     replies = [json.dumps({"extractors": [], "facts": [
-        _knowledge_candidate("calculator-1/0.0")]})]
-    econ, runner, rows, _cell = _series(tmp_path, "knowledge-microskills", replies)
+        knowledge_candidate("calculator-1/0.0")]})]
+    econ, runner, rows, _cell = run_series(tmp_path, "knowledge-microskills", replies)
     assert len(runner.calls) == 1
     # the Knowledge context of the single call shows the sessions that had folded by then
     from fixtures import knowledge_digest
@@ -425,11 +300,11 @@ def test_the_knowledge_row_reports_proposals_admissions_and_refusals(tmp_path):
     """A report can say what a proposer cycle DID: how many candidates it submitted, how many
     admission took, and what it refused them for. The product already keeps the reasons
     (`KnowledgeDistiller.rejected`); the row was not carrying them."""
-    replies = [_reply(_knowledge_candidate("calculator-1/0.0"),
-                      _knowledge_candidate("calculator-9/0.0", ident=None) if False
-                      else dict(_knowledge_candidate("calculator-9/0.0"), id="future",
+    replies = [_reply(knowledge_candidate("calculator-1/0.0"),
+                      knowledge_candidate("calculator-9/0.0", ident=None) if False
+                      else dict(knowledge_candidate("calculator-9/0.0"), id="future",
                                 claim="something no task has read yet"))]
-    _econ, _runner, rows, _cell = _series(tmp_path, "knowledge-only", replies)
+    _econ, _runner, rows, _cell = run_series(tmp_path, "knowledge-only", replies)
 
     ledger = rows[-1]["srow"]["knowledge"]["ledger"]
     assert ledger["per_task"]["proposals"] == 2
@@ -447,11 +322,11 @@ def test_the_ledger_separates_the_task_from_the_series(tmp_path):
     """The historical `proposer_tokens` is a RUNNING TOTAL, so summing it across a stream's
     lines double-counts. The ledger states both bases side by side, and the per-task figures
     of a nine-task stream add up to the series figure exactly."""
-    replies = [_reply(_knowledge_candidate("calculator-1/0.0")),
-               _reply(dict(_knowledge_candidate("calculator-1/0.0"), id="second",
+    replies = [_reply(knowledge_candidate("calculator-1/0.0")),
+               _reply(dict(knowledge_candidate("calculator-1/0.0"), id="second",
                            claim="add sums two numbers", sources=[{"ref": "calculator-2/0.0"}],
                            injection="add() sums the two numbers it is given"))]
-    _econ, runner, rows, _cell = _series(tmp_path, "knowledge-only", replies, tasks=9)
+    _econ, runner, rows, _cell = run_series(tmp_path, "knowledge-only", replies, tasks=9)
 
     # the cadence of five ticks on the fourth and the ninth task
     assert [i + 1 for i, r in enumerate(rows) if r["paid"]] == [4, 9]
@@ -469,8 +344,8 @@ def test_the_ledger_separates_the_task_from_the_series(tmp_path):
 def test_effective_injections_and_their_tokens_are_reported(tmp_path):
     """A card that was DELIVERED, and what it cost in context: the row counts the blocks the
     agent was actually given, not the proposals that could have been."""
-    replies = [_reply(_knowledge_candidate("calculator-1/0.0"))]
-    _econ, runner, rows, cell = _series(tmp_path, "knowledge-only", replies, tasks=5)
+    replies = [_reply(knowledge_candidate("calculator-1/0.0"))]
+    _econ, runner, rows, cell = run_series(tmp_path, "knowledge-only", replies, tasks=5)
 
     # task 5 reads the covered file, after the tick admitted the Knowledge
     block = runner.tasks[-1][3][0]
@@ -481,7 +356,7 @@ def test_effective_injections_and_their_tokens_are_reported(tmp_path):
     assert rows[-1]["srow"]["knowledge"]["ledger"]["cumulative"]["cards"] == 1
     # the delivered text is the product's own selection over the series' stock
     from tokeneconomizer.knowledge.stage import Knowledge
-    stock = Knowledge.load(_econ_series(cell), cell)
+    stock = Knowledge.load(_econrun_series(cell), cell)
     checkout = runner.tasks[-1][1]
     stock.workspace = str(checkout)
     from tokeneconomizer.knowledge import mentions as _mentions
@@ -492,7 +367,7 @@ def test_effective_injections_and_their_tokens_are_reported(tmp_path):
     assert stock.selection(mentions=named, max_facts=4, max_tokens=300)[0] == block
 
 
-def _econ_series(cell):
+def _econrun_series(cell):
     """The series key a cell root holds, as the stage computes it."""
     from tokeneconomizer.knowledge.stage import workspace_id
     return workspace_id("web-bench/calculator", str(cell))
@@ -504,7 +379,7 @@ def test_validity_is_stated_per_task_only_when_there_is_something_to_say(tmp_pat
     The ledger is stated for every task, at zero when nothing happened."""
     # two tasks, so the cadence of five fires no cycle at all: a task's ledger then states
     # zeros rather than whatever the last cycle happened to propose
-    _econ, _runner, rows, _cell = _series(tmp_path, "knowledge-only", [_reply()], tasks=2)
+    _econ, _runner, rows, _cell = run_series(tmp_path, "knowledge-only", [_reply()], tasks=2)
     for r in rows:
         knowledge = r["srow"]["knowledge"]
         assert "skipped" not in knowledge and "invalid" not in knowledge
@@ -518,8 +393,8 @@ def test_the_combined_arms_ledger_reports_what_the_shared_tick_admitted(tmp_path
     tick admitted -- the stock read before the call would report an empty series. And the two
     cost bases stay distinct: this stage's own spend is 0, the shared tick's is the one
     charged to `optimizer_tokens`."""
-    replies = [_reply(_knowledge_candidate("calculator-1/0.0"))]
-    _econ, runner, rows, _cell = _series(tmp_path, "knowledge-microskills", replies)
+    replies = [_reply(knowledge_candidate("calculator-1/0.0"))]
+    _econ, runner, rows, _cell = run_series(tmp_path, "knowledge-microskills", replies)
 
     assert len(runner.calls) == 1
     knowledge = rows[-1]["srow"]["knowledge"]
