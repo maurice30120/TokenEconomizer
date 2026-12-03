@@ -15,7 +15,7 @@ import json
 import os
 import re
 
-from .jsonl import epoch, lines as _lines
+from .jsonl import epoch, lines as _lines, records as _records
 
 _CLAUDE_KEYS = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens",
                 "output_tokens")
@@ -104,18 +104,27 @@ def _is_notification(ev):
     return isinstance(origin, dict) and origin.get("kind") == "task-notification"
 
 
-def claude_prompts(events):
-    """Every prompt the person gave, in log order, as `(position, emitted_at, text)`: the
-    entries `_is_prompt` accepts, less the background-task notifications. `emitted_at` is the
-    entry's own timestamp in epoch seconds (None when it carries none), and `position` is the
-    entry's index in `events` -- the same index `knowledge.observation.reads` reports, so a
-    read is placed after the prompt it worked for."""
-    out = []
+def _prompt_entries(events):
+    """The user's model-facing prompts and their positions, shared by counting and Knowledge."""
+    caveats = set()
     for position, event in enumerate(events):
-        if not isinstance(event, dict) or not _is_prompt(event) or _is_notification(event):
+        if not isinstance(event, dict):
             continue
-        out.append((position, epoch(event.get("timestamp")), claude_prompt_text(event)))
-    return out
+        if _is_local_command_caveat(event) and isinstance(event.get("uuid"), str):
+            caveats.add(event["uuid"])
+        parent = event.get("parentUuid")
+        if (_is_prompt(event) and not _is_notification(event)
+                and not (isinstance(parent, str) and parent in caveats)):
+            yield position, event
+
+
+def claude_prompts(events):
+    """Every model-facing prompt as `(position, emitted_at, text)` in log order.
+
+    Position is the index in `events`, shared with Knowledge's read and reply extraction.
+    """
+    return [(position, epoch(event.get("timestamp")), claude_prompt_text(event))
+            for position, event in _prompt_entries(events)]
 
 
 def claude_replies(events):
@@ -150,17 +159,19 @@ def claude_replies(events):
             for key in order]
 
 
+def _is_local_command_caveat(ev):
+    """Is this the meta entry Claude Code writes before a local command it runs itself
+    (`/context`, `/usage`, `/clear`, ...)? The command's own entry is its child, and the
+    model never sees it (2.1.325: "was run directly in Claude Code, not sent to you")."""
+    if ev.get("type") != "user" or not ev.get("isMeta"):
+        return False
+    content = (ev.get("message") or {}).get("content")
+    return isinstance(content, str) and content.startswith("<local-command-caveat>")
+
+
 def claude_prompt_count(transcript_path):
-    """How many prompts the person gave a Claude Code session (`_is_prompt`, less the
-    background-task notifications)."""
-    n = 0
-    for line in _lines(transcript_path):
-        try:
-            ev = json.loads(line)
-        except ValueError:
-            continue
-        n += isinstance(ev, dict) and _is_prompt(ev) and not _is_notification(ev)
-    return n
+    """Count the same model-facing prompts that Knowledge extracts."""
+    return sum(1 for _ in _prompt_entries(_records(transcript_path)))
 
 
 # ---- the session logs Claude Code keeps -----------------------------------------------------
