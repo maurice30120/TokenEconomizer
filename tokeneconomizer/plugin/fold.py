@@ -43,6 +43,12 @@ STALE_S = 600          # an unfolded session whose transcript is quiet this long
 # session, or, if it died, the session stays pending and the next SessionStart folds it.
 FOLD_LOCK_WAIT_S = sidecall.TIMEOUT_S + 60
 
+# The mechanisms lock serializes the mechanisms' own state, which a live hook also writes
+# (`knowledge` injection, `te knowledge forget`, a pending deny list). Its holders are short, so
+# a fold waits the default `Store.locked` timeout for it -- and a fold that still cannot take it
+# writes nothing and leaves the session pending (see `fold_locked`).
+MECHANISMS_LOCK_WAIT_S = 10.0
+
 # A deny list changes the tools a session sends, and the tools open the cached prompt prefix.
 # A running session keeps the tools it started with, but a conversation resumed after the change
 # sends the new ones, so its whole history is written to the prompt cache again instead of read
@@ -444,7 +450,11 @@ def apply_pending(ctx, now=None):
     nothing left to wait for: written, refused, given back or applied by hand meanwhile, or
     `toolprune` is no longer `auto`."""
     now = now or time.time()
-    with ctx.store.locked("mechanisms"):
+    with ctx.store.locked("mechanisms", timeout=MECHANISMS_LOCK_WAIT_S) as got:
+        if not got:
+            # The list is written from what this reads, and a fold or a live hook may be
+            # rewriting the same state under the lock: write nothing, and look again.
+            return WAITER_POLL_S
         unt = ctx.store.read("untool.json") or {}
         pend = unt.get("auto_pending")
         if not pend:
@@ -502,10 +512,10 @@ def import_blocks(ctx):
 
 def fold_session(ctx, session_id, transcript_path=None):
     """Fold one finished session. Returns the ledger record, or None if already folded -- or
-    if it is left for later: the fold lock stayed busy, or an import of earlier sessions is
-    under way (the session stays pending, and the import folds it once it is done, else the
-    next session start does). That is checked before the lock is taken too, so that a fold
-    never waits on an import's lock."""
+    if it is left for later: the fold lock stayed busy, an import of earlier sessions is under
+    way, or the mechanisms lock stayed busy (the session stays pending either way, and the
+    import folds it once it is done, else the next session start does). The import is checked
+    before the lock is taken too, so that a fold never waits on an import's lock."""
     if import_blocks(ctx):
         return None
     with ctx.store.locked("fold", timeout=FOLD_LOCK_WAIT_S) as got:
@@ -520,7 +530,9 @@ def fold_locked(ctx, session_id, transcript_path=None, imported=False, span=None
     and only to learn from (see `history`): it is scored against the tools its own log shows,
     no model is called, no deny rule is held, written or given back, and its ledger record and
     `folded.json` entry say `imported`. `span` is (started, ended) for a session the plugin
-    never recorded."""
+    never recorded. Returns None, writing nothing and marking nothing folded, when the
+    mechanisms lock stays busy: every mechanism's state is rewritten from a read taken under
+    that lock, so only a fold that holds it folds the session."""
     sess_name = os.path.join("sessions", f"{session_id}.json")
     folded = ctx.store.read("folded.json") or {}
     if session_id in folded:
@@ -557,7 +569,15 @@ def fold_locked(ctx, session_id, transcript_path=None, imported=False, span=None
             catalog = {} if imported else load_catalog(ctx.root, ctx.host.name)
             adapter = LiveAdapter(ctx.host, ctx.repo.root, vocabulary=ctx.config.vocabulary,
                                   catalog=catalog, protect=ctx.config.toolprune_protect)
-            with ctx.store.locked("mechanisms"):
+            with ctx.store.locked("mechanisms", timeout=MECHANISMS_LOCK_WAIT_S) as got:
+                if not got:
+                    # Each mechanism below rewrites its state from a read taken under this
+                    # lock. Without it the fold would lose whatever a concurrent writer -- a
+                    # live Knowledge injection, `te knowledge forget`, a pending deny list --
+                    # read and committed meanwhile, and would then mark the session folded so
+                    # that nothing ever redid it. Leaving it unfolded keeps the session, its
+                    # captures and the mechanisms' accounting for the native retry.
+                    return None
                 # Knowledge's own fold step and the proposer shared with the native Facts live
                 # in the Knowledge package; this file keeps only the call, the order and the
                 # locking. The import stays behind the activation so a Knowledge-off session
