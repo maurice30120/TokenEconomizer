@@ -284,7 +284,10 @@ itself, with no model and no quota:
   prompt. `systemMessage` is **never shown**, so a notice was invisible until the plugin printed
   it as a `{"type": "progress", "message": …}` line ahead of its JSON. Copilot displays that as a
   status line (verified on SessionStart, UserPromptSubmit and PostToolUse), and the final object
-  still applies. Plugin slash commands **do** run in the TUI, as skills. `-p` does not expand
+  still applies. Knowledge uses that one line to show the block it just delivered, whole: what the
+  person reads is the text the model was given (docs of the mechanism:
+  `tokeneconomizer/knowledge/README.md`, "What the person sees"). Plugin slash commands **do** run
+  in the TUI, as skills. `-p` does not expand
   them. Copilot substitutes only `$ARGUMENTS` in a command's text: `${CLAUDE_PLUGIN_ROOT}`,
   `${PLUGIN_ROOT}`, `${COPILOT_PLUGIN_ROOT}` and `{{plugin_root}}` arrive literally, and its shell
   exports none of them. So every session start now keeps a launcher at

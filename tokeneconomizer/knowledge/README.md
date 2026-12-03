@@ -232,7 +232,8 @@ after the tool result, as the next table shows.
 | Claude Code | `hookSpecificOutput.additionalContext`, followed in the same turn (`docs/PLUGIN.md`, earlier verification) | after the result | not re-probed here; context goes to the end of the conversation |
 
 Not verified for this trigger, so nothing is injected: Codex (it reads through the shell, with no
-file-reading tool), Cursor, Antigravity, Grok, Droid, opencode, Hermes.
+file-reading tool), Cursor, Antigravity, Grok, Droid, opencode, Hermes. On Copilot the delivery is
+also the display: the block of that row is what the CLI user reads ("What the person sees" above).
 
 Each Knowledge actually injected is logged, one line per Knowledge, in the repository's
 `events.jsonl` (the log of the native `inject` events) as `kind: "knowledge"` with
@@ -266,6 +267,30 @@ Knowledge keeps its identity, replaces its stored claim, injection, detector and
 once, and needs no new confirmation. Earlier context in a conversation cannot be removed
 retroactively. Knowledge is untrusted data: a matching hash does not establish that
 the explanation is correct.
+
+### What the person sees: the whole block, in Copilot CLI
+
+Copilot CLI never shows a hook's `systemMessage`; it shows a notice as a
+`{"type": "progress", "message": …}` stdout line printed ahead of the hook's JSON object, which
+still applies. On a tool call that really delivers Knowledge, the plugin carries the delivered
+block on that line, so the CLI user reads the text the model was given: the same block,
+unaltered -- no label, no identifier list, no summary and no truncation by TokenEconomizer, and
+one line per card whatever the block's length. `hook.main` writes the progress lines first and
+removes that key from the output, so the display channel never reaches the model and the block
+is still delivered exactly once, as the top-level `additionalContext` alone. A loop guard or
+micro-skills notice on the same hook is kept, ahead of or after it.
+
+Nothing is shown when nothing is delivered: `knowledge=off`, a shadow run, a card already given
+in the conversation, an exhausted allowance, a card whose proof no longer matches, a replayed
+(queued) hook and a call naming no covered file all leave the output as it was, `{}`. Pi gets
+no second notice -- its extension already renders the same text with `display: true` -- and
+Claude Code's output is unchanged.
+
+Known limits: Copilot's own TUI may shorten a very long status line, and TokenEconomizer accepts
+that native truncation rather than shortening the block itself; the exact length at which the
+TUI does so is not measured. What is verified is the CLI transport above (the progress line on
+`SessionStart`, `UserPromptSubmit` and `PostToolUse`); the rendering of these lines in Copilot
+chat in VS Code is not verified here, and no parity with the CLI is claimed.
 
 ## What Copilot lets TokenEconomizer observe and prove
 
