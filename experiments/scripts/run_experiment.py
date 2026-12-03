@@ -104,7 +104,8 @@ from tokeneconomizer.config import needs_optimizer               # noqa: E402
 #
 # `Arm`, `cfg` and `arm` come from te_bench._armspec; `_cfg`/`_arm` remain as aliases
 # because tests and older callers refer to them by those names.
-from te_bench.arms import ARMS, SCAFFOLD_ARMS                # noqa: E402,F401
+from te_bench.arms import (ARMS, FOUR_ARMS, LEARNING_ARMS,  # noqa: E402,F401
+                          PROPOSE_EVERY, SCAFFOLD_ARMS)
 from te_bench._armspec import Arm, arm as _arm, cfg as _cfg  # noqa: E402,F401
 
 
