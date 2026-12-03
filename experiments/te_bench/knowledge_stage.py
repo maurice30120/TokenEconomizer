@@ -232,7 +232,15 @@ class KnowledgeStage(Stage):
         self._given = []            # the cards this conversation was given
         self._tokens = 0            # the allowance they used
         self.injected = 0           # cards delivered over the series
+        self.injected_tokens = 0     # context tokens those cards cost, over the series
         self.calls = 0              # tool calls that named something Knowledge covers
+        # The learning ledger (ticket #74): what each task's fold proposed, admitted and
+        # refused, and what its calls were given. `series` is the closed total of the tasks
+        # BEFORE the current one; the current task is measured against `_task`, a snapshot
+        # taken when it started. Both are reads -- `row()` never increments anything -- so a
+        # report can ask for the row as often as it likes without counting a task twice.
+        self.series_totals = self._empty_ledger()
+        self._task = None
         # The attempts of the CURRENT task, as the harness attests them. Empty for a runner
         # that cannot attest (the offline stub): the series is then not attested at all.
         self.attempts = AttemptContext(self.series)
@@ -302,6 +310,7 @@ class KnowledgeStage(Stage):
         self.attempts = AttemptContext(self.series,
                                        task.get("instance_id") if isinstance(task, dict) else None)
         self.attests, self.invalid, self.skipped, self._open = False, None, None, None
+        self._close_task()
         if self.shared is not None:
             # A row states this task's tick: the previous task's stock and outcome are not
             # this one's, and the series total is the distiller's own cumulative cost.
@@ -345,7 +354,9 @@ class KnowledgeStage(Stage):
         text, chosen = self.knowledge.selection(mentions=named, max_facts=facts,
                                                 max_tokens=tokens, given=self._given)
         if text:
-            self._tokens += knowledge_tokens(text)
+            cost = knowledge_tokens(text)
+            self._tokens += cost
+            self.injected_tokens += cost
             self.injected += len(chosen)
         return text
 
@@ -445,6 +456,84 @@ class KnowledgeStage(Stage):
         self._publish_shared()
         return self.knowledge.opt_tokens - before
 
+    # ---- the learning ledger (ticket #74) ---------------------------------------------------
+    @staticmethod
+    def _empty_ledger():
+        return {"proposals": 0, "admitted": 0, "refusals": {}, "cards": 0,
+                "injected_tokens": 0, "proposer_tokens": 0.0}
+
+    def _task_ledger(self):
+        """This task's share of the series, measured against the snapshot it started from.
+
+        A task's proposals, admissions and refusals are DERIVED from the stock, because the
+        product keeps no per-cycle counter for them and admission is the product's own: an
+        admitted candidate is a new entry or a new revision (`rev` moves, `promoted_at` is
+        this cycle), and every candidate that was not admitted is in `rejected`, by reason.
+        A fold that proposed nothing reports zeros -- never the previous cycle's numbers.
+        """
+        snap = self._task or {}
+        stock = self.knowledge.facts
+        before, revs = snap.get("ids", {}), snap.get("revs", {})
+        proposals, admitted, refusals = 0, 0, {}
+        # A cycle happened in THIS task iff the proposer's own clock moved during its fold:
+        # `now` advances on every fold, `last_propose` only when a cycle ran.
+        ticked = snap.get("last_propose", self.knowledge.last_propose) != self.knowledge.last_propose
+        if ticked:
+            for fid, fact in stock.items():
+                if fid not in before:
+                    admitted += 1
+                elif fact.spec.get("rev", 1) > revs.get(fid, 1):
+                    admitted += 1
+            refusals = dict(self.knowledge.rejected or {})
+            proposals = admitted + sum(refusals.values())
+        return {"proposals": proposals, "admitted": admitted, "refusals": refusals,
+                "cards": self.injected - snap.get("injected", 0),
+                "injected_tokens": self.injected_tokens - snap.get("injected_tokens", 0),
+                "proposer_tokens": round(self.knowledge.opt_tokens
+                                         - snap.get("opt_tokens", 0.0), 3)}
+
+    def _close_task(self):
+        """Close the task that just finished into the series total, exactly once, and open the
+        next one: this runs when the NEXT task starts, so a row may be read any number of
+        times in between without any figure moving."""
+        if self._task is not None:
+            mine = self._task_ledger()
+            self.series_totals["proposals"] += mine["proposals"]
+            self.series_totals["admitted"] += mine["admitted"]
+            for reason, count in mine["refusals"].items():
+                self.series_totals["refusals"][reason] = (
+                    self.series_totals["refusals"].get(reason, 0) + count)
+            for key in ("cards", "injected_tokens", "proposer_tokens"):
+                self.series_totals[key] = round(self.series_totals[key] + mine[key], 3)
+        self._task = {
+            "ids": dict.fromkeys(self.knowledge.facts), "revs": {},
+            "last_propose": self.knowledge.last_propose,
+            "injected": self.injected, "injected_tokens": self.injected_tokens,
+            "opt_tokens": self.knowledge.opt_tokens}
+        self._task["revs"] = {fid: f.spec.get("rev", 1)
+                              for fid, f in self.knowledge.facts.items()}
+
+    def ledger(self):
+        """The mechanism ledger as the row states it: THIS task, and the series beside it.
+
+        Two bases, never one substituted for the other: the historical top-level counters
+        (`cards_injected`, `proposer_tokens`) are RUNNING TOTALS of the series, so summing
+        them across a stream's lines double-counts, while `ledger.per_task` is the task's own
+        share and adds up to `ledger.cumulative`.
+        """
+        mine = self._task_ledger()
+        series = {"proposals": self.series_totals["proposals"] + mine["proposals"],
+                  "admitted": self.series_totals["admitted"] + mine["admitted"],
+                  "refusals": dict(self.series_totals["refusals"]),
+                  "cards": round(self.series_totals["cards"] + mine["cards"], 3),
+                  "injected_tokens": round(self.series_totals["injected_tokens"]
+                                           + mine["injected_tokens"], 3),
+                  "proposer_tokens": round(self.series_totals["proposer_tokens"]
+                                           + mine["proposer_tokens"], 3)}
+        for reason, count in mine["refusals"].items():
+            series["refusals"][reason] = series["refusals"].get(reason, 0) + count
+        return {"per_task": mine, "cumulative": series, "cumulative_base": "series"}
+
     def _publish_shared(self):
         """Offer this task's folded stock to the ONE proposer (ticket #74).
 
@@ -481,7 +570,8 @@ class KnowledgeStage(Stage):
                "after_tool_calls": self.calls, "cards_injected": self.injected,
                "proposer_tokens": round(self.knowledge.opt_tokens, 3),
                "workspace": self.workspace,
-               "attempts": self.attempts.row()}
+               "attempts": self.attempts.row(),
+               "ledger": self.ledger()}
         if self.shared is not None:
             # No second attribution and no zero-as-free: this stage made no paid call, and the
             # one shared call's cost is charged to `optimizer_tokens` (see the stream row's

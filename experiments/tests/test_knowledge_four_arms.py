@@ -412,3 +412,122 @@ def test_the_combined_arm_folds_knowledge_before_the_one_tick(tmp_path):
     assert [s["id"].split("/")[0] for s in view["sessions"]] == [
         f"calculator-{n}" for n in (1, 2, 3, 4)]
     assert rows[-1]["srow"]["knowledge"]["facts"] == 1
+
+
+# =========================================================================================
+# criterion 5: what the mechanisms expose to the existing reports
+# =========================================================================================
+def _reply(*candidates):
+    return json.dumps({"extractors": [], "facts": list(candidates)})
+
+
+def test_the_knowledge_row_reports_proposals_admissions_and_refusals(tmp_path):
+    """A report can say what a proposer cycle DID: how many candidates it submitted, how many
+    admission took, and what it refused them for. The product already keeps the reasons
+    (`KnowledgeDistiller.rejected`); the row was not carrying them."""
+    replies = [_reply(_knowledge_candidate("calculator-1/0.0"),
+                      _knowledge_candidate("calculator-9/0.0", ident=None) if False
+                      else dict(_knowledge_candidate("calculator-9/0.0"), id="future",
+                                claim="something no task has read yet"))]
+    _econ, _runner, rows, _cell = _series(tmp_path, "knowledge-only", replies)
+
+    ledger = rows[-1]["srow"]["knowledge"]["ledger"]
+    assert ledger["per_task"]["proposals"] == 2
+    assert ledger["per_task"]["admitted"] == 1
+    assert ledger["per_task"]["refusals"] == {"out-of-digest": 1}
+    # one tick in the series, so the cumulative figure is the same cycle's
+    assert ledger["cumulative"]["proposals"] == 2
+    assert ledger["cumulative"]["admitted"] == 1
+    assert ledger["cumulative"]["refusals"] == {"out-of-digest": 1}
+    # a task with no tick declares nothing rather than repeating the last cycle's numbers
+    assert rows[0]["srow"]["knowledge"]["ledger"]["per_task"]["proposals"] == 0
+
+
+def test_the_ledger_separates_the_task_from_the_series(tmp_path):
+    """The historical `proposer_tokens` is a RUNNING TOTAL, so summing it across a stream's
+    lines double-counts. The ledger states both bases side by side, and the per-task figures
+    of a nine-task stream add up to the series figure exactly."""
+    replies = [_reply(_knowledge_candidate("calculator-1/0.0")),
+               _reply(dict(_knowledge_candidate("calculator-1/0.0"), id="second",
+                           claim="add sums two numbers", sources=[{"ref": "calculator-2/0.0"}],
+                           injection="add() sums the two numbers it is given"))]
+    _econ, runner, rows, _cell = _series(tmp_path, "knowledge-only", replies, tasks=9)
+
+    # the cadence of five ticks on the fourth and the ninth task
+    assert [i + 1 for i, r in enumerate(rows) if r["paid"]] == [4, 9]
+    per_task = [r["srow"]["knowledge"]["ledger"]["per_task"] for r in rows]
+    assert [p["proposals"] for p in per_task] == [0, 0, 0, 1, 0, 0, 0, 0, 1]
+    last = rows[-1]["srow"]["knowledge"]["ledger"]["cumulative"]
+    assert last["proposals"] == sum(p["proposals"] for p in per_task) == 2
+    assert last["admitted"] == sum(p["admitted"] for p in per_task) == 2
+    # the per-task proposer figure is the row's own cost, and it is what the series total is
+    assert [p["proposer_tokens"] for p in per_task] == [r["paid"] for r in rows]
+    assert rows[-1]["srow"]["knowledge"]["proposer_tokens"] == 14.0
+    assert last["proposer_tokens"] == 14.0
+
+
+def test_effective_injections_and_their_tokens_are_reported(tmp_path):
+    """A card that was DELIVERED, and what it cost in context: the row counts the blocks the
+    agent was actually given, not the proposals that could have been."""
+    replies = [_reply(_knowledge_candidate("calculator-1/0.0"))]
+    _econ, runner, rows, cell = _series(tmp_path, "knowledge-only", replies, tasks=5)
+
+    # task 5 reads the covered file, after the tick admitted the Knowledge
+    block = runner.tasks[-1][3][0]
+    assert "mul() multiplies the two numbers it is given" in block
+    per_task = rows[-1]["srow"]["knowledge"]["ledger"]["per_task"]
+    assert per_task["cards"] == 1
+    assert per_task["injected_tokens"] == (len(block) + 3) // 4
+    assert rows[-1]["srow"]["knowledge"]["ledger"]["cumulative"]["cards"] == 1
+    # the delivered text is the product's own selection over the series' stock
+    from tokeneconomizer.knowledge.stage import Knowledge
+    stock = Knowledge.load(_econ_series(cell), cell)
+    checkout = runner.tasks[-1][1]
+    stock.workspace = str(checkout)
+    from tokeneconomizer.knowledge import mentions as _mentions
+    from te_bench.knowledge_stage import HarnessCall
+    call = HarnessCall("Read", {"file_path": str(checkout / "src" / "math.js")}, MATH)
+    named = _mentions.named_files(call, call.payload, stock.nameable(),
+                                  cwd=str(checkout), root=str(checkout))
+    assert stock.selection(mentions=named, max_facts=4, max_tokens=300)[0] == block
+
+
+def _econ_series(cell):
+    """The series key a cell root holds, as the stage computes it."""
+    from tokeneconomizer.knowledge.stage import workspace_id
+    return workspace_id("web-bench/calculator", str(cell))
+
+
+def test_validity_is_stated_per_task_only_when_there_is_something_to_say(tmp_path):
+    """A task whose fold succeeded says nothing about validity: `invalid` and `skipped` mean
+    something went wrong with THAT task, and a carried-over value would accuse a healthy one.
+    The ledger is stated for every task, at zero when nothing happened."""
+    # two tasks, so the cadence of five fires no cycle at all: a task's ledger then states
+    # zeros rather than whatever the last cycle happened to propose
+    _econ, _runner, rows, _cell = _series(tmp_path, "knowledge-only", [_reply()], tasks=2)
+    for r in rows:
+        knowledge = r["srow"]["knowledge"]
+        assert "skipped" not in knowledge and "invalid" not in knowledge
+        assert knowledge["ledger"]["per_task"] == {
+            "proposals": 0, "admitted": 0, "refusals": {}, "cards": 0,
+            "injected_tokens": 0, "proposer_tokens": 0.0}
+
+
+def test_the_combined_arms_ledger_reports_what_the_shared_tick_admitted(tmp_path):
+    """The Knowledge row is re-snapshotted after the ONE call, so it states the entries that
+    tick admitted -- the stock read before the call would report an empty series. And the two
+    cost bases stay distinct: this stage's own spend is 0, the shared tick's is the one
+    charged to `optimizer_tokens`."""
+    replies = [_reply(_knowledge_candidate("calculator-1/0.0"))]
+    _econ, runner, rows, _cell = _series(tmp_path, "knowledge-microskills", replies)
+
+    assert len(runner.calls) == 1
+    knowledge = rows[-1]["srow"]["knowledge"]
+    assert knowledge["facts"] == 1
+    assert knowledge["ledger"]["per_task"]["admitted"] == 1
+    assert knowledge["ledger"]["per_task"]["proposer_tokens"] == 0.0
+    assert knowledge["ledger"]["cumulative"]["admitted"] == 1
+    assert knowledge["proposer_tokens"] == 0.0
+    assert rows[-1]["srow"]["shared_proposer"]["tokens"] == 7.0
+    # exactly one cost figure for the tick, on the basis the reports sum
+    assert sum(r["row"]["optimizer_tokens"] for r in rows) == 7.0
