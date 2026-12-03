@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from tokeneconomizer.knowledge.provenance import Scope
-from tokeneconomizer.knowledge.stage import Knowledge, match_strength, workspace_id
+from tokeneconomizer.knowledge.stage import Knowledge, match_strength
 from tokeneconomizer.plugin.config import load_config
 from tests.fixtures import work_sequences
 from tests.test_knowledge_pi import SOURCE, capture_read, pi_read, reads_session
@@ -148,7 +148,7 @@ def test_one_observed_read_is_proposed_admitted_and_injected_in_the_next_cycle(
     assert len(prompts) == 1
     assert "one or more {ref, symbol?}" in prompts[0]
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
-    stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+    stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
     (fact,) = stage.facts.values()
     assert (fact.claim, fact.state) == ("Source is observed", "ACTIVE")
     assert [proof["path"] for proof in fact.spec["proof"]] == ["source.txt"]
@@ -307,7 +307,7 @@ def test_hook_uses_current_proof_even_when_session_cache_is_warm(tmp_path, env, 
         assert started.wait(2)
         worker.join(0.2)
         assert worker.is_alive()
-        stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+        stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
         stage.facts.clear()
         stage.save(ctx.mech_dir)
     worker.join(5)
@@ -438,7 +438,7 @@ def test_a_retired_entry_stays_retired_when_its_proof_verifies_again(tmp_path):
     """A state an earlier version saved -- the command detector that never matched, a RETIRED
     lifecycle -- is read back as it was: no migration, no card while it is retired, and no fold
     or valid proof brings it back. Only `te knowledge unforget` does."""
-    from tokeneconomizer.knowledge.paths import state_path
+    from tokeneconomizer.knowledge.paths import stock_path
     (tmp_path / "source.txt").write_text("observed\n")
     stage = observed_stage(tmp_path)
     assert stage._admit({"id": "k", "claim": "Source is observed",
@@ -447,10 +447,10 @@ def test_a_retired_entry_stays_retired_when_its_proof_verifies_again(tmp_path):
     fid = next(k for k in stage.debug_row() if not k.startswith("_"))
     root = str(tmp_path / "state")
     stage.save(root)
-    saved = json.loads(Path(state_path(root, "repo")).read_text())
+    saved = json.loads(Path(stock_path(root, "repo")).read_text())
     assert saved["facts"][fid]["spec"]["detector"] == LEGACY_DETECTOR
     saved["facts"][fid]["life"]["state"] = "RETIRED"
-    Path(state_path(root, "repo")).write_text(json.dumps(saved))
+    Path(stock_path(root, "repo")).write_text(json.dumps(saved))
     loaded = Knowledge.load("repo", root)
     loaded.workspace = tmp_path
     mentions = named_mentions(loaded, "cat source.txt")
@@ -944,7 +944,7 @@ def shared_cycle(tmp_path, env, repo, monkeypatch, response, forgotten=(), usage
         run_session(enabled, repo, f"s{i}", str(path))
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
     native = Distiller.load(ctx.repo.label, ctx.mech_dir)
-    knowledge = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+    knowledge = Knowledge.load(ctx.repo.key, ctx.mech_dir)
     (counters,) = [row["injection"]["shared_proposals"]
                    for row in ctx.store.read_lines("ledger.jsonl")
                    if "shared_proposals" in (row.get("injection") or {})]
@@ -1169,7 +1169,7 @@ def test_a_knowledge_only_cycle_records_its_refusals_in_its_own_row(
               if "rejected" in (row.get("knowledge") or {})]
     assert row["rejected"] == {"symbol-absent": 1}
     assert row["optimizer_tokens"] == 0
-    knowledge = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+    knowledge = Knowledge.load(ctx.repo.key, ctx.mech_dir)
     assert {fact.claim for fact in knowledge.facts.values()} == {"Store.read returns one"}
 
 
@@ -1324,8 +1324,7 @@ def test_a_knowledge_fold_that_fails_outright_is_isolated_from_the_native_fold(
             if "knowledge" in row]
     assert rows and all(row["knowledge"] == {"error": "knowledge fold failed"}
                         for row in rows)
-    assert not Path(knowledge_cli.state_file(ctx.repo.label, ctx.repo.root,
-                                             ctx.mech_dir)).exists()
+    assert not Path(knowledge_cli.state_file(ctx.repo.key, ctx.mech_dir)).exists()
 
 
 def test_a_shared_proposer_that_cannot_be_built_leaves_the_native_fold_its_own(
@@ -1610,7 +1609,7 @@ def test_the_cli_shows_the_scope_a_partial_knowledge_really_read(tmp_path, env, 
     text = pi_read(SOURCE, 2, 1)
     captures = capture_read(root, args, text)
     ctx = LiveContext.build(ClaudeCode(), repo, env)
-    stage = Knowledge(workspace_id(ctx.repo.label, ctx.repo.root))
+    stage = Knowledge(ctx.repo.key)
     stage.workspace, stage.host = root, "pi"
     for i in range(2):
         pi, trace = tmp_path / f"cli{i}.jsonl", tmp_path / f"clitrace{i}.jsonl"
@@ -1641,7 +1640,7 @@ def test_status_reports_knowledge_beside_micro_skills(env, repo, monkeypatch, ca
     ctx = LiveContext.build(ClaudeCode(), repo, dict(env, TE_KNOWLEDGE="on"))
     directory = os.path.join(ctx.mech_dir, "knowledge_state")
     os.makedirs(directory, exist_ok=True)
-    key = workspace_id(ctx.repo.label, ctx.repo.root)
+    key = ctx.repo.key
     (Path(directory) / (repo_filename(key) + ".json")).write_text(json.dumps({
         "now": 3, "facts": {"k1": {"state": "ACTIVE"}, "k2": {"state": "RETIRED"}}}))
     ctx.store.append("ledger.jsonl", {"kind": "session", "effective_tokens": 10.0,
@@ -1673,7 +1672,7 @@ def test_status_keeps_the_knowledge_row_with_knowledge_off(env, repo, monkeypatc
     ctx = LiveContext.build(ClaudeCode(), repo, dict(env))
     directory = os.path.join(ctx.mech_dir, "knowledge_state")
     os.makedirs(directory, exist_ok=True)
-    key = workspace_id(ctx.repo.label, ctx.repo.root)
+    key = ctx.repo.key
     (Path(directory) / (repo_filename(key) + ".json")).write_text(json.dumps({
         "now": 3, "facts": {"k1": {"state": "ACTIVE"}, "k2": {"state": "RETIRED"}}}))
     for name, value in env.items():
@@ -1809,7 +1808,7 @@ def test_read_budget_prioritizes_the_highest_firing_card(tmp_path, env, repo, mo
                                {"id": "b", "claim": "second card", "source": "b.txt"}],
                               also=("support.txt",))
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
-    stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+    stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
     by_source = {f.spec["proof"][0]["path"]: f for f in stage.facts.values()}
     by_source["a.txt"].life.fire_num, by_source["a.txt"].life.fire_den = 5, 10
     by_source["b.txt"].life.fire_num, by_source["b.txt"].life.fire_den = 9, 10
@@ -1840,7 +1839,7 @@ def test_a_small_budget_keeps_the_stronger_match_then_the_higher_firing_rate(
     # Equal matches: the higher firing rate first, registration order when rates tie.
     both = "grep -n x lib/twin.txt lib/rare.txt"
     assert "lib/twin.txt is observed" in command(enabled, repo, "d", both, **one)
-    stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+    stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
     # The recorded path is relative and keeps the platform's separator; the fixture names POSIX.
     by_source = {Path(f.spec["proof"][0]["path"]).as_posix(): f for f in stage.facts.values()}
     # The rates selection ranks by are stored ones: a folded session never earns them, since a
@@ -2164,7 +2163,7 @@ def test_a_request_appended_after_a_session_is_folded_stays_out(tmp_path, env, r
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
 
     def stored():
-        stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+        stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
         return [s["id"] for s in stage.digest.sessions], stage.digest.state()
     ids, before = stored()
     with transcript.open("a") as stream:
@@ -2567,7 +2566,7 @@ def test_a_comment_keeps_the_work_sequence_it_was_written_in_through_the_hooks(
         repo, env, tmp_path):
     """The provenance of a comment is where the agent wrote it: its session, the work sequence
     that user message opened, and the position of its reply -- as the hook folds the session."""
-    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.knowledge.stage import Knowledge
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode
     enabled = dict(env, TE_KNOWLEDGE="on", TE_MICROSKILLS="off", TE_LOOPGUARD="off",
@@ -2583,7 +2582,7 @@ def test_a_comment_keeps_the_work_sequence_it_was_written_in_through_the_hooks(
         claude_says("it returns one line")])))
     run_session(enabled, repo, "s0", str(transcript))
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
-    stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+    stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
     assert [(c["text"], c["provenance"]) for c in stage.digest.view()["comments"]] == [
         ("source.txt is observed", [{"session": "s0", "sequence": "s0/0", "position": 3}]),
         ("it returns one line", [{"session": "s0", "sequence": "s0/1", "position": 7}])]

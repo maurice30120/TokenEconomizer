@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+from tokeneconomizer.knowledge.stage import Knowledge
 from tokeneconomizer.plugin.config import load_config, unset_config, write_config
 from tokeneconomizer.plugin.context import LiveContext
 from tokeneconomizer.plugin.hosts import HOSTS, ClaudeCode, Copilot, Pi
@@ -25,7 +25,7 @@ def cards(tmp_path, env, repo, monkeypatch):
         [{"id": name[0], "claim": f"card for {name}", "source": name} for name in names])
     enabled.update(TE_KNOWLEDGE_MAX_CARDS="3", TE_KNOWLEDGE_MAX_TOKENS="1000")
     source = LiveContext.build(ClaudeCode(), repo, enabled)
-    stage = Knowledge.load(workspace_id(source.repo.label, repo), source.mech_dir)
+    stage = Knowledge.load(source.repo.key, source.mech_dir)
     for name in DELIVERY_HOSTS:
         stage.save(LiveContext.build(HOSTS[name](), repo, enabled).mech_dir)
     return enabled

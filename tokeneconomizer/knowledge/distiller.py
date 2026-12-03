@@ -14,7 +14,7 @@ from collections import Counter
 
 from ..microskills.distiller import MAX_CANDS, Distiller, Fact
 from .digest import Digest, session_unit
-from .paths import state_path
+from .paths import stock_path
 from .proof import verify_proof
 
 
@@ -102,11 +102,12 @@ class KnowledgeDistiller(Distiller):
 
     @staticmethod
     def _path(root, repo):
-        """The file this stage saves to and loads from: `repo` is the workspace id the stage
-        is filed under (see `paths.state_path`). Pure, as `paths.state_path` is: reading a
-        repository Knowledge never learned in creates nothing, and `save` makes the
-        directory its write needs."""
-        return state_path(root, repo)
+        """The file this stage saves to and loads from: `repo` is the stock key the stage is
+        filed under -- the logical repository's native identity (see `paths.stock_path`), which
+        every checkout of that repository shares. Pure, as `paths.stock_path` is: reading a
+        repository Knowledge never learned in creates nothing, and `save` makes the directory
+        its write needs."""
+        return stock_path(root, repo)
 
     def save(self, root):
         """Write the state, creating the directory that holds it: the only writer of this

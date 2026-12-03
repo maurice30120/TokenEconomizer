@@ -28,14 +28,14 @@ def cover(enabled, repo, path, claim):
     """Commit one card covering `path` to the repository's Knowledge state, as a fold would:
     a complete file proof over the file as it is now."""
     from tokeneconomizer.knowledge.proof import file_proof
-    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.knowledge.stage import Knowledge
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode
     (Path(repo) / path).parent.mkdir(parents=True, exist_ok=True)
     if not (Path(repo) / path).exists():
         (Path(repo) / path).write_text("observed\n")
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
-    stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+    stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
     stage.facts[path] = Knowledge.FACT_CLS(
         {"id": path, "claim": claim, "injection": claim, "detector": {},
          "proof": [file_proof(repo, path, (Path(repo) / path).read_bytes(), complete=True)],

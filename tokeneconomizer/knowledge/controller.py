@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from . import mentions
-from .stage import Knowledge, knowledge_tokens, workspace_id
+from .stage import Knowledge, knowledge_tokens
 
 NAMED = 500                    # files a session remembers having named
 
@@ -50,10 +50,10 @@ class KnowledgeController:
 
     # ---- the stage -----------------------------------------------------------------------
     def stage(self):
-        """The repository's Knowledge stage, its workspace pinned to the checkout the session
-        runs in (its contracts are verified against these files)."""
-        stage = Knowledge.load(workspace_id(self.ctx.repo.label, self.ctx.repo.root),
-                               self.ctx.mech_dir)
+        """The repository's Knowledge stage, its stock filed under the repository's native
+        identity -- what every checkout of it shares -- and its workspace pinned to the checkout
+        the session runs in (its contracts are verified against these files)."""
+        stage = Knowledge.load(self.ctx.repo.key, self.ctx.mech_dir)
         stage.workspace = self.ctx.repo.root
         return stage
 

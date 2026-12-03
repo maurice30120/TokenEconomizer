@@ -10,7 +10,7 @@ import re
 
 from .distiller import (COMMENTS_HEADER, DIGEST_HEADER, EXCERPTS_HEADER,  # re-exported
                         KnowledgeDistiller, SIGNALS_HEADER, proofs_of)
-from .paths import workspace_id  # re-exported: the identity a stage is loaded under
+from .paths import workspace_id  # re-exported: the key the benchmark harness names its series by
 
 
 # Strength of a match; 0 means the request does not name it. A signal's kind -- `"symbol"` or

@@ -29,12 +29,12 @@ def fold_knowledge(ctx, adapter, transcript, session_id, runner_for=None, import
         return None
     from ..microskills import distiller
     from . import capture
-    from .stage import Knowledge, workspace_id
+    from .stage import Knowledge
     distiller.PROPOSE_EVERY = ctx.config.microskills_propose_every
     runner = None
     if not imported and shared is None and runner_for is not None:
         runner = runner_for(ctx)
-    stage = Knowledge.load(workspace_id(ctx.repo.label, ctx.repo.root), ctx.mech_dir, runner=runner,
+    stage = Knowledge.load(ctx.repo.key, ctx.mech_dir, runner=runner,
                            vocab=adapter.env_vocabulary())
     stage.workspace = ctx.repo.root
     stage.host = ctx.host.name
