@@ -292,6 +292,14 @@ TUI does so is not measured. What is verified is the CLI transport above (the pr
 `SessionStart`, `UserPromptSubmit` and `PostToolUse`); the rendering of these lines in Copilot
 chat in VS Code is not verified here, and no parity with the CLI is claimed.
 
+Copilot chat in VS Code is the same host on another surface, and Knowledge asks the host the
+same question there: that adapter's `notice` answers `systemMessage` instead of a progress line,
+so the block rides that key, at the top level, on the same post-tool hook. It reads
+`hookSpecificOutput.additionalContext` there, which is returned unchanged, and no progress line
+is invented for a surface that shows none. Whether VS Code renders that `systemMessage` is not
+verified here (`plugin/README.md`, "GitHub Copilot in VS Code", lists what is unverified in
+VS Code); `tests/test_knowledge_copilot.py` pins the keys on both surfaces.
+
 ## What Copilot lets TokenEconomizer observe and prove
 
 Copilot CLI gives Knowledge less than Pi and Claude Code, and the gap is in what the host

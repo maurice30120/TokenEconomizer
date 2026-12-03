@@ -592,3 +592,18 @@ def test_a_notice_another_mechanism_puts_on_the_same_hook_is_kept(env, repo, mon
     out = call(enabled, tool_call(repo, command="cat a.txt"), host="copilot")
     assert out["progress"] == [out["additionalContext"], "stuck turn notice"]
     assert set(out) == {"additionalContext", "progress"}
+
+
+def test_the_vs_code_chat_variant_carries_the_block_on_its_own_notice_key(env, repo):
+    """Copilot chat in VS Code is the same host on another surface: it reads
+    `hookSpecificOutput.additionalContext` and, having no progress line, answers
+    `notice` with `systemMessage`. Knowledge asks the host for a notice, so the block rides
+    that key there -- no `progress` line is invented -- and the model channel is unchanged."""
+    enabled = knowledge_for(env, repo, {"a.txt": MULTILINE})
+    payload = dict(tool_call(repo, sid="vscode", command="cat a.txt"),
+                   transcript_path="/h/workspaceStorage/x/GitHub.copilot-chat/transcripts/v.jsonl")
+    out = call(enabled, payload)                    # no `--host`: the transcript names the surface
+    block = out["hookSpecificOutput"]["additionalContext"]
+    assert json.dumps(MULTILINE) in block
+    assert out["systemMessage"] == block
+    assert set(out) == {"hookSpecificOutput", "systemMessage"}
