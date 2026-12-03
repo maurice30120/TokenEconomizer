@@ -320,9 +320,11 @@ events pi emitted on that attempt's stream by `te_harness.pi.native_transcript`,
 `--mode json --no-session` run writes no session file of its own -- which is the shape Knowledge
 reads a Pi conversation from; on the Claude Code and Copilot lanes the attempt's file is its own
 lines, because that is already their shape;
-- an event is bound to the ACTIVE attempt. A payload that names a tree the attempt does not own,
-or one that names none, is an event of another attempt: the measurement is invalid and the
-series stops with a diagnostic (`KnowledgeMeasurementInvalid`), never filed as a verdict;
+- an event is bound to the ACTIVE attempt. A payload naming a tree the attempt does not own is
+an event of another attempt: the measurement is invalid and the series stops with a diagnostic
+(`KnowledgeMeasurementInvalid`), never filed as a verdict. A payload naming none -- the Pi relay
+carries no path -- binds by attestation alone, which is exactly why the `cwd` a host reports is
+never enough to say where a read happened;
 - one task is one fold, however many attempts it took: one digest unit per attempt, absorbed in
 the order they ran and against the tree each read happened in, then ONE native fold that
 advances the cadence and ticks the proposer. Learned state does not move between the attempts of
