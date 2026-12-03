@@ -37,6 +37,13 @@ What the harness adds is only where each step gets its inputs:
 
 Nothing here learns from a task the series has not run: the fold reads the transcripts of the
 attempts that just ran, and reference patches are never read at all.
+
+In a COMBINED arm (`knowledge-microskills`, ticket #74) this stage shares the product's one
+proposer with micro-skills: `BenchmarkSharedProposer` wraps
+`tokeneconomizer.knowledge.fold.SharedProposer`, the stage makes no paid call of its own, and
+the micro-skills fold's single call proposes both kinds. Its `ledger` states what each task's
+cycle proposed, admitted, refused and delivered -- per task, and for the series -- so a report
+never has to sum a running total.
 """
 import os
 

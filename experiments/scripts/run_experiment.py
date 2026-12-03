@@ -19,6 +19,13 @@ original launches used:
                                                                     (short Web-Bench streams)
     knowledge-only  Knowledge alone; tool pruning and loop guard off (ticket #29)
     knowledge-microskills  knowledge-only + inject-only (tool pruning and loop guard off)
+                    These two and `inject-only` are the three LEARNING arms: they tick
+                    at ONE cadence (`te_bench.mechanism_arms.PROPOSE_EVERY`), and the
+                    combined arm proposes through the product's ONE SharedProposer, so
+                    its single call is charged once (ticket #74). The four arms of the
+                    Knowledge benchmark -- `baseline`, `inject-only`, `knowledge-only`,
+                    `knowledge-microskills` -- are `te_bench.arms.FOUR_ARMS`, which the
+                    launcher resolves from the preset `ARMS=four-arms`.
     codex-untool    --codex-recent-adaptive-untool-v7               (Codex untooling)
     codex-spiral    --codex-spiral-resume --codex-spiral-profile defensive
     codex-spiral-postgreen   the shipped post-green-v3 finalize alone (ablation)
