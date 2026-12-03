@@ -161,11 +161,23 @@ class KnowledgeChannel:
             # the script answers `{}` on a dead socket, which would otherwise pass as healthy.
             return {PROBE: True}
         tool, args, output, code = self.host.tool_call(payload)
-        # The workspace, read the way the plugin reads it: the CLI's own `cwd`, which on this
-        # lane is the attempt's checkout -- the revision a proof must hold against. A payload
-        # that names none falls back to the driver's own cwd, where nothing is covered, so an
-        # unverifiable proof is undelivered rather than checked against the wrong tree.
-        workspace = self.host.cwd(payload, os.environ) if isinstance(payload, dict) else None
+        # The tree the CALL ITSELF reports, and nothing else: a host adapter's fallback (the
+        # driver's own cwd) is not a statement about the attempt, and passing it as one would
+        # make the driver's directory look like the tree the agent ran in. Where an attempt
+        # runs is attested by the harness on both lanes this wiring serves (`knowledge_stage`,
+        # ADR 0005); a payload that names no path is bound by that attestation, and on a lane
+        # that attests nothing it keeps the historical rule (`workspace` unset).
+        workspace = payload.get("cwd") if isinstance(payload, dict) else None
+        # The hook may also pin what this call returned, while it is still what it returned
+        # (`knowledge.capture`): offered BEFORE the answer, as the plugin's own hook records
+        # its captures before it decides what to inject, and skipped by a hook that has no
+        # such seam (the offline stub's, and every plain callable).
+        recorder = getattr(self.after_tool, "record_capture", None)
+        if callable(recorder) and isinstance(payload, dict):
+            try:
+                recorder(payload)
+            except Exception:                                       # noqa: BLE001
+                pass
         with self._lock:
             self.calls += 1
             block = self.after_tool(tool, args, output, workspace=workspace,

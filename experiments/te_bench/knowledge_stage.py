@@ -8,36 +8,48 @@ the same objects the plugin's fold and PostToolUse hook drive:
     `proof.verify_proof` and refused when they do not hold;
   * the SAME mention detection (`knowledge.mentions.named_files`) and the SAME selection
     (`Knowledge.selection`);
-  * the SAME proposer cadence and paid-call accounting (`distiller.opt_tokens`).
+  * the SAME proposer cadence and paid-call accounting (`distiller.opt_tokens`);
+  * the SAME read-time captures (`knowledge.capture`), and the SAME digest absorption
+    (`Knowledge.absorb`) split from the native fold that ticks the proposer (`Knowledge.update`).
 
 What the harness adds is only where each step gets its inputs:
 
-  * a task is one conversation. `run_kwargs` hands the runner a `knowledge_after_tool`
-    hook; the runner calls it after each EXECUTED tool call and appends the block it
-    answers with to the conversation, after that result. Nothing is delivered before a
-    tool call, or as a prefix -- the plugin's delivery rule, and the reason a Knowledge arm
-    is not an `injected` string.
-  * a series is repository/project x agent/model x arm x seed. The state root is the cell
-    the driver hands the facade (`<results>/<arm>/<repo>_s<seed>/`, inside the
-    `<agent>_<benchmark>_<model>` tree), so two arms or two seeds cannot see each other and
-    a series starts empty (`fresh`). The state file's own key is derived from that root, not
-    from a task's checkout: one series spans tasks whose containers and revisions differ.
-  * proofs are verified against the revision the agent actually saw. The runner states it on
-    the row (`knowledge_workspace`) and passes it to every hook call, with the call's
-    arguments written the way the agent wrote them (workspace-relative or absolute paths
-    under it). An unverifiable proof proves nothing, so a task whose revision the runner
-    does not state admits nothing and injects nothing.
+  * a task is one conversation and ONE ATTEMPT IS ONE TREE. Web-Bench materializes each
+    attempt in its own directory (`ws-attempt1`, `ws-attempt2`) with no Git metadata, so the
+    same relative path in two attempts is two different files. The driver therefore ATTESTED
+    the attempt to this stage -- its id, its real root, its own transcript, its captures --
+    before running it (`te_bench.attempt_context`, ADR 0005). A hook call is bound to the
+    active attempt, and the `cwd` a call reports is only ever a cross-check: it is never enough
+    to say which tree an observation came from. A call that cannot be bound invalidates the
+    measurement (`invalid`), and the runner stops the series with the reason.
+  * a task is folded ONCE, chronologically, from its attempts: one digest unit per attempt,
+    absorbed against that attempt's own root, then ONE native fold that advances the cadence
+    and runs the proposer once. Learned state therefore does not move between the attempts of
+    a task, and each attempt -- a new conversation -- gets the whole Knowledge allowance of
+    one, as the plugin's own hook resets it per conversation, not per task.
+  * the final root is the LAST attempt actually executed. A task whose final root is gone, or
+    whose captures the wiring lost, is NOT learned from and says why: a wrong or silent
+    fallback to an earlier attempt would file a Knowledge about code the agent never saw.
+  * a series is repository/project x agent/model x arm x seed. The state root is the cell the
+    driver hands the facade (`<results>/<arm>/<repo>_s<seed>/`), so two arms or two seeds
+    cannot see each other, and a series starts empty (`fresh`). The state file's own key is
+    derived from that root, not from a task's checkout.
 
-Nothing here learns from a task the series has not run: the fold reads the transcript of the
-task that just finished, and reference patches are never read at all.
+Nothing here learns from a task the series has not run: the fold reads the transcripts of the
+attempts that just ran, and reference patches are never read at all.
 """
 import os
 
+from tokeneconomizer.knowledge import capture as _capture
 from tokeneconomizer.knowledge import mentions
 from tokeneconomizer.knowledge.fold import KNOWLEDGE_HOSTS
+from tokeneconomizer.knowledge.provenance import Scope
 from tokeneconomizer.knowledge.stage import Knowledge, knowledge_tokens, workspace_id
 from tokeneconomizer.microskills import distiller as _distiller
+from tokeneconomizer.plugin.store import Store
 from tokeneconomizer.stage import Stage
+
+from .attempt_context import AttemptContext
 
 
 class HarnessCall:
@@ -66,6 +78,50 @@ class HarnessCall:
         return (str(p.get("tool_name") or ""), p.get("tool_input") or {},
                 response.get("content") if isinstance(response, dict) else "",
                 1 if failed else 0)
+
+
+class KnowledgeHook:
+    """The hook one task's runner calls after each executed tool call, plus its attestation.
+
+    Callable exactly as before -- `hook(tool, args, output, *, workspace, ok)` answers with the
+    block to append after that result -- and carrying two optional seams the Web-Bench runner
+    uses when it can:
+
+      * `attests_attempts()`, called once per task: this runner attests its attempts, so a
+        task it ran none of is a task that never ran;
+      * `attest_attempt(...)`, called BEFORE the attempt runs: the harness says which attempt
+        is active, in which tree, and where its own transcript is (ADR 0005);
+      * `record_capture(payload)`, called by the channel at the instant a call returns: the
+        bytes a Pi `read` returned are pinned while they are still the bytes it returned;
+      * `invalid`, the reason this task's measurement cannot be attributed, and
+        `attempts_row()`, the attestation as the row carries it.
+
+    A runner that attests nothing (the offline stub) is not attested: the stage then keeps the
+    historical rule -- the revision a call names -- and says so in its row (`attested: false`).
+    """
+
+    def __init__(self, stage):
+        self.stage = stage
+
+    def __call__(self, tool, args=None, output="", *, workspace=None, ok=True):
+        return self.stage.after_tool(tool, args, output, workspace=workspace, ok=ok)
+
+    def attests_attempts(self):
+        return self.stage.attests_attempts()
+
+    def attest_attempt(self, *, attempt_id, index, root, transcript):
+        return self.stage.attest_attempt(attempt_id=attempt_id, index=index, root=root,
+                                         transcript=transcript)
+
+    def record_capture(self, payload):
+        return self.stage.record_capture(payload)
+
+    @property
+    def invalid(self):
+        return self.stage.invalid
+
+    def attempts_row(self):
+        return self.stage.attempts.row()
 
 
 class KnowledgeStage(Stage):
@@ -99,26 +155,101 @@ class KnowledgeStage(Stage):
         self._tokens = 0            # the allowance they used
         self.injected = 0           # cards delivered over the series
         self.calls = 0              # tool calls that named something Knowledge covers
+        # The attempts of the CURRENT task, as the harness attests them. Empty for a runner
+        # that cannot attest (the offline stub): the series is then not attested at all.
+        self.attempts = AttemptContext(self.series)
+        self.attests = False        # whether THIS task's runner attested its attempts
+        self.invalid = None         # why this task's measurement cannot be attributed
+        self.skipped = None         # why this task was not learned from, None when it was
+        self._open = None           # the attempt whose conversation is under way
+        # Read-time captures belong to the series, beside its state, exactly as the plugin
+        # keeps them beside its own: one store, one lock, the existing layout.
+        self.store = Store(results_root)
+        self.hook = KnowledgeHook(self)
+
+    # ---- what the harness attests -----------------------------------------------------------
+    def attests_attempts(self):
+        """Declare that this task's runner attests its attempts, before it runs any of them.
+
+        A task the stream never reached has no attempt to attest, and that is not the same
+        fact as a series whose runner cannot attest at all (the offline stub): the first
+        learns nothing because nothing ran, the second keeps the historical rule. So the
+        runner says which it is once per task, and `after_task` can tell the two apart.
+        """
+        self.attests = True
+
+    def attest_attempt(self, *, attempt_id, index, root, transcript):
+        """Record the attempt the runner is about to run, and arm its capture store.
+
+        Called BEFORE the agent runs. The capture directory is created here rather than on the
+        first capture, so a store the wiring LOST (deleted, redirected, unmounted) can be told
+        apart at the fold from an attempt that simply read nothing in part: only the second one
+        is a normal absence of evidence.
+        """
+        self.attests = True
+        capture_dir = None
+        if self.agent == "pi":
+            capture_dir = _capture.session_dir(self.store, attempt_id)
+            os.makedirs(capture_dir, exist_ok=True)
+        return self.attempts.attest(attempt_id=attempt_id, index=index, root=root,
+                                    transcript=transcript, captures=capture_dir)
+
+    def record_capture(self, payload):
+        """Pin what a `read` returned, at the instant it returned, in the active attempt.
+
+        Keyed by the attempt, so the fold that reads it back is the fold of the attempt that
+        made the read. A payload this host does not capture (or one whose tree cannot be told)
+        records nothing, and the read it belongs to is simply not evidence.
+        """
+        if self.agent != "pi" or not isinstance(payload, dict):
+            return None
+        attempt, _reason = self.attempts.bound_to(payload.get("cwd"))
+        if attempt is None or not attempt.captures:
+            return None
+        try:
+            _capture.record(self.store, attempt.id, _CaptureContext(attempt.root), payload,
+                            scope=Scope(None, (attempt.root,)))
+        except Exception:                       # a hook must never fail the agent's call
+            return None
+        return attempt
 
     # ---- while the task runs ---------------------------------------------------------------
     def run_kwargs(self, task):
-        """The live injection hook, and the fresh conversation's allowance.
+        """The live injection hook, and this task's own attestation.
 
-        `knowledge_after_tool(tool, args, output, *, workspace, ok)` answers with the block
-        to append after that result, `""` when the call names nothing Knowledge covers."""
+        `hook(tool, args, output, *, workspace, ok)` answers with the block to append after
+        that result, `""` when the call names nothing Knowledge covers.
+        """
         self._given, self._tokens = [], 0
-        return {"knowledge_after_tool": self.after_tool}
+        self.attempts = AttemptContext(self.series,
+                                       task.get("instance_id") if isinstance(task, dict) else None)
+        self.attests, self.invalid, self.skipped, self._open = False, None, None, None
+        return {"knowledge_after_tool": self.hook}
 
     def after_tool(self, tool, args=None, output="", *, workspace=None, ok=True):
         """What this executed call brings, computed the way the plugin computes it: the
         call's mentions, then the eligible Knowledge within what is left of the
         conversation's allowance, revalidated against the revision the agent sees."""
         self.calls += 1
-        if isinstance(workspace, str) and workspace:
-            self.workspace = os.path.realpath(workspace)
-        root = self.workspace
+        # Binding is what an ATTESTED series does. A runner that attests nothing (the offline
+        # stub) keeps the historical rule: the revision the call itself names.
+        attempt, reason = (self.attempts.bound_to(workspace) if self.attempts.attested
+                           else (None, None))
+        if reason:
+            # A call nobody can attribute is not an absence of applicable Knowledge: keeping
+            # it silent would let the series file a Knowledge result built on another
+            # attempt's tree.
+            self.invalid = reason
+            return ""
+        root = attempt.root if attempt is not None else (_real(workspace) or self.workspace)
         if not root or not os.path.isdir(root):
             return ""
+        if attempt is not None:
+            # One attempt is one conversation: its own Knowledge allowance, and the learned
+            # state frozen where the previous attempt left it -- never reset by hand, and
+            # never advanced by a continuation or a compaction of the same conversation.
+            if attempt is not self._open:
+                self._open_conversation(attempt)
         self.knowledge.workspace = root
         call = HarnessCall(tool, args, output, ok)
         named = mentions.named_files(call, call.payload, self.knowledge.nameable(),
@@ -136,15 +267,80 @@ class KnowledgeStage(Stage):
             self.injected += len(chosen)
         return text
 
+    def _open_conversation(self, attempt):
+        """Start this attempt's conversation: the whole allowance, and the tree it runs in."""
+        self._open = attempt
+        self._given, self._tokens = [], 0
+        self.workspace = attempt.root
+
     # ---- after the task --------------------------------------------------------------------
     def after_task(self, task, row, run_dir_path, srow):
         """Fold the finished task into the real cycle, then report its paid cost.
 
-        The revision the fold verifies against is the one the runner states it gave the agent
-        (`row["knowledge_workspace"]`), else the one its own hook calls named. A task's
-        transcript is all that is folded, so the series never learns from work it has not
-        run, and no reference patch is read here or anywhere in `knowledge/`.
+        An ATTESTED task folds each attempt against its own root, from its own transcript and
+        captures, then folds the task once for the cadence and the proposer. A task the series
+        did not execute -- unreached after a broken stream -- learns nothing and does not move
+        the cadence: it is not a task the series ran.
+
+        A runner that attests nothing (the offline stub) keeps the historical path: one
+        aggregated transcript, folded against the revision the row or the hook names.
         """
+        if self.attempts.attested:
+            paid = self._fold_attempts(task, run_dir_path, srow)
+        elif self.attests:
+            # The runner attests its attempts and this task had none: the stream broke before
+            # it ran (an unreached Web-Bench task). It is not a task the series executed, so
+            # it learns nothing and the cadence does not move for it.
+            paid = self._skip(srow, "no-executed-attempt: the stream stopped before this task")
+        else:
+            paid = self._fold_unattested(task, row, run_dir_path, srow)
+        srow["knowledge"] = self.row()
+        return paid, "knowledge"
+
+    def _fold_attempts(self, task, run_dir_path, srow):
+        """One task's attested attempts, chronologically, then one fold for the task."""
+        attempts = list(self.attempts.attempts)
+        # The final root is the LAST attempt actually executed, never an earlier one: a
+        # Knowledge learned here must hold against the tree the task ended in.
+        final = attempts[-1]
+        self.workspace = final.root
+        self.knowledge.workspace = final.root
+        if not final.usable():
+            return self._skip(srow, f"no-usable-final-root: attempt {final.index} ran in "
+                                    f"{final.root}, which is gone")
+        lost = [a for a in attempts if a.captures and not os.path.isdir(a.captures)]
+        if lost:
+            return self._skip(srow, "capture-lost: " + ", ".join(
+                f"attempt {a.index}'s captures are gone from {a.captures}" for a in lost))
+        transcript = os.path.join(run_dir_path, "transcript.jsonl")
+        before = self.knowledge.opt_tokens
+        previous = _distiller.PROPOSE_EVERY
+        _distiller.PROPOSE_EVERY = int(self.cfg.propose_every or previous)
+        try:
+            for attempt in attempts:
+                self.knowledge.workspace = attempt.root
+                self.knowledge.absorb(attempt.transcript, iid=attempt.id,
+                                      captures=attempt.captures,
+                                      # Only this attempt's tree: an observation keeps the root
+                                      # it was read in, never the one that happens to be current.
+                                      scope=Scope(None, (attempt.root,)))
+            self.knowledge.workspace = final.root
+            # One task, one fold: the cadence advances once and the proposer ticks at most
+            # once, however many attempts the task took.
+            self.knowledge.update(transcript, iid=task.get("instance_id"),
+                                  resolved=srow.get("resolved"), absorb_digest=False)
+            self.knowledge.save(self.results_root)
+        finally:
+            _distiller.PROPOSE_EVERY = previous
+        for attempt in attempts:
+            if attempt.captures:
+                # The fold has taken what it can from them; a failed fold keeps them, as the
+                # plugin's does, because only a read-time capture is evidence.
+                _capture.discard(attempt.captures)
+        return self.knowledge.opt_tokens - before
+
+    def _fold_unattested(self, task, row, run_dir_path, srow):
+        """The historical fold: one aggregated transcript, one revision, one session."""
         stated = row.get("knowledge_workspace")
         if isinstance(stated, str) and stated:
             self.workspace = os.path.realpath(stated)
@@ -163,21 +359,55 @@ class KnowledgeStage(Stage):
             self.knowledge.save(self.results_root)
         finally:
             _distiller.PROPOSE_EVERY = previous
-        delta = self.knowledge.opt_tokens - before
-        srow["knowledge"] = self.row()
-        return delta, "knowledge"
+        return self.knowledge.opt_tokens - before
+
+    def _skip(self, srow, reason):
+        """Learn nothing from this task, and say why.
+
+        Not folding is the point: a task with no usable final root, or whose captures the
+        wiring lost, cannot be learned from without inventing where its reads happened. The
+        stock is left exactly as it was -- a locally negative validity never purges it -- and
+        the benchmark row keeps its own verdict, which this stage has no business changing.
+        """
+        self.skipped = reason
+        return 0
 
     # ---- what the row says -----------------------------------------------------------------
     def row(self):
         """This series' Knowledge, as the row carries it: the state it is keyed by, how much
         it holds, what the tasks' calls were given, and what the proposer cost."""
-        return {"series": self.series, "host": self.agent,
-                "facts": len(self.knowledge.facts),
-                "injectable": sum(1 for fact in self.knowledge.facts.values()
-                                  if fact.injectable()),
-                "stale_facts": sum(1 for fact in self.knowledge.facts.values()
-                                   if fact.injectable()
-                                   and not self.knowledge.contract_valid(fact)),
-                "after_tool_calls": self.calls, "cards_injected": self.injected,
-                "proposer_tokens": round(self.knowledge.opt_tokens, 3),
-                "workspace": self.workspace}
+        out = {"series": self.series, "host": self.agent,
+               "facts": len(self.knowledge.facts),
+               "injectable": sum(1 for fact in self.knowledge.facts.values()
+                                 if fact.injectable()),
+               "stale_facts": sum(1 for fact in self.knowledge.facts.values()
+                                  if fact.injectable()
+                                  and not self.knowledge.contract_valid(fact)),
+               "after_tool_calls": self.calls, "cards_injected": self.injected,
+               "proposer_tokens": round(self.knowledge.opt_tokens, 3),
+               "workspace": self.workspace,
+               "attempts": self.attempts.row()}
+        if self.invalid:
+            out["invalid"] = self.invalid
+        if getattr(self, "skipped", None):
+            out["skipped"] = self.skipped
+        return out
+
+
+class _CaptureContext:
+    """What `knowledge.capture.record` needs of a plugin fold context, for one attempt.
+
+    The plugin hands it the context of a live session; the harness has no session, only the
+    attested attempt, so this is the two fields it reads (`repo.root`) and nothing else.
+    """
+
+    def __init__(self, root):
+        self.repo = type("_Repo", (), {"root": root})()
+
+
+def _real(path):
+    """A path as the file system spells it, or None when it names nothing."""
+    try:
+        return os.path.realpath(path) if isinstance(path, (str, os.PathLike)) and path else None
+    except (OSError, TypeError, ValueError):
+        return None
