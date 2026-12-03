@@ -6,6 +6,17 @@ call but keep separate languages.
 
 ## Language
 
+### Benchmark
+
+**Benchmark Series**:
+An ordered run of benchmark tasks for one project, agent and model, arm, and seed, sharing the learning accumulated within that run.
+
+**Benchmark Attempt**:
+One conversation trying to solve a benchmark task. A task may have several attempts; each attempt has its own workspace.
+
+**Benchmark Workspace**:
+The working files assigned to one Benchmark Attempt, including files the agent creates there. Its relationship to a Benchmark Series does not imply that it is a Git checkout or an export of one.
+
 ### Micro-skills
 
 **Fact**:
