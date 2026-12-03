@@ -490,12 +490,12 @@ def knowledge_for(env, repo, claims):
     complete file proof over the file it covers, saved for the hosts these tests drive. The
     file itself is the mention that makes the card eligible."""
     from tokeneconomizer.knowledge.proof import file_proof
-    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.knowledge.stage import Knowledge
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode, Copilot, Pi
     enabled = dict(env, **KNOWLEDGE_ON)
     source = LiveContext.build(ClaudeCode(), repo, enabled)
-    stage = Knowledge.load(workspace_id(source.repo.label, repo), source.mech_dir)
+    stage = Knowledge.load(source.repo.key, source.mech_dir)
     for path, claim in claims.items():
         (Path(repo) / path).write_text("observed\n")
         stage.facts[path] = Knowledge.FACT_CLS(

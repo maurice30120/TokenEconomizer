@@ -48,14 +48,14 @@ def post(repo, command, sid="cli"):
 
 
 def knowledge_state(env, repo):  # noqa: F811
-    """Knowledge's state file for this repository, as an earlier version wrote it."""
-    from tests.test_knowledge_workflow import workspace_id
+    """Knowledge's state file for this repository: its stock, filed under the repository's
+    native key."""
     from tokeneconomizer.names import repo_filename
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode
     ctx = LiveContext.build(ClaudeCode(), repo, env)
     return os.path.join(ctx.store.base, "mechanisms", "knowledge_state",
-                        repo_filename(workspace_id(ctx.repo.label, ctx.repo.root)) + ".json")
+                        repo_filename(ctx.repo.key) + ".json")
 
 
 def learn_facts(env, repo, tmp_path):  # noqa: F811
@@ -90,7 +90,7 @@ def test_te_knowledge_names_the_checkout_each_source_was_read_in(knowledge, repo
     itself keeps the line it always had."""
     from pathlib import Path
     from tokeneconomizer.knowledge.proof import file_proof
-    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.knowledge.stage import Knowledge
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode
     ctx = LiveContext.build(ClaudeCode(), repo, knowledge)
@@ -98,7 +98,7 @@ def test_te_knowledge_names_the_checkout_each_source_was_read_in(knowledge, repo
     worktree = Path(repo).parent / "worktree"
     worktree.mkdir()
     (worktree / "alpha.txt").write_text("observed there\n")
-    stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+    stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
     stage.facts["k"] = Knowledge.FACT_CLS({
         "id": "k", "claim": "Alpha guards beta", "injection": "alpha guards beta",
         "detector": {}, "rev": 1,
@@ -135,16 +135,68 @@ def test_te_knowledge_says_so_and_creates_nothing_when_knowledge_never_learned(
     assert not os.path.exists(knowledge_state(env, repo))
 
 
+def test_the_stock_belongs_to_the_repository_not_to_the_checkout(
+        knowledge, repo, tmp_path, monkeypatch, capsys):  # noqa: F811
+    """An entry learned in one checkout is that repository's: the other checkout of it inspects
+    the same stock, files nothing of its own, and creates no second state file."""
+    from tests.test_knowledge_share import other_checkout
+    from tokeneconomizer.plugin import cli
+    cover(knowledge, repo, "source.txt", "Source is observed")
+    other = other_checkout(tmp_path)
+    (other / "source.txt").write_text("observed\n")
+
+    for name, value in knowledge.items():
+        monkeypatch.setenv(name, value)
+    capsys.readouterr()
+    assert cli.main(["--host", "claude", "--cwd", str(other), "knowledge"]) == 0
+    out = capsys.readouterr().out
+    assert "1 Knowledge entry tracked here" in out and "proof=valid" in out
+    stock = os.path.dirname(knowledge_state(knowledge, repo))
+    assert os.listdir(stock) == [os.path.basename(knowledge_state(knowledge, repo))]
+
+
+def test_a_state_written_before_the_stock_was_shared_is_never_read(
+        knowledge, repo, te, tmp_path):  # noqa: F811
+    """The stock an earlier version filed per checkout is left exactly where it is and never
+    read: an inspection says nothing was learned here, a call naming the covered file is given
+    nothing, and the old file is still on disk, byte for byte, afterwards."""
+    from pathlib import Path
+    from tokeneconomizer.knowledge.paths import stock_path, workspace_id
+    from tokeneconomizer.knowledge.proof import file_proof
+    from tokeneconomizer.knowledge.stage import Knowledge
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode
+    ctx = LiveContext.build(ClaudeCode(), repo, knowledge)
+    (Path(repo) / "source.txt").write_text("observed\n")
+    # What an earlier version wrote: this checkout's paths, filed under its own digest key.
+    legacy_key = workspace_id(ctx.repo.label, ctx.repo.root)
+    stage = Knowledge(legacy_key)
+    stage.facts["source.txt"] = Knowledge.FACT_CLS(
+        {"id": "source.txt", "claim": "Source is observed", "injection": "Source is observed",
+         "detector": {}, "rev": 1,
+         "proof": [file_proof(repo, "source.txt", b"observed\n", complete=True)],
+         "provenance": {"sources": [{"path": "source.txt", "session": "s0"}]}})
+    stage.save(ctx.mech_dir)
+    legacy = stock_path(ctx.mech_dir, legacy_key)
+    assert os.path.exists(legacy)
+    before = Path(legacy).read_bytes()
+
+    code, out = te(knowledge, "knowledge")
+    assert code == 0 and "no Knowledge learned here yet" in out
+    assert "Source is observed" not in json.dumps(call(knowledge, post(repo, "cat source.txt")))
+    assert Path(legacy).read_bytes() == before
+
+
 def test_loading_creates_no_state_directory_and_only_saving_does(env, repo):  # noqa: F811
     """Building the state path is pure: a load -- what an inspection and every tool hook do --
     leaves no `knowledge_state/` behind, and the save that writes the state creates the
     directory it needs."""
-    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.knowledge.stage import Knowledge
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode
     ctx = LiveContext.build(ClaudeCode(), repo, env)
     directory = os.path.join(ctx.mech_dir, "knowledge_state")
-    stage = Knowledge.load(workspace_id(ctx.repo.label, ctx.repo.root), ctx.mech_dir)
+    stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
     assert stage.facts == {}
     assert not os.path.exists(directory)
     stage.save(ctx.mech_dir)

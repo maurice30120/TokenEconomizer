@@ -12,12 +12,12 @@ CLAIM = "Source is observed"
 @pytest.mark.parametrize("host,name,key", [("pi", "read", "path"), ("copilot", "view", "path")])
 def test_a_card_reaches_each_host_after_read_and_stops_when_a_proof_changes(
         tmp_path, env, repo, monkeypatch, host, name, key):
-    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.knowledge.stage import Knowledge
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode, Copilot, Pi
     enabled = _learn_source_knowledge(tmp_path, env, repo, monkeypatch)
     source_ctx = LiveContext.build(ClaudeCode(), repo, enabled)
-    stage = Knowledge.load(workspace_id(source_ctx.repo.label, repo), source_ctx.mech_dir)
+    stage = Knowledge.load(source_ctx.repo.key, source_ctx.mech_dir)
     dest_ctx = LiveContext.build(Pi() if host == "pi" else Copilot(), repo, enabled)
     stage.save(dest_ctx.mech_dir)
     path = str(Path(repo) / "source.txt")
@@ -107,7 +107,7 @@ def test_the_allowance_is_per_conversation_and_cards_are_not_repeated(
         tmp_path, env, repo, monkeypatch, host, tool):
     """A conversation holds `knowledge_max_cards` cards and its own token budget; the native
     block neither gives nor takes a Knowledge place; a context reset frees the allowance."""
-    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.knowledge.stage import Knowledge
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode, Copilot, Pi
     names = ["a.txt", "b.txt", "c.txt", "d.txt"]
@@ -118,7 +118,7 @@ def test_the_allowance_is_per_conversation_and_cards_are_not_repeated(
                    TE_MICROSKILLS="envfacts")
     src = LiveContext.build(ClaudeCode(), repo, enabled)
     dst = LiveContext.build(Pi() if host == "pi" else Copilot(), repo, enabled)
-    stage = Knowledge.load(workspace_id(src.repo.label, repo), src.mech_dir)
+    stage = Knowledge.load(src.repo.key, src.mech_dir)
     for fact in stage.facts.values():
         fact.life.fire_num = 9 if fact.spec["proof"][0]["path"] == "b.txt" else 5
         fact.life.fire_den = 10

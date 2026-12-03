@@ -97,6 +97,17 @@ A complete read that names a declaration proves that declaration, under the **Kn
 **Knowledge Contract**:
 The evidence that determines whether a **Knowledge** entry remains valid in the current checkout.
 Only entries with a valid **Knowledge Contract** can be given as **Relevant Knowledge**.
+It is verified against the code of the checkout that would deliver the entry, never against the name of a branch and never once for all checkouts: the same entry can be valid in one and not in another.
+
+**Knowledge Stock**:
+The persisted Knowledge of one logical repository for one host: its entries, the **Knowledge Digest** it proposes from, and its forgotten records. It is filed under the repository's native identity, so every checkout of that repository -- clone, linked worktree, re-clone -- finds the same stock, and another repository or another host finds its own. Nothing is keyed on a folder name, a branch or a checkout's path.
+Because the stock is shared and its **Knowledge Contract** is local, an entry the current checkout's code no longer holds is masked there and not erased: it stays valid wherever its code does, and comes back with the code.
+_Avoid_: workspace state, per-checkout Knowledge, store
+
+**Knowledge Revision**:
+A marker identifying a particular revision of a Knowledge entry, separate from its stable identity.
+A revision restates one entry on the same proofs -- in any citation order -- and replaces its claim, injection and detector at once. A candidate that proves something else is not a revision of that entry: it is refused while one entry holds one contract, so nothing overwrites a **Knowledge Contract** another checkout may still verify.
+_Avoid_: version, variant (a variant keeps both entries, which this does not)
 
 **Session**:
 One finished conversation in a workspace, whatever requests and subjects it held. A session with no real user message contributes no **Knowledge Digest** unit; any other session is one unit, however many requests it holds, ordered by the emission time of its newest real user message.
@@ -143,9 +154,6 @@ _Avoid_: matching knowledge, applicable knowledge
 **Knowledge Allowance**:
 What the conversation may receive of Knowledge in total: how many Knowledge entries and how many tokens.
 _Avoid_: knowledge budget, knowledge quota, startup share
-
-**Knowledge Revision**:
-A marker identifying a particular revision of a Knowledge entry, separate from its stable identity.
 
 ## Relationships
 
