@@ -55,6 +55,11 @@ FIELDS = [
     # indistinguishable from a graded miss, so the distinction has to be its own column:
     # a not-graded row must be dropped from a resolve rate, not counted as a failure.
     "not_graded", "not_graded_reason",
+    # A Web-Bench stream stops at the first task that fails every attempt, so the driver's
+    # remaining tasks are never attempted: `resolved: false` with zero tokens. `unreached`
+    # names that absence (it leaves the resolve denominators and the per-task means),
+    # `stream_broken` is the runner's own flag on the row that ended the stream.
+    "unreached", "stream_broken",
     "tokens_total", "input_tokens", "output_tokens",
     "cache_read_input_tokens", "cache_creation_input_tokens",
     # `cost_usd` is the VENDOR's own dollar figure for the task, read from the
@@ -74,8 +79,17 @@ USD_PER_EFFECTIVE_TOKEN = 5.0 / 1_000_000
 
 
 def discover_arms(root):
+    """The arms of a results tree.
+
+    A name starting with `_` is infrastructure, never an arm: `_restarts` holds the old
+    trials of a relaunched series (`run_experiment.py --restart`), kept on disk for
+    diagnosis and deliberately OUTSIDE every compared trajectory. Its rows are real
+    `row.json` files one level down, so without this it would be indexed as a sixth arm.
+    """
     arms = []
     for name in sorted(os.listdir(root)):
+        if name.startswith("_"):
+            continue
         d = os.path.join(root, name)
         if os.path.isdir(d) and glob.glob(os.path.join(d, "**", "row.json"),
                                           recursive=True):
@@ -86,11 +100,14 @@ def discover_arms(root):
 def cell_of(path, root, arm):
     """(repo, seed) from a row.json path under <root>/<arm>/<repo>_s<seed>/..."""
     rel = os.path.relpath(path, os.path.join(root, arm))
-    cell = rel.split(os.sep)[0]
-    if "_s" in cell:
-        repo, seed = cell.rsplit("_s", 1)
-        return repo, seed
-    return cell, ""
+    return split_cell(rel.split(os.sep)[0])
+
+
+def split_cell(name):
+    """(project, repetition) from a cell directory name `<project>_s<seed>`."""
+    if "_s" in name:
+        return tuple(name.rsplit("_s", 1))
+    return name, ""
 
 
 def normalize_repo(rs, inst):
@@ -100,6 +117,18 @@ def normalize_repo(rs, inst):
 
 
 _STAMP_RE = re.compile(r"^(\d{8}T\d{6}Z)__")
+_RUN_SLOT_RE = re.compile(r"^\d{8}T\d{6}Z__(\d{3,})__")
+
+
+def _stream_slot(rj):
+    """The stream index a run dir carries (`<UTC>__<index>__...`), or -1 when unreadable.
+
+    A Web-Bench series is ONE sequential stream, so the tasks of a single invocation keep
+    their index order. Two invocations stitched together by a re-run do not -- which is
+    what `cell_state` reports as a mixed trajectory.
+    """
+    m = _RUN_SLOT_RE.match(os.path.basename(os.path.dirname(rj)))
+    return int(m.group(1)) if m else -1
 
 
 def _run_order(rj):
@@ -144,6 +173,25 @@ def usage_incomplete(d):
     if ran and not (d.get("tokens_total") or 0) and not (d.get("input_tokens") or 0):
         return True, "legacy_zero_usage"
     return False, ""
+
+
+def unreached(d):
+    """True for a task the evaluator never ran, so it has no verdict and no cost.
+
+    A Web-Bench stream is sequentially dependent and graded cumulatively: once a task
+    fails every attempt the project stops, and the driver's remaining tasks come back
+    `resolved: false` with zero tokens. That `false` is not a miss (nothing was
+    attempted) and the zero is not a cheap task (nothing was spent because nothing ran),
+    so such a row must leave the resolve denominator AND the per-task mean.
+
+    The flag is the runner's (`unreached` / `stream_broken`, te_harness/webbench.py).
+    A row written before those existed is recognised by having a per-attempt column with
+    no verdict and no attempt: `resolved_p1: None` plus zero attempts is exactly what an
+    unreached row carries, while a graded miss carries `False` and at least one attempt.
+    """
+    if d.get("unreached") or d.get("stream_broken"):
+        return True
+    return "resolved_p1" in d and d["resolved_p1"] is None and not d.get("webbench_attempts")
 
 
 def not_graded(d):
@@ -217,6 +265,20 @@ def vendor_cost_missing(d):
 
 
 def collect(root, arms):
+    """The compared trajectory: one row per task, the NEWEST run of it."""
+    return _public(_compared(_rows_on_disk(root, arms)))
+
+
+def _public(rows):
+    """Rows as the CSVs see them: the ordering keys are for de-duplication only."""
+    for r in rows:
+        r.pop("_order", None)
+        r.pop("_slot", None)
+    return rows
+
+
+def _rows_on_disk(root, arms):
+    """Every task-run the tree holds, superseded runs included (unsorted, undeduped)."""
     rows = []
     for arm in arms:
         for rj in glob.glob(os.path.join(root, arm, "**", "row.json"), recursive=True):
@@ -226,51 +288,66 @@ def collect(root, arms):
                 print("SKIP (unreadable):", rj, e)
                 continue
             repo_cell, seed = cell_of(rj, root, arm)
-            inst = d.get("instance") or d.get("instance_id", "")
-            repo = normalize_repo(repo_cell, inst)
-            rd = d.get("run_dir", "")
-            mode = ("manual4" if "manual4" in rd
-                    else "standalone" if "standalone" in rd else "")
-            eff = pricing.effective_tokens(d)
-            oh = ledger.overhead(d)
-            incomplete, reason = usage_incomplete(d)
-            ungraded, ungraded_reason = not_graded(d)
-            vmissing, vreason = vendor_cost_missing(d)
-            rows.append({
-                "arm": arm, "repo": repo, "seed": d.get("seed", seed),
-                "instance": inst, "repo_full": d.get("repo", ""), "mode": mode,
-                "resolved": d.get("resolved", ""),
-                # Web-Bench grades a task with up to `retry` attempts, so it has two
-                # resolve metrics: pass@1 (first attempt -- Web-Bench's own headline) and
-                # pass@N (any attempt). SWE-bench is single-attempt and leaves these empty,
-                # where they fall back to `resolved` in the cell rollup below.
-                "resolved_p1": d.get("resolved_p1", ""),
-                "resolved_p2": d.get("resolved_p2", ""),
-                "webbench_attempts": d.get("webbench_attempts", ""),
-                "is_error": d.get("is_error", ""),
-                "aborted": d.get("aborted", ""), "num_turns": d.get("num_turns", ""),
-                "tokens_total": d.get("tokens_total", ""),
-                "input_tokens": d.get("input_tokens", ""),
-                "output_tokens": d.get("output_tokens", ""),
-                "cache_read_input_tokens": d.get("cache_read_input_tokens", ""),
-                "cache_creation_input_tokens": d.get("cache_creation_input_tokens", ""),
-                "cost_usd": vendor_usd(d),
-                "vendor_cost_missing": vmissing,
-                "vendor_cost_missing_reason": vreason,
-                "effective_tokens": round(eff, 1),
-                "overhead_tokens": round(oh, 1),
-                "cost_effective_tokens": round(eff + oh, 1),
-                "wall_clock_s": d.get("wall_clock_s", ""),
-                "patch_bytes": d.get("patch_bytes", ""),
-                "model": d.get("model", ""), "effort": d.get("effort", ""),
-                "usage_incomplete": incomplete,
-                "usage_incomplete_reason": reason,
-                "not_graded": ungraded,
-                "not_graded_reason": ungraded_reason,
-                "output_tokens_missing": d.get("output_tokens_missing", ""),
-                "run_dir": rd, "source_path": os.path.relpath(rj, root),
-                "_order": _run_order(rj),
-            })
+            rows.append(_row_from(rj, d, arm, repo_cell, seed,
+                                  os.path.relpath(rj, root)))
+    return rows
+
+
+def _row_from(rj, d, arm, repo_cell, seed, source_path):
+    """One collected row from a loaded row.json (the shape every consumer below reads)."""
+    inst = d.get("instance") or d.get("instance_id", "")
+    repo = normalize_repo(repo_cell, inst)
+    rd = d.get("run_dir", "")
+    mode = ("manual4" if "manual4" in rd
+            else "standalone" if "standalone" in rd else "")
+    eff = pricing.effective_tokens(d)
+    oh = ledger.overhead(d)
+    incomplete, reason = usage_incomplete(d)
+    ungraded, ungraded_reason = not_graded(d)
+    vmissing, vreason = vendor_cost_missing(d)
+    return {
+        "arm": arm, "repo": repo, "seed": d.get("seed", seed),
+        "instance": inst, "repo_full": d.get("repo", ""), "mode": mode,
+        "resolved": d.get("resolved", ""),
+        # Web-Bench grades a task with up to `retry` attempts, so it has two
+        # resolve metrics: pass@1 (first attempt -- Web-Bench's own headline) and
+        # pass@N (any attempt). SWE-bench is single-attempt and leaves these empty,
+        # where they fall back to `resolved` in the cell rollup below.
+        "resolved_p1": d.get("resolved_p1", ""),
+        "resolved_p2": d.get("resolved_p2", ""),
+        "webbench_attempts": d.get("webbench_attempts", ""),
+        "unreached": unreached(d),
+        "stream_broken": d.get("stream_broken", False),
+        "is_error": d.get("is_error", ""),
+        "aborted": d.get("aborted", ""), "num_turns": d.get("num_turns", ""),
+        "tokens_total": d.get("tokens_total", ""),
+        "input_tokens": d.get("input_tokens", ""),
+        "output_tokens": d.get("output_tokens", ""),
+        "cache_read_input_tokens": d.get("cache_read_input_tokens", ""),
+        "cache_creation_input_tokens": d.get("cache_creation_input_tokens", ""),
+        "cost_usd": vendor_usd(d),
+        "vendor_cost_missing": vmissing,
+        "vendor_cost_missing_reason": vreason,
+        "effective_tokens": round(eff, 1),
+        "overhead_tokens": round(oh, 1),
+        "cost_effective_tokens": round(eff + oh, 1),
+        "wall_clock_s": d.get("wall_clock_s", ""),
+        "patch_bytes": d.get("patch_bytes", ""),
+        "model": d.get("model", ""), "effort": d.get("effort", ""),
+        "usage_incomplete": incomplete,
+        "usage_incomplete_reason": reason,
+        "not_graded": ungraded,
+        "not_graded_reason": ungraded_reason,
+        "output_tokens_missing": d.get("output_tokens_missing", ""),
+        "run_dir": rd, "source_path": source_path,
+        "_order": _run_order(rj),
+        "_slot": _stream_slot(rj),
+    }
+
+
+def _compared(rows, announce=True):
+    """One row per (arm, cell, instance): keep the NEWEST run, leave the earlier on disk."""
+    rows = list(rows)
     # One row per (arm, cell, instance): keep the NEWEST run and leave the earlier
     # attempts on disk. Re-running a cell adds timestamped run dirs beside the old ones, so
     # without this a re-run would double the cell's task count and average a task's cost
@@ -286,14 +363,152 @@ def collect(root, arms):
             superseded += 1
             if r["_order"] > prev["_order"]:
                 newest[key] = r
-    if superseded:
+    if superseded and announce:
         print(f"superseded runs skipped: {superseded} "
               f"(older attempts of a re-run task; still on disk)")
     rows = list(newest.values())
-    for r in rows:
-        r.pop("_order", None)
+    # The ordering keys stay on the rows here: `cell_state` needs them to tell a single
+    # forward-running stream from two invocations stitched together. `_public` is what
+    # drops them, i.e. the boundary between de-duplication and the CSVs.
     rows.sort(key=lambda r: (r["arm"], str(r["repo"]), str(r["seed"]), r["instance"]))
     return rows
+
+
+def total_known(rows):
+    """Per cell, what EVERY task-run on disk spent -- relaunches and interrupted trials too.
+
+    `summarize` describes the compared trajectory (one row per task: the newest run). That
+    is the right basis for a resolve rate and for a valid-series cost, and the wrong one
+    for "what did this arm cost us": a cell that was interrupted and relaunched carries
+    real spend in the superseded run dirs, and an interrupted trial's tokens are a LOWER
+    BOUND on what it cost. Reporting only the trajectory would make a relaunch free, so
+    the total known spend is reported apart from it, with a count of the trials whose usage
+    is incomplete. `_rows_on_disk` is the input, i.e. BEFORE the newest-run de-duplication.
+    """
+    out = {}
+    for r in rows:
+        key = (r["arm"], str(r["repo"]), str(r["seed"]))
+        t = out.setdefault(key, {"n": 0, "eff": 0.0, "incomplete": 0})
+        t["n"] += 1
+        try:
+            t["eff"] += float(r["cost_effective_tokens"])
+        except (TypeError, ValueError):
+            pass
+        if r.get("usage_incomplete") is True:
+            t["incomplete"] += 1
+    return out
+
+
+def _stream_instances(cell):
+    """The task ids the cell's `_streams/*.jsonl` files name, in file order.
+
+    The driver rewrites that file on every invocation (`open(stream_path, "w")`), so it
+    describes the LAST invocation only. A compared trajectory longer than it is stitching
+    invocations together, and a task named twice in it cannot come from a sequential stream.
+    """
+    ids = []
+    for path in sorted(glob.glob(os.path.join(cell, "_streams", "*.jsonl"))):
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    ids.append(json.loads(line).get("instance", ""))
+                except ValueError:
+                    ids.append("")
+    return ids
+
+
+def stream_snapshots(cell):
+    """The CUMULATIVE figures a cell's stream lines carry, as a FINAL value.
+
+    A mechanism that reports its spend as a running total (Knowledge's
+    `knowledge.proposer_tokens` counts the whole series so far) writes the same running
+    number on every stream line: 10, 25, 40 for tasks 0, 1, 2. Summing the column charges
+    task 0's spend once per later task, so these fields are only ever read as the series'
+    last value. The per-task figure is `optimizer_tokens` on each row, which is what
+    `total_known()` and the cost basis read.
+
+    Returns the largest final value across the cell's stream files (one per mode): the
+    counter never decreases within a series, so the largest is the series total.
+    """
+    final = None
+    files = 0
+    for path in sorted(glob.glob(os.path.join(cell, "_streams", "*.jsonl"))):
+        files += 1
+        last = None
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    v = (json.loads(line).get("knowledge") or {}).get("proposer_tokens")
+                except ValueError:
+                    continue
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    last = v
+        if last is not None and (final is None or last > final):
+            final = last
+    return {"files": files, "proposer_tokens": final, "cumulative": True}
+
+
+def cell_state(cell):
+    """What a cell's compared trajectory actually IS, and what is wrong with it.
+
+    `rows` counts the run dirs on disk, `compared` the tasks of the trajectory the index
+    describes (newest run per task) and `superseded` the difference. Two problems make a
+    trajectory unfit to read as one complete series, and both look healthy in a row count:
+
+      * MIXED RUNS -- rows of two invocations stitched together. A Web-Bench task is graded
+        cumulatively on what the earlier tasks built, so a relaunch in the same cell root
+        leaves the new rows of tasks 0..k beside the old rows for k+1..n: a trajectory no
+        single stream produced. Detected by the stream order not running forward in time,
+        and by the stream file being shorter than the trajectory.
+      * DUPLICATED LINES -- a task named more than once in the stream file (a concatenated
+        or replayed stream), which no sequential stream produces.
+
+    `main_sweep.sh` reads this line to decide whether a cell is finished and whether it must
+    be relaunched into a fresh root (`RESTART=1`), instead of trusting a count of row.json
+    files that a superseded run inflates.
+    """
+    cell = os.path.abspath(cell)
+    arm = os.path.basename(os.path.dirname(cell))
+    repo_cell, seed = split_cell(os.path.basename(cell))
+    trials = []
+    for rj in sorted(glob.glob(os.path.join(cell, "**", "row.json"), recursive=True)):
+        try:
+            d = json.load(open(rj))
+        except Exception:
+            continue
+        trials.append(_row_from(rj, d, arm, repo_cell, seed, os.path.relpath(rj, cell)))
+    compared = _compared(trials, announce=False)
+
+    named = _stream_instances(cell)
+    problems = []
+    if len(named) != len(set(named)):
+        repeated = sorted({i for i in named if named.count(i) > 1})
+        problems.append(
+            f"duplicated stream lines: {len(named) - len(set(named))} line(s) repeat a "
+            f"task ({' '.join(repeated[:5])}); a sequential stream names each task once")
+    ordered = sorted(compared, key=lambda r: (r["_slot"], r["_order"]))
+    stamps = [r["_order"][1] for r in ordered]
+    if stamps != sorted(stamps):
+        problems.append(
+            "mixed runs: the compared trajectory does not run forward in time, so its "
+            "rows come from more than one invocation (a relaunch in the same cell root)")
+    if named and len(named) < len(compared):
+        problems.append(
+            f"mixed runs: the stream file describes {len(named)} task(s) but the "
+            f"trajectory holds {len(compared)}; the extra rows are from an earlier "
+            f"invocation")
+
+    return {"rows": len(trials), "compared": len(compared),
+            "superseded": len(trials) - len(compared), "stream_lines": len(named),
+            "unreached": sum(1 for r in compared if r.get("unreached") is True),
+            "proposer_tokens_final": stream_snapshots(cell)["proposer_tokens"],
+            "problems": problems}
 
 
 def summarize(rows):
@@ -303,17 +518,23 @@ def summarize(rows):
         a = agg.setdefault(key, {"n": 0, "graded": 0, "resolved": 0, "errors": 0,
                                  "eff": 0.0, "turns": 0, "incomplete": 0,
                                  "ungraded": 0, "p1": 0, "p2": 0, "graded_pn": 0,
-                                 "vendor_missing": 0})
+                                 "vendor_missing": 0,
+                                 "n_reached": 0, "n_unreached": 0, "n_valid": 0,
+                                 "eff_valid": 0.0})
         a["n"] += 1
         if r.get("usage_incomplete") is True:
             a["incomplete"] += 1
         if r.get("vendor_cost_missing") is True:
             a["vendor_missing"] += 1
+        if r.get("unreached") is True:
+            a["n_unreached"] += 1
+        else:
+            a["n_reached"] += 1
         if r.get("not_graded") is True:
             # The eval never ran. Not a miss -- an absence. Leaving it in `graded` would
             # let a lost container look like the model failing the task.
             a["ungraded"] += 1
-        elif r["resolved"] != "":
+        elif r["resolved"] != "" and r.get("unreached") is not True:
             a["graded"] += 1
             if r["resolved"] is True:
                 a["resolved"] += 1
@@ -353,6 +574,16 @@ def summarize(rows):
             a["eff"] += float(r["cost_effective_tokens"])
         except (TypeError, ValueError):
             pass
+        if (r.get("unreached") is not True and r.get("not_graded") is not True
+                and r.get("usage_incomplete") is not True):
+            # A valid measurement: the evaluator reached it, graded it, and its usage is
+            # complete. This is the cost the series can be compared on; the rest is a
+            # lower bound or an absence, and stays in the total-known column instead.
+            a["n_valid"] += 1
+            try:
+                a["eff_valid"] += float(r["cost_effective_tokens"])
+            except (TypeError, ValueError):
+                pass
         try:
             a["turns"] += int(r["num_turns"])
         except (TypeError, ValueError):
@@ -362,10 +593,27 @@ def summarize(rows):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("root", help="results tree root (<arm>/<repo>_s<seed>/**/row.json)")
+    ap.add_argument("root", nargs="?",
+                    help="results tree root (<arm>/<repo>_s<seed>/**/row.json)")
     ap.add_argument("--arms", nargs="*", default=None, help="arm dirs (default: auto)")
     ap.add_argument("--out", default=None, help="output dir (default: <root>/index)")
+    ap.add_argument("--cell-state", default=None, metavar="DIR",
+                    help="print one machine-readable line describing that cell's compared "
+                         "trajectory (rows, compared, superseded, stream_lines, problems) "
+                         "and exit; main_sweep.sh reads it")
     args = ap.parse_args()
+
+    if args.cell_state:
+        state = cell_state(args.cell_state)
+        print(f"rows={state['rows']} compared={state['compared']} "
+              f"superseded={state['superseded']} stream_lines={state['stream_lines']} "
+              f"unreached={state['unreached']} problems={len(state['problems'])} "
+              f"proposer_tokens_final={state['proposer_tokens_final']}")
+        for problem in state["problems"]:
+            print(f"problem={problem}")
+        return
+    if not args.root:
+        ap.error("a results root is required (or --cell-state DIR)")
 
     root = os.path.abspath(args.root)
     present = discover_arms(root)
@@ -401,7 +649,9 @@ def main():
 
     os.makedirs(out, exist_ok=True)
 
-    rows = collect(root, arms)
+    trials = _rows_on_disk(root, arms)
+    known = total_known(trials)
+    rows = _public(_compared(trials))
     with open(os.path.join(out, "all_rows.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=FIELDS)
         w.writeheader()
@@ -421,11 +671,25 @@ def main():
                     "n_vendor_cost_missing",
                     "sum_effective_tokens",
                     "sum_cost_usd", "sum_turns", "mean_effective_tokens",
-                    "mean_cost_usd"])
+                    "mean_cost_usd",
+                    # Reached tasks vs tasks the evaluator never ran. An unreached task
+                    # has no verdict and spent nothing because it never ran, so it leaves
+                    # n_graded AND the per-task means; it stays visible here.
+                    "n_reached", "n_unreached",
+                    # The VALID SERIES: rows that were reached, graded and whose usage is
+                    # complete. This is the cost two cells can be compared on.
+                    "n_valid", "sum_effective_tokens_valid",
+                    # TOTAL KNOWN SPEND: every row.json on disk for the cell, relaunches
+                    # and interrupted trials included, with the count of trials whose
+                    # usage is a LOWER BOUND (never read as a complete figure).
+                    "n_trials_total_known", "sum_effective_tokens_total_known",
+                    "n_total_known_incomplete"])
         for (arm, repo, seed), a in agg.items():
             n, g = a["n"], a["graded"]
+            reached = a["n_reached"]
             cost = a["eff"] * USD_PER_EFFECTIVE_TOKEN
             gp = a["graded_pn"]
+            t = known.get((arm, repo, seed), {"n": 0, "eff": 0.0, "incomplete": 0})
             w.writerow([arm, repo, seed, n, g, a["resolved"],
                         round(a["resolved"] / g, 4) if g else "",
                         gp, a["p1"], round(a["p1"] / gp, 4) if gp else "",
@@ -433,8 +697,13 @@ def main():
                         a["errors"], a["incomplete"], a["ungraded"],
                         a["vendor_missing"],
                         round(a["eff"], 1), round(cost, 4),
-                        a["turns"], round(a["eff"] / n, 1) if n else "",
-                        round(cost / n, 6) if n else ""])
+                        a["turns"],
+                        # Per-task means divide by the tasks that actually ran.
+                        round(a["eff"] / reached, 1) if reached else "",
+                        round(cost / reached, 6) if reached else "",
+                        reached, a["n_unreached"],
+                        a["n_valid"], round(a["eff_valid"], 1),
+                        t["n"], round(t["eff"], 1), t["incomplete"]])
 
     print(f"arms: {arms}")
     bad = [r for r in rows if r.get("usage_incomplete") is True]
@@ -465,6 +734,44 @@ def main():
         for arm, k in sorted(by_arm.items()):
             print(f"     {arm}: {k}")
         print("   see the not_graded_reason column in all_rows.csv")
+    never_ran = [r for r in rows if r.get("unreached") is True]
+    if never_ran:
+        by_arm = collections.Counter(r["arm"] for r in never_ran)
+        print(f"!! unreached: {len(never_ran)} of {len(rows)} tasks were never attempted "
+              f"-- a Web-Bench stream stops at the first task that fails every attempt. "
+              f"They are not evaluated (out of n_graded/resolve_rate and out of the "
+              f"per-task means) and not zero-cost measurements: they are absences")
+        for arm, k in sorted(by_arm.items()):
+            print(f"     {arm}: {k}")
+    spent_more = [(k, t) for k, t in known.items()
+                  if t["n"] > agg[k]["n"] or t["incomplete"]]
+    if spent_more:
+        print(f"!! total_known: {len(spent_more)} cell(s) spent more than their compared "
+              f"trajectory shows (relaunched or interrupted trials). Compare on "
+              f"sum_effective_tokens_valid; report what was really spent as "
+              f"sum_effective_tokens_total_known, and read n_total_known_incomplete as "
+              f"the count of LOWER BOUNDs in it")
+        for (arm, repo, seed), t in sorted(spent_more):
+            print(f"     {arm}/{repo}/s{seed}: {t['n']} trials, {t['incomplete']} incomplete")
+    # Cumulative mechanism counters. The rows carry the PER-TASK delta (optimizer_tokens)
+    # and the cost basis sums those; the stream lines carry a running total for the series,
+    # so they are only ever reported as a final figure. Printed once per cell that has one,
+    # as a running total, so nobody adds the column up.
+    cumulative = []
+    for arm in arms:
+        for cell_dir in sorted(glob.glob(os.path.join(root, arm, "*"))):
+            if not os.path.isdir(cell_dir):
+                continue
+            snap = stream_snapshots(cell_dir)
+            if snap["proposer_tokens"] is not None:
+                cumulative.append((f"{arm}/{os.path.basename(cell_dir)}", snap))
+    if cumulative:
+        print(f"!! cumulative snapshots: {len(cumulative)} cell(s) report mechanism spend "
+              f"as a RUNNING TOTAL on their stream lines (knowledge.proposer_tokens). "
+              f"These are final values for the series, never deltas: the per-task figure "
+              f"is optimizer_tokens on each row, which is what the cost basis sums")
+        for name, snap in cumulative:
+            print(f"     {name}: {snap['proposer_tokens']:g} tokens cumulative (final)")
     print(f"all_rows.csv: {len(rows)} task-runs -> {out}")
     print(f"summary_by_cell.csv: {len(agg)} cells -> {out}")
 

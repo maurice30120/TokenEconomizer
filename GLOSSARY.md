@@ -17,6 +17,25 @@ One conversation trying to solve a benchmark task. A task may have several attem
 **Benchmark Workspace**:
 The working files assigned to one Benchmark Attempt, including files the agent creates there. Its relationship to a Benchmark Series does not imply that it is a Git checkout or an export of one.
 
+**Benchmark Repetition**:
+The seed id a Benchmark Series carries (`<project>_s<seed>`). It names a repetition of a
+series; it does not promise that the provider served the same model state or sampling, so it
+is a pairing key, never evidence of a deterministic draw.
+_Avoid_: trial, run number, replicate (as a claim of reproducibility)
+
+**Unreached Task**:
+A task of a sequential stream the evaluator never ran, because an earlier task failed every
+attempt. Its row exists (`resolved: false`, `resolved_p1`/`resolved_p2: null`, zero attempts,
+no usage) but it is neither an evaluated task nor a zero-cost measurement.
+_Avoid_: failed task, skipped task, free task
+
+**Valid Series / Total Known Spend**:
+The two cost bases a report keeps apart. The Valid Series sums the reached, graded,
+usage-complete rows of the compared trajectory, and is the only figure two arms are
+comparable on. The Total Known Spend sums every trial on disk — relaunches and interrupted
+trials included — and counts the trials whose usage is a lower bound. Neither is ever
+assumed to be zero.
+
 ### Micro-skills
 
 **Fact**:

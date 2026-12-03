@@ -59,9 +59,17 @@
 #   TASKS_FILE  task-spec JSON (default TOKENECONOMIZER_SWEBENCH_TASKS)
 #   WORKLOAD  workload manifest, or 'none'               (default workloads/swebench.json)
 #   DETACH    1 = run in the background (default), 0 = foreground
-#   SKIP_DONE 1 = skip a cell that already holds its full row count (default 1), so a lane
-#             that died part way RESUMES instead of re-paying for the cells it finished --
-#             the same contract main_sweep.sh gives the Claude/Copilot lanes
+#   SKIP_DONE 1 = skip a cell whose trajectory is COMPLETE and clean -- `compared` reaches
+#             the expected task count and aggregate.py reports no problem (default 1), so a
+#             lane that died part way RESUMES instead of re-paying for the cells it finished.
+#             A raw `row.json` count is NOT the test: a superseded run inflates it, and a
+#             re-run in the same root leaves two invocations stitched together -- the same
+#             contract main_sweep.sh gives the Claude/Copilot/pi lanes
+#   RESTART   1 = relaunch an interrupted cell from the BEGINNING: its series root is moved
+#             under <tree>/_restarts/ and the new run starts empty, so the compared
+#             trajectory is only the new invocation and the old trials stay out of every
+#             index (default 1). 0 = the historical in-place `--fresh` re-run, which
+#             aggregate.py then reports as a MIXED trajectory
 #   ON_FAIL   continue | abort  (default continue: one bad cell must not take a 360-cell
 #             lane with it; the lane still exits nonzero and lists the failures)
 #   DRYRUN    1 = print the cells and exit without running anything
@@ -130,6 +138,7 @@ SEEDS="${SEEDS:-0 1 2}"
 LIMIT="${LIMIT:-0}"
 RUNNER="${RUNNER:-stub}"
 SKIP_DONE="${SKIP_DONE:-1}"
+RESTART="${RESTART:-1}"
 ON_FAIL="${ON_FAIL:-continue}"
 # Probed 2026-09-09: `gpt-5.6-sol` is listed and ACCEPTED on /v1/responses by an OpenAI
 # key. Do not pin a `-codex` ALIAS (gpt-5.1-codex, ...): /v1/models lists them and
@@ -214,35 +223,51 @@ declare -A GROUP_N
 while IFS=$'\t' read -r g n; do GROUP_N["$g"]="$n"; done < <(
   "$PY" "$HERE/../sweep_plan.py" --domain "$DOMAIN" "${WORKLOAD_ARGS[@]}" --format counts)
 
-# cell_rows <arm> <repo> <seed> -- how many row.json files that cell already holds.
-cell_rows() {
-  local tag="${2##*/}"; tag="${tag//-/_}"
-  local dir="$DEST/$1/${tag}_s$3"
-  [[ -d "$dir" ]] || { echo 0; return; }
-  find "$dir" -name row.json 2>/dev/null | wc -l
-}
-
+# The cell's state line (aggregate.py) decides whether it is finished: a count of row.json
+# cannot tell a finished cell from one holding two invocations' rows.
 FAILED=()
 SKIPPED=0
 RAN=0
+RESTARTED=0
 START=$SECONDS
 for seed in $SEEDS; do
   for repo in $REPOS; do
     for arm in "${ARMS_TO_RUN[@]}"; do
       want="${GROUP_N[$repo]:-0}"
       if [[ "$LIMIT" != "0" && "$want" -gt "$LIMIT" ]]; then want="$LIMIT"; fi
-      have="$(cell_rows "$arm" "$repo" "$seed")"
-      if [[ "$SKIP_DONE" == "1" && "$want" -gt 0 && "$have" -ge "$want" ]]; then
-        echo "[codex_ab] SKIP  $arm $repo s$seed ($have/$want rows already stored)"
+      cell="$(te_cell_dir "$DEST" "$arm" "$repo" "$seed")"
+      state="$(te_cell_state "$cell")"
+      have="$(te_cell_field compared "$state")"
+      rows="$(te_cell_field rows "$state")"
+      problems="$(te_cell_field problems "$state")"
+      if [[ "$SKIP_DONE" == "1" ]] && te_cell_complete "$want" "$state"; then
+        echo "[codex_ab] SKIP  $arm $repo s$seed ($have/$want tasks compared, no problem)"
         SKIPPED=$((SKIPPED + 1))
         continue
       fi
-      echo "[codex_ab] RUN   $arm $repo s$seed  (have $have of $want)"
+      if [[ "$problems" -gt 0 ]]; then
+        echo "[codex_ab] DAMAGED $arm $repo s$seed: $have/$want tasks compared, $problems problem(s):"
+        printf '%s\n' "$state" | grep '^problem=' | sed 's/^problem=/[codex_ab]   /'
+      fi
+      RESTART_ARGS=()
+      if [[ "$rows" -gt 0 && "$RESTART" == "1" ]]; then
+        RESTART_ARGS=(--restart)
+        echo "[codex_ab] RUN   $arm $repo s$seed  ($rows run dir(s), $have of $want tasks in the trajectory)"
+        echo "[codex_ab]       restarting into an EMPTY series root; the old trials move to $DEST/_restarts/"
+        RESTARTED=$((RESTARTED + 1))
+      elif [[ "$rows" -gt 0 ]]; then
+        echo "[codex_ab] RUN   $arm $repo s$seed  ($rows run dir(s), $have of $want tasks in the trajectory)"
+        echo "[codex_ab]       !! RESTART=0: re-running IN PLACE -- the new rows will sit beside the"
+        echo "[codex_ab]       !! previous invocation's and aggregate.py will report this cell as a"
+        echo "[codex_ab]       !! MIXED trajectory (two invocations, one compared series)."
+      else
+        echo "[codex_ab] RUN   $arm $repo s$seed  (empty, $want tasks)"
+      fi
       if "$PY" "$HERE/../run_experiment.py" \
           --arm "$arm" --agent "$AGENT" --repo "$repo" --seed "$seed" --limit "$LIMIT" \
           --adapter "$DOMAIN" --tasks-file "$TASKS_FILE" "${WORKLOAD_ARGS[@]}" \
           --results-root "$DEST" --runner "$RUNNER" \
-          --model "$MODEL" --optimizer-model agent --max-turns 80 --fresh; then
+          --model "$MODEL" --optimizer-model agent --max-turns 80 --fresh "${RESTART_ARGS[@]}"; then
         RAN=$((RAN + 1))
       else
         echo "[codex_ab] FAILED arm=$arm repo=$repo seed=$seed"

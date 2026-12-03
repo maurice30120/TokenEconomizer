@@ -137,8 +137,11 @@ should show `num_turns` above zero, token counts, and a `resolved` value.
 below is one lane, one agent and model on one benchmark: every arm it names, on every
 repository or project, with seeds 0, 1 and 2. A lane runs in the background and prints where
 its log is and how to stop it, so the commands in a loop run in parallel. Run a command again
-to resume a lane: cells already finished are skipped. `DRYRUN=1` prints a lane's plan without
-running it, and `DETACH=0` keeps it in the foreground.
+to resume a lane: a cell whose trajectory is complete and clean is skipped (`SKIP_DONE=1`,
+decided on `aggregate.py`'s state line, not on a count of `row.json`), and an interrupted cell
+is relaunched from the beginning with an empty series root (`RESTART=1`), its old trials
+archived under `<tree>/_restarts/` — see *Reading a Web-Bench comparison honestly* below.
+`DRYRUN=1` prints a lane's plan without running it, and `DETACH=0` keeps it in the foreground.
 
 The arms, by the names the paper uses:
 
@@ -345,8 +348,8 @@ The lane that runs the agent on the host adds its delivery's own three, on the s
 of Knowledge delivered) and `knowledge_channel_installed` (the hook answered the installer's
 probe). Read them together: a cell with 0 calls on `knowledge_channel_installed: true` was
 given nothing to deliver, while `false` means the delivery never had a chance.
-Cost and resolve rate are read separately (`aggregate.py`, `compare_arms.py`), paired by task
-and seed, and never pooled across agents or models.
+Cost and resolve rate are read separately (`aggregate.py`, `compare_arms.py`), paired by
+project, task and repetition id, and never pooled across agents or models.
 
 **Not a reference: the offline digest benchmark.** `experiments/scripts/knowledge_digest_measure.py`
 (an offline digest harness) is DEPRECATED: it is not maintained, and it must not be used as a
@@ -364,13 +367,83 @@ repository and seed; run `python scripts/aggregate.py <tree>` to refresh it. A t
 keeps both runs, and the index takes the newest.
 
 ```bash
+# the four arms, paired task by task
+python scripts/compare_arms.py \
+  --cell baseline=<tree>/baseline/<cell> --cell inject-only=<tree>/inject-only/<cell> \
+  --cell knowledge-only=<tree>/knowledge-only/<cell> \
+  --cell knowledge-microskills=<tree>/knowledge-microskills/<cell>
+# the two-cell form, which also prints the arm's own telemetry
 python scripts/compare_arms.py --baseline <tree>/baseline/<cell> --arm <tree>/<arm>/<cell>
 ```
 
-`compare_arms.py` pairs one cell's tasks by instance and reports cost and resolved tasks
-against the baseline. Cost is in cache-aware effective tokens and includes the arm's own model
-calls. Web-Bench rows carry `resolved_p2`, the Pass@2 the paper reports. Never pool two trees:
-the agent and the model are both part of the cost basis.
+`compare_arms.py` pairs the cells on (project, task, repetition id) — `demo_s0/t3` never pairs
+with `demo_s1/t3` — and refuses two agents or two models in one comparison, because effective
+tokens are priced per model and a mixed table averages two units into a number that describes
+neither (`--allow-mixed-basis` overrides it and says so). A task that is invalid in one arm
+leaves the paired set and is listed as an exclusion, and every arm keeps its own denominators,
+so a comparison resting on 2 of 20 tasks says so instead of printing a tidy delta. Cost is in
+cache-aware effective tokens and includes the arm's own model calls. Web-Bench rows carry
+`resolved_p2`, the Pass@2 the paper reports. Never pool two trees: the agent and the model are
+both part of the cost basis.
+
+### Reading a Web-Bench comparison honestly
+
+Six properties of this benchmark make a naive table lie, and the reports name them instead of
+averaging them away.
+
+**The files diverge between arms as the stream advances.** A Web-Bench project is one
+sequential stream of 20–21 tasks, each graded by a Playwright suite that re-checks the earlier
+tasks (the project is cumulative). Two arms therefore do not work on the same files: the
+project state on disk at task 12 is whatever that arm's tasks 0–11 happened to produce, and an
+arm that solved task 5 differently — or failed it — hands tasks 12+ a different codebase. On
+top of that every attempt runs in its own physical workspace, rebuilt from the evaluator's file
+map, with no git metadata and no shared history. So a paired task is the same *task id*, not
+the same *repository state*: compare arms on cost and verdict over the shared tasks, never
+file by file, and never read a later task's failure as a property of that task alone.
+
+**Unreached tasks are absences, not misses and not free.** A stream stops at the first task
+whose every attempt fails. The driver still writes a row for each remaining task, carrying
+`resolved: false` with `resolved_p1`/`resolved_p2: null`, `webbench_attempts: 0` and no usage.
+The runner flags the last one `stream_broken`; `aggregate.py` counts all of them `unreached`
+(`n_reached`/`n_unreached`). They leave `n_graded`, `resolve_rate`, Pass@1 and Pass@2 — nothing
+was evaluated — and they leave the per-task means, because a task that never ran spent nothing
+by not happening, which is not a zero-cost measurement. Tasks the agent *did* attempt and miss
+stay in every denominator: those are results.
+
+**A relaunch is a new series, not a longer one.** Because task i is graded on what tasks 0..i−1
+built, one series' rows belong to ONE invocation. `RESTART=1` (the launcher default) therefore
+moves an interrupted cell's root aside — rows, transcripts and the series' Knowledge state —
+under `<tree>/_restarts/<UTC>/<arm>/<cell>/`, and re-runs the series from task 0 into an empty
+one. The archive stays on disk for diagnosis, is never indexed (`aggregate.py` reads no
+`_`-prefixed top-level directory as an arm) and is outside every compared trajectory.
+`RESTART=0` keeps the historical in-place resume (`--fresh` in the same cell root): the new rows
+of tasks 0..k then sit beside the previous invocation's rows for k+1..n, and
+`aggregate.py --cell-state` reports that cell as MIXED RUNS — the trajectory does not run
+forward in time, or its stream file describes fewer tasks than it holds. DUPLICATED LINES (a
+task named twice in the stream file) is reported the same way. A cell is complete only when its
+`compared` count reaches the expected task count *and* it has no problem; a matching count of
+`row.json` is not evidence, because a superseded run inflates it.
+
+**What was measured and what was spent are two columns.** `summary_by_cell.csv` reports the
+VALID SERIES (`n_valid`, `sum_effective_tokens_valid`: reached, graded, usage-complete rows of
+the compared trajectory — the only basis two arms are comparable on) apart from the TOTAL KNOWN
+SPEND (`n_trials_total_known`, `sum_effective_tokens_total_known`: every `row.json` on disk,
+relaunches and interrupted trials included, with `n_total_known_incomplete` counting the trials
+whose usage is a LOWER BOUND). An interrupted rollout's tokens are a floor, a row whose usage
+never arrived has no figure at all, and neither is ever assumed to be zero.
+
+**Cumulative snapshots are never summed as deltas.** A mechanism that reports a running total
+(`knowledge.proposer_tokens` on a stream line counts the whole series so far: 10, 25, 40 for
+tasks 0, 1, 2) would be charged once per later task by a `sum()`. The per-task figure is
+`optimizer_tokens` on the row, and that is what the cost basis adds; `aggregate.py` prints the
+cumulative figure once per cell, labelled as a final value.
+
+**A seed id is not a deterministic model draw.** `s0`/`s1`/`s2` (the published trees use
+lettered `A`/`B`/`C`, which this harness does not translate) name bare repetitions of a series;
+they do not guarantee that the provider served the same model snapshot, sampler or temperature
+on two sides, and the harness does not control a provider's router. Compare like-ranked
+repetitions, never pool them, and do not present a seed as making a run reproducible without
+evidence from the provider.
 
 ## Troubleshooting
 
