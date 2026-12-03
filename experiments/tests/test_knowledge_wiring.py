@@ -53,6 +53,22 @@ def test_the_knowledge_arms_differ_from_the_baseline_only_in_their_mechanisms():
 
 
 # ---- the facade ----------------------------------------------------------------------------
+# The cadence these tests need is the one that makes the paid tick land on the task they say it
+# does. It is stated HERE, not read from the arm: the arms' own cadence is one number shared by
+# all three learning arms (ticket #74), pinned in `test_knowledge_four_arms.py`, and reading it
+# here would turn every assertion below into a statement about the cadence instead of the wiring.
+WIRING_PROPOSE_EVERY = 3
+
+
+def _cfg(arm_name):
+    """The arm's config at this module's own cadence (see WIRING_PROPOSE_EVERY)."""
+    cfg = ARMS[arm_name].cfg()
+    cfg.knowledge.propose_every = WIRING_PROPOSE_EVERY
+    if cfg.injection.enabled:
+        cfg.injection.propose_every = WIRING_PROPOSE_EVERY
+    return cfg
+
+
 def _economizer(cfg, results_root, *, agent="claude", repo="pydata/xarray", fresh=True,
                 runner=None):
     return Economizer(cfg, agent=agent, repo=repo, results_root=str(results_root),
@@ -73,7 +89,7 @@ def test_knowledge_rides_a_tool_call_and_never_the_task_prefix(tmp_path):
     """Knowledge's delivery rule survives the wiring: nothing before a tool call, and a call
     that names nothing it covers brings nothing either. The facade offers the runner one hook
     per task; the prefix micro-skills use stays empty."""
-    econ = _economizer(ARMS["knowledge-only"].cfg(), tmp_path / "knowledge-only" / "xarray_s0")
+    econ = _economizer(_cfg("knowledge-only"), tmp_path / "knowledge-only" / "xarray_s0")
     task = {"instance_id": "pydata__xarray-1"}
     assert econ.injection_prefix(task) == ""
     hook = econ.run_kwargs(task)["knowledge_after_tool"]
@@ -166,7 +182,7 @@ def test_a_later_task_is_given_what_this_series_learned(tmp_path):
     _checkout(checkout)
     series = tmp_path / "knowledge-only" / "xarray_s0"
     prompts = []
-    econ = _economizer(ARMS["knowledge-only"].cfg(), series,
+    econ = _economizer(_cfg("knowledge-only"), series,
                        runner=_runner([_candidate("pydata__xarray-1/0.0")], prompts))
     folds = [_fold(econ, series, checkout, f"pydata__xarray-{i}", tmp_path / f"run{i}")
              for i in (1, 2)]
@@ -207,7 +223,7 @@ def test_another_arm_or_seed_cannot_see_this_series_state(tmp_path):
     The same series resumed (`fresh=False`) finds what it learned."""
     checkout = tmp_path / "checkout"
     _checkout(checkout)
-    cfg = ARMS["knowledge-only"].cfg()
+    cfg = _cfg("knowledge-only")
     series = tmp_path / "knowledge-only" / "xarray_s0"
     learn = _economizer(cfg, series, runner=_runner([_candidate("pydata__xarray-1/0.0")]))
     for i in (1, 2):
@@ -222,7 +238,7 @@ def test_another_arm_or_seed_cannot_see_this_series_state(tmp_path):
         return hook("Bash", {"command": "cat xarray/core/concat.py"}, "",
                     workspace=str(checkout))
 
-    assert _nothing(ARMS["knowledge-microskills"].cfg(),
+    assert _nothing(_cfg("knowledge-microskills"),
                     tmp_path / "knowledge-microskills" / "xarray_s0") == ""
     assert _nothing(cfg, tmp_path / "knowledge-only" / "xarray_s1") == ""
 
@@ -238,7 +254,7 @@ def test_a_knowledge_whose_proof_no_longer_holds_is_not_given(tmp_path):
     same call brings nothing and the row counts the stale entry."""
     checkout = tmp_path / "checkout"
     path = _checkout(checkout)
-    cfg = ARMS["knowledge-only"].cfg()
+    cfg = _cfg("knowledge-only")
     series = tmp_path / "knowledge-only" / "xarray_s0"
     econ = _economizer(cfg, series, runner=_runner([_candidate("pydata__xarray-1/0.0")]))
     for i in (1, 2):
@@ -265,7 +281,7 @@ def test_a_proof_from_a_task_the_series_has_not_run_yet_proves_nothing(tmp_path)
     checkout = tmp_path / "checkout"
     _checkout(checkout)
     series = tmp_path / "knowledge-only" / "xarray_s0"
-    econ = _economizer(ARMS["knowledge-only"].cfg(), series,
+    econ = _economizer(_cfg("knowledge-only"), series,
                        runner=_runner([_candidate("pydata__xarray-7/0.0")]))
     for i in (1, 2):
         _paid, _reason, srow = _fold(econ, series, checkout, f"pydata__xarray-{i}",
@@ -282,7 +298,7 @@ def test_an_arm_on_a_host_without_a_verified_channel_is_refused(tmp_path):
     the plugin verifies, so it is refused instead of producing rows that read as Knowledge
     cells with nothing injected."""
     with pytest.raises(RuntimeError, match="documented for claude, pi, copilot"):
-        _economizer(ARMS["knowledge-only"].cfg(), tmp_path / "cell", agent="codex")
+        _economizer(_cfg("knowledge-only"), tmp_path / "cell", agent="codex")
 
 
 def _driver():
@@ -370,8 +386,11 @@ def test_a_knowledge_cell_keeps_the_results_format_the_aggregator_reads(tmp_path
     rows = sorted(results.glob("knowledge-only/xarray_s0/*/row.json"))
     assert len(rows) == 2
     row = json.loads(rows[-1].read_text())
+    # the arm's own cadence, as the registry states it (one number for all three learning
+    # arms: ticket #74) -- what the row records is what the run used
     assert row["knowledge_config"] == {"enabled": True, "max_cards": 4, "max_tokens": 300,
-                                       "propose_every": 3}
+                                       "propose_every": ARMS["knowledge-only"].cfg()
+                                       .knowledge.propose_every}
     assert row["knowledge_after_tool_calls"] == 1
     assert (rows[-1].parent / "transcript.jsonl").is_file()
     assert list((results / "knowledge-only" / "xarray_s0" / "_streams").glob("*.jsonl"))

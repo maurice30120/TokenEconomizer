@@ -19,9 +19,10 @@ deliberately does not import this module, so the zero-dependency core import is 
 """
 from ._armspec import Arm, arm, cfg
 from .baselines.arms import BASELINE_ARMS
-from .mechanism_arms import MECHANISM_ARMS
+from .mechanism_arms import FOUR_ARMS, LEARNING_ARMS, MECHANISM_ARMS, PROPOSE_EVERY
 
-__all__ = ["ARMS", "SCAFFOLD_ARMS", "ARM_ORDER", "Arm", "arm", "cfg"]
+__all__ = ["ARMS", "SCAFFOLD_ARMS", "ARM_ORDER", "FOUR_ARMS", "LEARNING_ARMS",
+           "PROPOSE_EVERY", "Arm", "arm", "cfg"]
 
 # Canonical order, stated rather than left to emerge from a dict merge: it is what a plan
 # lists and what a reader compares against the tables above, and the two source dicts
@@ -49,6 +50,12 @@ if _missing or _unknown:                    # a new arm must be placed, not sile
         f"missing from order {sorted(_missing)}, not defined {sorted(_unknown)}")
 
 ARMS = {name: _MERGED[name] for name in ARM_ORDER}
+
+# The four-arm benchmark comparison (ticket #74) names registered arms, in this table's own
+# vocabulary: a preset that outlived a rename would plan cells the driver refuses.
+_absent = [name for name in FOUR_ARMS if name not in ARMS]
+if _absent:
+    raise RuntimeError(f"FOUR_ARMS names arms this table does not define: {sorted(set(_absent))}")
 
 # Arms carrying an external tool scaffold, derived rather than restated so it cannot fall
 # out of step with ARMS. `tests/test_sweep_arms.py` pins this against

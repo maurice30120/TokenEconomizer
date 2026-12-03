@@ -259,27 +259,76 @@ never lowers a figure silently: it labels the bound and `aggregate.py` counts th
 
 ## Knowledge on the historical benchmark (ticket #29)
 
-Knowledge is evaluated on this same harness, not on a benchmark of its own. The three arms are
-registered in `te_bench/arms.py` and selectable with `--arm` like any other:
+Knowledge is evaluated on this same harness, not on a benchmark of its own. FOUR arms compare
+(ticket #74), all registered in `te_bench/arms.py` and selectable with `--arm` like any other —
+or as one preset, `ARMS=four-arms` through the launcher:
 
-| Arm | What it activates |
+| Arm | What it activates | `mode` |
+|---|---|---|
+| `baseline` | nothing (unchanged: it is the historical naive cell) | `standalone` |
+| `inject-only` | micro-skills alone, at its historical parameters (unchanged) | `manual4` |
+| `knowledge-only` | Knowledge alone | `standalone` |
+| `knowledge-microskills` | Knowledge plus micro-skills, at `inject-only`'s own parameters | `manual4` |
+
+Same tasks, order, agent, model, budgets and seeds in all four; tool pruning and the loop guard
+are OFF in every one, so against `baseline` the only difference is which mechanism is active.
+The two arms that activate Knowledge read ONE settings dict (`KNOWLEDGE` in
+`te_bench/mechanism_arms.py`), so neither can retune Knowledge behind the other's back, and the
+combined arm's injection parameters ARE `inject-only`'s, so the difference between the third and
+fourth arms is micro-skills and nothing else.
+
+**One cadence for the three learning arms (ticket #74).** The plugin has a single proposer
+cadence, `microskills_propose_every`, and its one call proposes both kinds. The benchmark used
+to run the two: micro-skills at the historical five, Knowledge at the plugin's own default of
+three — two cadences inside one comparison, and, in the combined arm, two proposers. Both are
+gone. `PROPOSE_EVERY = 5` in `te_bench/mechanism_arms.py` is the ONE cadence, read by both
+settings dicts:
+
+- **five is the historical benchmark cadence, and it stays configurable**: it is an ordinary
+  integer of the same native knob, and a 20-21-task Web-Bench stream still fires it on the
+  fourth, ninth, fourteenth and nineteenth tasks. `inject-only` is therefore unchanged.
+- **the deviation this records is against the PLUGIN's default of 3** (one real session per
+  tick). A Knowledge arm cell measured at 3 is NOT comparable to one measured at 5, so a
+  reference measured before #74 must be RE-RUN with the common parameter rather than compared
+  against the new arms. Every row records the settings it ran under in
+  `row.json -> knowledge_config`.
+- **the events are real, not nominal**: `cadence` only means something if a tick fires, which is
+  what `tests/test_knowledge_four_arms.py` drives through the same checkout's distiller (the
+  first cycle lands on the fourth task of a stream, one early, as the plugin documents).
+
+**One proposer in the combined arm (ticket #74).** `knowledge-microskills` used to run two
+proposers on the same tick — micro-skills' own and Knowledge's — and was charged for two. It
+now shares the product's ONE proposer, `tokeneconomizer/knowledge/fold.py::SharedProposer`, the
+same object the plugin's fold uses: one call, both contexts (native Facts and Knowledge), an
+independent cap of `MAX_CANDS` per kind, each kind's own admission, and the plugin's own error
+handling. The facade folds Knowledge first and publishes its stock to the shared proposer, then
+the micro-skills fold makes the single call — the plugin's own fold order — so the call proposes
+Knowledge on the digest the task just absorbed.
+
+Its cost is counted ONCE, on the basis the reports sum: the task's `optimizer_tokens`, by the
+fold that paid it. Nothing is split and nothing is copied — the Knowledge row states where the
+money went rather than a second number:
+
+| Where | What it says |
 |---|---|
-| `baseline` | nothing (unchanged: it is the historical naive cell) |
-| `knowledge-only` | Knowledge alone |
-| `knowledge-microskills` | Knowledge plus micro-skills, at `inject-only`'s own parameters |
+| `row.json -> optimizer_tokens` | the ONE charge for the tick (per task; `aggregate.py` sums these) |
+| stream `shared_proposer` | `kind` (`shared` / `native-only` / `failed` / `none`), `called`, `failed`, `tokens`, `counts` per kind (`proposed`, `admitted`, `dropped_by_cap`, `rejected`), `charged_to: optimizer_tokens` |
+| stream `knowledge.proposer_tokens` | the Knowledge stage's OWN spend: `0` in combined mode, because it makes no call — never a sum with the shared figure |
+| stream `knowledge.shared_proposer` | `charged_to: optimizer_tokens`, so a zero is not read as free |
 
-Tool pruning and the loop guard are OFF in all three, so against `baseline` the only difference
-is Knowledge and the only extra factor in `knowledge-microskills` is micro-skills. The two arms
-that activate Knowledge read ONE settings dict (`KNOWLEDGE` in `te_bench/mechanism_arms.py`), so
-neither can retune Knowledge behind the other's back.
+`kind: native-only` is a real outcome, not a failure: the product declines the shared path when
+the Knowledge digest has no retained observation to propose on yet (the offline stub names no
+checkout, so it is always `native-only`), and the micro-skills proposer then calls alone — one
+call for the tick either way. `kind: failed` means the side call raised: its cost is UNKNOWN and
+reported as `null`, never as a free call, and the cadence still advances so a permanently broken
+proposer is not retried at every task.
 
 **Configuration actually used.** `KnowledgeConfig` (`tokeneconomizer/config.py`) carries the
 plugin's native settings — `max_cards` 4 and `max_tokens` 300, which is the whole allowance of
-ONE conversation, and a task is one conversation — plus its own `propose_every` of 3. That is
-the plugin's default cadence (`microskills_propose_every`), stated separately so an arm that ran
-micro-skills at another cadence could not move Knowledge with it. Every row records the settings
-it ran under in `row.json -> knowledge_config`; `run_config.json` is the harness's and knows
-nothing of a mechanism it does not implement.
+ONE conversation, and a task is one conversation — plus `propose_every`, which the arms set to
+the benchmark's one cadence (see above). Every row records the settings it ran under in
+`row.json -> knowledge_config`; `run_config.json` is the harness's and knows nothing of a
+mechanism it does not implement.
 
 **What the arms do.** The facade builds `te_bench/knowledge_stage.py::KnowledgeStage`, which
 drives the real `tokeneconomizer/knowledge` cycle and nothing of its own:
@@ -361,12 +410,17 @@ the launcher — `main_sweep.sh` plans any registered arm named in `ARMS=`
 (`DRYRUN=1` prints the plan and its estimate first, and is free):
 
 ```
-DRYRUN=1 AGENT=claude MODEL=claude-sonnet-5 DOMAIN=swebench LIMIT=1 SEEDS=0 REPOS=sympy/sympy
-  ARMS="baseline knowledge-only knowledge-microskills" RUNNER=<a runner with the channel>
+DRYRUN=1 AGENT=claude MODEL=claude-sonnet-5 DOMAIN=webbench LIMIT=1 SEEDS=0 REPOS=zustand
+  ARMS=four-arms RUNNER=<a runner with the channel>
   bash scripts/launch/main_sweep.sh
 ```
 
-`te_harness.webbench` delivers the channel, so the three arms run on Web-Bench with a real
+`ARMS=four-arms` is the preset the ticket asks for: `sweep_plan.py` expands it to the registry's
+own four arms, in comparison order, so a campaign cannot quietly run three of them. A Knowledge
+arm — and therefore the preset — is refused at PLAN time on `DOMAIN=swebench`, which cannot
+deliver the hook, instead of enumerating cells the driver would exit on.
+
+`te_harness.webbench` delivers the channel, so the Knowledge arms run on Web-Bench with a real
 per-call delivery; `te_harness.swebench` does not yet, and the driver refuses it there rather
 than filing rows with no injection — see the limits below.
 
@@ -383,15 +437,35 @@ than filing rows with no injection — see the limits below.
 | The workspace must be a host checkout at the agent's revision | `knowledge_workspace` on the row is where proofs are verified. A container lane must map its own paths to workspace-relative ones in the calls it reports; otherwise detection rejects the path as outside the workspace and nothing is delivered. |
 | Pi lane: Web-Bench only, baseline arms today | `AGENT=pi` runs the pi coding agent on Web-Bench (`te_harness/pi.py`, `PiWebBenchRunner`), with its guard and this Knowledge channel relayed through an extension (`te_harness/guards/pi_hooks.mjs`) because pi has no settings-file hook. Three limits are deliberate and refuse rather than degrade: no SWE-bench pi runner (a `pi` request there is an error), no external scaffold (rtk registers a per-agent hook file), and no spiral arm (`te_bench.nudge_guard` has no pi stream adapter, so a `trimech`/`spiral` arm would run inert). A pi trial is at least 1.7.0 — `--agent-dir`, which isolates each task's config and auth, is rejected by older builds — and it pins the provider with `TE_PI_PROVIDER` (`pi auth` supplies the credential). Because the CLI reports its own per-turn cost, a pi row's `cost_usd_vendor` is the vendor's figure rather than an estimate. A launch refusal or an accounting flag is explained in "The pi lane: what it refuses, and what stops a series" above. One consequence for reading a `trimech` row here: the lane loads only pi's four builtin tools, all of which are protected, so the UNTOOL rung has nothing it may drop and a pi `trimech` arm is injection + spiral in practice -- `trace.catalog_sources` reads the `toolsAdded` list the stream carries, so the row's catalog is real and this shows up as an empty prune rather than as a silent no-op. |
 | Codex is refused | Knowledge has no Codex delivery channel the plugin verifies, so a Codex `knowledge-*` arm raises at construction rather than passing for a Knowledge result. |
-| Two proposers tick in `knowledge-microskills` | The plugin proposes native Facts and Knowledge in ONE call; the harness keeps micro-skills' historical proposer and Knowledge's apart, so this arm pays two cadences. It is charged as two, never as one. |
+| One proposer ticks in `knowledge-microskills` (ticket #74) | The combined arm shares the product's own `SharedProposer`: ONE call proposes both kinds, and it is charged once, to `optimizer_tokens` (see "One proposer in the combined arm"). A cell measured BEFORE #74 paid two cadences and cannot be compared with a current one — re-run it. |
+| Parity is of the COMPONENTS, not of the delivery path | The parity test (`tests/test_knowledge_parity.py`) compares prompts, learned state, proofs, injection text and costs against the same checkout's product, driven over the same saved state. What it does NOT compare, and what no benchmark claim may assume: the TRANSPORT differs (the block reaches the agent through each CLI's own hook and a private unix socket, where the plugin calls its own hook in-process), and the CADENCE is per benchmark TASK where the plugin's is per real SESSION. A benchmark row therefore measures the mechanism on the harness's clock, not the plugin's, and neither difference is corrected for. |
 
 **Reading the result.** `row.json` carries `knowledge_config`, the paid proposer cost in
 `optimizer_tokens`, and -- on a runner that attests its attempts -- `knowledge_attempts`: the
 series, the task, how many attempts ran, and for each one its id, its real root, its transcript
 and whether it attested a capture store. The per-task Knowledge counters (`facts`, `injectable`,
 `stale_facts`, `after_tool_calls`, `cards_injected`, `proposer_tokens`, `workspace`, `attempts`,
-and `skipped` / `invalid` when the task taught nothing) ride the stream row in
-`_streams/<repo>__<mode>__stream.jsonl`, exactly as `manual_facts` does on the historical arms.
+the `ledger` below, and `skipped` / `invalid` when the task taught nothing) ride the stream row
+in `_streams/<repo>__<mode>__stream.jsonl`, exactly as `manual_facts` does on the historical arms.
+
+The top-level Knowledge counters are RUNNING TOTALS of the series (`proposer_tokens` is what the
+series spent so far, not what this task did), so they are read as the series' last value and
+never summed down a column — `aggregate.py` says so when it reports them. What ONE task did is
+`knowledge -> ledger -> per_task` (ticket #74):
+
+| `ledger.per_task` key | What it counts |
+|---|---|
+| `proposals` | candidates this task's cycle submitted to admission |
+| `admitted` | how many admission took (a new entry, or a revision of one) |
+| `refusals` | the rest, by the product's own reason (`out-of-digest`, `duplicate`, `stale-proof`, ...) |
+| `cards` | cards actually DELIVERED to the agent's calls during this task |
+| `injected_tokens` | the context those cards cost (`(len(block) + 3) // 4`, the product's own basis) |
+| `proposer_tokens` | the paid figure charged to this task -- the same number as the row's `optimizer_tokens` |
+
+`ledger.cumulative` states the same keys for the whole series, so a report never has to add the
+per-task figures up to know both: the per-task ones sum EXACTLY to the cumulative ones (that is
+asserted). A task whose fold proposed nothing reports zeros rather than repeating the previous
+cycle, and validity (`skipped`, `invalid`) is stated only on the task it applies to.
 The lane that runs the agent on the host adds its delivery's own three, on the stream row too:
 `knowledge_after_tool_calls` (hook payloads answered), `knowledge_injected_chars` (characters
 of Knowledge delivered) and `knowledge_channel_installed` (the hook answered the installer's

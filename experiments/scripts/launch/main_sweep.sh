@@ -21,6 +21,12 @@
 #   trimech-rtk        all three + rtk                       (SWE-bench only)
 #   trimech-repomap    all three + the repo map              (SWE-bench only)
 #
+# The Knowledge benchmark's four arms (ticket #74) are selectable the same way, and as ONE
+# preset: `ARMS=four-arms` expands to baseline + inject-only + knowledge-only +
+# knowledge-microskills, at one cadence, with tool pruning and the loop guard off. Knowledge
+# rides a per-tool-call hook, so those arms need a lane that delivers it (Web-Bench does;
+# `sweep_plan.py` refuses them on sweep-bench rather than planning cells that cannot run).
+#
 # The last five install an EXTERNAL TOOL (experiments/te_bench/baselines/) into the agent's
 # container -- baselines, not mechanisms. They are SWE-bench only: Web-Bench reaches its
 # agent through the evaluator's HTTP seam with no per-task repo container. Asking for one
@@ -40,7 +46,8 @@
 #              It also picks the tree suffix via te_model_tag, so it is REQUIRED to be a
 #              pinned id: `auto`/`agent` gives no tag and no controlled cost basis.
 #   DOMAIN     swebench | webbench                       (default swebench)
-#   ARMS       space-separated arm list        (default: the domain's SWEEP_ARMS)
+#   ARMS       space-separated arm list, or the preset `four-arms` (the Knowledge
+#              benchmark's four, ticket #74)   (default: the domain's SWEEP_ARMS)
 #   REPOS      space-separated groups          (default: every group in the workload record)
 #   SEEDS      space-separated seeds           (default "0 1 2")
 #   LIMIT      cap tasks per cell, 0 = all     (default 0)

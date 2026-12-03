@@ -13,13 +13,29 @@ mechanism active (`rtk`, `serena`, `repomap`).
 from ._armspec import arm, cfg
 from tokeneconomizer.config import InjectionConfig, KnowledgeConfig, SpiralConfig, ToolingConfig
 
-__all__ = ["MECHANISM_ARMS", "INJECT", "KNOWLEDGE", "ENVFACTS", "ENVFACTS_PLUS", "UNTOOL",
+__all__ = ["MECHANISM_ARMS", "INJECT", "KNOWLEDGE", "PROPOSE_EVERY", "FOUR_ARMS",
+           "LEARNING_ARMS", "ENVFACTS", "ENVFACTS_PLUS", "UNTOOL",
            "SPIRAL", "SPIRAL_WEB", "CODEX_UNTOOL", "CODEX_SPIRAL", "CODEX_SPIRAL_POSTGREEN"]
+
+# ---- the benchmark's ONE proposer cadence (ticket #74) ------------------------------------
+# The plugin has a single cadence knob, `microskills_propose_every`, and it ticks BOTH kinds
+# of proposal (ticket #74 / `knowledge.fold.SharedProposer`). The benchmark's arms therefore
+# state one number, here, and every arm that learns reads it: `inject-only` as it always did,
+# and the Knowledge arms, whose `KnowledgeConfig.propose_every` used to carry the plugin's
+# default of 3 while micro-skills ticked at 5 -- two cadences in one comparison.
+#
+# The value is the HISTORICAL benchmark cadence of five, which the ticket keeps when it stays
+# configurable and compatible: it is an ordinary integer of the same native knob, and a
+# 20-21-task Web-Bench stream still fires it four times. The deviation this records is
+# against the PLUGIN's default (3, one real session per tick), and experiments/README.md
+# states it: a Knowledge arm measured at 3 is not comparable to one measured at 5, so the
+# references are re-run with the common parameter rather than stitched together.
+PROPOSE_EVERY = 5
 
 # The proven single-mechanism flag sets, split out of `trimech` so each mechanism can be
 # measured on its own. They are the SAME parameters trimech co-activates -- an arm that
 # retuned its mechanism would not be an ablation of trimech, it would be a different arm.
-INJECT = dict(enabled=True, propose_every=5)       # micro-skill synthesis + injection
+INJECT = dict(enabled=True, propose_every=PROPOSE_EVERY)   # micro-skill synthesis + injection
 # The LLM-free environment-fact layer alone (microskills/envfacts). No paid call, so
 # `needs_optimizer` is False. An ablation of the default below, not the default itself.
 ENVFACTS = dict(enabled=True, profile="envfacts")
@@ -73,7 +89,18 @@ SPIRAL_WEB = dict(SPIRAL, nudge_llm=True, frozen_envelope=30.0)
 # arms that activate Knowledge can never disagree about a Knowledge parameter, and neither
 # turns tool pruning or the loop guard back on: against `baseline` the only difference is
 # Knowledge, and `knowledge-microskills` adds the micro-skills arm (`inject-only`) on top.
-KNOWLEDGE = dict(enabled=True)
+# The cadence is the benchmark's one cadence (see PROPOSE_EVERY), not the plugin's own 3.
+KNOWLEDGE = dict(enabled=True, propose_every=PROPOSE_EVERY)
+
+# ---- the four selectable arms (ticket #74) ------------------------------------------------
+# The comparison the benchmark exists to make, in the order a plan lists it: nothing, the
+# micro-skill prefix alone, Knowledge alone, and both. `scripts/sweep_plan.py` resolves the
+# preset `four-arms` to exactly this tuple, so a campaign cannot silently drop one of them,
+# and `arms.py` refuses a name here that the tables do not define.
+FOUR_ARMS = ("baseline", "inject-only", "knowledge-only", "knowledge-microskills")
+# The three of them that LEARN: each makes a paid proposer call, and each ticks at
+# PROPOSE_EVERY. `baseline` makes none, which is why the cadence comparison excludes it.
+LEARNING_ARMS = ("inject-only", "knowledge-only", "knowledge-microskills")
 
 
 def _trimech(spiral=SPIRAL, **kw):
