@@ -4,6 +4,7 @@ No host injects it at startup, at resume or after a prompt, and the settings tha
 choose a delivery point are removed while their names stay known as obsolete.
 """
 import json
+from pathlib import Path
 
 import pytest
 
@@ -122,6 +123,42 @@ def test_the_micro_skills_block_is_delivered_verbatim_on_a_replayed_pi_session(
     without = _start(native, repo, "pi", "without")
     assert _context(with_knowledge) == _context(without) == rendered
     assert "card for" not in json.dumps(with_knowledge)
+
+
+def test_a_named_card_is_delivered_while_a_fold_holds_the_mechanisms_lock(cards, repo):
+    """#6: a fold holds `mechanisms` for a whole session, and the selection used to wait on it --
+    the card the call named was lost, and arrived on the call after. The selection now reads the
+    last PUBLISHED stock, so the same call delivers at once, no contention error is recorded, and
+    selecting writes no state of its own.
+
+    The lock is taken exactly as `Store.locked("mechanisms")` takes it, and `flock` is per open
+    file description, so the holder in this process is a real holder.
+    """
+    import time
+    from tokeneconomizer.knowledge.paths import stock_path
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode
+    from tokeneconomizer.plugin.paths import state_root
+    from tokeneconomizer.plugin.store import _try_lock, _unlock
+    ctx = LiveContext.build(ClaudeCode(), repo, cards)
+    stock = Path(stock_path(ctx.mech_dir, ctx.repo.key)).read_bytes()
+    payload = {"hook_event_name": "PostToolUse", "session_id": "locked", "cwd": repo,
+               "tool_name": "Read", "tool_input": {"file_path": str(f"{repo}/b.txt")},
+               "tool_use_id": "tu-locked", "tool_response": {"content": "observed"}}
+    holder = open(ctx.store.path(".mechanisms.lock"), "a+")
+    _try_lock(holder)
+    try:
+        started = time.time()
+        out = json.dumps(call(cards, payload))
+        took = time.time() - started
+    finally:
+        _unlock(holder)
+        holder.close()
+    assert "card for b.txt" in out, "the call that named the card is given it"
+    assert took < 5.0, f"nothing waited on the fold's lock ({took:.2f}s, the wait is 10s)"
+    assert Path(stock_path(ctx.mech_dir, ctx.repo.key)).read_bytes() == stock
+    errors = Path(state_root(cards)) / "errors.log"
+    assert not errors.exists() or "holds its state" not in errors.read_text(encoding="utf-8")
 
 
 def test_the_micro_skills_block_is_delivered_verbatim_on_a_replayed_copilot_session(

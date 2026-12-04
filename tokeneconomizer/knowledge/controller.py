@@ -13,8 +13,9 @@ the session document, events log and error record both sides of that line alread
 
 The mentions of an event are detected once and reused for the queue decision, the
 `files_named` record and the injection; the final selection -- the contract validation
-included -- runs under the mechanisms lock, and a state that changed under it (a fold
-committed between the detection and the selection) is re-detected there.
+included -- reads the last published stock WITHOUT taking the mechanisms lock a fold holds
+(`#6`), and a stock that changed since the detection (a fold committed in between) is
+re-detected before selecting.
 """
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -168,30 +169,34 @@ class KnowledgeController:
         tokens = self.cfg.knowledge_max_tokens - tokens_used
         if facts <= 0 or tokens <= 0:
             return ""
-        with self.ctx.store.locked("mechanisms") as got:
-            if not got:
-                raise RuntimeError("a fold of this repository's sessions holds its state")
-            stage = self.stage()
-            text, chosen = stage.selection(mentions=self._selecting(stage), max_facts=facts,
-                                           max_tokens=tokens, given=given)
-            for fact, signal in chosen:
-                self.native.log("knowledge", knowledge_id=fact.id, signal=signal,
-                               trigger=trigger,
-                               **(extra(stage, fact, signal) if extra else {}))
-            if text:
-                cost = knowledge_tokens(text)
-                delivered = s.setdefault("knowledge_injected_cards", [])
-                for fact, _ in chosen:
-                    if fact.id not in delivered:
-                        delivered.append(fact.id)
-                s["knowledge_injected_tokens"] = s.get("knowledge_injected_tokens", 0) + cost
-                s["knowledge_given"] = given
-                s["knowledge_tokens"] = tokens_used + cost
-                if trigger == "tool" and self.host.name == "pi" and self.p.get("tool_use_id"):
-                    s.setdefault("knowledge_read_blocks", {})[self.p["tool_use_id"]] = {
-                        "cards": [fact.id for fact, _ in chosen], "tokens": cost,
-                    }
-            return text
+        # The selection reads the LAST PUBLISHED state and takes no lock (#6). A fold holds the
+        # mechanisms lock for a whole session while it publishes; waiting on it delivered nothing
+        # for that long -- the card a call named was lost, and arrived on the call after -- and
+        # the wait could exhaust the hook's own budget. Publication is atomic (`write_json_atomic`
+        # in `save`, `Store.write`), so a reader sees the state before or after a fold, never a
+        # half-written file, and selecting mutates nothing: only this session's own record of
+        # what it was given is written, once the block is chosen. The fold's own lock still keeps
+        # two folds and their accounting serial, and no other lock moves.
+        stage = self.stage()
+        text, chosen = stage.selection(mentions=self._selecting(stage), max_facts=facts,
+                                       max_tokens=tokens, given=given)
+        for fact, signal in chosen:
+            self.native.log("knowledge", knowledge_id=fact.id, signal=signal, trigger=trigger,
+                            **(extra(stage, fact, signal) if extra else {}))
+        if text:
+            cost = knowledge_tokens(text)
+            delivered = s.setdefault("knowledge_injected_cards", [])
+            for fact, _ in chosen:
+                if fact.id not in delivered:
+                    delivered.append(fact.id)
+            s["knowledge_injected_tokens"] = s.get("knowledge_injected_tokens", 0) + cost
+            s["knowledge_given"] = given
+            s["knowledge_tokens"] = tokens_used + cost
+            if trigger == "tool" and self.host.name == "pi" and self.p.get("tool_use_id"):
+                s.setdefault("knowledge_read_blocks", {})[self.p["tool_use_id"]] = {
+                    "cards": [fact.id for fact, _ in chosen], "tokens": cost,
+                }
+        return text
 
     def _named_files(self, s):
         """The files this session named, whichever way an older state recorded them."""

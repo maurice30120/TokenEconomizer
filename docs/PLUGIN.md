@@ -52,8 +52,10 @@ at least ten minutes after the session ended, the fold records it as unreadable.
 **The fold's two locks.** `te fold` runs outside the agent's hooks, so it can wait. It takes the
 repository's `fold` lock for its whole run, so that one session is never counted twice, and the
 mechanisms' `mechanisms` lock for the block that rewrites their state (micro-skills, tool pruning,
-Knowledge) — the same lock a live Knowledge injection, `te knowledge forget` and `te toolprune
-apply-pending` take, since each of them reads and rewrites the same state. A fold that still
+Knowledge) — the same lock `te knowledge forget` and `te toolprune apply-pending` take, since each
+of them rewrites that state. A live Knowledge injection does NOT wait on it (#6): it reads the last
+published state, which the atomic writes make whole whatever a fold is doing, because waiting on a
+fold's lock for a whole session lost the card the call had named. A fold that still
 cannot take the `fold` lock skips; one that cannot take the `mechanisms` lock writes nothing and
 marks nothing folded. Either way the session stays pending, with its log and its read captures,
 and the next session start (or `te fold`) folds it once, carrying every mechanism's state and

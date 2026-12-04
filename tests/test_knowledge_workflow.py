@@ -282,7 +282,6 @@ def test_a_resumed_session_keeps_the_knowledge_it_was_given(tmp_path, env, repo,
 
 
 def test_hook_uses_current_proof_even_when_session_cache_is_warm(tmp_path, env, repo, monkeypatch):
-    import threading
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode
     enabled = _learn_source_knowledge(tmp_path, env, repo, monkeypatch)
@@ -294,25 +293,18 @@ def test_hook_uses_current_proof_even_when_session_cache_is_warm(tmp_path, env, 
     assert "Source is observed" not in json.dumps(call(enabled, dict(payload, session_id="fresh")))
     (Path(repo) / "support.txt").write_text("support\n")
     assert "Source is observed" in json.dumps(call(enabled, dict(payload, session_id="restored")))
+    # #6: the selection reads the last PUBLISHED stock and never waits on the mechanisms lock a
+    # fold holds, so the call answers at once -- and a stock already emptied is still not
+    # delivered, whatever this session was given before.
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
-    result = []
-    started = threading.Event()
-    def invoke():
-        started.set()
-        result.append(call(enabled, dict(payload, session_id="race")))
     with ctx.store.locked("mechanisms") as acquired:
         assert acquired
-        worker = threading.Thread(target=invoke)
-        worker.start()
-        assert started.wait(2)
-        worker.join(0.2)
-        assert worker.is_alive()
+        assert "Source is observed" in json.dumps(call(enabled, dict(payload, session_id="held")))
         stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
         stage.facts.clear()
         stage.save(ctx.mech_dir)
-    worker.join(5)
-    assert not worker.is_alive()
-    assert "Source is observed" not in json.dumps(result)
+    assert "Source is observed" not in json.dumps(call(enabled, dict(payload,
+                                                                  session_id="emptied")))
 
 
 def test_a_revision_replaces_the_stored_contract_at_once(tmp_path, monkeypatch):

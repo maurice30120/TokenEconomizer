@@ -193,22 +193,30 @@ def test_te_knowledge_forget_changes_nothing_without_the_mechanisms_lock(
     assert set(json.load(open(state_file, encoding="utf-8"))["forgotten"]) == {"source.txt"}
 
 
-def test_a_live_injection_takes_the_mechanisms_lock_or_selects_nothing(
+def test_a_live_injection_reads_the_published_state_without_the_mechanisms_lock(
         knowledge, repo, short_lock):  # noqa: F811
-    """The live side of the same lock: a call that names a covered file selects and delivers
-    under it, and while a fold holds it the hook delivers nothing and advances no allowance --
-    no read of the state outside the lock either. What that costs a single call of a session
-    whose fold outlasts its reads is the read-side contention of its own issue (#6)."""
+    """#6: the selection takes NO part of the mechanisms lock a fold holds. It reads the last
+    published stock -- publication is atomic, so the read sees the state before or after a fold,
+    never a half-written file -- and a call that names a covered file is given its card while
+    the fold still runs, with its allowance advanced and no contention error. Waiting for the
+    lock is what lost that card, and it arrived on the call after."""
     from tests.test_knowledge_controller import cover
     cover(knowledge, repo, "source.txt", "Source is observed")
     st = store_for(knowledge, repo)
+    (stock_path,) = glob.glob(st.path("mechanisms", "knowledge_state", "*.json"))
+    stock = open(stock_path, "rb").read()
 
     def post(sid):
         return {"hook_event_name": "PostToolUse", "session_id": sid, "cwd": repo,
                 "tool_name": "Bash", "tool_input": {"command": "cat source.txt"},
                 "tool_response": {"content": "ok"}}
     with held(st.base):
-        assert "Source is observed" not in json.dumps(call(knowledge, post("waiting")))
+        started = time.time()
+        out = json.dumps(call(knowledge, post("waiting")))
+        took = time.time() - started
+        assert "Source is observed" in out
         doc = st.read("sessions/waiting.json") or {}
-        assert not doc.get("knowledge_given") and not doc.get("knowledge_injected_cards")
-    assert "Source is observed" in json.dumps(call(knowledge, post("waiting")))
+        assert doc.get("knowledge_given"), "the allowance advanced under the fold's lock"
+    assert took < 5.0, f"the hook never waited on the fold's lock ({took:.2f}s)"
+    # Selecting wrote no state of its own: the stock is byte for byte what the fold published.
+    assert open(stock_path, "rb").read() == stock
