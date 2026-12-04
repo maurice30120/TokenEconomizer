@@ -133,15 +133,29 @@ def test_status_reports_usage_completeness_and_unknown_cost(tmp_path, monkeypatc
     assert 'cost unknown' in out
 
 
-def test_compacted_checkpoint_is_not_mistaken_for_complete_history(tmp_path):
+def test_compacted_native_projection_retains_prompt_tool_and_reply(tmp_path):
+    import gzip
     session = tmp_path / 'session'
     (session / 'generations/0001').mkdir(parents=True)
     (session / 'chunks').mkdir()
+    (session / 'journal').mkdir()
     (session / 'CURRENT').write_text(json.dumps({'generation': '0001'}))
-    (session / 'generations/0001/manifest.json').write_text(json.dumps({'checkpoint': {'chunks': ['capture']}}))
+    manifest = {'checkpoint': {'chunks': []}, 'projection_state': {'chunks': ['capture']},
+                'recovery_journal_segment': {'path': 'journal/0000000000000002.jsonl', 'first_sequence': 2}}
+    (session / 'generations/0001/manifest.json').write_text(json.dumps(manifest))
     (session / 'generations/0001/checkpoint.json').write_text(json.dumps({'compaction_count': 1}))
-    (session / 'chunks/capture.json').write_text((FIXTURE / 'messages.json').read_text())
-    assert Vibe().mechanism_trace(str(session), str(tmp_path)) is None
+    with gzip.open(FIXTURE / 'compacted-projection.json.gz', 'rt') as f:
+        (session / 'chunks/capture.json').write_text(f.read())
+    (session / 'journal/0000000000000002.jsonl').write_text('')
+    out = Vibe().mechanism_trace(str(session), str(tmp_path))
+    rows = [json.loads(line) for line in Path(out).read_text().splitlines()]
+    assert rows[0]['message']['content'].startswith('Inspect uniquely_named_function')
+    call = rows[1]['message']['content'][0]
+    result = rows[2]['message']['content'][0]
+    assert (call['id'], call['name']) == ('call_1', 'file_system.bash')
+    assert result['tool_use_id'] == 'call_1' and 'vibe-ok' in result['content']
+    assert rows[-1]['message']['content'][0]['text'] == 'Done.'
+
 
 
 def test_qualified_name_survives_pruned_journal(tmp_path):
@@ -158,3 +172,34 @@ def test_qualified_name_survives_pruned_journal(tmp_path):
     out = Vibe().mechanism_trace(str(session), str(tmp_path))
     lines = [json.loads(line) for line in Path(out).read_text().splitlines()]
     assert lines[1]['message']['content'][0]['name'] == 'file_system.bash'
+
+
+def test_compacted_projection_replays_updates_and_rejects_corrupt_journal(tmp_path):
+    import gzip
+    import hashlib
+    session = tmp_path / 'session'
+    (session / 'generations/0001').mkdir(parents=True)
+    (session / 'chunks').mkdir()
+    (session / 'journal').mkdir()
+    (session / 'CURRENT').write_text(json.dumps({'generation': '0001'}))
+    manifest = {'checkpoint': {'chunks': []}, 'projection_state': {'chunks': ['capture']},
+                'recovery_journal_segment': {'path': 'journal/0000000000000002.jsonl', 'first_sequence': 2}}
+    (session / 'generations/0001/manifest.json').write_text(json.dumps(manifest))
+    (session / 'generations/0001/checkpoint.json').write_text(json.dumps({'compaction_count': 1}))
+    with gzip.open(FIXTURE / 'compacted-projection.json.gz', 'rt') as f:
+        entries = json.load(f)
+    (session / 'chunks/capture.json').write_text(json.dumps(entries))
+    user = next(e for e in entries if e.get('role') == 'user')
+    replacement = dict(user, content=[{'type': 'text', 'text': 'Updated request'}])
+    ops = [{'op': 'replace_entry', 'id': user['id'], 'entry': replacement}]
+    row = {'sequence': 2, 'previous_record_sha256': None, 'recovery_journal_record_version': 1,
+           'type': 'projection_delta', 'payload': {'delta': ops}}
+    def canonical(data):
+        return json.dumps(data, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
+    row['record_sha256'] = hashlib.sha256(canonical(row)).hexdigest()
+    journal = session / 'journal/0000000000000002.jsonl'
+    journal.write_bytes(canonical(row) + b'\n')
+    out = Vibe().mechanism_trace(str(session), str(tmp_path))
+    assert json.loads(Path(out).read_text().splitlines()[0])['message']['content'] == 'Updated request'
+    journal.write_bytes(canonical(row).replace(b'Updated request', b'Corrupt request') + b'\n')
+    assert Vibe().mechanism_trace(str(session), str(tmp_path)) is None

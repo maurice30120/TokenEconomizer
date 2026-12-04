@@ -14,5 +14,6 @@ the recorded completion usage reconciles with the session total; missing evidenc
 partial or absent. Vibe does not supply a verified dollar cost, so it remains unknown.
 
 Vibe may discard old journal segments and compacts its model context. Compacted sessions are
-reported unreadable rather than folded as a complete transcript; completion usage may therefore
-remain partial when the supporting journal has been removed.
+read from retained public history, which omits image bytes. Completion usage may remain partial
+when the supporting journal has been removed. Set `TE_FORCE_COMPACT=1` when running the local
+harness to exercise compaction.

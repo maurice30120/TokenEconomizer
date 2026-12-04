@@ -31,7 +31,7 @@ class Provider(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header('Content-Type', 'text/event-stream')
         self.end_headers()
-        if len(requests) == 1:
+        if data.get('tools') and not any(r.get('tools') for r in requests[:-1]):
             names = [t['function']['name'] for t in data['tools']]
             tool = next(n for n in names if n.endswith('bash'))
             delta = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'call_1', 'type': 'function',
@@ -45,7 +45,7 @@ class Provider(BaseHTTPRequestHandler):
                   dict(id='x', object='chat.completion.chunk', created=1, model='fake',
                        choices=[dict(index=0, delta={}, finish_reason=reason)]),
                   dict(id='x', object='chat.completion.chunk', created=1, model='fake', choices=[],
-                       usage=dict(prompt_tokens=10, completion_tokens=2, total_tokens=12))]
+                       usage=dict(prompt_tokens=(51000 if os.environ.get('TE_FORCE_COMPACT') and len(requests) == 1 else 10), completion_tokens=2, total_tokens=(51002 if os.environ.get('TE_FORCE_COMPACT') and len(requests) == 1 else 12)))]
         for chunk in chunks:
             self.wfile.write(('data: ' + json.dumps(chunk) + '\n\n').encode())
         self.wfile.write(b'data: [DONE]\n\n')
@@ -63,6 +63,7 @@ def main():
             (home / 'config.toml').write_text(f'''active_model = "fake"
 enable_telemetry = false
 enable_update_checks = false
+{'auto_compact_threshold = 50000' if os.environ.get('TE_FORCE_COMPACT') else ''}
 [[providers]]
 name = "local"
 api_base = "http://127.0.0.1:{server.server_port}/v1"
@@ -86,9 +87,11 @@ alias = "fake"
             repomap._write_state(ctx, {'python': str(fake_python), 'map': MAP, 'commit': ''})
             subprocess.run([sys.executable, str(ROOT / 'scripts/build_plugin.py'), '--vibe',
                             '--out', str(home / 'plugins')], check=True)
-            result = subprocess.run(['vibe', '-p', 'Inspect uniquely_named_function', '--trust',
+            result = subprocess.run(['vibe', '-p', ('Inspect uniquely_named_function ' + ('word ' * 30000) if os.environ.get('TE_FORCE_COMPACT') else 'Inspect uniquely_named_function'), '--trust',
                                      '--auto-approve'], cwd=repo, env=env, text=True,
                                     capture_output=True, timeout=60)
+            if os.environ.get('TE_VIBE_CAPTURE'):
+                shutil.copytree(home / 'logs/session', os.environ['TE_VIBE_CAPTURE'])
             assert result.returncode == 0, result.stderr
             assert len(requests) >= 2, (result.stdout, result.stderr, requests)
             first = json.dumps(requests[0]['messages'])
@@ -102,8 +105,6 @@ alias = "fake"
                        if '"status":"warning"' in line)
             sessions = list((root / 'state/repos').glob('*/vibe/sessions/*.json'))
             assert len(sessions) == 1 and json.loads(sessions[0].read_text()).get('end_reason') == 'exit'
-            if os.environ.get('TE_VIBE_CAPTURE'):
-                shutil.copytree(home / 'logs/session', os.environ['TE_VIBE_CAPTURE'])
             from tokeneconomizer.plugin import fold
             recorded = json.loads(sessions[0].read_text())
             folded = fold.fold_session(ctx, recorded['session_id'])
@@ -112,8 +113,21 @@ alias = "fake"
                 folded = next((r for r in rows if r.get('session_id') == recorded['session_id']), None)
             assert folded and not folded.get('error'), (folded, ctx.store.read('folded.json'))
             assert folded['prompts'] == 1, folded
+            if os.environ.get('TE_FORCE_COMPACT'):
+                native = Path(folded['session_id'])
+                native = home / 'logs/session/unified' / native
+                current = json.loads((native / 'CURRENT').read_text())
+                checkpoint = json.loads((native / 'generations' / current['generation'] / 'checkpoint.json').read_text())
+                assert checkpoint['compaction_count'] > 0, checkpoint
+                normalized = Vibe().mechanism_trace(str(native), str(root))
+                lines = [json.loads(line) for line in Path(normalized).read_text().splitlines()]
+                call = next(b for r in lines for b in (r['message']['content'] if isinstance(r['message']['content'], list) else []) if b.get('type') == 'tool_use')
+                response = next(b for r in lines for b in (r['message']['content'] if isinstance(r['message']['content'], list) else []) if b.get('type') == 'tool_result')
+                assert call['id'] == response['tool_use_id'] == 'call_1'
+                assert call['name'] == 'file_system.bash' and 'vibe-ok' in response['content']
             assert folded['usage_status'] in ('complete', 'partial'), folded
-            assert (folded['input_tokens'], folded['output_tokens']) == (20, 4), folded
+            if not os.environ.get('TE_FORCE_COMPACT'):
+                assert (folded['input_tokens'], folded['output_tokens']) == (20, 4), folded
             assert folded['cost_usd_vendor'] is None, folded
             log = (home / 'logs/vibe.log').read_text()
             assert 'hook' not in log.lower(), log

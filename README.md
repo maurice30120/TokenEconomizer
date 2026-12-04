@@ -561,5 +561,5 @@ The ordinary tests (`pytest tests/test_vibe_hooks.py tests/test_vibe_history.py`
 
 Vibe history import reads the native session store. Usage is marked complete only when recorded
 completion measurements reconcile with the session total; otherwise it is partial or absent.
-The dollar cost is unknown. Compacted sessions are diagnosed as unreadable because the stored
-model context may omit earlier messages. Hosted secondary model calls are not enabled for Vibe by this integration.
+The dollar cost is unknown. Compacted sessions use the retained public session history; its
+display form omits image bytes. Hosted secondary model calls are not enabled for Vibe by this integration.

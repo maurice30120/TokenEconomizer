@@ -11,6 +11,110 @@ def _json(path):
         return json.load(f)
 
 
+def _projection(path, current, manifest):
+    chunks = (manifest.get('projection_state') or {}).get('chunks')
+    if not isinstance(chunks, list):
+        raise ValueError('missing projection history')
+    entries = []
+    for chunk in chunks:
+        if not isinstance(chunk, str) or not re.fullmatch(r'[a-zA-Z0-9]+', chunk):
+            raise ValueError('invalid projection chunk')
+        name = os.path.join(path, 'chunks', chunk + '.json')
+        with open(name, 'rb') as f:
+            raw = f.read().removesuffix(b'\n')
+        if re.fullmatch(r'[0-9a-f]{64}', chunk) and hashlib.sha256(raw).hexdigest() != chunk:
+            raise ValueError('projection checksum mismatch')
+        data = json.loads(raw)
+        if not isinstance(data, list) or not all(isinstance(e, dict) for e in data):
+            raise ValueError('invalid projection history')
+        entries.extend(data)
+    segment = manifest.get('recovery_journal_segment') or {}
+    journal = segment.get('path')
+    first = segment.get('first_sequence')
+    if not isinstance(journal, str) or not re.fullmatch(r'journal/[0-9]{16}\.jsonl', journal) or type(first) is not int:
+        raise ValueError('invalid recovery journal')
+    previous, sequence = None, first
+    journal_path = os.path.join(path, journal)
+    with open(journal_path, 'rb') as f:
+        before = os.fstat(f.fileno())
+        for line in f:
+            if not line.endswith(b'\n'):
+                raise ValueError('incomplete recovery journal')
+            raw = line[:-1]
+            marker = b',"record_sha256":"'
+            start = raw.rfind(marker)
+            if start < 0:
+                raise ValueError('missing journal digest')
+            digest_start = start + len(marker)
+            digest_end = digest_start + 64
+            digest = raw[digest_start:digest_end].decode('ascii')
+            if raw[digest_end:digest_end + 1] != b'"' or hashlib.sha256(raw[:start] + raw[digest_end + 1:]).hexdigest() != digest:
+                raise ValueError('journal digest mismatch')
+            row = json.loads(raw)
+            if row.get('sequence') != sequence or row.get('previous_record_sha256') != previous:
+                raise ValueError('journal sequence mismatch')
+            sequence, previous = sequence + 1, digest
+            if row.get('type') != 'projection_delta':
+                continue
+            for op in row['payload']['delta']:
+                kind = op.get('op')
+                if kind == 'set_envelope':
+                    continue
+                if kind == 'set_history_entries':
+                    entries = op['entries']
+                elif kind == 'append_entry':
+                    entries.append(op['entry'])
+                elif kind == 'remove_entry':
+                    remaining = [entry for entry in entries if entry.get('id') != op['id']]
+                    if len(remaining) == len(entries):
+                        raise ValueError('unknown removed projection entry')
+                    entries = remaining
+                elif kind == 'replace_entry':
+                    index = next((i for i, entry in enumerate(entries) if entry.get('id') == op['id']), None)
+                    if index is None:
+                        raise ValueError('unknown replaced projection entry')
+                    entries[index] = op['entry']
+                else:
+                    raise ValueError('unknown projection operation')
+    after = os.stat(journal_path)
+    if (before.st_ino, before.st_size, before.st_mtime_ns) != (after.st_ino, after.st_size, after.st_mtime_ns):
+        raise ValueError('journal changed while reading')
+    if _json(os.path.join(path, 'CURRENT')) != current:
+        raise ValueError('checkpoint changed while reading')
+    messages = []
+    for entry in entries:
+        kind = entry.get('type')
+        if kind == 'message' and entry.get('role') in ('user', 'assistant'):
+            if entry.get('generationStatus') != 'completed' or (entry.get('outcome') or {}).get('type') == 'discarded':
+                continue
+            content = entry.get('content') or []
+            if not isinstance(content, list):
+                raise ValueError('invalid projected message')
+            messages.append({'message': {'role': entry['role'], 'content': content}})
+        elif kind == 'effect' and (entry.get('detail') or {}).get('kind') == 'tool':
+            detail, state = entry['detail'], entry.get('state') or {}
+            call_id, name = entry.get('toolCallId'), detail.get('toolName')
+            if not call_id or not name:
+                raise ValueError('tool effect without identity')
+            if state.get('status') not in ('completed', 'failed'):
+                continue
+            args = detail.get('input') or {}
+            if not isinstance(args, dict):
+                raise ValueError('invalid projected tool input')
+            output = state.get('output') or {}
+            if not isinstance(output, dict):
+                raise ValueError('invalid projected tool output')
+            parts = output.get('content') or []
+            text = '\n'.join(part.get('text', '') for part in parts if isinstance(part, dict) and part.get('type') == 'text')
+            if not text and output.get('structured_content') is not None:
+                text = json.dumps(output['structured_content'], ensure_ascii=False)
+            if not text:
+                text = state.get('outputText') or ''
+            messages.append({'message': {'role': 'assistant', 'content': [{'type': 'tool_call', 'id': call_id, 'name': name, 'arguments': {'value': args}}]}})
+            messages.append({'message': {'role': 'tool', 'content': [{'type': 'text', 'text': text}], 'tool_call_id': call_id, 'outcome': 'success' if state.get('status') == 'completed' and output.get('type') != 'failure' else 'error'}})
+    return messages
+
+
 def messages(path):
     legacy = os.path.join(path, 'messages.jsonl')
     if os.path.isfile(legacy):
@@ -49,8 +153,14 @@ def messages(path):
                 raise ValueError('manifest checksum mismatch')
     manifest = _json(manifest_path)
     checkpoint_path = os.path.join(path, 'generations', generation, 'checkpoint.json')
-    if os.path.exists(checkpoint_path) and _json(checkpoint_path).get('compaction_count', 0):
-        raise ValueError('compacted Vibe context does not contain the full transcript')
+    if os.path.exists(checkpoint_path):
+        with open(checkpoint_path, 'rb') as f:
+            checkpoint_raw = f.read().removesuffix(b'\n')
+        digest = (manifest.get('checkpoint') or {}).get('sha256')
+        if digest and hashlib.sha256(checkpoint_raw).hexdigest() != digest:
+            raise ValueError('checkpoint checksum mismatch')
+        if json.loads(checkpoint_raw).get('compaction_count', 0):
+            return _projection(path, current, manifest)
     chunks = manifest['checkpoint']['chunks']
     if not isinstance(chunks, list):
         raise ValueError('invalid chunks')
@@ -109,7 +219,13 @@ def _tool_names(path):
 def to_claude(path, out):
     try:
         entries = messages(path)
-        names = _tool_names(path)
+        current_path = os.path.join(path, 'CURRENT')
+        compacted = False
+        if os.path.exists(current_path):
+            current = _json(current_path)
+            checkpoint = os.path.join(path, 'generations', current['generation'], 'checkpoint.json')
+            compacted = os.path.exists(checkpoint) and bool(_json(checkpoint).get('compaction_count', 0))
+        names = {} if compacted else _tool_names(path)
         converted = []
         for entry in entries:
             m = entry['message']
