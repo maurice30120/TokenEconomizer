@@ -223,3 +223,25 @@ def test_vibe_export_usage_is_normalized_for_pricing():
     assert sidecall.vibe_usage({"usage": {"input_tokens": 5, "output_tokens": 7,
                                           "cached_input_tokens": 11}}) == {
         "input_tokens": 5, "output_tokens": 7, "cache_read_input_tokens": 11}
+
+
+def test_only_vibe_announces_a_knowledge_card():
+    """The card already reaches the model after the tool's result; a second line per card is
+    noise in an agent whose hook messages the person does not watch, so only Vibe announces it
+    (its client shows a hook's `system_message`)."""
+    from tokeneconomizer.plugin import hosts
+    assert hosts.Vibe().knowledge_notice is True
+    for name, cls in hosts.HOSTS.items():
+        if name != "vibe":
+            assert cls().knowledge_notice is False, name
+
+
+def test_a_knowledge_notice_names_the_files_and_the_tool():
+    from tokeneconomizer.knowledge.controller import notice_text
+    files = [("s1", "/repo/pkg/a.py", 1.0, "file"), ("s2", "/repo/pkg/a.py", 1.0, "symbol"),
+             ("s3", "/repo/b.py", 1.0, "file"), ("s4", "/repo/c.py", 1.0, "file")]
+    assert notice_text(files, "file_system.read_file") == (
+        "TokenEconomizer: injected Relevant Knowledge for a.py, b.py (+1 more) "
+        "after file_system.read_file")
+    assert notice_text([], "read_file") == (
+        "TokenEconomizer: injected Relevant Knowledge after read_file")

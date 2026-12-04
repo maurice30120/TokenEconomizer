@@ -1,7 +1,8 @@
 # TokenEconomizer for Mistral Vibe
 
 Build with `python3 scripts/build_plugin.py --vibe --out dist/vibe` and install the resulting
-`tokeneconomizer` directory under `~/.vibe/plugins/`. The native package is separate from the
+`tokeneconomizer` directory under `~/.vibe/plugins/`. From a checkout, `scripts/install-dev.sh
+--hosts vibe` does both. The native package is separate from the
 Claude Code marketplace because Vibe does not load hooks from imported Claude plugins.
 
 The tested targets are Vibe 3.2.0 and 3.2.1. Run `python3 tests/drivers/vibe_local.py` from the checkout
@@ -33,3 +34,7 @@ Vibe reads provider keys from the macOS Keychain when the key's environment vari
 The harness sets a dummy one and asserts that no Keychain read is attempted, so it never reaches
 the person's real credentials. Tool disabling in the CLI is verified for execution only: Bash and
 the seven other harness tools stay in the model request whatever the filter says.
+
+A Knowledge card delivered after a tool call is announced through the hook's `system_message`, so
+the CLI shows a line naming the files it is about and the tool whose result named them. The other
+mechanisms' notices use the same channel.

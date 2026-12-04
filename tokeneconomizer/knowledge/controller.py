@@ -25,6 +25,19 @@ from .stage import Knowledge, knowledge_tokens, workspace_id
 NAMED = 500                    # files a session remembers having named
 
 
+def notice_text(files, tool):
+    """The line an announcing host shows the person when a card is delivered: what the card is
+    about, and the tool whose result named it. Two names at most, then a count -- a notice is
+    one line in their UI, and the card itself is already in front of the model."""
+    paths = list(dict.fromkeys(path for _signal, path, _strength, _kind in files))
+    names = [path.replace("\\", "/").rsplit("/", 1)[-1] for path in paths[:2]]
+    if not names:
+        return f"TokenEconomizer: injected Relevant Knowledge after {tool}"
+    more = len(paths) - len(names)
+    about = ", ".join(names) + (f" (+{more} more)" if more > 0 else "")
+    return f"TokenEconomizer: injected Relevant Knowledge for {about} after {tool}"
+
+
 @dataclass(frozen=True)
 class NativeSeams:
     """What Knowledge uses of the native hook call, and nothing more."""
@@ -138,7 +151,10 @@ class KnowledgeController:
                         **({"tool_use_id": self.p["tool_use_id"]}
                            if self.p.get("tool_use_id") else {})})
             self.native.save(s)
-            return self.host.context("PostToolUse", block) if block else {}
+            out = self.host.context("PostToolUse", block) if block else {}
+            if out and getattr(self.host, "knowledge_notice", False):
+                out = {**out, **self.host.notice(notice_text(files, tool))}
+            return out
         except Exception:
             self.native.record_error()
             return {}

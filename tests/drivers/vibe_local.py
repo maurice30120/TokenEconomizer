@@ -316,6 +316,12 @@ def knowledge_after_tool(root, env, version):
     assert f'- "{KNOWLEDGE_LINE}"' in delivered, delivered
     session = ctx.store.read(f'sessions/{sid2}.json')
     assert session['knowledge_given'] == [fact.id], session.get('knowledge_given')
+    # Vibe shows its client the hook's `system_message`, so the person is told what was
+    # delivered and against which tool, not left to discover it in the model's context.
+    journals = '\n'.join(p.read_text() for p in
+                          (Path(env['VIBE_HOME']) / 'logs' / 'session').rglob('*.jsonl'))
+    notice = 'TokenEconomizer: injected Relevant Knowledge for source.txt after '
+    assert notice in journals, journals[-2000:]
     print(f'{version}: #88 the read through file_system.read_file was proved as the Knowledge '
           'evidence, and the next session got the full Relevant Knowledge after its tool call.')
 
