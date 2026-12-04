@@ -559,7 +559,9 @@ result. It is not part of the installed plugin; the two share only `tokeneconomi
 Build the native Vibe plugin with `python3 scripts/build_plugin.py --vibe --out dist/vibe`,
 then copy `dist/vibe/tokeneconomizer` into `~/.vibe/plugins/`. The package uses Vibe's
 native hooks; installing the Claude Code plugin through Vibe does not load its hooks. Select the
-host in the CLI with `te --host vibe` or `TE_HOST=vibe`. `TE_DISABLE=1` disables the hooks.
+host in the CLI with `te --host vibe` or `TE_HOST=vibe`. `TE_DISABLE=1` disables the hooks. From a
+checkout, `scripts/install-dev.sh --hosts vibe` does the build and the copy for you, and the same
+script can point every other agent at that checkout.
 
 The harness that demonstrates and verifies the integration is `python3 scripts/vibe_harness.py`
 (options: `--capture DIR` keeps the Vibe session transcripts, `--force-compact` lowers the
@@ -579,6 +581,10 @@ delivered card and Vibe tells no hook, so it is not re-given in that session; a 
 gets it again. Contributors run the same phases through the driver the command wraps,
 `tests/drivers/vibe_local.py`. The ordinary tests (`pytest tests/test_vibe_hooks.py
 tests/test_vibe_history.py`) do not require Vibe.
+
+When a Knowledge card is delivered after a tool call, Vibe shows the hook's `system_message` — a
+line naming the files the card is about and the tool whose result named them — so the injection is
+visible in the CLI instead of only in the model's context.
 
 Vibe history import reads the native session store. Usage is marked complete only when recorded
 completion measurements reconcile with the session total; otherwise it is partial or absent.

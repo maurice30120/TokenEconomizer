@@ -210,8 +210,11 @@ def test_a_mention_in_a_later_session_delivers_the_full_relevant_knowledge(
     enabled, _ = learn(tmp_path, env, repo, monkeypatch, candidates=[
         {"id": "k", "claim": CLAIM, "injection": INJECTION, "sources": [{"ref": "s1/0.0"}],
          "detector": {"kind": "proof"}}])
-    out = mention_call(enabled, repo, "deliver")
-    assert out == {"hook_specific_output": {"additional_context": FULL_BLOCK}}
+    delivered = {
+        "hook_specific_output": {"additional_context": FULL_BLOCK},
+        "system_message": ("TokenEconomizer: injected Relevant Knowledge for source.txt "
+                           "after file_system.bash"),
+    }
+    assert mention_call(enabled, repo, "deliver") == delivered
     assert mention_call(enabled, repo, "deliver") == {}
-    assert mention_call(enabled, repo, "other-session") == {
-        "hook_specific_output": {"additional_context": FULL_BLOCK}}
+    assert mention_call(enabled, repo, "other-session") == delivered

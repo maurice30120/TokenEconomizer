@@ -26,6 +26,19 @@ from .stage import Knowledge, knowledge_tokens
 NAMED = 500                    # files a session remembers having named
 
 
+def notice_text(files, tool):
+    """The line an announcing host shows the person when a card is delivered: what the card is
+    about, and the tool whose result named it. Two names at most, then a count -- a notice is
+    one line in their UI, and the card itself is already in front of the model."""
+    paths = list(dict.fromkeys(path for _signal, path, _strength, _kind in files))
+    names = [path.replace("\\", "/").rsplit("/", 1)[-1] for path in paths[:2]]
+    if not names:
+        return f"TokenEconomizer: injected Relevant Knowledge after {tool}"
+    more = len(paths) - len(names)
+    about = ", ".join(names) + (f" (+{more} more)" if more > 0 else "")
+    return f"TokenEconomizer: injected Relevant Knowledge for {about} after {tool}"
+
+
 @dataclass(frozen=True)
 class NativeSeams:
     """What Knowledge uses of the native hook call, and nothing more."""
@@ -145,15 +158,16 @@ class KnowledgeController:
             if not block:
                 return {}
             delivered = self.host.context("PostToolUse", block)
+            if delivered and getattr(self.host, "knowledge_notice", False):
+                return {**delivered, **self.host.notice(notice_text(files, tool))}
             if self.host.name != "copilot":
                 return delivered
             # Copilot shows a notice only as a progress line ahead of the hook's output, and
             # `hook.main` writes those lines out and drops the key, so the display never reaches
             # the model. The line carries the block itself: no label, no summary, no truncation.
-            # Pi's extension renders the same text with `display: true` and every other host keeps
-            # the output it had, so only Copilot gets one. Its `context` and `notice` answer on
-            # different keys (`additionalContext`, the progress key), and the loop guard's own
-            # notice on this hook is concatenated after it by the native `merge_outputs`.
+            # Pi's extension renders the same text with `display: true`. Copilot writes
+            # context and progress to separate keys. The native `merge_outputs` appends any
+            # loop guard notice from the same hook.
             return {**delivered, **self.host.notice(block)}
         except Exception:
             self.native.record_error()

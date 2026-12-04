@@ -178,6 +178,13 @@ class Host:
     # agent does not put hook messages where the person looks.
     relays_notices = False
 
+    # Whether a Knowledge card's delivery is announced in the agent's own UI. Off by default:
+    # the card already reaches the model after the tool's result, and a second line per card
+    # would be noise in an agent whose hook messages the person does not watch. Vibe shows a
+    # hook's `system_message` to the client (`_host_hooks.py`: `show(failures, system_messages)`),
+    # so its cards are announced (verified in the local harness, 2026-12-04).
+    knowledge_notice = False
+
     # Whether a resumed conversation still carries the context its first SessionStart added, so
     # the plugin need not add it again (Claude Code 2.1.307 and Codex 0.163.0 replay it).
     keeps_start_context = True
@@ -461,6 +468,8 @@ class Vibe(Host):
     name = "vibe"
     prompt_context = True
     tool_context = True
+
+    knowledge_notice = True
 
     # Vibe records the session's end and a quiescent manifest a moment apart, so the fold
     # waits for the pair to settle before reading the session.

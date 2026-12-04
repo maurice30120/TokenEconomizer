@@ -506,10 +506,10 @@ def knowledge_env(root, port):
     return home, repo, state, env, ctx
 
 
-def learned_stage(ctx, repo):
-    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
-    stage = Knowledge.load(workspace_id(ctx.repo.label, str(repo)), ctx.mech_dir)
-    stage.workspace = str(repo)
+def learned_stage(ctx):
+    from tokeneconomizer.knowledge.stage import Knowledge
+    stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
+    stage.workspace = ctx.repo.root
     return stage
 
 
@@ -519,7 +519,7 @@ def learn_knowledge_from_read(repo, state, env, ctx):
     fact."""
     sid = run_session(repo, env, state, 'learn: read source.txt and tell me what it holds')
     wait_folded(ctx, sid, env)
-    stage = learned_stage(ctx, repo)
+    stage = learned_stage(ctx)
     assert len(stage.facts) == 1, stage.debug_row()
     fact = next(iter(stage.facts.values()))
     assert fact.state == 'ACTIVE', fact.life
@@ -553,7 +553,10 @@ def knowledge_cycle(root, port):
     after = json.dumps(requests[offset + 1]['messages'])
     assert KNOWLEDGE_INJECTION not in before, texts_of(requests[offset])[:400]
     assert block_escaped in after, texts_of(requests[offset + 1])[:1500]
-    stage = learned_stage(ctx, repo)
+    journals = (home / "logs" / "session").rglob("*.jsonl")
+    notice = "TokenEconomizer: injected Relevant Knowledge for source.txt after file_system.bash"
+    assert any(notice in journal.read_text() for journal in journals), notice
+    stage = learned_stage(ctx)
     assert [f.claim for f in stage.facts.values()] == [KNOWLEDGE_CLAIM]
     assert stage.facts[fact.id].spec == fact.spec
     proposer_calls = [r for r in requests
@@ -612,7 +615,7 @@ def knowledge_compaction(root, port):
     assert KNOWLEDGE_INJECTION not in texts_of(resumed_requests[-1]), \
         texts_of(resumed_requests[-1])[:1500]
     doc = json.loads(next((state / 'repos').glob(f'*/vibe/sessions/{sid}.json')).read_text())
-    stage = learned_stage(ctx, repo)
+    stage = learned_stage(ctx)
     given = stage.facts and next(iter(stage.facts.values())).id
     assert given in doc.get('knowledge_given', []), doc.get('knowledge_given')
     fresh_offset = len(requests)

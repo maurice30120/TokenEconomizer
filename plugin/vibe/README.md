@@ -1,7 +1,8 @@
 # TokenEconomizer for Mistral Vibe
 
 Build with `python3 scripts/build_plugin.py --vibe --out dist/vibe` and install the resulting
-`tokeneconomizer` directory under `~/.vibe/plugins/`. The native package is separate from the
+`tokeneconomizer` directory under `~/.vibe/plugins/`. From a checkout, `scripts/install-dev.sh
+--hosts vibe` does both. The native package is separate from the
 Claude Code marketplace because Vibe does not load hooks from imported Claude plugins.
 
 Run the harness with `python3 scripts/vibe_harness.py`, from the checkout, with a tested
@@ -50,3 +51,7 @@ rendered result -- so a delivered card's sources match what the session actually
 Verified on the tested versions: Vibe compacts an over-threshold turn and tells no hook, so
 the Relevant Knowledge delivered before the compaction is dropped with it and is not given
 again in that session; a fresh session whose tool call names the signal gets it again.
+
+A Knowledge card delivered after a tool call is announced through the hook's `system_message`, so
+the CLI shows a line naming the files it is about and the tool whose result named them. The other
+mechanisms' notices use the same channel.
