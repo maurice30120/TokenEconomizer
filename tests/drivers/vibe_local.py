@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Exercise the built native package with Vibe 3.2.0 and a local scripted provider."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tokeneconomizer.plugin.context import LiveContext
+from tokeneconomizer.plugin.hosts import Vibe
+from tokeneconomizer.plugin import repomap
+
+BLOCK = '# Learned facts\n- Complete injected fact: use the local test command.\n'
+MAP = 'pkg/core.py:\n| def uniquely_named_function(): pass\n'
+requests = []
+
+
+class Provider(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        data = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        requests.append(data)
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/event-stream')
+        self.end_headers()
+        if len(requests) == 1:
+            names = [t['function']['name'] for t in data['tools']]
+            tool = next(n for n in names if n.endswith('bash'))
+            delta = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'call_1', 'type': 'function',
+                     'function': {'name': tool, 'arguments': '{"command":"printf vibe-ok"}'}}]}
+            reason = 'tool_calls'
+        else:
+            delta = {'role': 'assistant', 'content': 'Done.'}
+            reason = 'stop'
+        chunks = [dict(id='x', object='chat.completion.chunk', created=1, model='fake',
+                       choices=[dict(index=0, delta=delta, finish_reason=None)]),
+                  dict(id='x', object='chat.completion.chunk', created=1, model='fake',
+                       choices=[dict(index=0, delta={}, finish_reason=reason)]),
+                  dict(id='x', object='chat.completion.chunk', created=1, model='fake', choices=[],
+                       usage=dict(prompt_tokens=10, completion_tokens=2, total_tokens=12))]
+        for chunk in chunks:
+            self.wfile.write(('data: ' + json.dumps(chunk) + '\n\n').encode())
+        self.wfile.write(b'data: [DONE]\n\n')
+
+
+def main():
+    version = subprocess.check_output(['vibe', '--version'], text=True).strip()
+    assert version == 'vibe 3.2.0', version
+    server = HTTPServer(('127.0.0.1', 0), Provider)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); home = root / 'vibe'; home.mkdir(); repo = root / 'repo'; repo.mkdir()
+            subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+            (home / 'config.toml').write_text(f'''active_model = "fake"
+enable_telemetry = false
+enable_update_checks = false
+[[providers]]
+name = "local"
+api_base = "http://127.0.0.1:{server.server_port}/v1"
+api_style = "openai"
+backend = "generic"
+[[models]]
+name = "fake"
+provider = "local"
+alias = "fake"
+''')
+            fake_python = root / 'fake-map-python'
+            fake_python.write_text('#!/bin/sh\n[ "$1" = "-c" ] && exit 0\nprintf \'pkg/core.py:\\n| def uniquely_named_function(): pass\\n\'\n')
+            fake_python.chmod(0o755)
+            env = dict(os.environ, VIBE_HOME=str(home), TOKENECONOMIZER_HOME=str(root / 'state'),
+                       TE_MICROSKILLS='envfacts', TE_LOOPGUARD='off', TE_REPOMAP='on',
+                       TE_REPOMAP_PYTHON=str(fake_python), TE_TOOLPRUNE='off')
+            for k in ('TE_DISABLE', 'TE_SIDECALL', 'TE_CORE_PATH'):
+                env.pop(k, None)
+            ctx = LiveContext.build(Vibe(), str(repo), env)
+            ctx.store.write('injection.json', {'rendered': BLOCK})
+            repomap._write_state(ctx, {'python': str(fake_python), 'map': MAP, 'commit': ''})
+            subprocess.run([sys.executable, str(ROOT / 'scripts/build_plugin.py'), '--vibe',
+                            '--out', str(home / 'plugins')], check=True)
+            result = subprocess.run(['vibe', '-p', 'Inspect uniquely_named_function', '--trust',
+                                     '--auto-approve'], cwd=repo, env=env, text=True,
+                                    capture_output=True, timeout=60)
+            assert result.returncode == 0, result.stderr
+            assert len(requests) >= 2, (result.stdout, result.stderr, requests)
+            first = json.dumps(requests[0]['messages'])
+            assert BLOCK in first.replace('\\n', '\n'), first
+            assert MAP in first.replace('\\n', '\n'), [(str(p), p.read_text()) for p in (root / 'state').rglob('*.json') if p.stat().st_size < 5000]
+            journals = '\n'.join(p.read_text() for p in (home / 'logs/session').rglob('*.jsonl'))
+            for event in ('session_start', 'pre_agent', 'post_tool', 'post_agent'):
+                assert event in journals, event
+            assert 'TokenEconomizer: added a map of repo' in journals
+            assert all('TokenEconomizer: added a map' in line for line in journals.splitlines()
+                       if '"status":"warning"' in line)
+            sessions = list((root / 'state/repos').glob('*/vibe/sessions/*.json'))
+            assert len(sessions) == 1 and json.loads(sessions[0].read_text()).get('end_reason') == 'exit'
+            log = (home / 'logs/vibe.log').read_text()
+            assert 'hook' not in log.lower(), log
+            assert not (root / 'state/errors.log').exists()
+            print('Vibe 3.2.0: all five hooks ran, and the complete block and turn map reached the local provider.')
+    finally:
+        server.shutdown()
+
+
+if __name__ == '__main__':
+    main()
