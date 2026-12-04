@@ -179,7 +179,7 @@ def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=
     sessions the plugin saw are also counted on their own (`live_streaks`), and `auto` holds
     only what they alone are enough evidence for; the rest of the proposal waits for
     `toolprune apply`, and the next session start says so."""
-    if not denylist.supports(ctx.host.name) or ctx.config.toolprune == "off":
+    if (not denylist.supports(ctx.host.name) and ctx.host.name != "vibe") or ctx.config.toolprune == "off":
         return None
     if ctx.host.name == "codex":
         return _fold_toolprune_codex(ctx, adapter, session_id, transcript, workdir, prompts)
@@ -255,6 +255,11 @@ def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=
            "catalog_source": srow.get("untool_catalog_source") or st.get("catalog_source"),
            "sessions": sessions, "prompts": int(st.get("prompts", 0)) + (prompts or 0),
            "updated": time.time()}
+    if host == "vibe":
+        counts = dict(st.get("tool_calls") or {})
+        for name, count in adapter.tool_usage(os.path.join(run_dir, "transcript.jsonl")).items():
+            counts[name] = counts.get(name, 0) + count
+        doc["tool_calls"] = counts
     if imported_n:
         doc.update({"imported_sessions": imported_n,
                     "imported_prompts": int(st.get("imported_prompts", 0))
@@ -279,7 +284,7 @@ def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=
                 doc[key] = st[key]
         held = set((doc.get("auto_pending") or {}).get("items") or [])
         doc["needs_apply"] = [t for t in proposal if t not in held]
-    elif ctx.config.toolprune == "auto" and proposal and not ctx.config.shadow:
+    elif host != "vibe" and ctx.config.toolprune == "auto" and proposal and not ctx.config.shadow:
         held = proposal
         if imported_n:
             # The plugin's own sessions must be enough evidence alone: what rests on history

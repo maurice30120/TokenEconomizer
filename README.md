@@ -563,3 +563,10 @@ Vibe history import reads the native session store. Usage is marked complete onl
 completion measurements reconcile with the session total; otherwise it is partial or absent.
 The dollar cost is unknown. Compacted sessions are diagnosed as unreadable because the stored
 model context may omit earlier messages. Hosted secondary model calls are not enabled for Vibe by this integration.
+
+`te --host vibe toolprune` shows qualified tool call counts and evidence-based recommendations.
+Vibe Toolprune is advisory: apply, restore, catalog refresh and measurement are unavailable.
+Without a catalog, only observed tools are known, so unobserved tools cannot be recommended.
+Vibe 3.2.0 advertises a `--disabled-tools NAME` flag, but local checks with both `bash` and
+`file_system.bash` still exposed `bash` in the provider request. Its effect on execution is not
+verified, so the recommendations do not imply a verified way to remove a particular tool.

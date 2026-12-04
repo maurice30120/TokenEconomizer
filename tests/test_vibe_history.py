@@ -158,3 +158,41 @@ def test_qualified_name_survives_pruned_journal(tmp_path):
     out = Vibe().mechanism_trace(str(session), str(tmp_path))
     lines = [json.loads(line) for line in Path(out).read_text().splitlines()]
     assert lines[1]['message']['content'][0]['name'] == 'file_system.bash'
+
+
+def test_toolprune_cli_counts_qualified_calls_and_shows_recommendations(tmp_path, monkeypatch, capsys):
+    from tokeneconomizer.plugin import cli
+    from tokeneconomizer.plugin.adapter import catalog_path
+    from tokeneconomizer.plugin.context import LiveContext
+
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    env = {'TOKENECONOMIZER_HOME': str(tmp_path / 'state'), 'TE_MICROSKILLS': 'envfacts',
+           'TE_TOOLPRUNE_MIN_SESSIONS': '1', 'TE_TOOLPRUNE_EVIDENCE': '1',
+           'TE_LOOPGUARD': 'off'}
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    ctx = LiveContext.build(Vibe(), str(repo), dict(__import__('os').environ))
+    catalog = Path(catalog_path(ctx.root, 'vibe'))
+    catalog.parent.mkdir(parents=True)
+    catalog.write_text(json.dumps({'tools': ['file_system.read', 'mcp.server.unused']}))
+    session = tmp_path / 'session'
+    (session / 'generations/0001').mkdir(parents=True)
+    (session / 'chunks').mkdir()
+    (session / 'CURRENT').write_text(json.dumps({'generation': '0001'}))
+    (session / 'meta.json').write_text(json.dumps({'end_time': '2025-01-01T00:00:00Z'}))
+    (session / 'generations/0001/manifest.json').write_text(json.dumps({'checkpoint': {'chunks': ['capture']}, 'execution_state': 'quiescent', 'created_at': '2025-01-01T00:00:01Z'}))
+    calls = [{'type': 'tool_call', 'id': str(i), 'name': name, 'arguments': {'value': {}}} for i, name in enumerate(['file_system.read', 'file_system.read', 'mcp.server.used'])]
+    messages = [{'message': {'role': 'user', 'content': [{'type': 'text', 'text': 'inspect'}]}}, {'message': {'role': 'assistant', 'content': calls}}]
+    messages.extend({'message': {'role': 'tool', 'tool_call_id': str(i), 'outcome': 'success',
+                                 'content': [{'type': 'text', 'text': 'ok'}]}} for i in range(3))
+    (session / 'chunks/capture.json').write_text(json.dumps(messages))
+    ctx.store.write('sessions/s1.json', {'transcript': str(session), 'cwd': str(repo)})
+    assert cli.main(['--cwd', str(repo), '--host', 'vibe', 'fold', '--session', 's1']) == 0
+    assert cli.main(['--cwd', str(repo), '--host', 'vibe', 'toolprune']) == 0
+    out = capsys.readouterr().out
+    assert 'file_system.read: 2' in out
+    assert 'mcp.server.used: 1' in out
+    assert 'proposed: mcp.server.unused' in out
+    assert cli.main(['--cwd', str(repo), '--host', 'vibe', 'toolprune', 'apply']) == 1
+    assert not (repo / '.claude').exists()

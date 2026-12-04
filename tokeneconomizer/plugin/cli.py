@@ -170,7 +170,7 @@ def _status_explanations(ctx, inj, unt, tracker, applied):
                 why = "no facts tracked in the last learning snapshot"
         notes["microskills"] = f"{why}; {facts_detail}"
 
-    if not denylist.supports(host):
+    if not denylist.supports(host) and host != "vibe":
         notes["toolprune"] = f"tool pruning is not available on {host}"
     elif cfg.toolprune == "off":
         notes["toolprune"] = "off; previously applied rules are not restored automatically"
@@ -298,7 +298,7 @@ def cmd_status(args):
     k = out["knowledge"]
     print("  knowledge    " + knowledge_cli.status_line(k))
     u = out["toolprune"]
-    if not denylist.supports(ctx.host.name):
+    if not denylist.supports(ctx.host.name) and ctx.host.name != "vibe":
         print("  toolprune    not available on this host")
     else:
         src = u["catalog_source"] or "none yet"
@@ -434,15 +434,21 @@ def _toolprune_show(ctx, unt):
     host = ctx.host.name
     print(f"sessions observed: {unt.get('sessions', 0)} ({unt.get('prompts', 0)} prompts)  "
           f"catalog: {unt.get('catalog_source') or 'none yet'}")
-    print(f"applied ({denylist.unit(host, plural=True)} this plugin added to "
-          f"{denylist.settings_path(ctx.repo.root, host)}): "
-          f"{', '.join(denylist.applied_for(ctx.store, ctx.repo.root, host)) or '-'}")
+    if host == "vibe":
+        print("tool calls:")
+        for name, count in sorted((unt.get("tool_calls") or {}).items()):
+            print(f"  {name}: {count}")
+        print("recommendations only; apply and restore are unavailable on Vibe")
+    else:
+        print(f"applied ({denylist.unit(host, plural=True)} this plugin added to "
+              f"{denylist.settings_path(ctx.repo.root, host)}): "
+              f"{', '.join(denylist.applied_for(ctx.store, ctx.repo.root, host)) or '-'}")
     print(f"proposed: {', '.join(_proposal(ctx, unt)) or '-'}")
     if unt.get("imported_sessions"):
         print(f"of which {unt['imported_sessions']} from before the plugin "
               f"({unt.get('imported_prompts', 0)} prompts), read from the agent's history")
     waiting = [t for t in unt.get("needs_apply") or [] if t in _proposal(ctx, unt)]
-    if waiting and ctx.config.toolprune == "auto":
+    if host != "vibe" and waiting and ctx.config.toolprune == "auto":
         print(f"waiting for `toolprune apply`: {', '.join(waiting)} (the evidence for them "
               f"includes sessions from before the plugin, so `auto` does not write them)")
     pending = [t for t in (unt.get("auto_pending") or {}).get("items") or []
@@ -487,7 +493,7 @@ def _toolprune_show(ctx, unt):
         for t, n in sorted(streaks.items(), key=lambda kv: (-kv[1], -prompts.get(kv[0], 0)))[:30]:
             used = "used" if t in set(unt.get("used_tools", [])) else ""
             print(f"  {n:4d} sessions {prompts.get(t, n):5d} prompts  {t} {used}")
-    if not unt.get("catalog_source") or unt.get("catalog_source") == "observed":
+    if host != "vibe" and (not unt.get("catalog_source") or unt.get("catalog_source") == "observed"):
         if os.path.exists(os.path.join(ctx.root, "hosts", host, "catalog.json")):
             # Recorded, but a repository reads the catalog when its next session is folded.
             print("note: the catalog `toolprune refresh-catalog` recorded joins this repository's "
@@ -540,13 +546,16 @@ def _proposal(ctx, unt):
 def cmd_toolprune(args):
     ctx = _ctx(args)
     host = ctx.host.name
-    if not denylist.supports(host):
+    if not denylist.supports(host) and host != "vibe":
         print(f"tool pruning is not available on {host} (it declares only a handful of tools)")
         return 1
     unt = ctx.store.read("untool.json") or {}
     action = args.action
     if action == "show":
         return _toolprune_show(ctx, unt)
+    if host == "vibe":
+        print("Vibe Toolprune supports recommendations only; this action is unavailable")
+        return 1
     if action in ("apply", "restore") and _refuse_unwritable(ctx.store.base):
         return 1
     if action == "apply":
