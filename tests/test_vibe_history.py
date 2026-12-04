@@ -60,7 +60,8 @@ def test_history_import_folds_captured_session_once(tmp_path):
     (session / 'chunks/capture.json').write_text((FIXTURE / 'messages.json').read_text())
     (session / 'meta.json').write_text(json.dumps({'session_id': 'id-1', 'origin_directory': str(repo)}))
     old = time.time() - 3600
-    os.utime(session / 'CURRENT', (old, old))
+    for path in session.rglob('*'):
+        os.utime(path, (old, old))
     env = {'VIBE_HOME': str(tmp_path / 'vibe'), 'TOKENECONOMIZER_HOME': str(tmp_path / 'state'),
            'TE_MICROSKILLS': 'envfacts', 'TE_LOOPGUARD': 'off', 'TE_TOOLPRUNE': 'off'}
     ctx = LiveContext.build(Vibe(), str(repo), env)
@@ -68,3 +69,92 @@ def test_history_import_folds_captured_session_once(tmp_path):
     assert result['imported'] == 1, result
     assert len(ctx.store.read_lines('ledger.jsonl')) == 1
     assert history.plan(ctx)['skipped']['already_folded'] == 1
+
+
+def test_native_usage_counts_each_completion_once_and_preserves_unknown_cost(tmp_path):
+    session = tmp_path / 'session'
+    (session / 'journal').mkdir(parents=True)
+    usage = json.loads((FIXTURE / 'usage.json').read_text())
+    (session / 'listing-summary.json').write_text(json.dumps({'entry': {'session': {'tokenUsage': usage}}}))
+    capture = (FIXTURE / 'usage-journal.json').read_text()
+    (session / 'journal/0001.jsonl').write_text(capture + capture)
+    result = Vibe().session_usage(str(session))
+    assert result['usage_status'] == 'complete'
+    assert (result['input_tokens'], result['output_tokens'], result['requests']) == (20, 4, 2)
+    assert result['cost_usd_vendor'] is None
+    (session / 'journal/0001.jsonl').write_text(capture.splitlines()[0] + '\n')
+    assert Vibe().session_usage(str(session))['usage_status'] == 'partial'
+
+
+def test_qualified_tool_name_from_native_effect(tmp_path):
+    session = tmp_path / 'session'
+    (session / 'generations/0001').mkdir(parents=True)
+    (session / 'chunks').mkdir()
+    (session / 'journal').mkdir()
+    (session / 'CURRENT').write_text(json.dumps({'generation': '0001'}))
+    (session / 'generations/0001/manifest.json').write_text(json.dumps({'checkpoint': {'chunks': ['capture']}}))
+    (session / 'chunks/capture.json').write_text((FIXTURE / 'messages.json').read_text())
+    (session / 'journal/0001.jsonl').write_text((FIXTURE / 'effect.json').read_text() + '\n')
+    out = Vibe().mechanism_trace(str(session), str(tmp_path))
+    lines = [json.loads(line) for line in Path(out).read_text().splitlines()]
+    assert lines[1]['message']['content'][0]['name'] == 'file_system.bash'
+
+
+def test_legacy_native_messages_are_discovered_and_folded(tmp_path):
+    home = tmp_path / 'home'
+    session = home / 'logs/session/session_short'
+    session.mkdir(parents=True)
+    (session / 'meta.json').write_text(json.dumps({'session_id': 'full-id', 'origin_directory': str(tmp_path)}))
+    (session / 'messages.jsonl').write_text('\n'.join(json.dumps(x) for x in [
+        {'role': 'user', 'content': 'Question'},
+        {'role': 'assistant', 'tool_calls': [{'id': 'tool-1', 'function': {'name': 'file_system.read', 'arguments': '{"path":"a"}'}}]},
+        {'role': 'tool', 'tool_call_id': 'tool-1', 'content': 'file content'},
+    ]) + '\n')
+    host = Vibe()
+    found = host.history({'VIBE_HOME': str(home)})
+    assert len(found) == 1 and found[0]['session_id'] == 'full-id'
+    out = host.mechanism_trace(found[0]['path'], str(tmp_path))
+    rows = [json.loads(line) for line in Path(out).read_text().splitlines()]
+    assert rows[1]['message']['content'][0]['id'] == 'tool-1'
+    assert rows[2]['message']['content'][0]['tool_use_id'] == 'tool-1'
+
+
+def test_status_reports_usage_completeness_and_unknown_cost(tmp_path, monkeypatch, capsys):
+    from types import SimpleNamespace
+    from tokeneconomizer.plugin import cli
+    from tokeneconomizer.plugin.context import LiveContext
+    ctx = LiveContext.build(Vibe(), str(tmp_path), {'TOKENECONOMIZER_HOME': str(tmp_path / 'state')})
+    for status in ('complete', 'partial', 'absent'):
+        ctx.store.append('ledger.jsonl', {'kind': 'session', 'host': 'vibe', 'usage_status': status})
+    monkeypatch.setattr(cli, '_ctx', lambda args: ctx)
+    cli.cmd_status(SimpleNamespace(json=False, explain=False))
+    out = capsys.readouterr().out
+    assert '1 complete' in out and '1 partial' in out and '1 absent' in out
+    assert 'cost unknown' in out
+
+
+def test_compacted_checkpoint_is_not_mistaken_for_complete_history(tmp_path):
+    session = tmp_path / 'session'
+    (session / 'generations/0001').mkdir(parents=True)
+    (session / 'chunks').mkdir()
+    (session / 'CURRENT').write_text(json.dumps({'generation': '0001'}))
+    (session / 'generations/0001/manifest.json').write_text(json.dumps({'checkpoint': {'chunks': ['capture']}}))
+    (session / 'generations/0001/checkpoint.json').write_text(json.dumps({'compaction_count': 1}))
+    (session / 'chunks/capture.json').write_text((FIXTURE / 'messages.json').read_text())
+    assert Vibe().mechanism_trace(str(session), str(tmp_path)) is None
+
+
+def test_qualified_name_survives_pruned_journal(tmp_path):
+    session = tmp_path / 'session'
+    (session / 'generations/0001').mkdir(parents=True)
+    (session / 'chunks').mkdir()
+    (session / 'CURRENT').write_text(json.dumps({'generation': '0001'}))
+    manifest = {'checkpoint': {'chunks': ['capture']}, 'projection_state': {'chunks': ['effect']}}
+    (session / 'generations/0001/manifest.json').write_text(json.dumps(manifest))
+    (session / 'chunks/capture.json').write_text((FIXTURE / 'messages.json').read_text())
+    event = json.loads((FIXTURE / 'effect.json').read_text())
+    effect = next(op['entry'] for op in event['payload']['delta'] if op.get('entry', {}).get('type') == 'effect')
+    (session / 'chunks/effect.json').write_text(json.dumps([effect]))
+    out = Vibe().mechanism_trace(str(session), str(tmp_path))
+    lines = [json.loads(line) for line in Path(out).read_text().splitlines()]
+    assert lines[1]['message']['content'][0]['name'] == 'file_system.bash'

@@ -452,12 +452,33 @@ class Vibe(Host):
             try:
                 with open(os.path.join(path, "meta.json"), encoding="utf-8") as f:
                     meta = json.load(f)
-                if meta.get("end_time") and os.path.exists(os.path.join(path, "CURRENT")):
-                    return path
+                if meta.get("end_time"):
+                    from ..trace.jsonl import epoch
+                    with open(os.path.join(path, "CURRENT"), encoding="utf-8") as f:
+                        current = json.load(f)
+                    generation = current.get("generation", "")
+                    if not re.fullmatch(r"[0-9]+", generation):
+                        raise ValueError("invalid Vibe generation")
+                    with open(os.path.join(path, "generations", generation, "manifest.json"), encoding="utf-8") as f:
+                        manifest = json.load(f)
+                    if (manifest.get("execution_state") == "quiescent" and
+                            (epoch(manifest.get("created_at")) or 0) >= (epoch(meta["end_time"]) or float("inf"))):
+                        return path
             except (OSError, ValueError):
                 pass
             time.sleep(.1)
         raise FoldLater(session_id)
+
+    def history_stats(self, path):
+        size, mtime = 0, 0
+        for root, dirs, files in os.walk(path, followlinks=False):
+            if any(os.path.islink(os.path.join(root, name)) for name in dirs + files):
+                raise OSError("Vibe session contains a symlink")
+            for name in files:
+                stat = os.stat(os.path.join(root, name))
+                size += stat.st_size
+                mtime = max(mtime, stat.st_mtime)
+        return size, mtime
 
     def history(self, env, extra_dirs=()):
         home = env.get("VIBE_HOME") or os.path.join(env.get("HOME") or os.path.expanduser("~"), ".vibe")
@@ -465,22 +486,26 @@ class Vibe(Host):
         found, seen = [], set()
         for root in roots:
             root = os.path.expanduser(str(root))
-            root = os.path.join(root, "unified") if os.path.isdir(os.path.join(root, "unified")) else root
             try:
-                dirs = os.listdir(root)
+                dirs = [os.path.join(root, name) for name in os.listdir(root)]
+                unified = os.path.join(root, "unified")
+                if os.path.isdir(unified):
+                    dirs.extend(os.path.join(unified, name) for name in os.listdir(unified))
             except OSError:
                 continue
-            for name in dirs:
-                path = os.path.join(root, name)
+            for path in dirs:
+                name = os.path.basename(path)
                 try:
                     with open(os.path.join(path, "meta.json"), encoding="utf-8") as f:
                         meta = json.load(f)
                     sid = self.safe_session_id(meta.get("session_id"))
-                    stat = os.stat(os.path.join(path, "CURRENT"))
-                    if sid is None or sid != name or sid in seen:
+                    native = os.path.join(path, "messages.jsonl") if name.startswith("session_") else os.path.join(path, "CURRENT")
+                    os.stat(native)
+                    size, mtime = self.history_stats(path)
+                    if sid is None or (not name.startswith("session_") and sid != name) or sid in seen:
                         continue
                     seen.add(sid)
-                    found.append({"session_id": sid, "path": path, "folder": "", "mtime": stat.st_mtime, "size": stat.st_size})
+                    found.append({"session_id": sid, "path": path, "folder": "", "mtime": mtime, "size": size})
                 except (OSError, ValueError, TypeError, AttributeError):
                     continue
         return found

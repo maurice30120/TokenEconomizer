@@ -604,7 +604,10 @@ def fold_locked(ctx, session_id, transcript_path=None, imported=False, span=None
             if ctx.host.name == "vibe":
                 record["usage_status"] = usage.get("usage_status")
                 record["cost_usd_vendor"] = usage.get("cost_usd_vendor")
-                eff, priced_by = None, "no_usage" if usage.get("usage_status") == "absent" else "partial_usage"
+                if usage.get("usage_status") == "complete":
+                    eff, priced_by = accounting.effective(usage)
+                else:
+                    eff, priced_by = None, "no_usage" if usage.get("usage_status") == "absent" else "partial_usage"
             else:
                 eff, priced_by = accounting.effective(usage)
             record.update({k: usage.get(k) for k in (

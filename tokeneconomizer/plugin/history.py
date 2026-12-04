@@ -51,6 +51,7 @@ the turns that ended green seed the repository's envelope (`replay_envelope`).
      "plan": [{"id", "path", "started", "ended"}], "next", "imported", "skipped": {why: n},
      "over_limit", "attempt": {"id", "n"}, "started", "heartbeat", "finished", "noticed"}
 """
+import json
 import os
 import time
 import traceback
@@ -225,8 +226,8 @@ def _still_eligible(ctx, item):
     if ctx.host.name == "vibe":
         try:
             with open(os.path.join(path, "meta.json"), encoding="utf-8") as f:
-                meta = __import__("json").load(f)
-            if os.path.basename(path) != sid or meta.get("session_id") != sid:
+                meta = json.load(f)
+            if (os.path.basename(path) != sid and not os.path.basename(path).startswith("session_")) or meta.get("session_id") != sid:
                 return "unsafe_id"
         except (OSError, ValueError, AttributeError):
             return "unreadable"
@@ -237,7 +238,8 @@ def _still_eligible(ctx, item):
     if os.path.exists(ctx.store.path("sessions", f"{sid}.json")):
         return "recorded_live"
     try:
-        if os.path.getsize(path) > MAX_BYTES:
+        size = ctx.host.history_stats(path)[0] if ctx.host.name == "vibe" else os.path.getsize(path)
+        if size > MAX_BYTES:
             return "too_large"
     except OSError:
         return "gone"

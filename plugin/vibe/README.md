@@ -8,5 +8,11 @@ The tested target is Vibe 3.2.0. Run `python3 tests/drivers/vibe_local.py` from 
 with that version on PATH to validate the built package against a local scripted provider. The
 harness uses an isolated Vibe home, temporary repository and TokenEconomizer state; it disables
 telemetry and update checks, and requires no remote API key. `TE_HOST=vibe` selects Vibe for `te`,
-and `TE_DISABLE=1` disables hook processing. Session history, transcript normalization and usage
-accounting are not yet supplied by this package.
+and `TE_DISABLE=1` disables hook processing. History import reads Vibe sessions from
+`$VIBE_HOME/logs/session` (default `~/.vibe/logs/session`). Native usage is complete only when
+the recorded completion usage reconciles with the session total; missing evidence is marked
+partial or absent. Vibe does not supply a verified dollar cost, so it remains unknown.
+
+Vibe may discard old journal segments and compacts its model context. Compacted sessions are
+reported unreadable rather than folded as a complete transcript; completion usage may therefore
+remain partial when the supporting journal has been removed.

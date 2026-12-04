@@ -112,6 +112,9 @@ alias = "fake"
                 folded = next((r for r in rows if r.get('session_id') == recorded['session_id']), None)
             assert folded and not folded.get('error'), (folded, ctx.store.read('folded.json'))
             assert folded['prompts'] == 1, folded
+            assert folded['usage_status'] in ('complete', 'partial'), folded
+            assert (folded['input_tokens'], folded['output_tokens']) == (20, 4), folded
+            assert folded['cost_usd_vendor'] is None, folded
             log = (home / 'logs/vibe.log').read_text()
             assert 'hook' not in log.lower(), log
             assert not (root / 'state/errors.log').exists()

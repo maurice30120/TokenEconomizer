@@ -224,6 +224,12 @@ def cmd_status(args):
     env_tracker = loopguard.load_envelope(ctx.store, cfg.loopguard_aggr,
                                           cfg.loopguard_thresholds)
     ledger = accounting.summarize(ctx.store.read_lines("ledger.jsonl"))
+    if ctx.host.name == "vibe":
+        rows = [r for r in ctx.store.read_lines("ledger.jsonl")
+                if isinstance(r, dict) and r.get("kind") == "session" and r.get("host") == "vibe"]
+        out["vibe_usage"] = {key: sum(r.get("usage_status") == key for r in rows)
+                             for key in ("complete", "partial", "absent")}
+        out["vibe_usage"]["cost_usd"] = None
     # Sessions imported from the agent's history are counted apart from the plugin's own.
     inj_imported = int(inj.get("imported_sessions", 0) or 0)
     unt_imported = int(unt.get("imported_sessions", 0) or 0)
@@ -277,6 +283,10 @@ def cmd_status(args):
           f"{accounting.fmt_tokens(ledger['effective_tokens'])} effective tokens, plugin "
           f"overhead {accounting.fmt_tokens(ledger['overhead_tokens'])} "
           f"({ledger['overhead_frac']:.1%})")
+    if ctx.host.name == "vibe":
+        usage = out["vibe_usage"]
+        print(f"  usage        {usage['complete']} complete, {usage['partial']} partial, "
+              f"{usage['absent']} absent; cost unknown")
     hist = history.describe(out["history"], ctx.host.name)
     if hist:
         print(f"  history      {hist}")

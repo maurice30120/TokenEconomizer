@@ -557,8 +557,9 @@ The local integration harness targets Vibe **3.2.0**: install that version separ
 creates an isolated repository and state, and uses a scripted OpenAI-compatible provider on
 loopback. It sends no requests to a hosted model. The harness checks the full Injected Block and
 repository map in the model request, native notices, and the five session, turn, and tool hooks.
-The ordinary tests (`pytest tests/test_vibe_hooks.py`) do not require Vibe.
+The ordinary tests (`pytest tests/test_vibe_hooks.py tests/test_vibe_history.py`) do not require Vibe.
 
-This initial integration does not yet normalize Vibe transcripts or support history import and
-session accounting; those require the remaining Vibe work. Hosted secondary model calls are not enabled
-for Vibe by this integration.
+Vibe history import reads the native session store. Usage is marked complete only when recorded
+completion measurements reconcile with the session total; otherwise it is partial or absent.
+The dollar cost is unknown. Compacted sessions are diagnosed as unreadable because the stored
+model context may omit earlier messages. Hosted secondary model calls are not enabled for Vibe by this integration.
