@@ -63,8 +63,27 @@ and lives in its own package, `tokeneconomizer/knowledge/`:
   conversation resets included.
 - `cli.py` — Knowledge's own commands (`te knowledge`, `te knowledge forget`/`unforget`) and
   the summary row `te status` prints.
-- `paths.py` — the one place a checkout's state path is built, used by the distiller and the
-  CLI.
+- `paths.py` — the one place the stock's path is built, used by the distiller and the CLI:
+  one stock per logical repository and host, filed under the repository's native identity, so
+  the checkouts of that repository share it.
+
+The stock belongs to the logical repository, not to a checkout of it: it is keyed by the native
+`RepoId.key` (`plugin/paths.py`), which every clone, linked worktree and re-clone of a repository
+shares, so a Knowledge learned in one checkout is found from the others -- and another repository
+or another host keeps its own. Each delivery re-validates the entry's proofs against the code of
+the checkout it would inject into, so divergent code masks a card there without erasing it. The
+files the earlier per-checkout layout wrote are left in place and are never read.
+
+Because one stock holds the code of several checkouts, a revision is a revision of the same
+contract only: the same proofs -- compared as a set of contract fields, so citation order and the
+sessions they were read in never matter, and a file proof stays distinct from a symbol proof --
+keep the entry's identity and change what it says, while a candidate on other proofs becomes a
+variant under an identity of its own and leaves the entry it varies exactly as it was. The same
+description on an equivalent contract is an exact duplicate, refused wherever in the stock it
+stands; the same description on other proofs, and two distinct mechanisms on the same proofs, are
+both admitted. Neither check infers meaning and neither calls a model. The proposer's catalogue
+lists every entry the current checkout still proves, with no injection allowance applied, and masks
+the ones it cannot prove without erasing them.
 
 The native side keeps only the connectors. Live hooks and automatic session folds use
 function-local imports behind the Knowledge activation gate, so those paths load no Knowledge

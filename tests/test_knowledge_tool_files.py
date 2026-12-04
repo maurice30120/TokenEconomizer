@@ -148,7 +148,7 @@ def test_nameable_names_each_signal_with_its_file_and_its_kind(
     """A symbol contract is nameable by its symbol and by its file; a file contract by its file.
     Each signal carries what it is -- a symbol or a file -- so no matcher has to guess it."""
     pytest.importorskip("tree_sitter_language_pack")
-    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.knowledge.stage import Knowledge
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode
     enabled = learn_knowledge(
@@ -157,7 +157,7 @@ def test_nameable_names_each_signal_with_its_file_and_its_kind(
         [{"id": "file", "claim": "first.txt is observed", "source": "first.txt"},
          {"id": "sym", "claim": "target returns one", "source": "second.py", "symbol": "target"}])
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
-    stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+    stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
     assert stage.nameable() == [("first.txt", "first.txt", "file"),
                                 ("target", "second.py", "symbol"),
                                 ("second.py", "second.py", "file")]
@@ -166,12 +166,12 @@ def test_nameable_names_each_signal_with_its_file_and_its_kind(
 # ---- the trigger, end to end, on the campaign's own call shapes -----------------------------
 def _pi_knowledge(tmp_path, env, repo, monkeypatch):
     """The learned card, copied into the Pi host's mechanism state (as the campaign had it)."""
-    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.knowledge.stage import Knowledge
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode, Pi
     enabled = _learn_source_knowledge(tmp_path, env, repo, monkeypatch)
     source_ctx = LiveContext.build(ClaudeCode(), repo, enabled)
-    stage = Knowledge.load(workspace_id(source_ctx.repo.label, repo), source_ctx.mech_dir)
+    stage = Knowledge.load(source_ctx.repo.key, source_ctx.mech_dir)
     stage.save(LiveContext.build(Pi(), repo, enabled).mech_dir)
     return enabled
 
@@ -282,7 +282,7 @@ def test_a_read_still_injects_and_logs_exactly_as_before(tmp_path, env, repo, mo
 
 def test_multiple_files_share_a_budget_and_pi_compaction_tracks_the_whole_block(
         tmp_path, env, repo, monkeypatch):
-    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.knowledge.stage import Knowledge
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.controller import LiveController
     from tokeneconomizer.plugin.hosts import ClaudeCode, Pi
@@ -293,7 +293,7 @@ def test_multiple_files_share_a_budget_and_pi_compaction_tracks_the_whole_block(
                               also=("support.txt",))
     source = LiveContext.build(ClaudeCode(), repo, enabled)
     ctx = LiveContext.build(Pi(), repo, enabled)
-    stage = Knowledge.load(workspace_id(source.repo.label, repo), source.mech_dir)
+    stage = Knowledge.load(source.repo.key, source.mech_dir)
     stage.save(ctx.mech_dir)
     payload = {"hook_event_name": "PostToolUse", "session_id": "multi", "cwd": repo,
                "tool_name": "bash", "tool_use_id": "call-1",

@@ -29,7 +29,7 @@ HOSTS = [("pi", "read", "path", "bash"), ("copilot", "view", "path", "bash"),
 
 @pytest.fixture
 def cards(tmp_path, env, repo, monkeypatch):
-    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.knowledge.stage import Knowledge
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode, Copilot, Pi
     enabled = learn_knowledge(
@@ -40,7 +40,7 @@ def cards(tmp_path, env, repo, monkeypatch):
          {"id": "file", "claim": FILE, "source": PARSER},
          {"id": "lex", "claim": LEX, "source": LEXER, "symbol": "lex_line"}])
     source = LiveContext.build(ClaudeCode(), repo, enabled)
-    stage = Knowledge.load(workspace_id(source.repo.label, repo), source.mech_dir)
+    stage = Knowledge.load(source.repo.key, source.mech_dir)
     for host in (Pi(), Copilot()):
         stage.save(LiveContext.build(host, repo, enabled).mech_dir)
     return enabled
@@ -111,7 +111,7 @@ def dotless_cards(repo, env, monkeypatch):
     of the dotless file makes eligible, never about what proves them.
     """
     from tokeneconomizer.knowledge.proof import file_proof
-    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.knowledge.stage import Knowledge
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode
     monkeypatch.setattr("tokeneconomizer.knowledge.distiller.verify_proof",
@@ -120,7 +120,7 @@ def dotless_cards(repo, env, monkeypatch):
                    TE_TOOLPRUNE="off")
     (Path(repo) / MAKEFILE).write_text("release:\n\tpython -m build\n")
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
-    stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+    stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
     proofs = {"release": {"kind": "symbol", "path": MAKEFILE, "symbol": "release"},
               "file": file_proof(repo, MAKEFILE, (Path(repo) / MAKEFILE).read_bytes(),
                                  complete=True)}
@@ -156,7 +156,7 @@ TOKEN = "parse_token reads one"
 def method_cards(tmp_path, env, repo, monkeypatch):
     """Two entries on one file: one about a method, one about a module function, learned through
     Claude Code and given to the hosts these tests call."""
-    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.knowledge.stage import Knowledge
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode, Copilot, Pi
     enabled = learn_knowledge(
@@ -164,7 +164,7 @@ def method_cards(tmp_path, env, repo, monkeypatch):
         [{"id": "read", "claim": READ, "source": STORE, "symbol": "Store.read"},
          {"id": "token", "claim": TOKEN, "source": STORE, "symbol": "parse_token"}])
     source = LiveContext.build(ClaudeCode(), repo, enabled)
-    stage = Knowledge.load(workspace_id(source.repo.label, repo), source.mech_dir)
+    stage = Knowledge.load(source.repo.key, source.mech_dir)
     for host in (Pi(), Copilot()):
         stage.save(LiveContext.build(host, repo, enabled).mech_dir)
     return enabled

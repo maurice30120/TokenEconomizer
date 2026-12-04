@@ -113,6 +113,35 @@ from .swebench import (EFFORT_LEVELS, PROTECTED_TOOLS, _ANTHROPIC_DIRECT, _log,
 # tests/test_sweep_arms.py asserts it.
 WEBBENCH_SCAFFOLDS = frozenset({"rtk"})
 
+
+class NetGuardNotArmed(RuntimeError):
+    """This lane could not prove its answer-key guard would refuse a fetch.
+
+    Raised BEFORE the agent is launched. A Web-Bench task whose guard is not armed grades an
+    agent that may have read the benchmark's public spec, so the verdict is not a measurement
+    -- the command is refused and the series stops rather than filing an unflagged number.
+    """
+
+
+class KnowledgeChannelNotArmed(RuntimeError):
+    """A Knowledge arm's delivery channel was not installed, or answered no probe.
+
+    Not the same thing as "no applicable Knowledge": a task that was given nothing and a
+    task whose channel never existed both read as 0 injections on the row, so the second one
+    is a DELIVERY failure -- it stops the series instead of passing for an empty result.
+    """
+
+
+class KnowledgeMeasurementInvalid(RuntimeError):
+    """A Knowledge arm's measurement cannot be attributed to the attempt it belongs to.
+
+    A hook call that reports a tree the active attempt does not own -- or a call that arrives
+    while no attempt is attested at all -- cannot be bound to an attempt, so what it observed
+    is not this series' evidence (ticket #73, ADR 0005). The task's grade would be a verdict
+    nobody can attribute, so the series stops here with the diagnostic rather than filing it.
+    """
+
+
 # Directories and files that are never part of a Web-Bench answer: build output, installed
 # dependencies, the evaluator's own scratch, and the assets tree the evaluator copies in
 # itself (echoing a binary asset back as text would corrupt it).
@@ -614,6 +643,60 @@ class _EvalSession:
         self.finished = True
 
 
+class _AttemptRecord:
+    """One attempt's transcript, written beside the task's aggregated one.
+
+    A file-like object (the runner hands it to `_segment` in place of the aggregated
+    transcript): every line goes to BOTH files, so the historical `transcript.jsonl` keeps
+    exactly the lines it always had, in the same order, and the attempt also keeps its own.
+
+    `session_file`, when set, is the file the agent writes its OWN session to (`pi` and
+    `PI_SESSION_FILE`): the attempt's transcript IS that file, this class only remembers where
+    it is, and nothing is reconstructed from the stream. Claude Code and Copilot already write
+    their own session lines, so their attempt files are the lines themselves.
+    """
+
+    def __init__(self, aggregated, path, *, attempt_id, index, workspace, session_file=None):
+        self.aggregated = aggregated
+        self.path = session_file or path
+        self.session_file = session_file
+        self.attempt_id = attempt_id
+        self.index = index
+        self.workspace = workspace
+        self.lines = []
+        self.written = 0
+
+    def write(self, line):
+        self.aggregated.write(line)
+        self.lines.append(line)
+
+    def flush(self):
+        self.aggregated.flush()
+
+    def close(self):
+        """Write this attempt's own transcript. Never raises: a task must not fail on it.
+
+        With `session_file` there is nothing to write -- the agent already did, in the file it
+        was told to use -- so this only counts what is there: a session the agent never wrote
+        is empty, and the fold refuses the task's learning on that (`native-transcript-lost`).
+        """
+        if self.session_file is not None:
+            try:
+                with open(self.session_file, encoding="utf-8") as fh:
+                    self.written = sum(1 for line in fh if line.strip())
+            except OSError:
+                self.written = 0
+            return self.written
+        try:
+            with open(self.path, "w", encoding="utf-8") as fh:
+                fh.writelines(self.lines)
+        except OSError:
+            self.written = 0
+        else:
+            self.written = len(self.lines)
+        return self.written
+
+
 class WebBenchRunner:
     """AgentRunner: Claude Code against Web-Bench, graded by Web-Bench's own evaluator."""
 
@@ -708,6 +791,9 @@ class WebBenchRunner:
         self._stream = []
         self._stream_broken = False
         self._current_task = None
+        # Attempt workspaces a Knowledge arm had to keep until its fold had taken them (see
+        # `_discard_workspace`): released once that has happened, or at the end of the stream.
+        self._held_workspaces = []
 
     # ---- the paid optimizer call the mechanisms make between tasks ---------------------
     def optimizer_call(self, prompt, model="agent"):
@@ -746,7 +832,34 @@ class WebBenchRunner:
         self._session_project = project
 
     def end_stream(self):
+        # The last task's attempt workspaces were held for its fold, which the driver ran
+        # between that task and this call: the benchmark ends here, so they go now unless the
+        # operator asked to keep them (TE_KEEP_WORKSPACES=1).
+        self.release_workspaces()
         self.close_session()
+
+    def release_workspaces(self):
+        """Delete the workspaces a Knowledge fold still needed. Idempotent, never raises.
+
+        A Knowledge task cannot discard its attempts at the verdict: the fold runs after
+        `run_task` returns and verifies every proof against the tree the read happened in, so
+        deleting the tree first would refuse every proof and learn nothing, silently. Those
+        trees are therefore HELD -- until the next task starts (its predecessor has been folded
+        by then) and, for the last one, until the stream ends. `knowledge=off` arms hold
+        nothing and are deleted at the verdict, exactly as before.
+        """
+        held = list(getattr(self, "_held_workspaces", ()))
+        self._held_workspaces = []
+        for path in held:
+            shutil.rmtree(path, ignore_errors=True)
+
+    def _hold_workspace(self, path):
+        """Keep one attempt's tree until its fold has run (see `release_workspaces`)."""
+        held = getattr(self, "_held_workspaces", None)
+        if held is None:                        # a runner built without `_init_stream_state`
+            held = self._held_workspaces = []
+        if path and path not in held:
+            held.append(path)
 
     def session_for(self, project):
         """The live session, checked against the project the task claims to belong to."""
@@ -1039,16 +1152,21 @@ class WebBenchRunner:
         """Delete this attempt's checkout -- unless Knowledge must fold it afterwards.
 
         The fold runs AFTER `run_task` returns and verifies every proof against a revision root
-        (`knowledge_stage.after_task` reads `knowledge_workspace`, else the hook's last `cwd`).
-        Deleting the tree at the verdict therefore leaves it verifying against a path that is
-        gone: every proof is refused, the arm learns nothing for the rest of the series, and
-        nothing on the row says why. So a Knowledge task keeps its attempts and states the LAST
-        one; a ref from an earlier attempt is re-verified against it and refused if it no longer
-        holds, which is Knowledge's own stale-proof rule.
+        (`knowledge_stage.after_task` folds each attested attempt against its own root). Deleting
+        the tree at the verdict therefore leaves it verifying against a path that is gone: every
+        proof is refused, the arm learns nothing for the rest of the series, and nothing on the
+        row says why. So a Knowledge task HOLDS its attempts (`release_workspaces`) and states
+        the LAST one, which is what the fold's final root is.
         """
-        if self.keep_workspaces or channel is not None:
+        if self.keep_workspaces:
+            # The operator asked for the trees to stay: held by name, and released by nobody.
             if channel is not None and workspace:
                 row["knowledge_workspace"] = workspace
+            return
+        if channel is not None:
+            if workspace:
+                row["knowledge_workspace"] = workspace
+                self._hold_workspace(workspace)
             return
         shutil.rmtree(workspace, ignore_errors=True)
 
@@ -1076,6 +1194,43 @@ class WebBenchRunner:
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(settings, fh, indent=2)
         return channel.probe(sys.executable)
+
+    # ---- the attested attempt (Knowledge arms only) -------------------------------------
+    def _attempt_record(self, run_dir_path, index, aggregated, channel, *, prompt, workspace,
+                        project):
+        """This attempt's own record, or None when the arm carries no Knowledge.
+
+        Three things are true of one Web-Bench attempt and the fold needs all three: it has an
+        id of its own, it ran in its own physical tree (`ws-attempt<N>`), and the events it
+        emitted are what it observed. The task's aggregated `transcript.jsonl` has none of
+        that -- it concatenates every attempt of every segment -- so a Knowledge arm also keeps
+        each attempt's lines, in the shape the attempt's own agent records a session in, and
+        the harness attests the pair to the stage before the agent runs (ADR 0005).
+
+        `knowledge=off` arms write exactly what they wrote before: no second file, no
+        conversion, no attestation.
+        """
+        if channel is None:
+            return None
+        session_file = (os.path.join(run_dir_path, f"session-attempt{index}.jsonl")
+                        if self.agent == "pi" else None)
+        record = _AttemptRecord(
+            aggregated, os.path.join(run_dir_path, f"transcript-attempt{index}.jsonl"),
+            attempt_id=f"{self._current_task}#attempt{index}", index=index,
+            workspace=workspace, session_file=session_file)
+        return record
+
+    def _attest_attempt(self, knowledge_after_tool, record):
+        """Hand the stage the attempt BEFORE it runs, when the runner's wiring supports it."""
+        attest = getattr(knowledge_after_tool, "attest_attempt", None)
+        if callable(attest):
+            attest(attempt_id=record.attempt_id, index=record.index, root=record.workspace,
+                   transcript=record.path)
+
+    @staticmethod
+    def _unbound_reason(knowledge_after_tool):
+        """Why this task's Knowledge measurement cannot be attributed, or "" when it can."""
+        return str(getattr(knowledge_after_tool, "invalid", None) or "")
 
     def _apply_scaffold(self, workspace, home, task, run_dir_path):
         """Install the arm's scaffold for this task. Returns a notes dict.
@@ -1292,12 +1447,20 @@ class WebBenchRunner:
     # ---- the AgentRunner entry point --------------------------------------------------
     def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,
                  knowledge_after_tool=None, **run_kwargs):
+        # The previous task's attempt workspaces were held only until its fold ran, and the
+        # driver's `after_task` call is what ran it: this task starts, so they go.
+        self.release_workspaces()
         # The Knowledge channel this task's agent calls after each executed tool call (see
         # te_bench.knowledge_channel and `_open_knowledge_channel`). Started here, before the
         # agent, and stopped however the task ends: a task that raised must not leave a
         # listener and a socket behind in the driver.
         channel, channel_installed = self._open_knowledge_channel(
             knowledge_after_tool, self.agent_home(run_dir_path), run_dir_path)
+        # Which kind of series this is: one whose runner attests its attempts, from the start
+        # of the task -- a task the stream never reaches still has to say it ran none.
+        declare = getattr(knowledge_after_tool, "attests_attempts", None)
+        if callable(declare):
+            declare()
         try:
             task_id = self._current_task = task["instance_id"]
             set_optimizer_context(arm=arm, instance_id=task_id, model=self.model,
@@ -1402,7 +1565,17 @@ class WebBenchRunner:
                                    "error": req.get("error"),
                                    "files": sorted(req_files)}, fh, indent=2)
 
-                    result = self._segment(workspace, prompt, tfh, exclude_tools,
+                    # One ATTEMPT is one physical tree, one native transcript and its own id:
+                    # the harness attests all three to Knowledge BEFORE the agent runs, so a
+                    # read is folded against the tree it happened in and nothing has to be
+                    # guessed from a hook's cwd, a directory name or a remote (ADR 0005).
+                    record = self._attempt_record(run_dir_path, attempt + 1, tfh, channel,
+                                                  prompt=prompt, workspace=workspace,
+                                                  project=project)
+                    if record is not None:
+                        self._attest_attempt(knowledge_after_tool, record)
+
+                    result = self._segment(workspace, prompt, record or tfh, exclude_tools,
                                            max_turns, guard)
                     # Spiral rung 1: re-invoke in the SAME workspace on top of the agent's own
                     # edits, with the leakage-safe redirect appended.
@@ -1411,10 +1584,22 @@ class WebBenchRunner:
                         if not nxt:
                             break
                         _log(f"{task_id}: spiral nudge -> segment {guard.segment}")
-                        seg = self._segment(workspace, nxt, tfh, exclude_tools,
+                        seg = self._segment(workspace, nxt, record or tfh, exclude_tools,
                                             max_turns, guard)
                         result = self._merge_segments(result, seg)
+                    if record is not None:
+                        record.close()
                     merged = self._merge_segments(merged, result) if merged else result
+
+                    # A Knowledge measurement whose event could not be bound to this attempt
+                    # is not a measurement: stop the series with the reason instead of
+                    # grading a verdict nobody can attribute (ticket #73).
+                    unbound = self._unbound_reason(knowledge_after_tool)
+                    if unbound:
+                        raise KnowledgeMeasurementInvalid(
+                            f"{task_id} attempt {attempt + 1}: {unbound}. Stopping the "
+                            f"series: a Knowledge measurement cannot be attributed to the "
+                            f"attempt that produced it.")
 
                     # 3. answer with the files that changed, and let it grade.
                     files, deleted, skipped = self._collect(workspace, req_files, project_dir)
@@ -1520,6 +1705,13 @@ class WebBenchRunner:
                 row["knowledge_after_tool_calls"] = channel.calls if channel else 0
                 row["knowledge_injected_chars"] = channel.chars if channel else 0
                 row["knowledge_channel_installed"] = channel_installed
+                # Which attempts this task ran, in which trees, from which transcripts: the
+                # attestation the fold used, on the artifact a campaign reader keeps.
+                attested = getattr(knowledge_after_tool, "attempts_row", None)
+                if callable(attested):
+                    block = attested()
+                    if block:
+                        row["knowledge_attempts"] = block
             return row, run_dir_path
         finally:
             if channel is not None:
@@ -1634,9 +1826,20 @@ class WebBenchRunner:
                          "start_s": self.start_timeout},
             "grading_source": f"@web-bench/{project} playwright suite (cumulative)",
         }
+        cfg.update(self._effective_agent_config())
         with open(os.path.join(run_dir_path, "run_config.json"), "w",
                   encoding="utf-8") as fh:
             json.dump(cfg, fh, indent=2, default=str)
+
+    def _effective_agent_config(self):
+        """Per-lane parameters the shared config above cannot know, keyed by agent lane.
+
+        The shared fields say which MODEL the CLI was given, not how it was reached: a lane
+        pinned to a provider (every pi invocation is) bills to a fact that must survive in
+        the artifact, or a campaign cannot tell two providers' runs apart afterwards. Empty
+        on a lane whose invocation the shared fields already describe.
+        """
+        return {}
 
 
 TASK_TEMPLATE = """You are a web developer working in the project directory {cwd}.
@@ -2078,7 +2281,8 @@ class PiWebBenchRunner(WebBenchRunner):
 
       * **The launch.** `pi -p --mode json --no-session --agent-dir <per-task>`, with the
         provider and model PINNED (a pi row's cost basis is the id the CLI billed) and
-        `--thinking` carrying TE's effort knob.
+        `--thinking` carrying TE's effort knob. The Knowledge lane drops `--no-session` and
+        names `PI_SESSION_FILE` per attempt, so the transcript it folds is the one pi wrote.
       * **The hooks.** pi has no settings-file hook: its seam is an EXTENSION whose
         `tool_call` can block a call and whose `tool_result` can rewrite the result. The
         harness's guard and Knowledge channel are relayed through
@@ -2171,32 +2375,47 @@ class PiWebBenchRunner(WebBenchRunner):
         return os.path.join(home, "te_hooks.json")
 
     def _install_net_guard(self, home, run_dir_path=None):
-        """Arm the extension. True only when it would actually block this agent's shell.
+        """Arm the extension, or stop the series: True only when it would block this agent.
 
-        Two things can be wrong and both are checked, because neither is visible from a
-        `net_guard_blocks: 0` row: the extension file can be missing or not parse (pi then
-        loads nothing and runs on), and the guard script can stop refusing. What this
-        cannot prove is that pi LOADS the extension in `-e` -- only a live call that
+        Three things can be wrong and all three are checked, because none is visible from a
+        `net_guard_blocks: 0` row: the extension file can be missing, it can fail to parse
+        (pi then loads nothing and runs on), and the guard script can stop refusing. What
+        this cannot prove is that pi LOADS the extension in `-e` -- only a live call that
         attempts a fetch does, which is why the gate's own probe is a fetch-shaped command
         and not a claim.
+
+        A failure raises `NetGuardNotArmed` rather than returning False: an unguarded row
+        grades an agent that could read the benchmark's own spec, so there is nothing worth
+        running. `run_task` calls this before the first attempt, so the command never
+        launches and the series stops here with the reason.
         """
         self.prepare_agent_home(home)
         path = self._extension_path()
         self._guard_path = path if os.path.isfile(path) else None
         if self._guard_path is None:
-            _log("pi: guards/pi_hooks.mjs is missing -- the row runs UNGUARDED")
-            return False
+            raise NetGuardNotArmed(
+                f"pi: the answer-key guard extension is missing ({path}), so every task of "
+                f"this series would run unguarded. Stopping the series: restore "
+                f"te_harness/guards/pi_hooks.mjs before running a pi lane.")
         try:
             check = subprocess.run(["node", "--check", self._guard_path],
                                    capture_output=True, text=True, timeout=60)
         except (OSError, subprocess.TimeoutExpired) as e:
-            _log(f"pi: node --check failed ({type(e).__name__}: {e}) -- row runs UNGUARDED")
-            return False
+            raise NetGuardNotArmed(
+                f"pi: the answer-key guard extension could not be checked "
+                f"({type(e).__name__}: {e}), so this series would run unguarded. "
+                f"Stopping it: check the node install the lane uses.") from e
         if check.returncode != 0:
-            _log(f"pi: the hooks extension does not parse ({(check.stderr or '').strip()[:200]})"
-                 f" -- row runs UNGUARDED")
-            return False
-        return self._verify_net_guard(home)
+            raise NetGuardNotArmed(
+                f"pi: the answer-key guard extension does not parse "
+                f"({(check.stderr or '').strip()[:200]}), so pi would load nothing and run "
+                f"on. Stopping the series.")
+        if not self._verify_net_guard(home):
+            raise NetGuardNotArmed(
+                "pi: the answer-key guard is installed but did NOT refuse its probe, so the "
+                "extension is not blocking fetches. Stopping the series rather than grading "
+                "tasks an agent could answer from the benchmark's own spec.")
+        return True
 
     def _verify_net_guard(self, home):
         """Feed the guard its probe, in the payload the extension relays."""
@@ -2221,6 +2440,25 @@ class PiWebBenchRunner(WebBenchRunner):
         return True
 
     # ---- the Knowledge channel, through the same extension -------------------------------
+    def _open_knowledge_channel(self, after_tool, home, run_dir_path):
+        """Start the channel, or stop the series when this ARM has Knowledge to deliver.
+
+        The inherited rule -- a task whose registration failed still runs, costing the task
+        instead of the stream -- is what a Knowledge arm must not do here: `injected: 0` on
+        a channel that never existed and on a task where nothing applied are the same
+        number, and the first is a delivery failure. So a Knowledge task with no armed
+        channel raises; an arm with no Knowledge (`after_tool is None`) opens nothing and
+        keeps its historical behaviour.
+        """
+        channel, installed = super()._open_knowledge_channel(after_tool, home, run_dir_path)
+        if after_tool is not None and channel is None:
+            raise KnowledgeChannelNotArmed(
+                "pi: the Knowledge channel for this series could not be armed (the hook "
+                "relay did not answer its probe), so this arm would deliver nothing. This "
+                "is a delivery failure, not an absence of applicable Knowledge: stopping "
+                "the series.")
+        return channel, installed
+
     def _register_knowledge_hook(self, home, run_dir_path, channel):
         """Record the socket `_segment` hands the extension, then prove the relay answers.
 
@@ -2247,12 +2485,17 @@ class PiWebBenchRunner(WebBenchRunner):
             # relays and a doubled block count.
             if not extensions:
                 extensions = [os.path.join(os.path.dirname(net_guard.__file__), "pi_hooks.mjs")]
+        session_file = getattr(transcript_fh, "session_file", None)
         argv = pi.build_argv(prompt, binary=self.pi, agent_dir_path=home, model=self.model,
                              provider=self.provider, thinking=self.effort,
                              exclude_tools=[t for t in (exclude_tools or [])
                                             if t not in self.protected_tools],
-                             extensions=extensions)
+                             extensions=extensions, persist=bool(session_file))
         extra = {}
+        if session_file:
+            # pi writes this attempt's session ITSELF, here: what the fold reads is the agent's
+            # own recording of the tree it ran in, never a reconstruction of its event stream.
+            extra["PI_SESSION_FILE"] = session_file
         if self._guard_path:
             extra["TE_PI_NET_GUARD"] = net_guard.__file__
             extra["TE_PI_NET_GUARD_LOG"] = self._net_guard_log(home)
@@ -2265,7 +2508,7 @@ class PiWebBenchRunner(WebBenchRunner):
         proc = subprocess.Popen(argv, cwd=workspace, env=env, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 text=True, bufsize=1, start_new_session=True)
-        stream_lines, stopped = [], False
+        stream_lines, stopped, stop_reason = [], False, ""
         deadline = time.time() + self.task_timeout
         for line in proc.stdout:
             line = line.strip()
@@ -2275,11 +2518,11 @@ class PiWebBenchRunner(WebBenchRunner):
             transcript_fh.flush()
             stream_lines.append(line)
             if guard is not None and guard.monitor(line):
-                stopped = True
+                stopped, stop_reason = True, "the spiral guard"
                 break
             if time.time() > deadline:
                 _log("webbench pi segment hit TE_TASK_TIMEOUT; stopping the agent")
-                stopped = True
+                stopped, stop_reason = True, f"TE_TASK_TIMEOUT ({self.task_timeout}s)"
                 break
         if stopped:
             try:
@@ -2303,6 +2546,12 @@ class PiWebBenchRunner(WebBenchRunner):
                 f"thinking={self.effort!r}\n"
                 "  fix MODEL / TE_PI_PROVIDER / TE_EFFORT_LEVEL.")
         usage = pi.parse_stream(stream_lines)
+        # An interrupted segment is a LOWER BOUND, never a complete figure: this is the
+        # diagnostic that rides the row instead of a silent zero (see pi.segment_diagnostic).
+        reason = pi.segment_diagnostic(usage, stopped=stop_reason, returncode=proc.returncode)
+        if reason:
+            usage["usage_incomplete"] = True
+            usage["usage_incomplete_reason"] = reason
         if err.strip() and not usage.get("num_turns"):
             _log(f"webbench pi stderr: {err.strip()[:300]}")
         return usage
@@ -2325,11 +2574,27 @@ class PiWebBenchRunner(WebBenchRunner):
             row["tokens_total"] = sum(int(row.get(k) or 0) for k in (
                 "input_tokens", "cache_read_input_tokens",
                 "cache_creation_input_tokens", "output_tokens"))
-        row["usage_incomplete"] = (row.get("tokens_source") or "json_stream") != "json_stream"
+        # `parse_stream` and `_segment` flag a partial or interrupted accounting; OR rather
+        # than overwrite, so a complete `tokens_source` cannot erase that lower-bound state.
+        src = row.get("tokens_source") or "json_stream"
+        row["usage_incomplete"] = bool(row.get("usage_incomplete")) or src != "json_stream"
+        if row["usage_incomplete"] and not row.get("usage_incomplete_reason"):
+            row["usage_incomplete_reason"] = f"tokens_source={src}"
         row["output_tokens_missing"] = row.get("output_tokens") is None
         row["num_turns_recovered"] = False
         return row
 
+    # ---- the effective configuration, as recorded in run_config.json ----------------------
+    def _effective_agent_config(self):
+        """The provider and binary the CLI was ACTUALLY pinned to, plus the effort applied.
+
+        The shared `run_config.json` fields name the model and the effort; a pi row bills to
+        the provider as well, and on the DeepSeek lane the model id names no vendor, so
+        nothing else in the artifact says what the run was billed to.
+        """
+        return {"pi": {"binary": self.pi, "cli_version": self.cli_version,
+                        "provider": self.provider, "model": self.model,
+                        "thinking": self.effort}}
 
     # ---- the mechanisms' own calls --------------------------------------------------------
     def optimizer_call(self, prompt, model="agent"):
@@ -2353,7 +2618,9 @@ class PiWebBenchRunner(WebBenchRunner):
             _log_optimizer_call(self.model, prompt, text, usage or {})
         except Exception:                                               # noqa: BLE001
             pass
-        if not usage:
+        if not usage or not usage.get("num_turns"):
+            # No completed turn means no measurement: `None`, the mechanisms' "unknown", and
+            # never 0 -- which would enter the ledger as a free proposer call.
             return text, None
         rec = dict(usage, agent=self.agent, model=self.model)
         return text, pricing.effective_tokens(rec)

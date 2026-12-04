@@ -22,6 +22,7 @@ import shutil
 import time
 
 from .proof import file_proof, symbol_proofs_in
+from .provenance import Scope
 
 MAX_CAPTURE_BYTES = 8 * 1024 * 1024   # one captured file
 MAX_CAPTURES = 12                     # captured reads kept per session
@@ -154,8 +155,15 @@ def session_dir(store, session_id):
     return store.path("knowledge_captures", f"{name}-{digest}")
 
 
-def record(store, session_id, ctx, payload):
-    """Keep the proofs and metadata this `read` yielded; the hook is where a failure is logged."""
+def record(store, session_id, ctx, payload, scope=None):
+    """Keep the proofs and metadata this `read` yielded; the hook is where a failure is logged.
+
+    `scope` names the roots this session's reads may come from -- another checkout of the same
+    logical repository, or the workspace a harness attests for one benchmark attempt -- and
+    defaults to the session's own checkout alone (see `provenance.Scope`). A capture taken in
+    another root records that root, because a partial read is proved against the checkout it was
+    actually made in; a read attributed to no root is not captured at all.
+    """
     response, args = payload.get("tool_response"), payload.get("tool_input")
     if (payload.get("tool_name") != "read" or not isinstance(response, dict)
             or response.get("isError") is not False or not isinstance(args, dict)):
@@ -171,7 +179,9 @@ def record(store, session_id, ctx, payload):
         return
     root = os.path.realpath(ctx.repo.root)
     target = os.path.realpath(os.path.join(root, args["path"]))
-    if os.path.commonpath([root, target]) != root or not os.path.isfile(target):
+    scope = scope if scope is not None else Scope(root)
+    origin = scope.origin(target)
+    if origin is None or not os.path.isfile(target):
         return
     if os.path.getsize(target) > MAX_CAPTURE_BYTES:
         return
@@ -183,7 +193,7 @@ def record(store, session_id, ctx, payload):
     match = match_read(text, data, offset, limit)
     if match is None:
         return
-    file = file_proof(root, os.path.relpath(target, root), data, complete=True)
+    file = file_proof(origin, os.path.relpath(target, origin), data, complete=True)
     if not file:
         return
     # The proofs are computed now, while the bytes are still the ones the read returned: a later
@@ -194,7 +204,9 @@ def record(store, session_id, ctx, payload):
              "offset": first, "lines": match["lines"], "total_lines": match["total_lines"],
              "result": result_fingerprint(text),
              "symbols": {} if match["complete"]
-             else symbol_proofs_in(root, file["path"], data, first, first + match["lines"] - 1)}
+             else symbol_proofs_in(origin, file["path"], data, first, first + match["lines"] - 1)}
+    if origin != scope.primary:
+        entry["origin"] = origin
     _store_capture(store, session_id, entry)
 
 
@@ -252,6 +264,7 @@ def _valid(entry):
             and isinstance(entry.get("result"), str)
             and type(entry.get("offset")) is int and type(entry.get("lines")) is int
             and type(entry.get("total_lines")) is int
+            and (entry.get("origin") is None or isinstance(entry["origin"], str))
             and isinstance(entry.get("symbols"), dict)
             and all(isinstance(proof, dict) for proof in entry["symbols"].values()))
 

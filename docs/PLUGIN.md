@@ -49,6 +49,18 @@ stays pending. The next session start in the same repository or
 `te --host copilot fold --session <id>` can retry it. If the log is still missing on an attempt
 at least ten minutes after the session ended, the fold records it as unreadable.
 
+**The fold's two locks.** `te fold` runs outside the agent's hooks, so it can wait. It takes the
+repository's `fold` lock for its whole run, so that one session is never counted twice, and the
+mechanisms' `mechanisms` lock for the block that rewrites their state (micro-skills, tool pruning,
+Knowledge) — the same lock `te knowledge forget` and `te toolprune apply-pending` take, since each
+of them rewrites that state. A live Knowledge injection does NOT wait on it (#6): it reads the last
+published state, which the atomic writes make whole whatever a fold is doing, because waiting on a
+fold's lock for a whole session lost the card the call had named. A fold that still
+cannot take the `fold` lock skips; one that cannot take the `mechanisms` lock writes nothing and
+marks nothing folded. Either way the session stays pending, with its log and its read captures,
+and the next session start (or `te fold`) folds it once, carrying every mechanism's state and
+accounting on from where it was.
+
 **Earlier sessions** (`plugin/history.py`). Claude Code keeps every session's log, so the
 sessions a repository ran before the plugin was installed can be folded too: `te history
 import`, which the first session start in a repository runs by itself when `history_import` is
@@ -284,7 +296,10 @@ itself, with no model and no quota:
   prompt. `systemMessage` is **never shown**, so a notice was invisible until the plugin printed
   it as a `{"type": "progress", "message": …}` line ahead of its JSON. Copilot displays that as a
   status line (verified on SessionStart, UserPromptSubmit and PostToolUse), and the final object
-  still applies. Plugin slash commands **do** run in the TUI, as skills. `-p` does not expand
+  still applies. Knowledge uses that one line to show the block it just delivered, whole: what the
+  person reads is the text the model was given (docs of the mechanism:
+  `tokeneconomizer/knowledge/README.md`, "What the person sees"). Plugin slash commands **do** run
+  in the TUI, as skills. `-p` does not expand
   them. Copilot substitutes only `$ARGUMENTS` in a command's text: `${CLAUDE_PLUGIN_ROOT}`,
   `${PLUGIN_ROOT}`, `${COPILOT_PLUGIN_ROOT}` and `{{plugin_root}}` arrive literally, and its shell
   exports none of them. So every session start now keeps a launcher at

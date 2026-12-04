@@ -14,17 +14,17 @@ import json
 import os
 
 from ..microskills.lifecycle import NO_RECORD
-from .paths import state_path, workspace_id
+from .paths import stock_path
 from .proof import available_languages
 from .stage import Knowledge, proofs_of
 
 
-def state_file(repo, workspace, mechanism_dir):
-    """Where Knowledge keeps this checkout's state (see `paths.state_path`)."""
-    return state_path(mechanism_dir, workspace_id(repo, workspace))
+def state_file(key, mechanism_dir):
+    """Where Knowledge keeps the stock of the repository `key` names (see `paths.stock_path`)."""
+    return stock_path(mechanism_dir, key)
 
 
-def state_summary(repo, workspace, mechanism_dir):
+def state_summary(key, mechanism_dir):
     """What Knowledge keeps for this repository: the sessions it folded, and the entries it
     holds.
 
@@ -32,7 +32,7 @@ def state_summary(repo, workspace, mechanism_dir):
     or symbol it covers -- so its state file is the only place these live; what the sessions
     were given comes from their ledger records (see `accounting.summarize`)."""
     try:
-        with open(state_file(repo, workspace, mechanism_dir), encoding="utf-8") as fh:
+        with open(state_file(key, mechanism_dir), encoding="utf-8") as fh:
             state = json.load(fh)
     except (OSError, ValueError):
         return {"sessions_folded": 0, "stored": 0, "active": 0}
@@ -45,17 +45,17 @@ def state_summary(repo, workspace, mechanism_dir):
                           if isinstance(f, dict) and f.get("state") == "ACTIVE")}
 
 
-def has_state(repo, workspace, mechanism_dir):
-    """Whether Knowledge ever learned here: nothing is stored for this checkout until a
-    session was folded into it."""
-    return os.path.exists(state_file(repo, workspace, mechanism_dir))
+def has_state(key, mechanism_dir):
+    """Whether Knowledge ever learned here: nothing is stored for this repository until a
+    session of one of its checkouts was folded into its stock."""
+    return os.path.exists(state_file(key, mechanism_dir))
 
 
-def status_row(enabled, ledger, repo, workspace, mechanism_dir):
+def status_row(enabled, ledger, key, mechanism_dir):
     """The `knowledge` row of `te status`, the shape its JSON form prints: entries delivered
     follow a tool call, never a session start, so what the sessions were given comes from
     their ledger records and what is stored from Knowledge's own state."""
-    known = state_summary(repo, workspace, mechanism_dir)
+    known = state_summary(key, mechanism_dir)
     imported = ledger["knowledge_imported_sessions"]
     return {"enabled": bool(enabled),
             "injected_cards": ledger["knowledge_cards"],
@@ -72,16 +72,16 @@ def status_line(row):
                if row["imported_sessions"] else "") + ")")
 
 
-def show(repo, workspace, mechanism_dir):
-    """`te knowledge`: the entries learned for this checkout, and the diagnostics of what was
-    learned -- the symbol grammars, and every tracked or forgotten entry with its proof
-    validity, its provenance and the range a partial read really returned. Nothing is printed
-    that would claim a state exists, and no directory is created."""
-    if not has_state(repo, workspace, mechanism_dir):
+def show(key, workspace, mechanism_dir):
+    """`te knowledge`: the entries this repository's stock holds, and the diagnostics of what was
+    learned -- the symbol grammars, and every tracked or forgotten entry with its proof validity
+    in this checkout, its provenance and the range a partial read really returned. Nothing is
+    printed that would claim a state exists, and no directory is created."""
+    if not has_state(key, mechanism_dir):
         print("no Knowledge learned here yet: nothing is stored for this repository "
               "(`config set knowledge=on` learns some from each finished session)")
         return 0
-    stage = Knowledge.load(workspace_id(repo, workspace), mechanism_dir)
+    stage = Knowledge.load(key, mechanism_dir)
     stage.workspace = workspace           # proofs are checked against this checkout
     print("symbol grammars: " + (", ".join(
         f"{ext}={lang}" for ext, lang in sorted(available_languages().items())) or "none"))
@@ -112,14 +112,17 @@ def show(repo, workspace, mechanism_dir):
         for source in sources:
             print(f"    evidence={source.get('path', '?')} "
                   f"session={source.get('session', '?')}"
-                  + (f" symbol={source['symbol']}" if source.get("symbol") else ""))
+                  + (f" symbol={source['symbol']}" if source.get("symbol") else "")
+                  # The checkout the read was made in, when it is not this one: a proof is
+                  # relative to its own root, so a source of another checkout says which.
+                  + (f" origin={source['origin']}" if source.get("origin") else ""))
         # A partial read's real scope: which lines it returned, out of how many.
         if isinstance(provenance.get("observed"), dict):
             print("    observed=" + json.dumps(provenance["observed"], sort_keys=True))
     return 0
 
 
-def forget(repo, workspace, mechanism_dir, ids, undo=False):
+def forget(key, mechanism_dir, ids, undo=False):
     """`te knowledge forget` (`unforget` with `undo`): forget the entries `ids`, or bring them
     back as they were, and say what changed.
 
@@ -128,8 +131,7 @@ def forget(repo, workspace, mechanism_dir, ids, undo=False):
     state is read and written -- no native Fact is touched, and the Facts' Injected Block is
     not rebuilt. An id no entry has changes nothing at all, and the exit code says so; the
     caller holds the mechanisms lock and saves what this leaves behind atomically."""
-    stage = (Knowledge.load(workspace_id(repo, workspace), mechanism_dir)
-             if has_state(repo, workspace, mechanism_dir) else None)
+    stage = (Knowledge.load(key, mechanism_dir) if has_state(key, mechanism_dir) else None)
     unknown = [fid for fid in ids if stage is None or fid not in stage.known_ids()]
     if unknown:
         print(f"not changed: no Knowledge entry here has the id {', '.join(unknown)} "

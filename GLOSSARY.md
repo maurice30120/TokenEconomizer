@@ -6,6 +6,36 @@ call but keep separate languages.
 
 ## Language
 
+### Benchmark
+
+**Benchmark Series**:
+An ordered run of benchmark tasks for one project, agent and model, arm, and seed, sharing the learning accumulated within that run.
+
+**Benchmark Attempt**:
+One conversation trying to solve a benchmark task. A task may have several attempts; each attempt has its own workspace.
+
+**Benchmark Workspace**:
+The working files assigned to one Benchmark Attempt, including files the agent creates there. Its relationship to a Benchmark Series does not imply that it is a Git checkout or an export of one.
+
+**Benchmark Repetition**:
+The seed id a Benchmark Series carries (`<project>_s<seed>`). It names a repetition of a
+series; it does not promise that the provider served the same model state or sampling, so it
+is a pairing key, never evidence of a deterministic draw.
+_Avoid_: trial, run number, replicate (as a claim of reproducibility)
+
+**Unreached Task**:
+A task of a sequential stream the evaluator never ran, because an earlier task failed every
+attempt. Its row exists (`resolved: false`, `resolved_p1`/`resolved_p2: null`, zero attempts,
+no usage) but it is neither an evaluated task nor a zero-cost measurement.
+_Avoid_: failed task, skipped task, free task
+
+**Valid Series / Total Known Spend**:
+The two cost bases a report keeps apart. The Valid Series sums the reached, graded,
+usage-complete rows of the compared trajectory, and is the only figure two arms are
+comparable on. The Total Known Spend sums every trial on disk — relaunches and interrupted
+trials included — and counts the trials whose usage is a lower bound. Neither is ever
+assumed to be zero.
+
 ### Micro-skills
 
 **Fact**:
@@ -67,6 +97,28 @@ A complete read that names a declaration proves that declaration, under the **Kn
 **Knowledge Contract**:
 The evidence that determines whether a **Knowledge** entry remains valid in the current checkout.
 Only entries with a valid **Knowledge Contract** can be given as **Relevant Knowledge**.
+It is verified against the code of the checkout that would deliver the entry, never against the name of a branch and never once for all checkouts: the same entry can be valid in one and not in another.
+
+**Knowledge Stock**:
+The persisted Knowledge of one logical repository for one host: its entries, the **Knowledge Digest** it proposes from, and its forgotten records. It is filed under the repository's native identity, so every checkout of that repository -- clone, linked worktree, re-clone -- finds the same stock, and another repository or another host finds its own. Nothing is keyed on a folder name, a branch or a checkout's path.
+Because the stock is shared and its **Knowledge Contract** is local, an entry the current checkout's code no longer holds is masked there and not erased: it stays valid wherever its code does, and comes back with the code.
+_Avoid_: workspace state, per-checkout Knowledge, store
+
+**Knowledge Revision**:
+A marker identifying a particular revision of a Knowledge entry, separate from its stable identity.
+A revision restates one entry on the same **Knowledge Contract** -- in any citation order -- and replaces its claim, injection and detector at once. A candidate that proves something else is a **Knowledge Variant** of that entry, never a revision of it, so nothing overwrites a **Knowledge Contract** another checkout may still verify.
+_Avoid_: version, update
+
+**Knowledge Variant**:
+An entry of the same **Knowledge Stock** that explains the same mechanism on a different **Knowledge Contract** -- typically the same code as another checkout holds it -- under its own stable identity.
+A variant is created instead of a revision when an explicitly requested revision stands on other proofs: both entries stay, each is delivered where its own proofs verify, and neither is merged into or erased by the other. The stock therefore holds every locally valid version of a mechanism, masked where the current checkout's code does not hold it.
+A description and a contract that are BOTH already in the stock are not a variant: they are an exact duplicate, and refused wherever in the stock it stands. The same description on other proofs, and two distinct mechanisms on the same proofs, are both legitimate.
+_Avoid_: copy, fork, override, duplicate
+
+**Knowledge Proposer Catalogue**:
+The listing of stored Knowledge the proposer reads: each entry's identity and description, for every entry the current checkout's code still proves. It is not the **Knowledge Catalogue**, which is the retained code a proposal cites.
+It is a listing, not a **Knowledge Allowance**: it is never cut to the cards or the tokens one delivery may carry, and an entry this checkout cannot prove is masked from it, as it is masked from delivery, and kept in the **Knowledge Stock**.
+_Avoid_: knowledge index, prompt facts, inventory
 
 **Session**:
 One finished conversation in a workspace, whatever requests and subjects it held. A session with no real user message contributes no **Knowledge Digest** unit; any other session is one unit, however many requests it holds, ordered by the emission time of its newest real user message.
@@ -93,7 +145,15 @@ _Avoid_: source id, anchor
 What a session actually read of a source: the whole file for a complete read, the returned lines for a partial one. Its scope is recorded; the part that was not read is never presented as observed.
 
 **Read Capture**:
-The metadata and proofs a Pi `read` returned, kept by the hook at the instant the read returned: the call, the path, the file version, the observed range, the result's fingerprint and the proofs computed over what the read returned. No copy of the file is kept. Bounded per session, discarded once the session is folded, and never shown to the model as reading.
+The metadata and proofs a Pi `read` returned, kept by the hook at the instant the read returned: the call, the path, the file version, the observed range, the result's fingerprint and the proofs computed over what the read returned. No copy of the file is kept. Bounded per session, discarded once the session is folded, and never shown to the model as reading. A capture taken in another **Attested Root** than the session's own records that root, because the read was proved against the checkout it really happened in.
+
+**Attested Root**:
+A checkout whose code one session's reads may be proved against, named by the caller and never guessed: the session's own checkout, and -- when the caller attests them -- other checkouts of the same logical repository (a clone and its linked worktree, two worktrees of one clone) or the workspace a benchmark attempt attests. A target no attested root really contains is not evidence: another repository's file, a path outside every root, a symlink whose real target leaves them, and a checkout nested below an attested root (a submodule) alike. Attesting the nested checkout itself is what makes its files readable.
+_Avoid_: workspace, worktree meaning the session's own checkout
+
+**Read Provenance**:
+Which **Attested Root** each **Knowledge Observation** of a session was read in. It travels with the observation and with the source it becomes, because a proof is a relative path and a version and means nothing in another checkout: the same relative path in two checkouts with divergent content is two observations. Admission requires one cited root to validate a whole **Knowledge Contract** together, so observations of two checkouts never add up, and an origin that changed or is gone is never replaced by a checkout that was not cited.
+_Avoid_: origin meaning a git remote
 
 **Knowledge Signal**:
 A file covered by a Knowledge entry, or a symbol it covers, as identified by its **Knowledge Contract**. A symbol is named as its code designates it: qualified by the containers it is declared in when it has any, outermost first, and by its bare name only when no container holds it. A tool call names a signal when it explicitly mentions the file by path or name, or the symbol by its entire qualified or bare name. A dot between adjacent identifiers joins them into one name. Surrounding punctuation delimits the name, as in `...Store.read`, `Store.read.`, `"Store.read"` and `Store.read()`. Naming a symbol alone names only that symbol. Naming a file makes entries covering that file relevant, including entries about its symbols.
@@ -105,9 +165,6 @@ _Avoid_: matching knowledge, applicable knowledge
 **Knowledge Allowance**:
 What the conversation may receive of Knowledge in total: how many Knowledge entries and how many tokens.
 _Avoid_: knowledge budget, knowledge quota, startup share
-
-**Knowledge Revision**:
-A marker identifying a particular revision of a Knowledge entry, separate from its stable identity.
 
 ## Relationships
 

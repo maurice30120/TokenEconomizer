@@ -3,7 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from tokeneconomizer.knowledge.stage import Knowledge, match_strength, workspace_id
+from tokeneconomizer.knowledge.provenance import Scope
+from tokeneconomizer.knowledge.stage import Knowledge, match_strength
 from tokeneconomizer.plugin.config import load_config
 from tests.fixtures import work_sequences
 from tests.test_knowledge_pi import SOURCE, capture_read, pi_read, reads_session
@@ -147,7 +148,7 @@ def test_one_observed_read_is_proposed_admitted_and_injected_in_the_next_cycle(
     assert len(prompts) == 1
     assert "one or more {ref, symbol?}" in prompts[0]
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
-    stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+    stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
     (fact,) = stage.facts.values()
     assert (fact.claim, fact.state) == ("Source is observed", "ACTIVE")
     assert [proof["path"] for proof in fact.spec["proof"]] == ["source.txt"]
@@ -281,7 +282,6 @@ def test_a_resumed_session_keeps_the_knowledge_it_was_given(tmp_path, env, repo,
 
 
 def test_hook_uses_current_proof_even_when_session_cache_is_warm(tmp_path, env, repo, monkeypatch):
-    import threading
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode
     enabled = _learn_source_knowledge(tmp_path, env, repo, monkeypatch)
@@ -293,25 +293,18 @@ def test_hook_uses_current_proof_even_when_session_cache_is_warm(tmp_path, env, 
     assert "Source is observed" not in json.dumps(call(enabled, dict(payload, session_id="fresh")))
     (Path(repo) / "support.txt").write_text("support\n")
     assert "Source is observed" in json.dumps(call(enabled, dict(payload, session_id="restored")))
+    # #6: the selection reads the last PUBLISHED stock and never waits on the mechanisms lock a
+    # fold holds, so the call answers at once -- and a stock already emptied is still not
+    # delivered, whatever this session was given before.
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
-    result = []
-    started = threading.Event()
-    def invoke():
-        started.set()
-        result.append(call(enabled, dict(payload, session_id="race")))
     with ctx.store.locked("mechanisms") as acquired:
         assert acquired
-        worker = threading.Thread(target=invoke)
-        worker.start()
-        assert started.wait(2)
-        worker.join(0.2)
-        assert worker.is_alive()
-        stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+        assert "Source is observed" in json.dumps(call(enabled, dict(payload, session_id="held")))
+        stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
         stage.facts.clear()
         stage.save(ctx.mech_dir)
-    worker.join(5)
-    assert not worker.is_alive()
-    assert "Source is observed" not in json.dumps(result)
+    assert "Source is observed" not in json.dumps(call(enabled, dict(payload,
+                                                                  session_id="emptied")))
 
 
 def test_a_revision_replaces_the_stored_contract_at_once(tmp_path, monkeypatch):
@@ -357,6 +350,48 @@ def test_a_revision_replaces_the_stored_contract_at_once(tmp_path, monkeypatch):
     (tmp_path / "source.txt").write_text("observed\n")
     assert "Revised observation" in stage.selection(
         mentions=named_mentions(stage, "cat source.txt"))[0]
+
+
+def test_a_revision_on_other_proofs_is_a_variant_and_overwrites_nothing(tmp_path):
+    """A revision is a revision of the SAME contract. A candidate proposed on another version of
+    the code cannot replace a contract that is still valid in the checkout it was learned in, so
+    it becomes a variant: a new identity standing on its own proofs, at its first revision, while
+    the entry it varies is left exactly as it was. A revision whose proofs are the same is still
+    a revision of the same entry."""
+    from pathlib import Path
+    (tmp_path / "source.txt").write_text("observed\n")
+    stage = observed_stage(tmp_path)
+    assert stage._admit({"id": "k", "claim": "Source is observed", "injection": "card one",
+                         "sources": [{"ref": "s0/0.0"}],
+                         "detector": {"kind": "proof"}}) == (True, "admitted")
+    (fid,) = stage.facts
+    observed_proof = [dict(proof) for proof in stage.facts[fid].spec["proof"]]
+
+    # The proposal now rests on another version of the file: another contract, so a variant.
+    (tmp_path / "source.txt").write_text("changed\n")
+    fold_session(stage, tmp_path, 1, ("source.txt",))
+    assert stage._apply_proposals([], [{"id": fid, "claim": "Source is observed",
+                                       "injection": "card two",
+                                       "sources": [{"ref": "s1/0.0"}],
+                                       "detector": {"kind": "proof"}}]) == 1
+    assert stage.rejected == {}
+    variant = next(key for key in stage.facts if key != fid)
+    assert (stage.facts[fid].spec["rev"], stage.facts[fid].claim) == (1, "Source is observed")
+    assert stage.facts[fid].spec["proof"] == observed_proof
+    assert (stage.facts[variant].spec["rev"], stage.facts[variant].injection) == (1, "card two")
+
+    # Each is delivered where what it proves is still there, and only there.
+    assert "card two" in stage.selection(mentions=named_mentions(stage, "cat source.txt"))[0]
+    assert "card one" not in stage.selection(mentions=named_mentions(stage, "cat source.txt"))[0]
+    (tmp_path / "source.txt").write_text("observed\n")
+    assert "card one" in stage.selection(mentions=named_mentions(stage, "cat source.txt"))[0]
+    assert "card two" not in stage.selection(mentions=named_mentions(stage, "cat source.txt"))[0]
+
+    # The same proofs with a new wording is the revision revisions exist for.
+    assert stage._admit({"id": fid, "claim": "Source is observed, restated",
+                         "injection": "card one, restated", "sources": [{"ref": "s0/0.0"}],
+                         "detector": {"kind": "proof"}}) == (True, "revised")
+    assert (stage.facts[fid].spec["rev"], stage.facts[fid].claim) == (2, "Source is observed, restated")
 
 
 def test_a_command_detector_never_moves_a_knowledge_lifecycle(tmp_path, monkeypatch):
@@ -437,7 +472,7 @@ def test_a_retired_entry_stays_retired_when_its_proof_verifies_again(tmp_path):
     """A state an earlier version saved -- the command detector that never matched, a RETIRED
     lifecycle -- is read back as it was: no migration, no card while it is retired, and no fold
     or valid proof brings it back. Only `te knowledge unforget` does."""
-    from tokeneconomizer.knowledge.paths import state_path
+    from tokeneconomizer.knowledge.paths import stock_path
     (tmp_path / "source.txt").write_text("observed\n")
     stage = observed_stage(tmp_path)
     assert stage._admit({"id": "k", "claim": "Source is observed",
@@ -446,10 +481,10 @@ def test_a_retired_entry_stays_retired_when_its_proof_verifies_again(tmp_path):
     fid = next(k for k in stage.debug_row() if not k.startswith("_"))
     root = str(tmp_path / "state")
     stage.save(root)
-    saved = json.loads(Path(state_path(root, "repo")).read_text())
+    saved = json.loads(Path(stock_path(root, "repo")).read_text())
     assert saved["facts"][fid]["spec"]["detector"] == LEGACY_DETECTOR
     saved["facts"][fid]["life"]["state"] = "RETIRED"
-    Path(state_path(root, "repo")).write_text(json.dumps(saved))
+    Path(stock_path(root, "repo")).write_text(json.dumps(saved))
     loaded = Knowledge.load("repo", root)
     loaded.workspace = tmp_path
     mentions = named_mentions(loaded, "cat source.txt")
@@ -943,7 +978,7 @@ def shared_cycle(tmp_path, env, repo, monkeypatch, response, forgotten=(), usage
         run_session(enabled, repo, f"s{i}", str(path))
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
     native = Distiller.load(ctx.repo.label, ctx.mech_dir)
-    knowledge = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+    knowledge = Knowledge.load(ctx.repo.key, ctx.mech_dir)
     (counters,) = [row["injection"]["shared_proposals"]
                    for row in ctx.store.read_lines("ledger.jsonl")
                    if "shared_proposals" in (row.get("injection") or {})]
@@ -1168,7 +1203,7 @@ def test_a_knowledge_only_cycle_records_its_refusals_in_its_own_row(
               if "rejected" in (row.get("knowledge") or {})]
     assert row["rejected"] == {"symbol-absent": 1}
     assert row["optimizer_tokens"] == 0
-    knowledge = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+    knowledge = Knowledge.load(ctx.repo.key, ctx.mech_dir)
     assert {fact.claim for fact in knowledge.facts.values()} == {"Store.read returns one"}
 
 
@@ -1323,8 +1358,7 @@ def test_a_knowledge_fold_that_fails_outright_is_isolated_from_the_native_fold(
             if "knowledge" in row]
     assert rows and all(row["knowledge"] == {"error": "knowledge fold failed"}
                         for row in rows)
-    assert not Path(knowledge_cli.state_file(ctx.repo.label, ctx.repo.root,
-                                             ctx.mech_dir)).exists()
+    assert not Path(knowledge_cli.state_file(ctx.repo.key, ctx.mech_dir)).exists()
 
 
 def test_a_shared_proposer_that_cannot_be_built_leaves_the_native_fold_its_own(
@@ -1609,7 +1643,7 @@ def test_the_cli_shows_the_scope_a_partial_knowledge_really_read(tmp_path, env, 
     text = pi_read(SOURCE, 2, 1)
     captures = capture_read(root, args, text)
     ctx = LiveContext.build(ClaudeCode(), repo, env)
-    stage = Knowledge(workspace_id(ctx.repo.label, ctx.repo.root))
+    stage = Knowledge(ctx.repo.key)
     stage.workspace, stage.host = root, "pi"
     for i in range(2):
         pi, trace = tmp_path / f"cli{i}.jsonl", tmp_path / f"clitrace{i}.jsonl"
@@ -1640,7 +1674,7 @@ def test_status_reports_knowledge_beside_micro_skills(env, repo, monkeypatch, ca
     ctx = LiveContext.build(ClaudeCode(), repo, dict(env, TE_KNOWLEDGE="on"))
     directory = os.path.join(ctx.mech_dir, "knowledge_state")
     os.makedirs(directory, exist_ok=True)
-    key = workspace_id(ctx.repo.label, ctx.repo.root)
+    key = ctx.repo.key
     (Path(directory) / (repo_filename(key) + ".json")).write_text(json.dumps({
         "now": 3, "facts": {"k1": {"state": "ACTIVE"}, "k2": {"state": "RETIRED"}}}))
     ctx.store.append("ledger.jsonl", {"kind": "session", "effective_tokens": 10.0,
@@ -1672,7 +1706,7 @@ def test_status_keeps_the_knowledge_row_with_knowledge_off(env, repo, monkeypatc
     ctx = LiveContext.build(ClaudeCode(), repo, dict(env))
     directory = os.path.join(ctx.mech_dir, "knowledge_state")
     os.makedirs(directory, exist_ok=True)
-    key = workspace_id(ctx.repo.label, ctx.repo.root)
+    key = ctx.repo.key
     (Path(directory) / (repo_filename(key) + ".json")).write_text(json.dumps({
         "now": 3, "facts": {"k1": {"state": "ACTIVE"}, "k2": {"state": "RETIRED"}}}))
     for name, value in env.items():
@@ -1808,7 +1842,7 @@ def test_read_budget_prioritizes_the_highest_firing_card(tmp_path, env, repo, mo
                                {"id": "b", "claim": "second card", "source": "b.txt"}],
                               also=("support.txt",))
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
-    stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+    stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
     by_source = {f.spec["proof"][0]["path"]: f for f in stage.facts.values()}
     by_source["a.txt"].life.fire_num, by_source["a.txt"].life.fire_den = 5, 10
     by_source["b.txt"].life.fire_num, by_source["b.txt"].life.fire_den = 9, 10
@@ -1839,7 +1873,7 @@ def test_a_small_budget_keeps_the_stronger_match_then_the_higher_firing_rate(
     # Equal matches: the higher firing rate first, registration order when rates tie.
     both = "grep -n x lib/twin.txt lib/rare.txt"
     assert "lib/twin.txt is observed" in command(enabled, repo, "d", both, **one)
-    stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+    stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
     # The recorded path is relative and keeps the platform's separator; the fixture names POSIX.
     by_source = {Path(f.spec["proof"][0]["path"]).as_posix(): f for f in stage.facts.values()}
     # The rates selection ranks by are stored ones: a folded session never earns them, since a
@@ -1885,11 +1919,12 @@ def claude_read(tmp_path, name, n=0):
                  "numLines": lines, "totalLines": lines}}}]
 
 
-def fold_events(stage, tmp_path, iid, events):
-    """Fold one session's Claude transcript under `iid`."""
+def fold_events(stage, tmp_path, iid, events, scope=None):
+    """Fold one session's Claude transcript under `iid`, over the roots `scope` attests when
+    one is given."""
     path = tmp_path / f"{iid}.jsonl"
     path.write_text("\n".join(map(json.dumps, events)))
-    stage.update(path, iid=iid)
+    stage.update(path, iid=iid, scope=scope)
 
 
 def digest_view(stage):
@@ -2162,7 +2197,7 @@ def test_a_request_appended_after_a_session_is_folded_stays_out(tmp_path, env, r
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
 
     def stored():
-        stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+        stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
         return [s["id"] for s in stage.digest.sessions], stage.digest.state()
     ids, before = stored()
     with transcript.open("a") as stream:
@@ -2565,7 +2600,7 @@ def test_a_comment_keeps_the_work_sequence_it_was_written_in_through_the_hooks(
         repo, env, tmp_path):
     """The provenance of a comment is where the agent wrote it: its session, the work sequence
     that user message opened, and the position of its reply -- as the hook folds the session."""
-    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.knowledge.stage import Knowledge
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode
     enabled = dict(env, TE_KNOWLEDGE="on", TE_MICROSKILLS="off", TE_LOOPGUARD="off",
@@ -2581,7 +2616,7 @@ def test_a_comment_keeps_the_work_sequence_it_was_written_in_through_the_hooks(
         claude_says("it returns one line")])))
     run_session(enabled, repo, "s0", str(transcript))
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
-    stage = Knowledge.load(workspace_id(ctx.repo.label, repo), ctx.mech_dir)
+    stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
     assert [(c["text"], c["provenance"]) for c in stage.digest.view()["comments"]] == [
         ("source.txt is observed", [{"session": "s0", "sequence": "s0/0", "position": 3}]),
         ("it returns one line", [{"session": "s0", "sequence": "s0/1", "position": 7}])]
@@ -2616,7 +2651,275 @@ def test_a_comment_never_becomes_a_proof(tmp_path):
     fold_events(stage, tmp_path, "s0", [
         claude_prompt("read source.txt"), *claude_read(tmp_path, "source.txt"),
         claude_says("source.txt is the configuration")])
-    evidence, session, reason = stage.digest.evidence({"ref": "s0/0.0"}, tmp_path)
-    assert (session, reason) == ("s0", None)
+    evidence, session, origin, reason = stage.digest.evidence({"ref": "s0/0.0"}, tmp_path)
+    assert (session, origin, reason) == ("s0", tmp_path, None)
     assert evidence == {"path": "source.txt",
                         "sha256": hashlib.sha256(b"observed\n").hexdigest()}
+
+
+# ---- read provenance: a session reading another attested checkout -------------------------
+def checkout(tmp_path, name, files):
+    """One checkout of a logical repository, holding `files` as `{relative path: text}`."""
+    root = tmp_path / name
+    root.mkdir()
+    for path, text in files.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(text)
+    return root
+
+
+def version(text):
+    import hashlib
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def knowledge_candidate(refs, claim="Alpha guards beta", fid="k"):
+    """A Knowledge candidate citing `refs`, as the proposer returns one."""
+    return {"id": fid, "claim": claim,
+            "injection": claim.lower().replace(" ", "-"),
+            "sources": [{"ref": ref} for ref in refs], "detector": {"kind": "proof"}}
+
+
+def test_a_session_reading_two_checkouts_keeps_each_observation_in_its_own_root(tmp_path):
+    """The same relative path read in two checkouts of one repository is two observations: each
+    is proved against the root it was read in, the session's own root is not named (as before
+    scopes existed), and the proposer's catalogue shows the code of each root apart."""
+    a = checkout(tmp_path, "a", {"source.txt": "a version\n"})
+    b = checkout(tmp_path, "b", {"source.txt": "b version\n"})
+    stage = Knowledge("repo")
+    stage.workspace = a
+    fold_events(stage, tmp_path, "s0", [
+        claude_prompt("read both checkouts"),
+        *claude_read(a, "source.txt"), *claude_read(b, "source.txt", n=1)], scope=Scope(a, (b,)))
+    (session,) = stage.digest.sessions
+    assert [(unit["path"], unit.get("origin"), unit["proof"]["sha256"])
+            for unit in session["units"]] == [
+        ("source.txt", None, version("a version\n")),
+        ("source.txt", str(b.resolve()), version("b version\n"))]
+    assert [entry["version"] for entry in stage.digest.view()["excerpts"]] == [
+        version("a version\n")[:12], version("b version\n")[:12]]
+
+
+def test_a_partial_read_of_another_checkout_needs_its_own_capture(tmp_path):
+    """A partial read of another attested checkout is proved by the capture taken when it
+    returned, against that checkout; without that root the capture proves nothing here, and
+    nothing re-reads the file now to stand in for what the read did not observe."""
+    from types import SimpleNamespace
+    from tokeneconomizer.knowledge.capture import record, session_dir
+    from tokeneconomizer.knowledge.digest import session_unit
+    from tokeneconomizer.plugin.store import Store
+    from tests.test_knowledge_pi import SOURCE, pi_read, reads_session
+    a = checkout(tmp_path, "a", {})
+    b = checkout(tmp_path, "b", {"source.py": SOURCE.decode()})
+    args = {"path": str(b / "source.py"), "offset": 2, "limit": 1}
+    text = pi_read(SOURCE, 2, 1)
+    store = Store(str(tmp_path / "state"))
+    record(store, "s1", SimpleNamespace(repo=SimpleNamespace(root=str(a))),
+           {"tool_name": "read", "tool_use_id": "r", "tool_input": args,
+            "tool_response": {"content": text, "isError": False}}, scope=Scope(a, (b,)))
+    transcript = tmp_path / "s1.jsonl"
+    reads_session(transcript, a, [("r", args, text, False)])
+    captures = session_dir(store, "s1")
+    (unit,) = session_unit(transcript, a, "s1", host="pi", captures=captures,
+                           scope=Scope(a, (b,)))["units"]
+    assert (unit["path"], unit["origin"], unit.get("partial")) == (
+        "source.py", str(b.resolve()), True)
+    assert session_unit(transcript, a, "s1", host="pi", captures=captures)["units"] == []
+
+
+def test_the_session_primitives_build_and_absorb_one_unit_per_session(tmp_path):
+    """A session's unit is built from its own native transcript and absorbed apart from the
+    proposer's cadence: one unit per session, none without a real user message, and a re-fold
+    of a session replaces its unit instead of counting it twice."""
+    from tokeneconomizer.knowledge.digest import Digest, session_unit
+    (tmp_path / "source.txt").write_text("observed\n")
+    path = tmp_path / "primitive.jsonl"
+    path.write_text("\n".join(map(json.dumps, [
+        claude_prompt("read source.txt"), *claude_read(tmp_path, "source.txt")])))
+    quiet = tmp_path / "quiet.jsonl"
+    quiet.write_text("\n".join(map(json.dumps, claude_read(tmp_path, "source.txt", n=1))))
+    digest = Digest()
+    assert digest.retained() is False
+    digest.absorb(session_unit(path, tmp_path, "s0"))
+    assert (digest.retained(), [s["session"] for s in digest.sessions]) == (True, ["s0"])
+    digest.absorb(session_unit(quiet, tmp_path, "s1"))
+    digest.absorb(session_unit(path, tmp_path, "s0"))
+    assert [s["session"] for s in digest.sessions] == ["s0"]
+    assert len(digest.sessions[0]["units"]) == 1
+
+
+def test_a_session_is_absorbed_by_the_stage_without_advancing_the_proposer(tmp_path, monkeypatch):
+    """The stage builds and absorbs one session's unit by itself: its id, its reads and their
+    provenance are kept, the proposer's clock and the native window do not move and no proposer
+    runs, while a fold still absorbs and then ticks the proposer at its own cadence."""
+    from tokeneconomizer.microskills import distiller
+    (tmp_path / "source.txt").write_text("observed\n")
+    monkeypatch.setattr(distiller, "PROPOSE_EVERY", 1)
+    prompt = tmp_path / "absorb.jsonl"
+    prompt.write_text("\n".join(map(json.dumps, [
+        claude_prompt("read source.txt"), *claude_read(tmp_path, "source.txt"),
+        {"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": "sh", "name": "Bash", "input": {"command": "pytest"}}]}},
+        {"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "sh", "content": "passed"}]}}])))
+    quiet = tmp_path / "quiet.jsonl"
+    quiet.write_text("\n".join(map(json.dumps, claude_read(tmp_path, "source.txt", n=1))))
+    asked = []
+    stage = Knowledge("repo")
+    stage.workspace = tmp_path
+    stage.runner = lambda text, model: (asked.append(text),
+                                        ('{"extractors": [], "facts": []}', 7))[1]
+    unit = stage.absorb(prompt, iid="s0")
+    assert (unit["id"], unit["session"]) == ("s0/0", "s0")
+    assert [(kept["path"], kept["refs"]) for kept in unit["units"]] == [
+        ("source.txt", ["s0/0.0"])]
+    assert [session["session"] for session in stage.digest.sessions] == ["s0"]
+    assert (stage.now, stage.last_propose, stage.opt_tokens, stage.window) == (0, -1, 0, [])
+    assert asked == []
+    # Absorbing the same session again replaces its unit: one session is never counted twice.
+    stage.absorb(prompt, iid="s0")
+    assert [len(session["units"]) for session in stage.digest.sessions] == [1]
+    # A session that logged no real user message has no unit and leaves the digest as it was.
+    assert stage.absorb(quiet, iid="s1") is None
+    assert [session["session"] for session in stage.digest.sessions] == ["s0"]
+    # The fold is the same absorption followed by the native fold and its proposer tick.
+    stage.update(prompt, iid="s0")
+    assert (stage.now, stage.last_propose, stage.opt_tokens) == (1, 1, 7)
+    assert len(asked) == 1
+
+
+def test_a_multi_source_contract_is_admitted_in_one_cited_root_that_validates_it_whole(tmp_path):
+    """A proposal citing two reads of another checkout is admitted: one cited root validates its
+    whole contract, the origin of each source is kept, and the checkout the card would be
+    delivered in re-validates the contract it holds."""
+    a = checkout(tmp_path, "a", {"alpha.txt": "alpha\n", "beta.txt": "beta\n"})
+    b = checkout(tmp_path, "b", {"alpha.txt": "alpha\n", "beta.txt": "beta\n"})
+    stage = Knowledge("repo")
+    stage.workspace = a
+    fold_events(stage, tmp_path, "s0", [
+        claude_prompt("read both"), *claude_read(b, "alpha.txt"),
+        *claude_read(b, "beta.txt", n=1)], scope=Scope(a, (b,)))
+    assert stage._apply_proposals([], [knowledge_candidate(["s0/0.0", "s0/0.1"])]) == 1
+    (fact,) = stage.facts.values()
+    origin = str(b.resolve())
+    assert [proof["path"] for proof in fact.spec["proof"]] == ["alpha.txt", "beta.txt"]
+    assert fact.spec["provenance"] == {
+        "sources": [{"path": "alpha.txt", "session": "s0", "origin": origin},
+                    {"path": "beta.txt", "session": "s0", "origin": origin}],
+        "origin": origin}
+    assert stage.contract_valid(fact)
+    (a / "beta.txt").write_text("beta changed\n")
+    assert not stage.contract_valid(fact)
+
+
+def test_two_sessions_reading_one_checkout_keep_their_units_and_cite_its_provenance(tmp_path):
+    """Two distinct sessions reading two files of another checkout are two units, as two native
+    sessions always are, and one proposal citing both is admitted in that one cited root with a
+    provenance entry per session."""
+    a = checkout(tmp_path, "a", {"own.txt": "own\n"})
+    b = checkout(tmp_path, "b", {"alpha.txt": "alpha\n", "beta.txt": "beta\n"})
+    stage = Knowledge("repo")
+    stage.workspace = a
+    fold_events(stage, tmp_path, "s0", [
+        claude_prompt("read alpha"), *claude_read(b, "alpha.txt")], scope=Scope(a, (b,)))
+    fold_events(stage, tmp_path, "s1", [
+        claude_prompt("read beta"), *claude_read(b, "beta.txt")], scope=Scope(a, (b,)))
+    assert [(session["session"], [unit["path"] for unit in session["units"]])
+            for session in stage.digest.sessions] == [("s0", ["alpha.txt"]),
+                                                      ("s1", ["beta.txt"])]
+    assert stage._apply_proposals([], [knowledge_candidate(["s0/0.0", "s1/0.0"])]) == 1
+    (fact,) = stage.facts.values()
+    origin = str(b.resolve())
+    assert fact.spec["provenance"] == {
+        "sources": [{"path": "alpha.txt", "session": "s0", "origin": origin},
+                    {"path": "beta.txt", "session": "s1", "origin": origin}],
+        "origin": origin}
+
+
+def test_reads_of_two_checkouts_never_add_up_to_one_contract(tmp_path):
+    """Each of the two proofs is valid in the checkout it was read in, and still the proposal is
+    refused: one cited origin must validate the whole contract, so the observations of one
+    checkout never borrow the validity of another."""
+    a = checkout(tmp_path, "a", {"beta.txt": "a beta\n"})
+    b = checkout(tmp_path, "b", {"alpha.txt": "b alpha\n"})
+    c = checkout(tmp_path, "c", {"beta.txt": "c beta\n"})
+    stage = Knowledge("repo")
+    stage.workspace = a
+    fold_events(stage, tmp_path, "s0", [
+        claude_prompt("read both checkouts"), *claude_read(b, "alpha.txt"),
+        *claude_read(c, "beta.txt", n=1)], scope=Scope(a, (b, c)))
+    assert stage._apply_proposals([], [knowledge_candidate(["s0/0.0", "s0/0.1"])]) == 0
+    assert stage.rejected == {"stale-proof": 1}
+    assert stage.facts == {}
+
+
+def test_a_contract_no_single_cited_root_validates_is_refused(tmp_path):
+    """One proof valid only in `a` and another valid only in `b` are never combined: the proposal
+    is refused, because no cited root holds the whole contract."""
+    a = checkout(tmp_path, "a", {"alpha.txt": "a alpha\n", "beta.txt": "a beta\n"})
+    b = checkout(tmp_path, "b", {"alpha.txt": "b alpha\n", "beta.txt": "b beta\n"})
+    stage = Knowledge("repo")
+    stage.workspace = a
+    fold_events(stage, tmp_path, "s0", [
+        claude_prompt("read both"), *claude_read(a, "alpha.txt"),
+        *claude_read(b, "beta.txt", n=1)], scope=Scope(a, (b,)))
+    assert stage._apply_proposals([], [knowledge_candidate(["s0/0.0", "s0/0.1"])]) == 0
+    assert stage.rejected == {"stale-proof": 1}
+    assert stage.facts == {}
+
+
+def test_a_cited_origin_that_changed_is_not_replaced_by_the_target_checkout(tmp_path):
+    """An origin that no longer holds what was read refuses the proposal, even though the
+    checkout the fold runs in still holds the observed version: the target is not cited, so it
+    never stands in for an origin that became invalid."""
+    a = checkout(tmp_path, "a", {"source.txt": "observed\n"})
+    b = checkout(tmp_path, "b", {"source.txt": "observed\n"})
+    stage = Knowledge("repo")
+    stage.workspace = a
+    fold_events(stage, tmp_path, "s0", [
+        claude_prompt("read the worktree"), *claude_read(b, "source.txt")],
+        scope=Scope(a, (b,)))
+    (b / "source.txt").write_text("changed\n")
+    assert stage._apply_proposals([], [knowledge_candidate(["s0/0.0"],
+                                                           claim="Source is observed")]) == 0
+    assert stage.rejected == {"stale-proof": 1}
+    assert stage.facts == {}
+
+
+def test_an_inaccessible_cited_origin_refuses_the_proposal(tmp_path):
+    """A cited origin that is gone proves nothing: the proposal is refused rather than
+    verified against whichever root is still reachable."""
+    import shutil
+    a = checkout(tmp_path, "a", {"source.txt": "observed\n"})
+    b = checkout(tmp_path, "b", {"source.txt": "observed\n"})
+    stage = Knowledge("repo")
+    stage.workspace = a
+    fold_events(stage, tmp_path, "s0", [
+        claude_prompt("read the worktree"), *claude_read(b, "source.txt")],
+        scope=Scope(a, (b,)))
+    shutil.rmtree(b)
+    assert stage._apply_proposals([], [knowledge_candidate(["s0/0.0"],
+                                                           claim="Source is observed")]) == 0
+    assert stage.rejected == {"stale-proof": 1}
+
+
+def test_an_attested_workspace_without_git_supplies_the_provenance_the_target_revalidates(
+        tmp_path):
+    """A benchmark attempt's workspace has no git and no remote: the harness attests it, the
+    observation is proved against it, and the checkout that would inject the card re-validates
+    the contract. No remote, repository or proof is invented here."""
+    target = checkout(tmp_path, "checkout", {"solution.py": "def solve():\n    return 1\n"})
+    attempt = checkout(tmp_path, "attempt", {"solution.py": "def solve():\n    return 1\n"})
+    assert not any(root.joinpath(".git").exists() for root in (target, attempt))
+    stage = Knowledge("repo")
+    stage.workspace = target
+    fold_events(stage, tmp_path, "s0", [
+        claude_prompt("read the attempt's file"), *claude_read(attempt, "solution.py")],
+        scope=Scope(target, (attempt,)))
+    assert stage._apply_proposals([], [knowledge_candidate(["s0/0.0"],
+                                                           claim="Solve returns one")]) == 1
+    (fact,) = stage.facts.values()
+    assert fact.spec["provenance"]["origin"] == str(attempt.resolve())
+    assert stage.contract_valid(fact)
+    (target / "solution.py").write_text("def solve():\n    return 2\n")
+    assert not stage.contract_valid(fact)

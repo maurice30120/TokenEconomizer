@@ -22,7 +22,10 @@ running INSIDE pi: the child inherits PI_SESSION_ID, PI_SESSION_FILE, PI_CODING_
 the model/reasoning variables of whatever session launched the sweep. Left alone, every
 task-run would attach to the operator's session. `run_env` therefore DROPS every `PI_*`
 variable, and `build_argv` pins `--agent-dir` (settings, extensions, auth) at a per-task
-directory, `--no-session` (nothing to attach to) and `--no-mcp`.
+directory, `--no-session` (nothing to attach to) and `--no-mcp`. The ONE caller that wants
+pi's own session is the Knowledge lane: it passes `persist=True` and names the file it reads
+in `PI_SESSION_FILE`, so an attempt's transcript is the one pi wrote, never a reconstruction
+of the events it printed.
 
 Tool names, as this agent spells them: `bash`, `read`, `write`, `edit`. The network tools
 are not built in, so a pi lane's network block is the bash guard's job alone.
@@ -68,10 +71,22 @@ def pi_bin():
     `Error: Unknown option: --agent-dir`, which reads downstream as a model that failed the
     task. The managed install is the one `pi` itself upgrades and the one this harness runs
     under, so it wins regardless of PATH order.
+
+    `PI_BIN` is EXACT and is the one candidate that does not fall through: it is the binary
+    the operator named, so an unset one is a default while a set-but-unusable one is an
+    error. Falling back would run a CLI nobody chose while `run_config.json` records the
+    pinned model and the launch looks healthy -- a campaign measured on a binary it did not
+    name.
     """
-    for candidate in (os.environ.get("PI_BIN"),
-                      os.path.expanduser(MANAGED_BIN),
-                      shutil.which("pi")):
+    explicit = os.environ.get("PI_BIN")
+    if explicit:
+        if not (os.path.isfile(explicit) and os.access(explicit, os.X_OK)):
+            raise RuntimeError(
+                f"PI_BIN={explicit!r} is not an executable file. Unset PI_BIN to let the "
+                f"lane pick the managed install ({os.path.expanduser(MANAGED_BIN)}) or PATH, "
+                f"or point it at a pi that exists and can be executed.")
+        return explicit
+    for candidate in (os.path.expanduser(MANAGED_BIN), shutil.which("pi")):
         if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
             return candidate
     return ""
@@ -137,14 +152,19 @@ def provider_for(model):
     Both are explicit on purpose. A lane that let the CLI fall back to whatever the
     operator's settings prefer would record `model` for a run that may have billed a
     different provider, which is exactly the cost basis this harness refuses to blur. So an
-    unprefixed id on a lane with no TE_PI_PROVIDER is an error, not a guess.
+    unprefixed id on a lane with no TE_PI_PROVIDER is an error, not a guess -- including the
+    DeepSeek lane, whose ids (`deepseek-v4-1-flash-1017`) name no vendor at all.
     """
-    explicit = os.environ.get("TE_PI_PROVIDER")
+    explicit = (os.environ.get("TE_PI_PROVIDER") or "").strip()
     if explicit:
         return explicit
     if model and "/" in model:
         return model.split("/", 1)[0]
-    return "mistral"
+    raise RuntimeError(
+        f"pi: model {model!r} names no provider and TE_PI_PROVIDER is unset. The CLI would "
+        f"otherwise use whatever provider the operator's settings prefer, which is not a "
+        f"cost basis: set TE_PI_PROVIDER (e.g. mistral, deepseek) or pass a vendor-prefixed "
+        f"model id (e.g. mistral/{model or 'MODEL'}).")
 
 
 def agent_dir(run_dir_path):
@@ -170,10 +190,18 @@ def run_env(extra=None):
 
 def build_argv(prompt, *, binary="pi", agent_dir_path, model, provider=None, thinking=None,
                exclude_tools=(), extensions=(), extra=(), no_tools=False,
-               context_files=True, approve=True):
-    """The one invocation: headless, JSON, no session, isolated config dir."""
-    argv = [binary, "-p", prompt, "--mode", "json", "--no-session",
-            "--agent-dir", agent_dir_path]
+               context_files=True, approve=True, persist=False):
+    """The one invocation: headless, JSON, isolated config dir, and -- with `persist` -- a
+    session of its own.
+
+    `persist` is for the Knowledge lane alone, which sets `PI_SESSION_FILE` to a file it
+    names per attempt and then folds pi's own recording of that attempt. Every other caller
+    keeps `--no-session`: there is nothing to attach to, and a lane that attached to the
+    operator's session would write into it.
+    """
+    argv = [binary, "-p", prompt, "--mode", "json", "--agent-dir", agent_dir_path]
+    if not persist:
+        argv.append("--no-session")
     if provider:
         argv += ["--provider", provider]
     if model:
@@ -207,12 +235,23 @@ def parse_stream(lines):
 
     Contract, shared with `_segment_usage`/`_row_from_segment`: the same token key names the
     other lanes use, `num_turns` for accounted turns, and the vendor's own dollar figure.
+
+    Two absences are possible and neither is a zero:
+
+      * a `turn_end` with no `usage` block -- the turn happened, its tokens were not stated.
+        The measured turns are still summed and the whole segment is flagged
+        `usage_incomplete` (a lower bound), because a flat zero would read as a free turn;
+      * turns that state no `cost.total` -- the dollars are then a lower bound too, flagged
+        by `cost_usd_vendor_incomplete`, while `cost_usd_vendor: None` still means NO turn
+        reported a cost at all (unknown, not free).
     """
     usage = {"input_tokens": 0, "cache_read_input_tokens": 0,
              "cache_creation_input_tokens": 0, "output_tokens": 0}
     turns = 0
     cost = 0.0
     errors = 0
+    turns_without_usage = 0
+    turns_with_cost = 0
     tool_calls = []
     for line in lines or ():
         line = (line or "").strip()
@@ -232,20 +271,31 @@ def parse_stream(lines):
             message = event.get("message") or {}
             if message.get("stopReason") == "error":
                 errors += 1
-            u = message.get("usage") or {}
+            u = message.get("usage")
+            if not isinstance(u, dict) or not u:
+                turns_without_usage += 1
+                continue
             usage["input_tokens"] += int(u.get("input") or 0)
             usage["output_tokens"] += int(u.get("output") or 0)
             usage["cache_read_input_tokens"] += int(u.get("cacheRead") or 0)
             usage["cache_creation_input_tokens"] += int(u.get("cacheWrite") or 0)
-            cost += float(((u.get("cost") or {}).get("total")) or 0.0)
+            reported = ((u.get("cost") or {}).get("total"))
+            if reported is None:
+                continue
+            turns_with_cost += 1
+            cost += float(reported)
     usage.update({
         "num_turns": turns,
         "n_api_calls": turns,
         "tokens_source": "json_stream",
         "stream_output_tokens": usage["output_tokens"],
-        "cost_usd_vendor": round(cost, 6) if cost else None,
+        "cost_usd_vendor": round(cost, 6) if turns_with_cost else None,
+        "cost_usd_vendor_incomplete": bool(turns_with_cost) and turns_with_cost < turns,
         "is_error": bool(turns) and errors == turns,
-        "usage_incomplete": False,
+        "usage_incomplete": bool(turns_without_usage),
+        "usage_incomplete_reason": (
+            f"{turns_without_usage} of {turns} turn_end events carried no usage"
+            if turns_without_usage else ""),
         "output_tokens_missing": False,
         "num_turns_recovered": False,
         "tool_calls": tool_calls,
@@ -262,10 +312,45 @@ def merge_usage(a, b):
     costs = [x for x in ((a or {}).get("cost_usd_vendor"),
                          (b or {}).get("cost_usd_vendor")) if x is not None]
     out["cost_usd_vendor"] = round(sum(costs), 6) if costs else None
+    # A segment that reported no cost at all makes the sum a lower bound, exactly as a
+    # partly-reported one does: neither half may disappear into the merged figure.
+    out["cost_usd_vendor_incomplete"] = (
+        any(bool((x or {}).get("cost_usd_vendor_incomplete")) for x in (a, b))
+        or (bool(costs) and len(costs) < 2))
     out["tool_calls"] = ((a or {}).get("tool_calls") or []) + ((b or {}).get("tool_calls") or [])
     out["is_error"] = bool((a or {}).get("is_error")) and bool((b or {}).get("is_error"))
+    # Incompleteness is CUMULATIVE: an interrupted segment makes the task's accounting a
+    # lower bound however complete the other segment was.
+    reasons = [r for r in ((a or {}).get("usage_incomplete_reason"),
+                           (b or {}).get("usage_incomplete_reason")) if r]
+    out["usage_incomplete"] = any(bool((x or {}).get("usage_incomplete")) for x in (a, b))
+    if reasons:
+        out["usage_incomplete_reason"] = "; ".join(dict.fromkeys(reasons))
     out.setdefault("tokens_source", "json_stream")
     return out
+
+
+def segment_diagnostic(usage, *, stopped="", returncode=None):
+    """Why this segment's accounting is a LOWER BOUND, or "" when it is complete.
+
+    The stream can be incomplete in itself (`parse_stream` flags turns that stated no
+    usage), or because the segment ENDED EARLY: a segment this harness stopped (task
+    timeout, spiral guard) or a pi killed by a signal never reported its last turn. `stopped`
+    names the stop, so the diagnostic says which bound was hit. `returncode=None` means the
+    exit status is unknown, which is not evidence of a clean exit -- it is simply not
+    evidence either way, so only a NEGATIVE status is read as a signal death.
+    """
+    reasons = []
+    existing = (usage or {}).get("usage_incomplete_reason")
+    if existing:
+        reasons.append(existing)
+    if stopped:
+        reasons.append(f"segment stopped by {stopped} before pi finished")
+    elif returncode is not None and returncode < 0:
+        reasons.append(f"pi was killed by signal {-returncode} before reporting its last turn")
+    if not (usage or {}).get("num_turns"):
+        reasons.append("pi reported no completed turn, so no usage was measured")
+    return "; ".join(dict.fromkeys(reasons))
 
 
 def text_from_stream(lines):

@@ -44,6 +44,7 @@ from ..trace.copilot import copilot_prompts, copilot_replies
 from ..trace.pi import pi_prompts, pi_replies
 from .observation import reads, records
 from .proof import resolve_symbol
+from .provenance import Scope
 
 SESSIONS = 8         # sessions in the digest, newest by their newest message emission time
 BUDGET = 16_000      # characters of observations one session retains; its messages are not charged
@@ -51,25 +52,32 @@ MESSAGE_CAP = 2_000  # characters of a user message kept as its work sequence's 
 VERSION_CHARS = 12   # how much of a version the proposer is shown
 
 
-def session_unit(transcript, root, iid, host="claude", captures=None):
+def session_unit(transcript, root, iid, host="claude", captures=None, scope=None):
     """One finished session as one digest unit, or None when it logged no real user message.
 
-    `transcript` is what the agent logged and `root` the workspace the reads are proved against;
-    `captures` is that session's Pi capture directory, if any. Every real user message opens a
-    work sequence, which keeps its own bounded message and the reads that followed it, while all
-    of them share one budget in read order -- two requests are never two units. A read before the
-    first real message belongs to no sequence and is dropped. A comment belongs to the reads of
-    the last call series that returned reads: its text is attached before that reply's own calls
-    close the series, so the text a host writes beside the next call still belongs to the results
-    before it (see `_attach`). The unit is ordered by the emission time of the session's newest
-    datable message. Its refs keep the `session/sequence.rank` form (`s<iid>/<sequence>.<rank>`),
-    with the rank counted inside the work sequence the read belongs to.
+    `transcript` is what the agent logged and `root` the checkout the session runs in;
+    `captures` is that session's Pi capture directory, if any; `scope` names the other roots
+    the caller attests the session's reads may come from -- another checkout of the same
+    logical repository, or the workspace a harness attests for one benchmark attempt -- and
+    defaults to `root` alone (see `provenance.Scope`). An observation read in another attested
+    root keeps that root, so its proof answers for the code of the checkout it was read in and
+    admission can tell which root a citation's evidence belongs to. Every real user message
+    opens a work sequence, which keeps its own bounded message and the reads that followed it,
+    while all of them share one budget in read order -- two requests are never two units. A read
+    before the first real message belongs to no sequence and is dropped. A comment belongs to
+    the reads of the last call series that returned reads: its text is attached before that
+    reply's own calls close the series, so the text a host writes beside the next call still
+    belongs to the results before it (see `_attach`). The unit is ordered by the emission time
+    of the session's newest datable message. Its refs keep the `session/sequence.rank` form
+    (`s<iid>/<sequence>.<rank>`), with the rank counted inside the work sequence the read
+    belongs to.
     """
     events = records(transcript, host)
     prompts = sorted(_prompts(events, host), key=lambda prompt: prompt[0])
     if not prompts:
         return None
-    found = reads(events, root, host=host, captures=captures)
+    found = reads(events, root, host=host, captures=captures,
+                  scope=scope if scope is not None else Scope(root))
     replies = sorted(_replies(events, host), key=lambda reply: reply[0])
     dated = [emitted for _position, emitted, _text in prompts if emitted is not None]
     session = {"id": f"{iid}/0", "session": iid, "emitted": max(dated, default=None),
@@ -179,7 +187,8 @@ def _merge(existing, unit):
     said about either read: the comments travel with the unit, in read order.
     """
     if existing["path"] != unit["path"] or _version(unit) is None \
-            or _version(existing) != _version(unit):
+            or _version(existing) != _version(unit) \
+            or existing.get("origin") != unit.get("origin"):
         return None
     refs = existing["refs"] + unit["refs"]
     if not existing.get("partial") or not unit.get("partial"):
@@ -193,13 +202,16 @@ def _merge(existing, unit):
     for number, text in _lines(unit).items():
         kept.setdefault(number, text)
     start, end = min(first, start), max(end, last)
-    return {"path": existing["path"], "refs": refs, "partial": True,
-            "version": existing["version"],
-            "content": "\n".join(kept[number] for number in range(start, end)),
-            "symbols": dict(existing.get("symbols") or {}, **unit.get("symbols") or {}),
-            "observed": {"reads": [{"offset": start, "lines": end - start}],
-                         "total_lines": unit["observed"]["total_lines"]},
-            **_said(existing, unit)}
+    merged = {"path": existing["path"], "refs": refs, "partial": True,
+              "version": existing["version"],
+              "content": "\n".join(kept[number] for number in range(start, end)),
+              "symbols": dict(existing.get("symbols") or {}, **unit.get("symbols") or {}),
+              "observed": {"reads": [{"offset": start, "lines": end - start}],
+                           "total_lines": unit["observed"]["total_lines"]},
+              **_said(existing, unit)}
+    if existing.get("origin"):
+        merged["origin"] = existing["origin"]
+    return merged
 
 
 def _said(first, second):
@@ -234,13 +246,17 @@ def _candidates(session_id, sequence, found):
 
     Each read takes the ref of its own rank in the sequence -- a unit the budget drops leaves a
     gap, never a silent replacement -- and reads of one path on one version share a unit, so a
-    repeated read costs its characters once and keeps its own ref and provenance. The comments a
-    read was followed by travel with it, so a unit that absorbed it keeps them (`_merge`).
+    repeated read costs its characters once and keeps its own ref and provenance. The root a
+    read was proved against travels with it, and only reads of that same root share a unit: the
+    same relative path in two checkouts is two files. The comments a read was followed by travel
+    with it, so a unit that absorbed it keeps them (`_merge`).
     """
     candidates = []
     for rank, read in enumerate(found):
         unit = {key: value for key, value in read["record"].items() if key != "excerpt"}
         unit["path"] = read["path"]
+        if read.get("origin"):
+            unit["origin"] = read["origin"]
         unit["refs"] = [_ref(session_id, sequence, rank)]
         if read.get("comments"):
             unit["comments"] = list(read["comments"])
@@ -475,17 +491,19 @@ class Digest:
 
     def evidence(self, entry, root):
         """Resolve one proposal entry (`{ref, symbol?}`) against the retained digest: the contract
-        proving what the source says and the session it was observed in, or a reason it cannot
-        back the fact.
+        proving what the source says, the session it was observed in, the root that observation
+        was proved against, or a reason it cannot back the fact.
 
-        A ref that no citable retained observation carries -- unknown, dropped by a session's
-        budget, or never shown because no symbol its lines crossed could prove it -- is
-        `out-of-digest`, so a fragment the proposer was not shown proves nothing. A partial
-        read proves only a declaration its lines crossed and never falls back to the file
-        (`partial-needs-symbol`, `symbol-not-observed`), and a ref never answers through a
-        sibling fragment of the same entry. A complete read proves the declaration its
-        `symbol` designates, under the qualified form the code names it by; a name the file
-        does not declare (`symbol-absent`) or several declarations answer to
+        The root is the observation's own when it was read in another attested checkout, and
+        `root` -- the session's checkout -- otherwise: a proof is relative to the root its read
+        happened in, so that is where admission checks it. A ref that no citable retained
+        observation carries -- unknown, dropped by a session's budget, or never shown because no
+        symbol its lines crossed could prove it -- is `out-of-digest`, so a fragment the proposer
+        was not shown proves nothing. A partial read proves only a declaration its lines crossed
+        and never falls back to the file (`partial-needs-symbol`, `symbol-not-observed`), and a
+        ref never answers through a sibling fragment of the same entry. A complete read proves
+        the declaration its `symbol` designates, under the qualified form the code names it by; a
+        name the file does not declare (`symbol-absent`) or several declarations answer to
         (`symbol-ambiguous`) proves nothing and falls back to nothing, while declarations that
         cannot be read at all -- no grammar, no parser, a file that does not parse -- keep the
         whole-file proof with its fallback record. The proof is returned unverified:
@@ -495,29 +513,32 @@ class Digest:
                  for unit in session["units"]
                  if entry["ref"] in unit["refs"] and citable(unit)]
         if len(units) != 1:
-            return None, None, "out-of-digest"
+            return None, None, None, "out-of-digest"
         session, unit = units[0]
+        origin = unit.get("origin") or root
         symbol = entry.get("symbol")
         if unit.get("partial"):
             symbols = unit.get("symbols") or {}
             if symbol is None:
-                return None, None, "partial-needs-symbol"
+                return None, None, None, "partial-needs-symbol"
             name = _crossed_name(symbols, symbol)
             proof = symbols.get(name) if name is not None else None
             if proof is None:
-                return None, None, "symbol-not-observed"
-            return dict(proof, observed=dict(unit["observed"])), session, None
+                return None, None, None, "symbol-not-observed"
+            return dict(proof, observed=dict(unit["observed"])), session, origin, None
         if symbol is not None:
             content = unit.get("content")
-            proof, reason = (resolve_symbol(root, unit["path"], content.encode("utf-8"), symbol)
+            proof, reason = (resolve_symbol(origin, unit["path"], content.encode("utf-8"),
+                                            symbol)
                              if isinstance(content, str) else (None, "symbol-unresolvable"))
             if reason is None:
-                return dict(proof), session, None
+                return dict(proof), session, origin, None
             if reason != "symbol-unresolvable":
-                return None, None, reason
+                return None, None, None, reason
             return dict(unit["proof"], kind="file",
-                        fallback={"symbol": symbol, "reason": "symbol-unresolvable"}), session, None
-        return dict(unit["proof"]), session, None
+                        fallback={"symbol": symbol, "reason": "symbol-unresolvable"}), \
+                session, origin, None
+        return dict(unit["proof"]), session, origin, None
 
     def state(self):
         """The digest as the Knowledge state stores it, under its own key."""

@@ -70,7 +70,7 @@ def test_pi_hook_learns_from_recorded_active_sessions(tmp_path, monkeypatch):
     counts = []
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import Pi
-    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.knowledge.stage import Knowledge
     ctx = LiveContext.build(Pi(), str(repo), env)
     for i in range(5):
         transcript = tmp_path / f"s{i}.jsonl"
@@ -81,7 +81,7 @@ def test_pi_hook_learns_from_recorded_active_sessions(tmp_path, monkeypatch):
             f.write("\n" + json.dumps({"type": "message", "id": "c", "parentId": "y", "message": {"role": "assistant", "content": [{"type": "toolCall", "id": "t", "name": "bash", "arguments": {"command": "pytest"}}]}}))
             f.write("\n" + json.dumps({"type": "message", "id": "d", "parentId": "c", "message": {"role": "toolResult", "toolCallId": "t", "toolName": "bash", "isError": False, "content": [{"type": "text", "text": "passed"}]}}))
         run_session(env, str(repo), f"s{i}", str(transcript), host="pi")
-        stage = Knowledge.load(workspace_id(ctx.repo.label, str(repo)), ctx.mech_dir)
+        stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
         stage.workspace = repo
         # A call naming the covered file is the only way the card reaches a context.
         mentions = [(s, p, match_strength("cat source.txt", s, k), k)
@@ -105,7 +105,7 @@ def test_pi_hook_learns_from_recorded_active_sessions(tmp_path, monkeypatch):
     call(env, dict(read, hook_event_name="SessionEnd", reason="other",
                    transcript_path=str(tmp_path / "s0.jsonl")), host="pi")
     read_row = next(row for row in ctx.store.read_lines("ledger.jsonl") if row["session_id"] == "read")
-    fid = next(iter(Knowledge.load(workspace_id(ctx.repo.label, str(repo)), ctx.mech_dir).facts))
+    fid = next(iter(Knowledge.load(ctx.repo.key, ctx.mech_dir).facts))
     assert read_row["knowledge"]["injected_cards"] == [fid]
     assert read_row["knowledge"]["injected_tokens"] > 0
     from tokeneconomizer.plugin import cli
@@ -411,7 +411,7 @@ def test_a_partial_read_that_covers_the_file_is_a_complete_observation(tmp_path)
 def test_a_pi_partial_read_reaches_the_fold_creates_and_invalidates_knowledge(tmp_path, monkeypatch):
     from tests.test_live_hooks import call, run_session
     from tokeneconomizer.knowledge.capture import load, session_dir
-    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.knowledge.stage import Knowledge
     from tokeneconomizer.plugin import sidecall
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import Pi
@@ -442,7 +442,7 @@ def test_a_pi_partial_read_reaches_the_fold_creates_and_invalidates_knowledge(tm
         assert load(captures)["r"]["version"] == hashlib.sha256(SOURCE).hexdigest()
         run_session(env, str(repo), f"s{i}", str(transcript), host="pi")
         assert load(captures) == {}, "the fold takes the capture and removes it"
-    stage = Knowledge.load(workspace_id(ctx.repo.label, str(repo)), ctx.mech_dir)
+    stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
     stage.workspace, stage.host = repo, "pi"
     assert len(stage.facts) == 1
     assert next(iter(stage.facts.values())).spec["proof"][0]["kind"] == "symbol"

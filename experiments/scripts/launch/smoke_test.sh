@@ -216,6 +216,43 @@ newest = sorted(stamps)[-1]
 print("  ok  6 run dirs kept, 3 rows aggregated, newest attempt wins (%s)" % newest)
 ' "$WORK/rerun/index/all_rows.csv" || fail "re-run de-duplication"
 
+echo "[smoke] an interrupted series restarts into a FRESH root, and is not skipped"
+# A Web-Bench task is graded cumulatively on the project the earlier tasks built, so one
+# series' rows belong to ONE invocation: the historical resume (`--fresh` in the same cell
+# root) leaves the new rows beside the previous invocation's. The launcher therefore decides
+# completeness on aggregate.py's state line (`compared` + `problems`), not on a row count,
+# and `--restart` moves the old series root aside before re-running from task 0.
+RST="$WORK/restart"
+"$PY" "$HERE/../run_experiment.py" \
+  --arm baseline --agent claude --repo pydata/xarray --seed 0 \
+  --adapter swebench --tasks-file "$TASKS" \
+  --results-root "$RST" --runner stub --fresh >/dev/null 2>&1 || fail "first full series"
+CELL="$(te_cell_dir "$RST" baseline pydata/xarray 0)"
+state="$(te_cell_state "$CELL")"
+te_cell_complete 3 "$state" || fail "a complete cell was not recognised: $state"
+[[ "$(te_cell_field compared "$state")" == "3" ]] || fail "compared != 3: $state"
+rm -rf "$CELL"/*__002__*          # the third task's run dir never got written
+state="$(te_cell_state "$CELL")"
+te_cell_complete 3 "$state" && fail "an interrupted cell was reported complete: $state"
+"$PY" "$HERE/../run_experiment.py" \
+  --arm baseline --agent claude --repo pydata/xarray --seed 0 \
+  --adapter swebench --tasks-file "$TASKS" \
+  --results-root "$RST" --runner stub --fresh --restart >/dev/null 2>&1 || fail "restart run"
+state="$(te_cell_state "$CELL")"
+te_cell_complete 3 "$state" || fail "the restarted series is not complete: $state"
+ARCH="$(ls -d "$RST"/_restarts/*/baseline/xarray_s0 2>/dev/null)"
+[[ -n "$ARCH" && -d "$ARCH" ]] || fail "the interrupted trials were not archived"
+N_ARCH=$(find "$ARCH" -name row.json | wc -l)
+[[ "$N_ARCH" -eq 2 ]] || fail "the archive holds $N_ARCH run dirs, expected the 2 old trials"
+"$PY" "$HERE/../aggregate.py" "$RST" >/dev/null 2>&1 || fail "aggregate the restarted tree"
+"$PY" -c '
+import csv, sys
+cells = list(csv.DictReader(open(sys.argv[1])))
+assert len(cells) == 1, "the archive was indexed as an arm: %s" % [c["arm"] for c in cells]
+assert cells[0]["arm"] == "baseline" and cells[0]["n_tasks"] == "3", cells[0]
+print("  ok  interrupted -> archived -> complete; the archive is not an arm")
+' "$RST/index/summary_by_cell.csv" || fail "the archive leaked into the index"
+
 echo "[smoke] the tree is <agent>_<domain>, and ANTHROPIC_BASE_URL is not an input"
 # Claude Code bills the Anthropic API on ANTHROPIC_API_KEY. A base URL left in the
 # environment must neither rename a tree nor reach the agent: te_check_routing says it is

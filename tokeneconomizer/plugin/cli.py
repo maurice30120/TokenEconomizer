@@ -245,8 +245,8 @@ def cmd_status(args):
                                                       ctx.host.name)},
         "loopguard": {"mode": cfg.loopguard, "envelope": env_tracker.envelope,
                       "ended_green_turns": len(env_tracker.resolved_turns)},
-        "knowledge": knowledge_cli.status_row(cfg.knowledge, ledger, ctx.repo.label,
-                                              ctx.repo.root, ctx.mech_dir),
+        "knowledge": knowledge_cli.status_row(cfg.knowledge, ledger, ctx.repo.key,
+                                              ctx.mech_dir),
         "history": history.summary(ctx),
         "ledger": ledger})
     if getattr(args, "explain", False):
@@ -361,7 +361,7 @@ def cmd_knowledge(args):
     ctx = _ctx(args)
     mechanism_dir = os.path.join(ctx.store.base, "mechanisms")
     if args.action == "show":
-        return knowledge_cli.show(ctx.repo.label, ctx.repo.root, mechanism_dir)
+        return knowledge_cli.show(ctx.repo.key, ctx.repo.root, mechanism_dir)
     if not args.ids:
         print(f"`knowledge {args.action}` needs the id of at least one entry; `knowledge` "
               f"lists them")
@@ -373,7 +373,7 @@ def cmd_knowledge(args):
         with ctx.store.locked("mechanisms") as got:
             if not got:
                 raise fold.Busy("a fold of this repository's sessions holds its state")
-            return knowledge_cli.forget(ctx.repo.label, ctx.repo.root, mechanism_dir,
+            return knowledge_cli.forget(ctx.repo.key, mechanism_dir,
                                         args.ids, undo=args.action == "unforget")
     except fold.Busy as e:
         print(f"not changed: {e}; try again in a moment")

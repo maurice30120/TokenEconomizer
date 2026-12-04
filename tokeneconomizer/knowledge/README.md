@@ -114,7 +114,12 @@ computes the proofs itself, so the proposal never carries one. Several refs may 
 mechanism, but one complete read -- or one symbol a partial read crossed -- is enough. The
 citation rule above is the prompt's; admission keeps its own rules unchanged and proves what
 the claim names, so a relation that names a file it never cited is refused as an uncovered
-file. The proposer runs on the existing micro-skills proposal cadence, but not on the native
+file. The prompt also carries the catalogue of the Knowledge already stored -- each entry's
+identity and description -- so a proposer can revise one instead of restating it under a new id.
+That catalogue lists every entry the current checkout's code still proves, with no injection
+allowance applied: it is not cut to the cards or the tokens one delivery may carry. An entry this
+checkout cannot prove is masked from it, exactly as it is masked from delivery, and stays in the
+stock. The proposer runs on the existing micro-skills proposal cadence, but not on the native
 grounding gate: the proofs are the evidence, so a Knowledge is admitted and injectable in the
 same cycle, with no
 second session and no confirmation count. When the native proposer is active and at least one
@@ -134,15 +139,60 @@ proposer: the usage the runner reports, else an estimate (the prompt at 1x, the 
 CLI that reports no usage is not free. There is no per-kind breakdown of that cost.
 Verification is local. A session is folded once, so messages a resumed session appends never
 re-enter the digest.
-State is isolated by workspace path, and the path is built in one place
-(`knowledge/paths.py`), so the fold that writes it, the CLI that inspects it and the state file
-an earlier version left agree. `te knowledge` is Knowledge's own command: it lists the entry's
-identity, revision, lifecycle, proof status, source session and path, and the lines a partial
-read actually returned, including forgotten records; it reads a state Knowledge already has
-with `knowledge` on or off, and creates nothing when there is none. Use `te knowledge forget
-ID` to suppress one and `te knowledge unforget ID` to restore its saved lifecycle; injection
-still requires a valid proof and an unretired lifecycle. `te microskills` shows the native
-Facts alone, and `te status` keeps the summary line of both mechanisms.
+
+## One repository, one stock
+
+The stock is the logical repository's, not a checkout's. A stage is filed under the repository's
+native identity (`plugin.paths.repo_identity`): the normalized `origin` remote when the checkout
+has one -- one stock for every clone, linked worktree and re-clone of that repository -- else the
+real path of its main checkout, else the directory the session runs in. Nothing is keyed on a
+folder name, a branch or a session's own path, and each host keeps its own state beside the
+others, so a distinct repository and a distinct host stay isolated by the rules the plugin
+already has. The path is built in one place (`knowledge/paths.py`), so the fold that writes it,
+the CLI that inspects it and the frames that read it cannot disagree.
+
+A Knowledge learned in one checkout is therefore found from the other checkouts of the repository
+and re-validated against the code really present in the one that would deliver it: the entry is
+given where every proof verifies there, and nowhere else. Divergent code masks a card in the
+checkout that diverged and only there -- it is neither injected, nor retired, nor erased, and it
+comes back as soon as that code matches the observed version again, with no fold and no manual
+action in between. A card learned in another worktree is masked, not lost.
+
+The stock is fresh, and the file name is a compatibility surface for its own shape only. Before
+the stock was shared, every checkout was filed under its own real path
+(`knowledge_state/<repo label>--<path digest>.json`); those files keep their name and stay exactly
+where they are -- no version of this one reads, migrates, converts or deletes them, and no key it
+derives for a repository can equal theirs. A repository that learned under the earlier layout
+starts an empty shared stock and learns again from its next sessions.
+
+`te knowledge` is Knowledge's own command: it lists the entry's identity, revision, lifecycle,
+proof status in the checkout it runs in, source session and path -- and the checkout a source was
+read in, when it is not this one -- and the lines a partial read actually returned, including
+forgotten records; it reads the repository's stock from whichever checkout it runs in, works with
+`knowledge` on or off, and creates nothing when there is none. Use `te knowledge forget ID` to
+suppress one and `te knowledge unforget ID` to restore its saved lifecycle; injection still
+requires a valid proof and an unretired lifecycle. `te microskills` shows the native Facts alone,
+and `te status` keeps the summary line of both mechanisms.
+
+A shared stock keeps the versions of one mechanism side by side, because an entry can be valid
+in a checkout this one is not. A revision is a revision of the *same* contract: a candidate
+proposed on the same proofs -- whatever order it cites them in -- revises the entry under its
+identity, and replaces its claim, injection and detector at once. A candidate proposed on other
+proofs is another version of the mechanism, not a revision of this one, so it becomes a
+**variant**: a new identity of its own, at its first revision, standing on its own proofs, while
+the entry it varies is left exactly as it was -- another checkout may still verify it. Each is
+delivered where its own code holds, and neither is ever merged into the other or erased by it.
+
+Contracts are compared deterministically and over the contract alone: the fields a proof is
+verified by -- a file's path and hash, plus a symbol's qualified name, language and analysis
+versions -- and never the order the sources were cited in, nor the sessions and the checkout they
+were read in, which are provenance recorded beside the proof. A file proof and a symbol proof of
+the same bytes are therefore two different contracts. Two entries making the same description --
+the case of a claim and the spaces around it say nothing -- on an equivalent contract are one
+mechanism on one version, and the second is refused as an exact duplicate (`duplicate`) wherever
+in the stock it already stands. The same description on other proofs may exist as a variant, and
+two distinct mechanisms may stand on the same proofs. Neither comparison infers meaning and
+neither calls a model.
 
 ## When Knowledge is injected
 
@@ -232,7 +282,8 @@ after the tool result, as the next table shows.
 | Claude Code | `hookSpecificOutput.additionalContext`, followed in the same turn (`docs/PLUGIN.md`, earlier verification) | after the result | not re-probed here; context goes to the end of the conversation |
 
 Not verified for this trigger, so nothing is injected: Codex (it reads through the shell, with no
-file-reading tool), Cursor, Antigravity, Grok, Droid, opencode, Hermes.
+file-reading tool), Cursor, Antigravity, Grok, Droid, opencode, Hermes. On Copilot the delivery is
+also the display: the block of that row is what the CLI user reads ("What the person sees" above).
 
 Each Knowledge actually injected is logged, one line per Knowledge, in the repository's
 `events.jsonl` (the log of the native `inject` events) as `kind: "knowledge"` with
@@ -262,10 +313,44 @@ entry, which keeps its identity, revision and lifecycle while it waits. What jud
 is its proof, never a command -- its `detector` carries the proof marker, `{"kind": "proof"}` --
 so no folded session confirms or contradicts it: it stays ACTIVE until a person forgets it with
 `te knowledge forget`, and a lifecycle an earlier version retired stays retired. A revised
-Knowledge keeps its identity, replaces its stored claim, injection, detector and contract at
-once, and needs no new confirmation. Earlier context in a conversation cannot be removed
+Knowledge keeps its identity and replaces its stored claim, injection and detector at once, on
+one condition: it proves the same things as the entry it revises. A candidate proposed on other
+proofs becomes a variant of that entry instead of replacing it (see "One repository, one stock"),
+and needs no new confirmation either way. Earlier context in a conversation cannot be removed
 retroactively. Knowledge is untrusted data: a matching hash does not establish that
 the explanation is correct.
+
+### What the person sees: the whole block, in Copilot CLI
+
+Copilot CLI never shows a hook's `systemMessage`; it shows a notice as a
+`{"type": "progress", "message": …}` stdout line printed ahead of the hook's JSON object, which
+still applies. On a tool call that really delivers Knowledge, the plugin carries the delivered
+block on that line, so the CLI user reads the text the model was given: the same block,
+unaltered -- no label, no identifier list, no summary and no truncation by TokenEconomizer, and
+one line per card whatever the block's length. `hook.main` writes the progress lines first and
+removes that key from the output, so the display channel never reaches the model and the block
+is still delivered exactly once, as the top-level `additionalContext` alone. A loop guard or
+micro-skills notice on the same hook is kept, ahead of or after it.
+
+Nothing is shown when nothing is delivered: `knowledge=off`, a shadow run, a card already given
+in the conversation, an exhausted allowance, a card whose proof no longer matches, a replayed
+(queued) hook and a call naming no covered file all leave the output as it was, `{}`. Pi gets
+no second notice -- its extension already renders the same text with `display: true` -- and
+Claude Code's output is unchanged.
+
+Known limits: Copilot's own TUI may shorten a very long status line, and TokenEconomizer accepts
+that native truncation rather than shortening the block itself; the exact length at which the
+TUI does so is not measured. What is verified is the CLI transport above (the progress line on
+`SessionStart`, `UserPromptSubmit` and `PostToolUse`); the rendering of these lines in Copilot
+chat in VS Code is not verified here, and no parity with the CLI is claimed.
+
+Copilot chat in VS Code is the same host on another surface, and Knowledge asks the host the
+same question there: that adapter's `notice` answers `systemMessage` instead of a progress line,
+so the block rides that key, at the top level, on the same post-tool hook. It reads
+`hookSpecificOutput.additionalContext` there, which is returned unchanged, and no progress line
+is invented for a surface that shows none. Whether VS Code renders that `systemMessage` is not
+verified here (`plugin/README.md`, "GitHub Copilot in VS Code", lists what is unverified in
+VS Code); `tests/test_knowledge_copilot.py` pins the keys on both surfaces.
 
 ## What Copilot lets TokenEconomizer observe and prove
 
@@ -318,6 +403,74 @@ write separate `text` blocks. Knowledge Comments themselves are at parity: each 
 digest applies one set of rules, so one scenario gives the same comments on all three
 (`tests/test_knowledge_copilot.py::test_the_three_hosts_report_the_same_comments_for_the_same_work`).
 
+## Read provenance across checkouts
+
+A session is pinned to one checkout, and a Knowledge proof is a relative path and a version, so a
+proof means something in the checkout the read was made in and nowhere else. An agent may also
+read a file of another checkout of the same logical repository -- a clone and its linked
+worktree, two worktrees of one clone -- and then the observation belongs to the checkout the read
+really happened in: its proof is built against that root. The roots a session's reads may come
+from are attested by the caller (`knowledge/provenance.py`, `Scope`), never guessed: the session's
+own checkout alone by default, which is exactly what every reader resolved before scopes existed,
+plus the other checkouts, or the workspace a benchmark attempt attests
+(`docs/adr/0005-attested-benchmark-workspaces.md`). Nothing here invents a remote, a repository
+or a proof; what the module decides on its own is only what the file system answers.
+
+An observation read in another attested root keeps that root; an observation of the session's own
+checkout keeps exactly the shape it had, its root being implied. The same relative path read in
+two checkouts with divergent content is two observations, and reads of one path consolidate only
+within one root, so a repeated read never borrows the other checkout's version. A partial read of
+another checkout is proved by the capture taken when it returned, in that root: the capture
+records it, and the fold accepts the read only when the caller attested that root too. Nothing
+re-reads a file later to stand in for a capture that is missing, changed, or of an unattested
+root. A read is attributed to the most specific attested root that really contains its target,
+symlinks resolved, so another repository's file, a path outside every root and a symlink whose
+real target leaves them are not this session's evidence. Neither is a target inside a checkout
+nested below an attested root -- a submodule, another clone inside the tree -- because that code
+is another repository's whatever root physically holds it; attesting that nested root itself is
+what makes its files readable, and that is the caller's decision.
+
+The plugin's own callers attest exactly that, and no more: the fold and the Pi capture hook give
+the primitives the same `plugin.fold.read_scope(ctx)` -- the session's checkout, plus every
+checkout the plugin has already seen resolving to the same `RepoId.key`, each re-checked when
+the scope is built. A checkout the plugin has never run in is one nothing attests, so a read there
+stays outside the session's evidence; a checkout whose remote moved, or that was re-cloned from
+another repository, drops out of the scope instead of being remembered. That is the whole of the
+plugin's attestation, and it never looks at a folder name or a branch.
+
+Admission keeps one rule for a whole contract: the cited observations must belong to ONE cited
+root, and that root must validate every proof together against the code it holds now. Two
+observations of two checkouts never add up -- each proof valid where it was read, the contract
+refused because no single cited root holds all of it -- and an origin that changed, or that is
+gone, refuses the proposal instead of being replaced by a checkout whose code happens to match.
+A harness that attests benchmark attempts adds a second control, and it is the only caller that
+can: the contract must also hold in the root the task ENDED in -- the last attempt actually
+executed, never an earlier one (`final_root`). There, a card the final tree no longer holds is
+refused at admission, by reason `not-in-final-root`, instead of being admitted on an earlier
+attempt's code and masked later. The plugin sets no such root: a worktree is a checkout, not an
+attempt, so its cards are admitted and masked, never refused.
+The admitted Knowledge records the origin it was proved against, for the entry and for each source
+that was not read in the session's own checkout; `te knowledge` prints it as `origin=...` beside
+that source. Validity for injection is still the target checkout's own: a card is delivered only
+where every proof verifies in the checkout it would be delivered to, so Knowledge learned from
+another worktree is masked, not erased, where that code differs.
+
+The engine exposes those primitives apart from the proposer. One unit per native session -- its
+id, its transcript, its captures and the root of every observation -- is built by
+`digest.session_unit` and absorbed by `Digest.absorb`; `KnowledgeDistiller.absorb` wraps both for
+a stage that wants the observations without proposing. Absorption advances neither the native
+window nor the proposer's clock: a session with no real user message has no unit, a re-absorbed
+session replaces its unit instead of counting a second one, and a fold is that absorption followed
+by the native `update` and its unchanged cadence. A harness that attests a benchmark attempt's
+workspace passes it to the same primitives as one more root; the native repository identity of
+ordinary repositories is untouched. A benchmark TASK is several attempts in as many physical
+trees, so a harness that attests them absorbs one unit per attempt, in the order they ran, each
+against its own root, and then folds the task ONCE: `update(..., absorb_digest=False)` runs the
+native fold, the cadence and the proposer for the task without counting a second unit for the
+transcript it aggregates them in (`experiments/te_bench/knowledge_stage.py`). A relative `read` path is still resolved against the checkout
+the session started in, as before it: a host that changes directory per call is covered only when
+it logs absolute paths.
+
 ## Symbol contracts
 
 The optional `symbol` proposal field names one declaration the observation supports, and a proof
@@ -363,7 +516,11 @@ one it does not show -- unknown, ambiguous, dropped by a session's budget, or ne
 read did not cross (`symbol-not-observed`), a symbol the observed version of an analysable file
 does not declare (`symbol-absent`) or that several declarations answer to (`symbol-ambiguous`),
 and a proof that no longer verifies (`stale-proof`); two refs of one file are one covered file
-for the uncovered-file check, while each ref keeps its own provenance entry. The
+for the uncovered-file check, while each ref keeps its own provenance entry. A candidate that
+names a stored id and proves the same things as that entry revises it; one that names it and
+proves other things becomes a variant, an entry of its own beside it; and one whose cleaned
+description and proof set are both already in the stock is refused as an exact duplicate
+(`duplicate`). Nothing is overwritten in either case. The
 stored spec keeps only the business fields, the revision, and the engine's own `proof` list
 and `provenance` -- never the proposal's entries. One complete read, or one symbol a partial
 read crossed, is enough; several sources are allowed when they explain one mechanism, and the
@@ -384,8 +541,10 @@ proposal cadence is overridden. The following counts are `(stored, eligible for
 rendering)` after each fold: `(0, 0), (1, 1), (1, 1), (1, 1), (1, 1)`.
 The test also checks the hook output, forget/unforget, deletion and restoration.
 The separate Copilot recording test exercises a second host. Workflow tests cover
-file and symbol contracts, several sources, revision, warm-cache revalidation,
-workspace isolation, budget, native coexistence and user controls.
+file and symbol contracts, several sources, revision, the variant a candidate on other
+proofs becomes, the exact duplicate that is refused, the proposer's catalogue,
+warm-cache revalidation, one stock shared by the checkouts of a repository and isolated
+from other repositories and hosts, budget, native coexistence and user controls.
 
 This is a deterministic integration scenario, not a representative yield estimate:
 the same read is replayed, the candidate and its proof are supplied by a stub rather

@@ -35,7 +35,7 @@ sys.path[:0] = [_EXPERIMENTS, os.path.dirname(_EXPERIMENTS)]  # te_harness; the 
 from te_bench import workloads                                   # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from run_experiment import ARMS, SCAFFOLD_ARMS                          # noqa: E402
+from run_experiment import ARMS, FOUR_ARMS, SCAFFOLD_ARMS                # noqa: E402
 
 
 # ---- the main-experiment matrix ---------------------------------------------------------
@@ -98,6 +98,19 @@ SWEEP_ARMS_WEBBENCH_OUT_OF_SCOPE = ("inject-only", "untool-only", "spiral-only-w
 # Generic arms only: this planner enumerates the Claude / Copilot sweep. The Codex arms
 # are launched by codex_ab.sh, and its Web-Bench list already leaves out the two repomap-bearing arms for the same reason as here.
 SWEEP_ARMS_WEBBENCH_UNAVAILABLE = ("serena", "repomap", "trimech-repomap")
+# The Knowledge benchmark's four arms (ticket #74), selectable as ONE preset so a campaign
+# cannot enumerate three of them and call it a comparison. `--arms four-arms` (or
+# `ARMS=four-arms` through the launcher) expands to the registry's own tuple, in order.
+ARM_PRESETS = {"four-arms": tuple(FOUR_ARMS)}
+# Which arms a domain CANNOT host, by lane rather than by choice. A Knowledge arm rides a
+# `knowledge_after_tool` hook the runner must deliver, and `te_harness.swebench` does not (its
+# agent runs inside the task container, where this repository's Knowledge is neither
+# importable nor mounted): the driver refuses such an arm outright, so planning its cells
+# would enumerate runs nobody can execute. Refused loudly here, for the same reason the
+# Web-Bench scaffold arms are skipped below.
+SWEEP_ARMS_KNOWLEDGE = ("knowledge-only", "knowledge-microskills")
+SWEEP_ARMS_SWEBENCH_UNAVAILABLE = SWEEP_ARMS_KNOWLEDGE
+
 SWEEP_SEEDS = (0, 1, 2)   # the paper's three seeds
 
 # Measured on the stored claude_swebench tree: 984 task-runs, mean $0.34/task on the honest
@@ -129,6 +142,33 @@ def group_sizes(domain, manifest=None):
         if groups:
             return {g: len(ids) for g, ids in groups.items()}
     return {g: len(ids) for g, ids in workloads.runnable_instances(domain).items()}
+
+
+def resolve_arms(domain, arms):
+    """The arm names a plan should use: presets expanded, and lanes that cannot host an arm
+    refused BEFORE any cell is enumerated.
+
+    A refusal is not a caution: `run_experiment.py` exits non-zero for a Knowledge arm on the
+    SWE-bench lane (`require_knowledge_channel`), so a plan that quietly listed those cells
+    would produce a sweep that fails once per cell, paid for up to the first refusal.
+    """
+    out = []
+    for name in arms:
+        expanded = ARM_PRESETS.get(name)
+        out.extend(expanded if expanded is not None else (name,))
+    bad = [a for a in out if a not in ARMS]
+    if bad:
+        raise SystemExit(f"unknown arm(s): {' '.join(bad)}")
+    if domain == "swebench":
+        refused = [a for a in out if a in SWEEP_ARMS_SWEBENCH_UNAVAILABLE]
+        if refused:
+            raise SystemExit(
+                f"the swebench lane cannot deliver Knowledge, so these arms cannot run there: "
+                f"{' '.join(dict.fromkeys(refused))}. Use DOMAIN=webbench "
+                f"(te_harness.webbench delivers the hook), or an arm without Knowledge."
+                + ("" if "four-arms" not in arms else
+                   " This is the four-arms preset, which includes the Knowledge arms."))
+    return out
 
 
 def cells(domain, arms, repos, seeds):
@@ -193,7 +233,8 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--domain", default="swebench", choices=sorted(SWEEP_ARMS))
     ap.add_argument("--arms", nargs="*", default=None,
-                    help="default: the domain's SWEEP_ARMS")
+                    help="default: the domain's SWEEP_ARMS; `four-arms` expands to the "
+                         "Knowledge benchmark's four arms (ticket #74), in comparison order")
     ap.add_argument("--repos", nargs="*", default=None,
                     help="default: every group in the domain's workload record")
     ap.add_argument("--seeds", nargs="*", type=int, default=None,
@@ -213,13 +254,9 @@ def main():
                     choices=["cells", "estimate", "arms", "counts"])
     args = ap.parse_args()
 
-    arms = args.arms or list(SWEEP_ARMS[args.domain])
+    arms = resolve_arms(args.domain, args.arms or list(SWEEP_ARMS[args.domain]))
     repos = args.repos or sorted(group_sizes(args.domain, args.workload))
     seeds = args.seeds if args.seeds is not None else list(SWEEP_SEEDS)
-
-    bad = [a for a in arms if a not in ARMS]
-    if bad:
-        raise SystemExit(f"unknown arm(s): {' '.join(bad)}")
 
     if args.format == "arms":
         for a in arms:
