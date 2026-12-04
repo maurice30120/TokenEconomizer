@@ -650,22 +650,19 @@ class _AttemptRecord:
     transcript): every line goes to BOTH files, so the historical `transcript.jsonl` keeps
     exactly the lines it always had, in the same order, and the attempt also keeps its own.
 
-    `native` converts the collected lines into the shape the attempt's own agent records a
-    session in, and is used for the ONE lane whose stream is not that shape: Pi writes events
-    (`tool_execution_start` / `turn_end`) and Knowledge reads a conversation
-    (`te_harness.pi.native_transcript`). Claude Code and Copilot already write their own
-    session lines, so their attempt files are the lines themselves.
+    `session_file`, when set, is the file the agent writes its OWN session to (`pi` and
+    `PI_SESSION_FILE`): the attempt's transcript IS that file, this class only remembers where
+    it is, and nothing is reconstructed from the stream. Claude Code and Copilot already write
+    their own session lines, so their attempt files are the lines themselves.
     """
 
-    def __init__(self, aggregated, path, *, attempt_id, index, workspace, native=None,
-                 native_kwargs=None):
+    def __init__(self, aggregated, path, *, attempt_id, index, workspace, session_file=None):
         self.aggregated = aggregated
-        self.path = path
+        self.path = session_file or path
+        self.session_file = session_file
         self.attempt_id = attempt_id
         self.index = index
         self.workspace = workspace
-        self.native = native
-        self.native_kwargs = dict(native_kwargs or {})
         self.lines = []
         self.written = 0
 
@@ -677,12 +674,17 @@ class _AttemptRecord:
         self.aggregated.flush()
 
     def close(self):
-        """Write this attempt's own transcript. Never raises: a task must not fail on it."""
-        if self.native is not None:
+        """Write this attempt's own transcript. Never raises: a task must not fail on it.
+
+        With `session_file` there is nothing to write -- the agent already did, in the file it
+        was told to use -- so this only counts what is there: a session the agent never wrote
+        is empty, and the fold refuses the task's learning on that (`native-transcript-lost`).
+        """
+        if self.session_file is not None:
             try:
-                self.written = self.native(self.path, [l.rstrip("\n") for l in self.lines],
-                                           **self.native_kwargs)
-            except (OSError, ValueError, TypeError):
+                with open(self.session_file, encoding="utf-8") as fh:
+                    self.written = sum(1 for line in fh if line.strip())
+            except OSError:
                 self.written = 0
             return self.written
         try:
@@ -1210,14 +1212,12 @@ class WebBenchRunner:
         """
         if channel is None:
             return None
+        session_file = (os.path.join(run_dir_path, f"session-attempt{index}.jsonl")
+                        if self.agent == "pi" else None)
         record = _AttemptRecord(
             aggregated, os.path.join(run_dir_path, f"transcript-attempt{index}.jsonl"),
             attempt_id=f"{self._current_task}#attempt{index}", index=index,
-            workspace=workspace,
-            native=(pi.write_native_transcript if self.agent == "pi" else None),
-            native_kwargs=dict(session_id=f"{self._current_task}#attempt{index}",
-                               root=workspace, prompt=prompt,
-                               binary=getattr(self, "pi", "") or ""))
+            workspace=workspace, session_file=session_file)
         return record
 
     def _attest_attempt(self, knowledge_after_tool, record):
@@ -2281,7 +2281,8 @@ class PiWebBenchRunner(WebBenchRunner):
 
       * **The launch.** `pi -p --mode json --no-session --agent-dir <per-task>`, with the
         provider and model PINNED (a pi row's cost basis is the id the CLI billed) and
-        `--thinking` carrying TE's effort knob.
+        `--thinking` carrying TE's effort knob. The Knowledge lane drops `--no-session` and
+        names `PI_SESSION_FILE` per attempt, so the transcript it folds is the one pi wrote.
       * **The hooks.** pi has no settings-file hook: its seam is an EXTENSION whose
         `tool_call` can block a call and whose `tool_result` can rewrite the result. The
         harness's guard and Knowledge channel are relayed through
@@ -2484,12 +2485,17 @@ class PiWebBenchRunner(WebBenchRunner):
             # relays and a doubled block count.
             if not extensions:
                 extensions = [os.path.join(os.path.dirname(net_guard.__file__), "pi_hooks.mjs")]
+        session_file = getattr(transcript_fh, "session_file", None)
         argv = pi.build_argv(prompt, binary=self.pi, agent_dir_path=home, model=self.model,
                              provider=self.provider, thinking=self.effort,
                              exclude_tools=[t for t in (exclude_tools or [])
                                             if t not in self.protected_tools],
-                             extensions=extensions)
+                             extensions=extensions, persist=bool(session_file))
         extra = {}
+        if session_file:
+            # pi writes this attempt's session ITSELF, here: what the fold reads is the agent's
+            # own recording of the tree it ran in, never a reconstruction of its event stream.
+            extra["PI_SESSION_FILE"] = session_file
         if self._guard_path:
             extra["TE_PI_NET_GUARD"] = net_guard.__file__
             extra["TE_PI_NET_GUARD_LOG"] = self._net_guard_log(home)

@@ -151,8 +151,10 @@ class _PiAttempt:
     def segment(self, steps, *, usage=None):
         """The `_segment` the runner will call for one attempt."""
         def _segment(ws, prompt_text, transcript_fh, exclude_tools, max_turns, guard):
+            session = _NativeSession(transcript_fh, ws, prompt_text)
             for kind, args, text in steps(ws):
-                self._call(ws, transcript_fh, kind, args, text)
+                self._call(ws, transcript_fh, kind, args, text, session)
+            session.close()
             usage_line = {"type": "turn_end",
                           "message": {"stopReason": "stop", "content": [],
                                       "usage": usage or {"input": 10, "output": 5,
@@ -161,7 +163,7 @@ class _PiAttempt:
             return pi.parse_stream([json.dumps(usage_line)])
         return _segment
 
-    def _call(self, workspace, transcript_fh, kind, args, text):
+    def _call(self, workspace, transcript_fh, kind, args, text, session=None):
         if kind == "compaction":
             # The conversation is compacted in place: same session, same allowance.
             transcript_fh.write(json.dumps({"type": "compaction", "reason": "threshold"}) + "\n")
@@ -174,6 +176,8 @@ class _PiAttempt:
                                         "toolName": kind,
                                         "result": {"content": [{"type": "text",
                                                                 "text": text}]}}) + "\n")
+        if session is not None:
+            session.call(call_id, kind, args, text)
         payload = {"tool_name": kind, "tool_use_id": call_id, "tool_input": args,
                    "tool_response": {"content": text, "isError": False}}
         # No channel means the extension is not loaded at all, which is what a
@@ -182,6 +186,49 @@ class _PiAttempt:
         answer = knowledge_hook._request(payload, path) if path else ""
         self.calls.append((workspace, payload, answer))
         return answer
+
+
+class _NativeSession:
+    """The session file a real pi writes for one attempt.
+
+    The harness names it (`PI_SESSION_FILE`) and folds it as it is: no entry here is derived by
+    the harness, and this class stands for the AGENT writing its own recording -- pi's entry
+    shape, on pi's id/parentId tree, with the attempt's own absolute `cwd`. Writing it is what a
+    run of pi does; a harness that reconstructed it from the event stream would be inventing the
+    transcript ticket #76 forbids.
+    """
+
+    def __init__(self, record, root, prompt):
+        self.path = getattr(record, "session_file", None)
+        self.entries = []
+        if not self.path:
+            return
+        self.entries.append({"type": "session", "version": 3, "id": "s", "cwd": str(root)})
+        if prompt:
+            self.entries.append({"type": "message", "id": "p", "parentId": None,
+                                 "message": {"role": "user",
+                                             "content": [{"type": "text", "text": prompt}]}})
+
+    def call(self, call_id, kind, args, text):
+        """One assistant message carrying the call, and the tool result that returned it."""
+        if not self.path:
+            return
+        parent, n = self.entries[-1]["id"], len(self.entries)
+        self.entries.append({"type": "message", "id": f"a{n}", "parentId": parent,
+                             "message": {"role": "assistant", "content": [
+                                 {"type": "toolCall", "id": call_id, "name": kind,
+                                  "arguments": args}]}})
+        self.entries.append({"type": "message", "id": f"b{n}", "parentId": f"a{n}",
+                             "message": {"role": "toolResult", "toolCallId": call_id,
+                                         "toolName": kind, "isError": False, "details": None,
+                                         "content": [{"type": "text", "text": text}]}})
+
+    def close(self):
+        if not self.path:
+            return
+        with open(self.path, "w", encoding="utf-8") as fh:
+            for entry in self.entries:
+                fh.write(json.dumps(entry) + "\n")
 
 
 def _read(path, *, offset=None, limit=None, text=None):
@@ -275,10 +322,12 @@ def _ref(task_id, attempt, sequence=0, rank=0):
 
 
 # ---- criterion 2: each attempt has its own id, tree, transcript, captures ------------------
-def test_each_attempt_keeps_its_own_transcript_beside_the_aggregated_one(tmp_path):
+def test_each_attempt_keeps_its_own_native_transcript_beside_the_aggregated_one(tmp_path):
     """The historical `transcript.jsonl` stays exactly what it was -- every attempt, in
-    order -- and each attempt also keeps its own, in the shape pi records a session in, with
-    the attempt's id and the real tree it ran in. The row states the attestation."""
+    order -- and each attempt's OWN session, the file pi wrote while it ran, is what the fold
+    reads: pi's entry shape, the attempt's id, and the real tree it ran in. The harness copies
+    nothing and derives nothing, so no `transcript-attempt<N>.jsonl` exists any more: a second
+    file in the session shape would be a reconstruction of the agent's own record."""
     econ = _economizer(tmp_path / "cell", [])
     result = _run(_runner(tmp_path), econ, {"instance_id": "calculator-1", "repo": "web-bench/calculator"},
                   tmp_path, _steps(_read("src/math.js")))
@@ -286,8 +335,10 @@ def test_each_attempt_keeps_its_own_transcript_beside_the_aggregated_one(tmp_pat
     aggregated = (tmp_path / "runs" / "calculator-1" / "transcript.jsonl").read_text()
     assert aggregated.count('"tool_execution_start"') == 2, "both attempts, in one file"
     for n, root in ((1, "ws-attempt1"), (2, "ws-attempt2")):
-        native = os.path.join(run_dir, f"transcript-attempt{n}.jsonl")
+        native = os.path.join(run_dir, f"session-attempt{n}.jsonl")
         assert os.path.isfile(native)
+        assert not os.path.exists(os.path.join(run_dir, f"transcript-attempt{n}.jsonl")), \
+            "the agent's own session is the transcript; nothing is reconstructed beside it"
         header = records(native, "pi")[0]
         assert header["type"] == "session"
         assert header["cwd"] == os.path.realpath(os.path.join(run_dir, root))
@@ -298,8 +349,8 @@ def test_each_attempt_keeps_its_own_transcript_beside_the_aggregated_one(tmp_pat
     assert attested["executed"] == 2 and attested["attested"] is True
     assert [a["id"] for a in attested["attempts"]] == ["calculator-1#attempt1",
                                                       "calculator-1#attempt2"]
-    assert [a["transcript"] for a in attested["attempts"]] == ["transcript-attempt1.jsonl",
-                                                              "transcript-attempt2.jsonl"]
+    assert [os.path.basename(a["transcript"]) for a in attested["attempts"]] == [
+        "session-attempt1.jsonl", "session-attempt2.jsonl"]
 
 
 def test_a_historical_arm_writes_no_attempt_transcript_and_still_releases_its_trees(tmp_path):

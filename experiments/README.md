@@ -362,13 +362,16 @@ different file. Nothing about that is derivable from a directory name, a remote 
 Knowledge stage its id (`<task>#attempt<N>`), the real path of its tree, its own transcript and
 (on the pi lane) the store its read-time captures go to. From that:
 
-- each attempt keeps its own `transcript-attempt<N>.jsonl` beside the historical aggregated
-transcript.jsonl, which is unchanged (every attempt, every segment, in the order the CLIs
-emitted them). On the pi lane the attempt's file is pi's own SESSION shape -- built from the
-events pi emitted on that attempt's stream by `te_harness.pi.native_transcript`, since a
-`--mode json --no-session` run writes no session file of its own -- which is the shape Knowledge
-reads a Pi conversation from; on the Claude Code and Copilot lanes the attempt's file is its own
-lines, because that is already their shape;
+- each attempt keeps its own transcript beside the historical aggregated transcript.jsonl,
+which is unchanged (every attempt, every segment, in the order the CLIs emitted them). On the
+pi lane that transcript is pi's OWN session file, `session-attempt<N>.jsonl`: the lane sets
+`PI_SESSION_FILE` to it and drops `--no-session`, so the agent records the attempt itself and
+the harness reads exactly what it wrote. Nothing is reconstructed from the event stream -- a
+transcript built from the stream would be the harness's account of the attempt, not the
+agent's, and ticket #76 forbids it. A session the agent failed to write stops the task's
+learning with `native-transcript-lost` instead of folding an empty conversation; on the Claude
+Code and Copilot lanes the attempt's file is its own lines, because that is already their
+shape;
 - an event is bound to the ACTIVE attempt. A payload naming a tree the attempt does not own is
 an event of another attempt: the measurement is invalid and the series stops with a diagnostic
 (`KnowledgeMeasurementInvalid`), never filed as a verdict. A payload naming none -- the Pi relay

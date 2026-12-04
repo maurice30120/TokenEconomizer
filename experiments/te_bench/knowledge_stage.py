@@ -416,6 +416,16 @@ class KnowledgeStage(Stage):
         if lost:
             return self._skip(srow, "capture-lost: " + ", ".join(
                 f"attempt {a.index}'s captures are gone from {a.captures}" for a in lost))
+        # An attempt's transcript is the one its own agent wrote (ticket #73: a native
+        # transcript, never a reconstruction). A missing one means the agent did not record
+        # the attempt we are about to learn from: no learning, and the series says why rather
+        # than folding an empty conversation and reporting it as a measurement.
+        unrecorded = []
+        for a in attempts:
+            if not (a.transcript and os.path.isfile(a.transcript)):
+                unrecorded.append(f"attempt {a.index} recorded no session at {a.transcript}")
+        if unrecorded:
+            return self._skip(srow, "native-transcript-lost: " + ", ".join(unrecorded))
         transcript = os.path.join(run_dir_path, "transcript.jsonl")
         before = self.knowledge.opt_tokens
         previous = _distiller.PROPOSE_EVERY

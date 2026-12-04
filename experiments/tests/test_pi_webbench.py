@@ -108,6 +108,30 @@ def test_an_extension_is_loaded_instead_of_disabling_them(tmp_path):
     assert "--no-extensions" not in argv
 
 
+def test_the_knowledge_lane_lets_pi_write_the_attempts_own_session(tmp_path, monkeypatch):
+    """#73: an attempt's transcript is the session PI writes, never a reconstruction of its
+    stream. The lane names that file (`PI_SESSION_FILE`) and drops `--no-session` so pi may
+    write it -- and it replaces any inherited handle, which would point at the operator's own
+    session."""
+    monkeypatch.setattr(subprocess, "Popen", _P)
+    monkeypatch.setenv("PI_SESSION_FILE", "/tmp/operator-session.jsonl")
+    ws = tmp_path / "run" / "workspace"
+    ws.mkdir(parents=True)
+    r = _stub(tmp_path)
+    session = str(tmp_path / "session-attempt1.jsonl")
+    record = type("R", (), {"session_file": session, "write": lambda self, line: None,
+                            "flush": lambda self: None})()
+    r._segment(str(ws), "go", record, [], 80, None)
+    assert "--no-session" not in _P.seen["argv"], "pi must be allowed to record the attempt"
+    assert _P.seen["env"]["PI_SESSION_FILE"] == session
+    # And a lane that attests nothing keeps the isolation: no session of its own, none inherited.
+    _P.seen = {}
+    with open(tmp_path / "t.jsonl", "w") as fh:
+        r._segment(str(ws), "go", fh, [], 80, None)
+    assert "--no-session" in _P.seen["argv"]
+    assert "PI_SESSION_FILE" not in _P.seen["env"]
+
+
 def test_a_task_segment_never_inherits_the_operators_pi_session(tmp_path, monkeypatch):
     """This harness runs pi inside pi. Inherited PI_SESSION_FILE / PI_MODEL would make the
     child write into the operator's own session and bill a model the lane did not pin."""
