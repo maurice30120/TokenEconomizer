@@ -873,6 +873,30 @@ def listing(root, env=None, current=None):
     return rows, merged
 
 
+# ---- the roots one session's reads may come from --------------------------------------------
+def read_roots(ctx):
+    """`(the session's own checkout, the other checkouts of the same logical repository)`.
+
+    What attests a root is the native identity -- the `key` `repo_identity` derives, the one this
+    repository's state is already filed under -- so checkouts are one repository's only by being
+    one repository, never by a folder name or a branch. The others are the checkouts the plugin
+    has seen that still resolve to that key now: one it has never run in is a root nothing
+    attests, and one that moved or was re-cloned from another remote drops out whatever the index
+    still says. `plugin.fold.read_scope` turns these into the `Scope` Knowledge proves its
+    observations against; this module names them and imports nothing of Knowledge."""
+    primary = os.path.realpath(ctx.repo.root)
+    others = []
+    cache = {}
+    for path, seen in sorted(((Store(ctx.root).read(INDEX) or {}).get("checkouts") or {}).items()):
+        if not isinstance(seen, dict) or seen.get("key") != ctx.repo.key:
+            continue
+        repo = _resolve(path, ctx.env, cache)
+        real = os.path.realpath(path)
+        if repo is not None and repo.key == ctx.repo.key and real != primary and real not in others:
+            others.append(real)
+    return ctx.repo.root, others
+
+
 def home_git_note(env=None):
     """A sentence about a `.git` in the home directory, or None when there is none."""
     home = home_dir(env)

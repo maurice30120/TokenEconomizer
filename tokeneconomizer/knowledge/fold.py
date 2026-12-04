@@ -18,13 +18,15 @@ KNOWLEDGE_HOSTS = ("claude", "pi", "copilot")
 
 
 def fold_knowledge(ctx, adapter, transcript, session_id, runner_for=None, imported=False,
-                   trace_path=None, shared=None):
+                   trace_path=None, shared=None, scope=None):
     """Fold one finished session into Knowledge, and return its row of the fold record: the
     proposer's tokens this session spent. None when Knowledge is off, the host cannot be read,
     or there is no transcript -- the fold then leaves the record exactly as an install without
     Knowledge writes it. `runner_for` (the plugin's paid side call, never imported here) is
     called only when this fold's proposer runs alone: with `shared`, the shared call pays for
-    both. An imported session (read from the agent's history) never calls a model."""
+    both. An imported session (read from the agent's history) never calls a model. `scope` names
+    the roots this session's reads may come from, as the plugin attests them
+    (`plugin.fold.read_scope`); the default is the checkout the fold runs in alone."""
     if not ctx.config.knowledge or not transcript or ctx.host.name not in KNOWLEDGE_HOSTS:
         return None
     from ..microskills import distiller
@@ -41,7 +43,7 @@ def fold_knowledge(ctx, adapter, transcript, session_id, runner_for=None, import
     before = stage.opt_tokens
     captures = capture.session_dir(ctx.store, session_id)
     stage.update(trace_path or transcript, iid=session_id, observed_transcript=transcript,
-                 captures=captures)
+                 captures=captures, scope=scope)
     stage.save(ctx.mech_dir)
     # Kept on failure: a retried fold still needs them, and only a read-time capture is evidence.
     capture.discard(captures)

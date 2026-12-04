@@ -114,7 +114,8 @@ class LiveController:
             # never pays for it.
             from ..knowledge import capture
             try:
-                capture.record(self.store, self.sid, self.ctx, self.p)
+                capture.record(self.store, self.sid, self.ctx, self.p,
+                               scope=fold.read_scope(self.ctx))
             except Exception:
                 self._record_error()
         if event in ("SessionStart", "UserPromptSubmit"):

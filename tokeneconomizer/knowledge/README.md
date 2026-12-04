@@ -430,11 +430,25 @@ nested below an attested root -- a submodule, another clone inside the tree -- b
 is another repository's whatever root physically holds it; attesting that nested root itself is
 what makes its files readable, and that is the caller's decision.
 
+The plugin's own callers attest exactly that, and no more: the fold and the Pi capture hook give
+the primitives the same `plugin.fold.read_scope(ctx)` -- the session's checkout, plus every
+checkout the plugin has already seen resolving to the same `RepoId.key`, each re-checked when
+the scope is built. A checkout the plugin has never run in is one nothing attests, so a read there
+stays outside the session's evidence; a checkout whose remote moved, or that was re-cloned from
+another repository, drops out of the scope instead of being remembered. That is the whole of the
+plugin's attestation, and it never looks at a folder name or a branch.
+
 Admission keeps one rule for a whole contract: the cited observations must belong to ONE cited
 root, and that root must validate every proof together against the code it holds now. Two
 observations of two checkouts never add up -- each proof valid where it was read, the contract
 refused because no single cited root holds all of it -- and an origin that changed, or that is
 gone, refuses the proposal instead of being replaced by a checkout whose code happens to match.
+A harness that attests benchmark attempts adds a second control, and it is the only caller that
+can: the contract must also hold in the root the task ENDED in -- the last attempt actually
+executed, never an earlier one (`final_root`). There, a card the final tree no longer holds is
+refused at admission, by reason `not-in-final-root`, instead of being admitted on an earlier
+attempt's code and masked later. The plugin sets no such root: a worktree is a checkout, not an
+attempt, so its cards are admitted and masked, never refused.
 The admitted Knowledge records the origin it was proved against, for the entry and for each source
 that was not read in the session's own checkout; `te knowledge` prints it as `origin=...` beside
 that source. Validity for injection is still the target checkout's own: a card is delivered only

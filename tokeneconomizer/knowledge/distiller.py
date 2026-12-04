@@ -150,6 +150,13 @@ class KnowledgeDistiller(Distiller):
     admission, `FACT_CLS`, the state's own keys)."""
     workspace = None
     host = "claude"
+    # The root a benchmark task ended in: the last attempt a harness actually executed, attested
+    # by the harness for the fold it is running (#73). None everywhere else -- the plugin's fold
+    # has checkouts, not attempts, so a card read in another worktree is admitted there and
+    # masked, not erased, where the code differs. When it is set, a contract must also hold in
+    # that root: it is the tree the task's own outcome was produced from, and no earlier attempt
+    # stands in for it.
+    final_root = None
     FACT_CLS = KnowledgeFact
 
     @staticmethod
@@ -334,6 +341,13 @@ class KnowledgeDistiller(Distiller):
                                      for evidence, _session, cited, _entry in resolved])
         if origin is None:
             return False, "stale-proof"
+        # A benchmark's second control: the contract holds in the root its observations were read
+        # in, and it must hold in the tree the task ended in too -- that is the one the task's own
+        # outcome came from, and an earlier attempt never stands in for it (`final_root`).
+        if self.final_root is not None and not all(
+                verify_proof(self.final_root, evidence)
+                for evidence, _session, _cited, _entry in resolved):
+            return False, "not-in-final-root"
         proofs, sources, covered = [], [], set()
         for evidence, session, cited, entry in resolved:
             try:

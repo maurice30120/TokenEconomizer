@@ -376,7 +376,12 @@ def test_a_contract_is_validated_in_the_root_its_observation_was_read_in(tmp_pat
     """Two attempts of one task are two trees. A Knowledge citing attempt 1's read is
     admitted against ATTEMPT 1's tree even though the fold runs with attempt 2's as the final
     root, and one citing attempt 2's read is admitted against attempt 2's. Neither contract is
-    re-attributed to the other root."""
+    re-attributed to the other root.
+
+    Both cards are admitted because both contracts also hold in the final tree (`add`'s
+    declaration is untouched by attempt 2's rewrite of `mul`), which is the SECOND control:
+    a card the final tree no longer holds is refused instead
+    (`test_a_card_the_final_tree_no_longer_holds_is_refused_at_admission`)."""
     from tokeneconomizer.knowledge.proof import verify_proof
 
     cell = tmp_path / "cell"
@@ -409,6 +414,28 @@ def test_a_contract_is_validated_in_the_root_its_observation_was_read_in(tmp_pat
     assert "origin" not in latest.spec["provenance"]
     assert all(verify_proof(final_root, proof) for proof in latest.spec["proof"])
     assert [proof["path"] for proof in latest.spec["proof"]] == ["src/math.js"]
+
+
+def test_a_card_the_final_tree_no_longer_holds_is_refused_at_admission(tmp_path):
+    """The second control: a mechanism read in attempt 1 whose declaration attempt 2 rewrote is
+    refused, because the task ended in the other tree and no earlier attempt stands in for it.
+
+    Refused, not admitted-and-masked: the refusal names the final root, and it is not a stale
+    proof -- attempt 1's tree still holds exactly the bytes its read observed."""
+    first = CALC
+    second = CALC.replace("  return a + b;", "  return b + a + 0;")
+    econ = _economizer(tmp_path / "cell", [
+        _candidate(_ref("calculator-1", 1), "add", ident="add-obs",
+                   claim="add sums the two numbers it is given")])
+    rewritten = _steps(_write("src/math.js", second), _read("src/math.js"))
+    result = _run(_runner(tmp_path, retry=2), econ,
+                  {"instance_id": "calculator-1", "repo": "web-bench/calculator"}, tmp_path,
+                  _replace_second(_steps(_write("src/math.js", first), _read("src/math.js")),
+                                  rewritten),
+                  verdicts=(False, False))
+    assert result["srow"]["knowledge"]["facts"] == 0
+    assert econ.knowledge.knowledge.rejected == {"not-in-final-root": 1}
+    assert not econ.knowledge.knowledge.facts
 
 
 def test_two_reads_of_the_same_path_in_two_trees_stay_two_observations(tmp_path):

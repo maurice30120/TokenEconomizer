@@ -28,7 +28,7 @@ import tempfile
 import time
 
 from .. import trace
-from . import accounting, denylist, sidecall
+from . import accounting, denylist, repos, sidecall
 from . import adapter as live_adapter
 from .adapter import LiveAdapter, load_catalog
 from .hosts import FoldLater
@@ -89,6 +89,19 @@ def _proposer_runner(ctx):
     return (sidecall.runner_for(ctx.host.name, ctx.config, role="proposer")
             if not sidecall.paused(ctx.host.name, ctx.root)
             else sidecall.local_runner("proposer", ctx.config))
+
+
+def read_scope(ctx):
+    """The roots this session's reads may be attributed to, as Knowledge's `Scope`: its own
+    checkout, plus the other live checkouts of the same logical repository
+    (`repos.read_roots`).
+
+    They are what lets a session learn from a read of another worktree, proved against the root
+    the read was really made in (#80). Knowledge is imported here, inside the function, because
+    a Knowledge-off install loads none of the package: this module is one of the three connectors
+    the native runtime is allowed to reach it through (`tests/test_plugin_package.py`)."""
+    from ..knowledge.provenance import Scope
+    return Scope(*repos.read_roots(ctx))
 
 
 def _fold_microskills(ctx, adapter, run_dir, session_id, injected=None, imported=False, shared=None):
@@ -590,7 +603,8 @@ def fold_locked(ctx, session_id, transcript_path=None, imported=False, span=None
                         shared = knowledge_fold.shared_for(ctx, imported)
                         knowledge = knowledge_fold.fold_knowledge(
                             ctx, adapter, transcript, session_id, runner_for=_proposer_runner,
-                            imported=imported, trace_path=trace_path, shared=shared)
+                            imported=imported, trace_path=trace_path, shared=shared,
+                            scope=read_scope(ctx))
                     except Exception:
                         # One malformed knowledge record -- or none at all -- must not prevent
                         # the other mechanisms from folding this session: the native proposer

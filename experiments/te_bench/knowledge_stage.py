@@ -405,6 +405,10 @@ class KnowledgeStage(Stage):
         final = attempts[-1]
         self.workspace = final.root
         self.knowledge.workspace = final.root
+        # Admission's second control: a contract must also hold in this tree, so a card learned
+        # from an earlier attempt's divergent code is refused here rather than delivered later
+        # (#73).
+        self.knowledge.final_root = final.root
         if not final.usable():
             return self._skip(srow, f"no-usable-final-root: attempt {final.index} ran in "
                                     f"{final.root}, which is gone")
@@ -442,6 +446,7 @@ class KnowledgeStage(Stage):
 
     def _fold_unattested(self, task, row, run_dir_path, srow):
         """The historical fold: one aggregated transcript, one revision, one session."""
+        self.knowledge.final_root = None      # no attested attempt: no second control
         stated = row.get("knowledge_workspace")
         if isinstance(stated, str) and stated:
             self.workspace = os.path.realpath(stated)
