@@ -563,3 +563,21 @@ Vibe history import reads the native session store. Usage is marked complete onl
 completion measurements reconcile with the session total; otherwise it is partial or absent.
 The dollar cost is unknown. Compacted sessions use the retained public session history; its
 display form omits image bytes. Hosted secondary model calls are not enabled for Vibe by this integration.
+
+`te --host vibe toolprune` shows qualified tool call counts and evidence-based recommendations.
+Vibe Toolprune is advisory: apply, restore and measurement are unavailable. To include tools
+that are loaded but have not been called, supply their qualified names and the other tools loaded
+in the session, for example:
+
+```sh
+te --host vibe toolprune refresh-catalog file_system.bash file_system.read_file mcp.server.tool
+```
+
+Replace the example names with tools actually loaded in your Vibe setup; the command does not
+discover or verify them. It replaces the machine-wide Vibe catalog, and the next folded session
+adds that catalog to the repository's evidence. Without it, only observed tools are known, so
+unobserved tools cannot be recommended. Catalog entries should reflect each session's available
+tools: listing a tool that was not loaded can create a misleading recommendation.
+In Vibe 3.2.0, the local harness verifies that `vibe --disabled-tools bash` denies an attempted
+Bash call, although Bash remains advertised in the provider request. This verifies execution
+denial for Bash; behavior for other names, including MCP tools, has not been verified here.

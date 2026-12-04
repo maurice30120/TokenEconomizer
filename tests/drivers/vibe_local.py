@@ -57,7 +57,7 @@ def main():
     server = HTTPServer(('127.0.0.1', 0), Provider)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             root = Path(tmp); home = root / 'vibe'; home.mkdir(); repo = root / 'repo'; repo.mkdir()
             subprocess.run(['git', 'init', '-q', str(repo)], check=True)
             (home / 'config.toml').write_text(f'''active_model = "fake"
@@ -132,6 +132,15 @@ alias = "fake"
             log = (home / 'logs/vibe.log').read_text()
             assert 'hook' not in log.lower(), log
             assert not (root / 'state/errors.log').exists()
+            requests.clear()
+            disabled = subprocess.run(['vibe', '-p', 'Test tool policy', '--trust', '--auto-approve',
+                                       '--disabled-tools', 'bash'], cwd=repo, env=env, text=True,
+                                      capture_output=True, timeout=60)
+            assert disabled.returncode == 0, disabled.stderr
+            tool_result = next(m for m in requests[1]['messages'] if m.get('role') == 'tool')
+            assert 'tool_denied' in tool_result['content'], tool_result
+            assert any(t['function']['name'] == 'bash' for t in requests[0]['tools'])
+            print('Vibe 3.2.0: --disabled-tools bash denies execution while still advertising bash.')
             print('Vibe 3.2.0: all five hooks ran, and the complete block and turn map reached the local provider.')
     finally:
         server.shutdown()
