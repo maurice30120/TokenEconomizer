@@ -544,3 +544,21 @@ result. It is not part of the installed plugin; the two share only `tokeneconomi
 ## License
 
 [`MIT LICENSE`](LICENSE).
+
+### Mistral Vibe
+
+Build the native Vibe plugin with `python3 scripts/build_plugin.py --vibe --out dist/vibe`,
+then copy `dist/vibe/tokeneconomizer` into `~/.vibe/plugins/`. The package uses Vibe's
+native hooks; installing the Claude Code plugin through Vibe does not load its hooks. Select the
+host in the CLI with `te --host vibe` or `TE_HOST=vibe`. `TE_DISABLE=1` disables the hooks.
+
+The local integration harness targets Vibe **3.2.0**: install that version separately, then run
+`python3 tests/drivers/vibe_local.py`. It builds and installs the package in a temporary Vibe home,
+creates an isolated repository and state, and uses a scripted OpenAI-compatible provider on
+loopback. It sends no requests to a hosted model. The harness checks the full Injected Block and
+repository map in the model request, native notices, and the five session, turn, and tool hooks.
+The ordinary tests (`pytest tests/test_vibe_hooks.py`) do not require Vibe.
+
+This initial integration does not yet normalize Vibe transcripts or support history import and
+session accounting; those require the remaining Vibe work. Hosted secondary model calls are not enabled
+for Vibe by this integration.

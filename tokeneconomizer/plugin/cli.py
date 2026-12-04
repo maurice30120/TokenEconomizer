@@ -47,7 +47,7 @@
 
 `te facts` and `te untool` are the earlier names of `microskills` and `toolprune`, and still work.
 `--cwd` picks the repository (default: the current directory) and `--host` the agent
-(claude | codex | copilot | pi; default: `TE_HOST`, else the agent whose shell runs `te`, else
+(claude | codex | copilot | pi | vibe; default: `TE_HOST`, else the agent whose shell runs `te`, else
 claude).
 """
 import argparse

@@ -102,6 +102,14 @@ def merge_outputs(*outputs):
                 out[k] = out[k] + "\n\n" + v
             elif k == PROGRESS:
                 out[k] = list(out.get(k) or []) + list(v)
+            elif k == "system_message" and out.get(k):
+                out[k] = out[k] + "\n" + v
+            elif k == "hook_specific_output" and out.get(k):
+                a = out[k].get("additional_context") or ""
+                b = v.get("additional_context") or ""
+                out[k] = dict(out[k], **v)
+                if a and b:
+                    out[k]["additional_context"] = a + "\n\n" + b
             elif k == "hookSpecificOutput" and out.get(k):
                 a = out[k].get("additionalContext") or ""
                 b = v.get("additionalContext") or ""
@@ -424,6 +432,45 @@ class Codex(Host):
 
     def prompt_count(self, transcript_path):
         return trace.codex_prompt_count(transcript_path)
+
+
+class Vibe(Host):
+    """Native Vibe 3.2 hook protocol."""
+    name = "vibe"
+    prompt_context = True
+    tool_context = True
+
+    def turn_key(self, p):
+        return str(p.get("turn_id") or "")
+
+    def is_subagent(self, p):
+        return bool(p.get("parent_session_id"))
+
+    def prepare(self, p, env):
+        p = dict(p)
+        p["hook_event_name"] = {
+            "session_start": "SessionStart", "pre_agent": "UserPromptSubmit",
+            "post_tool": "PostToolUse", "post_agent": "Stop", "session_end": "SessionEnd",
+        }.get(p.get("hook_event_name"), p.get("hook_event_name", ""))
+        if "tool_output" in p:
+            p["tool_response"] = p["tool_output"]
+        if p.get("tool_error"):
+            p["error"] = p["tool_error"]
+        return p
+
+    def context(self, event, text):
+        return {"hook_specific_output": {"additional_context": text}}
+
+    def notice(self, text):
+        return {"system_message": text}
+
+    def render(self, payload, output, ctx):
+        # Shared controls currently only notify; retain the native shape if one ever refuses.
+        output = dict(output)
+        if output.pop("continue", None) is False:
+            output["decision"] = "deny"
+            output["reason"] = output.pop("stopReason", "Stopped by TokenEconomizer")
+        return output
 
 
 class Pi(Host):
@@ -1327,7 +1374,7 @@ class Droid(Host):
 
 HOSTS = {"claude": ClaudeCode, "codex": Codex, "copilot": Copilot, "droid": Droid,
          "opencode": OpenCode, "pi": Pi, "cursor": Cursor, "hermes": Hermes, "grok": Grok,
-         "antigravity": Antigravity}
+         "antigravity": Antigravity, "vibe": Vibe}
 
 
 def default_host(env=None, recent=None):
