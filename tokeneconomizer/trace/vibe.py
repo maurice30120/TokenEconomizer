@@ -216,38 +216,52 @@ def _tool_names(path):
     return names
 
 
+def converted_entries(path):
+    """The session's entries in Claude Code's shape, as `to_claude` writes them: a person's
+    messages, the agent's blocks, and every tool result. A user entry whose text is only hook
+    context -- what a plugin's hooks added, which `vibe.hookContext` marks -- is marked
+    `isMeta`, as Claude Code marks text a hook added: the mechanisms read a person's prompts,
+    so injected text must never become one (nor a comment, nor evidence)."""
+    entries = messages(path)
+    current_path = os.path.join(path, 'CURRENT')
+    compacted = False
+    if os.path.exists(current_path):
+        current = _json(current_path)
+        checkpoint = os.path.join(path, 'generations', current['generation'], 'checkpoint.json')
+        compacted = os.path.exists(checkpoint) and bool(_json(checkpoint).get('compaction_count', 0))
+    names = {} if compacted else _tool_names(path)
+    converted = []
+    for entry in entries:
+        m = entry['message']
+        role = m['role']
+        content = m.get('content') or []
+        if not isinstance(content, list):
+            raise ValueError('invalid content')
+        if role == 'user':
+            injected = any((b.get('_meta') or {}).get('vibe.hookContext') for b in content if isinstance(b, dict))
+            text = '\n'.join(b.get('text', '') for b in content if b.get('type') == 'text' and not (b.get('_meta') or {}).get('vibe.hookContext'))
+            row = {'type': 'user', 'message': {'role': 'user', 'content': text}}
+            if injected and not text.strip():
+                row['isMeta'] = True
+            converted.append(row)
+        elif role == 'assistant':
+            blocks = []
+            for b in content:
+                if b.get('type') == 'tool_call':
+                    args = b.get('arguments') or {}
+                    blocks.append({'type': 'tool_use', 'id': b.get('id'), 'name': names.get(b.get('id'), b.get('name')), 'input': args.get('value') or {}})
+                elif b.get('type') == 'text':
+                    blocks.append({'type': 'text', 'text': b.get('text', '')})
+            converted.append({'type': 'assistant', 'message': {'role': 'assistant', 'content': blocks}})
+        elif role == 'tool':
+            text = '\n'.join(b.get('text', '') for b in content if b.get('type') == 'text')
+            converted.append({'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': m.get('tool_call_id'), 'content': text, 'is_error': m.get('outcome') != 'success'}]}})
+    return converted
+
+
 def to_claude(path, out):
     try:
-        entries = messages(path)
-        current_path = os.path.join(path, 'CURRENT')
-        compacted = False
-        if os.path.exists(current_path):
-            current = _json(current_path)
-            checkpoint = os.path.join(path, 'generations', current['generation'], 'checkpoint.json')
-            compacted = os.path.exists(checkpoint) and bool(_json(checkpoint).get('compaction_count', 0))
-        names = {} if compacted else _tool_names(path)
-        converted = []
-        for entry in entries:
-            m = entry['message']
-            role = m['role']
-            content = m.get('content') or []
-            if not isinstance(content, list):
-                raise ValueError('invalid content')
-            if role == 'user':
-                text = '\n'.join(b.get('text', '') for b in content if b.get('type') == 'text' and not (b.get('_meta') or {}).get('vibe.hookContext'))
-                converted.append({'type': 'user', 'message': {'role': 'user', 'content': text}})
-            elif role == 'assistant':
-                blocks = []
-                for b in content:
-                    if b.get('type') == 'tool_call':
-                        args = b.get('arguments') or {}
-                        blocks.append({'type': 'tool_use', 'id': b.get('id'), 'name': names.get(b.get('id'), b.get('name')), 'input': args.get('value') or {}})
-                    elif b.get('type') == 'text':
-                        blocks.append({'type': 'text', 'text': b.get('text', '')})
-                converted.append({'type': 'assistant', 'message': {'role': 'assistant', 'content': blocks}})
-            elif role == 'tool':
-                text = '\n'.join(b.get('text', '') for b in content if b.get('type') == 'text')
-                converted.append({'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': m.get('tool_call_id'), 'content': text, 'is_error': m.get('outcome') != 'success'}]}})
+        converted = converted_entries(path)
         with open(out, 'w', encoding='utf-8') as f:
             for row in converted:
                 f.write(json.dumps(row) + '\n')

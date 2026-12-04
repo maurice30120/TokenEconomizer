@@ -1,6 +1,8 @@
 """Vibe 3.2 hook protocol, replayed through the production dispatcher."""
 import io
 import json
+import os
+import subprocess
 
 import pytest
 
@@ -153,3 +155,71 @@ def test_captured_event_disabled_and_unknown_are_nonblocking(tmp_path):
         assert not (state / "errors.log").exists()
         if disabled:
             assert not state.exists()
+
+
+def test_vibe_side_calls_are_off_unless_the_person_enables_them(tmp_path, monkeypatch):
+    from tokeneconomizer.plugin import sidecall
+    from tokeneconomizer.plugin.config import load_config
+    assert sidecall.vibe_enabled({}) is False
+    assert sidecall.vibe_enabled({"TE_VIBE_SIDECALL": "1"}) is True
+    cfg = load_config(str(tmp_path), env={})
+    monkeypatch.delenv("TE_VIBE_SIDECALL", raising=False)
+    assert sidecall.runner_for("vibe", cfg) is None
+    monkeypatch.setenv("TE_VIBE_SIDECALL", "1")
+    assert callable(sidecall.runner_for("vibe", cfg))
+
+
+def test_the_vibe_setting_turns_side_calls_on_without_a_variable(tmp_path, monkeypatch):
+    """The desktop app cannot set an environment variable for its hooks, so the same switch
+    is a setting."""
+    from tokeneconomizer.plugin import sidecall
+    from tokeneconomizer.plugin.config import load_config, write_config
+    monkeypatch.delenv("TE_VIBE_SIDECALL", raising=False)
+    write_config(str(tmp_path / "config.json"), {"vibe_sidecall": "on"})
+    cfg = load_config(str(tmp_path), env={})
+    assert cfg.vibe_sidecall is True
+    assert callable(sidecall.runner_for("vibe", cfg))
+
+
+@pytest.mark.real_sidecalls
+def test_a_vibe_side_call_leaves_every_tool_outside_the_allowlist(monkeypatch):
+    """Vibe 3.2.0 puts eight harness tools in the request whatever the filter says, so the call
+    names an allowlist that matches no tool: the filter, not the approval policy, is what denies
+    them (a forged call under `--auto-approve` alone runs)."""
+    from pathlib import Path
+    from tokeneconomizer.plugin import sidecall
+    monkeypatch.setattr(sidecall, "program", lambda cli: [cli])
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen.update(cmd=cmd, **kw)
+        out = Path(cmd[cmd.index("--output-dir") + 1])
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "export.json").write_text(json.dumps(
+            {"usage": {"input_tokens": 900, "output_tokens": 40, "cached_input_tokens": 100}}))
+        return subprocess.CompletedProcess(cmd, 0, stdout="- use python -m pytest\n", stderr="")
+
+    monkeypatch.setattr(sidecall.subprocess, "run", fake_run)
+    text, eff = sidecall.vibe_call("propose facts", model="vibe-large")
+    assert text == "- use python -m pytest" and eff and eff > 0
+    cmd = seen["cmd"]
+    assert cmd[:2] == ["vibe", "-p"]
+    assert cmd[cmd.index("--enabled-tools") + 1] == sidecall.VIBE_NO_TOOLS == "__none__"
+    assert cmd[cmd.index("--max-turns") + 1] == "1"
+    assert cmd[cmd.index("--model") + 1] == "vibe-large"
+    assert "--auto-approve" not in cmd and "--smart-approve" not in cmd
+    assert seen["env"]["TE_SIDECALL"] == "1" and seen["stdin"] == subprocess.DEVNULL
+    assert seen["cwd"] != os.getcwd()
+
+
+def test_vibe_export_usage_is_normalized_for_pricing():
+    """An export without a usage object, or with every count at zero -- what Vibe writes when the
+    provider reported none -- leaves the call unpriced rather than free."""
+    from tokeneconomizer.plugin import sidecall
+    assert sidecall.vibe_usage({}) is None
+    assert sidecall.vibe_usage({"usage": {}}) is None
+    assert sidecall.vibe_usage({"usage": {"input_tokens": 0, "output_tokens": 0,
+                                         "cached_input_tokens": 0}}) is None
+    assert sidecall.vibe_usage({"usage": {"input_tokens": 5, "output_tokens": 7,
+                                          "cached_input_tokens": 11}}) == {
+        "input_tokens": 5, "output_tokens": 7, "cache_read_input_tokens": 11}

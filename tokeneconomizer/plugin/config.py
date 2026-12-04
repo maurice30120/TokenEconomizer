@@ -3,7 +3,7 @@
 The defaults:
 
   * knowledge   = False      -- optional file-backed Knowledge, injected after a tool call that
-                                names a file or symbol it covers, on Pi, Copilot and Claude Code;
+                                names a file or symbol it covers, on Pi, Copilot, Claude Code and Vibe;
                                 independent of microskills;
   * microskills = "off"      -- nothing is learned or injected. `on` is "envfacts+distiller":
                                 the LLM-free facts plus the proposer, which reads digests of
@@ -58,7 +58,7 @@ person can tune by hand:
   * repomap, repomap_tokens, repomap_python, repomap_timeout -- the opt-in repository map;
   * <agent>_paid_model          -- the model of the plugin's own calls on that agent, over
                                    `paid_model` (claude, codex, copilot, pi, opencode, cursor,
-                                   grok, hermes, droid);
+                                   grok, hermes, droid, vibe);
   * claude_paid_effort, codex_paid_effort -- their reasoning effort on those two agents;
   * local_model, local_roles   -- run the named side calls (`judge`, `nudge`, `proposer`;
                                    default `judge`) on an on-device model instead of the
@@ -78,6 +78,10 @@ person can tune by hand:
   * droid_sidecall              -- on Droid, allow the plugin's own model calls. They run
                                    `droid exec`, which writes a session log of its own, so this
                                    is off by default: `microskills=envfacts` learns without it;
+  * vibe_cli, vibe_sidecall     -- on Vibe, the `vibe` the plugin's own model calls run, and
+                                   whether to make them. Vibe keeps its local harness's eight
+                                   tools in the request whatever the filter says, so this is
+                                   off by default: `microskills=envfacts` learns without it;
   * history_import              -- on Claude Code, fold a repository's sessions from before the
                                    plugin (Claude Code's own logs) once, at its first session
                                    start, when nothing is folded there yet. Off by default:
@@ -150,7 +154,7 @@ OBSOLETE = {
             "micro-skills' proposer runs whenever micro-skills is on (`microskills=envfacts` "
             "keeps only the facts that need no model call)",
     "knowledge_injection": "Knowledge is given only after a tool call that names a covered file "
-                           "or symbol, on Pi, Copilot and Claude Code: `knowledge=on` is the "
+                           "or symbol, on Pi, Copilot, Claude Code and Vibe: `knowledge=on` is the "
                            "switch and `knowledge=off` turns it off",
     "knowledge_startup_share": "Knowledge is given only after a tool call, so no share is "
                                "reserved at startup: every conversation has the whole "
@@ -229,6 +233,7 @@ class LiveConfig:
     grok_paid_model: str = ""
     hermes_paid_model: str = ""
     droid_paid_model: str = ""
+    vibe_paid_model: str = ""
     claude_paid_effort: str = ""
     codex_paid_effort: str = ""
     local_model: str = "off"
@@ -238,6 +243,8 @@ class LiveConfig:
     pi_cli: str = ""
     hermes_cli: str = ""
     droid_sidecall: bool = False
+    vibe_cli: str = ""
+    vibe_sidecall: bool = False
     history_import: bool = False
     history_max_sessions: int = 200
     history_days: int = 365
@@ -367,7 +374,8 @@ _ENV = {"TE_MODE": "mode", "TE_SHADOW": "shadow", "TE_KNOWLEDGE": "knowledge",
         "TE_KNOWLEDGE_MAX_TOKENS": "knowledge_max_tokens",
         "TE_PAID_MODEL": "paid_model", "TE_VOCABULARY": "vocabulary",
         **{f"TE_{a.upper()}_PAID_MODEL": f"{a}_paid_model" for a in (
-            "claude", "codex", "copilot", "pi", "opencode", "cursor", "grok", "hermes", "droid")},
+            "claude", "codex", "copilot", "pi", "opencode", "cursor", "grok", "hermes", "droid",
+            "vibe")},
         "TE_CLAUDE_PAID_EFFORT": "claude_paid_effort", "TE_CODEX_PAID_EFFORT": "codex_paid_effort",
         "TE_LOCAL_MODEL": "local_model", "TE_LOCAL_ROLES": "local_roles",
         "TE_LOCAL_JUDGE_CONFIDENCE": "local_judge_confidence",
@@ -391,6 +399,7 @@ _ENV = {"TE_MODE": "mode", "TE_SHADOW": "shadow", "TE_KNOWLEDGE": "knowledge",
         "TE_REPOMAP_PYTHON": "repomap_python", "TE_REPOMAP_TIMEOUT": "repomap_timeout",
         "TE_PI_EXTENSIONS": "pi_extensions", "TE_PI_CLI": "pi_cli",
         "TE_HERMES_CLI": "hermes_cli",
+        "TE_VIBE_CLI": "vibe_cli",
         "TE_HISTORY_IMPORT": "history_import", "TE_HISTORY_MAX_SESSIONS": "history_max_sessions",
         "TE_HISTORY_DAYS": "history_days", "TE_HISTORY_DIRS": "history_dirs"}
 _ENV_THRESHOLDS = ("TE_SPIRAL_THRESHOLDS", "TE_LOOPGUARD_THRESHOLDS")

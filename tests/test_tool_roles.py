@@ -70,3 +70,15 @@ def test_micro_skills_read_an_mcp_shell_tool_and_edit_tool(roles, tmp_path):
     digest = observe.observe_task(p)
     assert digest["edited"] == ["mod.py"]
     assert [o.intent for o in digest["obs"]] == ["run_tests"]
+
+
+def test_a_group_qualified_tool_reads_as_the_tool_it_names():
+    """Vibe 3.2 names a call by its group and tool (`file_system.bash`): a shell call is a shell
+    call to every mechanism, so its commands are read, and an unrelated dotted name is itself."""
+    set_tool_roles(())
+    assert tool_kind("file_system.bash") == "bash"
+    assert tool_kind("file_system.read_file") == "read_file"
+    assert tool_kind("file_system.edit") == "edit"
+    assert tool_kind("unified_harness_scratchpad") == "unified_harness_scratchpad"
+    assert tool_kind("mcp__serena__list_dir") == "mcp__serena__list_dir"
+    assert tool_kind("server.unknown_tool") == "server.unknown_tool"

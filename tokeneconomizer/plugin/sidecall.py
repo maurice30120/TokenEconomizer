@@ -50,6 +50,13 @@ so no extra API key is needed and the call is billed where the session is:
     `TE_DROID_SIDECALL=1`): Droid writes a session log of its own for the call, and cannot be
     left with no tool at all. Its usage is read from the call's result or from the settings file
     beside that log.
+  * Vibe: `vibe -p --prompt-file <path> --enabled-tools __none__ --max-turns 1` in a throwaway
+    directory. Vibe 3.2.0 cannot run a turn with no tool at all: its local harness keeps eight
+    tools in the request whatever `enabled_tools`/`disabled_tools` say, and the CLI exposes no
+    setting that removes them. The filter does deny their execution, though, even under
+    `--auto-approve` (see `vibe_call`). OFF unless `vibe_sidecall` is on (or
+    `TE_VIBE_SIDECALL=1`), as Droid's is and for the same reason. Its usage is read from the
+    `export.json` the call writes to `--output-dir`, so the call is charged rather than guessed.
 
 Every side call but Hermes's runs with `TE_SIDECALL=1`, which the plugin's hook entry point treats as "do
 nothing": without it the nested agent would run this plugin's hooks and recurse. A call that
@@ -775,8 +782,10 @@ def copilot_call(prompt, model="", cli="copilot", timeout=TIMEOUT_S):
     return text, eff
 
 
-# Hosts the plugin makes no model call for: their CLI cannot run a prompt with every tool off.
-NO_SIDE_CALLS = frozenset({"antigravity", "vibe"})
+# Hosts the plugin makes no model call for at all: `agy` has no option that runs a turn without
+# tools, and no narrower form to fall back on. Vibe cannot either, but its filter does deny the
+# tools it still advertises, so it takes Droid's road instead: off unless asked for (`vibe_call`).
+NO_SIDE_CALLS = frozenset({"antigravity"})
 
 
 # ---- an on-device model for some side calls (`local_model`, `local_roles`) -------------------
@@ -987,6 +996,85 @@ def droid_call(prompt, model="", cli="droid", timeout=TIMEOUT_S):
     return text, eff
 
 
+# A tool name no Vibe tool has: `--enabled-tools` is an allowlist, so naming one that matches
+# nothing leaves every tool outside it, MCP and connector tools included.
+VIBE_NO_TOOLS = "__none__"
+
+
+def vibe_enabled(env=None):
+    """Whether `TE_VIBE_SIDECALL` allows Vibe side calls. The `vibe_sidecall` setting does the
+    same from the config file, which is the only way from the desktop app. They are OFF by
+    default: Vibe 3.2.0 keeps advertising its local harness's eight tools however they are
+    filtered, so a person enables them knowingly."""
+    env = os.environ if env is None else env
+    return str(env.get("TE_VIBE_SIDECALL") or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def vibe_usage(export):
+    """A Vibe `export.json`'s usage as the breakdown `accounting.effective` reads. Vibe counts
+    the prompt it re-read from its cache as `cached_input_tokens`, which is this plugin's
+    `cache_read_input_tokens`; an export without a usage object returns None, so the call is
+    counted as unpriced rather than free -- and so does one whose every count is zero, which is
+    what Vibe writes when the provider reported no usage at all: a call that answered spent
+    something, so a zero report is no measurement of it."""
+    if not isinstance(export, dict):
+        return None
+    usage = export.get("usage") if isinstance(export.get("usage"), dict) else {}
+    if usage.get("input_tokens") is None:
+        return None
+    counts = [usage.get(k) for k in ("input_tokens", "output_tokens", "cached_input_tokens")]
+    if not any(isinstance(v, (int, float)) and v for v in counts):
+        return None
+    return {"input_tokens": usage.get("input_tokens"),
+            "output_tokens": usage.get("output_tokens"),
+            "cache_read_input_tokens": usage.get("cached_input_tokens")}
+
+
+def vibe_call(prompt, model="", cli="vibe", timeout=TIMEOUT_S):
+    """A text-only completion through `vibe -p`, in a throwaway directory, with every tool
+    outside an allowlist that matches nothing (`--enabled-tools`, see `VIBE_NO_TOOLS`).
+
+    Vibe 3.2.0 has no way to run a turn with no tool at all: its local harness puts eight tools
+    in the request whatever `enabled_tools`/`disabled_tools` say, and no setting the CLI reads
+    removes them. The filter does deny their execution, and that is what this relies on: with
+    the allowlist in place a forged `bash` call comes back `tool_denied` even under
+    `--auto-approve`, while the same call without the allowlist runs. `--max-turns 1` bounds
+    the call, `--trust` covers the throwaway directory only, and no approval flag is passed.
+
+    It is off unless the person turns it on (`vibe_sidecall`, or `TE_VIBE_SIDECALL=1`), because
+    a side call's prompt holds text a repository controls and these tools are still advertised.
+    `TE_SIDECALL=1` makes this plugin's own hooks no-ops inside the nested session, so a side
+    call cannot recurse. Its own usage is read from the `export.json` the call writes to
+    `--output-dir`, so the call is charged rather than guessed."""
+    with tempfile.TemporaryDirectory(prefix="te-side-", ignore_cleanup_errors=True) as cwd:
+        prompt_file = os.path.join(cwd, "prompt.txt")
+        export_dir = os.path.join(cwd, "export")
+        with open(prompt_file, "w", encoding="utf-8") as fh:
+            fh.write(prompt)
+        cmd = [*program(cli), "-p", "--prompt-file", prompt_file,
+               "--enabled-tools", VIBE_NO_TOOLS, "--max-turns", "1", "--trust",
+               "--output", "text", "--output-dir", export_dir]
+        if model:
+            cmd += ["--model", model]
+        out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                             errors="replace", timeout=timeout, env=_env(), cwd=cwd,
+                             stdin=subprocess.DEVNULL)
+        text = (out.stdout or "").strip()
+        if not text:
+            _no_reply("vibe", out)
+        usage = None
+        try:
+            with open(os.path.join(export_dir, "export.json"), encoding="utf-8") as fh:
+                usage = vibe_usage(json.load(fh))
+        except (OSError, ValueError):
+            pass
+        eff = None
+        if usage:
+            usage["model"] = model or None
+            eff, _ = accounting.effective(usage)
+    return text, eff
+
+
 # The command each agent's side calls run, as the notices name it; the rest run `<agent> -p`.
 _CALLS = {"codex": "codex exec", "droid": "droid exec", "opencode": "opencode run",
           "cursor": "cursor-agent -p", "hermes": "hermes chat"}
@@ -1046,4 +1134,12 @@ def _host_call(host_name, config):
         if not (droid_enabled() or getattr(config, "droid_sidecall", False)):
             return None
         return lambda prompt, _m="agent": droid_call(prompt, model=model)
+    if host_name == "vibe":
+        # Off unless the person turned it on, by the setting or the variable: see
+        # `vibe_enabled`. No runner means the free layer still learns; only the paid proposer
+        # and the judge wait.
+        if not (vibe_enabled() or getattr(config, "vibe_sidecall", False)):
+            return None
+        cli = os.path.expanduser(config.vibe_cli) if config.vibe_cli else "vibe"
+        return lambda prompt, _m="agent": vibe_call(prompt, model=model, cli=cli)
     return lambda prompt, _m="agent": claude_call(prompt, model=model or "haiku", **kw)

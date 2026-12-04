@@ -49,15 +49,25 @@ def set_tool_roles(entries):
     _tool_roles = tuple(r for r in map(parse_tool_role, entries or ()) if r)
 
 
+# The built-in tools a dotted name may end in. A host that names a tool by its group and the
+# tool itself (`file_system.bash`, `file_system.read_file`: Vibe 3.2) is read as the tool it
+# names -- the group is no part of what a mechanism asks for, whether a call is a shell command,
+# an edit or a read.
+DOTTED_TOOLS = frozenset(SHELL_TOOLS | {"read", "read_file", "view", "edit", "multiedit",
+                                        "write", "write_file", "create", "str_replace_editor",
+                                        "apply_patch"})
+
+
 def tool_kind(name):
     """A tool's name as the mechanisms read it: lower-cased, or, for a tool the person gave a
-    role, the built-in tool of that role (`bash`, `edit`, `read`). The first matching entry
-    wins."""
+    role, the built-in tool of that role (`bash`, `edit`, `read`); a name a host qualifies with
+    its group (`file_system.bash`) reads as the tool it names. The first matching entry wins."""
     low = (name or "").lower()
     for pattern, role in _tool_roles:
         if fnmatch.fnmatchcase(low, pattern):
             return TOOL_ROLES[role]
-    return low
+    group, dot, tool = low.rpartition(".")
+    return tool if dot and group and tool in DOTTED_TOOLS else low
 
 
 def strip_rtk_prefix(command):

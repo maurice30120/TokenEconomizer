@@ -148,9 +148,15 @@ Facts alone, and `te status` keeps the summary line of both mechanisms.
 
 Enable Knowledge with `te config set knowledge=on`. Knowledge is given after one thing only: a
 tool call that names a covered file or symbol, on a host verified to put that context after the
-tool's result (Claude Code, Copilot, Pi). No host receives Knowledge at session start, on
+tool's result (Claude Code, Copilot, Pi, Vibe). No host receives Knowledge at session start, on
 resume or after a prompt. Hermes and Droid get no Knowledge until they have a post-tool channel;
 `knowledge=off` disables it everywhere. Settings are read on each hook.
+
+What a Vibe session teaches is what its own `read_file` returned: that tool answers one JSON
+object -- the text, its size and whether the read covered the file -- and only a whole-file read
+it reports in full is evidence. Vibe puts a hook's post-tool context in the tool's own message,
+after that object, so such a message is no longer the engine's report and proves nothing: text a
+hook wrote can never become the code a Knowledge stands on.
 
 A Knowledge card is the injection line the proposer wrote: one sentence about the mechanism.
 The engine keeps the sources and their proofs out of the injected text.
@@ -173,7 +179,7 @@ tool — a shell `grep`, `sed` or `cat` naming the file, an edit or a write nami
 a host tool with its own name for reading, or the file-reading tools themselves (`Read`, `read`,
 `view`). It runs on `PostToolUse`, with `knowledge=on`, also when the loop guard is off, and only
 on a host verified to put that context after the tool's result (`tool_context`: Claude Code,
-Copilot, Pi). A host not verified gets nothing.
+Copilot, Pi, Vibe). A host not verified gets nothing.
 
 What a mention makes eligible follows what it names. A file named by its path or its bare name
 makes every entry covering that file eligible, including the entries about its symbols. A symbol

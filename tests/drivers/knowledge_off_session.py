@@ -151,7 +151,7 @@ def _stub_side_calls():
         return fn
 
     for name in ("claude_call", "codex_call", "copilot_call", "droid_call", "grok_call",
-                 "hermes_call", "pi_call"):
+                 "hermes_call", "pi_call", "vibe_call"):
         setattr(sidecall, name, counted(name, ("", None)))
     sidecall.fm_call = counted("fm_call", (None, 0))
     sidecall._fm_ok = {}

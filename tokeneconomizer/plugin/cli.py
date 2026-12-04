@@ -724,6 +724,8 @@ def _config_view(cfg):
                     "history_dirs": d.pop("history_dirs")},
         "droid": {"state": "on" if cfg.droid_sidecall else "off",
                   "droid_sidecall": d.pop("droid_sidecall")},
+        "vibe": {"state": "on" if cfg.vibe_sidecall else "off",
+                 "vibe_sidecall": d.pop("vibe_sidecall"), "vibe_cli": d.pop("vibe_cli")},
         "other": d,
         "warnings": cfg.warnings,
     }

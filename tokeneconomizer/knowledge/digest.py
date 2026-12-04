@@ -126,11 +126,14 @@ def observed_lines(unit):
 
 
 def _prompts(events, host):
+    """A person's prompts, read from the host's own trace: the `user` entries that open a turn.
+    Vibe's log is converted to Claude Code's shape before it is read (`observation.records`), so
+    it is read by Claude Code's readers, which skip the entries a hook wrote (`isMeta`)."""
     if host == "pi":
         return pi_prompts(events)
     if host == "copilot":
         return copilot_prompts(events)
-    return claude_prompts(events) if host == "claude" else []
+    return claude_prompts(events) if host in ("claude", "vibe") else []
 
 
 def _replies(events, host):
@@ -140,7 +143,7 @@ def _replies(events, host):
         return pi_replies(events)
     if host == "copilot":
         return copilot_replies(events)
-    return claude_replies(events) if host == "claude" else []
+    return claude_replies(events) if host in ("claude", "vibe") else []
 
 
 def _context(text):

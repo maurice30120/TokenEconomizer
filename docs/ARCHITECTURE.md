@@ -53,7 +53,7 @@ and lives in its own package, `tokeneconomizer/knowledge/`:
 - `digest.py` — the proposer's digest: the newest finished sessions and what each verifiably
   read.
 - `observation.py` — complete, byte-preserving file reads recovered from transcripts
-  (Claude Code, Pi, Copilot).
+  (Claude Code, Pi, Copilot, Vibe).
 - `capture.py` — the metadata and proofs a Pi partial `read` returned, kept at the instant of
   the read.
 - `proof.py` — file and Tree-sitter symbol contracts.

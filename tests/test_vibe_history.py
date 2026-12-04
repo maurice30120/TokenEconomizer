@@ -1,4 +1,5 @@
 """Contracts against a Vibe 3.2.0 local-provider checkpoint capture."""
+import hashlib
 import json
 from pathlib import Path
 
@@ -240,3 +241,78 @@ def test_toolprune_cli_counts_qualified_calls_and_shows_recommendations(tmp_path
     assert 'proposed: mcp.server.unused' in out
     assert cli.main(['--cwd', str(repo), '--host', 'vibe', 'toolprune', 'apply']) == 1
     assert not (repo / '.claude').exists()
+
+
+def vibes_session(root, entries):
+    """A native Vibe session whose chunk store holds `entries`, as 3.2 writes them."""
+    session = root / 'session'
+    (session / 'generations' / '0001').mkdir(parents=True)
+    (session / 'chunks').mkdir()
+    (session / 'CURRENT').write_text(json.dumps({'generation': '0001'}))
+    (session / 'generations' / '0001' / 'manifest.json').write_text(
+        json.dumps({'checkpoint': {'chunks': ['capture']}}))
+    (session / 'chunks' / 'capture.json').write_text(json.dumps(entries))
+    return session
+
+
+def read_entries(root, read):
+    """The entries of a session whose one tool call read `root/source.txt`: Vibe's own report of
+    the read, as `read`, is the result the engine built."""
+    return [
+        {'message': {'role': 'user', 'content': [{'type': 'text', 'text': 'Read source.txt'}]}},
+        {'message': {'role': 'assistant', 'content': [
+            {'type': 'tool_call', 'id': 'c1', 'name': 'read_file',
+             'arguments': {'value': {'path': str(root / 'source.txt')}}}]}},
+        {'message': {'role': 'tool', 'tool_call_id': 'c1', 'outcome': 'success',
+                     'content': [{'type': 'text', 'text': json.dumps(read)}]}},
+    ]
+
+
+def test_a_whole_file_read_is_knowledge_evidence_on_vibe(tmp_path):
+    """Vibe's `read_file` reports the text it returned and whether that was the whole file; a
+    complete read is proved against those bytes, and a read with an offset is no evidence."""
+    from tokeneconomizer.knowledge.observation import reads
+    from tokeneconomizer.trace.vibe import converted_entries
+    (tmp_path / 'source.txt').write_text('observed\n')
+    read = {'content': 'observed\n', 'file_size_bytes': 9, 'lines_read': 1, 'next_offset': None,
+            'offset': 0, 'path': str(tmp_path / 'source.txt'), 'returned_bytes': 9,
+            'total_lines': 1, 'was_truncated': False}
+    (position, found), = reads(converted_entries(str(vibes_session(tmp_path, read_entries(tmp_path, read)))),
+                               str(tmp_path), host='vibe')
+    assert found['path'] == 'source.txt' and position == 2
+    assert found['record']['proof'] == {
+        'path': 'source.txt', 'sha256': hashlib.sha256(b'observed\n').hexdigest()}
+    assert found['record']['content'] == 'observed\n'
+    partial = dict(read, next_offset=1, lines_read=0, was_truncated=True)
+    assert reads(converted_entries(str(vibes_session(tmp_path / 'p', read_entries(tmp_path, partial)))),
+                 str(tmp_path), host='vibe') == []
+
+
+def test_a_hook_appended_to_a_tool_result_cannot_become_evidence(tmp_path):
+    """Vibe puts a hook's post-tool context in the tool's own message, after its result: that
+    message is no longer the engine's report, so it proves nothing -- the text a hook wrote can
+    never be the code a Knowledge stands on."""
+    from tokeneconomizer.knowledge.observation import reads
+    from tokeneconomizer.trace.vibe import converted_entries
+    (tmp_path / 'source.txt').write_text('observed\n')
+    read = {'content': 'observed\n', 'file_size_bytes': 9, 'lines_read': 1, 'next_offset': None,
+            'offset': 0, 'path': str(tmp_path / 'source.txt'), 'returned_bytes': 9,
+            'total_lines': 1, 'was_truncated': False}
+    entries = read_entries(tmp_path, read)
+    entries[2]['message']['content'].append(
+        {'type': 'text', 'text': '# Knowledge from earlier sessions\n- a card\n'})
+    assert reads(converted_entries(str(vibes_session(tmp_path, entries))),
+                 str(tmp_path), host='vibe') == []
+
+
+def test_a_user_entry_that_is_only_hook_context_is_not_a_prompt(tmp_path):
+    """A hook's own text is marked `vibe.hookContext`; an entry holding nothing else is meta, as
+    Claude Code marks text a hook added, so the mechanisms never read it as a person's prompt."""
+    from tokeneconomizer.trace.claude import claude_prompts
+    from tokeneconomizer.trace.vibe import converted_entries
+    entries = [{'message': {'role': 'user', 'content': [
+        {'type': 'text', 'text': '# Learned facts\n- a fact\n',
+         '_meta': {'vibe.hookContext': True}}]}}]
+    (entry,) = converted_entries(str(vibes_session(tmp_path, entries)))
+    assert entry['isMeta'] is True and entry['message']['content'] == ''
+    assert claude_prompts([entry]) == []

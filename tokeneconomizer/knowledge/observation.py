@@ -29,7 +29,11 @@ def _complete(path, proof, text, content):
 def records(transcript, host="claude"):
     """A transcript's events in file order, read as its host requires: Pi and Copilot strictly
     (a corrupted recording attests nothing), Claude leniently (its own readers skip what does
-    not parse). Empty when the file cannot be read."""
+    not parse). Vibe's native store is a directory of checkpoint chunks, so it is converted to
+    Claude's shape in memory; a path that is already that converted trace is read line by line.
+    Empty when the file cannot be read."""
+    if host == "vibe":
+        return _vibe_records(transcript)
     if host in ("pi", "copilot"):
         try:
             return _strict_records(transcript)
@@ -72,7 +76,95 @@ def _host_reads(events, root, host, captures):
         return _pi_reads(events, root, captures)
     if host == "copilot":
         return _copilot_reads(events, root)
+    if host == "vibe":
+        return _vibe_reads(events, root)
     return _claude_reads(events, root) if host == "claude" else []
+
+
+# Vibe's own read tool, by the qualified name its projection records and by the bare one a
+# legacy `messages.jsonl` keeps. Its result is one JSON object the engine builds: the text it
+# returned, its size, and whether the read covered the file.
+VIBE_READ_TOOLS = ("file_system.read_file", "read_file")
+
+
+def _vibe_records(transcript):
+    """Vibe's session as Claude-shaped events, converted in memory (see `records`)."""
+    try:
+        if os.path.isdir(transcript):
+            from ..trace.vibe import converted_entries
+            return converted_entries(transcript)
+        with open(transcript, encoding="utf-8", errors="replace") as stream:
+            return [event for event in (json.loads(line) for line in stream if line.strip())
+                    if isinstance(event, dict)]
+    except (OSError, UnicodeError, ValueError, TypeError, KeyError, AttributeError):
+        return []
+
+
+def _vibe_reads(events, root):
+    """Every read of the session that can be evidence: a result Vibe's own `read_file` built,
+    whose text it reports as the whole file, proved against the bytes it returned.
+
+    Vibe keeps no capture of a read, so a call that named an offset or a limit is no evidence
+    here, and the result must agree with itself -- the whole file, untruncated, with the line and
+    byte counts of the text it holds -- before the proof is built from that text. A result that
+    carries more than one block is one a hook appended its own text to (Vibe puts the plugin's
+    post-tool context in the tool's own message), so it is no longer the engine's own report and
+    proves nothing: what a hook wrote can never become the code a Knowledge stands on.
+    """
+    calls, found = {}, []
+    for position, event in enumerate(events):
+        blocks = (event.get("message") or {}).get("content") or []
+        if not isinstance(blocks, list):
+            continue
+        for block in blocks:
+            if not isinstance(block, dict):
+                continue
+            if (event.get("type") == "assistant" and block.get("type") == "tool_use"
+                    and block.get("name") in VIBE_READ_TOOLS):
+                calls[block.get("id")] = block.get("input") or {}
+                continue
+            if (event.get("type") != "user" or block.get("type") != "tool_result"
+                    or block.get("is_error")):
+                continue
+            args = calls.pop(block.get("tool_use_id"), None)
+            if len(blocks) != 1:
+                continue
+            read = _vibe_read(root, args, block.get("content"))
+            if read:
+                found.append((position, read))
+    return found
+
+
+def _vibe_read(root, args, text):
+    """One complete read Vibe's result describes, or None."""
+    if (not isinstance(args, dict) or not isinstance(args.get("path"), str)
+            or not isinstance(text, str) or "offset" in args or "limit" in args):
+        return None
+    try:
+        result = json.loads(text)
+    except ValueError:
+        return None
+    content = result.get("content") if isinstance(result, dict) else None
+    offset = result.get("offset") if isinstance(result, dict) else None
+    if (not isinstance(content, str) or "\ufffd" in content
+            or result.get("was_truncated") is not False or result.get("next_offset") is not None
+            or (offset is not None and (type(offset) is not int or offset != 0))
+            or not isinstance(result.get("path"), str)):
+        return None
+    lines, total = result.get("lines_read"), result.get("total_lines")
+    returned, size = result.get("returned_bytes"), result.get("file_size_bytes")
+    observed = content.encode("utf-8")
+    if (type(lines) is not int or type(total) is not int or lines != total
+            or type(returned) is not int or returned != len(observed)
+            or type(size) is not int or size != returned):
+        return None
+    try:
+        if os.path.realpath(result["path"]) != os.path.realpath(args["path"]):
+            return None
+    except (OSError, ValueError, TypeError):
+        return None
+    proof = file_proof(root, args["path"], observed, complete=True)
+    return _complete(proof["path"], proof, content, content) if proof else None
 
 
 def _claude_reads(events, root):

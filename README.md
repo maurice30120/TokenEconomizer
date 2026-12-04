@@ -390,6 +390,8 @@ are these settings:
 | *r* | `loopguard_nudges` | 1 | redirects per turn before the guard only tells you |
 | *b* | `loopguard.backstop_mult` | 2.5 | how many times its usual length a churning turn may run before it is redirected without the judge |
 | | `droid_sidecall` | off | on Droid, allow the plugin's own model calls, which run `droid exec` |
+| | `vibe_sidecall` | off | on Vibe, allow the plugin's own model calls, which run `vibe -p` with every tool outside the allowlist |
+| | `vibe_cli` | `vibe` | on Vibe, the `vibe` those calls run |
 
 Change them with `config set`, shown here in Claude Code's form (other agents type it as in
 [Everyday commands](#everyday-commands)):
@@ -552,17 +554,26 @@ then copy `dist/vibe/tokeneconomizer` into `~/.vibe/plugins/`. The package uses 
 native hooks; installing the Claude Code plugin through Vibe does not load its hooks. Select the
 host in the CLI with `te --host vibe` or `TE_HOST=vibe`. `TE_DISABLE=1` disables the hooks.
 
-The local integration harness targets Vibe **3.2.0**: install that version separately, then run
+The local integration harness targets Vibe **3.2.0** and **3.2.1** (measured to behave the same
+on the points the harness relies on): install one of them separately, then run
 `python3 tests/drivers/vibe_local.py`. It builds and installs the package in a temporary Vibe home,
 creates an isolated repository and state, and uses a scripted OpenAI-compatible provider on
 loopback. It sends no requests to a hosted model. The harness checks the full Injected Block and
 repository map in the model request, native notices, and the five session, turn, and tool hooks.
+It also checks that a Fact the proposer wrote through a nested `vibe -p` reaches a later session's
+first request once the Firing Gate opens, and that no side call runs while `vibe_sidecall` is off;
+that a whole-file `read_file` becomes Knowledge whose evidence is that read, and whose card the
+next session gets after a tool call naming it, with the text a hook injected never becoming
+evidence; and that the nested call's tokens are charged apart from the session's usage, an
+unpriced export included.
+
 The ordinary tests (`pytest tests/test_vibe_hooks.py tests/test_vibe_history.py`) do not require Vibe.
 
 Vibe history import reads the native session store. Usage is marked complete only when recorded
 completion measurements reconcile with the session total; otherwise it is partial or absent.
 The dollar cost is unknown. Compacted sessions use the retained public session history; its
-display form omits image bytes. Hosted secondary model calls are not enabled for Vibe by this integration.
+display form omits image bytes. Secondary model calls run `vibe -p` on the person's own Vibe
+login and are off until turned on; see the end of this section.
 
 `te --host vibe toolprune` shows qualified tool call counts and evidence-based recommendations.
 Vibe Toolprune is advisory: apply, restore and measurement are unavailable. To include tools
@@ -578,6 +589,15 @@ discover or verify them. It replaces the machine-wide Vibe catalog, and the next
 adds that catalog to the repository's evidence. Without it, only observed tools are known, so
 unobserved tools cannot be recommended. Catalog entries should reflect each session's available
 tools: listing a tool that was not loaded can create a misleading recommendation.
-In Vibe 3.2.0, the local harness verifies that `vibe --disabled-tools bash` denies an attempted
-Bash call, although Bash remains advertised in the provider request. This verifies execution
-denial for Bash; behavior for other names, including MCP tools, has not been verified here.
+In Vibe 3.2.0 and 3.2.1, the local harness verifies that `vibe --disabled-tools bash` denies an attempted
+Bash call, although Bash remains advertised in the provider request. A second probe measures the
+limit of that: the local harness always advertises eight tools whatever `enabled_tools` or
+`disabled_tools` say, and no setting the CLI reads removes them, so Vibe cannot run a turn with no
+tool at all. The filter still denies their execution, and the filter is what does it: a forged
+Bash call with `--enabled-tools __none__` returns `tool_denied` even under `--auto-approve`,
+while the same call without the allowlist runs under that flag. The plugin's own Vibe calls
+therefore run `vibe -p --enabled-tools __none__ --max-turns 1 --trust` in a throwaway directory,
+never pass an approval flag, and stay off until `config set vibe_sidecall=on` — `TE_VIBE_SIDECALL=1`
+does the same for a hook's environment. Vibe reads its provider keys from the macOS Keychain
+unless the key's environment variable is set, so the harness sets a dummy key and checks that no
+Keychain read is attempted.
