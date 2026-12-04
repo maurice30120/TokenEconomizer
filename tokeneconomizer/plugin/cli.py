@@ -16,7 +16,8 @@
                                       settings: tools (Claude Code), capabilities (Codex) or
                                       MCP servers (Copilot)
     te toolprune restore [ITEM ...]   remove entries this plugin added
-    te toolprune refresh-catalog      record the tool list a fresh session loads (Claude, Copilot)
+    te toolprune refresh-catalog      record the tool list a fresh session loads (Claude, Copilot);
+                                      on Vibe, supply qualified tool names as arguments
     te toolprune measure              measure the request with and without the proposal
     te toolprune apply-pending        write a pending `auto` deny list once the repository has
                                       been idle long enough (the fold starts it, detached)
@@ -553,6 +554,20 @@ def cmd_toolprune(args):
     action = args.action
     if action == "show":
         return _toolprune_show(ctx, unt)
+    if host == "vibe" and action == "refresh-catalog":
+        if not args.tools:
+            print("supply the qualified names of tools loaded by Vibe")
+            return 1
+        if _refuse_unwritable(ctx.root):
+            return 1
+        from .adapter import catalog_path
+        path = catalog_path(ctx.root, host)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        names = sorted(set(args.tools))
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"tools": names, "source": "user-supplied"}, fh)
+        print(f"{len(names)} user-supplied tools recorded in {path}; used from the next fold")
+        return 0
     if host == "vibe":
         print("Vibe Toolprune supports recommendations only; this action is unavailable")
         return 1

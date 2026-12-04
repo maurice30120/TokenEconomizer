@@ -162,7 +162,6 @@ def test_qualified_name_survives_pruned_journal(tmp_path):
 
 def test_toolprune_cli_counts_qualified_calls_and_shows_recommendations(tmp_path, monkeypatch, capsys):
     from tokeneconomizer.plugin import cli
-    from tokeneconomizer.plugin.adapter import catalog_path
     from tokeneconomizer.plugin.context import LiveContext
 
     repo = tmp_path / 'repo'
@@ -173,9 +172,9 @@ def test_toolprune_cli_counts_qualified_calls_and_shows_recommendations(tmp_path
     for key, value in env.items():
         monkeypatch.setenv(key, value)
     ctx = LiveContext.build(Vibe(), str(repo), dict(__import__('os').environ))
-    catalog = Path(catalog_path(ctx.root, 'vibe'))
-    catalog.parent.mkdir(parents=True)
-    catalog.write_text(json.dumps({'tools': ['file_system.read', 'mcp.server.unused']}))
+    assert cli.main(['--cwd', str(repo), '--host', 'vibe', 'toolprune', 'refresh-catalog']) == 1
+    assert cli.main(['--cwd', str(repo), '--host', 'vibe', 'toolprune', 'refresh-catalog',
+                     'file_system.read', 'mcp.server.unused']) == 0
     session = tmp_path / 'session'
     (session / 'generations/0001').mkdir(parents=True)
     (session / 'chunks').mkdir()
