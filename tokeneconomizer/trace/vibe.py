@@ -11,10 +11,7 @@ def _json(path):
         return json.load(f)
 
 
-def _projection(path, current, manifest):
-    chunks = (manifest.get('projection_state') or {}).get('chunks')
-    if not isinstance(chunks, list):
-        raise ValueError('missing projection history')
+def _projection_chunks(path, chunks):
     entries = []
     for chunk in chunks:
         if not isinstance(chunk, str) or not re.fullmatch(r'[a-zA-Z0-9]+', chunk):
@@ -28,6 +25,14 @@ def _projection(path, current, manifest):
         if not isinstance(data, list) or not all(isinstance(e, dict) for e in data):
             raise ValueError('invalid projection history')
         entries.extend(data)
+    return entries
+
+
+def _projection(path, current, manifest):
+    chunks = (manifest.get('projection_state') or {}).get('chunks')
+    if not isinstance(chunks, list):
+        raise ValueError('missing projection history')
+    entries = _projection_chunks(path, chunks)
     segment = manifest.get('recovery_journal_segment') or {}
     journal = segment.get('path')
     first = segment.get('first_sequence')
@@ -190,18 +195,13 @@ def _tool_names(path):
         if not re.fullmatch(r'[0-9]+', generation):
             raise ValueError('invalid generation')
         manifest = _json(os.path.join(path, 'generations', generation, 'manifest.json'))
-        for chunk in (manifest.get('projection_state') or {}).get('chunks', []):
-            if not isinstance(chunk, str) or not re.fullmatch(r'[a-zA-Z0-9]+', chunk):
-                raise ValueError('invalid projection chunk')
-            chunk_path = os.path.join(path, 'chunks', chunk + '.json')
-            if re.fullmatch(r'[0-9a-f]{64}', chunk):
-                with open(chunk_path, 'rb') as f:
-                    if hashlib.sha256(f.read().removesuffix(b'\n')).hexdigest() != chunk:
-                        raise ValueError('projection checksum mismatch')
-            for entry in _json(chunk_path):
-                detail = entry.get('detail') or {}
-                if entry.get('type') == 'effect' and entry.get('toolCallId') and detail.get('toolName'):
-                    names[entry['toolCallId']] = detail['toolName']
+        chunks = (manifest.get('projection_state') or {}).get('chunks', [])
+        if not isinstance(chunks, list):
+            raise ValueError('invalid projection history')
+        for entry in _projection_chunks(path, chunks):
+            detail = entry.get('detail') or {}
+            if entry.get('type') == 'effect' and entry.get('toolCallId') and detail.get('toolName'):
+                names[entry['toolCallId']] = detail['toolName']
     for journal in sorted(glob.glob(os.path.join(path, 'journal', '*.jsonl'))):
         with open(journal, encoding='utf-8') as f:
             for line in f:
