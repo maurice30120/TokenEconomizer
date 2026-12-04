@@ -133,6 +133,7 @@ alias = "fake"
             assert 'hook' not in log.lower(), log
             assert not (root / 'state/errors.log').exists()
             requests.clear()
+            os.environ.pop('TE_FORCE_COMPACT', None)
             disabled = subprocess.run(['vibe', '-p', 'Test tool policy', '--trust', '--auto-approve',
                                        '--disabled-tools', 'bash'], cwd=repo, env=env, text=True,
                                       capture_output=True, timeout=60)
