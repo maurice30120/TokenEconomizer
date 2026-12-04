@@ -201,8 +201,10 @@ def plan(ctx, now=None):
         elif os.path.exists(ctx.store.path("sessions", f"{sid}.json")):
             skip("recorded_live")
         else:
-            prompts = ctx.host.prompt_count(log["path"]) or 0
-            if prompts <= 0:
+            prompts = ctx.host.prompt_count(log["path"])
+            if prompts is None and ctx.host.name == "vibe":
+                skip("unreadable")
+            elif not prompts:
                 skip("no_prompt")
             elif _headless(head, prompts):
                 skip("headless")
@@ -218,7 +220,17 @@ def _still_eligible(ctx, item):
     """Why a planned session is no longer to be imported (a resumed plan), or None."""
     sid = ctx.host.safe_session_id(item.get("id")) if isinstance(item, dict) else None
     path = item.get("path") if isinstance(item, dict) else None
-    if sid is None or not isinstance(path, str) or os.path.basename(path) != f"{sid}.jsonl":
+    if sid is None or not isinstance(path, str):
+        return "unsafe_id"
+    if ctx.host.name == "vibe":
+        try:
+            with open(os.path.join(path, "meta.json"), encoding="utf-8") as f:
+                meta = __import__("json").load(f)
+            if os.path.basename(path) != sid or meta.get("session_id") != sid:
+                return "unsafe_id"
+        except (OSError, ValueError, AttributeError):
+            return "unreadable"
+    elif os.path.basename(path) != f"{sid}.jsonl":
         return "unsafe_id"
     if sid in (ctx.store.read("folded.json") or {}):
         return "already_folded"
@@ -512,7 +524,7 @@ def summary(ctx):
 # The agent's name as a person reads it, for the lines that name whose logs were read.
 HOST_LABEL = {"claude": "Claude Code", "codex": "Codex", "copilot": "Copilot CLI", "pi": "Pi",
               "opencode": "opencode", "cursor": "Cursor", "hermes": "Hermes Agent",
-              "droid": "Droid"}
+              "droid": "Droid", "vibe": "Vibe"}
 
 
 def describe(doc, host="claude"):

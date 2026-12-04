@@ -601,7 +601,12 @@ def fold_locked(ctx, session_id, transcript_path=None, imported=False, span=None
             if not imported:
                 ctx.host.settle(transcript)
             usage = ctx.host.session_usage(transcript)
-            eff, priced_by = accounting.effective(usage)
+            if ctx.host.name == "vibe":
+                record["usage_status"] = usage.get("usage_status")
+                record["cost_usd_vendor"] = usage.get("cost_usd_vendor")
+                eff, priced_by = None, "no_usage" if usage.get("usage_status") == "absent" else "partial_usage"
+            else:
+                eff, priced_by = accounting.effective(usage)
             record.update({k: usage.get(k) for k in (
                 "model", "requests", "input_tokens", "cache_read_input_tokens",
                 "cache_creation_input_tokens", "output_tokens")})

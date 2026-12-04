@@ -2,6 +2,7 @@
 """Exercise the built native package with Vibe 3.2.0 and a local scripted provider."""
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -101,6 +102,16 @@ alias = "fake"
                        if '"status":"warning"' in line)
             sessions = list((root / 'state/repos').glob('*/vibe/sessions/*.json'))
             assert len(sessions) == 1 and json.loads(sessions[0].read_text()).get('end_reason') == 'exit'
+            if os.environ.get('TE_VIBE_CAPTURE'):
+                shutil.copytree(home / 'logs/session', os.environ['TE_VIBE_CAPTURE'])
+            from tokeneconomizer.plugin import fold
+            recorded = json.loads(sessions[0].read_text())
+            folded = fold.fold_session(ctx, recorded['session_id'])
+            if folded is None:
+                rows = ctx.store.read_lines('ledger.jsonl')
+                folded = next((r for r in rows if r.get('session_id') == recorded['session_id']), None)
+            assert folded and not folded.get('error'), (folded, ctx.store.read('folded.json'))
+            assert folded['prompts'] == 1, folded
             log = (home / 'logs/vibe.log').read_text()
             assert 'hook' not in log.lower(), log
             assert not (root / 'state/errors.log').exists()

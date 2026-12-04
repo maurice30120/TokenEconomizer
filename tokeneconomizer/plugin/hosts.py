@@ -440,6 +440,82 @@ class Vibe(Host):
     prompt_context = True
     tool_context = True
 
+    keeps_history = True
+
+    def session_state(self, env):
+        return {"vibe_home": env.get("VIBE_HOME") or os.path.join(env.get("HOME") or os.path.expanduser("~"), ".vibe")}
+
+    def complete(self, transcript_path, session_id, cwd=None, session=None):
+        home = (session or {}).get("vibe_home") or os.path.expanduser("~/.vibe")
+        path = transcript_path or os.path.join(home, "logs", "session", "unified", session_id)
+        for _ in range(50):
+            try:
+                with open(os.path.join(path, "meta.json"), encoding="utf-8") as f:
+                    meta = json.load(f)
+                if meta.get("end_time") and os.path.exists(os.path.join(path, "CURRENT")):
+                    return path
+            except (OSError, ValueError):
+                pass
+            time.sleep(.1)
+        raise FoldLater(session_id)
+
+    def history(self, env, extra_dirs=()):
+        home = env.get("VIBE_HOME") or os.path.join(env.get("HOME") or os.path.expanduser("~"), ".vibe")
+        roots = [os.path.join(home, "logs", "session"), *extra_dirs]
+        found, seen = [], set()
+        for root in roots:
+            root = os.path.expanduser(str(root))
+            root = os.path.join(root, "unified") if os.path.isdir(os.path.join(root, "unified")) else root
+            try:
+                dirs = os.listdir(root)
+            except OSError:
+                continue
+            for name in dirs:
+                path = os.path.join(root, name)
+                try:
+                    with open(os.path.join(path, "meta.json"), encoding="utf-8") as f:
+                        meta = json.load(f)
+                    sid = self.safe_session_id(meta.get("session_id"))
+                    stat = os.stat(os.path.join(path, "CURRENT"))
+                    if sid is None or sid != name or sid in seen:
+                        continue
+                    seen.add(sid)
+                    found.append({"session_id": sid, "path": path, "folder": "", "mtime": stat.st_mtime, "size": stat.st_size})
+                except (OSError, ValueError, TypeError, AttributeError):
+                    continue
+        return found
+
+    def log_head(self, path):
+        from ..trace.jsonl import epoch
+        try:
+            with open(os.path.join(path, "meta.json"), encoding="utf-8") as f:
+                meta = json.load(f)
+            return {"cwd": meta.get("origin_directory") or (meta.get("environment") or {}).get("working_directory"), "started": epoch(meta.get("start_time"))}
+        except (OSError, ValueError, TypeError, AttributeError):
+            return {}
+
+    def prompt_count(self, transcript_path):
+        from ..trace.vibe import messages
+        try:
+            return sum(1 for entry in messages(transcript_path) if entry.get("message", {}).get("role") == "user")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return None
+
+    def prompt_turns(self, path):
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="te-vibe-history-") as workdir:
+            converted = self.mechanism_trace(path, workdir)
+            if converted:
+                yield from trace.claude_prompt_turns(converted)
+
+    def session_usage(self, transcript_path):
+        from ..trace.vibe import usage
+        return usage(transcript_path)
+
+    def mechanism_trace(self, transcript_path, workdir):
+        from ..trace.vibe import to_claude
+        return to_claude(transcript_path, os.path.join(workdir, "vibe_trace.jsonl"))
+
     def turn_key(self, p):
         return str(p.get("turn_id") or "")
 
