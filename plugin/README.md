@@ -1035,7 +1035,10 @@ agents the default listed under [Settings](#settings). `status` prints the repos
 `plugin overhead`, with its share of all tokens. Per session, the repository's `ledger.jsonl`
 (under `~/.tokeneconomizer/repos/`) has the proposer's tokens in the session's record, under
 `overhead`, and a record of its own for each judge call (`"kind": "overhead"`, with the session's
-id).
+id). An overhead figure is recorded as an effective total, not as the raw token counts it was
+computed from, so a record already written is never recomputed: a correction to how a call is
+priced applies to the records written after it, and the earlier ones keep the figure they were
+written with.
 
 These calls run through **your own agent's CLI**: `claude -p`, in safe mode where your Claude
 Code has `--safe-mode` (none of your CLAUDE.md, plugins or hooks); `codex exec`; `copilot -p`,

@@ -213,16 +213,37 @@ def test_a_vibe_side_call_leaves_every_tool_outside_the_allowlist(monkeypatch):
 
 
 def test_vibe_export_usage_is_normalized_for_pricing():
-    """An export without a usage object, or with every count at zero -- what Vibe writes when the
-    provider reported none -- leaves the call unpriced rather than free."""
+    """`pricing.effective_tokens` expects fresh input and bills a cached re-read on its own
+    fraction, while Vibe's export counts the cached tokens inside `input_tokens`: handed over
+    unchanged, they are charged twice. An export without a usage object, or with every count at
+    zero -- what Vibe writes when the provider reported none -- leaves the call unpriced rather
+    than free."""
     from tokeneconomizer.plugin import sidecall
     assert sidecall.vibe_usage({}) is None
     assert sidecall.vibe_usage({"usage": {}}) is None
     assert sidecall.vibe_usage({"usage": {"input_tokens": 0, "output_tokens": 0,
                                          "cached_input_tokens": 0}}) is None
+    # 900 in of which 100 came from the cache: 800 fresh, 100 cached.
+    assert sidecall.vibe_usage({"usage": {"input_tokens": 900, "output_tokens": 40,
+                                          "cached_input_tokens": 100}}) == {
+        "input_tokens": 800, "output_tokens": 40, "cache_read_input_tokens": 100}
+    # Cached above the reported input floors at zero instead of going negative.
     assert sidecall.vibe_usage({"usage": {"input_tokens": 5, "output_tokens": 7,
                                           "cached_input_tokens": 11}}) == {
-        "input_tokens": 5, "output_tokens": 7, "cache_read_input_tokens": 11}
+        "input_tokens": 0, "output_tokens": 7, "cache_read_input_tokens": 11}
+
+
+def test_a_warm_vibe_side_call_is_charged_on_its_fresh_input_only():
+    """Measured on Vibe 3.2.1 answering one word: the export holds 7 831 input tokens, of which
+    7 808 came from the cache. Charged on all 7 831, the call reads as 8 626.8 effective tokens
+    on the curve it is priced with (input 1, cache read 0.1, output 5); on its 23 fresh tokens it
+    is 818.8, the factor of 10.5 that made an opt-in side call look far dearer than it is."""
+    from tokeneconomizer.plugin import accounting, sidecall
+    usage = sidecall.vibe_usage({"usage": {"input_tokens": 7831, "output_tokens": 3,
+                                           "cached_input_tokens": 7808}})
+    assert usage == {"input_tokens": 23, "output_tokens": 3, "cache_read_input_tokens": 7808}
+    eff, priced_by = accounting.effective(dict(usage, model=None))
+    assert priced_by == "model" and eff == pytest.approx(818.8)
 
 
 def test_only_vibe_announces_a_knowledge_card():

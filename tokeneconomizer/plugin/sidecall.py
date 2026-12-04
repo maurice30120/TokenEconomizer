@@ -1013,10 +1013,12 @@ def vibe_enabled(env=None):
 def vibe_usage(export):
     """A Vibe `export.json`'s usage as the breakdown `accounting.effective` reads. Vibe counts
     the prompt it re-read from its cache as `cached_input_tokens`, which is this plugin's
-    `cache_read_input_tokens`; an export without a usage object returns None, so the call is
-    counted as unpriced rather than free -- and so does one whose every count is zero, which is
-    what Vibe writes when the provider reported no usage at all: a call that answered spent
-    something, so a zero report is no measurement of it."""
+    `cache_read_input_tokens`; it is a subset of the export's `input_tokens`, where
+    `pricing.effective_tokens` reads fresh input and bills the cached share on its own fraction,
+    so it is subtracted here as `trace/vibe.py` does before pricing. An export without a usage
+    object returns None, so the call is counted as unpriced rather than free -- and so does one
+    whose every count is zero, which is what Vibe writes when the provider reported no usage at
+    all: a call that answered spent something, so a zero report is no measurement of it."""
     if not isinstance(export, dict):
         return None
     usage = export.get("usage") if isinstance(export.get("usage"), dict) else {}
@@ -1025,9 +1027,10 @@ def vibe_usage(export):
     counts = [usage.get(k) for k in ("input_tokens", "output_tokens", "cached_input_tokens")]
     if not any(isinstance(v, (int, float)) and v for v in counts):
         return None
-    return {"input_tokens": usage.get("input_tokens"),
+    cached = int(usage.get("cached_input_tokens") or 0)
+    return {"input_tokens": max(0, int(usage.get("input_tokens") or 0) - cached),
             "output_tokens": usage.get("output_tokens"),
-            "cache_read_input_tokens": usage.get("cached_input_tokens")}
+            "cache_read_input_tokens": cached}
 
 
 def vibe_call(prompt, model="", cli="vibe", timeout=TIMEOUT_S):

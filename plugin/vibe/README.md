@@ -28,7 +28,8 @@ that evidence: `vibe -p --enabled-tools __none__ --max-turns 1 --trust` in a thr
 with `TE_SIDECALL=1` so the nested session's hooks do nothing. They are **off by default**; turn
 them on with `te --host vibe config set vibe_sidecall=on` or `TE_VIBE_SIDECALL=1` in the hook
 environment, since the tools remain advertised. Usage comes from the `export.json` each call
-writes, so a side call is charged rather than guessed.
+writes, so a side call is charged rather than guessed: on its fresh input tokens, the export's
+`input_tokens` net of the cached share the same field counts.
 
 Vibe reads provider keys from the macOS Keychain when the key's environment variable is absent.
 The harness sets a dummy one and asserts that no Keychain read is attempted, so it never reaches
