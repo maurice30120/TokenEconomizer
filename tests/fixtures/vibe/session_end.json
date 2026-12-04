@@ -1,0 +1,8 @@
+{
+  "hook_event_name": "session_end",
+  "session_id": "capture-session",
+  "transcript_path": "/capture/session/capture-session",
+  "cwd": "/capture/repository",
+  "parent_session_id": null,
+  "reason": "exit"
+}

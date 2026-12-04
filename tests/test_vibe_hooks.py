@@ -93,3 +93,63 @@ def test_vibe_has_no_implicit_hosted_side_calls():
     from tokeneconomizer.plugin import sidecall
     from tokeneconomizer.plugin.config import LiveConfig
     assert sidecall.runner_for("vibe", LiveConfig()) is None
+
+
+def test_captured_vibe_session_replays_all_five_events(monkeypatch, tmp_path):
+    """The real 3.2.0 payloads reach the controller and preserve the tool result."""
+    from pathlib import Path
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.controller import LiveController
+
+    fixture = Path(__file__).parent / "fixtures" / "vibe"
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    env = {"TOKENECONOMIZER_HOME": str(tmp_path / "state"), "TE_MICROSKILLS": "envfacts",
+           "TE_LOOPGUARD": "off", "TE_TOOLPRUNE": "off", "PATH": ""}
+    ctx = LiveContext.build(hosts.HOSTS["vibe"](), str(repo), env)
+    block = "# Learned facts\n- Complete captured-session fact.\n"
+    ctx.store.write("injection.json", {"rendered": block})
+    seen = []
+    original = LiveController.handle
+
+    def observe(controller):
+        seen.append(dict(controller.p))
+        return original(controller)
+
+    monkeypatch.setattr(LiveController, "handle", observe)
+    results = []
+    for event in ("session_start", "pre_agent", "post_tool", "post_agent", "session_end"):
+        payload = json.loads((fixture / (event + ".json")).read_text())
+        payload["cwd"] = str(repo)
+        payload["transcript_path"] = str(tmp_path / "transcript")
+        out = io.StringIO()
+        assert hook.main(["--host", "vibe"], io.StringIO(json.dumps(payload)), out, env) == 0
+        results.append(json.loads(out.getvalue()))
+    assert [p["hook_event_name"] for p in seen] == [
+        "SessionStart", "UserPromptSubmit", "PostToolUse", "Stop", "SessionEnd"]
+    assert seen[2]["tool_name"] == "file_system.bash"
+    assert seen[2]["tool_call_id"] == "call_1"
+    assert seen[2]["tool_response"]["stdout"] == "vibe-ok"
+    assert results[0]["hook_specific_output"]["additional_context"] == block
+    assert "added 1 learned fact" in results[0]["system_message"]
+    assert not (tmp_path / "state" / "errors.log").exists()
+
+
+def test_captured_event_disabled_and_unknown_are_nonblocking(tmp_path):
+    from pathlib import Path
+    fixture = Path(__file__).parent / "fixtures" / "vibe" / "pre_agent.json"
+    payload = json.loads(fixture.read_text())
+    payload["cwd"] = str(tmp_path)
+    payload["transcript_path"] = str(tmp_path / "transcript")
+    for event, disabled in (("pre_agent", True), ("future_event", False)):
+        payload["hook_event_name"] = event
+        state = tmp_path / event
+        env = {"TOKENECONOMIZER_HOME": str(state), "PATH": ""}
+        if disabled:
+            env["TE_DISABLE"] = "1"
+        out = io.StringIO()
+        assert hook.main(["--host", "vibe"], io.StringIO(json.dumps(payload)), out, env) == 0
+        assert json.loads(out.getvalue()) == {}
+        assert not (state / "errors.log").exists()
+        if disabled:
+            assert not state.exists()
