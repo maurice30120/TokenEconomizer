@@ -390,6 +390,7 @@ are these settings:
 | *r* | `loopguard_nudges` | 1 | redirects per turn before the guard only tells you |
 | *b* | `loopguard.backstop_mult` | 2.5 | how many times its usual length a churning turn may run before it is redirected without the judge |
 | | `droid_sidecall` | off | on Droid, allow the plugin's own model calls, which run `droid exec` |
+| | `vibe_sidecall` | off | on Vibe, allow the plugin's own model calls, which run `vibe -p` |
 
 Change them with `config set`, shown here in Claude Code's form (other agents type it as in
 [Everyday commands](#everyday-commands)):
@@ -404,8 +405,10 @@ Change them with `config set`, shown here in Claude Code's form (other agents ty
 On Droid, the plugin's own calls run `droid exec`, which writes a session log of its own, so
 they stay off until `config set droid_sidecall=on` (`TE_DROID_SIDECALL=1` does the same from a
 terminal). When on, they run with `--only-tools Read`, so `Read` is the only tool they may use.
-With them off, `microskills=envfacts` still learns and the loop guard keeps its rule-based
-backstop; only the paid fact proposer and the judge wait.
+On Vibe the calls run `vibe -p` with the shell denied (`--disabled-tools bash`), and stay off
+until `config set vibe_sidecall=on` (`TE_VIBE_SIDECALL=1` from a terminal); `vibe -p` also
+writes a session of its own. With them off, `microskills=envfacts` still learns and the loop
+guard keeps its rule-based backstop; only the paid fact proposer and the judge wait.
 
 Tool pruning counts prompts so that long sessions weigh more, and requires *m* sessions so that a
 single session never decides alone. It writes the deny list only once your sessions in the
@@ -552,17 +555,24 @@ then copy `dist/vibe/tokeneconomizer` into `~/.vibe/plugins/`. The package uses 
 native hooks; installing the Claude Code plugin through Vibe does not load its hooks. Select the
 host in the CLI with `te --host vibe` or `TE_HOST=vibe`. `TE_DISABLE=1` disables the hooks.
 
-The local integration harness targets Vibe **3.2.0**: install that version separately, then run
+The local integration harness targets the Vibe **3.2** line: install a 3.2 version, then run
 `python3 tests/drivers/vibe_local.py`. It builds and installs the package in a temporary Vibe home,
 creates an isolated repository and state, and uses a scripted OpenAI-compatible provider on
 loopback. It sends no requests to a hosted model. The harness checks the full Injected Block and
-repository map in the model request, native notices, and the five session, turn, and tool hooks.
+repository map in the model request, native notices, and the five session, turn, and tool hooks;
+then it runs the micro-skills cycle across sessions: four exercised sessions whose folds feed the
+proposer -- a nested `vibe -p` side call -- promote a Fact (3 confirmations, 4 exercised sessions),
+and a fifth session receives it in its first request, with the proposer charged separately from
+the sessions' own usage; a control run with the switch off makes no side call and learns nothing.
 The ordinary tests (`pytest tests/test_vibe_hooks.py tests/test_vibe_history.py`) do not require Vibe.
 
 Vibe history import reads the native session store. Usage is marked complete only when recorded
 completion measurements reconcile with the session total; otherwise it is partial or absent.
 The dollar cost is unknown. Compacted sessions use the retained public session history; its
-display form omits image bytes. Hosted secondary model calls are not enabled for Vibe by this integration.
+display form omits image bytes. Hosted secondary model calls run through `vibe -p` with the
+shell denied, and are OFF unless you enable them (`te config set vibe_sidecall on`, or
+`TE_VIBE_SIDECALL=1`): a side call writes a session of its own under `VIBE_HOME`, so it is
+opt-in like Droid's, and it is charged from that session's recorded usage.
 
 `te --host vibe toolprune` shows qualified tool call counts and evidence-based recommendations.
 Vibe Toolprune is advisory: apply, restore and measurement are unavailable. To include tools

@@ -1141,6 +1141,47 @@ def test_a_side_call_with_no_reply_is_noted_and_keeps_to_a_bare_completion(tmp_p
     assert "sidecall copilot: no reply (exit 1)" in log and "No authentication" in log
 
 
+@pytest.mark.real_sidecalls
+def test_a_vibe_side_call_denies_the_shell_and_charges_its_own_session(tmp_path, monkeypatch):
+    """`vibe -p` runs the call headless with the shell denied (`--disabled-tools`, the harness's
+    verified form), in a throwaway directory, and leaves a native session of its own: the call
+    is charged that session's usage, read the way the ledger reads a Vibe session's."""
+    from pathlib import Path
+    from tokeneconomizer.plugin import sidecall
+    monkeypatch.setattr(sidecall, "program", lambda cli: [cli])
+    monkeypatch.setenv("VIBE_HOME", str(tmp_path / "vibe"))
+    unified = tmp_path / "vibe" / "logs" / "session" / "unified"
+    unified.mkdir(parents=True)
+    fixture = Path(__file__).parent / "fixtures" / "vibe-unified"
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen.update(cmd=cmd, env=kw["env"], cwd=kw["cwd"])
+        session = unified / "side1"
+        (session / "journal").mkdir(parents=True)
+        (session / "listing-summary.json").write_text(json.dumps(
+            {"entry": {"session": {"tokenUsage":
+                                   json.loads((fixture / "usage.json").read_text())}}}))
+        (session / "journal" / "0001.jsonl").write_text((fixture / "usage-journal.json").read_text())
+        return subprocess.CompletedProcess(cmd, 0, stdout="- use python -m pytest\n", stderr="")
+
+    monkeypatch.setattr(sidecall.subprocess, "run", fake_run)
+    text, eff = sidecall.vibe_call("propose facts")
+    assert text == "- use python -m pytest" and eff and eff > 0
+    cmd = seen["cmd"]
+    assert cmd[:2] == ["vibe", "-p"] and "propose facts" in cmd[2]
+    assert cmd[2].startswith("Answer with text only")     # a text-only side call
+    assert "--disabled-tools" in cmd and cmd[cmd.index("--disabled-tools") + 1] == "bash"
+    assert "--trust" in cmd and "--auto-approve" in cmd
+    assert seen["env"]["TE_SIDECALL"] == "1"            # its own hooks must not recurse
+    assert seen["cwd"] != str(tmp_path)                 # a throwaway directory, not the repo
+    cfg = live_config.LiveConfig()
+    monkeypatch.delenv("TE_VIBE_SIDECALL", raising=False)
+    assert sidecall.runner_for("vibe", cfg) is None     # off: no runner unless enabled
+    monkeypatch.setenv("TE_VIBE_SIDECALL", "1")
+    assert sidecall.runner_for("vibe", cfg).__wrapped__.__code__.co_names.count("vibe_call") == 1
+
+
 def test_claude_side_calls_stay_out_of_the_persons_history_where_the_cli_allows(monkeypatch):
     import subprocess
     from tokeneconomizer.plugin import sidecall

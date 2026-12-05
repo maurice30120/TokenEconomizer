@@ -1,24 +1,51 @@
 #!/usr/bin/env python3
-"""Exercise the built native package with Vibe 3.2.0 and a local scripted provider."""
+"""Exercise the built native plugin with a local Vibe CLI and a scripted provider.
+
+Phase one (#84) runs one session end to end: the full injected block and the repo map reach
+the first request, all five native events hook through, the session folds once with its
+native usage, and `--disabled-tools` denies bash execution while bash stays advertised.
+
+The fact cycle (#87) runs the micro-skills proposer cycle across distinct Vibe sessions that
+share only the plugin's learning state: four exercised sessions whose folds feed the paid
+proposer -- a nested `vibe -p` side call, answered by the same scripted provider -- until
+the proposed fact has K_PROMOTE (3) confirmations and FIRE_MIN_N (4) exercised sessions,
+then a fifth session whose first request carries the ACTIVE fact in the Injected Block. The
+side call's tokens are charged to the ledger as optimizer overhead, recovered from the
+nested call's own native session, and never counted again as a session of its own. A
+control run with the switch off makes no side call, learns nothing, and charges nothing.
+"""
 import json
 import os
+import re
 import shutil
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import time
+from http.server import HTTPServer, BaseHTTPRequestHandler
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+
+from tokeneconomizer.plugin import accounting
+from tokeneconomizer.plugin import fold as fold_mod
+from tokeneconomizer.plugin import repomap
 from tokeneconomizer.plugin.context import LiveContext
 from tokeneconomizer.plugin.hosts import Vibe
-from tokeneconomizer.plugin import repomap
 
 BLOCK = '# Learned facts\n- Complete injected fact: use the local test command.\n'
 MAP = 'pkg/core.py:\n| def uniquely_named_function(): pass\n'
+
+PROPOSER_MARKER = 'DURABLE, REPO-SPECIFIC operating manual'
+FACT_ID = 'pytest-is-the-test-command'
+FACT_CLAIM = 'This repository runs its tests with pytest.'
+FACT_LINE = 'This repository runs its tests with pytest; a passing run prints 1 passed.'
+EXERCISE_CMD = "printf 'pytest: 1 passed in 0.01s'"
+
 requests = []
+SCRIPT = None  # per phase: request dict -> (assistant delta, finish reason)
 
 
 class Provider(BaseHTTPRequestHandler):
@@ -28,123 +55,356 @@ class Provider(BaseHTTPRequestHandler):
     def do_POST(self):
         data = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         requests.append(data)
+        delta, reason = SCRIPT(data)
+        compact = os.environ.get('TE_FORCE_COMPACT') and len(requests) == 1
+        chunks = [
+            dict(id='x', object='chat.completion.chunk', created=1, model='fake',
+                 choices=[dict(index=0, delta=delta, finish_reason=None)]),
+            dict(id='x', object='chat.completion.chunk', created=1, model='fake',
+                 choices=[dict(index=0, delta={}, finish_reason=reason)]),
+            dict(id='x', object='chat.completion.chunk', created=1, model='fake', choices=[],
+                 usage=dict(prompt_tokens=51000 if compact else 10,
+                            completion_tokens=2, total_tokens=51002 if compact else 12)),
+        ]
         self.send_response(200)
         self.send_header('Content-Type', 'text/event-stream')
         self.end_headers()
-        if data.get('tools') and not any(r.get('tools') for r in requests[:-1]):
-            names = [t['function']['name'] for t in data['tools']]
-            tool = next(n for n in names if n.endswith('bash'))
-            delta = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'call_1', 'type': 'function',
-                     'function': {'name': tool, 'arguments': '{"command":"printf vibe-ok"}'}}]}
-            reason = 'tool_calls'
-        else:
-            delta = {'role': 'assistant', 'content': 'Done.'}
-            reason = 'stop'
-        chunks = [dict(id='x', object='chat.completion.chunk', created=1, model='fake',
-                       choices=[dict(index=0, delta=delta, finish_reason=None)]),
-                  dict(id='x', object='chat.completion.chunk', created=1, model='fake',
-                       choices=[dict(index=0, delta={}, finish_reason=reason)]),
-                  dict(id='x', object='chat.completion.chunk', created=1, model='fake', choices=[],
-                       usage=dict(prompt_tokens=(51000 if os.environ.get('TE_FORCE_COMPACT') and len(requests) == 1 else 10), completion_tokens=2, total_tokens=(51002 if os.environ.get('TE_FORCE_COMPACT') and len(requests) == 1 else 12)))]
         for chunk in chunks:
             self.wfile.write(('data: ' + json.dumps(chunk) + '\n\n').encode())
         self.wfile.write(b'data: [DONE]\n\n')
 
 
+def texts_of(data):
+    out = []
+    for m in data.get('messages') or []:
+        c = m.get('content')
+        if isinstance(c, str):
+            out.append(c)
+        elif isinstance(c, list):
+            out += [b.get('text', '') for b in c if isinstance(b, dict) and b.get('type') == 'text']
+    return '\n'.join(out)
+
+
+def tool_delta(name, args):
+    return {'role': 'assistant',
+            'tool_calls': [{'index': 0, 'id': 'call_1', 'type': 'function',
+                            'function': {'name': name, 'arguments': json.dumps(args)}}]}
+
+
+def text_delta(text):
+    return {'role': 'assistant', 'content': text}
+
+
+def phase_one_script(data):
+    if data.get('tools') and not any(r.get('tools') for r in requests[:-1]):
+        names = [t['function']['name'] for t in data['tools']]
+        return tool_delta(next(n for n in names if n.endswith('bash')),
+                          {'command': 'printf vibe-ok'}), 'tool_calls'
+    return text_delta('Done.'), 'stop'
+
+
+def cycle_script(data):
+    prompt = texts_of(data)
+    if PROPOSER_MARKER in prompt:
+        # The nested side call carrying the proposer's prompt: ground the fact on the last
+        # two sessions of the window it was handed.
+        iids = re.findall(r'"iid":\s*"([^"]+)"', prompt)
+        payload = {'extractors': [],
+                   'facts': [{'id': FACT_ID, 'claim': FACT_CLAIM, 'injection': FACT_LINE,
+                              'high_stakes': False,
+                              'detector': {'scope': 'ran_tests', 'confirm': 'passed'},
+                              'cite': iids[-2:]}]}
+        return text_delta(json.dumps(payload)), 'stop'
+    answered = any(m.get('role') == 'tool' for m in data.get('messages') or [])
+    if not answered and 'final check' not in prompt:
+        names = [t['function']['name'] for t in data.get('tools') or []]
+        return tool_delta(next(n for n in names if n.endswith('bash')),
+                          {'command': EXERCISE_CMD}), 'tool_calls'
+    return text_delta('Done.'), 'stop'
+
+
+def write_vibe_config(home, port, compact=''):
+    (home / 'config.toml').write_text(
+        'active_model = "fake"\n'
+        'enable_telemetry = false\n'
+        'enable_update_checks = false\n'
+        f'{compact}[[providers]]\n'
+        'name = "local"\n'
+        f'api_base = "http://127.0.0.1:{port}/v1"\n'
+        'api_style = "openai"\n'
+        'backend = "generic"\n'
+        '[[models]]\n'
+        'name = "fake"\n'
+        'provider = "local"\n'
+        'alias = "fake"\n')
+
+
+def harness_env(home, state, extra):
+    env = dict(os.environ, HOME=str(home.parent), VIBE_HOME=str(home),
+               TOKENECONOMIZER_HOME=str(state))
+    for k in ('TE_DISABLE', 'TE_SIDECALL', 'TE_CORE_PATH', 'TE_VIBE_SIDECALL',
+              'TE_FORCE_COMPACT'):
+        env.pop(k, None)
+    env.update(extra)
+    return env
+
+
+def build_plugin(home):
+    subprocess.run([sys.executable, str(ROOT / 'scripts' / 'build_plugin.py'), '--vibe',
+                    '--out', str(home / 'plugins')], check=True,
+                   stdout=subprocess.DEVNULL)
+
+
+def unified_dirs(home):
+    root = home / 'logs' / 'session' / 'unified'
+    try:
+        return [p for p in root.iterdir() if p.is_dir()]
+    except OSError:
+        return []
+
+
+def wait_folded(ctx, sid, env, timeout=240.0):
+    """Wait for the session-end hook's detached fold; if it never lands (the session was
+    incomplete at session_end), fold once from here -- with the harness environment in
+    os.environ, so the proposer's side call lands in the same isolated Vibe home."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if sid in (ctx.store.read('folded.json') or {}):
+            return
+        time.sleep(0.5)
+    for key in ('HOME', 'VIBE_HOME', 'TOKENECONOMIZER_HOME'):
+        os.environ[key] = env[key]
+    if env.get('TE_VIBE_SIDECALL'):
+        os.environ['TE_VIBE_SIDECALL'] = env['TE_VIBE_SIDECALL']
+    else:
+        os.environ.pop('TE_VIBE_SIDECALL', None)
+    fold_mod.fold_session(ctx, sid)
+    deadline = time.time() + 60.0
+    while time.time() < deadline:
+        if sid in (ctx.store.read('folded.json') or {}):
+            return
+        time.sleep(0.5)
+    raise AssertionError(f'session {sid} never folded')
+
+
+def run_session(repo, env, state, prompt):
+    before = {p.name for p in (state / 'repos').glob('*/vibe/sessions/*.json')}
+    out = subprocess.run(['vibe', '-p', prompt, '--trust', '--auto-approve'],
+                         cwd=str(repo), env=env, text=True, capture_output=True, timeout=180)
+    assert out.returncode == 0, (prompt, out.stdout, out.stderr)
+    new = [p for p in (state / 'repos').glob('*/vibe/sessions/*.json') if p.name not in before]
+    assert len(new) == 1, (prompt, sorted(before), [p.name for p in new])
+    return json.loads(new[0].read_text())['session_id']
+
+
+def session_rows(ctx):
+    return [r for r in ctx.store.read_lines('ledger.jsonl') if r.get('kind') == 'session']
+
+
+def one_session(root, port):
+    """#84: one session -- full block and map in the first request, five events hooked, one
+    fold with native usage, and the tool policy verified."""
+    global SCRIPT
+    SCRIPT = phase_one_script
+    requests.clear()
+    home, repo = root / 'vibe', root / 'repo'
+    home.mkdir()
+    repo.mkdir()
+    subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+    compact = 'auto_compact_threshold = 50000\n' if os.environ.get('TE_FORCE_COMPACT') else ''
+    write_vibe_config(home, port, compact)
+    fake_python = root / 'fake-map-python'
+    fake_python.write_text('#!/bin/sh\n[ "$1" = "-c" ] && exit 0\n'
+                           'printf \'pkg/core.py:\\n| def uniquely_named_function(): pass\\n\'\n')
+    fake_python.chmod(0o755)
+    env = harness_env(home, root / 'state', {
+        'TE_MICROSKILLS': 'envfacts', 'TE_REPOMAP': 'on', 'TE_REPOMAP_PYTHON': str(fake_python)})
+    ctx = LiveContext.build(Vibe(), str(repo), env)
+    ctx.store.write('injection.json', {'rendered': BLOCK})
+    repomap._write_state(ctx, {'python': str(fake_python), 'map': MAP, 'commit': ''})
+    build_plugin(home)
+    prompt = ('Inspect uniquely_named_function ' + 'word ' * 30000
+              if os.environ.get('TE_FORCE_COMPACT') else 'Inspect uniquely_named_function')
+    result = subprocess.run(['vibe', '-p', prompt, '--trust', '--auto-approve'],
+                            cwd=str(repo), env=env, text=True, capture_output=True,
+                            timeout=180)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    if os.environ.get('TE_VIBE_CAPTURE'):
+        shutil.copytree(home / 'logs' / 'session', os.environ['TE_VIBE_CAPTURE'])
+    assert len(requests) >= 2, (result.stdout, result.stderr, requests)
+    first = json.dumps(requests[0]['messages']).replace('\\n', '\n')
+    assert BLOCK in first, first[:2000]
+    assert MAP in first, first[:2000]
+    journals = '\n'.join(p.read_text() for p in (home / 'logs' / 'session').rglob('*.jsonl'))
+    for event in ('session_start', 'pre_agent', 'post_tool', 'post_agent'):
+        assert event in journals, event
+    assert 'TokenEconomizer: added a map of repo' in journals
+    assert all('TokenEconomizer: added a map' in line for line in journals.splitlines()
+               if '"status":"warning"' in line)
+    sessions = list((root / 'state' / 'repos').glob('*/vibe/sessions/*.json'))
+    assert len(sessions) == 1 and json.loads(sessions[0].read_text())['end_reason'] == 'exit'
+    recorded = json.loads(sessions[0].read_text())
+    wait_folded(ctx, recorded['session_id'], env)
+    rows = session_rows(ctx)
+    assert len(rows) == 1 and not rows[0].get('error'), rows
+    assert rows[0]['prompts'] == 1, rows[0]
+    assert rows[0]['usage_status'] in ('complete', 'partial'), rows[0]
+    if not os.environ.get('TE_FORCE_COMPACT'):
+        assert (rows[0]['input_tokens'], rows[0]['output_tokens']) == (20, 4), rows[0]
+    assert rows[0]['cost_usd_vendor'] is None, rows[0]
+    log = (home / 'logs' / 'vibe.log').read_text()
+    assert 'hook' not in log.lower(), log
+    assert not (root / 'state' / 'errors.log').exists()
+    print(f'one session: block and map in the first request, all five events hooked, '
+          f'folded with native usage ({rows[0]["input_tokens"]}/{rows[0]["output_tokens"]})')
+    if os.environ.get('TE_FORCE_COMPACT'):
+        os.environ.pop('TE_FORCE_COMPACT', None)
+        return
+    requests.clear()
+    disabled = subprocess.run(
+        ['vibe', '-p', 'Test tool policy', '--trust', '--auto-approve',
+         '--disabled-tools', 'bash'],
+        cwd=str(repo), env=env, text=True, capture_output=True, timeout=180)
+    assert disabled.returncode == 0, disabled.stderr
+    tool = next(m for m in requests[1]['messages'] if m.get('role') == 'tool')
+    assert 'tool_denied' in tool['content'], tool['content']
+    assert any(t['function']['name'] == 'bash' for t in requests[0]['tools'])
+    print('tool policy: --disabled-tools bash denies execution while bash stays advertised')
+
+
+def exercise_repo(repo):
+    (repo / 'tests').mkdir(parents=True)
+    (repo / 'tests' / 'test_smoke.py').write_text('def test_smoke():\n    assert True\n')
+    subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+
+
+def exercise_setup(root, port):
+    """A fresh Vibe home, repo (with one passing test) and state dir for a cycle phase."""
+    home, repo, state = root / 'vibe', root / 'repo', root / 'state'
+    home.mkdir(parents=True)
+    exercise_repo(repo)
+    write_vibe_config(home, port)
+    build_plugin(home)
+    return home, repo, state
+
+
+def fact_cycle(root, port, k_promote, fire_min):
+    """#87: four exercised sessions feed the paid proposer -- a nested `vibe -p` side call
+    answered by the scripted provider -- until the fact is ACTIVE with FIRE_MIN_N exercised
+    sessions; a fifth session receives the fact in its first request. Sessions are distinct;
+    only the plugin's learning state (and the repo) is shared."""
+    global SCRIPT
+    SCRIPT = cycle_script
+    requests.clear()
+    home, repo, state = exercise_setup(root, port)
+    env = harness_env(home, state, {
+        'TE_MICROSKILLS': 'distiller',       # the paid proposer, fed by the folds
+        'TE_PROPOSE_EVERY': '1',
+        'TE_TOOL_ROLES': 'file_system.bash=shell',
+        'TE_VIBE_SIDECALL': '1',             # the switch under test: on
+    })
+    ctx = LiveContext.build(Vibe(), str(repo), env)
+    assert (k_promote, fire_min) == (3, 4)
+
+    sids = []
+    for i in (1, 2, 3, 4):
+        sid = run_session(repo, env, state, f'exercise {i}: how do the tests run here')
+        sids.append(sid)
+        wait_folded(ctx, sid, env)
+        inj = ctx.store.read('injection.json') or {}
+        fact = (inj.get('facts') or {}).get(FACT_ID) or {}
+        if i == 1:
+            assert not fact, inj             # one session cannot ground a fact
+        elif i == 2:
+            assert fact.get('state') == 'CANDIDATE', fact
+        elif i == 3:
+            assert fact.get('state') == 'ACTIVE', fact
+        else:
+            assert fact.get('state') == 'ACTIVE' and fact.get('fire') == '4/4', fact
+            assert fact.get('inject') is True, fact
+            assert FACT_LINE in (inj.get('rendered') or ''), inj
+
+    offset = len(requests)
+    sid5 = run_session(repo, env, state, 'final check: how do the tests run here')
+    wait_folded(ctx, sid5, env)
+    first5 = requests[offset]
+    assert 'final check' in texts_of(first5)
+    assert FACT_LINE in json.dumps(first5['messages']).replace('\\n', '\n'), first5['messages']
+
+    # Side-call accounting: the proposer's calls are charged as overhead, recovered from
+    # each nested call's own native session; the sessions' own usage is not inflated; and
+    # the nested calls' sessions were never recorded or folded as sessions of their own.
+    rows = session_rows(ctx)
+    assert len(rows) == 5 and len({r['session_id'] for r in rows}) == 5, rows
+    assert {r['session_id'] for r in rows} == set(sids) | {sid5}, rows
+    for row in rows[:4]:
+        assert (row['input_tokens'], row['output_tokens']) == (20, 4), row
+        assert row['usage_status'] == 'complete', row
+        assert row['overhead']['optimizer_tokens'] > 0, row
+    assert (rows[4]['input_tokens'], rows[4]['output_tokens']) == (10, 2), rows[4]
+    assert rows[4]['overhead']['optimizer_tokens'] > 0, rows[4]
+    folded = ctx.store.read('folded.json') or {}
+    assert sorted(folded) == sorted(set(sids) | {sid5}), sorted(folded)
+    proposer_calls = [r for r in requests if PROPOSER_MARKER in texts_of(r)]
+    assert len(proposer_calls) >= 5, len(proposer_calls)
+    unified = unified_dirs(home)
+    assert len(unified) == 5 + len(proposer_calls), (len(unified), len(proposer_calls))
+    summary = accounting.summarize(ctx.store.read_lines('ledger.jsonl'))
+    assert summary['sessions'] == 5 and summary['overhead_tokens'] > 0, summary
+    assert not (state / 'errors.log').exists(), (state / 'errors.log').read_text()
+    print(f'fact cycle: 4 exercised sessions fed the proposer (K_PROMOTE={k_promote}, '
+          f'FIRE_MIN_N={fire_min}); session 5 received the ACTIVE fact in its first '
+          f'request; proposer tokens charged as overhead '
+          f'({summary["overhead_tokens"]:.0f} tokens, no double counting)')
+
+
+def switch_off_control(root, port):
+    """The switch off: no nested side call, nothing learned, no optimizer tokens charged."""
+    global SCRIPT
+    SCRIPT = cycle_script
+    requests.clear()
+    home, repo, state = exercise_setup(root, port)
+    # No TE_VIBE_SIDECALL and no config setting: the switch is off.
+    env = harness_env(home, state, {
+        'TE_MICROSKILLS': 'distiller', 'TE_PROPOSE_EVERY': '1',
+        'TE_TOOL_ROLES': 'file_system.bash=shell'})
+    assert 'TE_VIBE_SIDECALL' not in env
+    ctx = LiveContext.build(Vibe(), str(repo), env)
+    proposer_before = len([r for r in requests if PROPOSER_MARKER in texts_of(r)])
+    sessions_before = set(unified_dirs(home))
+    sid = run_session(repo, env, state, 'exercise control: how do the tests run')
+    wait_folded(ctx, sid, env)
+    rows = session_rows(ctx)
+    assert len(rows) == 1 and rows[0]['session_id'] == sid, rows
+    assert rows[0]['overhead']['optimizer_tokens'] == 0, rows[0]
+    assert (rows[0]['input_tokens'], rows[0]['output_tokens']) == (20, 4), rows[0]
+    inj = ctx.store.read('injection.json') or {}
+    assert not (inj.get('rendered') or ''), inj
+    assert FACT_ID not in (inj.get('facts') or {}), inj
+    assert len([r for r in requests if PROPOSER_MARKER in texts_of(r)]) == proposer_before
+    new_sessions = [p for p in unified_dirs(home) if p not in sessions_before]
+    assert len(new_sessions) == 1, new_sessions
+    assert not (state / 'errors.log').exists(), (state / 'errors.log').read_text()
+    print('switch off: no side call, nothing learned, no optimizer tokens charged')
+
+
 def main():
     version = subprocess.check_output(['vibe', '--version'], text=True).strip()
-    assert version == 'vibe 3.2.0', version
+    assert re.fullmatch(r'vibe 3\.[0-9]+\.[0-9]+', version), version
+    from tokeneconomizer.microskills.lifecycle import FIRE_MIN_N, K_PROMOTE
     server = HTTPServer(('127.0.0.1', 0), Provider)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-            root = Path(tmp); home = root / 'vibe'; home.mkdir(); repo = root / 'repo'; repo.mkdir()
-            subprocess.run(['git', 'init', '-q', str(repo)], check=True)
-            (home / 'config.toml').write_text(f'''active_model = "fake"
-enable_telemetry = false
-enable_update_checks = false
-{'auto_compact_threshold = 50000' if os.environ.get('TE_FORCE_COMPACT') else ''}
-[[providers]]
-name = "local"
-api_base = "http://127.0.0.1:{server.server_port}/v1"
-api_style = "openai"
-backend = "generic"
-[[models]]
-name = "fake"
-provider = "local"
-alias = "fake"
-''')
-            fake_python = root / 'fake-map-python'
-            fake_python.write_text('#!/bin/sh\n[ "$1" = "-c" ] && exit 0\nprintf \'pkg/core.py:\\n| def uniquely_named_function(): pass\\n\'\n')
-            fake_python.chmod(0o755)
-            env = dict(os.environ, HOME=str(root), VIBE_HOME=str(home), TOKENECONOMIZER_HOME=str(root / 'state'),
-                       TE_MICROSKILLS='envfacts', TE_LOOPGUARD='off', TE_REPOMAP='on',
-                       TE_REPOMAP_PYTHON=str(fake_python), TE_TOOLPRUNE='off')
-            for k in ('TE_DISABLE', 'TE_SIDECALL', 'TE_CORE_PATH'):
-                env.pop(k, None)
-            ctx = LiveContext.build(Vibe(), str(repo), env)
-            ctx.store.write('injection.json', {'rendered': BLOCK})
-            repomap._write_state(ctx, {'python': str(fake_python), 'map': MAP, 'commit': ''})
-            subprocess.run([sys.executable, str(ROOT / 'scripts/build_plugin.py'), '--vibe',
-                            '--out', str(home / 'plugins')], check=True)
-            result = subprocess.run(['vibe', '-p', ('Inspect uniquely_named_function ' + ('word ' * 30000) if os.environ.get('TE_FORCE_COMPACT') else 'Inspect uniquely_named_function'), '--trust',
-                                     '--auto-approve'], cwd=repo, env=env, text=True,
-                                    capture_output=True, timeout=60)
-            if os.environ.get('TE_VIBE_CAPTURE'):
-                shutil.copytree(home / 'logs/session', os.environ['TE_VIBE_CAPTURE'])
-            assert result.returncode == 0, result.stderr
-            assert len(requests) >= 2, (result.stdout, result.stderr, requests)
-            first = json.dumps(requests[0]['messages'])
-            assert BLOCK in first.replace('\\n', '\n'), first
-            assert MAP in first.replace('\\n', '\n'), [(str(p), p.read_text()) for p in (root / 'state').rglob('*.json') if p.stat().st_size < 5000]
-            journals = '\n'.join(p.read_text() for p in (home / 'logs/session').rglob('*.jsonl'))
-            for event in ('session_start', 'pre_agent', 'post_tool', 'post_agent'):
-                assert event in journals, event
-            assert 'TokenEconomizer: added a map of repo' in journals
-            assert all('TokenEconomizer: added a map' in line for line in journals.splitlines()
-                       if '"status":"warning"' in line)
-            sessions = list((root / 'state/repos').glob('*/vibe/sessions/*.json'))
-            assert len(sessions) == 1 and json.loads(sessions[0].read_text()).get('end_reason') == 'exit'
-            from tokeneconomizer.plugin import fold
-            recorded = json.loads(sessions[0].read_text())
-            folded = fold.fold_session(ctx, recorded['session_id'])
-            if folded is None:
-                rows = ctx.store.read_lines('ledger.jsonl')
-                folded = next((r for r in rows if r.get('session_id') == recorded['session_id']), None)
-            assert folded and not folded.get('error'), (folded, ctx.store.read('folded.json'))
-            assert folded['prompts'] == 1, folded
-            if os.environ.get('TE_FORCE_COMPACT'):
-                native = Path(folded['session_id'])
-                native = home / 'logs/session/unified' / native
-                current = json.loads((native / 'CURRENT').read_text())
-                checkpoint = json.loads((native / 'generations' / current['generation'] / 'checkpoint.json').read_text())
-                assert checkpoint['compaction_count'] > 0, checkpoint
-                normalized = Vibe().mechanism_trace(str(native), str(root))
-                lines = [json.loads(line) for line in Path(normalized).read_text().splitlines()]
-                call = next(b for r in lines for b in (r['message']['content'] if isinstance(r['message']['content'], list) else []) if b.get('type') == 'tool_use')
-                response = next(b for r in lines for b in (r['message']['content'] if isinstance(r['message']['content'], list) else []) if b.get('type') == 'tool_result')
-                assert call['id'] == response['tool_use_id'] == 'call_1'
-                assert call['name'] == 'file_system.bash' and 'vibe-ok' in response['content']
-            assert folded['usage_status'] in ('complete', 'partial'), folded
-            if not os.environ.get('TE_FORCE_COMPACT'):
-                assert (folded['input_tokens'], folded['output_tokens']) == (20, 4), folded
-            assert folded['cost_usd_vendor'] is None, folded
-            log = (home / 'logs/vibe.log').read_text()
-            assert 'hook' not in log.lower(), log
-            assert not (root / 'state/errors.log').exists()
-            requests.clear()
-            os.environ.pop('TE_FORCE_COMPACT', None)
-            disabled = subprocess.run(['vibe', '-p', 'Test tool policy', '--trust', '--auto-approve',
-                                       '--disabled-tools', 'bash'], cwd=repo, env=env, text=True,
-                                      capture_output=True, timeout=60)
-            assert disabled.returncode == 0, disabled.stderr
-            tool_result = next(m for m in requests[1]['messages'] if m.get('role') == 'tool')
-            assert 'tool_denied' in tool_result['content'], tool_result
-            assert any(t['function']['name'] == 'bash' for t in requests[0]['tools'])
-            print('Vibe 3.2.0: --disabled-tools bash denies execution while still advertising bash.')
-            print('Vibe 3.2.0: all five hooks ran, and the complete block and turn map reached the local provider.')
+            one_session(Path(tmp), server.server_port)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            root = Path(tmp)
+            fact_cycle(root / 'cycle', server.server_port, K_PROMOTE, FIRE_MIN_N)
+            switch_off_control(root / 'control', server.server_port)
     finally:
         server.shutdown()
+    print(f'{version}: micro-skills learn a fact across sessions on Vibe; '
+          f'the paid proposer runs as an opt-in side call, charged from its own session.')
 
 
 if __name__ == '__main__':

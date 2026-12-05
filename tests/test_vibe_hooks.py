@@ -89,10 +89,25 @@ def test_isolated_shared_refusal_uses_vibe_wire_format(monkeypatch, tmp_path):
     assert result == {"decision": "deny", "reason": "Refused"}
 
 
-def test_vibe_has_no_implicit_hosted_side_calls():
+def test_vibe_side_calls_are_off_unless_the_person_enables_them(tmp_path, monkeypatch):
+    """`vibe -p` writes a session log of its own, so a hosted side call is opt-in, like
+    Droid's: off (the default, by setting or by `TE_VIBE_SIDECALL`) there is no runner and
+    the free layer still learns; on, the runner is a `vibe_call`."""
     from tokeneconomizer.plugin import sidecall
-    from tokeneconomizer.plugin.config import LiveConfig
+    from tokeneconomizer.plugin.config import LiveConfig, load_config, write_config
+
+    monkeypatch.delenv("TE_VIBE_SIDECALL", raising=False)
+    assert sidecall.vibe_enabled({}) is False
+    assert sidecall.vibe_enabled({"TE_VIBE_SIDECALL": "1"}) is True
     assert sidecall.runner_for("vibe", LiveConfig()) is None
+    monkeypatch.setenv("TE_VIBE_SIDECALL", "1")
+    runner = sidecall.runner_for("vibe", LiveConfig())
+    assert callable(runner) and runner.__wrapped__.__code__.co_names.count("vibe_call") == 1
+    monkeypatch.delenv("TE_VIBE_SIDECALL", raising=False)
+    write_config(str(tmp_path / "config.json"), {"vibe_sidecall": "on"})
+    cfg = load_config(str(tmp_path), env={})
+    assert cfg.vibe_sidecall is True
+    assert sidecall.runner_for("vibe", cfg).__wrapped__.__code__.co_names.count("vibe_call") == 1
 
 
 def test_captured_vibe_session_replays_all_five_events(monkeypatch, tmp_path):
