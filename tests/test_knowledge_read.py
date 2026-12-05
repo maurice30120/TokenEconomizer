@@ -9,16 +9,19 @@ from tests.test_live_hooks import call, env, repo, store_for  # noqa: F401
 CLAIM = "Source is observed"
 
 
-@pytest.mark.parametrize("host,name,key", [("pi", "read", "path"), ("copilot", "view", "path")])
+@pytest.mark.parametrize(
+    "host,name,key", [("pi", "read", "path"), ("copilot", "view", "path"),
+                      ("vibe", "file_system.read_file", "file_path")])
 def test_a_card_reaches_each_host_after_read_and_stops_when_a_proof_changes(
         tmp_path, env, repo, monkeypatch, host, name, key):
     from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
     from tokeneconomizer.plugin.context import LiveContext
-    from tokeneconomizer.plugin.hosts import ClaudeCode, Copilot, Pi
+    from tokeneconomizer.plugin.hosts import ClaudeCode, Copilot, Pi, Vibe
     enabled = _learn_source_knowledge(tmp_path, env, repo, monkeypatch)
     source_ctx = LiveContext.build(ClaudeCode(), repo, enabled)
     stage = Knowledge.load(workspace_id(source_ctx.repo.label, repo), source_ctx.mech_dir)
-    dest_ctx = LiveContext.build(Pi() if host == "pi" else Copilot(), repo, enabled)
+    dest_ctx = LiveContext.build({"pi": Pi, "copilot": Copilot, "vibe": Vibe}[host](),
+                                 repo, enabled)
     stage.save(dest_ctx.mech_dir)
     path = str(Path(repo) / "source.txt")
     out = _read(enabled, repo, "host1", path, host=host, name=name, key=key)

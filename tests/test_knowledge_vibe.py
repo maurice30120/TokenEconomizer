@@ -1,0 +1,239 @@
+"""Vibe sessions as Knowledge's source: the observed read of a unified session, the proposal
+it grounds, and the mention that delivers the Relevant Knowledge after a tool call.
+
+The learning path folds what the session itself recorded: a read is evidence when the tool's
+own structured result says it covered the whole file -- never because text a hook added to a
+result names a file. Delivery goes through the hook dispatcher every host replays; Vibe
+carries the Relevant Knowledge in `hook_specific_output.additional_context`, which Vibe 3.2
+inserts into the request that follows the tool call.
+"""
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from tokeneconomizer.knowledge.digest import session_unit
+from tokeneconomizer.knowledge.observation import records, reads
+from tests.test_live_hooks import env, repo, store_for  # noqa: F401
+
+END = "2026-12-05T11:00:00+00:00"       # meta.json end_time
+CREATED = "2026-12-05T12:00:00Z"        # manifest created_at, after the end
+OBSERVED = "alpha line\nsecond line\n"
+CLAIM = "Source holds alpha"
+INJECTION = "source.txt holds alpha"
+FULL_BLOCK = ('# Knowledge from earlier sessions\n'
+              'Use Knowledge if it covers the point and sources match code. '
+              'Read code for gaps or contradictions.\n'
+              '- "source.txt holds alpha"\n')
+
+
+def message(role, content, **fields):
+    """A message entry as the unified checkpoint chunk stores it."""
+    return {"message": dict(role=role, content=content, **fields)}
+
+
+def tool_effect(call_id, name, args, structured, status="completed"):
+    """A settled tool effect: the session's own record of one tool call -- the qualified
+    name, the input, and the tool's own structured result."""
+    return {
+        "type": "effect", "toolCallId": call_id,
+        "detail": {"kind": "tool", "toolName": name, "input": args},
+        "state": {"status": status,
+                  "output": {"type": "success" if status == "completed" else "failure",
+                             "content": [], "structured_content": structured}},
+    }
+
+
+def read_result(path, content, offset=0, next_offset=None, was_truncated=False,
+                lines=None, total=None, size=None):
+    """The structured result Vibe's read tool returns for a file read."""
+    total = len(content.splitlines()) if total is None else total
+    lines = total if lines is None else lines
+    size = len(content.encode()) if size is None else size
+    return {"content": content, "path": path, "offset": offset, "next_offset": next_offset,
+            "was_truncated": was_truncated, "lines_read": lines, "total_lines": total,
+            "file_size_bytes": size, "returned_bytes": size}
+
+
+def read_session(root, hook_text=None, **read_kwargs):
+    """A one-prompt session that read source.txt completely. The tool result carries the
+    rendered text the model saw plus `hook_text` -- the way Vibe appends hook-added text to
+    a tool result -- while the effect carries the tool's own structured result."""
+    absolute = str(Path(root) / "source.txt")
+    parts = [{"type": "text", "text": "content: " + OBSERVED}]
+    if hook_text:
+        parts.append({"type": "text", "text": hook_text})
+    entries = [
+        message("user", [{"type": "text", "text": "please read source.txt"}]),
+        message("assistant", [{"type": "tool_call", "id": "call_1", "name": "read_file",
+                               "arguments": {"raw": json.dumps({"path": "source.txt"}),
+                                             "type": "json", "value": {"path": "source.txt"}}}]),
+        message("tool", parts, tool_call_id="call_1", outcome="success"),
+    ]
+    effects = [tool_effect("call_1", "file_system.read_file", {"path": "source.txt"},
+                           read_result(absolute, OBSERVED, **read_kwargs))]
+    return entries, effects
+
+
+def unified_session(path, entries, effects=(), sid="sess-vibe"):
+    """A finished Vibe session directory: the checkpoint chunk holding the messages, the
+    projection chunk holding the settled tool effects, and the files a finished session
+    carries."""
+    (path / "chunks").mkdir(parents=True)
+    (path / "journal").mkdir()
+    (path / "generations" / "0001").mkdir(parents=True)
+    (path / "CURRENT").write_text(json.dumps({"generation": "0001"}))
+    (path / "generations/0001/manifest.json").write_text(json.dumps({
+        "created_at": CREATED, "execution_state": "quiescent",
+        "checkpoint": {"chunks": ["capture"]},
+        "projection_state": {"chunks": ["projection"]},
+        "recovery_journal_segment": {"path": "journal/0000000000000001.jsonl",
+                                     "first_sequence": 1}}))
+    (path / "chunks/capture.json").write_text(json.dumps(entries))
+    (path / "chunks/projection.json").write_text(json.dumps(list(effects)))
+    (path / "journal/0000000000000001.jsonl").write_text("")
+    (path / "meta.json").write_text(json.dumps({"session_id": sid, "end_time": END}))
+    return path
+
+
+def vibe_reads(tmp_path, entries, effects):
+    session = unified_session(tmp_path / "session", entries, effects)
+    return reads(records(session, host="vibe"), tmp_path, host="vibe")
+
+
+# ---- the observed read is the evidence -------------------------------------------------------
+
+def test_a_complete_read_is_evidence_anchored_in_the_observed_bytes(tmp_path):
+    (tmp_path / "source.txt").write_text(OBSERVED)
+    entries, effects = read_session(tmp_path)
+    _position, read, = vibe_reads(tmp_path, entries, effects)[0]
+    assert read["path"] == "source.txt"
+    assert read["record"]["proof"] == {
+        "path": "source.txt", "sha256": hashlib.sha256(OBSERVED.encode()).hexdigest()}
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"next_offset": 1}, {"was_truncated": True}, {"lines": 1, "total": 2}, {"size": 99},
+])
+def test_a_read_that_did_not_cover_the_whole_file_proves_nothing(tmp_path, kwargs):
+    (tmp_path / "source.txt").write_text(OBSERVED)
+    entries, effects = read_session(tmp_path, **kwargs)
+    assert vibe_reads(tmp_path, entries, effects) == []
+
+
+def test_a_failed_call_names_no_read(tmp_path):
+    (tmp_path / "source.txt").write_text(OBSERVED)
+    entries, _ = read_session(tmp_path)
+    session = unified_session(tmp_path / "session", entries, effects=[
+        tool_effect("call_1", "file_system.read_file", {"path": "source.txt"},
+                    {"error": "gone"}, status="failed")])
+    events = records(session, host="vibe")
+    assert reads(events, tmp_path, host="vibe") == []
+    assert reads([dict(e, message=dict(e["message"], outcome="error")) for e in events],
+                 tmp_path, host="vibe") == []
+
+
+def test_hook_added_text_is_no_prompt_so_no_work_sequence(tmp_path):
+    """A user entry that only carries what a hook added (Vibe marks it vibe.hookContext)
+    starts no work sequence: a session that holds nothing else has no unit at all."""
+    (tmp_path / "source.txt").write_text(OBSERVED)
+    entries, effects = read_session(tmp_path)
+    entries[0] = {"message": {"role": "user", "content": [
+        {"type": "text", "text": "TokenEconomizer: added a map naming source.txt",
+         "_meta": {"vibe.hookContext": {"point": "session_start"}}}]}}
+    session = unified_session(tmp_path / "session", entries, effects)
+    assert session_unit(session, tmp_path, "s0", host="vibe") is None
+
+
+# ---- learning: propose from the observed read, refuse what it does not ground ---------------
+
+def learn(tmp_path, env, repo, monkeypatch, hook_text=None, candidates=(), sid="s1"):
+    """Two finished Vibe sessions (the second `sid`) folded through the live hooks, each one
+    prompt and one complete read of source.txt, with the proposer answering `candidates`; the
+    proposer's cadence (3 sessions) is met on the second fold, and its ref names that
+    session's read. Returns the env and the prompts the proposer was given."""
+    from tests.test_live_hooks import call
+    (Path(repo) / "source.txt").write_text(OBSERVED)
+    (Path(repo) / "other.txt").write_text("other\n")
+    from tokeneconomizer.plugin import sidecall
+    prompts = []
+
+    def runner(prompt, model):
+        prompts.append(prompt)
+        return json.dumps({"extractors": [], "facts": list(candidates)}), 5
+
+    monkeypatch.setattr(sidecall, "runner_for", lambda *a, **kw: runner)
+    enabled = dict(env, TE_KNOWLEDGE="on", TE_MICROSKILLS="off", TE_LOOPGUARD="off",
+                   TE_TOOLPRUNE="off")
+    for name in ("s0", sid):
+        entries, effects = read_session(repo, hook_text=hook_text)
+        session_dir = unified_session(tmp_path / f"vibe-{name}", entries, effects, sid=name)
+        base = {"session_id": name, "cwd": str(repo), "transcript_path": str(session_dir)}
+        call(enabled, dict(base, hook_event_name="SessionStart", source="startup"), "vibe")
+        call(enabled, dict(base, hook_event_name="SessionEnd", reason="other"), "vibe")
+    return enabled, prompts
+
+
+def stage_of(env, repo):
+    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import Vibe
+    ctx = LiveContext.build(Vibe(), str(repo), env)
+    stage = Knowledge.load(workspace_id(ctx.repo.label, str(repo)), ctx.mech_dir)
+    stage.workspace = str(repo)
+    return stage
+
+
+def test_observed_read_is_admitted_and_anchored(tmp_path, env, repo, monkeypatch):
+    enabled, prompts = learn(tmp_path, env, repo, monkeypatch, candidates=[
+        {"id": "k", "claim": CLAIM, "injection": INJECTION,
+         "sources": [{"ref": "s1/0.0"}], "detector": {"kind": "proof"}}])
+    assert len(prompts) == 1 and "s1/0.0" in prompts[0]
+    fact, = stage_of(enabled, repo).facts.values()
+    assert (fact.claim, fact.state) == (CLAIM, "ACTIVE")
+    assert [proof["path"] for proof in fact.spec["proof"]] == ["source.txt"]
+    assert fact.spec["provenance"] == {"sources": [{"path": "source.txt", "session": "s1"}]}
+
+
+def test_a_source_the_session_never_read_is_out_of_the_digest(tmp_path, env, repo, monkeypatch):
+    """The hook-added text names other.txt; only the observed read is evidence, so the
+    candidate grounded on other.txt is refused and the one on the read is admitted."""
+    enabled, _ = learn(
+        tmp_path, env, repo, monkeypatch,
+        hook_text="Relevant: other.txt holds the rest of the story",
+        candidates=[
+            {"id": "k", "claim": CLAIM, "injection": INJECTION,
+             "sources": [{"ref": "s1/0.0"}], "detector": {"kind": "proof"}},
+            {"id": "hooked", "claim": "Other is the rest", "injection": "other is the rest",
+             "sources": [{"ref": "s0/0.1"}], "detector": {"kind": "proof"}},
+        ])
+    stage = stage_of(enabled, repo)
+    assert [fact.claim for fact in stage.facts.values()] == [CLAIM]
+    (fact,) = stage.facts.values()
+    assert fact.spec["provenance"] == {"sources": [{"path": "source.txt", "session": "s1"}]}
+
+
+# ---- delivery: a mention names the signal, the following request gets the full card --------
+
+def mention_call(enabled, repo, sid, command="cat source.txt"):
+    from tests.test_live_hooks import call
+    return call(enabled, {
+        "hook_event_name": "post_tool", "session_id": sid, "cwd": str(repo),
+        "tool_name": "file_system.bash", "tool_call_id": "call_9",
+        "tool_input": {"timeout": 120, "command": command}, "tool_status": "success",
+        "tool_output": {"command": command, "returncode": 0, "stderr": "",
+                        "stdout": OBSERVED, "timed_out": False, "was_truncated": False},
+    }, "vibe")
+
+
+def test_a_mention_in_a_later_session_delivers_the_full_relevant_knowledge(
+        tmp_path, env, repo, monkeypatch):
+    enabled, _ = learn(tmp_path, env, repo, monkeypatch, candidates=[
+        {"id": "k", "claim": CLAIM, "injection": INJECTION, "sources": [{"ref": "s1/0.0"}],
+         "detector": {"kind": "proof"}}])
+    out = mention_call(enabled, repo, "deliver")
+    assert out == {"hook_specific_output": {"additional_context": FULL_BLOCK}}
+    assert mention_call(enabled, repo, "deliver") == {}
+    assert mention_call(enabled, repo, "other-session") == {
+        "hook_specific_output": {"additional_context": FULL_BLOCK}}

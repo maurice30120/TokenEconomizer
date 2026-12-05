@@ -13,8 +13,9 @@ from ..microskills.distiller import MAX_CANDS, parse_payload
 from ..pricing import runner_effective_or_approx
 
 # The hosts whose tool-call seam reads a session well enough to fold Knowledge from it; the
-# same set the plugin's injection path supports.
-KNOWLEDGE_HOSTS = ("claude", "pi", "copilot")
+# same set the plugin's injection path supports. Vibe's session is its unified projection:
+# the reads it attests are the read tool's own structured results (see observation._vibe_reads).
+KNOWLEDGE_HOSTS = ("claude", "pi", "copilot", "vibe")
 
 
 def fold_knowledge(ctx, adapter, transcript, session_id, runner_for=None, imported=False,

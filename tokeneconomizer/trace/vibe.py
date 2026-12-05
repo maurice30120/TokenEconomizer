@@ -28,7 +28,10 @@ def _projection_chunks(path, chunks):
     return entries
 
 
-def _projection(path, current, manifest):
+def _projection_entries(path, manifest):
+    """The session's public projection entries, oldest first: the projection chunks the
+    manifest names, with the recovery journal replayed on top. Raises on anything the
+    session recorded unreadably."""
     chunks = (manifest.get('projection_state') or {}).get('chunks')
     if not isinstance(chunks, list):
         raise ValueError('missing projection history')
@@ -84,6 +87,11 @@ def _projection(path, current, manifest):
     after = os.stat(journal_path)
     if (before.st_ino, before.st_size, before.st_mtime_ns) != (after.st_ino, after.st_size, after.st_mtime_ns):
         raise ValueError('journal changed while reading')
+    return entries
+
+
+def _projection(path, current, manifest):
+    entries = _projection_entries(path, manifest)
     if _json(os.path.join(path, 'CURRENT')) != current:
         raise ValueError('checkpoint changed while reading')
     messages = []
@@ -187,6 +195,49 @@ def messages(path):
     return out
 
 
+def tool_effects(path):
+    """The tool calls the session's own projection records, oldest first, as
+    `{tool_call_id, name, input, status, structured}`: the record the session itself kept of
+    what each tool returned -- the tool's own structured result, never the text a hook may
+    have appended to a result's rendering. A legacy `messages.jsonl` session records no tool
+    effects, and anything unreadable yields none."""
+    if os.path.isfile(os.path.join(path, 'messages.jsonl')):
+        return []
+    try:
+        current = _json(os.path.join(path, 'CURRENT'))
+        generation = current['generation']
+        if not isinstance(generation, str) or not re.fullmatch(r'[0-9]+', generation):
+            raise ValueError('invalid generation')
+        manifest_path = os.path.join(path, 'generations', generation, 'manifest.json')
+        if current.get('manifest_sha256'):
+            with open(manifest_path, 'rb') as f:
+                if hashlib.sha256(f.read().removesuffix(b'\n')).hexdigest() != current['manifest_sha256']:
+                    raise ValueError('manifest checksum mismatch')
+        manifest = _json(manifest_path)
+        entries = _projection_entries(path, manifest)
+        if _json(os.path.join(path, 'CURRENT')) != current:
+            raise ValueError('checkpoint changed while reading')
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    effects, order = {}, []
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get('type') != 'effect':
+            continue
+        detail = entry.get('detail') or {}
+        call_id = entry.get('toolCallId')
+        if detail.get('kind') != 'tool' or not call_id:
+            continue
+        if call_id not in effects:
+            order.append(call_id)
+        state = entry.get('state') or {}
+        output = state.get('output') or {}
+        effects[call_id] = {'tool_call_id': call_id, 'name': detail.get('toolName'),
+                            'input': detail.get('input') or {}, 'status': state.get('status'),
+                            'structured': output.get('structured_content')
+                                          if isinstance(output, dict) else None}
+    return [effects[call_id] for call_id in order]
+
+
 def _tool_names(path):
     names = {}
     if os.path.exists(os.path.join(path, 'CURRENT')):
@@ -214,6 +265,46 @@ def _tool_names(path):
                     if entry.get('type') == 'effect' and entry.get('toolCallId') and detail.get('toolName'):
                         names[entry['toolCallId']] = detail['toolName']
     return names
+
+
+def vibe_prompts(events):
+    """Every prompt the person gave, in file order, as `(position, emitted_at, text)`: a user
+    message's own text blocks, less the text a hook added (marked `vibe.hookContext`), so
+    hook-added text starts no work sequence of its own. Vibe records no message time in these
+    entries; the emitted time is None and the order stays the file's."""
+    out = []
+    for position, event in enumerate(events):
+        m = event.get("message") if isinstance(event, dict) else None
+        if not isinstance(m, dict) or m.get("role") != "user":
+            continue
+        blocks = m.get("content")
+        if not isinstance(blocks, list):
+            continue
+        text = "\n".join(block.get("text", "") for block in blocks if isinstance(block, dict)
+                         and block.get("type") == "text"
+                         and not ((block.get("_meta") or {}).get("vibe.hookContext")))
+        if text.strip():
+            out.append((position, None, text))
+    return out
+
+
+def vibe_replies(events):
+    """Every message the agent itself wrote, in file order, as `(position, calls, text)`: its
+    `text` blocks joined and how many `tool_call` blocks it carried."""
+    out = []
+    for position, event in enumerate(events):
+        m = event.get("message") if isinstance(event, dict) else None
+        if not isinstance(m, dict) or m.get("role") != "assistant":
+            continue
+        blocks = m.get("content")
+        if not isinstance(blocks, list):
+            continue
+        calls = sum(1 for block in blocks
+                    if isinstance(block, dict) and block.get("type") == "tool_call")
+        text = "\n".join(block.get("text", "") for block in blocks
+                         if isinstance(block, dict) and block.get("type") == "text")
+        out.append((position, calls, text))
+    return out
 
 
 def to_claude(path, out):

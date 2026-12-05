@@ -15,6 +15,7 @@ nested call's own native session, and never counted again as a session of its ow
 control run with the switch off makes no side call, learns nothing, and charges nothing.
 """
 import json
+import hashlib
 import os
 import re
 import shutil
@@ -43,6 +44,16 @@ FACT_ID = 'pytest-is-the-test-command'
 FACT_CLAIM = 'This repository runs its tests with pytest.'
 FACT_LINE = 'This repository runs its tests with pytest; a passing run prints 1 passed.'
 EXERCISE_CMD = "printf 'pytest: 1 passed in 0.01s'"
+
+KNOWLEDGE_CLAIM = 'source.txt holds the observed alpha line.'
+KNOWLEDGE_INJECTION = 'source.txt holds the observed alpha line.'
+KNOWLEDGE_CONTENT = 'alpha line\n'
+KNOWLEDGE_BLOCK = ('# Knowledge from earlier sessions\n'
+                   'Use Knowledge if it covers the point and sources match code. '
+                   'Read code for gaps or contradictions.\n'
+                   f'- "{KNOWLEDGE_INJECTION}"\n')
+KNOWLEDGE_ID = 'vibe-reads-source'
+KNOWLEDGE_PROPOSER_MARKER = 'Mine repository-specific Knowledge'
 
 requests = []
 SCRIPT = None  # per phase: request dict -> (assistant delta, finish reason)
@@ -85,9 +96,9 @@ def texts_of(data):
     return '\n'.join(out)
 
 
-def tool_delta(name, args):
+def tool_delta(name, args, call_id='call_1'):
     return {'role': 'assistant',
-            'tool_calls': [{'index': 0, 'id': 'call_1', 'type': 'function',
+            'tool_calls': [{'index': 0, 'id': call_id, 'type': 'function',
                             'function': {'name': name, 'arguments': json.dumps(args)}}]}
 
 
@@ -388,10 +399,161 @@ def switch_off_control(root, port):
     print('switch off: no side call, nothing learned, no optimizer tokens charged')
 
 
+def knowledge_script(data):
+    """Script for the knowledge phases: the nested proposer grounds a Knowledge on the read
+    the digest kept; the learning session reads the covered file with Vibe's read tool; the
+    delivery sessions name the file with a shell call, so the card is delivered after the
+    call. A request that already holds its turn's tool result ends the turn."""
+    prompt = texts_of(data)
+    if PROPOSER_MARKER in prompt or KNOWLEDGE_PROPOSER_MARKER in prompt:
+        refs = re.findall(r'"([0-9a-f-]{36}/[0-9]+\.[0-9]+)"', prompt)
+        payload = {'extractors': [],
+                   'facts': [{'id': KNOWLEDGE_ID, 'claim': KNOWLEDGE_CLAIM,
+                              'injection': KNOWLEDGE_INJECTION,
+                              'detector': {'kind': 'proof'},
+                              'sources': [{'ref': refs[-1] if refs else 'unresolved'}]}]}
+        return text_delta(json.dumps(payload)), 'stop'
+    answered = any(m.get('role') == 'tool' for m in data.get('messages') or [])
+    if 'again ' in prompt:                       # the resumed turn: one more naming call
+        answered = any(m.get('role') == 'tool' and m.get('tool_call_id') == 'call_2'
+                       for m in data.get('messages') or [])
+    if answered:
+        return text_delta('Done.'), 'stop'
+    names = [t['function']['name'] for t in data.get('tools') or []]
+    if 'learn:' in prompt:
+        return tool_delta(next(n for n in names if n.endswith('read_file')),
+                          {'path': 'source.txt'}), 'tool_calls'
+    return (tool_delta(next(n for n in names if n.endswith('bash')),
+                       {'command': 'cat source.txt'}), 'tool_calls')
+
+
+def knowledge_env(root, port):
+    """A fresh home, repo and state for a knowledge phase, with Knowledge and the #87
+    side-call switch on, and the covered file written."""
+    home, repo, state = exercise_setup(root, port)
+    env = harness_env(home, state, {
+        'TE_KNOWLEDGE': 'on', 'TE_MICROSKILLS': 'off', 'TE_LOOPGUARD': 'off',
+        'TE_TOOLPRUNE': 'off', 'TE_VIBE_SIDECALL': '1', 'TE_PROPOSE_EVERY': '1',
+        'TE_TOOL_ROLES': 'file_system.bash=shell',
+    })
+    ctx = LiveContext.build(Vibe(), str(repo), env)
+    (repo / 'source.txt').write_text(KNOWLEDGE_CONTENT)
+    return home, repo, state, env, ctx
+
+
+def learned_stage(ctx, repo):
+    from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+    stage = Knowledge.load(workspace_id(ctx.repo.label, str(repo)), ctx.mech_dir)
+    stage.workspace = str(repo)
+    return stage
+
+
+def learn_knowledge_from_read(repo, state, env, ctx):
+    """Run the learning session (its model reads source.txt with Vibe's read tool) and wait
+    for its fold; the #87 proposer hookup grounds and admits the Knowledge. Returns the
+    fact."""
+    sid = run_session(repo, env, state, 'learn: read source.txt and tell me what it holds')
+    wait_folded(ctx, sid, env)
+    stage = learned_stage(ctx, repo)
+    assert len(stage.facts) == 1, stage.debug_row()
+    fact = next(iter(stage.facts.values()))
+    assert fact.state == 'ACTIVE', fact.life
+    proof = fact.spec['proof'][0]
+    assert proof['path'] == 'source.txt', fact.spec['proof']
+    assert proof['sha256'] == hashlib.sha256(KNOWLEDGE_CONTENT.encode()).hexdigest(), proof
+    assert fact.spec['provenance']['sources'] == [{'path': 'source.txt', 'session': sid}], \
+        fact.spec['provenance']
+    return fact, sid
+
+
+def knowledge_cycle(root, port):
+    """#88: a session's observed read becomes a Knowledge -- the fold reads the session's own
+    record (the read tool's own structured result), and the #87 proposer hookup grounds a
+    proposal on it -- and a LATER session whose tool call names the Knowledge signal gets the
+    full Relevant Knowledge in the request that follows post_tool. What the hook added is
+    never evidence: folding the delivery session learns nothing and revises nothing."""
+    global SCRIPT
+    SCRIPT = knowledge_script
+    requests.clear()
+    home, repo, state, env, ctx = knowledge_env(root, port)
+    fact, sid1 = learn_knowledge_from_read(repo, state, env, ctx)
+
+    offset = len(requests)
+    sid2 = run_session(repo, env, state, 'deliver: what does source.txt hold?')
+    wait_folded(ctx, sid2, env)
+    before = json.dumps(requests[offset]['messages'])
+    # The block rides inside the tool result's JSON string: its quotes and newlines are
+    # escaped there, so the expected text is matched in its JSON-escaped form.
+    block_escaped = json.dumps(KNOWLEDGE_BLOCK)[1:-1]
+    after = json.dumps(requests[offset + 1]['messages'])
+    assert KNOWLEDGE_INJECTION not in before, texts_of(requests[offset])[:400]
+    assert block_escaped in after, texts_of(requests[offset + 1])[:1500]
+    stage = learned_stage(ctx, repo)
+    assert [f.claim for f in stage.facts.values()] == [KNOWLEDGE_CLAIM]
+    assert stage.facts[fact.id].spec == fact.spec
+    proposer_calls = [r for r in requests
+                      if PROPOSER_MARKER in texts_of(r)
+                      or KNOWLEDGE_PROPOSER_MARKER in texts_of(r)]
+    assert len(proposer_calls) >= 2, len(proposer_calls)     # both folds fed the proposer
+    assert not (state / 'errors.log').exists(), (state / 'errors.log').read_text()
+    print('knowledge: a session\'s observed read became a Knowledge anchored in that read, '
+          'and a later session\'s tool call naming the signal carried the full Relevant '
+          'Knowledge in the request that followed post_tool')
+
+
+def knowledge_compaction(root, port):
+    """#88, verified limit: Vibe compacts an over-threshold turn and tells no hook, so the
+    card delivered before the compaction is dropped with the context and is not re-given in
+    that session; a fresh session gets it again."""
+    global SCRIPT
+    SCRIPT = knowledge_script
+    requests.clear()
+    home, repo, state, env, ctx = knowledge_env(root, port)
+    with open(home / 'config.toml', 'a') as fh:
+        fh.write('auto_compact_threshold = 50000\n')
+    learn_knowledge_from_read(repo, state, env, ctx)
+    offset = len(requests)
+    sid = run_session(repo, env, state, 'deliver: what does source.txt hold?')
+    wait_folded(ctx, sid, env)
+    delivered = json.dumps(requests[offset + 1]['messages']).replace('\\n', '\n')
+    assert KNOWLEDGE_INJECTION in delivered, texts_of(requests[offset + 1])[:1500]
+
+    resumed_offset = len(requests)
+    resumed = subprocess.run(['vibe', '-p', 'again ' + 'word ' * 30000 + 'end', '--trust',
+                              '--auto-approve', '--resume', sid],
+                             cwd=str(repo), env=env, text=True, capture_output=True,
+                             timeout=240)
+    assert resumed.returncode == 0, (resumed.stdout, resumed.stderr)
+    checkpoints = [json.loads(p.read_text())
+                   for p in (home / 'logs' / 'session' / 'unified' / sid).glob(
+                       'generations/*/checkpoint.json')]
+    assert any(c.get('compaction_count') for c in checkpoints), \
+        [p.name for p in (home / 'logs' / 'session' / 'unified' / sid).rglob('*.json')]
+    pre = json.dumps(requests[resumed_offset]['messages'])
+    assert KNOWLEDGE_INJECTION in pre.replace('\\n', '\n'), 'the card was lost before compaction'
+    post = json.dumps(requests[resumed_offset + 1]['messages']).replace('\\n', '\n')
+    assert KNOWLEDGE_INJECTION not in post, texts_of(requests[resumed_offset + 1])[:1500]
+    doc = json.loads(next((state / 'repos').glob(f'*/vibe/sessions/{sid}.json')).read_text())
+    stage = learned_stage(ctx, repo)
+    given = stage.facts and next(iter(stage.facts.values())).id
+    assert given in doc.get('knowledge_given', []), doc.get('knowledge_given')
+    fresh_offset = len(requests)
+    sid_fresh = run_session(repo, env, state, 'a fresh session: what does source.txt hold?')
+    wait_folded(ctx, sid_fresh, env)
+    fresh = json.dumps(requests[fresh_offset + 1]['messages'])
+    assert json.dumps(KNOWLEDGE_BLOCK)[1:-1] in fresh, \
+        texts_of(requests[fresh_offset + 1])[:1500]
+    assert not (state / 'errors.log').exists(), (state / 'errors.log').read_text()
+    print('knowledge under compaction: Vibe compacted an over-threshold turn and told no '
+          'hook, so the delivered card was dropped and not re-given in that session; a '
+          'fresh session got it again on a naming call')
+
+
 def main():
     version = subprocess.check_output(['vibe', '--version'], text=True).strip()
     assert re.fullmatch(r'vibe 3\.[0-9]+\.[0-9]+', version), version
     from tokeneconomizer.microskills.lifecycle import FIRE_MIN_N, K_PROMOTE
+
     server = HTTPServer(('127.0.0.1', 0), Provider)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -401,10 +563,14 @@ def main():
             root = Path(tmp)
             fact_cycle(root / 'cycle', server.server_port, K_PROMOTE, FIRE_MIN_N)
             switch_off_control(root / 'control', server.server_port)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            root = Path(tmp)
+            knowledge_cycle(root / 'knowledge', server.server_port)
+            knowledge_compaction(root / 'compact', server.server_port)
     finally:
         server.shutdown()
-    print(f'{version}: micro-skills learn a fact across sessions on Vibe; '
-          f'the paid proposer runs as an opt-in side call, charged from its own session.')
+    print(f'{version}: learned facts and Knowledge reach later sessions on Vibe; the paid '
+          'proposer runs as an opt-in side call charged from its own session')
 
 
 if __name__ == '__main__':
