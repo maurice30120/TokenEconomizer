@@ -176,20 +176,30 @@ def unified_dirs(home):
 
 def wait_folded(ctx, sid, env, timeout=240.0):
     """Wait for the session-end hook's detached fold; if it never lands (the session was
-    incomplete at session_end), fold once from here -- with the harness environment in
-    os.environ, so the proposer's side call lands in the same isolated Vibe home."""
+    incomplete at session_end), fold once from here -- the fold runs with the harness
+    environment applied (its proposer side call must land in the same isolated Vibe home)
+    and restored after, so later phases see the driver's own environment again."""
     deadline = time.time() + timeout
     while time.time() < deadline:
         if sid in (ctx.store.read('folded.json') or {}):
             return
         time.sleep(0.5)
+    touched = ('HOME', 'VIBE_HOME', 'TOKENECONOMIZER_HOME', 'TE_VIBE_SIDECALL')
+    saved = {key: os.environ[key] for key in touched if key in os.environ}
     for key in ('HOME', 'VIBE_HOME', 'TOKENECONOMIZER_HOME'):
         os.environ[key] = env[key]
     if env.get('TE_VIBE_SIDECALL'):
         os.environ['TE_VIBE_SIDECALL'] = env['TE_VIBE_SIDECALL']
     else:
         os.environ.pop('TE_VIBE_SIDECALL', None)
-    fold_mod.fold_session(ctx, sid)
+    try:
+        fold_mod.fold_session(ctx, sid)
+    finally:
+        for key, value in saved.items():
+            os.environ[key] = value
+        for key in touched:
+            if key not in saved:
+                os.environ.pop(key, None)
     deadline = time.time() + 60.0
     while time.time() < deadline:
         if sid in (ctx.store.read('folded.json') or {}):
@@ -551,7 +561,7 @@ def knowledge_compaction(root, port):
 
 def main():
     version = subprocess.check_output(['vibe', '--version'], text=True).strip()
-    assert re.fullmatch(r'vibe 3\.[0-9]+\.[0-9]+', version), version
+    assert re.fullmatch(r'vibe 3\.2\.[0-9]+', version), version
     from tokeneconomizer.microskills.lifecycle import FIRE_MIN_N, K_PROMOTE
 
     server = HTTPServer(('127.0.0.1', 0), Provider)

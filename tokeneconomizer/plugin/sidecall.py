@@ -1020,6 +1020,19 @@ def _vibe_unified_root(env=None):
     return os.path.join(home, "logs", "session", "unified")
 
 
+def _vibe_session_cwd(session):
+    """The directory a unified session ran in, as its own meta.json records it (the fields
+    `Vibe.log_head` reads), or "" when it records none."""
+    try:
+        with open(os.path.join(session, "meta.json"), encoding="utf-8") as f:
+            meta = json.load(f)
+        cwd = meta.get("origin_directory") or (meta.get("environment") or {}).get(
+            "working_directory")
+        return os.path.normpath(str(cwd)) if cwd else ""
+    except (OSError, ValueError, TypeError, AttributeError):
+        return ""
+
+
 def vibe_call(prompt, model="", cli="vibe", timeout=TIMEOUT_S):
     """A headless completion through `vibe -p --trust --auto-approve`, in a throwaway
     directory, with the shell denied (`--disabled-tools`, see `VIBE_DISABLED_TOOLS`) and the
@@ -1049,9 +1062,17 @@ def vibe_call(prompt, model="", cli="vibe", timeout=TIMEOUT_S):
     try:
         fresh = [os.path.join(root, name) for name in os.listdir(root)
                  if name not in before and os.path.isdir(os.path.join(root, name))]
-        native = max(fresh, key=lambda p: os.stat(p).st_mtime) if fresh else None
     except OSError:
-        native = None
+        fresh = []
+    # The call's session is the new one that ran in this throwaway directory, not merely
+    # the newest: a concurrent Vibe session can leave the newest session under the home.
+    ours = {os.path.normpath(cwd), os.path.normpath(os.path.realpath(cwd))}
+    native = next((p for p in fresh if _vibe_session_cwd(p) in ours), None)
+    if native is None and fresh:
+        try:
+            native = max(fresh, key=lambda p: os.stat(p).st_mtime)
+        except OSError:
+            native = None
     if native:
         from ..trace.vibe import usage as vibe_usage
         usage = vibe_usage(native)

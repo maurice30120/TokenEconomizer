@@ -13,12 +13,11 @@ from pathlib import Path
 
 import pytest
 
+from fixtures import unified_session
 from tokeneconomizer.knowledge.digest import session_unit
 from tokeneconomizer.knowledge.observation import records, reads
 from tests.test_live_hooks import env, repo, store_for  # noqa: F401
 
-END = "2026-12-05T11:00:00+00:00"       # meta.json end_time
-CREATED = "2026-12-05T12:00:00Z"        # manifest created_at, after the end
 OBSERVED = "alpha line\nsecond line\n"
 CLAIM = "Source holds alpha"
 INJECTION = "source.txt holds alpha"
@@ -74,27 +73,6 @@ def read_session(root, hook_text=None, **read_kwargs):
     effects = [tool_effect("call_1", "file_system.read_file", {"path": "source.txt"},
                            read_result(absolute, OBSERVED, **read_kwargs))]
     return entries, effects
-
-
-def unified_session(path, entries, effects=(), sid="sess-vibe"):
-    """A finished Vibe session directory: the checkpoint chunk holding the messages, the
-    projection chunk holding the settled tool effects, and the files a finished session
-    carries."""
-    (path / "chunks").mkdir(parents=True)
-    (path / "journal").mkdir()
-    (path / "generations" / "0001").mkdir(parents=True)
-    (path / "CURRENT").write_text(json.dumps({"generation": "0001"}))
-    (path / "generations/0001/manifest.json").write_text(json.dumps({
-        "created_at": CREATED, "execution_state": "quiescent",
-        "checkpoint": {"chunks": ["capture"]},
-        "projection_state": {"chunks": ["projection"]},
-        "recovery_journal_segment": {"path": "journal/0000000000000001.jsonl",
-                                     "first_sequence": 1}}))
-    (path / "chunks/capture.json").write_text(json.dumps(entries))
-    (path / "chunks/projection.json").write_text(json.dumps(list(effects)))
-    (path / "journal/0000000000000001.jsonl").write_text("")
-    (path / "meta.json").write_text(json.dumps({"session_id": sid, "end_time": END}))
-    return path
 
 
 def vibe_reads(tmp_path, entries, effects):

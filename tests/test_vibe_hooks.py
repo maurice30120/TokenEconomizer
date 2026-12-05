@@ -89,10 +89,11 @@ def test_isolated_shared_refusal_uses_vibe_wire_format(monkeypatch, tmp_path):
     assert result == {"decision": "deny", "reason": "Refused"}
 
 
+@pytest.mark.real_sidecalls
 def test_vibe_side_calls_are_off_unless_the_person_enables_them(tmp_path, monkeypatch):
-    """`vibe -p` writes a session log of its own, so a hosted side call is opt-in, like
-    Droid's: off (the default, by setting or by `TE_VIBE_SIDECALL`) there is no runner and
-    the free layer still learns; on, the runner is a `vibe_call`."""
+    """`vibe -p` writes a session of its own under VIBE_HOME, so a side call is opt-in,
+    like Droid's: off (the default, by setting or by `TE_VIBE_SIDECALL`) there is no
+    runner, and the free layer still learns; on, the runner drives `vibe -p`."""
     from tokeneconomizer.plugin import sidecall
     from tokeneconomizer.plugin.config import LiveConfig, load_config, write_config
 
@@ -100,15 +101,29 @@ def test_vibe_side_calls_are_off_unless_the_person_enables_them(tmp_path, monkey
     assert sidecall.vibe_enabled({}) is False
     assert sidecall.vibe_enabled({"TE_VIBE_SIDECALL": "1"}) is True
     assert sidecall.runner_for("vibe", LiveConfig()) is None
+
+    monkeypatch.setattr(sidecall, "program", lambda cli: [cli])
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen["cmd"] = cmd
+        return sidecall.subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
+
+    monkeypatch.setattr(sidecall.subprocess, "run", fake_run)
+
     monkeypatch.setenv("TE_VIBE_SIDECALL", "1")
     runner = sidecall.runner_for("vibe", LiveConfig())
-    assert callable(runner) and runner.__wrapped__.__code__.co_names.count("vibe_call") == 1
+    assert callable(runner)
+    assert runner("propose facts")[0] == "ok"
+    assert seen["cmd"][:2] == ["vibe", "-p"] and "propose facts" in seen["cmd"][2]
+
     monkeypatch.delenv("TE_VIBE_SIDECALL", raising=False)
     write_config(str(tmp_path / "config.json"), {"vibe_sidecall": "on"})
     cfg = load_config(str(tmp_path), env={})
     assert cfg.vibe_sidecall is True
-    assert sidecall.runner_for("vibe", cfg).__wrapped__.__code__.co_names.count("vibe_call") == 1
-
+    seen.clear()
+    sidecall.runner_for("vibe", cfg)("propose facts")
+    assert seen["cmd"][:2] == ["vibe", "-p"] and "propose facts" in seen["cmd"][2]
 
 def test_captured_vibe_session_replays_all_five_events(monkeypatch, tmp_path):
     """The real 3.2.0 payloads reach the controller and preserve the tool result."""

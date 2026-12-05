@@ -87,6 +87,17 @@ def response_text(resp, cap=RESULT_CAP):
     return str(resp)[:cap]
 
 
+def _merge_context(out, key, context, v):
+    """Merge one spelling of a hook's context output (`key` carrying its context in
+    `context`) into `out`: the incoming keys win, and context text from both sides
+    joins with a blank line."""
+    a = out[key].get(context) or ""
+    b = v.get(context) or ""
+    out[key] = dict(out[key], **v)
+    if a and b:
+        out[key][context] = a + "\n\n" + b
+
+
 def merge_outputs(*outputs):
     """Combine hook outputs: contexts and notices concatenate, the last stop decision wins."""
     out = {}
@@ -104,18 +115,9 @@ def merge_outputs(*outputs):
                 out[k] = list(out.get(k) or []) + list(v)
             elif k == "system_message" and out.get(k):
                 out[k] = out[k] + "\n" + v
-            elif k == "hook_specific_output" and out.get(k):
-                a = out[k].get("additional_context") or ""
-                b = v.get("additional_context") or ""
-                out[k] = dict(out[k], **v)
-                if a and b:
-                    out[k]["additional_context"] = a + "\n\n" + b
-            elif k == "hookSpecificOutput" and out.get(k):
-                a = out[k].get("additionalContext") or ""
-                b = v.get("additionalContext") or ""
-                out[k] = dict(out[k], **v)
-                if a and b:
-                    out[k]["additionalContext"] = a + "\n\n" + b
+            elif k in ("hook_specific_output", "hookSpecificOutput") and out.get(k):
+                _merge_context(out, k, "additional_context" if k == "hook_specific_output"
+                               else "additionalContext", v)
             else:
                 out[k] = v
     return out
@@ -131,7 +133,7 @@ class Host:
     # Whether context returned from UserPromptSubmit reaches the model (verified per host).
     prompt_context = False
     # Whether context returned from PostToolUse reaches the model after the tool's result, at
-    # the end of the conversation (verified per host, 2026-11-24: Claude Code, Copilot, Pi).
+    # the end of the conversation (verified per host: Claude Code, Copilot, Pi; Vibe 3.2).
     # No host accepts it before the call: see "PreToolUse" in docs/PLUGIN.md.
     tool_context = False
 
@@ -440,6 +442,11 @@ class Vibe(Host):
     prompt_context = True
     tool_context = True
 
+    # Vibe records the session's end and a quiescent manifest a moment apart, so the fold
+    # waits for the pair to settle before reading the session.
+    COMPLETE_TRIES = 50
+    COMPLETE_WAIT_S = 0.1
+
     keeps_history = True
 
     def session_state(self, env):
@@ -448,7 +455,7 @@ class Vibe(Host):
     def complete(self, transcript_path, session_id, cwd=None, session=None):
         home = (session or {}).get("vibe_home") or os.path.expanduser("~/.vibe")
         path = transcript_path or os.path.join(home, "logs", "session", "unified", session_id)
-        for _ in range(50):
+        for _ in range(self.COMPLETE_TRIES):
             try:
                 with open(os.path.join(path, "meta.json"), encoding="utf-8") as f:
                     meta = json.load(f)
@@ -466,7 +473,7 @@ class Vibe(Host):
                         return path
             except (OSError, ValueError):
                 pass
-            time.sleep(.1)
+            time.sleep(self.COMPLETE_WAIT_S)
         raise FoldLater(session_id)
 
     def history_stats(self, path):

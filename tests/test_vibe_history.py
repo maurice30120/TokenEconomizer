@@ -2,18 +2,14 @@
 import json
 from pathlib import Path
 
+from fixtures import unified_session
 from tokeneconomizer.plugin.hosts import Vibe
 
 FIXTURE = Path(__file__).parent / 'fixtures' / 'vibe-unified'
 
 
 def test_native_checkpoint_folds_the_prompt_and_tool_result(tmp_path):
-    session = tmp_path / 'session'
-    (session / 'generations' / '0001').mkdir(parents=True)
-    (session / 'chunks').mkdir()
-    (session / 'CURRENT').write_text(json.dumps({'generation': '0001'}))
-    (session / 'generations' / '0001' / 'manifest.json').write_text(json.dumps({'checkpoint': {'chunks': ['capture']}}))
-    (session / 'chunks' / 'capture.json').write_text((FIXTURE / 'messages.json').read_text())
+    session = unified_session(tmp_path / 'session', (FIXTURE / 'messages.json').read_text())
     out = Vibe().mechanism_trace(str(session), str(tmp_path))
     lines = [json.loads(line) for line in Path(out).read_text().splitlines()]
     assert lines[0]['message']['content'] == 'Inspect uniquely_named_function'
@@ -52,13 +48,9 @@ def test_history_import_folds_captured_session_once(tmp_path):
 
     repo = tmp_path / 'repo'
     repo.mkdir()
-    session = tmp_path / 'vibe/logs/session/unified/id-1'
-    (session / 'generations/0001').mkdir(parents=True)
-    (session / 'chunks').mkdir()
-    (session / 'CURRENT').write_text(json.dumps({'generation': '0001'}))
-    (session / 'generations/0001/manifest.json').write_text(json.dumps({'checkpoint': {'chunks': ['capture']}}))
-    (session / 'chunks/capture.json').write_text((FIXTURE / 'messages.json').read_text())
-    (session / 'meta.json').write_text(json.dumps({'session_id': 'id-1', 'origin_directory': str(repo)}))
+    session = unified_session(tmp_path / 'vibe/logs/session/unified/id-1',
+                              (FIXTURE / 'messages.json').read_text(),
+                              sid='id-1', cwd=str(repo))
     old = time.time() - 3600
     for path in session.rglob('*'):
         os.utime(path, (old, old))
@@ -69,6 +61,47 @@ def test_history_import_folds_captured_session_once(tmp_path):
     assert result['imported'] == 1, result
     assert len(ctx.store.read_lines('ledger.jsonl')) == 1
     assert history.plan(ctx)['skipped']['already_folded'] == 1
+
+
+def test_history_import_leaves_a_side_call_session_out(tmp_path):
+    """A side call (`vibe -p` in a throwaway directory) writes a unified session under the
+    same VIBE_HOME, and the directory is gone by the time an import runs. Discovery still
+    finds it; the import folds only this repository's session and counts none of its usage."""
+    import os
+    import time
+    from tokeneconomizer.plugin import history
+    from tokeneconomizer.plugin.context import LiveContext
+
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    messages = (FIXTURE / 'messages.json').read_text()
+    ours = unified_session(tmp_path / 'vibe/logs/session/unified/id-1', messages,
+                           sid='id-1', cwd=str(repo))
+    side = unified_session(tmp_path / 'vibe/logs/session/unified/te-side', messages,
+                           sid='te-side', cwd=str(tmp_path / 'te-side-throwaway'))
+    (side / 'listing-summary.json').write_text(json.dumps(
+        {'entry': {'session': {'tokenUsage': {'inputTokens': 900000, 'outputTokens': 900,
+                                              'cachedInputTokens': 0}}}}))
+    (ours / 'listing-summary.json').write_text(json.dumps(
+        {'entry': {'session': {'tokenUsage':
+                               json.loads((FIXTURE / 'usage.json').read_text())}}}))
+    (ours / 'journal/0001.jsonl').write_text((FIXTURE / 'usage-journal.json').read_text())
+    old = time.time() - 3600
+    for session in (ours, side):
+        for path in session.rglob('*'):
+            os.utime(path, (old, old))
+    env = {'VIBE_HOME': str(tmp_path / 'vibe'), 'TOKENECONOMIZER_HOME': str(tmp_path / 'state'),
+           'TE_MICROSKILLS': 'envfacts', 'TE_LOOPGUARD': 'off', 'TE_TOOLPRUNE': 'off'}
+    ctx = LiveContext.build(Vibe(), str(repo), env)
+    found = {log['session_id'] for log in Vibe().history(env)}
+    assert found == {'id-1', 'te-side'}
+    assert [s['id'] for s in history.plan(ctx)['sessions']] == ['id-1']
+    result = history.run(ctx)
+    assert result['imported'] == 1, result
+    rows = [r for r in ctx.store.read_lines('ledger.jsonl') if r.get('kind') == 'session']
+    assert len(rows) == 1 and rows[0]['session_id'] == 'id-1', rows
+    assert rows[0]['input_tokens'] == 20 and rows[0]['output_tokens'] == 4, rows[0]
+    assert 'te-side' not in (ctx.store.read('folded.json') or {})
 
 
 def test_native_usage_counts_each_completion_once_and_preserves_unknown_cost(tmp_path):
@@ -87,13 +120,7 @@ def test_native_usage_counts_each_completion_once_and_preserves_unknown_cost(tmp
 
 
 def test_qualified_tool_name_from_native_effect(tmp_path):
-    session = tmp_path / 'session'
-    (session / 'generations/0001').mkdir(parents=True)
-    (session / 'chunks').mkdir()
-    (session / 'journal').mkdir()
-    (session / 'CURRENT').write_text(json.dumps({'generation': '0001'}))
-    (session / 'generations/0001/manifest.json').write_text(json.dumps({'checkpoint': {'chunks': ['capture']}}))
-    (session / 'chunks/capture.json').write_text((FIXTURE / 'messages.json').read_text())
+    session = unified_session(tmp_path / 'session', (FIXTURE / 'messages.json').read_text())
     (session / 'journal/0001.jsonl').write_text((FIXTURE / 'effect.json').read_text() + '\n')
     out = Vibe().mechanism_trace(str(session), str(tmp_path))
     lines = [json.loads(line) for line in Path(out).read_text().splitlines()]
@@ -135,17 +162,14 @@ def test_status_reports_usage_completeness_and_unknown_cost(tmp_path, monkeypatc
 
 def test_compacted_native_projection_retains_prompt_tool_and_reply(tmp_path):
     import gzip
-    session = tmp_path / 'session'
-    (session / 'generations/0001').mkdir(parents=True)
-    (session / 'chunks').mkdir()
-    (session / 'journal').mkdir()
-    (session / 'CURRENT').write_text(json.dumps({'generation': '0001'}))
-    manifest = {'checkpoint': {'chunks': []}, 'projection_state': {'chunks': ['capture']},
-                'recovery_journal_segment': {'path': 'journal/0000000000000002.jsonl', 'first_sequence': 2}}
-    (session / 'generations/0001/manifest.json').write_text(json.dumps(manifest))
-    (session / 'generations/0001/checkpoint.json').write_text(json.dumps({'compaction_count': 1}))
     with gzip.open(FIXTURE / 'compacted-projection.json.gz', 'rt') as f:
-        (session / 'chunks/capture.json').write_text(f.read())
+        capture = f.read()
+    session = unified_session(
+        tmp_path / 'session', capture,
+        manifest={'checkpoint': {'chunks': []}, 'projection_state': {'chunks': ['capture']},
+                  'recovery_journal_segment': {'path': 'journal/0000000000000002.jsonl',
+                                               'first_sequence': 2}},
+        checkpoint={'compaction_count': 1})
     (session / 'journal/0000000000000002.jsonl').write_text('')
     out = Vibe().mechanism_trace(str(session), str(tmp_path))
     rows = [json.loads(line) for line in Path(out).read_text().splitlines()]
@@ -159,16 +183,10 @@ def test_compacted_native_projection_retains_prompt_tool_and_reply(tmp_path):
 
 
 def test_qualified_name_survives_pruned_journal(tmp_path):
-    session = tmp_path / 'session'
-    (session / 'generations/0001').mkdir(parents=True)
-    (session / 'chunks').mkdir()
-    (session / 'CURRENT').write_text(json.dumps({'generation': '0001'}))
-    manifest = {'checkpoint': {'chunks': ['capture']}, 'projection_state': {'chunks': ['effect']}}
-    (session / 'generations/0001/manifest.json').write_text(json.dumps(manifest))
-    (session / 'chunks/capture.json').write_text((FIXTURE / 'messages.json').read_text())
     event = json.loads((FIXTURE / 'effect.json').read_text())
     effect = next(op['entry'] for op in event['payload']['delta'] if op.get('entry', {}).get('type') == 'effect')
-    (session / 'chunks/effect.json').write_text(json.dumps([effect]))
+    session = unified_session(tmp_path / 'session', (FIXTURE / 'messages.json').read_text(),
+                              effects=[effect])
     out = Vibe().mechanism_trace(str(session), str(tmp_path))
     lines = [json.loads(line) for line in Path(out).read_text().splitlines()]
     assert lines[1]['message']['content'][0]['name'] == 'file_system.bash'
@@ -177,18 +195,14 @@ def test_qualified_name_survives_pruned_journal(tmp_path):
 def test_compacted_projection_replays_updates_and_rejects_corrupt_journal(tmp_path):
     import gzip
     import hashlib
-    session = tmp_path / 'session'
-    (session / 'generations/0001').mkdir(parents=True)
-    (session / 'chunks').mkdir()
-    (session / 'journal').mkdir()
-    (session / 'CURRENT').write_text(json.dumps({'generation': '0001'}))
-    manifest = {'checkpoint': {'chunks': []}, 'projection_state': {'chunks': ['capture']},
-                'recovery_journal_segment': {'path': 'journal/0000000000000002.jsonl', 'first_sequence': 2}}
-    (session / 'generations/0001/manifest.json').write_text(json.dumps(manifest))
-    (session / 'generations/0001/checkpoint.json').write_text(json.dumps({'compaction_count': 1}))
     with gzip.open(FIXTURE / 'compacted-projection.json.gz', 'rt') as f:
         entries = json.load(f)
-    (session / 'chunks/capture.json').write_text(json.dumps(entries))
+    session = unified_session(
+        tmp_path / 'session', json.dumps(entries),
+        manifest={'checkpoint': {'chunks': []}, 'projection_state': {'chunks': ['capture']},
+                  'recovery_journal_segment': {'path': 'journal/0000000000000002.jsonl',
+                                               'first_sequence': 2}},
+        checkpoint={'compaction_count': 1})
     user = next(e for e in entries if e.get('role') == 'user')
     replacement = dict(user, content=[{'type': 'text', 'text': 'Updated request'}])
     ops = [{'op': 'replace_entry', 'id': user['id'], 'entry': replacement}]
@@ -220,17 +234,13 @@ def test_toolprune_cli_counts_qualified_calls_and_shows_recommendations(tmp_path
     assert cli.main(['--cwd', str(repo), '--host', 'vibe', 'toolprune', 'refresh-catalog']) == 1
     assert cli.main(['--cwd', str(repo), '--host', 'vibe', 'toolprune', 'refresh-catalog',
                      'file_system.read', 'mcp.server.unused']) == 0
-    session = tmp_path / 'session'
-    (session / 'generations/0001').mkdir(parents=True)
-    (session / 'chunks').mkdir()
-    (session / 'CURRENT').write_text(json.dumps({'generation': '0001'}))
-    (session / 'meta.json').write_text(json.dumps({'end_time': '2025-01-01T00:00:00Z'}))
-    (session / 'generations/0001/manifest.json').write_text(json.dumps({'checkpoint': {'chunks': ['capture']}, 'execution_state': 'quiescent', 'created_at': '2025-01-01T00:00:01Z'}))
     calls = [{'type': 'tool_call', 'id': str(i), 'name': name, 'arguments': {'value': {}}} for i, name in enumerate(['file_system.read', 'file_system.read', 'mcp.server.used'])]
     messages = [{'message': {'role': 'user', 'content': [{'type': 'text', 'text': 'inspect'}]}}, {'message': {'role': 'assistant', 'content': calls}}]
     messages.extend({'message': {'role': 'tool', 'tool_call_id': str(i), 'outcome': 'success',
                                  'content': [{'type': 'text', 'text': 'ok'}]}} for i in range(3))
-    (session / 'chunks/capture.json').write_text(json.dumps(messages))
+    session = unified_session(tmp_path / 'session', json.dumps(messages),
+                              end='2025-01-01T00:00:00Z',
+                              manifest={'created_at': '2025-01-01T00:00:01Z'})
     ctx.store.write('sessions/s1.json', {'transcript': str(session), 'cwd': str(repo)})
     assert cli.main(['--cwd', str(repo), '--host', 'vibe', 'fold', '--session', 's1']) == 0
     assert cli.main(['--cwd', str(repo), '--host', 'vibe', 'toolprune']) == 0

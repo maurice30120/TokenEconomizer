@@ -296,6 +296,7 @@ uninstalling, using Copilot with your own model key, and troubleshooting.
 | Hermes Agent (experimental) | 0.22.5 | not tested |
 | Antigravity CLI (experimental) | agy 1.5.1 and 1.5.2, Windows 11, macOS and Linux | not tested |
 | Factory Droid (experimental) | 0.233.0, macOS (below) | not tested |
+| Mistral Vibe (experimental) | 3.2.0 and 3.2.1 (below) | not tested |
 
 The commands above were tested on the oldest and newest version in each range; newer versions
 have not been tested yet.
@@ -555,21 +556,28 @@ then copy `dist/vibe/tokeneconomizer` into `~/.vibe/plugins/`. The package uses 
 native hooks; installing the Claude Code plugin through Vibe does not load its hooks. Select the
 host in the CLI with `te --host vibe` or `TE_HOST=vibe`. `TE_DISABLE=1` disables the hooks.
 
-The local integration harness targets the Vibe **3.2** line: install a 3.2 version, then run
-`python3 tests/drivers/vibe_local.py`. It builds and installs the package in a temporary Vibe home,
-creates an isolated repository and state, and uses a scripted OpenAI-compatible provider on
-loopback. It sends no requests to a hosted model. The harness checks the full Injected Block and
-repository map in the model request, native notices, and the five session, turn, and tool hooks;
-then it runs the micro-skills cycle across sessions: four exercised sessions whose folds feed the
-proposer -- a nested `vibe -p` side call -- promote a Fact (3 confirmations, 4 exercised sessions),
-and a fifth session receives it in its first request, with the proposer charged separately from
-the sessions' own usage; a control run with the switch off makes no side call and learns nothing.
-The ordinary tests (`pytest tests/test_vibe_hooks.py tests/test_vibe_history.py`) do not require Vibe.
+The harness that demonstrates and verifies the integration is `python3 scripts/vibe_harness.py`
+(options: `--capture DIR` keeps the Vibe session transcripts, `--force-compact` lowers the
+compaction threshold for one phase). Run it with a tested Vibe on PATH -- 3.2.0 and 3.2.1 are
+the tested versions. It builds and installs the package in a temporary Vibe home, creates an
+isolated repository and state, and uses a scripted OpenAI-compatible provider on loopback; it
+sends no requests to a hosted model. It verifies: the full Injected Block and repository map in
+the model request, native notices, and the five session, turn, and tool hooks; then the
+micro-skills cycle across sessions -- four exercised sessions whose folds feed the proposer, a
+`vibe -p` side call, promote a Fact (3 confirmations, 4 exercised sessions) that a fifth
+session receives in its first request, with the proposer charged separately from the sessions'
+own usage, and a control run with the switch off makes no side call and learns nothing; then
+the Knowledge phases: a session's observed read becomes a Knowledge that a later session's
+naming call delivers in full, and the verified compaction limit -- a compacted turn drops the
+delivered card and Vibe tells no hook, so it is not re-given in that session; a fresh session
+gets it again. Contributors run the same phases through the driver the command wraps,
+`tests/drivers/vibe_local.py`. The ordinary tests (`pytest tests/test_vibe_hooks.py
+tests/test_vibe_history.py`) do not require Vibe.
 
 Vibe history import reads the native session store. Usage is marked complete only when recorded
 completion measurements reconcile with the session total; otherwise it is partial or absent.
 The dollar cost is unknown. Compacted sessions use the retained public session history; its
-display form omits image bytes. Hosted secondary model calls run through `vibe -p` with the
+display form omits image bytes. Side calls run through `vibe -p` with the
 shell denied, and are OFF unless you enable them (`te config set vibe_sidecall on`, or
 `TE_VIBE_SIDECALL=1`): a side call writes a session of its own under `VIBE_HOME`, so it is
 opt-in like Droid's, and it is charged from that session's recorded usage.

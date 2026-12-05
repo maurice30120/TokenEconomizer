@@ -48,9 +48,15 @@ def main():
         argv.remove("--force-compact")
     if argv:
         raise SystemExit(__doc__)
-    os.environ = env
-    runpy.run_path(os.path.join(REPO, "tests", "drivers", "vibe_local.py"),
-                   run_name="__main__")
+    saved = dict(os.environ)
+    os.environ.clear()
+    os.environ.update(env)
+    try:
+        runpy.run_path(os.path.join(REPO, "tests", "drivers", "vibe_local.py"),
+                       run_name="__main__")
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
 
 
 if __name__ == "__main__":
