@@ -29,7 +29,13 @@ def _complete(path, proof, text, content):
 def records(transcript, host="claude"):
     """A transcript's events in file order, read as its host requires: Pi and Copilot strictly
     (a corrupted recording attests nothing), Claude leniently (its own readers skip what does
-    not parse). Empty when the file cannot be read."""
+    not parse), Vibe strictly (its unified session verifies its own checksums). Empty when the
+    file cannot be read."""
+    if host == "vibe":
+        try:
+            return _vibe_records(transcript)
+        except (OSError, UnicodeError, ValueError, KeyError, TypeError, AttributeError):
+            return []
     if host in ("pi", "copilot"):
         try:
             return _strict_records(transcript)
@@ -72,7 +78,59 @@ def _host_reads(events, root, host, captures):
         return _pi_reads(events, root, captures)
     if host == "copilot":
         return _copilot_reads(events, root)
+    if host == "vibe":
+        return _vibe_reads(events, root)
     return _claude_reads(events, root) if host == "claude" else []
+
+
+def _vibe_records(path):
+    """A unified session's own records: the messages in file order, with each settled tool
+    call's effect -- the tool's own structured result -- attached to the tool message that
+    returned it. Raises on anything the session recorded unreadably; the caller fails closed."""
+    from ..trace import vibe as vibe_trace
+    events = vibe_trace.messages(path)
+    effects = {effect["tool_call_id"]: effect for effect in vibe_trace.tool_effects(path)
+               if isinstance(effect.get("tool_call_id"), str)}
+    out = []
+    for event in events:
+        m = event.get("message") if isinstance(event, dict) else None
+        effect = effects.get(m.get("tool_call_id")) if isinstance(m, dict) else None
+        if effect is not None:
+            event = dict(event)
+            event["effect"] = effect
+        out.append(event)
+    return out
+
+
+def _vibe_reads(events, root):
+    """The complete reads a Vibe session's own tool effects attest: the read tool's structured
+    result names the file it opened and says what it covered. The text of a tool result is
+    never read here -- hooks append text to results, and appended text is no evidence."""
+    found = []
+    for position, event in enumerate(events):
+        m = event.get("message") if isinstance(event, dict) else None
+        if not isinstance(m, dict) or m.get("role") != "tool" or m.get("outcome") != "success":
+            continue
+        effect = event.get("effect")
+        if not isinstance(effect, dict) or effect.get("status") != "completed":
+            continue
+        data = effect.get("structured")
+        if not isinstance(data, dict):
+            continue
+        content, path = data.get("content"), data.get("path")
+        if (not isinstance(content, str) or not isinstance(path, str) or "\ufffd" in content
+                or data.get("was_truncated") is not False
+                or data.get("next_offset") is not None or data.get("offset") != 0):
+            continue
+        lines, total, size = (data.get("lines_read"), data.get("total_lines"),
+                              data.get("file_size_bytes"))
+        if (type(lines) is not int or type(total) is not int or lines != total
+                or type(size) is not int or size != len(content.encode("utf-8"))):
+            continue
+        proof = file_proof(root, path, content.encode("utf-8"), complete=True)
+        if proof:
+            found.append((position, _complete(proof["path"], proof, content, content)))
+    return found
 
 
 def _claude_reads(events, root):

@@ -139,7 +139,8 @@ class LiveAdapter:
             cat.setdefault(name, "")
         if not cat:
             return {}, None
-        return cat, ("probe+observed" if self.catalog else "observed")
+        return cat, (("user-supplied+observed" if self.host.name == "vibe" else "probe+observed")
+                     if self.catalog else "observed")
 
     # ---- tool pruning ----
     def protected_tools(self):

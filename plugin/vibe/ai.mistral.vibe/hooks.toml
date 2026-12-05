@@ -1,0 +1,24 @@
+[[hooks]]
+name = "tokeneconomizer-session-start"
+type = "session_start"
+command = 'sh "${PLUGIN_ROOT}/scripts/te-hook" --host vibe'
+
+[[hooks]]
+name = "tokeneconomizer-pre-agent"
+type = "pre_agent"
+command = 'sh "${PLUGIN_ROOT}/scripts/te-hook" --host vibe'
+
+[[hooks]]
+name = "tokeneconomizer-post-tool"
+type = "post_tool"
+command = 'sh "${PLUGIN_ROOT}/scripts/te-hook" --host vibe'
+
+[[hooks]]
+name = "tokeneconomizer-post-agent"
+type = "post_agent"
+command = 'sh "${PLUGIN_ROOT}/scripts/te-hook" --host vibe'
+
+[[hooks]]
+name = "tokeneconomizer-session-end"
+type = "session_end"
+command = 'sh "${PLUGIN_ROOT}/scripts/te-hook" --host vibe'

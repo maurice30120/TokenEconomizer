@@ -296,6 +296,7 @@ uninstalling, using Copilot with your own model key, and troubleshooting.
 | Hermes Agent (experimental) | 0.22.5 | not tested |
 | Antigravity CLI (experimental) | agy 1.5.1 and 1.5.2, Windows 11, macOS and Linux | not tested |
 | Factory Droid (experimental) | 0.233.0, macOS (below) | not tested |
+| Mistral Vibe (experimental) | 3.2.0 and 3.2.1 (below) | not tested |
 
 The commands above were tested on the oldest and newest version in each range; newer versions
 have not been tested yet.
@@ -390,6 +391,7 @@ are these settings:
 | *r* | `loopguard_nudges` | 1 | redirects per turn before the guard only tells you |
 | *b* | `loopguard.backstop_mult` | 2.5 | how many times its usual length a churning turn may run before it is redirected without the judge |
 | | `droid_sidecall` | off | on Droid, allow the plugin's own model calls, which run `droid exec` |
+| | `vibe_sidecall` | off | on Vibe, allow the plugin's own model calls, which run `vibe -p` |
 
 Change them with `config set`, shown here in Claude Code's form (other agents type it as in
 [Everyday commands](#everyday-commands)):
@@ -404,8 +406,10 @@ Change them with `config set`, shown here in Claude Code's form (other agents ty
 On Droid, the plugin's own calls run `droid exec`, which writes a session log of its own, so
 they stay off until `config set droid_sidecall=on` (`TE_DROID_SIDECALL=1` does the same from a
 terminal). When on, they run with `--only-tools Read`, so `Read` is the only tool they may use.
-With them off, `microskills=envfacts` still learns and the loop guard keeps its rule-based
-backstop; only the paid fact proposer and the judge wait.
+On Vibe the calls run `vibe -p` with the shell denied (`--disabled-tools bash`), and stay off
+until `config set vibe_sidecall=on` (`TE_VIBE_SIDECALL=1` from a terminal); `vibe -p` also
+writes a session of its own. With them off, `microskills=envfacts` still learns and the loop
+guard keeps its rule-based backstop; only the paid fact proposer and the judge wait.
 
 Tool pruning counts prompts so that long sessions weigh more, and requires *m* sessions so that a
 single session never decides alone. It writes the deny list only once your sessions in the
@@ -544,3 +548,54 @@ result. It is not part of the installed plugin; the two share only `tokeneconomi
 ## License
 
 [`MIT LICENSE`](LICENSE).
+
+### Mistral Vibe
+
+Build the native Vibe plugin with `python3 scripts/build_plugin.py --vibe --out dist/vibe`,
+then copy `dist/vibe/tokeneconomizer` into `~/.vibe/plugins/`. The package uses Vibe's
+native hooks; installing the Claude Code plugin through Vibe does not load its hooks. Select the
+host in the CLI with `te --host vibe` or `TE_HOST=vibe`. `TE_DISABLE=1` disables the hooks.
+
+The harness that demonstrates and verifies the integration is `python3 scripts/vibe_harness.py`
+(options: `--capture DIR` keeps the Vibe session transcripts, `--force-compact` lowers the
+compaction threshold for one phase). Run it with a tested Vibe on PATH -- 3.2.0 and 3.2.1 are
+the tested versions. It builds and installs the package in a temporary Vibe home, creates an
+isolated repository and state, and uses a scripted OpenAI-compatible provider on loopback; it
+sends no requests to a hosted model. It verifies: the full Injected Block and repository map in
+the model request, native notices, and the five session, turn, and tool hooks; then the
+micro-skills cycle across sessions -- four exercised sessions whose folds feed the proposer, a
+`vibe -p` side call, promote a Fact (3 confirmations, 4 exercised sessions) that a fifth
+session receives in its first request, with the proposer charged separately from the sessions'
+own usage, and a control run with the switch off makes no side call and learns nothing; then
+the Knowledge phases: a session's observed read becomes a Knowledge that a later session's
+naming call delivers in full, and the verified compaction limit -- a compacted turn drops the
+delivered card and Vibe tells no hook, so it is not re-given in that session; a fresh session
+gets it again. Contributors run the same phases through the driver the command wraps,
+`tests/drivers/vibe_local.py`. The ordinary tests (`pytest tests/test_vibe_hooks.py
+tests/test_vibe_history.py`) do not require Vibe.
+
+Vibe history import reads the native session store. Usage is marked complete only when recorded
+completion measurements reconcile with the session total; otherwise it is partial or absent.
+The dollar cost is unknown. Compacted sessions use the retained public session history; its
+display form omits image bytes. Side calls run through `vibe -p` with the
+shell denied, and are OFF unless you enable them (`te config set vibe_sidecall on`, or
+`TE_VIBE_SIDECALL=1`): a side call writes a session of its own under `VIBE_HOME`, so it is
+opt-in like Droid's, and it is charged from that session's recorded usage.
+
+`te --host vibe toolprune` shows qualified tool call counts and evidence-based recommendations.
+Vibe Toolprune is advisory: apply, restore and measurement are unavailable. To include tools
+that are loaded but have not been called, supply their qualified names and the other tools loaded
+in the session, for example:
+
+```sh
+te --host vibe toolprune refresh-catalog file_system.bash file_system.read_file mcp.server.tool
+```
+
+Replace the example names with tools actually loaded in your Vibe setup; the command does not
+discover or verify them. It replaces the machine-wide Vibe catalog, and the next folded session
+adds that catalog to the repository's evidence. Without it, only observed tools are known, so
+unobserved tools cannot be recommended. Catalog entries should reflect each session's available
+tools: listing a tool that was not loaded can create a misleading recommendation.
+In Vibe 3.2.0, the local harness verifies that `vibe --disabled-tools bash` denies an attempted
+Bash call, although Bash remains advertised in the provider request. This verifies execution
+denial for Bash; behavior for other names, including MCP tools, has not been verified here.

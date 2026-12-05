@@ -42,6 +42,7 @@ Everything here is deterministic: no filesystem order, no set iteration, no wall
 from ..trace.claude import claude_prompts, claude_replies
 from ..trace.copilot import copilot_prompts, copilot_replies
 from ..trace.pi import pi_prompts, pi_replies
+from ..trace.vibe import vibe_prompts, vibe_replies
 from .observation import reads, records
 from .proof import resolve_symbol
 
@@ -130,6 +131,8 @@ def _prompts(events, host):
         return pi_prompts(events)
     if host == "copilot":
         return copilot_prompts(events)
+    if host == "vibe":
+        return vibe_prompts(events)
     return claude_prompts(events) if host == "claude" else []
 
 
@@ -140,6 +143,8 @@ def _replies(events, host):
         return pi_replies(events)
     if host == "copilot":
         return copilot_replies(events)
+    if host == "vibe":
+        return vibe_replies(events)
     return claude_replies(events) if host == "claude" else []
 
 

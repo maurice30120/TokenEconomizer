@@ -87,6 +87,17 @@ def response_text(resp, cap=RESULT_CAP):
     return str(resp)[:cap]
 
 
+def _merge_context(out, key, context, v):
+    """Merge one spelling of a hook's context output (`key` carrying its context in
+    `context`) into `out`: the incoming keys win, and context text from both sides
+    joins with a blank line."""
+    a = out[key].get(context) or ""
+    b = v.get(context) or ""
+    out[key] = dict(out[key], **v)
+    if a and b:
+        out[key][context] = a + "\n\n" + b
+
+
 def merge_outputs(*outputs):
     """Combine hook outputs: contexts and notices concatenate, the last stop decision wins."""
     out = {}
@@ -102,12 +113,11 @@ def merge_outputs(*outputs):
                 out[k] = out[k] + "\n\n" + v
             elif k == PROGRESS:
                 out[k] = list(out.get(k) or []) + list(v)
-            elif k == "hookSpecificOutput" and out.get(k):
-                a = out[k].get("additionalContext") or ""
-                b = v.get("additionalContext") or ""
-                out[k] = dict(out[k], **v)
-                if a and b:
-                    out[k]["additionalContext"] = a + "\n\n" + b
+            elif k == "system_message" and out.get(k):
+                out[k] = out[k] + "\n" + v
+            elif k in ("hook_specific_output", "hookSpecificOutput") and out.get(k):
+                _merge_context(out, k, "additional_context" if k == "hook_specific_output"
+                               else "additionalContext", v)
             else:
                 out[k] = v
     return out
@@ -123,7 +133,7 @@ class Host:
     # Whether context returned from UserPromptSubmit reaches the model (verified per host).
     prompt_context = False
     # Whether context returned from PostToolUse reaches the model after the tool's result, at
-    # the end of the conversation (verified per host, 2026-11-24: Claude Code, Copilot, Pi).
+    # the end of the conversation (verified per host: Claude Code, Copilot, Pi; Vibe 3.2).
     # No host accepts it before the call: see "PreToolUse" in docs/PLUGIN.md.
     tool_context = False
 
@@ -424,6 +434,151 @@ class Codex(Host):
 
     def prompt_count(self, transcript_path):
         return trace.codex_prompt_count(transcript_path)
+
+
+class Vibe(Host):
+    """Native Vibe 3.2 hook protocol."""
+    name = "vibe"
+    prompt_context = True
+    tool_context = True
+
+    # Vibe records the session's end and a quiescent manifest a moment apart, so the fold
+    # waits for the pair to settle before reading the session.
+    COMPLETE_TRIES = 50
+    COMPLETE_WAIT_S = 0.1
+
+    keeps_history = True
+
+    def session_state(self, env):
+        return {"vibe_home": env.get("VIBE_HOME") or os.path.join(env.get("HOME") or os.path.expanduser("~"), ".vibe")}
+
+    def complete(self, transcript_path, session_id, cwd=None, session=None):
+        home = (session or {}).get("vibe_home") or os.path.expanduser("~/.vibe")
+        path = transcript_path or os.path.join(home, "logs", "session", "unified", session_id)
+        for _ in range(self.COMPLETE_TRIES):
+            try:
+                with open(os.path.join(path, "meta.json"), encoding="utf-8") as f:
+                    meta = json.load(f)
+                if meta.get("end_time"):
+                    from ..trace.jsonl import epoch
+                    with open(os.path.join(path, "CURRENT"), encoding="utf-8") as f:
+                        current = json.load(f)
+                    generation = current.get("generation", "")
+                    if not re.fullmatch(r"[0-9]+", generation):
+                        raise ValueError("invalid Vibe generation")
+                    with open(os.path.join(path, "generations", generation, "manifest.json"), encoding="utf-8") as f:
+                        manifest = json.load(f)
+                    if (manifest.get("execution_state") == "quiescent" and
+                            (epoch(manifest.get("created_at")) or 0) >= (epoch(meta["end_time"]) or float("inf"))):
+                        return path
+            except (OSError, ValueError):
+                pass
+            time.sleep(self.COMPLETE_WAIT_S)
+        raise FoldLater(session_id)
+
+    def history_stats(self, path):
+        size, mtime = 0, 0
+        for root, dirs, files in os.walk(path, followlinks=False):
+            if any(os.path.islink(os.path.join(root, name)) for name in dirs + files):
+                raise OSError("Vibe session contains a symlink")
+            for name in files:
+                stat = os.stat(os.path.join(root, name))
+                size += stat.st_size
+                mtime = max(mtime, stat.st_mtime)
+        return size, mtime
+
+    def history(self, env, extra_dirs=()):
+        home = env.get("VIBE_HOME") or os.path.join(env.get("HOME") or os.path.expanduser("~"), ".vibe")
+        roots = [os.path.join(home, "logs", "session"), *extra_dirs]
+        found, seen = [], set()
+        for root in roots:
+            root = os.path.expanduser(str(root))
+            try:
+                dirs = [os.path.join(root, name) for name in os.listdir(root)]
+                unified = os.path.join(root, "unified")
+                if os.path.isdir(unified):
+                    dirs.extend(os.path.join(unified, name) for name in os.listdir(unified))
+            except OSError:
+                continue
+            for path in dirs:
+                name = os.path.basename(path)
+                try:
+                    with open(os.path.join(path, "meta.json"), encoding="utf-8") as f:
+                        meta = json.load(f)
+                    sid = self.safe_session_id(meta.get("session_id"))
+                    native = os.path.join(path, "messages.jsonl") if name.startswith("session_") else os.path.join(path, "CURRENT")
+                    os.stat(native)
+                    size, mtime = self.history_stats(path)
+                    if sid is None or (not name.startswith("session_") and sid != name) or sid in seen:
+                        continue
+                    seen.add(sid)
+                    found.append({"session_id": sid, "path": path, "folder": "", "mtime": mtime, "size": size})
+                except (OSError, ValueError, TypeError, AttributeError):
+                    continue
+        return found
+
+    def log_head(self, path):
+        from ..trace.jsonl import epoch
+        try:
+            with open(os.path.join(path, "meta.json"), encoding="utf-8") as f:
+                meta = json.load(f)
+            return {"cwd": meta.get("origin_directory") or (meta.get("environment") or {}).get("working_directory"), "started": epoch(meta.get("start_time"))}
+        except (OSError, ValueError, TypeError, AttributeError):
+            return {}
+
+    def prompt_count(self, transcript_path):
+        from ..trace.vibe import messages
+        try:
+            return sum(1 for entry in messages(transcript_path) if entry.get("message", {}).get("role") == "user")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return None
+
+    def prompt_turns(self, path):
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="te-vibe-history-") as workdir:
+            converted = self.mechanism_trace(path, workdir)
+            if converted:
+                yield from trace.claude_prompt_turns(converted)
+
+    def session_usage(self, transcript_path):
+        from ..trace.vibe import usage
+        return usage(transcript_path)
+
+    def mechanism_trace(self, transcript_path, workdir):
+        from ..trace.vibe import to_claude
+        return to_claude(transcript_path, os.path.join(workdir, "vibe_trace.jsonl"))
+
+    def turn_key(self, p):
+        return str(p.get("turn_id") or "")
+
+    def is_subagent(self, p):
+        return bool(p.get("parent_session_id"))
+
+    def prepare(self, p, env):
+        p = dict(p)
+        p["hook_event_name"] = {
+            "session_start": "SessionStart", "pre_agent": "UserPromptSubmit",
+            "post_tool": "PostToolUse", "post_agent": "Stop", "session_end": "SessionEnd",
+        }.get(p.get("hook_event_name"), p.get("hook_event_name", ""))
+        if "tool_output" in p:
+            p["tool_response"] = p["tool_output"]
+        if p.get("tool_error"):
+            p["error"] = p["tool_error"]
+        return p
+
+    def context(self, event, text):
+        return {"hook_specific_output": {"additional_context": text}}
+
+    def notice(self, text):
+        return {"system_message": text}
+
+    def render(self, payload, output, ctx):
+        # Shared controls currently only notify; retain the native shape if one ever refuses.
+        output = dict(output)
+        if output.pop("continue", None) is False:
+            output["decision"] = "deny"
+            output["reason"] = output.pop("stopReason", "Stopped by TokenEconomizer")
+        return output
 
 
 class Pi(Host):
@@ -1327,7 +1482,7 @@ class Droid(Host):
 
 HOSTS = {"claude": ClaudeCode, "codex": Codex, "copilot": Copilot, "droid": Droid,
          "opencode": OpenCode, "pi": Pi, "cursor": Cursor, "hermes": Hermes, "grok": Grok,
-         "antigravity": Antigravity}
+         "antigravity": Antigravity, "vibe": Vibe}
 
 
 def default_host(env=None, recent=None):
