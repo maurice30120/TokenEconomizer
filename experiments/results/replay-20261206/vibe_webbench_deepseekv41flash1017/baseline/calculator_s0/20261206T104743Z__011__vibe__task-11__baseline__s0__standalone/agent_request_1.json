@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "add button with id 'mode' near the toggle button to change mode between scientific(default) and basic; its text is 'basic' at scientific mode and 'scientific' at basic mode; basic mode just display the first 5 rows in buttons panel",
+  "error": null,
+  "files": [
+    "index.html"
+  ]
+}

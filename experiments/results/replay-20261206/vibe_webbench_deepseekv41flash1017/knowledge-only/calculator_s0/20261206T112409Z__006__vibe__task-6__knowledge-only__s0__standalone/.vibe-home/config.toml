@@ -1,0 +1,20 @@
+active_model = "deepseek-v4-1-flash-1017"
+enable_telemetry = false
+enable_update_checks = false
+disabled_plugins = ["*"]
+[session_logging]
+generate_titles = false
+[[providers]]
+name = "te-mistral"
+api_base = "https://api.mistral.ai/v1"
+api_key_env_var = "MISTRAL_API_KEY"
+api_style = "openai"
+backend = "mistral"
+preserve_api_base = true
+[[models]]
+name = "deepseek-v4-1-flash-1017"
+alias = "deepseek-v4-1-flash-1017"
+provider = "te-mistral"
+input_price = 0.3
+output_price = 1.2
+cached_input_price = 0.007

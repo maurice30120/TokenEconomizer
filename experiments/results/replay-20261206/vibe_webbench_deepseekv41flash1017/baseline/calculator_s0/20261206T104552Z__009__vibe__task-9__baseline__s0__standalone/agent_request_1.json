@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "move toggle button to bottom-center of the page",
+  "error": null,
+  "files": [
+    "index.html"
+  ]
+}

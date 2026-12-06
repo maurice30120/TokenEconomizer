@@ -1,0 +1,8 @@
+[[hooks]]
+name = "te-benchmark-pre_tool"
+type = "pre_tool"
+command = "/Users/damien/Documents/TokenEconomizer/.venv/bin/python /Users/damien/.vibe/worktrees/TokenEconomizer-9852db0b5d0a/vibe-bench-lane-92/experiments/te_harness/guards/vibe_hook.py"
+[[hooks]]
+name = "te-benchmark-post_tool"
+type = "post_tool"
+command = "/Users/damien/Documents/TokenEconomizer/.venv/bin/python /Users/damien/.vibe/worktrees/TokenEconomizer-9852db0b5d0a/vibe-bench-lane-92/experiments/te_harness/guards/vibe_hook.py"

@@ -1,0 +1,80 @@
+{
+  "instance_id": "task-5",
+  "repo": "calculator",
+  "arm": "knowledge-only",
+  "domain": "webbench",
+  "agent": "vibe",
+  "model": "deepseek-v4-1-flash-1017",
+  "effort": "high",
+  "max_turns": 80,
+  "cli_version": "vibe 3.2.1",
+  "agent_bin": "/Users/damien/.local/bin/vibe",
+  "routing": {
+    "base_url": "https://api.mistral.ai/v1",
+    "optimizer_model": "deepseek-v4-1-flash-1017",
+    "optimizer_transport": "vibe-cli"
+  },
+  "tools": {
+    "excluded_requested": [],
+    "excluded_applied": [
+      "web_search",
+      "web_fetch",
+      "task",
+      "run_subagent"
+    ],
+    "protected": [
+      "bash",
+      "edit",
+      "read_file",
+      "write_file"
+    ]
+  },
+  "scaffold": null,
+  "injection": {
+    "present": false,
+    "chars": 0,
+    "sha256": null
+  },
+  "spiral": {
+    "guard": false,
+    "envelope": null,
+    "thresholds": null,
+    "judge": false,
+    "nudge_writer_llm": false,
+    "nudge_budget": 0,
+    "never_abort": false,
+    "guard_per_attempt": true
+  },
+  "webbench": {
+    "project": "calculator",
+    "evaluator_repo": "/Users/damien/te-bench-data/webbench",
+    "evaluator_config": "/Users/damien/Documents/TokenEconomizer/experiments/results/replay-20261206/vibe_webbench_deepseekv41flash1017/knowledge-only/calculator_s0/_webbench_calculator/evaluator_config.json",
+    "evaluator_log": "/Users/damien/Documents/TokenEconomizer/experiments/results/replay-20261206/vibe_webbench_deepseekv41flash1017/knowledge-only/calculator_s0/_webbench_calculator/evaluator.log",
+    "evaluator_hash": "20261206-121830",
+    "retry": 2,
+    "playwright_workers": 2,
+    "node": "/usr/local/bin/node"
+  },
+  "timeouts": {
+    "task_s": 240,
+    "verdict_s": 180,
+    "start_s": 120
+  },
+  "grading_source": "@web-bench/calculator playwright suite (cumulative)",
+  "api_pricing": {
+    "provider": "mistral",
+    "model": "deepseek-v4-1-flash-1017",
+    "rates_per_million": {
+      "input": 0.3,
+      "cache_read": 0.007,
+      "output": 1.2
+    },
+    "source": "https://docs.mistral.ai/inference/pricing",
+    "verified_on": "2026-12-06",
+    "basis": "mistral_standard_api_reference"
+  },
+  "source_code": {
+    "head": "c5c2e01f11234843e71e331b4b0b4509cece7695",
+    "worktree_sha256": "8563a6285862a53c349e40be5936b48b47485959717ab8f3ba59303699c26aae"
+  }
+}

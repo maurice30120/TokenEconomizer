@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "add button reciprocal with text '1/x' at the right of button square",
+  "error": null,
+  "files": [
+    "index.html"
+  ]
+}

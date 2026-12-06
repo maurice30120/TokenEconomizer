@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "fix display input width to be equal to the buttons content width; change display input css properties as less as possible",
+  "error": null,
+  "files": [
+    "index.html"
+  ]
+}

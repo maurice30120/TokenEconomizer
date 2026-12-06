@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "show latest 5 clicked button text in a history panel(id 'clicks') next to memory panel at scientific mode",
+  "error": null,
+  "files": [
+    "index.html"
+  ]
+}

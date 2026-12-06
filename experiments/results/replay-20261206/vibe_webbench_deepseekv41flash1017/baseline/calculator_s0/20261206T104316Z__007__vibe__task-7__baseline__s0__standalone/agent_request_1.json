@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "change button 'clear' width to 3 columns",
+  "error": null,
+  "files": [
+    "index.html"
+  ]
+}

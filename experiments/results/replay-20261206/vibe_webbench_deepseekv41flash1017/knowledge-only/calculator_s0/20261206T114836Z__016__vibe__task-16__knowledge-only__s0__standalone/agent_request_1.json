@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "display stored data in a panel(id 'memory') next to the buttons panel in the calculator at scientific mode",
+  "error": null,
+  "files": [
+    "index.html"
+  ]
+}

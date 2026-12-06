@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "make the last button of the first 5 rows in buttons panel, background color brighter; consider dark and light mode",
+  "error": "> @web-bench/calculator@0.0.1 test\n> npx @web-bench/test-util 12\ntest/init.spec test/task-1.spec test/task-2.spec test/task-3.spec test/task-4.spec test/task-5.spec test/task-6.spec test/task-7.spec test/task-8.spec test/task-9.spec test/task-10.spec test/task-11.spec test/task-12.spec \nRunning 47 tests using 2 workers\n  1) [chromium] \u203a test/task-12.spec.js:21:1 \u203a top 4 rows of buttons colors  \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n    Error: expect(received).toBe(expected) // Object.is equality\n    Expected: \"rgb(70, 86, 124)\"\n    Received: \"rgb(102, 115, 156)\"\n      39 |   await expect(btn4Bgcolor).toBe(btn8Bgcolor)\n      40 |   await expect(btn8Bgcolor).toBe(btn12Bgcolor)\n    > 41 |   await expect(btn12Bgcolor).toBe(btn16Bgcolor)\n         |                              ^\n      42 | })\n      43 |\n      44 | test('button colors dark', async ({ page }) => {\n        at ./task-12.spec.js:41:30\n    Error Context: test-results/task-12-top-4-rows-of-buttons-colors--chromium/error-context.md\n  1 failed\n    [chromium] \u203a test/task-12.spec.js:21:1 \u203a top 4 rows of buttons colors  \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  46 passed (13.7s)",
+  "files": [
+    "index.html"
+  ]
+}

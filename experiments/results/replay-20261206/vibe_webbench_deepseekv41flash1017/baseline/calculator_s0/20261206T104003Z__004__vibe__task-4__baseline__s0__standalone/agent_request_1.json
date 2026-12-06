@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "add button sin with text 'sin' at the end of all the buttons",
+  "error": null,
+  "files": [
+    "index.html"
+  ]
+}

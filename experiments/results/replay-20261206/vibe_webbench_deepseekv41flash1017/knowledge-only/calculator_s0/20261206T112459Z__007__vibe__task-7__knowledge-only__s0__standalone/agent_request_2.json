@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "change button 'clear' width to 3 columns",
+  "error": "> @web-bench/calculator@0.0.1 test\n> npx @web-bench/test-util 7\ntest/init.spec test/task-1.spec test/task-2.spec test/task-3.spec test/task-4.spec test/task-5.spec test/task-6.spec test/task-7.spec \nRunning 38 tests using 2 workers\n  1) [chromium] \u203a test/task-7.spec.js:21:1 \u203a clear button has 3 columns \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n    Error: expect(locator).toBeVisible() failed\n    Locator: locator('button[style*=\"grid-column: span 3\"]')\n    Expected: visible\n    Timeout: 5000ms\n    Error: element(s) not found\n    Call log:\n      - Expect \"toBeVisible\" with timeout 5000ms\n      - waiting for locator('button[style*=\"grid-column: span 3\"]')\n      20 |\n      21 | test('clear button has 3 columns', async ({ page }) => {\n    > 22 |   await expect(page.locator('button[style*=\"grid-column: span 3\"]')).toBeVisible()\n         |                                                                      ^\n      23 | })\n      24 |\n        at ./task-7.spec.js:22:70\n    Error Context: test-results/task-7-clear-button-has-3-columns-chromium/error-context.md\n  1 failed\n    [chromium] \u203a test/task-7.spec.js:21:1 \u203a clear button has 3 columns \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  37 passed (14.2s)",
+  "files": [
+    "index.html"
+  ]
+}

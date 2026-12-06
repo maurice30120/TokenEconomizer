@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "add toggle button with id 'toggle' to change theme between dark and light mode; toggle button's text  is 'dark' at light mode and 'light' at dark mode",
+  "error": null,
+  "files": [
+    "index.html"
+  ]
+}

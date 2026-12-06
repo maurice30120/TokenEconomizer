@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "make the last button of the first 5 rows in buttons panel, background color brighter; consider dark and light mode",
+  "error": null,
+  "files": [
+    "index.html"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "display stored data in a panel(id 'memory') next to the buttons panel in the calculator at scientific mode",
+  "error": "> @web-bench/calculator@0.0.1 test\n> npx @web-bench/test-util 16\ntest/init.spec test/task-1.spec test/task-2.spec test/task-3.spec test/task-4.spec test/task-5.spec test/task-6.spec test/task-7.spec test/task-8.spec test/task-9.spec test/task-10.spec test/task-11.spec test/task-12.spec test/task-13.spec test/task-14.spec test/task-15.spec test/task-16.spec \nRunning 59 tests using 2 workers\n  1) [chromium] \u203a test/task-13.spec.js:21:1 \u203a fix display width \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n    Error: expect(received).toBe(expected) // Object.is equality\n    Expected: 264\n    Received: 392\n      41 |   // console.log('displayWidth', displayWidth)\n      42 |   // console.log('buttonsWidth', buttonsWidth)\n    > 43 |   await expect(displayWidth).toBe(buttonsWidth)\n         |                              ^\n      44 | })\n      45 |\n        at ./task-13.spec.js:43:30\n    Error Context: test-results/task-13-fix-display-width-chromium/error-context.md\n  1 failed\n    [chromium] \u203a test/task-13.spec.js:21:1 \u203a fix display width \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  58 passed (12.6s)",
+  "files": [
+    "index.html"
+  ]
+}

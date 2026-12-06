@@ -1,0 +1,6 @@
+{
+  "type": "init",
+  "task": "generate a calculator in a single HTML file named 'index.html'. the first row should be an input element with id 'display'; the next 4 rows should contain buttons with digits from '0' to '9' and operators including '+-*/=.'; the last row should have a 'Clear' button. display 'Error' when catching exception or getting undefined value during calculating.\nAdd filename after code block.\nThe filename should appear on the line following the language specifier in your code block.\nThe existing files: index.html",
+  "error": null,
+  "files": []
+}

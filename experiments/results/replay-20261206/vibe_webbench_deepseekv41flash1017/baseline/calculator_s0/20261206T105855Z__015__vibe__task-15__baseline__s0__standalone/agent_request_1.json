@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "add button MemoryPlus(text 'M+') at the end to plus display content and store the data; add button MemoryRecall(text 'MR') before button M+ to append stored data to display content",
+  "error": null,
+  "files": [
+    "index.html"
+  ]
+}

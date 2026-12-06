@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "add button square with text '^2' at the right of button sqrt",
+  "error": null,
+  "files": [
+    "index.html"
+  ]
+}

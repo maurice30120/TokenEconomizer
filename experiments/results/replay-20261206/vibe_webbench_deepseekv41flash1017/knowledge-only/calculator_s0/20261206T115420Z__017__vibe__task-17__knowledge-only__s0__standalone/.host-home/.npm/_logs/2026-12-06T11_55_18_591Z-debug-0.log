@@ -1,0 +1,18 @@
+0 verbose cli /usr/local/Cellar/node/26.0.0/bin/node /usr/local/bin/npm
+1 info using npm@11.12.1
+2 info using node@v26.0.0
+3 silly config load:file:/usr/local/lib/node_modules/npm/npmrc
+4 silly config load:file:/Users/damien/Documents/TokenEconomizer/experiments/results/replay-20261206/vibe_webbench_deepseekv41flash1017/knowledge-only/calculator_s0/20261206T115420Z__017__vibe__task-17__knowledge-only__s0__standalone/.host-home/.npmrc
+5 silly config load:file:/usr/local/etc/npmrc
+6 verbose title npm ls
+7 verbose argv "ls" "--global" "--depth" "0"
+8 verbose logfile logs-max:10 dir:/Users/damien/Documents/TokenEconomizer/experiments/results/replay-20261206/vibe_webbench_deepseekv41flash1017/knowledge-only/calculator_s0/20261206T115420Z__017__vibe__task-17__knowledge-only__s0__standalone/.host-home/.npm/_logs/2026-12-06T11_55_18_591Z-
+9 verbose logfile /Users/damien/Documents/TokenEconomizer/experiments/results/replay-20261206/vibe_webbench_deepseekv41flash1017/knowledge-only/calculator_s0/20261206T115420Z__017__vibe__task-17__knowledge-only__s0__standalone/.host-home/.npm/_logs/2026-12-06T11_55_18_591Z-debug-0.log
+10 silly packumentCache heap:2248146944 maxSize:562036736 maxEntrySize:281018368
+11 silly logfile done cleaning log files
+12 verbose cwd /private/tmp
+13 verbose os Darwin 24.6.0
+14 verbose node v26.0.0
+15 verbose npm  v11.12.1
+16 verbose exit 0
+17 info ok

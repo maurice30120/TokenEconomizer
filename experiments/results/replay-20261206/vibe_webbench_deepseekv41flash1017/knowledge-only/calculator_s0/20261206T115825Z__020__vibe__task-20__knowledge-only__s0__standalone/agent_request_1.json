@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "click item(class 'history-item') in history panel to perform the same action like calculator button",
+  "error": null,
+  "files": [
+    "index.html"
+  ]
+}

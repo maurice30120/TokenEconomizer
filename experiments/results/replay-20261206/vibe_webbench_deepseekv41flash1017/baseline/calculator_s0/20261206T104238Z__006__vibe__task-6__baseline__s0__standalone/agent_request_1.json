@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "revert position of button sin, button \u03c0, no change for other buttons",
+  "error": null,
+  "files": [
+    "index.html"
+  ]
+}

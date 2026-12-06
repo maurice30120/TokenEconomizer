@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "add button sqrt with text '\u221a' at the right of button clear; click it to calculate result using display content directly",
+  "error": null,
+  "files": [
+    "index.html"
+  ]
+}

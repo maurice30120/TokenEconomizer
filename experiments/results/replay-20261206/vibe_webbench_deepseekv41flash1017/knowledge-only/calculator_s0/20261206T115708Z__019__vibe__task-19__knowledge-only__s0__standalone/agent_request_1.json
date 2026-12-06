@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "add button MemoryClear(text 'MC') next to button M- to reset stored data to 0",
+  "error": null,
+  "files": [
+    "index.html"
+  ]
+}

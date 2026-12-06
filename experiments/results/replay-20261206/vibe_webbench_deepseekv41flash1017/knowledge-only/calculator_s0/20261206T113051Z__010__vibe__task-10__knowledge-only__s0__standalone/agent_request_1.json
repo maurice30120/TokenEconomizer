@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "change default theme to dark",
+  "error": null,
+  "files": [
+    "index.html"
+  ]
+}

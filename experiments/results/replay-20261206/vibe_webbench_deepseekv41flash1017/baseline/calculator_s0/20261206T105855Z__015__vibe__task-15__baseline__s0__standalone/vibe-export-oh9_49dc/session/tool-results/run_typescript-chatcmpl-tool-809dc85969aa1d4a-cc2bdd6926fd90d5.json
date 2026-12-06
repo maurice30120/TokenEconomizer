@@ -1,0 +1,206 @@
+[
+  {
+    "1kkDZCND": {
+      "can_open": true,
+      "date": null,
+      "description": "Also I find <strong>playwright</strong>-mcp quite stable when being used with appropriate MCP client for web automation and would love to have it compared…",
+      "metadata": {
+        "favicon": "https://imgs.search.brave.com/UifgqgTwE7T7rbTaRY5hElaWX2Ovq39AAj4REa5_bLQ/rs:fit:32:32:1:0/g:ce/aHR0cDovL2Zhdmlj/b25zLnNlYXJjaC5i/cmF2ZS5jb20vaWNv/bnMvMmJkNmE1MDMx/NTcwYjVhN2Q4Yzg2/NDc1N2E4ZGY2NTU1/OTBmYTIyYjA2ZmVl/YTVkZmRmNTk3NjIz/NTZmZmY3YS93d3cu/cHJvZHVjdGh1bnQu/Y29tLw",
+        "lang": "en",
+        "source": "brave",
+        "thumbnail": "https://ph-files.imgix.net/7ac8128b-e1e2-463e-aae3-c80588975575.png?auto=format"
+      },
+      "rank": 5,
+      "snippets": [
+        "Love how you can see the agent runs broken down on Skyvern by task. Super cool and transparent! ... That's great and it achieves more coverage for testing of web agents. Probably in future this should be extended more towards complex platforms and use-cases like banking sites, CRMs, etc. Web agents can bring real value for automation in these domains. Also I find playwright-mcp quite stable when being used with appropriate MCP client for web automation and would love to have it compared as well against skyvern and browser use over this dataset.",
+        "TL;DR: Web Bench is a new dataset to evaluate web browsing agents that consists of 5,750 tasks on 452 different websites, with 2,454 tasks being open sourced. It builds on the foundations of WebVoyager, which didn't represent the internet well because it only spanned 15 websites.",
+        "While it was a great starting point, the internet’s adversarial nature towards browser automation and the difficulty of tasks involving mutating of data on a website. As a result, the Skyvern and Halluminate and created a new benchmark to better quantify these failures. Our goal was to create a new consistent measurement system for AI Web Agents by expanding the foundations created by WebVoyager by: Expanding the number of websites from 15 → 452, and tasks from 642 -> 5,750 to test agent performance on a wider variety of websites",
+        "This is because the previous benchmark (WebVoyager) only spanned 643 tasks across 15 websites."
+      ],
+      "source": "brave",
+      "title": "Web Bench: A 10x better benchmark for AI browser agents | Product Hunt",
+      "url": "https://www.producthunt.com/products/web-bench"
+    },
+    "B1ilFasR": {
+      "can_open": true,
+      "date": null,
+      "description": "Evaluates Sentry &amp; Replay impact on website performance by <strong>running a web app in Chromium via Playwright and collecting various metrics</strong>.",
+      "metadata": {
+        "favicon": "https://imgs.search.brave.com/xxsA4YxzaR0cl-DBsH9-lpv2gsif3KMYgM87p26bs_o/rs:fit:32:32:1:0/g:ce/aHR0cDovL2Zhdmlj/b25zLnNlYXJjaC5i/cmF2ZS5jb20vaWNv/bnMvYWQyNWM1NjA5/ZjZmZjNlYzI2MDNk/N2VkNmJhYjE2MzZl/MDY5ZTMxMDUzZmY1/NmU3NWIzNWVmMjk0/NTBjMjJjZi9naXRo/dWIuY29tLw",
+        "lang": "en",
+        "source": "brave",
+        "thumbnail": "https://opengraph.githubassets.com/f3b70367cbcb133b4105016d9a2eb30153ed3ef72dc0032537eaed6b8bbf509a/getsentry/web-benchmark"
+      },
+      "rank": 1,
+      "snippets": [
+        "The web-benchmark script will instanciate all classes that are exported from your scenario module and call the run() method in each scenario run. The run() method is called with two arguments: browser and page. If you are familiar with Playwright you can go ahead a write a benchmarking scenario, otherwise, you can use Playwright's Codegen to assist in writing one."
+      ],
+      "source": "brave",
+      "title": "GitHub - getsentry/web-benchmark: Get quick metrics for your web application · GitHub",
+      "url": "https://github.com/getsentry/web-benchmark"
+    },
+    "B1rh0crc": {
+      "can_open": true,
+      "date": null,
+      "description": "WebBench measures how well an LLM agent drives a browser. Contribute to jshan9078/web-<strong>bench</strong> development by creating an account on GitHub.",
+      "metadata": {
+        "favicon": "https://imgs.search.brave.com/xxsA4YxzaR0cl-DBsH9-lpv2gsif3KMYgM87p26bs_o/rs:fit:32:32:1:0/g:ce/aHR0cDovL2Zhdmlj/b25zLnNlYXJjaC5i/cmF2ZS5jb20vaWNv/bnMvYWQyNWM1NjA5/ZjZmZjNlYzI2MDNk/N2VkNmJhYjE2MzZl/MDY5ZTMxMDUzZmY1/NmU3NWIzNWVmMjk0/NTBjMjJjZi9naXRo/dWIuY29tLw",
+        "lang": "en",
+        "source": "brave",
+        "thumbnail": "https://opengraph.githubassets.com/bc78fa347314551d0fc7321c0cf24eb3421eb05baf507938d52043835fc85ba3/jshan9078/web-bench"
+      },
+      "rank": 8,
+      "snippets": [
+        "WebBench measures how well an LLM agent drives a browser. Each configuration (model, thinking level, agent CLI) gets the same tool, browser-automation-cli, the same skill file, a fresh headless session and a 30-minute budget per task, and is scored at pass@1 on 70 tasks.",
+        "Candidate tasks were written in batches (see tasks/V2-DESIGN.md for every batch, including the ones thrown away) and run on Claude Sonnet 5, Claude Opus 5 and Muse Spark 1.2, all at low thinking. A task entered the set if a configuration failed it on two independent attempts (pass@2), or if it exercised a browser-control property the set would otherwise lack.",
+        "Failures were checked by hand before a task was kept: several tasks were voided and rebuilt because the failure turned out to be a bug in the task (an ambiguous count, an endpoint name collision, a duplicate in a generated list).",
+        "The earlier v1 set (44 live-site tasks, 36 configurations) is described in README-v1.md."
+      ],
+      "source": "brave",
+      "title": "GitHub - jshan9078/web-bench · GitHub",
+      "url": "https://github.com/jshan9078/web-bench"
+    },
+    "DFRktzep": {
+      "can_open": true,
+      "date": null,
+      "description": "This work is derived from a benchmark that Richard Ayotte published on https://gist.github.com/RichAyotte/a7b8780341d5e75beca7 and adds more framework…",
+      "metadata": {
+        "favicon": "https://imgs.search.brave.com/xxsA4YxzaR0cl-DBsH9-lpv2gsif3KMYgM87p26bs_o/rs:fit:32:32:1:0/g:ce/aHR0cDovL2Zhdmlj/b25zLnNlYXJjaC5i/cmF2ZS5jb20vaWNv/bnMvYWQyNWM1NjA5/ZjZmZjNlYzI2MDNk/N2VkNmJhYjE2MzZl/MDY5ZTMxMDUzZmY1/NmU3NWIzNWVmMjk0/NTBjMjJjZi9naXRo/dWIuY29tLw",
+        "lang": "en",
+        "source": "brave",
+        "thumbnail": "https://opengraph.githubassets.com/451c4b401bef55f0658d5971cc3847a84e928b21eddb1f82c6992a20d5645998/krausest/js-framework-benchmark"
+      },
+      "rank": 9,
+      "snippets": [
+        "If (especially on linux) the browser isn't found or can't be started, consider adjusting browserPath() in both playwrightAccess.ts and puppeteerAccess.ts. I updated them in july 2026 to use /snap/bin/chromium. This work is derived from a benchmark that Richard Ayotte published on https://gist.github.com/RichAyotte/a7b8780341d5e75beca7 and adds more framework and more operations.",
+        "This is a simple benchmark for several javascript frameworks.",
+        "The benchmarks creates a large table with randomized entries and measures the time for various operations including rendering duration.",
+        "For all benchmarks the duration is measured including rendering time. You can read some details on this article and in the wiki."
+      ],
+      "source": "brave",
+      "title": "GitHub - krausest/js-framework-benchmark: A comparison of the performance of a few popular javascript frameworks · GitHub",
+      "url": "https://github.com/krausest/js-framework-benchmark"
+    },
+    "RbzQ8P5O": {
+      "can_open": true,
+      "date": null,
+      "description": "3.2 Evaluator Workflow: 7. Test: <strong>end-to-end (E2E) test with Playwright</strong>. · 8. Retry: with error context from Build or Test.",
+      "metadata": {
+        "favicon": "https://imgs.search.brave.com/l36MWBCdhb-teoPlxGGMWEenj3njVas--CoLjN2ciHU/rs:fit:32:32:1:0/g:ce/aHR0cDovL2Zhdmlj/b25zLnNlYXJjaC5i/cmF2ZS5jb20vaWNv/bnMvNjcxZDU5ZmZl/ZmIwNzY4NTUyZDg1/ZTVjNGNhMzE2NjUz/MjljMzQwZTA0MThm/NTdjN2Q0N2I3NjFm/ZjIwZmU5MC9hcnhp/di5vcmcv",
+        "lang": "en",
+        "source": "brave",
+        "thumbnail": null
+      },
+      "rank": 0,
+      "snippets": [
+        "Iterate Tasks: from task-1 to task-20. ... Call Agent: more details about agent can be found in Section 3.3 Web-Agent Workflow. ... Rewrite files: update files or create new files. ... Init Env: optional step,init files running environment. ... Build Files: optional step, check files errors, such as reference errors. ... Test: end-to-end (E2E) test with Playwright.",
+        "We are also grateful to Seed Team for their work on software and hardware infrastructure used by this benchmark. We thank the Continue project for inspiring our web-agent, as well as all the open-source projects used in this work, including Node, VSCode, RushStack, Vite, Playwright, React, Next.js, and more.",
+        "As shown in Figure 7 and 8, regardless of Pass@1 or Pass@2, closed-source models (shown in red) also appear to have an advantage. As shown in Figure 9, the average Pass@2 of closed models is 20.79%, while that of open models is 14.84%. The average Pass@1 of closed models is 15.08%, while that of open models is 10.73%.",
+        "DS-1000 [15] is a code generation benchmark containing 1,000 data science problems, covering seven Python libraries such as NumPy and Pandas."
+      ],
+      "source": "brave",
+      "title": "Web-Bench: A LLM Code Benchmark Based on Web Standards and Frameworks",
+      "url": "https://arxiv.org/html/2505.07473v1"
+    },
+    "Un5Az9Tn": {
+      "can_open": true,
+      "date": null,
+      "description": "<strong>Test: end-to-end (E2E) test with Playwright</strong>. · Retry: with error context from Build or Test. The tasks implement project features in sequence, simulating real-world human de-velopment…",
+      "metadata": {
+        "favicon": "https://imgs.search.brave.com/l36MWBCdhb-teoPlxGGMWEenj3njVas--CoLjN2ciHU/rs:fit:32:32:1:0/g:ce/aHR0cDovL2Zhdmlj/b25zLnNlYXJjaC5i/cmF2ZS5jb20vaWNv/bnMvNjcxZDU5ZmZl/ZmIwNzY4NTUyZDg1/ZTVjNGNhMzE2NjUz/MjljMzQwZTA0MThm/NTdjN2Q0N2I3NjFm/ZjIwZmU5MC9hcnhp/di5vcmcv",
+        "lang": "en",
+        "source": "brave",
+        "thumbnail": null
+      },
+      "rank": 2,
+      "snippets": [
+        "Explorer. In the project, there are 2 entry types includ-ing text file and directory. Typical File Explorer fea-tures are: Display Hierarchy Tree, Create, Delete, Re-name, Modify (file only), Move, Copy and more. Tasks keywords: ... 13. Modify file content 14. Shortcuts , copy/paste/add 15.",
+        "Typical Snake game tasks are: 1. Generate scene , Create a renderer and enable auto -refresh · 2. Generate an 8 * 8 floor 3. Create a camera , Place a point light source · 4. Generate a snake group and snakeHead 5. Generate snakeBody · 6. Support movement control in forward , backward , left , and right directions 7. Generate a surrounding fence and add collision detection ... 14. Mouse view rotation 15.",
+        "We are also grateful to Seed Team for their work on software and hardware infrastruc-ture used by this benchmark. We thank the Continue project for inspiring our web-agent, as well as all the open-source projects used in this work, including Node, VSCode, RushStack, Vite, Playwright, React, Next.js, and more.",
+        "As shown in Figure 7 and 8, regardless of Pass@1 or Pass@2, closed-source models (shown in red) also appear to have an advantage. As shown in Figure 9, the average Pass@2 of closed models is 20.79%, while that of open models is 14.84%. The average Pass@1 of closed models is 15.08%, while that of open models is 10.73%."
+      ],
+      "source": "brave",
+      "title": "Web-Bench: A LLM Code Benchmark Based on Web Standards and Frameworks",
+      "url": "https://arxiv.org/pdf/2505.07473"
+    },
+    "eefA2UqS": {
+      "can_open": true,
+      "date": null,
+      "description": "Uses benchmark.js to run your benchmark see <strong>playwright</strong>-test/mocks/benchmark.js for an example.",
+      "metadata": {
+        "favicon": "https://imgs.search.brave.com/xxsA4YxzaR0cl-DBsH9-lpv2gsif3KMYgM87p26bs_o/rs:fit:32:32:1:0/g:ce/aHR0cDovL2Zhdmlj/b25zLnNlYXJjaC5i/cmF2ZS5jb20vaWNv/bnMvYWQyNWM1NjA5/ZjZmZjNlYzI2MDNk/N2VkNmJhYjE2MzZl/MDY5ZTMxMDUzZmY1/NmU3NWIzNWVmMjk0/NTBjMjJjZi9naXRo/dWIuY29tLw",
+        "lang": "en",
+        "source": "brave",
+        "thumbnail": "https://opengraph.githubassets.com/87cca4d8b08a7253118f0acfb158e941208d8e30478205ed9a3876dc911a5a64/hugomrdias/playwright-test"
+      },
+      "rank": 7,
+      "snippets": [
+        "Description Run mocha, zora, uvu, tape and benchmark.js scripts inside real browsers with `playwright` and in Node. Usage $ playwright-test [files] [options] Options -r, --runner Test runner. Options: mocha, tape, zora, uvu, none, taps and benchmark. Internal runners are autodetected by default.",
+        "Run mocha, zora, uvu, tape and benchmark.js scripts inside real browsers with playwright.",
+        "Check https://mochajs.org/api/mocha for `mocha` options or `npx mocha --help`. Notes DEBUG env var filtering for 'debug' package logging will work as expected. $ DEBUG:app playwright-test test.js Do not let your shell expand globs, always wrap them.",
+        "This client package exposes the playwright-test options and some Playwright browser context methods to be used in tests."
+      ],
+      "source": "brave",
+      "title": "GitHub - hugomrdias/playwright-test: Run unit tests with several test runners or benchmark inside real browsers with playwright and other Javascript runtimes. · GitHub",
+      "url": "https://github.com/hugomrdias/playwright-test"
+    },
+    "jPrv4ciP": {
+      "can_open": true,
+      "date": null,
+      "description": "Web-<strong>Bench</strong> is a benchmark designed to evaluate the performance of LLMs in actual Web development.",
+      "metadata": {
+        "favicon": "https://imgs.search.brave.com/L-O7pGsoxRbYSIBhk64OxIe19zjGm3DcqlEnCuoI678/rs:fit:32:32:1:0/g:ce/aHR0cDovL2Zhdmlj/b25zLnNlYXJjaC5i/cmF2ZS5jb20vaWNv/bnMvNmYwNDg3ZTZh/YzcxMDgwYmRkOGFm/YTk1MTJiYzQ2NmM5/NWViOGEyNGYyZWEx/NDg4NzQ5NzlhYTA5/NTI0MDA4Yy9odWdn/aW5nZmFjZS5jby8",
+        "lang": "en",
+        "source": "brave",
+        "thumbnail": "https://cdn-thumbnails.huggingface.co/social-thumbnails/datasets/bytedance-research/Web-Bench.png"
+      },
+      "rank": 6,
+      "snippets": [
+        "Web-Bench is a benchmark designed to evaluate the performance of LLMs in actual Web development. Web-Bench contains 50 projects, each consisting of 20 tasks with sequential dependencies. The tasks implement project features in sequence, simulating real-world human development workflows.",
+        "id: (str) Task id, init | task-n project: (str) Task project name description: (str) Task details description date: (str) Task publish date, filter contaminated model level: (str) Task level: easy | moderate | challenging"
+      ],
+      "source": "brave",
+      "title": "bytedance-research/Web-Bench · Datasets at Hugging Face",
+      "url": "https://huggingface.co/datasets/bytedance-research/Web-Bench"
+    },
+    "n3NneM0s": {
+      "can_open": true,
+      "date": null,
+      "description": "Evaluates Sentry &amp; Replay impact on website performance by running a web app in Chromium via <strong>Playwright</strong> and collecting various metrics.",
+      "metadata": {
+        "favicon": "https://imgs.search.brave.com/xxsA4YxzaR0cl-DBsH9-lpv2gsif3KMYgM87p26bs_o/rs:fit:32:32:1:0/g:ce/aHR0cDovL2Zhdmlj/b25zLnNlYXJjaC5i/cmF2ZS5jb20vaWNv/bnMvYWQyNWM1NjA5/ZjZmZjNlYzI2MDNk/N2VkNmJhYjE2MzZl/MDY5ZTMxMDUzZmY1/NmU3NWIzNWVmMjk0/NTBjMjJjZi9naXRo/dWIuY29tLw",
+        "lang": "en",
+        "source": "brave",
+        "thumbnail": "https://opengraph.githubassets.com/69c715885f18c6352b87896547ae062f8a0184e1a632050d041dcb3645cc5e9f/getsentry/web-benchmark"
+      },
+      "rank": 3,
+      "snippets": [
+        "The web-benchmark script will instanciate all classes that are exported from your scenario module and call the run() method in each scenario run. The run() method is called with two arguments: browser and page. If you are familiar with Playwright you can go ahead a write a benchmarking scenario, otherwise, you can use Playwright's Codegen to assist in writing one."
+      ],
+      "source": "brave",
+      "title": "web-benchmark/README.md at main · getsentry/web-benchmark · GitHub",
+      "url": "https://github.com/getsentry/web-benchmark/blob/main/README.md"
+    },
+    "oTBE3qCK": {
+      "can_open": true,
+      "date": null,
+      "description": "We look at using <strong>Playwright</strong> to run tests across browsers. Next, we need to create a <strong>spec</strong> file for Playwright to execute.",
+      "metadata": {
+        "favicon": "https://imgs.search.brave.com/SEOLiwmkaVGKkxXOQrPUPSqyJAOLvgPfatyv-pRZBvQ/rs:fit:32:32:1:0/g:ce/aHR0cDovL2Zhdmlj/b25zLnNlYXJjaC5i/cmF2ZS5jb20vaWNv/bnMvY2Y5NGVlN2Ri/YjIxNDg3YzM2NDYy/Y2I3NTE1ZjYwM2Jj/MDNlNTczZWFmYjJm/MjMwNjE0MTBiZjY4/ZGNkOGFiZC9qYXZh/c2NyaXB0LnBsYWlu/ZW5nbGlzaC5pby8",
+        "lang": "en",
+        "source": "brave",
+        "thumbnail": "https://miro.medium.com/1*cCqtmD00FAusCUbO79-GMw.jpeg"
+      },
+      "rank": 4,
+      "snippets": [
+        "Playwright is rapidly gaining traction as the go-to browser automation tool, offering the ability to run tests against Chromium, Firefox and WebKit. We can therefore use Playwright to execute Benchmark.js tests against all the JavaScript engines we mentioned above.",
+        "So the page successfully loaded, but we can’t see what the results of the benchmarks were, which isn’t much use! Luckily we can capture and display the console output that we were using to see the benchmark results before by listening to the console events from Playwright.",
+        "We’ve also included --workers=1 because Playwright runs tests in parallel by default, but that would obviously impact our performance tests, so this option only allows one worker to force the tests to run serially instead. Our output now looks like this: Running 3 tests using 1 worker✓ [chromium] › tests/bench.spec.js:3:1 › Run benchmarks (13s) Array.prototype.some x 140 ops/sec ±1.14% (56 runs sampled) for loop x 1,793 ops/sec ±0.99% (61 runs sampled) ✓ [firefox] › tests/bench.spec.js:3:1 › Run benchmarks (14s) Array.prototype.some x 224 ops/sec ±0.53% (60 runs sampled) for loop x 242 ops/sec ±1.10% (59 runs sampled) ✓ [webkit] › tests/bench.spec.js:3:1 › Run benchmarks (12s) Array.prototype.some x 757 ops/sec ±22.39% (54 runs sampled) for loop x 1,756 ops/sec ±1.27% (60 runs sampled)3 passed (40s)",
+        "Now we can see the results of our benchmarks across all three browser engines. As this example highlights, the differences can be substantial, proving how useful it can be to run these tests! There’s much more we can do here, but this introduction lays the foundations for co-ordinating tests across the browsers using Playwright."
+      ],
+      "source": "brave",
+      "title": "Using Playwright and Benchmark.js to test JavaScript performance across browsers | JavaScript in Plain English",
+      "url": "https://javascript.plainenglish.io/using-playwright-and-benchmark-js-to-test-javascript-performance-across-browsers-99fc0dc56e55?gi=a3f3bcda108b"
+    }
+  }
+]

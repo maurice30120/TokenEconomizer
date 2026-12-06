@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "add button MemoryMinus(text 'M-') next to button M+ to minus display content and store the data",
+  "error": null,
+  "files": [
+    "index.html"
+  ]
+}

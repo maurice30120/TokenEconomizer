@@ -1,0 +1,8 @@
+{
+  "type": "normal",
+  "task": "add button \u03c0 with text '\u03c0' at the right of button sin; click button \u03c0 to cover display content",
+  "error": null,
+  "files": [
+    "index.html"
+  ]
+}

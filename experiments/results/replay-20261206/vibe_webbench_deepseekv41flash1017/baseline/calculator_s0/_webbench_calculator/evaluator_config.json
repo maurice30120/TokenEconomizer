@@ -1,0 +1,16 @@
+{
+  "models": [],
+  "projects": [
+    "@web-bench/calculator"
+  ],
+  "agentMode": "http",
+  "agentEndPoint": "http://127.0.0.1:53385/message",
+  "httpLimit": 1,
+  "maxdop": 1,
+  "taskMode": "sequential",
+  "retry": 2,
+  "logLevel": "info",
+  "production": true,
+  "hash": "20261206-113341",
+  "agentDir": "/Users/damien/Documents/TokenEconomizer/experiments/results/replay-20261206/vibe_webbench_deepseekv41flash1017/baseline/calculator_s0/_webbench_calculator"
+}
