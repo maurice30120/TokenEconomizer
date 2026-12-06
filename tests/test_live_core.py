@@ -1159,9 +1159,11 @@ def test_a_copilot_side_call_is_a_bare_completion_priced_from_its_own_log(tmp_pa
     assert cmd.count("--excluded-tools") == len(sidecall.COPILOT_TOOLS)
     assert seen["env"]["TE_SIDECALL"] == "1"            # its own hooks must not recurse
     cfg = live_config.LiveConfig()
-    assert sidecall.runner_for("copilot", cfg).__wrapped__.__code__.co_names.count("copilot_call") == 1
-    assert sidecall.runner_for("claude", cfg).__wrapped__.__code__.co_names.count("claude_call") == 1
-    assert sidecall.runner_for("pi", cfg).__wrapped__.__code__.co_names.count("pi_call") == 1
+    seen.clear()
+    sidecall.runner_for("copilot", cfg)("propose facts")   # the runner drives the same call
+    assert seen["cmd"][:3] == ["copilot", "-p", "propose facts"]
+    # The claude and pi runners are driven, and their commands asserted, in their own
+    # side-call tests below.
 
 
 @pytest.mark.real_sidecalls
@@ -1189,6 +1191,92 @@ def test_a_side_call_with_no_reply_is_noted_and_keeps_to_a_bare_completion(tmp_p
     assert cmd[cmd.index("--disable-mcp-server") + 1] == "acme-db"
     log = (tmp_path / "te" / "errors.log").read_text()
     assert "sidecall copilot: no reply (exit 1)" in log and "No authentication" in log
+
+
+@pytest.mark.real_sidecalls
+def test_a_vibe_side_call_denies_all_tools_and_charges_its_own_session(tmp_path, monkeypatch):
+    """`vibe -p` runs the call headless with all tools denied (the harness's
+    verified allow/deny filters), in a throwaway directory, and leaves a native session of its
+    own: the call is charged that session's usage, read the way the ledger reads a Vibe session's."""
+    from pathlib import Path
+    from tokeneconomizer.plugin import sidecall
+    monkeypatch.setattr(sidecall, "program", lambda cli: [cli])
+    monkeypatch.setenv("VIBE_HOME", str(tmp_path / "vibe"))
+    unified = tmp_path / "vibe" / "logs" / "session" / "unified"
+    unified.mkdir(parents=True)
+    fixture = Path(__file__).parent / "fixtures" / "vibe-unified"
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen.update(cmd=cmd, env=kw["env"], cwd=kw["cwd"])
+        session = unified / "side1"
+        (session / "journal").mkdir(parents=True, exist_ok=True)
+        (session / "meta.json").write_text(json.dumps({"origin_directory": kw["cwd"]}))
+        (session / "listing-summary.json").write_text(json.dumps(
+            {"entry": {"session": {"tokenUsage":
+                                   json.loads((fixture / "usage.json").read_text())}}}))
+        (session / "journal" / "0001.jsonl").write_text((fixture / "usage-journal.json").read_text())
+        return subprocess.CompletedProcess(cmd, 0, stdout="- use python -m pytest\n", stderr="")
+
+    monkeypatch.setattr(sidecall.subprocess, "run", fake_run)
+    text, eff = sidecall.vibe_call("propose facts")
+    assert text == "- use python -m pytest" and eff and eff > 0
+    cmd = seen["cmd"]
+    assert cmd[:2] == ["vibe", "-p"] and "propose facts" in cmd[2]
+    assert cmd[2].startswith("Answer with text only")     # a text-only side call
+    assert cmd[cmd.index("--enabled-tools") + 1] == "read_file"
+    assert cmd[cmd.index("--disabled-tools") + 1] == "read_file"
+    assert "--trust" in cmd and "--auto-approve" not in cmd
+    assert seen["env"]["TE_SIDECALL"] == "1"            # its own hooks must not recurse
+    assert seen["cwd"] != str(tmp_path)                 # a throwaway directory, not the repo
+    cfg = live_config.LiveConfig()
+    monkeypatch.delenv("TE_VIBE_SIDECALL", raising=False)
+    assert sidecall.runner_for("vibe", cfg) is None     # off: no runner unless enabled
+    monkeypatch.setenv("TE_VIBE_SIDECALL", "1")
+    sidecall.runner_for("vibe", cfg)("propose facts")   # the runner drives the same call
+    assert seen["cmd"][:2] == ["vibe", "-p"] and "propose facts" in seen["cmd"][2]
+
+
+@pytest.mark.real_sidecalls
+def test_a_vibe_side_call_is_charged_the_session_that_ran_in_its_own_directory(
+        tmp_path, monkeypatch):
+    """A concurrent Vibe session can leave the newest unified session under VIBE_HOME while
+    the side call runs. The call is charged the session whose meta names the throwaway
+    directory the call ran in; an unrelated newer session must never be charged."""
+    from pathlib import Path
+    import time
+
+    from tokeneconomizer.plugin import accounting
+    from tokeneconomizer.plugin import sidecall
+    from tokeneconomizer.plugin.hosts import Vibe
+
+    monkeypatch.setattr(sidecall, "program", lambda cli: [cli])
+    monkeypatch.setenv("VIBE_HOME", str(tmp_path / "vibe"))
+    unified = tmp_path / "vibe" / "logs" / "session" / "unified"
+    unified.mkdir(parents=True)
+    fixture = Path(__file__).parent / "fixtures" / "vibe-unified"
+    now = time.time()
+
+    def fake_run(cmd, **kw):
+        ours, other = unified / "ours", unified / "other"
+        (ours / "journal").mkdir(parents=True)
+        (ours / "listing-summary.json").write_text(json.dumps(
+            {"entry": {"session": {"tokenUsage":
+                                   json.loads((fixture / "usage.json").read_text())}}}))
+        (ours / "journal" / "0001.jsonl").write_text((fixture / "usage-journal.json").read_text())
+        (ours / "meta.json").write_text(json.dumps({"origin_directory": kw["cwd"]}))
+        (other / "journal").mkdir(parents=True)
+        (other / "listing-summary.json").write_text(json.dumps(
+            {"entry": {"session": {"tokenUsage": {"inputTokens": 900000, "outputTokens": 900,
+                                                  "cachedInputTokens": 0}}}}))
+        os.utime(ours, (now - 60, now - 60))     # the session that ran here is the older one
+        return subprocess.CompletedProcess(cmd, 0, stdout="ok\n", stderr="")
+
+    monkeypatch.setattr(sidecall.subprocess, "run", fake_run)
+    text, eff = sidecall.vibe_call("propose facts")
+    assert text == "ok"
+    expected, _ = accounting.effective(Vibe().session_usage(str(unified / "ours")))
+    assert eff == expected and eff and eff > 0
 
 
 def test_claude_side_calls_stay_out_of_the_persons_history_where_the_cli_allows(monkeypatch):

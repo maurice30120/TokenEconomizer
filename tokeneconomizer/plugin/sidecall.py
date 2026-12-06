@@ -50,6 +50,14 @@ so no extra API key is needed and the call is billed where the session is:
     `TE_DROID_SIDECALL=1`): Droid writes a session log of its own for the call, and cannot be
     left with no tool at all. Its usage is read from the call's result or from the settings file
     beside that log.
+  * Vibe: `vibe -p <prompt> --trust --enabled-tools read_file --disabled-tools read_file` in a throwaway
+    directory, on the person's own model. Headless `--enabled-tools` excludes all other
+    tools, then `--disabled-tools` denies the remaining read tool: no tool can execute, even
+    if the provider returns a tool call. The local harness verifies shell and write denial.
+    The prompt also asks for text only. `vibe -p` writes a native session of its own under
+    `$VIBE_HOME`, so the call is opt-in (`vibe_sidecall` / `TE_VIBE_SIDECALL=1`, Droid's
+    arrangement) and is charged from that session, read by the reader that prices Vibe
+    sessions (`trace.vibe.usage`), never guessed from the reply.
 
 Every side call but Hermes's runs with `TE_SIDECALL=1`, which the plugin's hook entry point treats as "do
 nothing": without it the nested agent would run this plugin's hooks and recurse. A call that
@@ -776,6 +784,8 @@ def copilot_call(prompt, model="", cli="copilot", timeout=TIMEOUT_S):
 
 
 # Hosts the plugin makes no model call for: their CLI cannot run a prompt with every tool off.
+# Vibe is not here -- its headless mode denies tools by name -- but its calls are opt-in
+# (`vibe_sidecall`): `vibe -p` writes a session log of its own, as Droid's do.
 NO_SIDE_CALLS = frozenset({"antigravity"})
 
 
@@ -1012,6 +1022,89 @@ def droid_call(prompt, model="", cli="droid", timeout=TIMEOUT_S):
     return text, eff
 
 
+def vibe_enabled(env=None):
+    """Whether `TE_VIBE_SIDECALL` allows Vibe side calls; the `vibe_sidecall` setting does the
+    same from the config file, which is how the desktop app turns it on. OFF by default: a
+    side call runs `vibe -p`, which writes a session of its own under `$VIBE_HOME`, so a
+    person enables it knowingly -- the same arrangement as Droid's."""
+    env = os.environ if env is None else env
+    return str(env.get("TE_VIBE_SIDECALL") or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+# Headless Vibe first restricts execution to --enabled-tools, then applies
+# --disabled-tools. Denying the same sole allowed name leaves no executable tool,
+# including tools from user plugins or MCP servers. An empty allowlist does not
+# reliably mean "no tools", so use the known built-in read tool as the filter.
+VIBE_TOOL_FILTER = "read_file"
+
+
+def _vibe_unified_root(env=None):
+    env = os.environ if env is None else env
+    home = env.get("VIBE_HOME") or os.path.join(env.get("HOME") or os.path.expanduser("~"),
+                                                ".vibe")
+    return os.path.join(home, "logs", "session", "unified")
+
+
+def _vibe_session_cwd(session):
+    """The directory a unified session ran in, as its own meta.json records it (the fields
+    `Vibe.log_head` reads), or "" when it records none."""
+    try:
+        with open(os.path.join(session, "meta.json"), encoding="utf-8") as f:
+            meta = json.load(f)
+        cwd = meta.get("origin_directory") or (meta.get("environment") or {}).get(
+            "working_directory")
+        return os.path.normpath(str(cwd)) if cwd else ""
+    except (OSError, ValueError, TypeError, AttributeError):
+        return ""
+
+
+def vibe_call(prompt, model="", cli="vibe", timeout=TIMEOUT_S):
+    """A headless completion through `vibe -p --trust`, in a throwaway
+    directory, with every tool denied (see `VIBE_TOOL_FILTER`) and the
+    prompt asked for text only. OFF unless the person turned it on (`vibe_enabled` or the
+    `vibe_sidecall` setting): the call writes a native session of its own under `$VIBE_HOME`,
+    the way Droid's call writes its log. That session is also the charge: its usage is read
+    with the same reader that prices Vibe sessions (`trace.vibe.usage`), so the call is
+    billed from what the CLI recorded, never guessed from the reply. `TE_SIDECALL=1` makes
+    the plugin's own hooks no-ops inside the nested session, so the call cannot recurse."""
+    cmd = [*program(cli), "-p", "Answer with text only; do not call any tool.\n\n" + prompt,
+           "--trust", "--enabled-tools", VIBE_TOOL_FILTER,
+           "--disabled-tools", VIBE_TOOL_FILTER]
+    if model:
+        cmd += ["--model", model]
+    root = _vibe_unified_root()
+    try:
+        before = set(os.listdir(root))
+    except OSError:
+        before = set()
+    with tempfile.TemporaryDirectory(prefix="te-side-") as cwd:
+        out = subprocess.run(cmd, capture_output=True, encoding="utf-8",
+                             errors="replace", timeout=timeout, env=_env(), cwd=cwd,
+                             stdin=subprocess.DEVNULL)
+    text = (out.stdout or "").strip()
+    if not text:
+        _no_reply("vibe", out)
+    eff = None
+    try:
+        fresh = [os.path.join(root, name) for name in os.listdir(root)
+                 if name not in before and os.path.isdir(os.path.join(root, name))]
+    except OSError:
+        fresh = []
+    # The call's session is the new one that ran in this throwaway directory, not merely
+    # the newest: a concurrent Vibe session can leave the newest session under the home.
+    ours = {os.path.normpath(cwd), os.path.normpath(os.path.realpath(cwd))}
+    # If identity cannot be established, leave usage unknown; the caller estimates
+    # overhead rather than charging a concurrent session.
+    native = next((p for p in fresh if _vibe_session_cwd(p) in ours), None)
+    if native:
+        from ..trace.vibe import usage as vibe_usage
+        usage = vibe_usage(native)
+        if usage.get("input_tokens") is not None:
+            usage["model"] = usage.get("model") or model or None
+            eff, _ = accounting.effective(usage)
+    return text, eff
+
+
 # The command each agent's side calls run, as the notices name it; the rest run `<agent> -p`.
 _CALLS = {"codex": "codex exec", "droid": "droid exec", "opencode": "opencode run",
           "cursor": "cursor-agent -p", "hermes": "hermes chat"}
@@ -1071,4 +1164,11 @@ def _host_call(host_name, config):
         if not (droid_enabled() or getattr(config, "droid_sidecall", False)):
             return None
         return lambda prompt, _m="agent": droid_call(prompt, model=model)
+    if host_name == "vibe":
+        # Off unless the person turned it on, by the setting or the variable: see
+        # `vibe_enabled`. `vibe -p` writes a session log of its own, so a person
+        # enables side calls knowingly; without a runner the free layer still learns.
+        if not (vibe_enabled() or getattr(config, "vibe_sidecall", False)):
+            return None
+        return lambda prompt, _m="agent": vibe_call(prompt, model=model)
     return lambda prompt, _m="agent": claude_call(prompt, model=model or "haiku", **kw)

@@ -229,6 +229,7 @@ class LiveConfig:
     grok_paid_model: str = ""
     hermes_paid_model: str = ""
     droid_paid_model: str = ""
+    vibe_paid_model: str = ""
     claude_paid_effort: str = ""
     codex_paid_effort: str = ""
     local_model: str = "off"
@@ -238,6 +239,7 @@ class LiveConfig:
     pi_cli: str = ""
     hermes_cli: str = ""
     droid_sidecall: bool = False
+    vibe_sidecall: bool = False
     history_import: bool = False
     history_max_sessions: int = 200
     history_days: int = 365
@@ -367,7 +369,8 @@ _ENV = {"TE_MODE": "mode", "TE_SHADOW": "shadow", "TE_KNOWLEDGE": "knowledge",
         "TE_KNOWLEDGE_MAX_TOKENS": "knowledge_max_tokens",
         "TE_PAID_MODEL": "paid_model", "TE_VOCABULARY": "vocabulary",
         **{f"TE_{a.upper()}_PAID_MODEL": f"{a}_paid_model" for a in (
-            "claude", "codex", "copilot", "pi", "opencode", "cursor", "grok", "hermes", "droid")},
+            "claude", "codex", "copilot", "pi", "opencode", "cursor", "grok", "hermes", "droid",
+            "vibe")},
         "TE_CLAUDE_PAID_EFFORT": "claude_paid_effort", "TE_CODEX_PAID_EFFORT": "codex_paid_effort",
         "TE_LOCAL_MODEL": "local_model", "TE_LOCAL_ROLES": "local_roles",
         "TE_LOCAL_JUDGE_CONFIDENCE": "local_judge_confidence",

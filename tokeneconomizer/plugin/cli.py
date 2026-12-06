@@ -16,7 +16,8 @@
                                       settings: tools (Claude Code), capabilities (Codex) or
                                       MCP servers (Copilot)
     te toolprune restore [ITEM ...]   remove entries this plugin added
-    te toolprune refresh-catalog      record the tool list a fresh session loads (Claude, Copilot)
+    te toolprune refresh-catalog      record the tool list a fresh session loads (Claude, Copilot);
+                                      on Vibe, supply qualified tool names as arguments
     te toolprune measure              measure the request with and without the proposal
     te toolprune apply-pending        write a pending `auto` deny list once the repository has
                                       been idle long enough (the fold starts it, detached)
@@ -47,7 +48,7 @@
 
 `te facts` and `te untool` are the earlier names of `microskills` and `toolprune`, and still work.
 `--cwd` picks the repository (default: the current directory) and `--host` the agent
-(claude | codex | copilot | pi; default: `TE_HOST`, else the agent whose shell runs `te`, else
+(claude | codex | copilot | pi | vibe; default: `TE_HOST`, else the agent whose shell runs `te`, else
 claude).
 """
 import argparse
@@ -170,7 +171,7 @@ def _status_explanations(ctx, inj, unt, tracker, applied):
                 why = "no facts tracked in the last learning snapshot"
         notes["microskills"] = f"{why}; {facts_detail}"
 
-    if not denylist.supports(host):
+    if not denylist.supports(host) and host != "vibe":
         notes["toolprune"] = f"tool pruning is not available on {host}"
     elif cfg.toolprune == "off":
         notes["toolprune"] = "off; previously applied rules are not restored automatically"
@@ -224,6 +225,12 @@ def cmd_status(args):
     env_tracker = loopguard.load_envelope(ctx.store, cfg.loopguard_aggr,
                                           cfg.loopguard_thresholds)
     ledger = accounting.summarize(ctx.store.read_lines("ledger.jsonl"))
+    if ctx.host.name == "vibe":
+        rows = [r for r in ctx.store.read_lines("ledger.jsonl")
+                if isinstance(r, dict) and r.get("kind") == "session" and r.get("host") == "vibe"]
+        out["vibe_usage"] = {key: sum(r.get("usage_status") == key for r in rows)
+                             for key in ("complete", "partial", "absent")}
+        out["vibe_usage"]["cost_usd"] = None
     # Sessions imported from the agent's history are counted apart from the plugin's own.
     inj_imported = int(inj.get("imported_sessions", 0) or 0)
     unt_imported = int(unt.get("imported_sessions", 0) or 0)
@@ -277,6 +284,10 @@ def cmd_status(args):
           f"{accounting.fmt_tokens(ledger['effective_tokens'])} effective tokens, plugin "
           f"overhead {accounting.fmt_tokens(ledger['overhead_tokens'])} "
           f"({ledger['overhead_frac']:.1%})")
+    if ctx.host.name == "vibe":
+        usage = out["vibe_usage"]
+        print(f"  usage        {usage['complete']} complete, {usage['partial']} partial, "
+              f"{usage['absent']} absent; cost unknown")
     if ledger["fallback_sessions"]:
         print(f"  pricing      {ledger['fallback_sessions']} of {ledger['priced_sessions']} "
               "priced sessions use the fallback curve (model not in the price table), so the "
@@ -292,7 +303,7 @@ def cmd_status(args):
     k = out["knowledge"]
     print("  knowledge    " + knowledge_cli.status_line(k))
     u = out["toolprune"]
-    if not denylist.supports(ctx.host.name):
+    if not denylist.supports(ctx.host.name) and ctx.host.name != "vibe":
         print("  toolprune    not available on this host")
     else:
         src = u["catalog_source"] or "none yet"
@@ -428,15 +439,21 @@ def _toolprune_show(ctx, unt):
     host = ctx.host.name
     print(f"sessions observed: {unt.get('sessions', 0)} ({unt.get('prompts', 0)} prompts)  "
           f"catalog: {unt.get('catalog_source') or 'none yet'}")
-    print(f"applied ({denylist.unit(host, plural=True)} this plugin added to "
-          f"{denylist.settings_path(ctx.repo.root, host)}): "
-          f"{', '.join(denylist.applied_for(ctx.store, ctx.repo.root, host)) or '-'}")
+    if host == "vibe":
+        print("tool calls:")
+        for name, count in sorted((unt.get("tool_calls") or {}).items()):
+            print(f"  {name}: {count}")
+        print("recommendations only; apply and restore are unavailable on Vibe")
+    else:
+        print(f"applied ({denylist.unit(host, plural=True)} this plugin added to "
+              f"{denylist.settings_path(ctx.repo.root, host)}): "
+              f"{', '.join(denylist.applied_for(ctx.store, ctx.repo.root, host)) or '-'}")
     print(f"proposed: {', '.join(_proposal(ctx, unt)) or '-'}")
     if unt.get("imported_sessions"):
         print(f"of which {unt['imported_sessions']} from before the plugin "
               f"({unt.get('imported_prompts', 0)} prompts), read from the agent's history")
     waiting = [t for t in unt.get("needs_apply") or [] if t in _proposal(ctx, unt)]
-    if waiting and ctx.config.toolprune == "auto":
+    if host != "vibe" and waiting and ctx.config.toolprune == "auto":
         print(f"waiting for `toolprune apply`: {', '.join(waiting)} (the evidence for them "
               f"includes sessions from before the plugin, so `auto` does not write them)")
     pending = [t for t in (unt.get("auto_pending") or {}).get("items") or []
@@ -481,7 +498,7 @@ def _toolprune_show(ctx, unt):
         for t, n in sorted(streaks.items(), key=lambda kv: (-kv[1], -prompts.get(kv[0], 0)))[:30]:
             used = "used" if t in set(unt.get("used_tools", [])) else ""
             print(f"  {n:4d} sessions {prompts.get(t, n):5d} prompts  {t} {used}")
-    if not unt.get("catalog_source") or unt.get("catalog_source") == "observed":
+    if host != "vibe" and (not unt.get("catalog_source") or unt.get("catalog_source") == "observed"):
         if os.path.exists(os.path.join(ctx.root, "hosts", host, "catalog.json")):
             # Recorded, but a repository reads the catalog when its next session is folded.
             print("note: the catalog `toolprune refresh-catalog` recorded joins this repository's "
@@ -534,13 +551,30 @@ def _proposal(ctx, unt):
 def cmd_toolprune(args):
     ctx = _ctx(args)
     host = ctx.host.name
-    if not denylist.supports(host):
+    if not denylist.supports(host) and host != "vibe":
         print(f"tool pruning is not available on {host} (it declares only a handful of tools)")
         return 1
     unt = ctx.store.read("untool.json") or {}
     action = args.action
     if action == "show":
         return _toolprune_show(ctx, unt)
+    if host == "vibe" and action == "refresh-catalog":
+        if not args.tools:
+            print("supply the qualified names of tools loaded by Vibe")
+            return 1
+        if _refuse_unwritable(ctx.root):
+            return 1
+        from .adapter import catalog_path
+        path = catalog_path(ctx.root, host)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        names = sorted(set(args.tools))
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"tools": names, "source": "user-supplied"}, fh)
+        print(f"{len(names)} user-supplied tools recorded in {path}; used from the next fold")
+        return 0
+    if host == "vibe":
+        print("Vibe Toolprune supports recommendations only; this action is unavailable")
+        return 1
     if action in ("apply", "restore") and _refuse_unwritable(ctx.store.base):
         return 1
     if action == "apply":

@@ -53,7 +53,7 @@ and lives in its own package, `tokeneconomizer/knowledge/`:
 - `digest.py` — the proposer's digest: the newest finished sessions and what each verifiably
   read.
 - `observation.py` — complete, byte-preserving file reads recovered from transcripts
-  (Claude Code, Pi, Copilot).
+  (Claude Code, Pi, Copilot, Vibe).
 - `capture.py` — the metadata and proofs a Pi partial `read` returned, kept at the instant of
   the read.
 - `proof.py` — file and Tree-sitter symbol contracts.
@@ -93,7 +93,7 @@ module to inspect existing state even when Knowledge is off.
 - `plugin/controller.py` — the activation gates and the delegation to Knowledge's controller;
   the Pi read capture at the instant of the read; one conditional call for a fresh
   conversation's reset, which the Knowledge controller performs.
-- `plugin/hosts.py` — the per-host `tool_context` flag (Claude Code, Pi and Copilot are the
+- `plugin/hosts.py` — the per-host `tool_context` flag (Claude Code, Pi, Copilot and Vibe are the
   hosts verified to put hook context after the tool's result).
 - `plugin/hookqueue.py` — a `PostToolUse` that may carry Knowledge waits for the lock instead
   of queueing (`LiveController.knowledge_on_tool()`).

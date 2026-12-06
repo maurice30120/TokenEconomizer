@@ -24,14 +24,15 @@ LEXER = "src/lexer.py"
 LEX = "lex_line lexes one"
 # host, the tool that reads a file, where its path goes, the shell tool
 HOSTS = [("pi", "read", "path", "bash"), ("copilot", "view", "path", "bash"),
-         ("claude", "Read", "file_path", "Bash")]
+         ("claude", "Read", "file_path", "Bash"),
+         ("vibe", "file_system.read_file", "file_path", "file_system.bash")]
 
 
 @pytest.fixture
 def cards(tmp_path, env, repo, monkeypatch):
     from tokeneconomizer.knowledge.stage import Knowledge
     from tokeneconomizer.plugin.context import LiveContext
-    from tokeneconomizer.plugin.hosts import ClaudeCode, Copilot, Pi
+    from tokeneconomizer.plugin.hosts import ClaudeCode, Copilot, Pi, Vibe
     enabled = learn_knowledge(
         tmp_path, env, repo, monkeypatch,
         {PARSER: CODE, LEXER: "def lex_line(text):\n    return text\n"},
@@ -41,7 +42,7 @@ def cards(tmp_path, env, repo, monkeypatch):
          {"id": "lex", "claim": LEX, "source": LEXER, "symbol": "lex_line"}])
     source = LiveContext.build(ClaudeCode(), repo, enabled)
     stage = Knowledge.load(source.repo.key, source.mech_dir)
-    for host in (Pi(), Copilot()):
+    for host in (Pi(), Copilot(), Vibe()):
         stage.save(LiveContext.build(host, repo, enabled).mech_dir)
     return enabled
 
@@ -158,14 +159,14 @@ def method_cards(tmp_path, env, repo, monkeypatch):
     Claude Code and given to the hosts these tests call."""
     from tokeneconomizer.knowledge.stage import Knowledge
     from tokeneconomizer.plugin.context import LiveContext
-    from tokeneconomizer.plugin.hosts import ClaudeCode, Copilot, Pi
+    from tokeneconomizer.plugin.hosts import ClaudeCode, Copilot, Pi, Vibe
     enabled = learn_knowledge(
         tmp_path, env, repo, monkeypatch, {STORE: STORE_CODE},
         [{"id": "read", "claim": READ, "source": STORE, "symbol": "Store.read"},
          {"id": "token", "claim": TOKEN, "source": STORE, "symbol": "parse_token"}])
     source = LiveContext.build(ClaudeCode(), repo, enabled)
     stage = Knowledge.load(source.repo.key, source.mech_dir)
-    for host in (Pi(), Copilot()):
+    for host in (Pi(), Copilot(), Vibe()):
         stage.save(LiveContext.build(host, repo, enabled).mech_dir)
     return enabled
 

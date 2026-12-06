@@ -55,6 +55,19 @@ def build(out):
     return plugin_out
 
 
+def build_vibe(out):
+    """Build a native Vibe plugin without foreign manifest markers."""
+    plugin_out = os.path.join(os.path.abspath(out), "tokeneconomizer")
+    if os.path.exists(plugin_out):
+        shutil.rmtree(plugin_out)
+    shutil.copytree(os.path.join(REPO, "plugin", "vibe"), plugin_out, ignore=IGNORE)
+    shutil.copytree(os.path.join(REPO, "plugin", "scripts"),
+                    os.path.join(plugin_out, "scripts"), ignore=IGNORE)
+    shutil.copytree(os.path.join(REPO, "tokeneconomizer"),
+                    os.path.join(plugin_out, "lib", "tokeneconomizer"), ignore=IGNORE)
+    return plugin_out
+
+
 def build_droid(out):
     """The same bundle laid out as a native Factory Droid plugin and marketplace.
 
@@ -124,6 +137,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default=os.path.join(REPO, "dist", "marketplace"))
+    ap.add_argument("--vibe", action="store_true", help="write a native Vibe plugin")
     ap.add_argument("--droid", action="store_true",
                     help="write a Factory Droid marketplace instead "
                          "(default <out>: dist/tokeneconomizer-droid)")
@@ -132,7 +146,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if args.droid and args.out == os.path.join(REPO, "dist", "marketplace"):
         args.out = os.path.join(REPO, "dist", "tokeneconomizer-droid")
-    plugin_out = build_droid(args.out) if args.droid else build(args.out)
+    plugin_out = build_vibe(args.out) if args.vibe else (build_droid(args.out) if args.droid else build(args.out))
     print(f"plugin bundle: {plugin_out}")
     print(f"marketplace:   {os.path.abspath(args.out)}")
     if args.zip:

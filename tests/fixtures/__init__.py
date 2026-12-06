@@ -1,6 +1,7 @@
 """Tiny synthetic fixtures for the offline test suite (no Docker, no datasets)."""
 import json
 import os
+from pathlib import Path
 
 
 def write_claude_transcript(path, calls):
@@ -109,3 +110,44 @@ def opencode_session_export(sid="ses_f"):
             {"id": "msg_i", "time": {}, "type": "idle", "outcome": "completed"}]
     return json.dumps({"info": {"id": sid, "projectID": "p", "cost": 0.0056},
                        "messages": msgs})
+
+
+VIBE_SESSION_END = "2026-12-05T11:00:00+00:00"    # a unified session's meta.json end_time
+VIBE_SESSION_CREATED = "2026-12-05T12:00:00Z"     # the manifest's created_at, after the end
+
+
+def unified_session(path, capture, effects=None, sid="", cwd=None, end=VIBE_SESSION_END,
+                    manifest=None, checkpoint=None):
+    """A minimal finished Vibe unified session directory: the checkpoint chunk (`capture`,
+    JSON text or a Python value) that holds the messages, an optional projection chunk
+    (`effects`, the settled tool effects), the empty recovery journal the manifest names,
+    and meta.json holding the session id, its end time and, when given, the directory the
+    session ran in (`cwd`). `manifest` updates the written manifest; `checkpoint` is written
+    to generations/0001/checkpoint.json (a compaction). Returns the session path."""
+    path = Path(path)
+
+    def text(value):
+        return value if isinstance(value, str) else json.dumps(value)
+
+    (path / "chunks").mkdir(parents=True)
+    (path / "journal").mkdir()
+    (path / "generations" / "0001").mkdir(parents=True)
+    (path / "CURRENT").write_text(json.dumps({"generation": "0001"}))
+    doc = {"checkpoint": {"chunks": ["capture"]}, "execution_state": "quiescent",
+           "created_at": VIBE_SESSION_CREATED,
+           "recovery_journal_segment": {"path": "journal/0000000000000001.jsonl",
+                                        "first_sequence": 1}}
+    if effects is not None:
+        doc["projection_state"] = {"chunks": ["projection"]}
+        (path / "chunks" / "projection.json").write_text(text(effects))
+    doc.update(manifest or {})
+    (path / "generations" / "0001" / "manifest.json").write_text(json.dumps(doc))
+    (path / "chunks" / "capture.json").write_text(text(capture))
+    (path / "journal" / "0000000000000001.jsonl").write_text("")
+    meta = {"session_id": sid, "end_time": end}
+    if cwd:
+        meta["origin_directory"] = cwd
+    (path / "meta.json").write_text(json.dumps(meta))
+    if checkpoint is not None:
+        (path / "generations" / "0001" / "checkpoint.json").write_text(text(checkpoint))
+    return path
