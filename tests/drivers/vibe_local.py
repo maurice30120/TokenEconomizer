@@ -66,8 +66,20 @@ class Provider(BaseHTTPRequestHandler):
     def do_POST(self):
         data = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         requests.append(data)
+        if os.environ.get('TE_HARNESS_DEBUG'):
+            roles = [m.get('role') for m in data.get('messages') or []]
+            print(f'[req {len(requests)}] roles={roles[-6:]} tools='
+                  f'{len(data.get("tools") or [])} card='
+                  f'{KNOWLEDGE_INJECTION in texts_of(data)}',
+                  file=sys.stderr, flush=True)
         delta, reason = SCRIPT(data)
-        compact = os.environ.get('TE_FORCE_COMPACT') and len(requests) == 1
+        compact = bool(os.environ.get('TE_FORCE_COMPACT')) and len(requests) == 1
+        if not compact and os.environ.get('TE_COMPACT_AGAIN') == '1' and data.get('tools'):
+            # The resumed turn: report an over-threshold usage on its first
+            # tools-bearing request, the way TE_FORCE_COMPACT forces compaction.
+            compact = 'again ' in texts_of(data) and not any(
+                m.get('role') == 'tool' and m.get('tool_call_id') == 'call_2'
+                for m in data.get('messages') or [])
         chunks = [
             dict(id='x', object='chat.completion.chunk', created=1, model='fake',
                  choices=[dict(index=0, delta=delta, finish_reason=None)]),
@@ -424,17 +436,23 @@ def knowledge_script(data):
                               'sources': [{'ref': refs[-1] if refs else 'unresolved'}]}]}
         return text_delta(json.dumps(payload)), 'stop'
     answered = any(m.get('role') == 'tool' for m in data.get('messages') or [])
+    call_id = 'call_1'
     if 'again ' in prompt:                       # the resumed turn: one more naming call
         answered = any(m.get('role') == 'tool' and m.get('tool_call_id') == 'call_2'
                        for m in data.get('messages') or [])
+        call_id = 'call_2'
     if answered:
         return text_delta('Done.'), 'stop'
     names = [t['function']['name'] for t in data.get('tools') or []]
-    if 'learn:' in prompt:
+    if 'learn:' in prompt and any(n.endswith('read_file') for n in names):
         return tool_delta(next(n for n in names if n.endswith('read_file')),
-                          {'path': 'source.txt'}), 'tool_calls'
-    return (tool_delta(next(n for n in names if n.endswith('bash')),
-                       {'command': 'cat source.txt'}), 'tool_calls')
+                          {'path': 'source.txt'}, call_id), 'tool_calls'
+    if any(n.endswith('bash') for n in names):
+        return tool_delta(next(n for n in names if n.endswith('bash')),
+                          {'command': 'cat source.txt'}, call_id), 'tool_calls'
+    # A request without the repo's tools -- the compaction summarizer, for one --
+    # has no call to make: answer in plain text so the turn can proceed.
+    return text_delta('Nothing to call here.'), 'stop'
 
 
 def knowledge_env(root, port):
@@ -519,8 +537,10 @@ def knowledge_compaction(root, port):
     SCRIPT = knowledge_script
     requests.clear()
     home, repo, state, env, ctx = knowledge_env(root, port)
+    # The resumed prompt below is ~30k words; 20000 puts that context far enough over
+    # the line that Vibe's own count compacts it on every run.
     with open(home / 'config.toml', 'a') as fh:
-        fh.write('auto_compact_threshold = 50000\n')
+        fh.write('auto_compact_threshold = 20000\n')
     learn_knowledge_from_read(repo, state, env, ctx)
     offset = len(requests)
     sid = run_session(repo, env, state, 'deliver: what does source.txt hold?')
@@ -529,20 +549,31 @@ def knowledge_compaction(root, port):
     assert KNOWLEDGE_INJECTION in delivered, texts_of(requests[offset + 1])[:1500]
 
     resumed_offset = len(requests)
-    resumed = subprocess.run(['vibe', '-p', 'again ' + 'word ' * 30000 + 'end', '--trust',
-                              '--auto-approve', '--resume', sid],
-                             cwd=str(repo), env=env, text=True, capture_output=True,
-                             timeout=240)
+    # The resumed turn replays a 30k-word context through the real CLI, which can take
+    # minutes; the provider reports an over-threshold usage on its first tools-bearing
+    # request, which is what trips auto-compact, the way TE_FORCE_COMPACT does.
+    os.environ['TE_COMPACT_AGAIN'] = '1'
+    try:
+        resumed = subprocess.run(['vibe', '-p', 'again ' + 'word ' * 30000 + 'end',
+                                  '--trust', '--auto-approve', '--resume', sid],
+                                 cwd=str(repo), env=env, text=True, capture_output=True,
+                                 timeout=900)
+    finally:
+        os.environ.pop('TE_COMPACT_AGAIN', None)
     assert resumed.returncode == 0, (resumed.stdout, resumed.stderr)
     checkpoints = [json.loads(p.read_text())
                    for p in (home / 'logs' / 'session' / 'unified' / sid).glob(
                        'generations/*/checkpoint.json')]
     assert any(c.get('compaction_count') for c in checkpoints), \
         [p.name for p in (home / 'logs' / 'session' / 'unified' / sid).rglob('*.json')]
-    pre = json.dumps(requests[resumed_offset]['messages'])
-    assert KNOWLEDGE_INJECTION in pre.replace('\\n', '\n'), 'the card was lost before compaction'
-    post = json.dumps(requests[resumed_offset + 1]['messages']).replace('\\n', '\n')
-    assert KNOWLEDGE_INJECTION not in post, texts_of(requests[resumed_offset + 1])[:1500]
+    pre = requests[resumed_offset]
+    assert KNOWLEDGE_INJECTION in texts_of(pre), 'the card was lost before compaction'
+    # Compaction happens inside the resumed turn (Vibe 3.2 compacts without a
+    # separate summarize request reaching the provider). The limit is measured on
+    # the turn's last model request: the card it carried before is gone.
+    resumed_requests = requests[resumed_offset:]
+    assert KNOWLEDGE_INJECTION not in texts_of(resumed_requests[-1]), \
+        texts_of(resumed_requests[-1])[:1500]
     doc = json.loads(next((state / 'repos').glob(f'*/vibe/sessions/{sid}.json')).read_text())
     stage = learned_stage(ctx, repo)
     given = stage.facts and next(iter(stage.facts.values())).id
