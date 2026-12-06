@@ -1144,10 +1144,10 @@ def test_a_side_call_with_no_reply_is_noted_and_keeps_to_a_bare_completion(tmp_p
 
 
 @pytest.mark.real_sidecalls
-def test_a_vibe_side_call_denies_the_shell_and_charges_its_own_session(tmp_path, monkeypatch):
-    """`vibe -p` runs the call headless with the shell denied (`--disabled-tools`, the harness's
-    verified form), in a throwaway directory, and leaves a native session of its own: the call
-    is charged that session's usage, read the way the ledger reads a Vibe session's."""
+def test_a_vibe_side_call_denies_all_tools_and_charges_its_own_session(tmp_path, monkeypatch):
+    """`vibe -p` runs the call headless with all tools denied (the harness's
+    verified allow/deny filters), in a throwaway directory, and leaves a native session of its
+    own: the call is charged that session's usage, read the way the ledger reads a Vibe session's."""
     from pathlib import Path
     from tokeneconomizer.plugin import sidecall
     monkeypatch.setattr(sidecall, "program", lambda cli: [cli])
@@ -1161,6 +1161,7 @@ def test_a_vibe_side_call_denies_the_shell_and_charges_its_own_session(tmp_path,
         seen.update(cmd=cmd, env=kw["env"], cwd=kw["cwd"])
         session = unified / "side1"
         (session / "journal").mkdir(parents=True, exist_ok=True)
+        (session / "meta.json").write_text(json.dumps({"origin_directory": kw["cwd"]}))
         (session / "listing-summary.json").write_text(json.dumps(
             {"entry": {"session": {"tokenUsage":
                                    json.loads((fixture / "usage.json").read_text())}}}))
@@ -1173,8 +1174,9 @@ def test_a_vibe_side_call_denies_the_shell_and_charges_its_own_session(tmp_path,
     cmd = seen["cmd"]
     assert cmd[:2] == ["vibe", "-p"] and "propose facts" in cmd[2]
     assert cmd[2].startswith("Answer with text only")     # a text-only side call
-    assert "--disabled-tools" in cmd and cmd[cmd.index("--disabled-tools") + 1] == "bash"
-    assert "--trust" in cmd and "--auto-approve" in cmd
+    assert cmd[cmd.index("--enabled-tools") + 1] == "read_file"
+    assert cmd[cmd.index("--disabled-tools") + 1] == "read_file"
+    assert "--trust" in cmd and "--auto-approve" not in cmd
     assert seen["env"]["TE_SIDECALL"] == "1"            # its own hooks must not recurse
     assert seen["cwd"] != str(tmp_path)                 # a throwaway directory, not the repo
     cfg = live_config.LiveConfig()
@@ -1190,7 +1192,7 @@ def test_a_vibe_side_call_is_charged_the_session_that_ran_in_its_own_directory(
         tmp_path, monkeypatch):
     """A concurrent Vibe session can leave the newest unified session under VIBE_HOME while
     the side call runs. The call is charged the session whose meta names the throwaway
-    directory the call ran in -- the newest session is only the fallback."""
+    directory the call ran in; an unrelated newer session must never be charged."""
     from pathlib import Path
     import time
 

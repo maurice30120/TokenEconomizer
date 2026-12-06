@@ -21,9 +21,13 @@ the recorded completion usage reconciles with the session total; missing evidenc
 partial or absent. Vibe does not supply a verified dollar cost, so it remains unknown.
 
 The plugin's own model calls (the micro-skills proposer, the loop guard's judge) run `vibe -p`
-headless with the shell denied. They are OFF unless enabled with `te config set vibe_sidecall on`
+headless with every tool denied (`--enabled-tools read_file --disabled-tools read_file`).
+The allowlist excludes all other tools and the denylist refuses the sole remaining tool;
+the harness forces write and shell calls and checks that neither executes. They are OFF
+unless enabled with `te config set vibe_sidecall on`
 or `TE_VIBE_SIDECALL=1`: a side call writes a session of its own under `$VIBE_HOME`, so it is
-opt-in like Droid's, and it is charged from that session's recorded usage.
+opt-in like Droid's, and it is charged from that session's recorded usage. If that session
+cannot be identified, overhead is estimated instead of using another session's counters.
 
 Vibe may discard old journal segments and compacts its model context. Compacted sessions are
 read from retained public history, which omits image bytes. Completion usage may remain partial

@@ -50,11 +50,11 @@ so no extra API key is needed and the call is billed where the session is:
     `TE_DROID_SIDECALL=1`): Droid writes a session log of its own for the call, and cannot be
     left with no tool at all. Its usage is read from the call's result or from the settings file
     beside that log.
-  * Vibe: `vibe -p <prompt> --trust --auto-approve --disabled-tools bash` in a throwaway
-    directory, on the person's own model. The shell is the tool a side call must not reach (a
-    side call's prompt holds text a repository controls), and `--disabled-tools` denies its
-    execution while the CLI stays the one the harness verified (`tests/drivers/vibe_local.py`);
-    the prompt also asks for text only. `vibe -p` writes a native session of its own under
+  * Vibe: `vibe -p <prompt> --trust --enabled-tools read_file --disabled-tools read_file` in a throwaway
+    directory, on the person's own model. Headless `--enabled-tools` excludes all other
+    tools, then `--disabled-tools` denies the remaining read tool: no tool can execute, even
+    if the provider returns a tool call. The local harness verifies shell and write denial.
+    The prompt also asks for text only. `vibe -p` writes a native session of its own under
     `$VIBE_HOME`, so the call is opt-in (`vibe_sidecall` / `TE_VIBE_SIDECALL=1`, Droid's
     arrangement) and is charged from that session, read by the reader that prices Vibe
     sessions (`trace.vibe.usage`), never guessed from the reply.
@@ -1006,11 +1006,11 @@ def vibe_enabled(env=None):
     return str(env.get("TE_VIBE_SIDECALL") or "").strip().lower() in ("1", "true", "yes", "on")
 
 
-# A side call only answers, and its prompt quotes text a repository controls, so the one tool
-# that could act on it -- the shell -- is denied by name: `--disabled-tools` refuses its
-# execution while bash stays advertised, the form `tests/drivers/vibe_local.py` verifies on
-# the tested CLI. The prompt itself also asks for text only.
-VIBE_DISABLED_TOOLS = "bash"
+# Headless Vibe first restricts execution to --enabled-tools, then applies
+# --disabled-tools. Denying the same sole allowed name leaves no executable tool,
+# including tools from user plugins or MCP servers. An empty allowlist does not
+# reliably mean "no tools", so use the known built-in read tool as the filter.
+VIBE_TOOL_FILTER = "read_file"
 
 
 def _vibe_unified_root(env=None):
@@ -1034,8 +1034,8 @@ def _vibe_session_cwd(session):
 
 
 def vibe_call(prompt, model="", cli="vibe", timeout=TIMEOUT_S):
-    """A headless completion through `vibe -p --trust --auto-approve`, in a throwaway
-    directory, with the shell denied (`--disabled-tools`, see `VIBE_DISABLED_TOOLS`) and the
+    """A headless completion through `vibe -p --trust`, in a throwaway
+    directory, with every tool denied (see `VIBE_TOOL_FILTER`) and the
     prompt asked for text only. OFF unless the person turned it on (`vibe_enabled` or the
     `vibe_sidecall` setting): the call writes a native session of its own under `$VIBE_HOME`,
     the way Droid's call writes its log. That session is also the charge: its usage is read
@@ -1043,7 +1043,8 @@ def vibe_call(prompt, model="", cli="vibe", timeout=TIMEOUT_S):
     billed from what the CLI recorded, never guessed from the reply. `TE_SIDECALL=1` makes
     the plugin's own hooks no-ops inside the nested session, so the call cannot recurse."""
     cmd = [*program(cli), "-p", "Answer with text only; do not call any tool.\n\n" + prompt,
-           "--trust", "--auto-approve", "--disabled-tools", VIBE_DISABLED_TOOLS]
+           "--trust", "--enabled-tools", VIBE_TOOL_FILTER,
+           "--disabled-tools", VIBE_TOOL_FILTER]
     if model:
         cmd += ["--model", model]
     root = _vibe_unified_root()
@@ -1067,12 +1068,9 @@ def vibe_call(prompt, model="", cli="vibe", timeout=TIMEOUT_S):
     # The call's session is the new one that ran in this throwaway directory, not merely
     # the newest: a concurrent Vibe session can leave the newest session under the home.
     ours = {os.path.normpath(cwd), os.path.normpath(os.path.realpath(cwd))}
+    # If identity cannot be established, leave usage unknown; the caller estimates
+    # overhead rather than charging a concurrent session.
     native = next((p for p in fresh if _vibe_session_cwd(p) in ours), None)
-    if native is None and fresh:
-        try:
-            native = max(fresh, key=lambda p: os.stat(p).st_mtime)
-        except OSError:
-            native = None
     if native:
         from ..trace.vibe import usage as vibe_usage
         usage = vibe_usage(native)

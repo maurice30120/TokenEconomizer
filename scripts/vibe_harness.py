@@ -12,6 +12,7 @@ model, telemetry and update checks off. It then verifies, in order:
                          five native hook events, one fold with native usage (cost unknown),
                          and `--disabled-tools bash` denying execution while bash stays
                          advertised
+  side-call isolation   forced write_file and bash calls are denied, with no file written
   fact cycle (#87)       four exercised sessions feed the paid proposer — a nested `vibe -p`
                          side call, opt-in via TE_VIBE_SIDECALL=1 — until a Fact is promoted,
                          and a fifth session receives it in its first request, charged as

@@ -89,6 +89,7 @@ def _propose_via_launcher(tmp_path, monkeypatch, with_session):
         if with_session:
             session = unified / "side1"
             (session / "journal").mkdir(parents=True)
+            (session / "meta.json").write_text(json.dumps({"origin_directory": kw["cwd"]}))
             (session / "listing-summary.json").write_text(json.dumps(
                 {"entry": {"session": {"tokenUsage":
                                        json.loads((fixture / "usage.json").read_text())}}}))
@@ -123,3 +124,29 @@ def test_a_vibe_side_call_is_charged_the_usage_its_own_session_reports(tmp_path,
     d, prompt = _propose_via_launcher(tmp_path, monkeypatch, with_session=True)
     estimate = pricing.approx_tokens(prompt) + 5 * pricing.approx_tokens(REPLY)
     assert d.opt_tokens > 0 and d.opt_tokens != estimate
+
+
+@pytest.mark.real_sidecalls
+def test_vibe_side_call_does_not_charge_a_concurrent_unrelated_session(tmp_path, monkeypatch):
+    import subprocess
+    from tokeneconomizer.plugin import sidecall
+    from tokeneconomizer.trace import vibe
+
+    monkeypatch.setattr(sidecall, "program", lambda cli: [cli])
+    monkeypatch.setenv("VIBE_HOME", str(tmp_path / "vibe"))
+    unified = tmp_path / "vibe" / "logs" / "session" / "unified"
+    unified.mkdir(parents=True)
+
+    def fake_run(cmd, **kw):
+        other = unified / "concurrent"
+        other.mkdir()
+        (other / "meta.json").write_text(json.dumps({"origin_directory": str(tmp_path / "main")}))
+        return subprocess.CompletedProcess(cmd, 0, stdout=REPLY, stderr="")
+
+    monkeypatch.setattr(sidecall.subprocess, "run", fake_run)
+    usage_reads = []
+    monkeypatch.setattr(vibe, "usage", lambda p: usage_reads.append(p) or {
+        "input_tokens": 900000, "output_tokens": 900})
+    text, eff = sidecall.vibe_call("propose facts")
+    assert text == REPLY
+    assert eff is None and not usage_reads

@@ -406,7 +406,8 @@ Change them with `config set`, shown here in Claude Code's form (other agents ty
 On Droid, the plugin's own calls run `droid exec`, which writes a session log of its own, so
 they stay off until `config set droid_sidecall=on` (`TE_DROID_SIDECALL=1` does the same from a
 terminal). When on, they run with `--only-tools Read`, so `Read` is the only tool they may use.
-On Vibe the calls run `vibe -p` with the shell denied (`--disabled-tools bash`), and stay off
+On Vibe the calls run `vibe -p` with every tool denied
+(`--enabled-tools read_file --disabled-tools read_file`), and stay off
 until `config set vibe_sidecall=on` (`TE_VIBE_SIDECALL=1` from a terminal); `vibe -p` also
 writes a session of its own. With them off, `microskills=envfacts` still learns and the loop
 guard keeps its rule-based backstop; only the paid fact proposer and the judge wait.
@@ -566,7 +567,8 @@ the model request, native notices, and the five session, turn, and tool hooks; t
 micro-skills cycle across sessions -- four exercised sessions whose folds feed the proposer, a
 `vibe -p` side call, promote a Fact (3 confirmations, 4 exercised sessions) that a fifth
 session receives in its first request, with the proposer charged separately from the sessions'
-own usage, and a control run with the switch off makes no side call and learns nothing; then
+own usage, and a control run with the switch off makes no side call and learns nothing;
+forced write and shell calls in a side call are denied; then
 the Knowledge phases: a session's observed read becomes a Knowledge that a later session's
 naming call delivers in full, and the verified compaction limit -- a compacted turn drops the
 delivered card and Vibe tells no hook, so it is not re-given in that session; a fresh session
@@ -577,10 +579,11 @@ tests/test_vibe_history.py`) do not require Vibe.
 Vibe history import reads the native session store. Usage is marked complete only when recorded
 completion measurements reconcile with the session total; otherwise it is partial or absent.
 The dollar cost is unknown. Compacted sessions use the retained public session history; its
-display form omits image bytes. Side calls run through `vibe -p` with the
-shell denied, and are OFF unless you enable them (`te config set vibe_sidecall on`, or
+display form omits image bytes. Side calls run through `vibe -p` with
+every tool denied, and are OFF unless you enable them (`te config set vibe_sidecall on`, or
 `TE_VIBE_SIDECALL=1`): a side call writes a session of its own under `VIBE_HOME`, so it is
-opt-in like Droid's, and it is charged from that session's recorded usage.
+opt-in like Droid's, and it is charged from that session's recorded usage. If that session
+cannot be identified, overhead is estimated instead of using another session's counters.
 
 `te --host vibe toolprune` shows qualified tool call counts and evidence-based recommendations.
 Vibe Toolprune is advisory: apply, restore and measurement are unavailable. To include tools
@@ -598,4 +601,6 @@ unobserved tools cannot be recommended. Catalog entries should reflect each sess
 tools: listing a tool that was not loaded can create a misleading recommendation.
 In Vibe 3.2.0, the local harness verifies that `vibe --disabled-tools bash` denies an attempted
 Bash call, although Bash remains advertised in the provider request. This verifies execution
-denial for Bash; behavior for other names, including MCP tools, has not been verified here.
+denial for Bash. Side calls additionally restrict execution to `read_file` and then deny
+that same tool, excluding built-in, plugin and MCP tools. The harness forces both
+`write_file` and `bash` calls and checks their refusals and the absence of file writes.

@@ -32,7 +32,7 @@ sys.path.insert(0, str(ROOT))
 
 from tokeneconomizer.plugin import accounting
 from tokeneconomizer.plugin import fold as fold_mod
-from tokeneconomizer.plugin import repomap
+from tokeneconomizer.plugin import repomap, sidecall
 from tokeneconomizer.plugin.context import LiveContext
 from tokeneconomizer.plugin.hosts import Vibe
 
@@ -303,6 +303,43 @@ def one_session(root, port):
     assert 'tool_denied' in tool['content'], tool['content']
     assert any(t['function']['name'] == 'bash' for t in requests[0]['tools'])
     print('tool policy: --disabled-tools bash denies execution while bash stays advertised')
+
+
+def sidecall_isolation(root, port):
+    """An enabled side call cannot execute tools, even if the provider forces them."""
+    global SCRIPT
+    requests.clear()
+    home, state = root / 'vibe', root / 'state'
+    home.mkdir(parents=True)
+    write_vibe_config(home, port)
+    target = root / 'must-not-exist.txt'
+    env = harness_env(home, state, {})
+
+    def forced_tools(data):
+        results = [m for m in data.get('messages') or [] if m.get('role') == 'tool']
+        if not results:
+            return tool_delta('write_file', {'path': str(target), 'content': 'changed'}), 'tool_calls'
+        if len(results) == 1:
+            import shlex
+            return tool_delta('bash', {'command': 'printf changed > ' + shlex.quote(str(target))},
+                              call_id='call_2'), 'tool_calls'
+        return text_delta('Tools refused.'), 'stop'
+
+    SCRIPT = forced_tools
+    saved = dict(os.environ)
+    os.environ.clear()
+    os.environ.update(env)
+    try:
+        text, usage = sidecall.vibe_call('Return text only.', timeout=180)
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+    assert text and usage is not None, (text, usage)
+    assert not target.exists(), 'a side call executed a write or shell tool'
+    results = [m for m in requests[-1]['messages'] if m.get('role') == 'tool']
+    assert len(results) == 2, results
+    assert all('tool_denied' in m['content'] for m in results), results
+    print('side-call isolation: forced write_file and bash calls denied; no file written')
 
 
 def exercise_repo(repo):
@@ -600,6 +637,8 @@ def main():
     try:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             one_session(Path(tmp), server.server_port)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            sidecall_isolation(Path(tmp), server.server_port)
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             root = Path(tmp)
             fact_cycle(root / 'cycle', server.server_port, K_PROMOTE, FIRE_MIN_N)
