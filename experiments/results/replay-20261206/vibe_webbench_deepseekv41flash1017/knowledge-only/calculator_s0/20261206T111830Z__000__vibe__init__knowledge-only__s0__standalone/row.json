@@ -1,0 +1,94 @@
+{
+  "instance": "init",
+  "repo": "calculator",
+  "model": "deepseek-v4-1-flash-1017",
+  "agent": "vibe",
+  "arm": "knowledge-only",
+  "effort": "high",
+  "cli_version": "vibe 3.2.1",
+  "domain": "webbench",
+  "webbench_project": "calculator",
+  "knowledge_workspace": "/Users/damien/Documents/TokenEconomizer/experiments/results/replay-20261206/vibe_webbench_deepseekv41flash1017/knowledge-only/calculator_s0/20261206T111830Z__000__vibe__init__knowledge-only__s0__standalone/ws-attempt2",
+  "input_tokens": 19059,
+  "cache_read_input_tokens": 101504,
+  "cache_creation_input_tokens": 0,
+  "output_tokens": 7654,
+  "tokens_total": 128217,
+  "num_turns": 10,
+  "n_api_calls": 10,
+  "tokens_source": "vibe_export",
+  "cost_usd_vendor": null,
+  "usage_incomplete": false,
+  "output_tokens_missing": false,
+  "num_turns_recovered": false,
+  "is_error": false,
+  "vibe_outcome": "finished",
+  "api_cost_estimate": {
+    "usd": 0.015613028,
+    "basis": "mistral_standard_api_reference",
+    "model": "deepseek-v4-1-flash-1017",
+    "rates_per_million": {
+      "input": 0.3,
+      "cache_read": 0.007,
+      "output": 1.2
+    },
+    "source": "https://docs.mistral.ai/inference/pricing",
+    "verified_on": "2026-12-06"
+  },
+  "resolved": true,
+  "resolved_p1": false,
+  "resolved_p2": true,
+  "webbench_attempt_results": [
+    false,
+    true
+  ],
+  "webbench_attempts": 2,
+  "webbench_answered_files": [
+    [
+      "index.html"
+    ],
+    [
+      "index.html"
+    ]
+  ],
+  "wall_s": 88.4,
+  "untooled_excluded": [],
+  "net_guard_blocks": 0,
+  "net_guard_installed": true,
+  "answer_key_attempts": 0,
+  "knowledge_after_tool_calls": 8,
+  "knowledge_injected_chars": 0,
+  "knowledge_channel_installed": true,
+  "knowledge_attempts": {
+    "attested": true,
+    "series": "calculator--c71ee4119ae75d909b152991cf882a96dbba64ee38cc36542cdbfce40cf2f857",
+    "task": "init",
+    "executed": 2,
+    "attempts": [
+      {
+        "id": "init#attempt1",
+        "index": 1,
+        "root": "/Users/damien/Documents/TokenEconomizer/experiments/results/replay-20261206/vibe_webbench_deepseekv41flash1017/knowledge-only/calculator_s0/20261206T111830Z__000__vibe__init__knowledge-only__s0__standalone/ws-attempt1",
+        "transcript": "transcript-attempt1.jsonl",
+        "captures": false
+      },
+      {
+        "id": "init#attempt2",
+        "index": 2,
+        "root": "/Users/damien/Documents/TokenEconomizer/experiments/results/replay-20261206/vibe_webbench_deepseekv41flash1017/knowledge-only/calculator_s0/20261206T111830Z__000__vibe__init__knowledge-only__s0__standalone/ws-attempt2",
+        "transcript": "transcript-attempt2.jsonl",
+        "captures": false
+      }
+    ]
+  },
+  "knowledge_observed_transcript": "/Users/damien/Documents/TokenEconomizer/experiments/results/replay-20261206/vibe_webbench_deepseekv41flash1017/knowledge-only/calculator_s0/20261206T111830Z__000__vibe__init__knowledge-only__s0__standalone/vibe-export-ypv0uvug/session",
+  "seed": 0,
+  "run_dir": "/Users/damien/Documents/TokenEconomizer/experiments/results/replay-20261206/vibe_webbench_deepseekv41flash1017/knowledge-only/calculator_s0/20261206T111830Z__000__vibe__init__knowledge-only__s0__standalone",
+  "optimizer_tokens": 0,
+  "knowledge_config": {
+    "enabled": true,
+    "max_cards": 4,
+    "max_tokens": 300,
+    "propose_every": 5
+  }
+}

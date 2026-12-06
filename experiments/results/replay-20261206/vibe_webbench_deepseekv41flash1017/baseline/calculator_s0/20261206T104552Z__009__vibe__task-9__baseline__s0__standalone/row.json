@@ -1,0 +1,57 @@
+{
+  "instance": "task-9",
+  "repo": "calculator",
+  "model": "deepseek-v4-1-flash-1017",
+  "agent": "vibe",
+  "arm": "baseline",
+  "effort": "high",
+  "cli_version": "vibe 3.2.1",
+  "domain": "webbench",
+  "webbench_project": "calculator",
+  "input_tokens": 11297,
+  "cache_read_input_tokens": 50432,
+  "cache_creation_input_tokens": 0,
+  "output_tokens": 1252,
+  "tokens_total": 62981,
+  "num_turns": 5,
+  "n_api_calls": 5,
+  "tokens_source": "vibe_export",
+  "cost_usd_vendor": null,
+  "usage_incomplete": false,
+  "output_tokens_missing": false,
+  "num_turns_recovered": false,
+  "is_error": false,
+  "vibe_outcome": "finished",
+  "api_cost_estimate": {
+    "usd": 0.0052445239999999995,
+    "basis": "mistral_standard_api_reference",
+    "model": "deepseek-v4-1-flash-1017",
+    "rates_per_million": {
+      "input": 0.3,
+      "cache_read": 0.007,
+      "output": 1.2
+    },
+    "source": "https://docs.mistral.ai/inference/pricing",
+    "verified_on": "2026-12-06"
+  },
+  "resolved": true,
+  "resolved_p1": true,
+  "resolved_p2": true,
+  "webbench_attempt_results": [
+    true
+  ],
+  "webbench_attempts": 1,
+  "webbench_answered_files": [
+    [
+      "index.html"
+    ]
+  ],
+  "wall_s": 39.0,
+  "untooled_excluded": [],
+  "net_guard_blocks": 0,
+  "net_guard_installed": true,
+  "answer_key_attempts": 0,
+  "seed": 0,
+  "run_dir": "/Users/damien/Documents/TokenEconomizer/experiments/results/replay-20261206/vibe_webbench_deepseekv41flash1017/baseline/calculator_s0/20261206T104552Z__009__vibe__task-9__baseline__s0__standalone",
+  "optimizer_tokens": 0
+}

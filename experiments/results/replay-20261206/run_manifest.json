@@ -1,0 +1,65 @@
+{
+  "model": "deepseek-v4-1-flash-1017",
+  "provider": "mistral",
+  "backend": "mistral",
+  "vibe_version": "3.2.1",
+  "source_code": {
+    "head": "c5c2e01f11234843e71e331b4b0b4509cece7695",
+    "worktree_sha256": "8563a6285862a53c349e40be5936b48b47485959717ab8f3ba59303699c26aae"
+  },
+  "branch": "feat/92-vibe-bench-lane",
+  "webbench_revision": "7b31ca2b786eef120dd49ce63dd03d0c0006046d",
+  "campaign": {
+    "project": "calculator",
+    "tasks_per_arm": 21,
+    "arms": [
+      "baseline",
+      "knowledge-only"
+    ],
+    "seed": 0,
+    "grading_mode": "full/production"
+  },
+  "decisions": {
+    "stream_policy": "Web-Bench ordered stream, unchanged",
+    "task_timeout_s": 240,
+    "retry_per_task": 2,
+    "on_fail": "continue",
+    "max_workers": 2
+  },
+  "approval": "Maintainer approved tier 1 of the #92 replay (42 task-runs, ~0.88 USD estimate)",
+  "pricing": {
+    "basis": "Mistral global Standard API reference estimate",
+    "source": "https://docs.mistral.ai/inference/pricing",
+    "verified_on": "2026-12-06"
+  },
+  "results": {
+    "completed_cells": 2,
+    "planned_cells": 2,
+    "per_arm": {
+      "baseline": {
+        "configured_tasks": 21,
+        "resolved_tasks": 21,
+        "resolved_first_attempt": 13,
+        "unreached_tasks": 0,
+        "errors": 0,
+        "usage_incomplete": 0,
+        "effective_tokens_including_overhead": 1592090.8,
+        "mean_effective_tokens": 75813.8,
+        "api_reference_estimate_usd": 0.47762729200000004
+      },
+      "knowledge-only": {
+        "configured_tasks": 21,
+        "resolved_tasks": 21,
+        "resolved_first_attempt": 14,
+        "unreached_tasks": 0,
+        "errors": 0,
+        "usage_incomplete": 0,
+        "effective_tokens_including_overhead": 1618805.8,
+        "mean_effective_tokens": 77086.0,
+        "api_reference_estimate_usd": 0.485641696
+      }
+    },
+    "wall_clock_minutes": 86,
+    "note": "Both arms ran the whole 21-task stream; the historical tree vibe-full-20261206 stopped early at 17/21 and 3/21."
+  }
+}
