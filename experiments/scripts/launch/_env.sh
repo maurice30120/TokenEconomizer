@@ -253,8 +253,8 @@ te_check_routing() {
   case "$1" in
     claude)  te_drop_anthropic_endpoint ;;
     codex)   te_check_openai_base_url ;;
-    copilot|pi) ;;
-    *) echo "!! unknown agent '$1' (claude | copilot | codex | pi)" >&2; exit 2 ;;
+    copilot|pi|vibe) ;;
+    *) echo "!! unknown agent '$1' (claude | copilot | codex | pi | vibe)" >&2; exit 2 ;;
   esac
   # The stub writes plausible rows with a FIXED resolve pattern and no agent behind them.
   # Its output is indistinguishable from a real sweep once it is sitting in results/, so say
@@ -285,6 +285,8 @@ te_check_routing() {
       # a box where the lane runs fine. Name the provider the lane pins instead -- an
       # unprefixed model on a lane with no TE_PI_PROVIDER would be sent to that default.
       echo "[env] routing: pi CLI, provider ${TE_PI_PROVIDER:-(unset -- the lane pins one)}, on its own auth (pi auth check)" ;;
+    vibe)
+      echo "[env] routing: Vibe CLI, pinned Mistral API model; sourced API estimates, not invoices" ;;
   esac
 }
 

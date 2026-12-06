@@ -1,7 +1,7 @@
 # Reproducing the experiments
 
 This directory is the code behind the paper's results: a harness that runs Claude Code, Codex,
-the Copilot CLI and pi on SWE-Bench and Web-Bench, the launchers, and the aggregation scripts. It
+the Copilot CLI, pi and Vibe (Web-Bench), the launchers, and the aggregation scripts. It
 is not part of the plugin; the method is described in the [main README](../README.md).
 
 | Path | Contents |
@@ -107,6 +107,47 @@ which is not a cost basis.
 ~/.pi/agent/bin/pi auth check --provider mistral
 export TE_PI_PROVIDER=mistral        # the lane pins it into every invocation
 ```
+
+**3c. Vibe on Web-Bench.** The lane requires Vibe 3.2.0 or 3.2.1, a Mistral API credential
+available to Vibe (`MISTRAL_API_KEY` or its system keyring), and a pinned priced model.
+Initially the verified tariff is `deepseek-v4-1-flash-1017` on Mistral's global Standard API
+($0.30 input, $0.007 cached input, $1.20 output per million tokens;
+[source](https://docs.mistral.ai/inference/pricing), checked 2026-12-06).
+
+```bash
+AGENT=vibe MODEL=mistral/deepseek-v4-1-flash-1017 DOMAIN=webbench \
+  ARMS="baseline knowledge-only" REPOS=calculator SEEDS=0 LIMIT=4 \
+  RUNNER=te_harness.webbench:make_runner bash scripts/launch/main_sweep.sh
+```
+
+Remove `LIMIT=4` for the whole 21-task calculator stream. A short pilot verifies execution
+and grading; it does not establish token savings. The supported arms are `baseline`,
+`baseline-low`, `baseline-medium`, `inject-only`, `knowledge-only`, and
+`knowledge-microskills`. SWE-Bench, spiral arms, external scaffolds and subagent exports are
+refused rather than run with inactive mechanisms or missing costs.
+
+Each task has its own Vibe home with a pinned provider/model and no operator plugins.
+The native `pre_tool` hook relays the common answer-key guard, and `post_tool` relays
+Knowledge through the driver's socket. Knowledge observations come from the final attempt's
+native session (structured read results, never hook-added text); its workspace is retained
+for proof checks. Earlier retry observations are conservatively omitted. Every task export
+is retained, and `run_config.json` records the exact tariff and a fingerprint of the current
+working files, including uncommitted changes. A run need not use the last commit's code.
+
+A row is priced from the export's `usage`: `input_tokens` (fresh plus cached, so
+`cached_input_tokens` is subtracted once), `output_tokens` and `total_tokens`. An optional
+`cache_write_tokens` is mapped to cache writes and never subtracted from input, because Vibe
+reports a write beside the input rather than inside it; such a row keeps an absent dollar
+figure rather than billing the writes at nothing, since the published tariff names no
+write rate.
+
+`row.json` keeps `cost_usd_vendor: null` separate from `api_cost_estimate`. The index exposes
+`api_estimated_cost_usd`, `api_estimated_overhead_usd`, `api_estimated_total_usd`, source and
+verification date. Optimizer calls use the same pinned model and cache-aware curve, so their
+effective-token overhead converts at that model's input rate. The summary gives the known
+API subtotal and its task count; Vibe does not use the legacy generic dollar multiplier.
+These are API estimates, not subscription invoices. A missing or inconsistent export stops
+the lane rather than filing a zero-cost task.
 
 **4. Keys and paths.** `cp .env.example .env`, then fill it in with absolute paths (the file
 does not expand variables):

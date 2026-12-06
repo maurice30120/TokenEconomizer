@@ -88,6 +88,7 @@ from te_bench.nudge_guard import NudgeGuard
 from . import copilot
 from . import codex
 from . import pi
+from . import vibe
 from te_bench import codex_spiral
 
 from .guards import net_guard
@@ -2626,6 +2627,169 @@ class PiWebBenchRunner(WebBenchRunner):
         return text, pricing.effective_tokens(rec)
 
 
+class VibeWebBenchRunner(WebBenchRunner):
+    """Native Vibe on Web-Bench; baseline, micro-skills and Knowledge arms.
+
+    Spiral and external scaffolds are refused until their Vibe seams are implemented.
+    The evaluator, workspaces, grades and cross-task lifecycle are shared unchanged.
+    """
+
+    def __init__(self, agent="vibe", model=None, repo=None, scaffold=None):
+        if scaffold or os.environ.get("TE_SCAFFOLD"):
+            raise RuntimeError("Vibe does not support external benchmark scaffolds yet")
+        if os.environ.get("TE_OPTIMIZER_MODEL"):
+            raise RuntimeError("Vibe optimizer must use the task's own model; unset TE_OPTIMIZER_MODEL")
+        self.agent = agent
+        self.model = vibe.normalize_model(model or os.environ.get("MODEL"))
+        self.provider = "mistral"
+        self.optimizer_model = self.model
+        self.effort = os.environ.get("TE_EFFORT_LEVEL", "high")
+        if self.effort not in ("off", "low", "medium", "high", "xhigh", "max"):
+            raise RuntimeError(f"Unsupported Vibe thinking level: {self.effort!r}")
+        self.agent_bin, self.cli_version = vibe.require_install()
+        self.api_key = vibe.resolve_api_key(self.agent_bin)
+        self.protected_tools = vibe.PROTECTED_TOOLS
+        self.routing_base = vibe.ENDPOINT
+        self.optimizer_transport = "vibe-cli"
+        self.source_identity = vibe.source_identity()
+        self.repo = os.path.realpath(repo) if repo else webbench_repo()
+        self.node = node_bin()
+        self.scaffold = self.scaffold_name = None
+        self.optimizer_max_tokens = int(os.environ.get("TE_OPTIMIZER_MAX_TOKENS", "16384"))
+        self.task_timeout = webbench_task_timeout()
+        self.retry = max(1, int(os.environ.get("TE_WEBBENCH_RETRY", "2")))
+        self.max_workers = int(os.environ.get("TE_WEBBENCH_MAX_WORKERS", "4"))
+        self.verdict_timeout = int(os.environ.get("TE_WEBBENCH_VERDICT_TIMEOUT", "1800"))
+        self._knowledge_socket = None
+        self._init_stream_state()
+
+    def agent_home(self, run_dir_path):
+        return os.path.join(run_dir_path, ".vibe-home")
+
+    def prepare_agent_home(self, home):
+        vibe.write_config(home, self.model)
+
+    def _write_hooks(self, home):
+        self.prepare_agent_home(home)
+        script = os.path.join(os.path.dirname(net_guard.__file__), "vibe_hook.py")
+        import shlex
+        command = " ".join(shlex.quote(p) for p in (sys.executable, script))
+        Path(home, "hooks.toml").write_text("".join(
+            f'[[hooks]]\nname = "te-benchmark-{kind}"\ntype = "{kind}"\n'
+            f'command = {json.dumps(command)}\n'
+            for kind in ("pre_tool", "post_tool")), encoding="utf-8")
+
+    def _install_net_guard(self, home, run_dir_path=None):
+        self._write_hooks(home)
+        script = os.path.join(os.path.dirname(net_guard.__file__), "vibe_hook.py")
+        check = subprocess.run([sys.executable, script], input=json.dumps({
+            "hook_event_name": "pre_tool", "tool_name": "bash",
+            "tool_input": {"command": self.NET_GUARD_PROBE}}),
+            capture_output=True, text=True, timeout=30)
+        if check.returncode or json.loads(check.stdout).get("decision") != "deny":
+            raise RuntimeError("Vibe answer-key guard failed its probe; refusing the benchmark")
+        return True
+
+    def _register_knowledge_hook(self, home, run_dir_path, channel):
+        self._knowledge_socket = channel.path
+        self._write_hooks(home)
+        return channel.probe(sys.executable)
+
+    def _make_guard(self, run_kwargs):
+        if run_kwargs.get("spiral_guard"):
+            raise RuntimeError("Vibe spiral arms need a streaming guard adapter; use baseline, "
+                               "inject-only, knowledge-only or knowledge-microskills")
+        return None
+
+    def run_task(self, task, *, arm, knowledge_after_tool=None, **kwargs):
+        if arm not in ("baseline", "baseline-low", "baseline-medium", "inject-only",
+                       "knowledge-only", "knowledge-microskills"):
+            raise RuntimeError(f"Vibe benchmark arm {arm!r} is not implemented")
+        self._last_native_session = None
+        row, out_dir = super().run_task(task, arm=arm, knowledge_after_tool=knowledge_after_tool,
+                                       **kwargs)
+        if knowledge_after_tool is not None and self._last_native_session:
+            row["knowledge_observed_transcript"] = self._last_native_session
+        return row, out_dir
+
+    def _write_run_config(self, run_dir_path, task, arm, injected, exclude_tools,
+                          max_turns, run_kwargs, sess, project):
+        super()._write_run_config(run_dir_path, task, arm, injected, exclude_tools,
+                                  max_turns, run_kwargs, sess, project)
+        path = Path(run_dir_path, "run_config.json")
+        cfg = json.loads(path.read_text())
+        from tokeneconomizer import api_pricing
+        cfg["api_pricing"] = {"provider": self.provider, "model": self.model,
+                              "rates_per_million": api_pricing.MISTRAL_RATES[self.model],
+                              "source": api_pricing.SOURCE, "verified_on": api_pricing.VERIFIED_ON,
+                              "basis": "mistral_standard_api_reference"}
+        cfg["source_code"] = self.source_identity
+        # The base method records Claude's web tools; state Vibe's actual mask.
+        cfg["tools"]["excluded_applied"] = list(dict.fromkeys(
+            [t for t in exclude_tools or [] if t not in self.protected_tools]
+            + ["web_search", "web_fetch", "task", "run_subagent"]))
+        path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+
+    def _segment(self, workspace, prompt, transcript_fh, exclude_tools, max_turns, guard):
+        home = self.agent_home(os.path.dirname(workspace))
+        self.prepare_agent_home(home)
+        output = tempfile.mkdtemp(prefix="vibe-export-", dir=os.path.dirname(workspace))
+        # The hook gets its task socket and log through environment, not the config.
+        env = vibe.run_env(home)
+        env["MISTRAL_API_KEY"] = self.api_key
+        env[net_guard.LOG_ENV] = self._net_guard_log(home)
+        if self._knowledge_socket:
+            env["TE_VIBE_KNOWLEDGE_SOCKET"] = self._knowledge_socket
+        result, export = vibe.invoke(
+            prompt, binary=self.agent_bin, home=home, model=self.model, workspace=workspace,
+            output_dir=output, timeout=self.task_timeout, max_turns=max_turns,
+            thinking=self.effort, exclude_tools=exclude_tools, env=env)
+        from tokeneconomizer.trace.vibe import to_claude
+        native = os.path.join(output, "session")
+        self._last_native_session = native
+        converted = to_claude(native, os.path.join(output, "trace.jsonl"))
+        if converted is None:
+            raise RuntimeError(f"Vibe exported no readable trajectory: {output}")
+        transcript_fh.write(Path(converted).read_text(encoding="utf-8"))
+        transcript_fh.flush()
+        return result
+
+    def _segment_usage(self, result):
+        return {k: (result or {}).get(k) or 0 for k in (
+            "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens")}
+
+    def _row_from_segment(self, result):
+        return dict(result or {}, cost_usd_vendor=None)
+
+    def _merge_segments(self, a, b):
+        row = dict(b)
+        for key in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens",
+                    "output_tokens", "tokens_total", "num_turns", "n_api_calls"):
+            row[key] = (a.get(key) or 0) + (b.get(key) or 0)
+        from tokeneconomizer import api_pricing
+        row["api_cost_estimate"] = api_pricing.estimate(row, self.model)
+        return row
+
+    def optimizer_call(self, prompt, model="agent"):
+        from .swebench import _log_optimizer_call
+        with tempfile.TemporaryDirectory(prefix="te-vibe-optimizer-") as root:
+            home = os.path.join(root, "vibe")
+            self.prepare_agent_home(home)
+            usage, data = vibe.invoke(
+                prompt, binary=self.agent_bin, home=home, model=self.model, workspace=root,
+                output_dir=os.path.join(root, "export"), timeout=self.verdict_timeout,
+                max_turns=1, thinking=self.effort, no_tools=True,
+                env=dict(vibe.run_env(home), MISTRAL_API_KEY=self.api_key))
+            from tokeneconomizer.trace.vibe import messages
+            native = os.path.join(root, "export", "session")
+            text = "\n".join(
+                b.get("text", "") for entry in messages(native)
+                if entry.get("message", {}).get("role") == "assistant"
+                for b in entry["message"].get("content", []) if b.get("type") == "text")
+            _log_optimizer_call(self.model, prompt, text, usage)
+            return text, pricing.effective_tokens(dict(usage, model=self.model, agent=self.agent))
+
+
 class CodexWebBenchRunner(WebBenchRunner):
     """AgentRunner: Codex against Web-Bench, graded by Web-Bench's own evaluator.
 
@@ -3044,6 +3208,7 @@ RUNNERS = {
     "copilot": CopilotWebBenchRunner,
     "codex": CodexWebBenchRunner,
     "pi": PiWebBenchRunner,
+    "vibe": VibeWebBenchRunner,
 }
 
 

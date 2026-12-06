@@ -38,7 +38,7 @@ from tokeneconomizer import ledger                     # noqa: E402
 from tokeneconomizer import pricing             # noqa: E402
 
 FIELDS = [
-    "arm", "repo", "seed", "instance", "repo_full", "mode",
+    "arm", "repo", "seed", "instance", "repo_full", "mode", "agent",
     "resolved",
     # Web-Bench grades a task with up to `retry` attempts, so it carries two resolve
     # metrics: pass@1 (first attempt -- Web-Bench's own headline) and pass@N (any attempt).
@@ -68,6 +68,8 @@ FIELDS = [
     # while its dollars do not -- so the absence gets its own column rather than reading
     # as a free task.
     "cost_usd", "vendor_cost_missing", "vendor_cost_missing_reason",
+    "api_estimated_cost_usd", "api_estimated_overhead_usd", "api_estimated_total_usd",
+    "api_estimate_basis", "api_price_source", "api_price_verified_on",
     "effective_tokens", "overhead_tokens", "cost_effective_tokens",
     "wall_clock_s", "patch_bytes", "model", "effort",
     "run_dir", "source_path",
@@ -232,7 +234,7 @@ def vendor_usd(d):
 # requests and Codex bills a subscription, so a null `cost_usd_vendor` on those lanes is
 # the normal case, not a defect. Matched on the agent prefix,
 # so a suffixed label is covered without a new entry.
-AGENTS_WITHOUT_VENDOR_USD = ("copilot", "codex")
+AGENTS_WITHOUT_VENDOR_USD = ("copilot", "codex", "vibe")
 
 
 def vendor_cost_missing(d):
@@ -305,6 +307,14 @@ def _row_from(rj, d, arm, repo_cell, seed, source_path):
     incomplete, reason = usage_incomplete(d)
     ungraded, ungraded_reason = not_graded(d)
     vmissing, vreason = vendor_cost_missing(d)
+    api = d.get("api_cost_estimate") or {}
+    # Vibe tasks and their optimizer use the same pinned model and exact cache-aware
+    # curve. Its input rate converts overhead equivalents to dollars without inventing
+    # a vendor-reported charge.
+    api_usd = api.get("usd", "")
+    input_rate = (api.get("rates_per_million") or {}).get("input")
+    api_overhead = (oh * input_rate / 1e6 if api_usd != "" and input_rate is not None
+                    else "")
     return {
         "arm": arm, "repo": repo, "seed": d.get("seed", seed),
         "instance": inst, "repo_full": d.get("repo", ""), "mode": mode,
@@ -326,6 +336,12 @@ def _row_from(rj, d, arm, repo_cell, seed, source_path):
         "cache_read_input_tokens": d.get("cache_read_input_tokens", ""),
         "cache_creation_input_tokens": d.get("cache_creation_input_tokens", ""),
         "cost_usd": vendor_usd(d),
+        "api_estimated_cost_usd": api_usd,
+        "api_estimated_overhead_usd": api_overhead,
+        "api_estimated_total_usd": api_usd + api_overhead if api_overhead != "" else "",
+        "api_estimate_basis": api.get("basis", ""),
+        "api_price_source": api.get("source", ""),
+        "api_price_verified_on": api.get("verified_on", ""),
         "vendor_cost_missing": vmissing,
         "vendor_cost_missing_reason": vreason,
         "effective_tokens": round(eff, 1),
@@ -518,10 +534,16 @@ def summarize(rows):
         a = agg.setdefault(key, {"n": 0, "graded": 0, "resolved": 0, "errors": 0,
                                  "eff": 0.0, "turns": 0, "incomplete": 0,
                                  "ungraded": 0, "p1": 0, "p2": 0, "graded_pn": 0,
-                                 "vendor_missing": 0,
+                                 "vendor_missing": 0, "vibe": False,
+                                 "api_count": 0, "api_cost": 0.0, "api_overhead": 0.0,
                                  "n_reached": 0, "n_unreached": 0, "n_valid": 0,
                                  "eff_valid": 0.0})
         a["n"] += 1
+        a["vibe"] = a["vibe"] or r.get("agent") == "vibe"
+        if r.get("api_estimated_cost_usd", "") != "":
+            a["api_count"] += 1
+            a["api_cost"] += r["api_estimated_cost_usd"]
+            a["api_overhead"] += r["api_estimated_overhead_usd"]
         if r.get("usage_incomplete") is True:
             a["incomplete"] += 1
         if r.get("vendor_cost_missing") is True:
@@ -683,7 +705,13 @@ def main():
                     # and interrupted trials included, with the count of trials whose
                     # usage is a LOWER BOUND (never read as a complete figure).
                     "n_trials_total_known", "sum_effective_tokens_total_known",
-                    "n_total_known_incomplete"])
+                    "n_total_known_incomplete",
+                    # API reference estimates, never vendor invoices: the Vibe lane's
+                    # dollars come from a sourced tariff, so they get their own columns
+                    # rather than borrowing the generic per-token multiplier above.
+                    "n_api_estimated",
+                    "sum_api_estimated_cost_usd", "sum_api_estimated_overhead_usd",
+                    "sum_api_estimated_total_usd"])
         for (arm, repo, seed), a in agg.items():
             n, g = a["n"], a["graded"]
             reached = a["n_reached"]
@@ -696,14 +724,17 @@ def main():
                         a["p2"], round(a["p2"] / gp, 4) if gp else "",
                         a["errors"], a["incomplete"], a["ungraded"],
                         a["vendor_missing"],
-                        round(a["eff"], 1), round(cost, 4),
+                        round(a["eff"], 1), round(cost, 4) if not a["vibe"] else "",
                         a["turns"],
                         # Per-task means divide by the tasks that actually ran.
                         round(a["eff"] / reached, 1) if reached else "",
-                        round(cost / reached, 6) if reached else "",
+                        round(cost / reached, 6) if reached and not a["vibe"] else "",
                         reached, a["n_unreached"],
                         a["n_valid"], round(a["eff_valid"], 1),
-                        t["n"], round(t["eff"], 1), t["incomplete"]])
+                        t["n"], round(t["eff"], 1), t["incomplete"],
+                        a["api_count"], a["api_cost"] if a["api_count"] else "",
+                        a["api_overhead"] if a["api_count"] else "",
+                        a["api_cost"] + a["api_overhead"] if a["api_count"] else ""])
 
     print(f"arms: {arms}")
     bad = [r for r in rows if r.get("usage_incomplete") is True]

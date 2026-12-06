@@ -231,6 +231,8 @@ def cmd_status(args):
         out["vibe_usage"] = {key: sum(r.get("usage_status") == key for r in rows)
                              for key in ("complete", "partial", "absent")}
         out["vibe_usage"]["cost_usd"] = None
+        from .. import api_pricing
+        out["vibe_usage"].update(api_pricing.summarize(rows))
     # Sessions imported from the agent's history are counted apart from the plugin's own.
     inj_imported = int(inj.get("imported_sessions", 0) or 0)
     unt_imported = int(unt.get("imported_sessions", 0) or 0)
@@ -288,6 +290,10 @@ def cmd_status(args):
         usage = out["vibe_usage"]
         print(f"  usage        {usage['complete']} complete, {usage['partial']} partial, "
               f"{usage['absent']} absent; cost unknown")
+        if usage['estimated_cost_usd'] is not None:
+            print(f"  API estimate ${usage['estimated_cost_usd']:.8f} at Mistral Standard rates; "
+                  f"{usage['estimated_sessions']}/{usage['estimated_sessions'] + usage['unestimated_sessions']} "
+                  "sessions priced; excludes plugin overhead and subscription billing")
     if ledger["fallback_sessions"]:
         print(f"  pricing      {ledger['fallback_sessions']} of {ledger['priced_sessions']} "
               "priced sessions use the fallback curve (model not in the price table), so the "
