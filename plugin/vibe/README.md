@@ -18,7 +18,12 @@ driver the command wraps, `tests/drivers/vibe_local.py`. `TE_HOST=vibe` selects 
 `te`, and `TE_DISABLE=1` disables hook processing. History import reads Vibe sessions from
 `$VIBE_HOME/logs/session` (default `~/.vibe/logs/session`). Native usage is complete only when
 the recorded completion usage reconciles with the session total; missing evidence is marked
-partial or absent. Vibe does not supply a verified dollar cost, so it remains unknown.
+partial or absent. Billed dollar cost remains `unknown`. Complete sessions with a single
+recorded `deepseek-v4-1-flash-1017` model carry an API reference estimate at Mistral's global
+Standard rates, with the source, verification date and rates retained. This is a reference
+tariff, not proof of the session's provider or invoice. Missing identity, recorded model
+switches and partial usage remain unestimated. Status displays coverage and the known
+session subtotal, excluding plugin overhead; it does not establish subscription savings.
 
 The plugin's own model calls (the micro-skills proposer, the loop guard's judge) run `vibe -p`
 headless with every tool denied (`--enabled-tools read_file --disabled-tools read_file`).
@@ -28,6 +33,9 @@ unless enabled with `te config set vibe_sidecall on`
 or `TE_VIBE_SIDECALL=1`: a side call writes a session of its own under `$VIBE_HOME`, so it is
 opt-in like Droid's, and it is charged from that session's recorded usage. If that session
 cannot be identified, overhead is estimated instead of using another session's counters.
+The ledger stores only each side call's effective token total, not its raw usage breakdown.
+Existing records are not rewritten after accounting corrections, and their historical overhead
+cannot be recalculated from the ledger alone.
 
 Vibe may discard old journal segments and compacts its model context. Compacted sessions are
 read from retained public history, which omits image bytes. Completion usage may remain partial

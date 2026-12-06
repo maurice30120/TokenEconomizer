@@ -137,11 +137,12 @@ def test_each_domain_registers_exactly_the_agents_it_hosts():
     """
     from te_harness import swebench, webbench
     assert sorted(swebench.RUNNERS) == ["claude", "codex", "copilot"]
-    assert sorted(webbench.RUNNERS) == ["claude", "codex", "copilot", "pi"]
+    assert sorted(webbench.RUNNERS) == ["claude", "codex", "copilot", "pi", "vibe"]
     assert swebench.RUNNERS["codex"] is swebench.CodexSwebenchRunner
     assert webbench.RUNNERS["codex"] is webbench.CodexWebBenchRunner
     assert issubclass(webbench.CodexWebBenchRunner, webbench.WebBenchRunner)
     assert issubclass(webbench.PiWebBenchRunner, webbench.WebBenchRunner)
+    assert issubclass(webbench.VibeWebBenchRunner, webbench.WebBenchRunner)
 
 
 @pytest.mark.parametrize("label", ["claude-code", "copilot-cli", "openai", "nope"])

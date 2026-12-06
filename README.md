@@ -519,9 +519,12 @@ agent's own limits; afterwards, `te status` counts the redirects and "still stuc
 | [`docs`](docs/) | `PLUGIN.md` (design, verified agent behavior), `ARCHITECTURE.md` (how the package fits together) and `DROID.md` (the Factory Droid adapter) |
 | [`tests`](tests/) | Offline tests for the package and the plugin |
 
-The package is standard-library only. Run the tests with `python -m pytest tests` (add
-`experiments/tests` for the benchmark side), and build a self-contained plugin bundle with
-`python3 scripts/build_plugin.py --out dist/marketplace`.
+The package is standard-library only. From a checkout, install it editable into a venv
+(`python3 -m venv .venv && . .venv/bin/activate && pip install -e '.[test]'`): that is what puts
+`te` and `pytest` on PATH, and Homebrew's Python refuses a system-wide install. Without a venv,
+`plugin/scripts/te` runs the command from the checkout. Run the tests with
+`python -m pytest tests` (add `experiments/tests` for the benchmark side), and build a
+self-contained plugin bundle with `python3 scripts/build_plugin.py --out dist/marketplace`.
 
 ## Reproducing the experiments
 
@@ -578,12 +581,21 @@ tests/test_vibe_history.py`) do not require Vibe.
 
 Vibe history import reads the native session store. Usage is marked complete only when recorded
 completion measurements reconcile with the session total; otherwise it is partial or absent.
-The dollar cost is unknown. Compacted sessions use the retained public session history; its
+The billed dollar cost remains `unknown`. A complete session with one recorded supported
+model also gets an API reference estimate at Mistral's global Standard rates, with the
+source, verification date and exact rates saved in the ledger. Initially the supported
+model is `deepseek-v4-1-flash-1017`. Partial usage, missing identity and recorded model
+switches stay unestimated. `te status` shows the known subtotal and its session coverage;
+this excludes plugin overhead and does not establish subscription savings.
+Compacted sessions use the retained public session history; its
 display form omits image bytes. Side calls run through `vibe -p` with
 every tool denied, and are OFF unless you enable them (`te config set vibe_sidecall on`, or
 `TE_VIBE_SIDECALL=1`): a side call writes a session of its own under `VIBE_HOME`, so it is
 opt-in like Droid's, and it is charged from that session's recorded usage. If that session
 cannot be identified, overhead is estimated instead of using another session's counters.
+Side-call overhead stores only the effective token total, not the raw usage breakdown.
+Existing ledger records are not rewritten when accounting changes; historical overhead
+cannot be recalculated from those records alone.
 
 `te --host vibe toolprune` shows qualified tool call counts and evidence-based recommendations.
 Vibe Toolprune is advisory: apply, restore and measurement are unavailable. To include tools

@@ -350,7 +350,15 @@ def to_claude(path, out):
 def usage(path):
     result = {'input_tokens': None, 'output_tokens': None, 'cache_read_input_tokens': None,
               'cache_creation_input_tokens': None, 'requests': None, 'model': None,
-              'cost_usd_vendor': None, 'usage_status': 'absent'}
+              'cost_usd_vendor': None, 'api_cost_estimate': None, 'usage_status': 'absent'}
+    models = set()
+    try:
+        config = _json(os.path.join(path, 'meta.json')).get('config') or {}
+        model = config.get('model_name')
+        if isinstance(model, str) and model:
+            models.add(model)
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
     try:
         data = _json(os.path.join(path, 'listing-summary.json'))['entry']['session']['tokenUsage']
         if isinstance(data, dict):
@@ -359,9 +367,10 @@ def usage(path):
                 value = data.get(key)
                 if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
                     result[field] = value
-            if (result['input_tokens'] is not None and result['cache_read_input_tokens'] is not None
-                    and result['input_tokens'] >= result['cache_read_input_tokens']):
-                result['input_tokens'] -= result['cache_read_input_tokens']
+            if result['input_tokens'] is not None and result['cache_read_input_tokens'] is not None:
+                # Vibe includes cached prompt tokens in input. Even inconsistent counters
+                # must not leave them charged again as fresh input; usage stays partial.
+                result['input_tokens'] = max(0, result['input_tokens'] - result['cache_read_input_tokens'])
             result['usage_status'] = 'partial'
     except (OSError, ValueError, TypeError, KeyError):
         pass
@@ -373,6 +382,12 @@ def usage(path):
                 for line in f:
                     row = json.loads(line)
                     payload = row.get('payload') or {}
+                    # A saved session may have switched models. Never apply the final
+                    # metadata's model to counters that include a different recorded one.
+                    model = (((payload.get('session_api') or {}).get('agent_config') or {}).get(
+                        'completion') or {}).get('model')
+                    if isinstance(model, str) and model:
+                        models.add(model)
                     if row.get('type') == 'action_intent' and payload.get('kind') == 'completion':
                         intents.add(payload.get('action_id'))
                     elif row.get('type') == 'action_result':
@@ -394,4 +409,8 @@ def usage(path):
                               requests=len(intents), usage_status='complete')
     except (OSError, ValueError, TypeError, AttributeError):
         pass
+    if len(models) == 1:
+        from .. import api_pricing
+        result['model'] = next(iter(models))
+        result['api_cost_estimate'] = api_pricing.estimate(result, result['model'])
     return result

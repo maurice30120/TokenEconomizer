@@ -745,6 +745,14 @@ session), `events.jsonl` (every injection, redirect and still-stuck notice), and
 Uninstalling the plugin leaves this directory; delete it to forget. `te repos` lists what it
 holds.
 
+Side-call overhead in the ledger stores effective token totals rather than raw usage
+breakdowns. Accounting corrections do not rewrite existing records, so historical overhead
+cannot be recalculated from the ledger alone. Vibe's billed dollar cost remains `unknown`.
+Complete sessions with one recorded supported model can carry a separate `api_cost_estimate`
+(initially DeepSeek V4.1 Flash 1017 at Mistral's global Standard rates). The estimate retains
+its source, verification date and rates; status shows the known session subtotal and coverage,
+excluding plugin overhead. It is an API reference estimate, not subscription savings.
+
 Which repository a session belongs to (`plugin/paths.py`, `plugin/repos.py`):
 
 * **One key per repository.** A checkout with an `origin` remote is identified by the remote, so

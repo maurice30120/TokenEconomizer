@@ -1188,6 +1188,40 @@ def test_a_vibe_side_call_denies_all_tools_and_charges_its_own_session(tmp_path,
 
 
 @pytest.mark.real_sidecalls
+@pytest.mark.parametrize("input_tokens, cached_tokens, model, expected", [
+    (7831, 7808, "", 818.8),
+    (7831, 7808, "unpriced-vibe-model", 821.8),
+    (5, 11, "", 16.1),
+    (5, 11, "unpriced-vibe-model", 19.1),
+    (23, 0, "", 38.0),
+])
+def test_vibe_side_call_counts_cached_input_once(
+        tmp_path, monkeypatch, input_tokens, cached_tokens, model, expected):
+    """#90: price fresh input only, flooring inconsistent counters at zero."""
+    from tokeneconomizer.plugin import sidecall
+
+    monkeypatch.setattr(sidecall, "program", lambda cli: [cli])
+    monkeypatch.setenv("VIBE_HOME", str(tmp_path / "vibe"))
+    unified = tmp_path / "vibe/logs/session/unified"
+    unified.mkdir(parents=True)
+
+    def fake_run(cmd, **kw):
+        session = unified / "ours"
+        session.mkdir()
+        (session / "meta.json").write_text(json.dumps({"origin_directory": kw["cwd"]}))
+        (session / "listing-summary.json").write_text(json.dumps({
+            "entry": {"session": {"tokenUsage": {
+                "inputTokens": input_tokens, "cachedInputTokens": cached_tokens,
+                "outputTokens": 3}}}}))
+        return subprocess.CompletedProcess(cmd, 0, stdout="ok\n", stderr="")
+
+    monkeypatch.setattr(sidecall.subprocess, "run", fake_run)
+    text, effective = sidecall.vibe_call("reply ok", model=model)
+    assert text == "ok"
+    assert effective == pytest.approx(expected)
+
+
+@pytest.mark.real_sidecalls
 def test_a_vibe_side_call_is_charged_the_session_that_ran_in_its_own_directory(
         tmp_path, monkeypatch):
     """A concurrent Vibe session can leave the newest unified session under VIBE_HOME while

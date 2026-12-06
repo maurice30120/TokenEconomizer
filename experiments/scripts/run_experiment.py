@@ -369,7 +369,7 @@ def main():
                     help="arm to run; %s additionally install an external tool scaffold "
                          "(experiments/te_bench/baselines/)"
                          % ", ".join(sorted(SCAFFOLD_ARMS)))
-    ap.add_argument("--agent", default="claude", choices=["claude", "copilot", "codex", "pi"],
+    ap.add_argument("--agent", default="claude", choices=["claude", "copilot", "codex", "pi", "vibe"],
                     help="the sealed agent (selects transcript schema + generic-vs-codex "
                          "mechanisms)")
     ap.add_argument("--repo", default="", help="repo slug, e.g. pydata/xarray")

@@ -158,8 +158,11 @@ class KnowledgeStage(Stage):
         previous = _distiller.PROPOSE_EVERY
         _distiller.PROPOSE_EVERY = int(self.cfg.propose_every or previous)
         try:
+            observed = row.get("knowledge_observed_transcript") if self.agent == "vibe" else None
+            if self.agent == "vibe" and not observed and not row.get("unreached"):
+                raise RuntimeError("Vibe Knowledge needs its native session for observed-read evidence")
             self.knowledge.update(transcript, iid=task["instance_id"],
-                                  resolved=srow.get("resolved"))
+                                  resolved=srow.get("resolved"), observed_transcript=observed)
             self.knowledge.save(self.results_root)
         finally:
             _distiller.PROPOSE_EVERY = previous

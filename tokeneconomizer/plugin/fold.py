@@ -609,6 +609,7 @@ def fold_locked(ctx, session_id, transcript_path=None, imported=False, span=None
             if ctx.host.name == "vibe":
                 record["usage_status"] = usage.get("usage_status")
                 record["cost_usd_vendor"] = usage.get("cost_usd_vendor")
+                record["api_cost_estimate"] = usage.get("api_cost_estimate")
                 if usage.get("usage_status") == "complete":
                     eff, priced_by = accounting.effective(usage)
                 else:

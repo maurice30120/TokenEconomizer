@@ -19,6 +19,8 @@ Guarded specifically:
 """
 import importlib.util
 import os
+import subprocess
+import sys
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -475,8 +477,16 @@ def test_every_arm_the_readme_launches_is_registered_and_planned():
         for arm in arms:
             assert arm in RX.ARMS, f"the README launches {arm!r}, which is not registered"
         if script == "main_sweep":
-            planned = set(SP.SWEEP_ARMS[env.get("DOMAIN", "swebench")])
-            assert set(arms) <= planned, f"{sorted(set(arms) - planned)} are not planned"
+            # Explicit ARMS= may include registered arms outside the historical
+            # default sweep (Knowledge and Vibe's micro-skills lane in particular).
+            domain = env.get("DOMAIN", "swebench")
+            repo = "calculator" if domain == "webbench" else "sympy/sympy"
+            planned = subprocess.run(
+                [sys.executable, SP.__file__, "--domain", domain, "--arms", *arms,
+                 "--repos", repo, "--seeds", "0", "--format", "cells"],
+                capture_output=True, text=True, timeout=30)
+            assert planned.returncode == 0, planned.stderr
+            assert {line.split('\t')[0] for line in planned.stdout.splitlines()} == set(arms)
         else:
             assert set(arms) <= CODEX_PUBLISHED_ARMS, sorted(set(arms) - CODEX_PUBLISHED_ARMS)
 

@@ -35,7 +35,7 @@
 #     bash scripts/launch/main_sweep.sh
 #
 # Env:
-#   AGENT      claude | copilot | codex | pi             (default claude)
+#   AGENT      claude | copilot | codex | pi | vibe      (default claude)
 #   MODEL      model id passed to the CLI and recorded   (default claude-sonnet-5)
 #              It also picks the tree suffix via te_model_tag, so it is REQUIRED to be a
 #              pinned id: `auto`/`agent` gives no tag and no controlled cost basis.
@@ -75,6 +75,19 @@ DOMAIN="${DOMAIN:-swebench}"
 SEEDS="${SEEDS:-0 1 2}"
 LIMIT="${LIMIT:-0}"
 RUNNER="${RUNNER:-stub}"
+if [[ "$AGENT" == vibe ]]; then
+  MODEL="${MODEL#mistral/}"
+  [[ "$DOMAIN" == webbench ]] || { echo "!! Vibe currently supports Web-Bench only." >&2; exit 2; }
+  if [[ -z "${ARMS:-}" ]]; then
+    ARMS="baseline inject-only knowledge-only knowledge-microskills"
+  fi
+  for arm in $ARMS; do
+    case "$arm" in
+      baseline|baseline-low|baseline-medium|inject-only|knowledge-only|knowledge-microskills) ;;
+      *) echo "!! Vibe does not yet support arm '$arm'." >&2; exit 2 ;;
+    esac
+  done
+fi
 SKIP_DONE="${SKIP_DONE:-1}"
 DRYRUN="${DRYRUN:-0}"
 ON_FAIL="${ON_FAIL:-continue}"

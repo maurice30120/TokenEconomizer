@@ -152,12 +152,16 @@ def test_status_reports_usage_completeness_and_unknown_cost(tmp_path, monkeypatc
     from tokeneconomizer.plugin.context import LiveContext
     ctx = LiveContext.build(Vibe(), str(tmp_path), {'TOKENECONOMIZER_HOME': str(tmp_path / 'state')})
     for status in ('complete', 'partial', 'absent'):
-        ctx.store.append('ledger.jsonl', {'kind': 'session', 'host': 'vibe', 'usage_status': status})
+        ctx.store.append('ledger.jsonl', {'kind': 'session', 'host': 'vibe', 'usage_status': status,
+                                         'effective_tokens': 818.8 if status == 'complete' else None})
     monkeypatch.setattr(cli, '_ctx', lambda args: ctx)
     cli.cmd_status(SimpleNamespace(json=False, explain=False))
     out = capsys.readouterr().out
     assert '1 complete' in out and '1 partial' in out and '1 absent' in out
     assert 'cost unknown' in out
+    cli.cmd_status(SimpleNamespace(json=True, explain=False))
+    status = json.loads(capsys.readouterr().out)
+    assert status['vibe_usage']['cost_usd'] is None
 
 
 def test_compacted_native_projection_retains_prompt_tool_and_reply(tmp_path):

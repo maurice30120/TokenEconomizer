@@ -12,6 +12,9 @@ for its symbol contracts, with a file-proof fallback when the parser is unavaila
   Mechanisms record their per-task overhead (in the plugin, a session counts as one task); the
   plugin's session ledger and the experiments' aggregation read it back through the same modules,
   so recorded and reported cost cannot drift.
+  Side-call overhead retains only effective token totals, not the raw usage breakdown.
+  Accounting corrections do not rewrite existing ledger records; historical overhead cannot
+  be recalculated from those totals alone.
 - `tokeneconomizer.domain.DomainAdapter` is the interface to the task domain: reading a session,
   the tools pruning protects or excludes, a trajectory's loop signals, the task text for the
   optional judge, and the micro-skill vocabulary. A new domain is a new adapter, with no change
