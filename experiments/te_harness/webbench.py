@@ -2655,7 +2655,10 @@ class VibeWebBenchRunner(WebBenchRunner):
         self.agent_bin, self.cli_version = vibe.require_install()
         self.api_key = vibe.resolve_api_key(self.agent_bin)
         self.protected_tools = vibe.PROTECTED_TOOLS
-        self.routing_base = vibe.ENDPOINT
+        # The base this lane actually WROTE into the isolated config: the pinned Mistral
+        # endpoint unless the local pilot pointed Vibe at its loopback provider (#93), and
+        # recorded as written so a row cannot claim a route it did not take.
+        self.routing_base = vibe.api_base()
         self.optimizer_transport = "vibe-cli"
         self.source_identity = vibe.source_identity()
         self.repo = os.path.realpath(repo) if repo else webbench_repo()
