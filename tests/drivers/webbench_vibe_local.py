@@ -21,7 +21,13 @@ has just invalidated, must both deliver nothing.
 The scripted provider's choices are what make the run cheap and deterministic, so they are
 unit-tested in `tests/test_webbench_vibe_lane.py`; this file is run by the marked pilot test
 (`TE_LOCAL_VIBE=1`) and by hand. Its last line of stdout is the JSON report.
+
+The report also RECONCILES the run's own artifacts, which is #101's second criterion on this
+lane: the row's tokens against the sum of the attempts' native Vibe exports, and the row's
+`optimizer_tokens` against the ledger's charge for the proposer's side call, with no tolerance
+on either. The exports are read here, before this script's cleanup deletes them.
 """
+import glob
 import hashlib
 import importlib.util
 import json
@@ -304,6 +310,10 @@ def main():
     if report["failed"]:
         print("the lane did not prove the chain: " + ", ".join(report["failed"]),
               file=sys.stderr)
+        recon = report.get("reconciliation") or {}
+        for problem in (recon.get("missing_exports", []) + recon.get("token_gaps", [])
+                        + recon.get("proposer_gaps", [])):
+            print("reconciliation: " + problem, file=sys.stderr)
         raise SystemExit(1)
 
 
@@ -378,6 +388,9 @@ def _run(root, port, vision):
     arm_root = root / "results" / ARM / "calculator_s0"
     if list(arm_root.glob("knowledge_state/*.json")):
         raise SystemExit(f"{arm_root} is not a fresh series; the pilot starts from empty state")
+    # The digest the fold starts FROM, read off the state before the first task runs: the
+    # report never states a `before` it did not measure.
+    before = _digest_before(arm_root)
     cmd = [sys.executable, str(ROOT / "experiments" / "scripts" / "run_experiment.py"),
            "--arm", ARM, "--agent", "vibe", "--model", MODEL, "--repo", "calculator",
            "--adapter", "webbench", "--tasks-file", env["TOKENECONOMIZER_WEBBENCH_TASKS"],
@@ -389,7 +402,7 @@ def _run(root, port, vision):
         print(done.stdout[-6000:], file=sys.stderr)
         print(done.stderr[-6000:], file=sys.stderr)
         raise SystemExit(f"the lane failed (rc={done.returncode})")
-    return _report(arm_root, vision, port)
+    return _report(arm_root, vision, port, before)
 
 
 # ---- what the run left on disk, read back as evidence ---------------------------------------
@@ -425,6 +438,121 @@ def _digest_counts(digest):
     return {"sessions": sum(1 for session in sessions if session.get("units")),
             "reads": sum(len(unit.get("refs") or []) for unit in units),
             "files": len({unit.get("path") for unit in units})}
+
+
+def _digest_before(arm_root):
+    """The digest the series STARTED from: the state as it stood before the first fold.
+
+    Measured, not written down. The pilot refuses a non-fresh series (`_run`), so what it finds
+    here is the state no fold has touched yet -- an absent state file, whose digest is empty.
+    A figure nobody measured is a claim: if a run ever started from a kept series, this reads
+    that series' digest and the report's after/before comparison sees it.
+    """
+    paths = sorted(arm_root.glob("knowledge_state/*.json"))
+    state = json.loads(paths[-1].read_text(encoding="utf-8")) if paths else {}
+    return _digest_counts((state or {}).get("digest") or {})
+
+
+def _cards(rows):
+    """The product's own injection counter, on both bases it keeps, from the stream's rows.
+
+    `knowledge.cards_injected` is a RUNNING TOTAL of the series, so it is read once -- the last
+    line's -- and never summed; `knowledge.ledger.per_task.cards` is the task's own share and
+    adds up to it. Both are the product's counters: the model's requests only say what a call
+    DELIVERED, which is what the negative controls check.
+
+    `DELIVERY_TASK` is where both controls run and where its one card is due: five tool calls,
+    one card, so its own share settling on 1 is what says neither control injected anything.
+    """
+    per_task = {task: ((((row.get("knowledge") or {}).get("ledger") or {})
+                        .get("per_task") or {}).get("cards"))
+                for task, row in rows.items()}
+    total = max([(row.get("knowledge") or {}).get("cards_injected") or 0
+                 for row in rows.values()] or [0])
+    return {"injected": total, "per_task": per_task,
+            "per_task_total": sum(value or 0 for value in per_task.values())}
+
+
+def _native_exports(run_dir):
+    """`{attempt number: native session}` for every export this task kept.
+
+    The harness opens one per attempt, beside that attempt's own workspace
+    (`_attempt_record` writes `vibe-export-attempt<N>-<suffix>/session`), and keeps it: this is
+    what the CLI itself recorded, read here before the pilot's cleanup takes the run away.
+    """
+    found = {}
+    for path in sorted(glob.glob(os.path.join(run_dir or "", "vibe-export-attempt*", "session"))):
+        match = re.search(r"vibe-export-attempt(\d+)-", os.path.basename(os.path.dirname(path)))
+        if match:
+            found[int(match.group(1))] = path
+    return found
+
+
+def _reconcile(full, stream):
+    """The row, the ledger and the native exports, reconciled on the run's own artifacts (#101).
+
+    Three records of one task's spend, each written by a different layer: the row FILE
+    (`row.json`: the token counters, and where the run's own directory is), the native export of
+    each attempt (what the Vibe CLI recorded, read through `tokeneconomizer.trace.vibe.usage`),
+    and the mechanism ledger's charge for the proposer's side call, which the fold rides onto
+    the series' STREAM line rather than onto the row file.
+
+    Tokens are compared with NO tolerance: one token of difference is a second charge or an
+    attempt whose export went missing, never a rounding. A missing or unreadable export is
+    reported by the attempt it belongs to. The proposer's charge is the row's own number
+    rounded by the ledger to a thousandth, so that comparison is made on the ledger's rounding.
+    """
+    from tokeneconomizer.trace.vibe import usage
+    keys = ("input_tokens", "output_tokens", "cache_read_input_tokens",
+            "cache_creation_input_tokens")
+    facts = {"tasks": {}, "tokens": {"row": 0, "native": 0},
+             "proposer": {"row": 0.0, "ledger": 0.0},
+             "missing_exports": [], "token_gaps": [], "proposer_gaps": []}
+    for instance, row in sorted(full.items()):
+        run_dir = row.get("run_dir") or ""
+        exports = _native_exports(run_dir)
+        attempts = int(row.get("webbench_attempts") or 0)
+        if not attempts:
+            facts["missing_exports"].append(f"{instance}: the row records no attempt to check")
+        for index in range(1, attempts + 1):
+            if index not in exports:
+                facts["missing_exports"].append(
+                    f"{instance} attempt {index}: no native export under {run_dir!r}")
+        native = dict.fromkeys(keys, 0)
+        for index, path in sorted(exports.items()):
+            recorded = usage(path)
+            if recorded.get("usage_status") != "complete":
+                facts["missing_exports"].append(
+                    f"{instance} attempt {index}: native usage is "
+                    f"{recorded.get('usage_status')!r}, not a complete one ({path})")
+                continue
+            for key in keys:
+                native[key] += recorded.get(key) or 0
+        mine = {key: int(row.get(key) or 0) for key in keys}
+        for key in keys:
+            if mine[key] != native[key]:
+                facts["token_gaps"].append(
+                    f"{instance}: row {key}={mine[key]}, its {len(exports)} native export(s) "
+                    f"sum to {native[key]}")
+        ledger = (stream.get(instance) or {}).get("knowledge") or {}
+        charge = ((ledger.get("ledger") or {}).get("per_task") or {}).get("proposer_tokens")
+        charged = round(float(row.get("optimizer_tokens") or 0), 3)
+        if charge is None:
+            facts["proposer_gaps"].append(
+                f"{instance}: the ledger records no charge for the proposer's side call")
+            charge = 0.0
+        elif charged != round(float(charge), 3):
+            facts["proposer_gaps"].append(
+                f"{instance}: row optimizer_tokens={charged} but the ledger charged {charge}")
+        facts["proposer"]["row"] += charged
+        facts["proposer"]["ledger"] += round(float(charge), 3)
+        for key in keys:
+            facts["tokens"]["row"] += mine[key]
+            facts["tokens"]["native"] += native[key]
+        facts["tasks"][instance] = {
+            "attempts": attempts, "exports": sorted(exports), "row": mine, "native": native,
+            "optimizer_tokens": charged, "ledger_proposer_tokens": charge}
+    return facts
 
 
 def _card_text(injection):
@@ -518,7 +646,7 @@ def _delivery():
     return found, controls
 
 
-def _report(arm_root, vision, port):
+def _report(arm_root, vision, port, before):
     rows = _stream_rows(arm_root)
     full = _task_rows(arm_root)
     state, state_path = _state(arm_root)
@@ -536,7 +664,7 @@ def _report(arm_root, vision, port):
         "vibe": vision["version"], "model": MODEL, "arm": ARM,
         "webbench": vision["webbench"], "endpoint": f"http://127.0.0.1:{port}/v1",
         "series": state.get("repo"), "state_file": state_path,
-        "digest": {"before": {"sessions": 0, "reads": 0, "files": 0},
+        "digest": {"before": before,
                    "after": _digest_counts(digest),
                    "units": [{"session": session.get("id"), "path": unit.get("path"),
                               "refs": unit.get("refs"), "version": unit.get("version")}
@@ -550,7 +678,8 @@ def _report(arm_root, vision, port):
         "refusals": {task: (row.get("knowledge") or {}).get("ledger", {}).get(
             "per_task", {}).get("refusals") for task, row in rows.items()},
         "optimizer_tokens": sum(row.get("optimizer_tokens") or 0 for row in rows.values()),
-        "injection": delivery, "negatives": controls,
+        "injection": delivery, "negatives": controls, "cards": _cards(rows),
+        "reconciliation": _reconcile(full, rows),
         "attempts": {task: {"attempts": row.get("webbench_attempts"),
                             "verdicts": row.get("webbench_attempt_results"),
                             "resolved": row.get("resolved"),
@@ -571,6 +700,7 @@ def _checks(report):
     bug this ticket exists to catch, so every step is named rather than implied."""
     card = report["knowledge"][0] if report["knowledge"] else {}
     delivery = report["injection"]
+    reconciliation = report["reconciliation"]
     proofs = card.get("proof") or [{}]
     checks = {
         "digest_non_empty": report["digest"]["after"]["reads"] > 0,
@@ -589,9 +719,25 @@ def _checks(report):
         "control_no_signal": report["negatives"]["no_signal"]["cards"] == 0,
         "control_stale_proof": report["negatives"]["stale_proof"]["cards"] == 0,
         "delivered_exactly_once": delivery["max_occurrences"] == 1,
+        # The product's own counter, asserted rather than merely reported: one card in the whole
+        # series, and the delivery task's share -- where BOTH negative controls run -- is that
+        # one, so neither control can have injected anything.
+        "one_card_injected": report["cards"]["injected"] == 1,
+        "card_charged_to_the_delivery_task": (
+            report["cards"]["per_task"].get(DELIVERY_TASK) == 1
+            and report["cards"]["per_task_total"] == 1),
         "attempt_1_failed_grading": report["attempts"].get("task-1", {}).get(
             "verdicts") == [False, True],
         "optimizer_tokens_charged": report["optimizer_tokens"] > 0,
+        # #101's second criterion on this lane: the row, the ledger and the native exports are
+        # three records of one spend, and they agree to the token.
+        "row_tokens_are_the_native_exports": (
+            not reconciliation["missing_exports"] and not reconciliation["token_gaps"]
+            and reconciliation["tokens"]["row"] == reconciliation["tokens"]["native"]),
+        "optimizer_tokens_are_the_ledger_charge": (
+            not reconciliation["proposer_gaps"]
+            and round(reconciliation["proposer"]["row"], 3)
+            == round(reconciliation["proposer"]["ledger"], 3)),
     }
     return checks, [name for name, ok in checks.items() if not ok]
 

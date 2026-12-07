@@ -28,6 +28,40 @@ RTK_PREFIX_RE = re.compile(r"^" + RTK_WORDS + r"\s+(?=\S)")
 # PowerShell tool on Windows, Codex's shell, the Copilot CLI's stop_bash.
 SHELL_TOOLS = frozenset({"bash", "powershell", "shell", "stop_bash"})
 
+# The tools that WRITE a file, and the built-in write each one reads as: `edit` for an in-place
+# change, `create` for a whole-file write. ONE definition, because the readers had grown three
+# of their own and disagreed about the same session -- the loop guard counted an edited file
+# from one list, the micro-skills fold from another (`str_replace` against `str_replace_editor`),
+# and the loop guard's action log labelled the call from a third. Names are the ones `tool_kind`
+# hands over: bare and lower-cased, a host's namespace already stripped, a person's role already
+# resolved. Measured, then consolidated (#100, review of #99): this is the union of what the
+# loop guard and the fold accepted between them, so no name that edited a file before stopped
+# editing one. A patch names the files it writes in `paths` rather than in `file_path` or
+# `path`; `written_paths` is what reads either shape.
+WRITE_TOOLS = {
+    "edit": "edit", "multiedit": "edit", "str_replace": "edit", "str_replace_editor": "edit",
+    "search_replace": "edit", "apply_patch": "edit",
+    "write": "create", "create": "create", "write_file": "create",
+}
+
+
+def written_paths(args):
+    """Every file one call names, in the key the host emits it in.
+
+    An in-place edit says `file_path` (Claude Code, Vibe's `edit` and `search_replace`), a
+    whole-file write says `path` (Vibe's `write_file`, Codex), an MCP server may say
+    `relative_path`, the Copilot CLI's stream says `filePath`, and a patch lists every file it
+    touches in `paths`. A call that names none yields `[]` rather than a placeholder.
+    """
+    args = args if isinstance(args, dict) else {}
+    paths = args.get("paths")
+    if isinstance(paths, (list, tuple)) and paths:
+        return [p for p in paths if isinstance(p, str) and p]
+    one = (args.get("file_path") or args.get("path") or args.get("relative_path")
+           or args.get("filePath") or "")
+    return [one] if isinstance(one, str) and one else []
+
+
 # Roles a person can give a tool the mechanisms do not know by name (the `tool_roles`
 # setting), such as an MCP server's shell or edit tool, and the built-in tool each role reads
 # as. The plugin sets them once per process from its configuration (`set_tool_roles`).
@@ -60,16 +94,20 @@ def set_tool_roles(entries):
 def tool_kind(name):
     """A tool's name as the mechanisms read it: lower-cased and bare, or, for a tool the
     person gave a role, the built-in tool of that role (`bash`, `edit`, `read`). The first
-    matching entry wins, and a host namespace is stripped before it is matched."""
+    matching entry wins, and it is matched against the name the host emitted AS WELL AS the
+    bare one: a person states an entry with the name their session log shows
+    (`file_system.bash=shell`), and a host namespace is stripped only in what this returns.
+    """
     low = (name or "").lower()
+    bare = low
     for prefix in TOOL_NAMESPACES:
-        if low.startswith(prefix):
-            low = low[len(prefix):]
+        if bare.startswith(prefix):
+            bare = bare[len(prefix):]
             break
     for pattern, role in _tool_roles:
-        if fnmatch.fnmatchcase(low, pattern):
+        if fnmatch.fnmatchcase(low, pattern) or fnmatch.fnmatchcase(bare, pattern):
             return TOOL_ROLES[role]
-    return low
+    return bare
 
 
 def strip_rtk_prefix(command):
