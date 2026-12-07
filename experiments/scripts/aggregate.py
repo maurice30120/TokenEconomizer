@@ -318,6 +318,11 @@ def _row_from(rj, d, arm, repo_cell, seed, source_path):
     return {
         "arm": arm, "repo": repo, "seed": d.get("seed", seed),
         "instance": inst, "repo_full": d.get("repo", ""), "mode": mode,
+        # The lane, as the runner recorded it. `summarize` reads it to suppress the
+        # generic per-token multiplier on the Vibe lane, whose dollars are a sourced API
+        # estimate (`api_estimated_*`) rather than a vendor figure; without it every Vibe
+        # cell reports both bases and the generic one is the misleading number.
+        "agent": d.get("agent", ""),
         "resolved": d.get("resolved", ""),
         # Web-Bench grades a task with up to `retry` attempts, so it has two
         # resolve metrics: pass@1 (first attempt -- Web-Bench's own headline) and
@@ -347,7 +352,10 @@ def _row_from(rj, d, arm, repo_cell, seed, source_path):
         "effective_tokens": round(eff, 1),
         "overhead_tokens": round(oh, 1),
         "cost_effective_tokens": round(eff + oh, 1),
-        "wall_clock_s": d.get("wall_clock_s", ""),
+        # The runners write the task's duration as `wall_s`; `wall_clock_s` is the column
+        # name and wins where a row carries it. An exact 0.0 is a measured duration and
+        # stays one -- it is the absence of a row that is missing, not a zero.
+        "wall_clock_s": d.get("wall_clock_s", d.get("wall_s", "")),
         "patch_bytes": d.get("patch_bytes", ""),
         "model": d.get("model", ""), "effort": d.get("effort", ""),
         "usage_incomplete": incomplete,

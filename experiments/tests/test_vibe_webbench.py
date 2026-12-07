@@ -1,4 +1,5 @@
 """Vibe lane: exports, cost basis, isolation, native hooks and real runner selection."""
+import csv
 import importlib.util
 import json
 import os
@@ -159,6 +160,65 @@ def test_aggregation_keeps_sourced_estimates_separate_and_charges_optimizer_over
     assert got['api_price_source'] == api_pricing.SOURCE
     summary = aggregate.summarize([got])
     assert next(iter(summary.values()))['api_cost'] == pytest.approx(row['api_cost_estimate']['usd'])
+
+
+def test_a_vibe_row_keeps_its_agent_and_duration_so_the_generic_dollar_basis_stays_out(tmp_path):
+    """`agent` and the duration must survive `_row_from`, or the Vibe cell mis-reports.
+
+    `summarize()` suppresses the generic per-token dollar basis for the Vibe lane -- its
+    dollars are an API reference estimate, not a vendor invoice -- and it recognises the
+    lane by `agent`. The normaliser used to drop `agent`, so every Vibe cell carried the
+    generic figure beside its own sourced estimate. The duration had the same defect from
+    the other side: the runners write `wall_s` and the column read a name nothing writes.
+    Other agents keep both, as they always did.
+    """
+    path = Path(__file__).parents[1] / 'scripts/aggregate.py'
+    spec = importlib.util.spec_from_file_location('vibe_aggregate', path)
+    aggregate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(aggregate)
+
+    def write(arm, instance, **row):
+        run = tmp_path / arm / 'calculator_s0' / f'20260916T000000Z__000__hit__{instance}__'
+        run.mkdir(parents=True)
+        (run / 'row.json').write_text(json.dumps(
+            dict({'instance': instance, 'seed': 0, 'resolved': True, 'num_turns': 1}, **row)))
+
+    vibe_row = vibe.export_usage(exported(), MODEL)
+    write('inject-only', 'task-0', wall_s=12.5,
+          **dict(vibe_row, agent='vibe', model=MODEL, optimizer_tokens=0))
+    write('inject-only', 'task-1', wall_s=0.0,
+          **dict(vibe_row, agent='vibe', model=MODEL, optimizer_tokens=0))
+    write('baseline', 'task-0', agent='claude', model='claude-opus-4.8', wall_s=3.0,
+          cost_usd_vendor=1.25, tokens_total=1000, input_tokens=10, output_tokens=100,
+          cache_read_input_tokens=800, cache_creation_input_tokens=90)
+
+    old = sys.argv
+    sys.argv = ['aggregate.py', str(tmp_path)]
+    try:
+        aggregate.main()
+    finally:
+        sys.argv = old
+
+    with open(tmp_path / 'index' / 'all_rows.csv') as f:
+        rows = {(r['arm'], r['instance']): r for r in csv.DictReader(f)}
+    assert rows[('inject-only', 'task-0')]['agent'] == 'vibe'
+    assert rows[('inject-only', 'task-0')]['wall_clock_s'] == '12.5'
+    assert rows[('inject-only', 'task-1')]['wall_clock_s'] == '0.0', \
+        'an exact zero is a measured duration, not an absence'
+    assert rows[('baseline', 'task-0')]['agent'] == 'claude'
+    assert rows[('baseline', 'task-0')]['wall_clock_s'] == '3.0'
+
+    with open(tmp_path / 'index' / 'summary_by_cell.csv') as f:
+        cells = {(r['arm'], r['repo'], r['seed']): r for r in csv.DictReader(f)}
+    vid = cells[('inject-only', 'calculator', '0')]
+    assert vid['sum_cost_usd'] == '' and vid['mean_cost_usd'] == ''
+    assert float(vid['sum_api_estimated_cost_usd']) == pytest.approx(
+        2 * vibe_row['api_cost_estimate']['usd'])
+    assert float(vid['sum_api_estimated_total_usd']) == pytest.approx(
+        2 * vibe_row['api_cost_estimate']['usd'])
+    other = cells[('baseline', 'calculator', '0')]
+    assert float(other['sum_cost_usd']) > 0 and other['mean_cost_usd'] != ''
+    assert other['sum_api_estimated_total_usd'] == ''
 
 
 def test_knowledge_fold_reads_native_vibe_evidence_instead_of_the_converted_trace(tmp_path):
