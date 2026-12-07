@@ -76,10 +76,12 @@ def task_dirs(series):
 
 
 def _unit_row(attempt, unit):
-    """One attempt's digest unit as the replay keeps it: size, and whether it filled the budget."""
+    """One attempt's digest unit as the replay keeps it: size, whether it filled the budget, and
+    whether the tree it was read in still exists to verify a proof against."""
     sizes = [unit_chars(u) for u in unit["units"]] if unit else []
     return {"attempt": attempt["id"], "transcript": attempt["transcript"],
-            "root": attempt["root"], "absorbed": unit is not None,
+            "root": attempt["root"], "root_present": os.path.isdir(attempt["root"]),
+            "absorbed": unit is not None,
             "observations": len(sizes), "chars": sum(sizes),
             "citable": sum(1 for u in unit["units"] if citable(u)) if unit else 0,
             "over_budget": sum(sizes) > BUDGET,
@@ -205,9 +207,16 @@ def measures(units, cycles, stage):
         "admitted_total": len(stage.facts),
         "refusals": _merge(c["rejected"] for c in ticks),
         "digest_advanced": bool(cycles) and cycles[-1]["digest_sessions"] != cycles[0]["digest_sessions"],
-        # Ranking decides between observations a session cannot keep. A session that never
-        # fills its budget loses nothing on the way in, so every variant retains the same units.
-        "ranking_observable": any(u["over_budget"] or u["observations"] > 1 for u in units),
+        # `_retain` keeps a session's first units while they fit and stops at the first that
+        # does not, so ranking decides only where the observations overflow the budget.
+        # Several observations in a session that fits are all retained in read order: that is
+        # the precondition for a ranking to matter, not the pressure that makes one matter.
+        "ranking_observable": any(u["over_budget"] for u in units),
+        "budget_headroom": BUDGET - max((u["chars"] for u in units), default=0),
+        # A proof is verified against the tree the observation was read in. A run that released
+        # its trees leaves nothing to verify against, and every candidate then reads as a stale
+        # proof -- a corpus gap that must not be mistaken for a code change (#95, #102).
+        "roots_present": sum(1 for u in units if u["root_present"]),
     }
 
 
@@ -254,10 +263,15 @@ def main():
     print(f"ticks {m['ticks']} ({m['ticks_with_unparseable_reply']} with an unparseable logged "
           f"reply), candidates {m['candidates_parsed']}, admitted {m['admitted_total']}, "
           f"refusals {m['refusals']}")
-    print(f"largest session {m['largest_session_chars']} chars; over budget "
-          f"{m['sessions_over_budget']}; several observations "
-          f"{m['sessions_with_several_observations']}")
+    print(f"largest session {m['largest_session_chars']} chars, headroom "
+          f"{m['budget_headroom']}; over budget {m['sessions_over_budget']}; several "
+          f"observations {m['sessions_with_several_observations']}")
     print(f"ranking observable: {m['ranking_observable']}")
+    print(f"attempt roots on disk: {m['roots_present']}/{m['attempts_absorbed']}")
+    if m["roots_present"] < m["attempts_absorbed"]:
+        print(f"!! {m['attempts_absorbed'] - m['roots_present']} roots are gone: every proof they "
+              f"held reads as stale, so this corpus cannot replay admission. A run with "
+              f"TE_KEEP_WORKSPACES=1 keeps them.")
     if "reconciliation" in report:
         for field, pair in report["reconciliation"].items():
             if isinstance(pair, dict) and "replay" in pair:
