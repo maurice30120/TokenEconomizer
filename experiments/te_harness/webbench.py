@@ -657,10 +657,12 @@ class _AttemptRecord:
     their own session lines, so their attempt files are the lines themselves.
     """
 
-    def __init__(self, aggregated, path, *, attempt_id, index, workspace, session_file=None):
+    def __init__(self, aggregated, path, *, attempt_id, index, workspace, session_file=None,
+                 native_session=None):
         self.aggregated = aggregated
         self.path = session_file or path
         self.session_file = session_file
+        self.native_session = native_session
         self.attempt_id = attempt_id
         self.index = index
         self.workspace = workspace
@@ -1215,10 +1217,14 @@ class WebBenchRunner:
             return None
         session_file = (os.path.join(run_dir_path, f"session-attempt{index}.jsonl")
                         if self.agent == "pi" else None)
+        native_session = None
+        if self.agent == "vibe":
+            export_dir = tempfile.mkdtemp(prefix=f"vibe-export-attempt{index}-", dir=run_dir_path)
+            native_session = os.path.join(export_dir, "session")
         record = _AttemptRecord(
             aggregated, os.path.join(run_dir_path, f"transcript-attempt{index}.jsonl"),
             attempt_id=f"{self._current_task}#attempt{index}", index=index,
-            workspace=workspace, session_file=session_file)
+            workspace=workspace, session_file=session_file, native_session=native_session)
         return record
 
     def _attest_attempt(self, knowledge_after_tool, record):
@@ -1226,7 +1232,7 @@ class WebBenchRunner:
         attest = getattr(knowledge_after_tool, "attest_attempt", None)
         if callable(attest):
             attest(attempt_id=record.attempt_id, index=record.index, root=record.workspace,
-                   transcript=record.path)
+                   transcript=record.native_session or record.path)
 
     @staticmethod
     def _unbound_reason(knowledge_after_tool):
@@ -2649,7 +2655,10 @@ class VibeWebBenchRunner(WebBenchRunner):
         self.agent_bin, self.cli_version = vibe.require_install()
         self.api_key = vibe.resolve_api_key(self.agent_bin)
         self.protected_tools = vibe.PROTECTED_TOOLS
-        self.routing_base = vibe.ENDPOINT
+        # The base this lane actually WROTE into the isolated config: the pinned Mistral
+        # endpoint unless the local pilot pointed Vibe at its loopback provider (#93), and
+        # recorded as written so a row cannot claim a route it did not take.
+        self.routing_base = vibe.api_base()
         self.optimizer_transport = "vibe-cli"
         self.source_identity = vibe.source_identity()
         self.repo = os.path.realpath(repo) if repo else webbench_repo()
@@ -2689,6 +2698,13 @@ class VibeWebBenchRunner(WebBenchRunner):
         if check.returncode or json.loads(check.stdout).get("decision") != "deny":
             raise RuntimeError("Vibe answer-key guard failed its probe; refusing the benchmark")
         return True
+
+    def _open_knowledge_channel(self, after_tool, home, run_dir_path):
+        channel, installed = super()._open_knowledge_channel(after_tool, home, run_dir_path)
+        if after_tool is not None and channel is None:
+            raise KnowledgeChannelNotArmed(
+                "vibe: the Knowledge hook did not answer its probe. Stopping the series.")
+        return channel, installed
 
     def _register_knowledge_hook(self, home, run_dir_path, channel):
         self._knowledge_socket = channel.path
@@ -2733,7 +2749,11 @@ class VibeWebBenchRunner(WebBenchRunner):
     def _segment(self, workspace, prompt, transcript_fh, exclude_tools, max_turns, guard):
         home = self.agent_home(os.path.dirname(workspace))
         self.prepare_agent_home(home)
-        output = tempfile.mkdtemp(prefix="vibe-export-", dir=os.path.dirname(workspace))
+        # A record with a NATIVE export (Vibe) hands its exact attested directory here; the
+        # mkdtemp below is the non-attested path, and the only one Pi and Claude take.
+        native_session = getattr(transcript_fh, "native_session", None)
+        output = (os.path.dirname(native_session) if native_session
+                  else tempfile.mkdtemp(prefix="vibe-export-", dir=os.path.dirname(workspace)))
         # The hook gets its task socket and log through environment, not the config.
         env = vibe.run_env(home)
         env["MISTRAL_API_KEY"] = self.api_key

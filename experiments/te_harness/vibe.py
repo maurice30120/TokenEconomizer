@@ -18,6 +18,20 @@ PROTECTED_TOOLS = ("bash", "read_file", "write_file", "edit")
 ENDPOINT = "https://api.mistral.ai/v1"
 
 
+def api_base(env=None):
+    """The provider URL this lane writes into its isolated Vibe config.
+
+    `TE_VIBE_API_BASE` exists for the LOCAL pilot only: a scripted OpenAI-compatible provider
+    on loopback answers the real CLI, so the lane can be proven end to end with no key and no
+    spend. It moves the one line that names the endpoint and nothing else, and unset (or
+    blank) it stays the pinned Mistral endpoint every benchmark row's tariff and routing are
+    stated against. The runner records what it actually wrote, so a pilot row cannot claim to
+    have routed to Mistral while it talked to loopback.
+    """
+    env = os.environ if env is None else env
+    return (env.get("TE_VIBE_API_BASE") or "").strip() or ENDPOINT
+
+
 def source_identity():
     """Fingerprint the current files, including uncommitted/new adapter code."""
     root = Path(__file__).resolve().parents[2]
@@ -89,7 +103,7 @@ def write_config(home, model):
         'disabled_plugins = ["*"]\n'
         '[session_logging]\ngenerate_titles = false\n'
         '[[providers]]\nname = "te-mistral"\n'
-        f'api_base = "{ENDPOINT}"\napi_key_env_var = "MISTRAL_API_KEY"\n'
+        f'api_base = "{api_base()}"\napi_key_env_var = "MISTRAL_API_KEY"\n'
         'api_style = "openai"\nbackend = "mistral"\npreserve_api_base = true\n'
         f'[[models]]\nname = {json.dumps(model)}\nalias = {json.dumps(model)}\n'
         'provider = "te-mistral"\n'

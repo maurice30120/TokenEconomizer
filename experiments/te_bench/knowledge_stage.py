@@ -410,8 +410,10 @@ class KnowledgeStage(Stage):
         # (#73).
         self.knowledge.final_root = final.root
         if not final.usable():
-            return self._skip(srow, f"no-usable-final-root: attempt {final.index} ran in "
-                                    f"{final.root}, which is gone")
+            reason = f"no-usable-final-root: attempt {final.index} ran in {final.root}, which is gone"
+            if self.agent == "vibe":
+                raise RuntimeError(reason)
+            return self._skip(srow, reason)
         lost = [a for a in attempts if a.captures and not os.path.isdir(a.captures)]
         if lost:
             return self._skip(srow, "capture-lost: " + ", ".join(
@@ -422,7 +424,9 @@ class KnowledgeStage(Stage):
         # than folding an empty conversation and reporting it as a measurement.
         unrecorded = []
         for a in attempts:
-            if not (a.transcript and os.path.isfile(a.transcript)):
+            if self.agent == "vibe":
+                self._validate_vibe_transcript(a)
+            elif not (a.transcript and os.path.isfile(a.transcript)):
                 unrecorded.append(f"attempt {a.index} recorded no session at {a.transcript}")
         if unrecorded:
             return self._skip(srow, "native-transcript-lost: " + ", ".join(unrecorded))
@@ -453,6 +457,32 @@ class KnowledgeStage(Stage):
                 # plugin's does, because only a read-time capture is evidence.
                 _capture.discard(attempt.captures)
         return self.knowledge.opt_tokens - before
+
+    @staticmethod
+    def _validate_vibe_transcript(attempt):
+        """Refuse an invalid native recording before any attempt is absorbed."""
+        import json
+        from tokeneconomizer.trace import vibe
+
+        if not attempt.usable():
+            raise RuntimeError(f"{attempt.id}: no usable Vibe attempt root: {attempt.root}")
+        transcript = attempt.transcript
+        if not transcript or not os.path.isdir(transcript):
+            raise RuntimeError(f"{attempt.id}: native-transcript-lost: {transcript}")
+        try:
+            with open(os.path.join(transcript, "meta.json"), encoding="utf-8") as fh:
+                origin = json.load(fh)["origin_directory"]
+        except (OSError, KeyError, TypeError, ValueError) as exc:
+            raise RuntimeError(f"{attempt.id}: invalid Vibe session attribution: {transcript}") from exc
+        if not isinstance(origin, str) or not origin or os.path.realpath(origin) != attempt.root:
+            raise RuntimeError(f"{attempt.id}: Vibe session origin {origin!r} does not match {attempt.root}")
+        try:
+            if not os.path.isfile(os.path.join(transcript, "CURRENT")):
+                raise ValueError("missing native session index")
+            vibe.messages(transcript)
+            vibe.tool_effects(transcript, strict=True)
+        except (OSError, KeyError, TypeError, ValueError, AttributeError) as exc:
+            raise RuntimeError(f"{attempt.id}: unreadable Vibe session at {transcript}: {exc}") from exc
 
     def _fold_unattested(self, task, row, run_dir_path, srow):
         """The historical fold: one aggregated transcript, one revision, one session."""

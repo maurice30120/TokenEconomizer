@@ -1098,6 +1098,10 @@ def vibe_call(prompt, model="", cli="vibe", timeout=TIMEOUT_S):
     native = next((p for p in fresh if _vibe_session_cwd(p) in ours), None)
     if native:
         from ..trace.vibe import usage as vibe_usage
+        # The reader's breakdown is already the ledger's: `input_tokens` is fresh (Vibe counts
+        # the cached prefix inside it) and `cache_creation_input_tokens` holds the cache writes
+        # Vibe reports beside it, so neither is taken out of the input here a second time (#90,
+        # #91).
         usage = vibe_usage(native)
         if usage.get("input_tokens") is not None:
             usage["model"] = usage.get("model") or model or None

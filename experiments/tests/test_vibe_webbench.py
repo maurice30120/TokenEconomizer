@@ -1,4 +1,5 @@
 """Vibe lane: exports, cost basis, isolation, native hooks and real runner selection."""
+import csv
 import importlib.util
 import json
 import os
@@ -87,6 +88,46 @@ def test_model_and_config_pin_the_requested_provider_and_never_copy_operator_sta
     assert not (home / 'plugins').exists()
 
 
+def test_the_local_pilot_endpoint_override_moves_one_line_and_only_when_it_is_set(tmp_path,
+                                                                                monkeypatch):
+    """`TE_VIBE_API_BASE` is the local pilot's one seam (#93 step 3).
+
+    The pilot drives the REAL Vibe CLI against a scripted provider on loopback, so it must be
+    able to point the isolated config at it -- and nothing else may move: unset (or blank),
+    the file is byte-identical to the pinned Mistral endpoint every benchmark row is stated
+    against, and set, only the `api_base` line differs.
+    """
+    import tomllib
+    home = tmp_path / 'vibe'
+    vibe.write_config(home, MODEL)
+    baseline = (home / 'config.toml').read_text()
+    assert tomllib.loads(baseline)['providers'][0]['api_base'] == vibe.ENDPOINT
+
+    monkeypatch.setenv('TE_VIBE_API_BASE', 'http://127.0.0.1:8123/v1')
+    assert vibe.api_base() == 'http://127.0.0.1:8123/v1'
+    vibe.write_config(home, MODEL)
+    overridden = (home / 'config.toml').read_text()
+    assert tomllib.loads(overridden)['providers'][0]['api_base'] == 'http://127.0.0.1:8123/v1'
+    assert overridden.replace('http://127.0.0.1:8123/v1', vibe.ENDPOINT) == baseline
+
+    monkeypatch.setenv('TE_VIBE_API_BASE', '   ')
+    assert vibe.api_base() == vibe.ENDPOINT
+    vibe.write_config(home, MODEL)
+    assert (home / 'config.toml').read_text() == baseline
+
+
+def test_the_runner_records_the_endpoint_it_actually_wrote(tmp_path, monkeypatch):
+    """A pilot row must not claim to have routed to Mistral while it talked to loopback."""
+    monkeypatch.setattr(vibe, 'require_install', lambda: ('vibe', 'vibe 3.2.1'))
+    monkeypatch.setattr(vibe, 'resolve_api_key', lambda binary: 'test-key')
+    monkeypatch.setenv('TE_VIBE_API_BASE', 'http://127.0.0.1:8123/v1')
+    runner = webbench.make_runner(agent='vibe', model=MODEL, repo=str(tmp_path))
+    assert runner.routing_base == 'http://127.0.0.1:8123/v1'
+    monkeypatch.delenv('TE_VIBE_API_BASE')
+    runner = webbench.make_runner(agent='vibe', model=MODEL, repo=str(tmp_path))
+    assert runner.routing_base == vibe.ENDPOINT
+
+
 def test_optimizer_is_tool_denied_and_uses_the_same_model():
     argv = vibe.build_argv('go', binary='vibe', model=MODEL, output_dir='/output', timeout=60,
                            no_tools=True)
@@ -161,7 +202,67 @@ def test_aggregation_keeps_sourced_estimates_separate_and_charges_optimizer_over
     assert next(iter(summary.values()))['api_cost'] == pytest.approx(row['api_cost_estimate']['usd'])
 
 
-def test_knowledge_fold_reads_native_vibe_evidence_instead_of_the_converted_trace(tmp_path):
+def test_a_vibe_row_keeps_its_agent_and_duration_so_the_generic_dollar_basis_stays_out(tmp_path):
+    """`agent` and the duration must survive `_row_from`, or the Vibe cell mis-reports.
+
+    `summarize()` suppresses the generic per-token dollar basis for the Vibe lane -- its
+    dollars are an API reference estimate, not a vendor invoice -- and it recognises the
+    lane by `agent`. The normaliser used to drop `agent`, so every Vibe cell carried the
+    generic figure beside its own sourced estimate. The duration had the same defect from
+    the other side: the runners write `wall_s` and the column read a name nothing writes.
+    Other agents keep both, as they always did.
+    """
+    path = Path(__file__).parents[1] / 'scripts/aggregate.py'
+    spec = importlib.util.spec_from_file_location('vibe_aggregate', path)
+    aggregate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(aggregate)
+
+    def write(arm, instance, **row):
+        run = tmp_path / arm / 'calculator_s0' / f'20260916T000000Z__000__hit__{instance}__'
+        run.mkdir(parents=True)
+        (run / 'row.json').write_text(json.dumps(
+            dict({'instance': instance, 'seed': 0, 'resolved': True, 'num_turns': 1}, **row)))
+
+    vibe_row = vibe.export_usage(exported(), MODEL)
+    write('inject-only', 'task-0', wall_s=12.5,
+          **dict(vibe_row, agent='vibe', model=MODEL, optimizer_tokens=0))
+    write('inject-only', 'task-1', wall_s=0.0, wall_clock_s=None,
+          **dict(vibe_row, agent='vibe', model=MODEL, optimizer_tokens=0))
+    write('baseline', 'task-0', agent='claude', model='claude-opus-4.8', wall_s=3.0,
+          cost_usd_vendor=1.25, tokens_total=1000, input_tokens=10, output_tokens=100,
+          cache_read_input_tokens=800, cache_creation_input_tokens=90)
+
+    old = sys.argv
+    sys.argv = ['aggregate.py', str(tmp_path)]
+    try:
+        aggregate.main()
+    finally:
+        sys.argv = old
+
+    with open(tmp_path / 'index' / 'all_rows.csv') as f:
+        rows = {(r['arm'], r['instance']): r for r in csv.DictReader(f)}
+    assert rows[('inject-only', 'task-0')]['agent'] == 'vibe'
+    assert rows[('inject-only', 'task-0')]['wall_clock_s'] == '12.5'
+    assert rows[('inject-only', 'task-1')]['wall_clock_s'] == '0.0', \
+        'an exact zero is a measured duration, not an absence'
+    assert rows[('baseline', 'task-0')]['agent'] == 'claude'
+    assert rows[('baseline', 'task-0')]['wall_clock_s'] == '3.0'
+
+    with open(tmp_path / 'index' / 'summary_by_cell.csv') as f:
+        cells = {(r['arm'], r['repo'], r['seed']): r for r in csv.DictReader(f)}
+    vid = cells[('inject-only', 'calculator', '0')]
+    assert vid['sum_cost_usd'] == '' and vid['mean_cost_usd'] == ''
+    assert float(vid['sum_api_estimated_cost_usd']) == pytest.approx(
+        2 * vibe_row['api_cost_estimate']['usd'])
+    assert float(vid['sum_api_estimated_total_usd']) == pytest.approx(
+        2 * vibe_row['api_cost_estimate']['usd'])
+    other = cells[('baseline', 'calculator', '0')]
+    assert float(other['sum_cost_usd']) > 0 and other['mean_cost_usd'] != ''
+    assert other['sum_api_estimated_total_usd'] == ''
+
+
+@pytest.mark.parametrize('attested', [False, True])
+def test_knowledge_fold_reads_native_vibe_evidence_instead_of_the_converted_trace(tmp_path, attested):
     from fixtures import unified_session
     from tests.test_knowledge_vibe import read_session, OBSERVED
     from te_bench.arms import ARMS
@@ -172,7 +273,7 @@ def test_knowledge_fold_reads_native_vibe_evidence_instead_of_the_converted_trac
     workspace.mkdir()
     (workspace / 'source.txt').write_text(OBSERVED)
     entries, effects = read_session(workspace)
-    native = unified_session(tmp_path / 'native', entries, effects)
+    native = unified_session(tmp_path / 'native', entries, effects, cwd=str(workspace))
     run = tmp_path / 'run'
     run.mkdir()
     to_claude(str(native), str(run / 'transcript.jsonl'))
@@ -181,7 +282,67 @@ def test_knowledge_fold_reads_native_vibe_evidence_instead_of_the_converted_trac
                      runner=lambda *args: ('{"facts":[]}', 1))
     task = {'instance_id': 'task-1'}
     econ.injection_prefix(task)
-    econ.run_kwargs(task)
+    hook = econ.run_kwargs(task)['knowledge_after_tool']
+    if attested:
+        hook.attests_attempts()
+        hook.attest_attempt(attempt_id='task-1#attempt1', index=1, root=str(workspace),
+                            transcript=str(native))
     econ.after_task(task, {'knowledge_workspace': str(workspace),
                            'knowledge_observed_transcript': str(native)}, str(run), {'resolved': True})
     assert econ.knowledge.knowledge.digest.retained()
+
+
+@pytest.mark.parametrize('fault, reason', [
+    ('missing', 'native-transcript-lost'),
+    ('index', 'unreadable Vibe session'),
+    ('projection', 'unreadable Vibe session'),
+    ('origin', 'session origin'),
+    ('no-read', None),
+])
+def test_attested_vibe_transcript_diagnostics_stop_before_proposing(tmp_path, fault, reason):
+    from fixtures import unified_session
+    from tests.test_knowledge_vibe import OBSERVED, message, read_session
+    from te_bench.arms import ARMS
+    from te_bench.facade import Economizer
+
+    workspace = tmp_path / 'workspace'
+    workspace.mkdir()
+    (workspace / 'source.txt').write_text(OBSERVED)
+    native_path = tmp_path / 'native'
+    if fault != 'missing':
+        entries, effects = read_session(workspace)
+        if fault == 'no-read':
+            entries = [message('user', [{'type': 'text', 'text': 'A question with no read'}])]
+            effects = []
+        cwd = tmp_path / 'other-workspace' if fault == 'origin' else workspace
+        unified_session(native_path, entries, effects, cwd=str(cwd))
+        if fault == 'index':
+            (native_path / 'CURRENT').write_text('invalid JSON')
+        if fault == 'projection':
+            (native_path / 'chunks' / 'projection.json').write_text('invalid JSON')
+    run = tmp_path / 'run'
+    run.mkdir()
+    (run / 'transcript.jsonl').write_text('')
+    calls = []
+
+    def propose(*args):
+        calls.append(args)
+        return '{"facts":[]}', 0
+
+    econ = Economizer(ARMS['knowledge-only'].cfg(), agent='vibe', repo='calculator',
+                     results_root=str(tmp_path / 'series'), fresh=True, runner=propose)
+    task = {'instance_id': 'task-1'}
+    econ.injection_prefix(task)
+    hook = econ.run_kwargs(task)['knowledge_after_tool']
+    hook.attests_attempts()
+    hook.attest_attempt(attempt_id='task-1#attempt1', index=1, root=str(workspace),
+                        transcript=str(native_path))
+    row = {'resolved': True}
+    if reason:
+        with pytest.raises(RuntimeError, match=reason):
+            econ.after_task(task, {}, str(run), row)
+        assert not calls
+    else:
+        econ.after_task(task, {}, str(run), row)
+        assert not econ.knowledge.knowledge.digest.retained()
+        assert 'skipped' not in row['knowledge']

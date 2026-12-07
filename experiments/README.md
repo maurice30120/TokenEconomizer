@@ -126,6 +126,15 @@ and grading; it does not establish token savings. The supported arms are `baseli
 `knowledge-microskills`. SWE-Bench, spiral arms, external scaffolds and subagent exports are
 refused rather than run with inactive mechanisms or missing costs.
 
+`TE_VIBE_API_BASE` moves the one line that names the provider endpoint in each task's isolated
+Vibe config, and nothing else. It is reserved for the LOCAL pilot
+(`tests/drivers/webbench_vibe_local.py`): a scripted OpenAI-compatible provider on loopback
+answers the real CLI there, so the lane can be proven read -> digest -> proposal -> admission ->
+delivery with no key, no remote call and no spend. Unset or blank, the endpoint stays
+`https://api.mistral.ai/v1`, which every benchmark row's tariff and routing are stated against;
+set, it is recorded as that row's `routing.base_url` in `run_config.json`, so a row cannot claim
+to have routed to Mistral while it talked to loopback.
+
 Each task has its own Vibe home with a pinned provider/model and no operator plugins.
 The native `pre_tool` hook relays the common answer-key guard, and `post_tool` relays
 Knowledge through the driver's socket. Knowledge observations come from the final attempt's
@@ -145,7 +154,11 @@ write rate.
 `api_estimated_cost_usd`, `api_estimated_overhead_usd`, `api_estimated_total_usd`, source and
 verification date. Optimizer calls use the same pinned model and cache-aware curve, so their
 effective-token overhead converts at that model's input rate. The summary gives the known
-API subtotal and its task count; Vibe does not use the legacy generic dollar multiplier.
+API subtotal and its task count, on all three bases: the compared trajectory
+(`sum_api_estimated_*_usd`), the VALID SERIES (`sum_api_estimated_*_usd_valid`) and the TOTAL
+KNOWN SPEND (`sum_api_estimated_*_usd_total_known`). Vibe does not use the legacy generic
+dollar multiplier, and on that lane the estimate is the cost, so a cell whose trajectory holds
+a killed or superseded trial reports the comparable dollars apart from what it really spent.
 These are API estimates, not subscription invoices. A missing or inconsistent export stops
 the lane rather than filing a zero-cost task.
 
@@ -484,6 +497,14 @@ than filing rows with no injection — see the limits below.
 | One proposer ticks in `knowledge-microskills` (ticket #74) | The combined arm shares the product's own `SharedProposer`: ONE call proposes both kinds, and it is charged once, to `optimizer_tokens` (see "One proposer in the combined arm"). A cell measured BEFORE #74 paid two cadences and cannot be compared with a current one — re-run it. |
 | Parity is of the COMPONENTS, not of the delivery path | The parity test (`tests/test_knowledge_parity.py`) compares prompts, learned state, proofs, injection text and costs against the same checkout's product, driven over the same saved state. What it does NOT compare, and what no benchmark claim may assume: the TRANSPORT differs (the block reaches the agent through each CLI's own hook and a private unix socket, where the plugin calls its own hook in-process), and the CADENCE is per benchmark TASK where the plugin's is per real SESSION. A benchmark row therefore measures the mechanism on the harness's clock, not the plugin's, and neither difference is corrected for. |
 
+Vibe Knowledge attempts attest `vibe-export-attempt<N>-*/session` relative to the task run
+directory and use each attempt's checkout. The native export stays after workspace cleanup and
+its structured read effects supply evidence; keep workspaces with `TE_KEEP_WORKSPACES=1` when a
+replay needs the original trees. Historical aggregate `transcript.jsonl` is still used for
+grading. Missing, unreadable, or misattributed native Vibe data stops measurement before the
+proposer, while a readable session can have no eligible reads. The 2026-12-06 Calculator export
+at 3068d6e lacks these native artifacts and remains historical.
+
 **Reading the result.** `row.json` carries `knowledge_config`, the paid proposer cost in
 `optimizer_tokens`, and -- on a runner that attests its attempts -- `knowledge_attempts`: the
 series, the task, how many attempts ran, and for each one its id, its real root, its transcript
@@ -597,7 +618,11 @@ the compared trajectory — the only basis two arms are comparable on) apart fro
 SPEND (`n_trials_total_known`, `sum_effective_tokens_total_known`: every `row.json` on disk,
 relaunches and interrupted trials included, with `n_total_known_incomplete` counting the trials
 whose usage is a LOWER BOUND). An interrupted rollout's tokens are a floor, a row whose usage
-never arrived has no figure at all, and neither is ever assumed to be zero.
+never arrived has no figure at all, and neither is ever assumed to be zero. The split holds on
+the dollar basis too, which is the only one the Vibe lane has:
+`sum_api_estimated_*_usd_valid` is the comparable figure and
+`sum_api_estimated_*_usd_total_known` is what the cell really cost, a superseded or killed
+trial's estimate included (`n_api_estimated_valid` / `n_api_estimated_total_known` count them).
 
 **Cumulative snapshots are never summed as deltas.** A mechanism that reports a running total
 (`knowledge.proposer_tokens` on a stream line counts the whole series so far: 10, 25, 40 for

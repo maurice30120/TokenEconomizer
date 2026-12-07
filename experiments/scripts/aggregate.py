@@ -318,6 +318,11 @@ def _row_from(rj, d, arm, repo_cell, seed, source_path):
     return {
         "arm": arm, "repo": repo, "seed": d.get("seed", seed),
         "instance": inst, "repo_full": d.get("repo", ""), "mode": mode,
+        # The lane, as the runner recorded it. `summarize` reads it to suppress the
+        # generic per-token multiplier on the Vibe lane, whose dollars are a sourced API
+        # estimate (`api_estimated_*`) rather than a vendor figure; without it every Vibe
+        # cell reports both bases and the generic one is the misleading number.
+        "agent": d.get("agent", ""),
         "resolved": d.get("resolved", ""),
         # Web-Bench grades a task with up to `retry` attempts, so it has two
         # resolve metrics: pass@1 (first attempt -- Web-Bench's own headline) and
@@ -347,7 +352,11 @@ def _row_from(rj, d, arm, repo_cell, seed, source_path):
         "effective_tokens": round(eff, 1),
         "overhead_tokens": round(oh, 1),
         "cost_effective_tokens": round(eff + oh, 1),
-        "wall_clock_s": d.get("wall_clock_s", ""),
+        # The runners write the task's duration as `wall_s`; `wall_clock_s` is the column
+        # name and wins where a row carries it. An exact 0.0 is a measured duration and
+        # stays one -- it is the absence of a row that is missing, not a zero.
+        "wall_clock_s": (d["wall_clock_s"] if d.get("wall_clock_s") is not None
+                         else d.get("wall_s", "")),
         "patch_bytes": d.get("patch_bytes", ""),
         "model": d.get("model", ""), "effort": d.get("effort", ""),
         "usage_incomplete": incomplete,
@@ -400,16 +409,26 @@ def total_known(rows):
     BOUND on what it cost. Reporting only the trajectory would make a relaunch free, so
     the total known spend is reported apart from it, with a count of the trials whose usage
     is incomplete. `_rows_on_disk` is the input, i.e. BEFORE the newest-run de-duplication.
+
+    Both cost bases are carried, because both are published: the cache-aware effective tokens
+    and, where the lane has one, the row's own API estimate in dollars. A Vibe row's dollars
+    are the only cost figure that lane has, so a superseded or killed trial's dollars have to
+    land here rather than in the valid series that is compared.
     """
     out = {}
     for r in rows:
         key = (r["arm"], str(r["repo"]), str(r["seed"]))
-        t = out.setdefault(key, {"n": 0, "eff": 0.0, "incomplete": 0})
+        t = out.setdefault(key, {"n": 0, "eff": 0.0, "incomplete": 0,
+                                 "n_api": 0, "api": 0.0, "api_overhead": 0.0})
         t["n"] += 1
         try:
             t["eff"] += float(r["cost_effective_tokens"])
         except (TypeError, ValueError):
             pass
+        if r.get("api_estimated_cost_usd", "") != "":
+            t["n_api"] += 1
+            t["api"] += r["api_estimated_cost_usd"]
+            t["api_overhead"] += r["api_estimated_overhead_usd"]
         if r.get("usage_incomplete") is True:
             t["incomplete"] += 1
     return out
@@ -536,13 +555,16 @@ def summarize(rows):
                                  "ungraded": 0, "p1": 0, "p2": 0, "graded_pn": 0,
                                  "vendor_missing": 0, "vibe": False,
                                  "api_count": 0, "api_cost": 0.0, "api_overhead": 0.0,
+                                 "api_valid_count": 0, "api_valid_cost": 0.0,
+                                 "api_valid_overhead": 0.0,
                                  "n_reached": 0, "n_unreached": 0, "n_valid": 0,
                                  "eff_valid": 0.0})
         a["n"] += 1
         a["vibe"] = a["vibe"] or r.get("agent") == "vibe"
-        if r.get("api_estimated_cost_usd", "") != "":
+        api_usd = r.get("api_estimated_cost_usd", "")
+        if api_usd != "":
             a["api_count"] += 1
-            a["api_cost"] += r["api_estimated_cost_usd"]
+            a["api_cost"] += api_usd
             a["api_overhead"] += r["api_estimated_overhead_usd"]
         if r.get("usage_incomplete") is True:
             a["incomplete"] += 1
@@ -606,6 +628,15 @@ def summarize(rows):
                 a["eff_valid"] += float(r["cost_effective_tokens"])
             except (TypeError, ValueError):
                 pass
+            # The same split on the API-DOLLAR basis. On the Vibe lane the sourced estimate IS
+            # the cost basis (there is no vendor figure), so a cell whose trajectory holds an
+            # unreached, ungraded or killed trial would otherwise report that trial's dollars
+            # as if a complete measurement had produced them -- the one thing the effective-
+            # token columns already refuse to do.
+            if api_usd != "":
+                a["api_valid_count"] += 1
+                a["api_valid_cost"] += api_usd
+                a["api_valid_overhead"] += r["api_estimated_overhead_usd"]
         try:
             a["turns"] += int(r["num_turns"])
         except (TypeError, ValueError):
@@ -711,7 +742,19 @@ def main():
                     # rather than borrowing the generic per-token multiplier above.
                     "n_api_estimated",
                     "sum_api_estimated_cost_usd", "sum_api_estimated_overhead_usd",
-                    "sum_api_estimated_total_usd"])
+                    "sum_api_estimated_total_usd",
+                    # The SAME three dollars on the two bases above, because on the Vibe lane
+                    # the estimate IS the cost basis. `_valid` is the comparable figure;
+                    # `_total_known` is what the cell really cost, a killed trial's dollars
+                    # included. Without this a relaunched Vibe cell had one dollar figure
+                    # that described neither.
+                    "n_api_estimated_valid", "sum_api_estimated_cost_usd_valid",
+                    "sum_api_estimated_overhead_usd_valid",
+                    "sum_api_estimated_total_usd_valid",
+                    "n_api_estimated_total_known",
+                    "sum_api_estimated_cost_usd_total_known",
+                    "sum_api_estimated_overhead_usd_total_known",
+                    "sum_api_estimated_total_usd_total_known"])
         for (arm, repo, seed), a in agg.items():
             n, g = a["n"], a["graded"]
             reached = a["n_reached"]
@@ -734,7 +777,15 @@ def main():
                         t["n"], round(t["eff"], 1), t["incomplete"],
                         a["api_count"], a["api_cost"] if a["api_count"] else "",
                         a["api_overhead"] if a["api_count"] else "",
-                        a["api_cost"] + a["api_overhead"] if a["api_count"] else ""])
+                        a["api_cost"] + a["api_overhead"] if a["api_count"] else "",
+                        a["api_valid_count"],
+                        a["api_valid_cost"] if a["api_valid_count"] else "",
+                        a["api_valid_overhead"] if a["api_valid_count"] else "",
+                        (a["api_valid_cost"] + a["api_valid_overhead"]
+                         if a["api_valid_count"] else ""),
+                        t["n_api"], t["api"] if t["n_api"] else "",
+                        t["api_overhead"] if t["n_api"] else "",
+                        t["api"] + t["api_overhead"] if t["n_api"] else ""])
 
     print(f"arms: {arms}")
     bad = [r for r in rows if r.get("usage_incomplete") is True]
