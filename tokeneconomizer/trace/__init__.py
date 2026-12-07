@@ -4,7 +4,8 @@ Every mechanism reads a finished session through this package, so the format kno
 here and nowhere else:
 
   * `calls`    -- `load_trajectory`: any agent's log as ordered `(name, args, result, ok)` calls;
-                  `call_cwds`, `tool_usage`, `strip_rtk_prefix`;
+                  `call_cwds`, `tool_usage`, `strip_rtk_prefix`, and the ONE `WRITE_TOOLS`
+                  vocabulary every reader counts an edited file from (`written_paths`);
   * `catalog`  -- the tool list a session loaded, from whichever source the agent publishes;
   * `antigravity`, `claude`, `codex`, `copilot`, `cursor`, `droid`, `grok`, `hermes`,
                   `opencode`, `pi` -- each agent's own session file: usage, metadata,
@@ -12,9 +13,9 @@ here and nowhere else:
 
 Stdlib only.
 """
-from .calls import (RTK_PREFIX_RE, RTK_WORDS, SHELL_TOOLS, TOOL_ROLES, call_cwds,
+from .calls import (RTK_PREFIX_RE, RTK_WORDS, SHELL_TOOLS, TOOL_ROLES, WRITE_TOOLS, call_cwds,
                     load_trajectory, parse_tool_role, set_tool_roles, strip_rtk_prefix,
-                    tool_kind, tool_usage)
+                    tool_kind, tool_usage, written_paths)
 from .catalog import (CODEX_DEFAULT_TOOL_CATALOG, catalog_sources, parse_catalog,
                       parse_catalog_with_source, parse_tool_catalog, parse_tool_catalog_claude,
                       parse_tool_catalog_flat, parse_tool_names_copilot)
@@ -47,8 +48,9 @@ from .pi import (pi_active_branch, pi_json_reply, pi_prompt_count, pi_session_he
                  pi_session_to_claude, pi_session_usage)
 
 __all__ = [
-    "RTK_PREFIX_RE", "RTK_WORDS", "SHELL_TOOLS", "TOOL_ROLES", "call_cwds", "load_trajectory",
-    "parse_tool_role", "set_tool_roles", "strip_rtk_prefix", "tool_kind", "tool_usage",
+    "RTK_PREFIX_RE", "RTK_WORDS", "SHELL_TOOLS", "TOOL_ROLES", "WRITE_TOOLS", "call_cwds",
+    "load_trajectory", "parse_tool_role", "set_tool_roles", "strip_rtk_prefix", "tool_kind",
+    "tool_usage", "written_paths",
     "CODEX_DEFAULT_TOOL_CATALOG", "catalog_sources", "parse_catalog", "parse_catalog_with_source",
     "parse_tool_catalog", "parse_tool_catalog_claude", "parse_tool_catalog_flat",
     "parse_tool_names_copilot",

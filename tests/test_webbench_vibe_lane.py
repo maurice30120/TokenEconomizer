@@ -2,15 +2,21 @@
 
 The ordinary suite here checks the pilot's SCRIPTED decisions -- what the provider answers,
 which ref the proposer cites, which call is meant to name nothing -- because those are what
-would silently make an end-to-end "proof" vacuous. The pilot itself runs the real Vibe CLI
-against that scripted provider and the real Web-Bench evaluator, so it is marked `local_vibe`
-and skipped unless TE_LOCAL_VIBE=1: CI has neither the binary nor the checkout.
+would silently make an end-to-end "proof" vacuous. It also checks what the pilot READS BACK
+from a run's artifacts: the digest the series started from, the product's card counter, and the
+reconciliation of a row with its attempts' native exports and with the ledger's charge (#101).
+Those are pure functions over files on disk, so a fixture stands a run in.
+
+The pilot itself runs the real Vibe CLI against that scripted provider and the real Web-Bench
+evaluator, so it is marked `local_vibe` and skipped unless TE_LOCAL_VIBE=1: CI has neither the
+binary nor the checkout.
 """
 import importlib.util
 import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -113,6 +119,114 @@ def _call(reply):
     assert reason == "tool_calls", reply
     call = delta["tool_calls"][0]["function"]
     return call["name"], json.loads(call["arguments"])
+
+
+# ---- what the pilot reads back off a finished run -------------------------------------------
+def _session(path, *, input_tokens, cached=0, output_tokens=0, writes=0):
+    """One attempt's native Vibe session, in the shape `trace.vibe.usage` reads as complete:
+    the listing summary's counters, reconciled with the journal's completion usage."""
+    path = Path(path)
+    (path / "journal").mkdir(parents=True, exist_ok=True)
+    (path / "meta.json").write_text(json.dumps({"config": {"model_name": "fake"}}))
+    (path / "listing-summary.json").write_text(json.dumps({"entry": {"session": {"tokenUsage": {
+        "inputTokens": input_tokens, "cachedInputTokens": cached,
+        "outputTokens": output_tokens, "totalTokens": input_tokens + output_tokens}}}}))
+    usage = {"input_tokens": input_tokens, "cached_input_tokens": cached,
+             "output_tokens": output_tokens, "cache_write_tokens": writes}
+    rows = ({"type": "action_intent", "payload": {"kind": "completion", "action_id": "a1"}},
+            {"type": "action_result", "payload": {"action_id": "a1", "result": {
+                "type": "completion_succeeded", "result": {"usage": usage}}}})
+    (path / "journal" / "0001.jsonl").write_text(
+        "\n".join(json.dumps(row) for row in rows) + "\n")
+
+
+def _row(run, **kw):
+    """The row file a task leaves, with the counters and the run directory the pilot reads."""
+    row = {"instance": "task-1", "run_dir": str(run), "webbench_attempts": 2,
+           "input_tokens": 50, "output_tokens": 10, "cache_read_input_tokens": 0,
+           "cache_creation_input_tokens": 0, "optimizer_tokens": 18.0}
+    row.update(kw)
+    return row
+
+
+def _ledger(charge, task="task-1"):
+    return {task: {"knowledge": {"ledger": {"per_task": {"proposer_tokens": charge}}}}}
+
+
+def test_the_rows_tokens_are_the_sum_of_its_attempts_native_exports(tmp_path):
+    """Two attempts, two exports: the row's counters are their sum, to the token."""
+    driver = _driver()
+    run = tmp_path / "run"
+    _session(run / "vibe-export-attempt1-aaaa" / "session",
+             input_tokens=20, output_tokens=4)
+    _session(run / "vibe-export-attempt2-bbbb" / "session",
+             input_tokens=30, output_tokens=6)
+    facts = driver._reconcile({"task-1": _row(run)}, _ledger(18.0))
+    assert (facts["missing_exports"], facts["token_gaps"], facts["proposer_gaps"]) == ([], [], [])
+    assert facts["tokens"] == {"row": 60, "native": 60}       # (20 + 4) + (30 + 6)
+    assert facts["tasks"]["task-1"]["exports"] == [1, 2]
+
+
+def test_an_attempt_whose_export_is_missing_is_named(tmp_path):
+    """A lost export is a lost attempt, not a task that spent nothing: name it."""
+    driver = _driver()
+    run = tmp_path / "run"
+    _session(run / "vibe-export-attempt2-bbbb" / "session",
+             input_tokens=30, output_tokens=6)
+    facts = driver._reconcile({"task-1": _row(run)}, _ledger(18.0))
+    assert any("task-1 attempt 1" in problem for problem in facts["missing_exports"]), facts
+    assert any("input_tokens" in problem for problem in facts["token_gaps"]), facts
+
+
+def test_a_single_unnative_token_breaks_the_reconciliation(tmp_path):
+    """No tolerance: one token is a second charge or a lost attempt, never a rounding."""
+    driver = _driver()
+    run = tmp_path / "run"
+    _session(run / "vibe-export-attempt1-aaaa" / "session",
+             input_tokens=20, output_tokens=4)
+    _session(run / "vibe-export-attempt2-bbbb" / "session",
+             input_tokens=30, output_tokens=6)
+    facts = driver._reconcile({"task-1": _row(run, output_tokens=11)}, _ledger(18.0))
+    assert any("output_tokens=11" in problem for problem in facts["token_gaps"]), facts
+
+
+def test_the_proposer_charge_is_read_from_the_ledger(tmp_path):
+    """`optimizer_tokens` is the row's charge for the side call; the ledger records the same
+    number, and the two must agree (the ledger rounds to a thousandth)."""
+    driver = _driver()
+    run = tmp_path / "run"
+    _session(run / "vibe-export-attempt1-aaaa" / "session", input_tokens=20, output_tokens=4)
+    _session(run / "vibe-export-attempt2-bbbb" / "session", input_tokens=30, output_tokens=6)
+    ok = driver._reconcile({"task-1": _row(run)}, _ledger(18.0))
+    assert ok["proposer_gaps"] == []
+    assert ok["proposer"] == {"row": 18.0, "ledger": 18.0}
+    wrong = driver._reconcile({"task-1": _row(run)}, _ledger(18.001))
+    assert any("ledger charged" in problem for problem in wrong["proposer_gaps"]), wrong
+    uncharged = driver._reconcile({"task-1": _row(run)}, {})
+    assert any("no charge" in problem for problem in uncharged["proposer_gaps"]), uncharged
+
+
+def test_the_digest_before_is_measured_from_the_state_the_pilot_found(tmp_path):
+    """Not a literal zero: the pilot reads the digest of the state the series started from."""
+    driver = _driver()
+    arm = tmp_path / "calculator_s0"
+    assert driver._digest_before(arm) == {"sessions": 0, "reads": 0, "files": 0}
+    (arm / "knowledge_state").mkdir(parents=True)
+    (arm / "knowledge_state" / "series.json").write_text(json.dumps({"digest": {"sessions": [
+        {"id": "task-1#attempt1/0",
+         "units": [{"path": "calc.js", "refs": ["task-1#attempt1/0.0", "task-1#attempt1/0.1"]}]}]}}))
+    assert driver._digest_before(arm) == {"sessions": 1, "reads": 2, "files": 1}
+
+
+def test_the_card_counter_is_read_once_and_per_task_beside_it():
+    """`cards_injected` is a RUNNING TOTAL: read once, never summed, or a series bills twice."""
+    driver = _driver()
+    rows = {"init": {"knowledge": {"cards_injected": 1,
+                                   "ledger": {"per_task": {"cards": 0}}}},
+            "task-4": {"knowledge": {"cards_injected": 1,
+                                     "ledger": {"per_task": {"cards": 1}}}}}
+    assert driver._cards(rows) == {"injected": 1, "per_task": {"init": 0, "task-4": 1},
+                                   "per_task_total": 1}
 
 
 def test_the_pilot_is_opt_in_and_never_runs_in_the_ordinary_suite():

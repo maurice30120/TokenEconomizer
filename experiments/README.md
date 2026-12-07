@@ -126,6 +126,15 @@ and grading; it does not establish token savings. The supported arms are `baseli
 `knowledge-microskills`. SWE-Bench, spiral arms, external scaffolds and subagent exports are
 refused rather than run with inactive mechanisms or missing costs.
 
+`TE_VIBE_API_BASE` moves the one line that names the provider endpoint in each task's isolated
+Vibe config, and nothing else. It is reserved for the LOCAL pilot
+(`tests/drivers/webbench_vibe_local.py`): a scripted OpenAI-compatible provider on loopback
+answers the real CLI there, so the lane can be proven read -> digest -> proposal -> admission ->
+delivery with no key, no remote call and no spend. Unset or blank, the endpoint stays
+`https://api.mistral.ai/v1`, which every benchmark row's tariff and routing are stated against;
+set, it is recorded as that row's `routing.base_url` in `run_config.json`, so a row cannot claim
+to have routed to Mistral while it talked to loopback.
+
 Each task has its own Vibe home with a pinned provider/model and no operator plugins.
 The native `pre_tool` hook relays the common answer-key guard, and `post_tool` relays
 Knowledge through the driver's socket. Knowledge observations come from the final attempt's
