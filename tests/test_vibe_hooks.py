@@ -125,6 +125,57 @@ def test_vibe_side_calls_are_off_unless_the_person_enables_them(tmp_path, monkey
     sidecall.runner_for("vibe", cfg)("propose facts")
     assert seen["cmd"][:2] == ["vibe", "-p"] and "propose facts" in seen["cmd"][2]
 
+
+@pytest.mark.real_sidecalls
+@pytest.mark.parametrize("writes, expected", [(200, 1260.0), (None, 1010.0)])
+def test_a_vibe_side_call_bills_the_cache_writes_its_session_recorded(
+        tmp_path, monkeypatch, writes, expected):
+    """#91: Vibe reports a cache write BESIDE `input_tokens`, never inside it -- the input is
+    fresh plus cached -- so a writer must be billed at the cache-write weight instead of
+    reading as free, and must not be taken out of the input the way Codex's is. A session that
+    reports none keeps the figure the plugin records today. The counts are the ones the session
+    recorded: `listing-summary.json`'s `inputTokens`/`cachedInputTokens`/`outputTokens`,
+    reconciled with the journal's completion usage, whose `cache_write_tokens` is optional (an
+    omitting journal leaves the usage partial and prices no writes)."""
+    from tokeneconomizer.plugin import sidecall
+    from tokeneconomizer.trace import vibe
+
+    monkeypatch.setattr(sidecall, "program", lambda cli: [cli])
+    monkeypatch.setenv("VIBE_HOME", str(tmp_path / "vibe"))
+    unified = tmp_path / "vibe" / "logs" / "session" / "unified"
+    unified.mkdir(parents=True)
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        session = unified / "ours"
+        (session / "journal").mkdir(parents=True)
+        (session / "meta.json").write_text(json.dumps({"origin_directory": kw["cwd"]}))
+        (session / "listing-summary.json").write_text(json.dumps(
+            {"entry": {"session": {"tokenUsage": {
+                "inputTokens": 900, "cachedInputTokens": 100, "outputTokens": 40,
+                "totalTokens": 940}}}}))
+        usage = {"input_tokens": 900, "cached_input_tokens": 100, "output_tokens": 40}
+        if writes is not None:
+            usage["cache_write_tokens"] = writes
+        rows = ({"type": "action_intent", "payload": {"kind": "completion", "action_id": "a1"}},
+                {"type": "action_result", "payload": {"action_id": "a1", "result": {
+                    "type": "completion_succeeded", "result": {"usage": usage}}}})
+        (session / "journal" / "0001.jsonl").write_text(
+            "\n".join(json.dumps(row) for row in rows) + "\n")
+        seen["session"] = session
+        return sidecall.subprocess.CompletedProcess(cmd, 0, stdout="ok\n", stderr="")
+
+    monkeypatch.setattr(sidecall.subprocess, "run", fake_run)
+    text, effective = sidecall.vibe_call("reply ok")
+    assert text == "ok"
+    # 800 fresh (900 less the 100 cached), 100 cache reads, 40 out; 200 writes beside the
+    # input, so 800 + 10 + 250 + 200 with them and 800 + 10 + 200 without.
+    recorded = vibe.usage(str(seen["session"]))
+    assert (recorded["input_tokens"], recorded["cache_read_input_tokens"],
+            recorded["cache_creation_input_tokens"]) == (800, 100, writes)
+    assert effective == pytest.approx(expected)
+
+
 def test_captured_vibe_session_replays_all_five_events(monkeypatch, tmp_path):
     """The real 3.2.0 payloads reach the controller and preserve the tool result."""
     from pathlib import Path
