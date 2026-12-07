@@ -459,6 +459,25 @@ class _AgentHandler(BaseHTTPRequestHandler):
         pass
 
 
+def task_range_cfg(ids, full):
+    """The evaluator's `startTask`/`endTask` keys for this run, or none for the whole stream.
+
+    `endTask` alone slices from the stream's first task, which is exactly what a run of the
+    first N tasks asks for, so a prefix range needs nothing else. `startTask` carries a
+    second meaning Web-Bench acts on: in a project with no init task, its mere presence is
+    the CALIBRATION path, and the evaluator seeds every task from `src` -- the solved
+    project -- instead of `src-init` (`tools/evaluator/src/settings/bench.ts`: "if startTask
+    exists, it indicates a calibration process, copy from src"). A prefix range carrying one
+    would hand the agent the finished application on every task, and grade its edits.
+    """
+    if not ids or not full or list(ids) == list(full):
+        return {}
+    cfg = {"endTask": ids[-1]}
+    if ids[0] != full[0]:
+        cfg["startTask"] = ids[0]
+    return cfg
+
+
 class _EvalSession:
     """One project's evaluator run: the agent endpoint plus the `@web-bench/eval` process.
 
@@ -513,7 +532,7 @@ class _EvalSession:
         # subset, and say so.
         ids = [t.get("instance_id") for t in tasks]
         if ids and full and ids != full:
-            cfg["startTask"], cfg["endTask"] = ids[0], ids[-1]
+            cfg.update(task_range_cfg(ids, full))
             _log(f"webbench {project}: task range {ids[0]}..{ids[-1]} is a SUBSET of the "
                  f"{len(full)}-task stream -- the evaluator drops to development mode "
                  f"(Playwright timeout 2s, not 30s), so grades are stricter than a full run")
