@@ -10,7 +10,8 @@ import hashlib
 import json
 import re
 
-from ..trace import load_trajectory as _load_trajectory, tool_kind
+from ..trace import (WRITE_TOOLS, load_trajectory as _load_trajectory, tool_kind,
+                     written_paths)
 
 # An output that RAN code to verify behavior (the test/repro step of the edit->test
 # loop).
@@ -26,7 +27,6 @@ ERR_RE = re.compile(
     # failure is known by, and so which failures count as repeats).
     r"^# fail [1-9]|^not ok \d|\b[1-9]\d* (?:failing|failures?)\b|Failures: [1-9]|"
     r"^(?-i:--- FAIL: |FAIL\t|FAIL$))", re.IGNORECASE | re.MULTILINE)
-_EDIT_TOOLS = ("edit", "str_replace", "create")
 # Tools whose output is the content of files, not the outcome of running anything: a test file
 # full of `assert` read back is not a failure, nor is reading it twice a repeated one.
 _CONTENT_TOOLS = ("view", "grep", "glob")
@@ -34,15 +34,18 @@ _CONTENT_TOOLS = ("view", "grep", "glob")
 # Normalize agent-specific tool names to the copilot-style canonical names the folding
 # logic below keys on, so ONE code path handles both the Copilot stream schema and Claude
 # Code's stream-json (which names tools Bash/Read/Edit/Write/Grep/Glob/MultiEdit). Unknown
-# names pass through unchanged.
+# names pass through unchanged. The keys are BARE names: `tool_kind` has already stripped a
+# host's namespace, which is how Vibe's `search_replace` and `write_file` arrive here and are
+# counted as the edit and the create they are. The write half is `trace.WRITE_TOOLS`, the same
+# vocabulary the micro-skills fold counts edited files from -- one definition, so the two
+# cannot disagree about what an edit is. `read_file` is deliberately absent: Copilot
+# names a tool that too, and it keeps its own content-tool behavior.
 _TOOL_CANON = {
     "bash": "bash", "shell": "bash", "powershell": "bash",
     "read": "view", "view": "view",
     "grep": "grep",
     "glob": "glob",
-    "edit": "edit", "multiedit": "edit", "str_replace": "edit",
-    "apply_patch": "edit",
-    "write": "create", "create": "create",
+    **WRITE_TOOLS,
 }
 
 
@@ -197,16 +200,12 @@ class SpiralState:
         the output's own markers decide."""
         self.turns += 1
         args = args if isinstance(args, dict) else {}
+        kind = tool_kind(tool_name)         # bare, or the built-in tool a person's role names
         tool_name = canon_tool(tool_name)   # accept Copilot- or Claude-named tools
         action = tool_name or "?"
-        if tool_name in _EDIT_TOOLS:
+        if kind in WRITE_TOOLS:
             # A patch names every file it changes in `paths`; any other edit names one.
-            paths = args.get("paths")
-            if not isinstance(paths, (list, tuple)) or not paths:
-                paths = [args.get("path") or args.get("filePath") or args.get("file_path")
-                         or args.get("relative_path")]
-            names = list(dict.fromkeys(basename(p) for p in paths if isinstance(p, str)))
-            names = [b for b in names if b]
+            names = [b for b in dict.fromkeys(basename(p) for p in written_paths(args)) if b]
             for b in names:
                 self.edit_order.append(b)
                 self.edit_counts[b] = self.edit_counts.get(b, 0) + 1

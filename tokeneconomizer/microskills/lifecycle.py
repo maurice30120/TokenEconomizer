@@ -13,6 +13,8 @@ import json
 import os
 import time
 
+from ..trace import WRITE_TOOLS, written_paths
+
 # ---- lifecycle knobs (the validated replay constants) ----------------------
 K_PROMOTE   = 3      # confirmations (drifted, where drift applies) to promote -> ACTIVE
 GAMMA       = 0.8    # recency decay per task-ago
@@ -23,15 +25,21 @@ FIRE_GATE   = 0.40   # inject only if firing rate on this repo >= 40%
 FIRE_MIN_N  = 4      # ...measured over at least this many exercised tasks
 
 
+# The write tools are `trace.WRITE_TOOLS`, not a list of this module's own: the loop guard counts
+# an edited file from the same vocabulary, and two lists had already disagreed about one session
+# (`str_replace` against `str_replace_editor`). Claude Code's `edit`, `multiedit` and `write`,
+# Copilot's `create`, Codex's `apply_patch`, and Vibe's `edit`, `search_replace` and `write_file`,
+# whose `file_system.` namespace `tool_kind` has already stripped. Vibe rewrites a file with
+# `search_replace` (1 181 calls on the 1 231 native sessions measured for #100) and creates one
+# with `write_file` (351), so both are writes here: read as unknown, a Vibe fold reported 0
+# edited files and the Knowledge arm billed a proposer that grounded nothing.
+
+
 def edited_pyfiles(calls):
     fs = set()
     for tool, args, _ in calls:
-        if tool in ("edit", "multiedit", "write", "create", "str_replace_editor"):
-            p = args.get("file_path") or args.get("path") or args.get("relative_path") or ""
-            if p.endswith(".py"):
-                fs.add(os.path.basename(p))
-        elif tool == "apply_patch":
-            for p in args.get("paths") or ():
+        if tool in WRITE_TOOLS:
+            for p in written_paths(args):
                 if p.endswith(".py"):
                     fs.add(os.path.basename(p))
     return fs
@@ -42,13 +50,8 @@ def edited_files(calls):
     (`Vocabulary.generic`). The experiments count Python files only (`edited_pyfiles`)."""
     fs = set()
     for tool, args, _ in calls:
-        if tool in ("edit", "multiedit", "write", "create", "str_replace_editor"):
-            p = args.get("file_path") or args.get("path") or args.get("relative_path") or ""
-            if p:
-                fs.add(os.path.basename(p))
-        elif tool == "apply_patch":
-            for p in args.get("paths") or ():
-                fs.add(os.path.basename(p))
+        if tool in WRITE_TOOLS:
+            fs.update(os.path.basename(p) for p in written_paths(args))
     return fs
 
 

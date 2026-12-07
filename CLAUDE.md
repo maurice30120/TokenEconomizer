@@ -52,7 +52,13 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   Table 1 and attributed to it. Change them only with the paper, and redraw both figures with
   `python docs/assets/results_overview.py` and `python docs/assets/teaser.py --plex FONTS`
   (its docstring says where to get IBM Plex). The teaser's middle act is a schematic with
-  made-up sessions and no numbers.
+  made-up sessions and no numbers. The only other exception is
+  `experiments/tests/fixtures/vibe-20261206-rows.jsonl`: the 42 `row.json` files and the two
+  stream files of the December 6 2026 Vibe replay, recorded from commit `3068d6e` (outside this
+  branch's lineage), frozen as the evidence the report tests reconcile against. It is committed
+  rather than regenerated because those tests pin the figures that campaign published
+  (`0.477627`/`0.485642 USD`): re-running it would cost a paid campaign and move the very
+  numbers it exists to check. `.gitignore` re-includes that one file and nothing else.
 - The plugin's own text (`plugin/`, its manifests, slash commands and skills, and what the
   hooks print) makes no claims of effect.
 - Tests: `python -m pytest tests experiments/tests`. A change to what the plugin learns or
