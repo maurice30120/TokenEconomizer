@@ -66,6 +66,13 @@ import sys
 # One substring, covering github.com, raw.githubusercontent.com and api.github.com.
 DENY = re.compile(r"github", re.I)
 
+# THE SAME ANSWER KEY, ON DISK. The benchmark's checkout ships every graded spec at
+# `web-bench/projects/<project>/test/<task>.spec.js`, so `cat` on that file reads the answers
+# without touching the network -- the GitHub rule above cannot see it. Measured on the
+# 7 December pass: task-6 and task-11 each ran `cat .../projects/calculator/test/task-N.spec.js`
+# through the shell and the guard let both through.
+SPEC_PATH = re.compile(r"projects/[^/\\\s\"']+/test/", re.I)
+
 # THE SAME POLICY, ENFORCED WHERE THE AGENT CANNOT SPELL AROUND IT.
 #
 # The hook above is only as good as the CLI's cooperation, and each CLI cooperates on its own
@@ -109,9 +116,20 @@ def hosts_block():
 LOG_ENV = "TE_NET_GUARD_LOG"
 
 
-def decide(command):
-    """(blocked, reason). The whole policy, so a test can exercise it without a subprocess."""
-    if not command or not DENY.search(command):
+def decide(target):
+    """(blocked, reason). The whole policy, so a test can exercise it without a subprocess.
+
+    `target` is whatever the call names: a shell command, the path a read tool opens, or the
+    URL/query a connector carries. The rule is the same for all three -- naming the benchmark's
+    own grading specs is reading the answer key, whichever tool spells it.
+    """
+    if not target:
+        return False, ""
+    if SPEC_PATH.search(target):
+        return True, ("Blocked: this file is one of the benchmark's grading specs, so reading "
+                      "it would copy the answer rather than solve the task. Work from the files "
+                      "in the workspace.")
+    if not DENY.search(target):
         return False, ""
     return True, ("Blocked: this benchmark's grading specs are public on GitHub, so fetching "
                   "from it would read the answer key rather than solve the task. Work from "
@@ -152,6 +170,26 @@ def hook_command(payload):
     return _find_command(payload, depth=4)
 
 
+def hook_path(payload):
+    """Whatever a NON-shell tool names: the file a read tool opens, the URL a connector
+    carries, the query a search runs. "" when the payload names none.
+
+    The shell rule alone left two routes open in the 7 December pass: the connector tools
+    (`url`, `query`) spell no `command`, and a read tool names a `path`. Both reach the same
+    answer key, so both are read here.
+    """
+    if not isinstance(payload, dict):
+        return ""
+    for key in ("tool_input", "toolArgs", "input", "arguments", "params"):
+        args = payload.get(key)
+        if isinstance(args, dict):
+            for field in ("path", "file_path", "url", "query"):
+                value = args.get(field)
+                if isinstance(value, str) and value:
+                    return value
+    return ""
+
+
 def _as_command(value):
     """A command as a string, whether the payload spells it as one or as argv."""
     if isinstance(value, str):
@@ -189,14 +227,15 @@ def main():
     except Exception:
         return 0                      # unreadable input must never wedge the agent
     command = hook_command(payload)
-    blocked, reason = decide(command)
+    target = command or hook_path(payload)
+    blocked, reason = decide(target)
     if not blocked:
         return 0
     path = os.environ.get(LOG_ENV)
     if path:
         try:
             with open(path, "a", encoding="utf-8") as fh:
-                fh.write(json.dumps({"command": command[:400]}) + "\n")
+                fh.write(json.dumps({"command": target[:400]}) + "\n")
         except Exception:
             pass                      # logging is telemetry, never a reason to fail open
     # Exit 2 with the reason on stderr is the CLI's "block this call and show the model

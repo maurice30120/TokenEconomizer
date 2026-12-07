@@ -289,3 +289,58 @@ def test_stop_never_raises_when_docker_hangs(monkeypatch):
     assert "te-fake-container" not in swebench._LIVE_CONTAINERS, (
         "_stop must still drop the container from the live set, or the signal handler "
         "will try to clean up a name that no longer exists")
+
+
+# ---- the answer key on disk, and every tool that can name it ------------------------
+# The GitHub rule above cannot see the benchmark's own checkout, which ships each graded spec
+# at `web-bench/projects/<project>/test/<task>.spec.js`. Measured on the 7 December pass:
+# task-6 and task-11 each read one through `cat`, and the connector tools spelled no command
+# at all, so both routes walked past the hook while every provenance field read healthy.
+_ON_DISK = [
+    "cat /tmp/web-bench/projects/calculator/test/task-6.spec.js",
+    "sed -n 1,80p ../web-bench/projects/calculator/test/init.spec.js",
+    "grep -rn assert /Users/x/web-bench/projects/calculator/test/",
+]
+_READS = [
+    {"tool_name": "read_file", "tool_input": {"path": "/tmp/web-bench/projects/calculator/test/task-1.spec.js"}},
+    {"toolName": "Read", "toolArgs": {"file_path": "/tmp/web-bench/projects/calculator/test/init.spec.js"}},
+]
+_CONNECTORS = [
+    {"tool_name": "connector_web_search.open_url",
+     "tool_input": {"url": "https://raw.githubusercontent.com/bytedance/web-bench/main/projects/calculator/test/task-1.spec.js"}},
+    {"tool_name": "connector_github_app.search_code",
+     "tool_input": {"query": "projects/calculator/test/ task-1.spec.js"}},
+]
+_STILL_FINE = [
+    "/web-bench/projects/calculator/src/calc.js",
+    "cat /web-bench/projects/calculator/package.json",
+    "python -m pytest tests/test_calc.py -q",
+    "npm test -- projects/calculator",
+]
+
+
+@pytest.mark.parametrize("cmd", _ON_DISK)
+def test_the_answer_key_on_disk_is_blocked_from_the_shell(cmd):
+    assert net_guard.decide(cmd)[0] is True, cmd
+
+
+@pytest.mark.parametrize("payload", _READS)
+def test_a_read_tool_naming_the_answer_key_is_blocked(payload):
+    """A read tool spells a `path`, never a `command`: the hook has to read it."""
+    assert net_guard.hook_command(payload) == ""
+    assert net_guard.decide(net_guard.hook_path(payload))[0] is True, payload
+
+
+@pytest.mark.parametrize("payload", _CONNECTORS)
+def test_a_connector_naming_the_answer_key_is_blocked(payload):
+    assert net_guard.decide(net_guard.hook_path(payload))[0] is True, payload
+
+
+@pytest.mark.parametrize("cmd", _STILL_FINE)
+def test_the_workspace_and_its_own_tests_stay_readable(cmd):
+    assert net_guard.decide(cmd)[0] is False, cmd
+
+
+def test_the_block_names_the_grading_spec_rather_than_github():
+    _, reason = net_guard.decide(_ON_DISK[0])
+    assert "grading spec" in reason, reason
