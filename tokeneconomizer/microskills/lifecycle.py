@@ -23,11 +23,28 @@ FIRE_GATE   = 0.40   # inject only if firing rate on this repo >= 40%
 FIRE_MIN_N  = 4      # ...measured over at least this many exercised tasks
 
 
+# The write tools the mechanisms know by name, as `trace.tool_kind` hands them over: Claude
+# Code's, Copilot's `create`, Codex's `apply_patch`, and Vibe's `edit`, `search_replace` and
+# `write_file`, whose `file_system.` namespace is already stripped. Vibe rewrites a file with
+# `search_replace` (1 181 calls on the 1 231 native sessions measured for #100) and creates one
+# with `write_file` (351), so both are writes here: read as unknown, a Vibe fold reported 0
+# edited files and the Knowledge arm billed a proposer that grounded nothing. One definition, so
+# the two counters cannot disagree.
+WRITE_TOOLS = ("edit", "multiedit", "write", "create", "str_replace_editor",
+               "search_replace", "write_file")
+
+
+def _written_path(args):
+    """The file a write tool names, in the key it is emitted with: Claude Code's and Vibe's
+    `edit`/`search_replace` say `file_path`, Codex's and Vibe's `write_file` say `path`."""
+    return args.get("file_path") or args.get("path") or args.get("relative_path") or ""
+
+
 def edited_pyfiles(calls):
     fs = set()
     for tool, args, _ in calls:
-        if tool in ("edit", "multiedit", "write", "create", "str_replace_editor"):
-            p = args.get("file_path") or args.get("path") or args.get("relative_path") or ""
+        if tool in WRITE_TOOLS:
+            p = _written_path(args)
             if p.endswith(".py"):
                 fs.add(os.path.basename(p))
         elif tool == "apply_patch":
@@ -42,8 +59,8 @@ def edited_files(calls):
     (`Vocabulary.generic`). The experiments count Python files only (`edited_pyfiles`)."""
     fs = set()
     for tool, args, _ in calls:
-        if tool in ("edit", "multiedit", "write", "create", "str_replace_editor"):
-            p = args.get("file_path") or args.get("path") or args.get("relative_path") or ""
+        if tool in WRITE_TOOLS:
+            p = _written_path(args)
             if p:
                 fs.add(os.path.basename(p))
         elif tool == "apply_patch":
