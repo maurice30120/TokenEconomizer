@@ -404,6 +404,31 @@ def lift_overhead(row, srow):
     return row
 
 
+def stream_line(srow, row):
+    """One task's stream row: the caller's record -- where a mechanism attaches its own
+    telemetry, the per-task Knowledge ledger included -- and the cost fields the row carries,
+    so a report reads both bases off the same line."""
+    return {**srow, **{k: row.get(k) for k in (
+        "input_tokens", "cache_read_input_tokens",
+        "cache_creation_input_tokens", "output_tokens", "tokens_total",
+        "optimizer_tokens", "codex_spiral_nudges") + ledger.OVERHEAD_KEYS
+        if row.get(k) is not None or k in srow}}
+
+
+def write_stream_line(stream, srow, row):
+    """Append one task's line, and hand it to the OS now.
+
+    The driver keeps the stream open for the whole cell, and a text file is block-buffered:
+    an unflushed line lives in the process's own buffer and goes when the process does. The
+    2026-12-07 Knowledge cell finished 18 tasks and left a 0-byte stream, taking every
+    per-task ledger with it -- and `row.json` carries no ledger, so nothing else could say
+    why admission had refused. A flushed line outlives the process; the task whose line is
+    being written is the most an abrupt end can cost.
+    """
+    stream.write(json.dumps(stream_line(srow, row)) + "\n")
+    stream.flush()
+
+
 def main():
     # Credentials + data roots come from the git-ignored repo-root .env (see .env.example);
     # anything already exported in the shell wins. Harmless for --runner stub, which needs
@@ -566,11 +591,7 @@ def main():
 
                 with open(os.path.join(saved_dir, "row.json"), "w", encoding="utf-8") as fh:
                     json.dump(row, fh, indent=2)
-                stream.write(json.dumps({**srow, **{k: row.get(k) for k in (
-                    "input_tokens", "cache_read_input_tokens",
-                    "cache_creation_input_tokens", "output_tokens", "tokens_total",
-                    "optimizer_tokens", "codex_spiral_nudges") + ledger.OVERHEAD_KEYS
-                    if row.get(k) is not None or k in srow}}) + "\n")
+                write_stream_line(stream, srow, row)
                 n_resolved += 1 if row.get("resolved") is True else 0
     finally:
         # A harness holding a stream-level resource (an evaluator process, a container

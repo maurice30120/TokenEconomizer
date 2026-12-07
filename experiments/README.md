@@ -515,7 +515,9 @@ in `_streams/<repo>__<mode>__stream.jsonl`, exactly as `manual_facts` does on th
 
 The top-level Knowledge counters are RUNNING TOTALS of the series (`proposer_tokens` is what the
 series spent so far, not what this task did), so they are read as the series' last value and
-never summed down a column — `aggregate.py` says so when it reports them. What ONE task did is
+never summed down a column — `aggregate.py` says so when it reports them. Each line is flushed
+as it is written, so a cell that ends before its last task keeps every finished task's line, and
+the refusal reasons with it; `row.json` carries no ledger. What ONE task did is
 `knowledge -> ledger -> per_task` (ticket #74):
 
 | `ledger.per_task` key | What it counts |

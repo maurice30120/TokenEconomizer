@@ -13,7 +13,8 @@ What these tests pin, in this order:
   * the proofs are checked against the revision the agent sees, so a stale one is not given,
     and a task the series has not run proves nothing;
   * a lane that cannot deliver is refused instead of filed as a Knowledge result;
-  * an arm without Knowledge builds no stage and records nothing new.
+  * an arm without Knowledge builds no stage and records nothing new;
+  * a finished task's line is in the stream file, ledger and all, before the next one runs.
 """
 import importlib.util
 import json
@@ -393,7 +394,12 @@ def test_a_knowledge_cell_keeps_the_results_format_the_aggregator_reads(tmp_path
                                        .knowledge.propose_every}
     assert row["knowledge_after_tool_calls"] == 1
     assert (rows[-1].parent / "transcript.jsonl").is_file()
-    assert list((results / "knowledge-only" / "xarray_s0" / "_streams").glob("*.jsonl"))
+    (stream,) = (results / "knowledge-only" / "xarray_s0" / "_streams").glob("*.jsonl")
+    # the driver hands the ledger from the stage to the line: the stub proposes nothing, so
+    # the figures are zeros, but the shape a report reads must be there
+    line = json.loads(stream.read_text().splitlines()[0])
+    assert set(line["knowledge"]["ledger"]["per_task"]) == {
+        "proposals", "admitted", "refusals", "cards", "injected_tokens", "proposer_tokens"}
     # the historical arm's row carries nothing this wiring added
     base = json.loads(sorted(results.glob("baseline/xarray_s0/*/row.json"))[-1].read_text())
     assert not [key for key in base if "knowledge" in key]
@@ -404,3 +410,37 @@ def test_a_knowledge_cell_keeps_the_results_format_the_aggregator_reads(tmp_path
     assert agg.returncode == 0, agg.stderr[-2000:]
     by_cell = (results / "index" / "summary_by_cell.csv").read_text()
     assert "knowledge-only,xarray,0" in by_cell and "baseline,xarray,0" in by_cell
+
+
+# ---- the stream keeps what the cell measured, even when the cell ends --------------------
+def test_a_finished_tasks_ledger_is_in_the_stream_file_without_closing_it(tmp_path):
+    """The per-task ledger rides the STREAM row (README), and the driver keeps that file open
+    for the whole cell. A text file is block-buffered, so a cell that ends without closing it
+    keeps nothing it has written -- `row.json` carries no ledger to recover that from.
+
+    That is not hypothetical: the 2026-12-07 Knowledge cell finished 18 tasks and left a
+    0-byte stream, and with it the refusal reason it had just measured for the first time.
+    A finished task's line must be readable from the file while the writer still holds it.
+    """
+    per_task = {"proposals": 4, "admitted": 0, "refusals": {"stale-proof": 4}, "cards": 0,
+                "injected_tokens": 0, "proposer_tokens": 0.0}
+    srow = {"instance": "task-13", "resolved": True,
+            "knowledge": {"facts": 0,
+                          "ledger": {"per_task": per_task, "cumulative": dict(per_task),
+                                     "cumulative_base": "series"}}}
+    row = {"input_tokens": 10, "output_tokens": 2, "optimizer_tokens": 0.0}
+
+    stream_path = tmp_path / "stream.jsonl"
+    with open(stream_path, "w", encoding="utf-8") as stream:
+        _driver().write_stream_line(stream, srow, row)
+        # A reader on the same file, while the writer still holds it open and unclosed:
+        # exactly what a cell killed at this point leaves behind for the next run.
+        with open(stream_path, encoding="utf-8") as reader:
+            lines = [json.loads(line) for line in reader if line.strip()]
+
+    assert len(lines) == 1
+    # the refusal reason the product named, on the artifact a report reads it from
+    assert lines[0]["knowledge"]["ledger"]["per_task"]["refusals"] == {"stale-proof": 4}
+    # and the line is still the row it was: the caller's record plus the row's cost fields
+    assert lines[0]["instance"] == "task-13" and lines[0]["resolved"] is True
+    assert lines[0]["input_tokens"] == 10 and lines[0]["output_tokens"] == 2
