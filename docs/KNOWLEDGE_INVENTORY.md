@@ -22,6 +22,9 @@ an entry, so the status reported here can change as the code changes. See the
 delivery, variants and lifecycle rules, and the [glossary](../GLOSSARY.md) for
 the terms used here.
 
+For the paired Vibe walkthroughs and the next reuse experiment, see the
+[Vibe trial retrospective](benchmark/vibe-knowledge-retrospective-2026-12-07.md).
+
 ## Current shared Vibe stock
 
 | ID | Mechanism learned | Evidence in this checkout |
