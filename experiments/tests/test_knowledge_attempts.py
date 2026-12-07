@@ -489,7 +489,8 @@ def test_a_card_the_final_tree_no_longer_holds_is_refused_at_admission(tmp_path)
     assert not econ.knowledge.knowledge.facts
 
 
-def test_vibe_retries_fold_their_own_native_session(tmp_path, monkeypatch):
+@pytest.mark.parametrize("channel_installed", [True, False])
+def test_vibe_retries_fold_their_own_native_session(tmp_path, monkeypatch, channel_installed):
     from pathlib import Path
     from fixtures import unified_session
     from tests.test_knowledge_vibe import read_result, read_session
@@ -504,7 +505,7 @@ def test_vibe_retries_fold_their_own_native_session(tmp_path, monkeypatch):
     task = {"instance_id": "calculator-1", "repo": "web-bench/calculator"}
     evaluator = _Evaluator(task["instance_id"], {"source.txt": "initial"}, (False, True))
     runner.session_for = lambda _project: evaluator
-    runner._register_knowledge_hook = lambda _home, _run, _channel: True
+    runner._register_knowledge_hook = lambda _home, _run, _channel: channel_installed
     runner._install_net_guard = lambda _home, _run: True
     runner._collect = lambda _workspace, _files, _project: ({}, [], [])
     exports = []
@@ -533,9 +534,14 @@ def test_vibe_retries_fold_their_own_native_session(tmp_path, monkeypatch):
     econ = Economizer(cfg, agent="vibe", repo=task["repo"], results_root=str(tmp_path / "cell"),
                       fresh=True, runner=propose)
     run_dir = tmp_path / "run"
-    row, saved = runner.run_task(task, arm="knowledge-only", run_dir_path=str(run_dir),
-                                 injected="", exclude_tools=[],
-                                 **econ.run_kwargs(task))
+    kwargs = dict(arm="knowledge-only", run_dir_path=str(run_dir), injected="", exclude_tools=[],
+                  **econ.run_kwargs(task))
+    if not channel_installed:
+        with pytest.raises(wb.KnowledgeChannelNotArmed, match="Vibe|vibe"):
+            runner.run_task(task, **kwargs)
+        assert not exports
+        return
+    row, saved = runner.run_task(task, **kwargs)
     assert row["resolved"] and row["webbench_attempts"] == 2
     assert len(evaluator.answers) == 2
     assert all(answer["trajectory"] == str(run_dir / "transcript.jsonl")

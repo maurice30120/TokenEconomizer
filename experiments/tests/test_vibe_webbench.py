@@ -186,7 +186,7 @@ def test_a_vibe_row_keeps_its_agent_and_duration_so_the_generic_dollar_basis_sta
     vibe_row = vibe.export_usage(exported(), MODEL)
     write('inject-only', 'task-0', wall_s=12.5,
           **dict(vibe_row, agent='vibe', model=MODEL, optimizer_tokens=0))
-    write('inject-only', 'task-1', wall_s=0.0,
+    write('inject-only', 'task-1', wall_s=0.0, wall_clock_s=None,
           **dict(vibe_row, agent='vibe', model=MODEL, optimizer_tokens=0))
     write('baseline', 'task-0', agent='claude', model='claude-opus-4.8', wall_s=3.0,
           cost_usd_vendor=1.25, tokens_total=1000, input_tokens=10, output_tokens=100,

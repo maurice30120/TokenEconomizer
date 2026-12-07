@@ -1217,8 +1217,10 @@ class WebBenchRunner:
             return None
         session_file = (os.path.join(run_dir_path, f"session-attempt{index}.jsonl")
                         if self.agent == "pi" else None)
-        native_session = (os.path.join(run_dir_path, f"vibe-export-attempt{index}", "session")
-                          if self.agent == "vibe" else None)
+        native_session = None
+        if self.agent == "vibe":
+            export_dir = tempfile.mkdtemp(prefix=f"vibe-export-attempt{index}-", dir=run_dir_path)
+            native_session = os.path.join(export_dir, "session")
         record = _AttemptRecord(
             aggregated, os.path.join(run_dir_path, f"transcript-attempt{index}.jsonl"),
             attempt_id=f"{self._current_task}#attempt{index}", index=index,
@@ -2693,6 +2695,13 @@ class VibeWebBenchRunner(WebBenchRunner):
         if check.returncode or json.loads(check.stdout).get("decision") != "deny":
             raise RuntimeError("Vibe answer-key guard failed its probe; refusing the benchmark")
         return True
+
+    def _open_knowledge_channel(self, after_tool, home, run_dir_path):
+        channel, installed = super()._open_knowledge_channel(after_tool, home, run_dir_path)
+        if after_tool is not None and channel is None:
+            raise KnowledgeChannelNotArmed(
+                "vibe: the Knowledge hook did not answer its probe. Stopping the series.")
+        return channel, installed
 
     def _register_knowledge_hook(self, home, run_dir_path, channel):
         self._knowledge_socket = channel.path

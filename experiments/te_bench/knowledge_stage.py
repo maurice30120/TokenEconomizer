@@ -410,8 +410,10 @@ class KnowledgeStage(Stage):
         # (#73).
         self.knowledge.final_root = final.root
         if not final.usable():
-            return self._skip(srow, f"no-usable-final-root: attempt {final.index} ran in "
-                                    f"{final.root}, which is gone")
+            reason = f"no-usable-final-root: attempt {final.index} ran in {final.root}, which is gone"
+            if self.agent == "vibe":
+                raise RuntimeError(reason)
+            return self._skip(srow, reason)
         lost = [a for a in attempts if a.captures and not os.path.isdir(a.captures)]
         if lost:
             return self._skip(srow, "capture-lost: " + ", ".join(
@@ -462,6 +464,8 @@ class KnowledgeStage(Stage):
         import json
         from tokeneconomizer.trace import vibe
 
+        if not attempt.usable():
+            raise RuntimeError(f"{attempt.id}: no usable Vibe attempt root: {attempt.root}")
         transcript = attempt.transcript
         if not transcript or not os.path.isdir(transcript):
             raise RuntimeError(f"{attempt.id}: native-transcript-lost: {transcript}")

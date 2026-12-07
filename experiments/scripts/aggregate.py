@@ -355,7 +355,8 @@ def _row_from(rj, d, arm, repo_cell, seed, source_path):
         # The runners write the task's duration as `wall_s`; `wall_clock_s` is the column
         # name and wins where a row carries it. An exact 0.0 is a measured duration and
         # stays one -- it is the absence of a row that is missing, not a zero.
-        "wall_clock_s": d.get("wall_clock_s", d.get("wall_s", "")),
+        "wall_clock_s": (d["wall_clock_s"] if d.get("wall_clock_s") is not None
+                         else d.get("wall_s", "")),
         "patch_bytes": d.get("patch_bytes", ""),
         "model": d.get("model", ""), "effort": d.get("effort", ""),
         "usage_incomplete": incomplete,
