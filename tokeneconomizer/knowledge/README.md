@@ -515,7 +515,10 @@ one it does not show -- unknown, ambiguous, dropped by a session's budget, or ne
 (`out-of-digest`) -- a partial read without a symbol (`partial-needs-symbol`), a symbol the
 read did not cross (`symbol-not-observed`), a symbol the observed version of an analysable file
 does not declare (`symbol-absent`) or that several declarations answer to (`symbol-ambiguous`),
-and a proof that no longer verifies (`stale-proof`); two refs of one file are one covered file
+and a proof that no longer verifies (`stale-proof`) -- reported as `no-declaration-proof` instead
+when every proof that failed is a whole-file fallback, since the cited declaration could never
+have outlived the edit and naming that a stale proof sends a reader after a code change that
+explains nothing; two refs of one file are one covered file
 for the uncovered-file check, while each ref keeps its own provenance entry. A candidate that
 names a stored id and proves the same things as that entry revises it; one that names it and
 proves other things becomes a variant, an entry of its own beside it; and one whose cleaned

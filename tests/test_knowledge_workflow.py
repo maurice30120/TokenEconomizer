@@ -643,6 +643,27 @@ def test_the_file_fallback_stays_for_declarations_that_cannot_be_read(tmp_path):
     assert next(iter(broken.facts.values())).spec["proof"][0]["kind"] == "file"
 
 
+def test_a_declaration_asked_for_in_a_file_with_no_grammar_names_its_own_refusal(tmp_path):
+    """The same page, cited two ways.
+
+    With a symbol, the proof the engine can build is the whole file's -- HTML declares nothing
+    it can hold -- so any edit to the page refuses it, whatever the cited code still says.
+    Without a symbol the contract IS the whole file, and a file that moved is a `stale-proof`.
+    Two different stories, and the ledger must not print one word for both: the 2026-12-07
+    Knowledge run filed sixteen `stale-proof` on a single-file HTML project, which reads as
+    "the code moved sixteen times" when the truth is "this proof level never had a chance"
+    (#93).
+    """
+    stage = symbols_stage(tmp_path, "<button id='x'>1</button>\n", name="index.html")
+    (tmp_path / "index.html").write_text(
+        "<button id='x'>1</button>\n<button id='y'>2</button>\n")
+    assert stage._admit(symbol_candidate(sources=[{"ref": "s0/0.0", "symbol": "append"}])) == (
+        False, "no-declaration-proof")
+    assert stage._admit(symbol_candidate(id="file", claim="The page holds the buttons",
+                                         sources=[{"ref": "s0/0.0"}])) == (
+        False, "stale-proof")
+
+
 def test_a_name_that_no_longer_resolves_silences_the_card_and_keeps_the_entry(tmp_path):
     """A stored proof answers for the name it was admitted on: a file that now declares that
     qualified name twice no longer resolves it, so no card arrives -- and the entries stay,
@@ -2095,8 +2116,31 @@ def test_a_request_with_no_recorded_time_still_sorts_deterministically(tmp_path)
             {"type": "user", "message": {"role": "user",
                                          "content": [{"type": "text", "text": f"read f{n}"}]}},
             *claude_read(tmp_path, f"f{n}.txt")])
-    # The dated session comes first; the two undated ones follow, ordered by session.
+    # The dated session comes first; the two undated ones follow, in the order they were folded.
     assert [s["id"] for s in digest_view(stage)["sessions"]] == ["s0/0", "s1/0", "s2/0"]
+
+
+def test_an_undated_session_keeps_its_arrival_order_even_when_its_name_sorts_early(tmp_path):
+    """Ten sessions whose host recorded no time, named the way a benchmark names them.
+
+    Ordering the undated ones by NAME makes `task-10` older than `task-4`, so the tenth session
+    is dropped the moment it arrives and the window keeps `task-2..task-9` for good. That is
+    what the 2026-12-07 Knowledge run hit: after twenty-one tasks its digest still held
+    `task-4..task-9`, and the proposer could only cite the code of the first nine (#93). An
+    arrival number is a clock; a session name is not.
+    """
+    for n in range(1, 11):
+        (tmp_path / f"f{n}.txt").write_text(f"file {n}\n")
+    stage = Knowledge("repo")
+    stage.workspace = tmp_path
+    for n in range(1, 11):
+        fold_events(stage, tmp_path, f"task-{n}#attempt1", [
+            {"type": "user", "message": {"role": "user",
+                                         "content": [{"type": "text",
+                                                      "text": f"read f{n}"}]}},
+            *claude_read(tmp_path, f"f{n}.txt")])
+    assert [s["id"] for s in digest_view(stage)["sessions"]] == [
+        f"task-{n}#attempt1/0" for n in range(3, 11)]
 
 
 def test_a_session_stops_at_the_first_unit_that_does_not_fit(tmp_path):
