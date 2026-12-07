@@ -52,7 +52,7 @@ from tokeneconomizer.knowledge import mentions
 from tokeneconomizer.knowledge.fold import KNOWLEDGE_HOSTS, SharedProposer
 from tokeneconomizer.knowledge.provenance import Scope
 from tokeneconomizer.knowledge.stage import Knowledge, knowledge_tokens, workspace_id
-from tokeneconomizer.microskills import distiller as _distiller
+from tokeneconomizer.microskills import distiller as _distiller, GENERIC
 from tokeneconomizer.plugin.store import Store
 from tokeneconomizer.stage import Stage
 
@@ -231,9 +231,9 @@ class KnowledgeStage(Stage):
         if shared is not None:
             runner = None           # the shared tick pays for both, once
         self.knowledge = (
-            Knowledge(self.series, runner=runner, model=optimizer_model) if fresh
+            Knowledge(self.series, runner=runner, model=optimizer_model, vocab=GENERIC) if fresh
             else Knowledge.load(self.series, results_root, runner=runner,
-                                model=optimizer_model))
+                                model=optimizer_model, vocab=GENERIC))
         self.knowledge.host = agent
         self.workspace = None       # the revision this task's proofs are verified against
         self._given = []            # the cards this conversation was given
