@@ -24,6 +24,10 @@ results/
 artifacts/
 runs/
 *.jsonl
+# ...except the recorded rows a test pins a figure against: the December 6 Vibe rows
+# (`experiments/tests/fixtures/vibe-20261206-rows.jsonl`) are historical evidence, so they
+# are committed rather than regenerated on every run.
+!experiments/tests/fixtures/*.jsonl
 
 # Rendered figures and other local exports are never tracked.
 experiments/figures/
