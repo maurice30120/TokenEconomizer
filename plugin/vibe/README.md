@@ -32,7 +32,11 @@ The allowlist excludes all other tools and the denylist refuses the sole remaini
 the harness forces write and shell calls and checks that neither executes. They are OFF
 unless enabled with `te config set vibe_sidecall on`
 or `TE_VIBE_SIDECALL=1`: a side call writes a session of its own under `$VIBE_HOME`, so it is
-opt-in like Droid's, and it is charged from that session's recorded usage. If that session
+opt-in like Droid's, and it is charged from that session's recorded usage: the `inputTokens`,
+`cachedInputTokens` and `outputTokens` of `listing-summary.json`, reconciled with the journal's
+completion usage, whose `cache_write_tokens` is optional. Cached prompt tokens are never counted
+again as fresh input, and a reported cache write is billed at the cache-write weight rather than
+dropped, while one the session does not report is billed as none. If that session
 cannot be identified, overhead is estimated instead of using another session's counters.
 The ledger stores only each side call's effective token total, not its raw usage breakdown.
 Existing records are not rewritten after accounting corrections, and their historical overhead
