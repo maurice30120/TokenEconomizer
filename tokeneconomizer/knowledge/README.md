@@ -1,5 +1,8 @@
 # File-backed Knowledge
 
+For the Knowledge entries produced while developing this repository, see the
+[dated inventory](../../docs/KNOWLEDGE_INVENTORY.md).
+
 Knowledge is experimental and off by default. Set `knowledge=on` with `te config set`
 or `TE_KNOWLEDGE=on` to enable it independently of the native mechanisms. It currently
 accepts:
