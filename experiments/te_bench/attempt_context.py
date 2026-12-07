@@ -28,6 +28,7 @@ verified by the existing rules at admission and at delivery
 (`tokeneconomizer.knowledge.proof`).
 """
 import os
+from pathlib import Path
 
 from tokeneconomizer.knowledge.provenance import Scope
 
@@ -52,8 +53,14 @@ class Attempt:
 
     def row(self):
         """This attempt as the row carries it: identity and provenance, no content."""
+        transcript = Path(self.transcript).resolve() if self.transcript else None
+        run_dir = Path(self.root).parent
+        if transcript is not None and transcript.is_relative_to(run_dir):
+            transcript_ref = transcript.relative_to(run_dir).as_posix()
+        else:
+            transcript_ref = transcript.name if transcript is not None else ""
         return {"id": self.id, "index": self.index, "root": self.root,
-                "transcript": os.path.basename(self.transcript or ""),
+                "transcript": transcript_ref,
                 "captures": bool(self.captures)}
 
 

@@ -489,6 +489,73 @@ def test_a_card_the_final_tree_no_longer_holds_is_refused_at_admission(tmp_path)
     assert not econ.knowledge.knowledge.facts
 
 
+def test_vibe_retries_fold_their_own_native_session(tmp_path, monkeypatch):
+    from pathlib import Path
+    from fixtures import unified_session
+    from tests.test_knowledge_vibe import read_result, read_session
+    from te_harness import vibe
+
+    model = "deepseek-v4-1-flash-1017"
+    monkeypatch.setattr(vibe, "require_install", lambda: ("/usr/bin/true", "3.2.1"))
+    monkeypatch.setattr(vibe, "resolve_api_key", lambda _binary: "local-fixture")
+    monkeypatch.setattr(vibe, "source_identity", lambda: {})
+    monkeypatch.setattr(wb, "node_bin", lambda: "node")
+    runner = wb.VibeWebBenchRunner(model=model, repo=str(tmp_path / "webbench"))
+    task = {"instance_id": "calculator-1", "repo": "web-bench/calculator"}
+    evaluator = _Evaluator(task["instance_id"], {"source.txt": "initial"}, (False, True))
+    runner.session_for = lambda _project: evaluator
+    runner._register_knowledge_hook = lambda _home, _run, _channel: True
+    runner._install_net_guard = lambda _home, _run: True
+    runner._collect = lambda _workspace, _files, _project: ({}, [], [])
+    exports = []
+
+    def invoke(_prompt, *, workspace, output_dir, **_kwargs):
+        root = Path(workspace)
+        source = root / "source.txt"
+        observed = f"distinct content of {root.name}\n"
+        source.write_text(observed)
+        entries, effects = read_session(root, hook_text="injected content is not evidence")
+        effects[0]["state"]["output"]["structured_content"] = read_result(str(source), observed)
+        native = unified_session(Path(output_dir) / "session", entries, effects, cwd=str(root))
+        exports.append(native)
+        data = {"outcome": "finished", "steps": 1, "usage": {
+            "input_tokens": 10, "cached_input_tokens": 0, "output_tokens": 2, "total_tokens": 12}}
+        return vibe.export_usage(data, model), data
+
+    monkeypatch.setattr(vibe, "invoke", invoke)
+    prompts = []
+
+    def propose(prompt, *_args):
+        prompts.append(prompt)
+        return '{"extractors": [], "facts": []}', 1.0
+
+    cfg = EconomizerConfig(knowledge=KnowledgeConfig(enabled=True, propose_every=1))
+    econ = Economizer(cfg, agent="vibe", repo=task["repo"], results_root=str(tmp_path / "cell"),
+                      fresh=True, runner=propose)
+    run_dir = tmp_path / "run"
+    row, saved = runner.run_task(task, arm="knowledge-only", run_dir_path=str(run_dir),
+                                 injected="", exclude_tools=[],
+                                 **econ.run_kwargs(task))
+    assert row["resolved"] and row["webbench_attempts"] == 2
+    assert len(evaluator.answers) == 2
+    assert all(answer["trajectory"] == str(run_dir / "transcript.jsonl")
+               for answer in evaluator.answers)
+    assert (run_dir / "transcript.jsonl").read_text()
+    attempts = row["knowledge_attempts"]["attempts"]
+    assert [Path(a["transcript"]).name for a in attempts] == [p.name for p in exports]
+    assert [Path(a["transcript"]).parent.name for a in attempts] == [p.parent.name for p in exports]
+    srow = {"resolved": True}
+    econ.after_task(task, row, saved, srow)
+    units = [unit for session in econ.knowledge.knowledge.digest.sessions
+             for unit in session["units"]]
+    assert [unit["origin"] for unit in units] == [
+        os.path.realpath(run_dir / "ws-attempt1"), os.path.realpath(run_dir / "ws-attempt2")]
+    assert len(prompts) == 1
+    assert "distinct content of ws-attempt1" in prompts[0]
+    assert "distinct content of ws-attempt2" in prompts[0]
+    assert "injected content is not evidence" not in prompts[0]
+
+
 def test_two_reads_of_the_same_path_in_two_trees_stay_two_observations(tmp_path):
     """The digest keeps one unit per (path, version, origin): the same path in two attempts is
     never merged, even when the bytes are identical, because each was proved in its own tree."""

@@ -484,6 +484,14 @@ than filing rows with no injection — see the limits below.
 | One proposer ticks in `knowledge-microskills` (ticket #74) | The combined arm shares the product's own `SharedProposer`: ONE call proposes both kinds, and it is charged once, to `optimizer_tokens` (see "One proposer in the combined arm"). A cell measured BEFORE #74 paid two cadences and cannot be compared with a current one — re-run it. |
 | Parity is of the COMPONENTS, not of the delivery path | The parity test (`tests/test_knowledge_parity.py`) compares prompts, learned state, proofs, injection text and costs against the same checkout's product, driven over the same saved state. What it does NOT compare, and what no benchmark claim may assume: the TRANSPORT differs (the block reaches the agent through each CLI's own hook and a private unix socket, where the plugin calls its own hook in-process), and the CADENCE is per benchmark TASK where the plugin's is per real SESSION. A benchmark row therefore measures the mechanism on the harness's clock, not the plugin's, and neither difference is corrected for. |
 
+Vibe Knowledge attempts attest `vibe-export-attempt<N>/session` relative to the task run
+directory and use each attempt's checkout. The native export stays after workspace cleanup and
+its structured read effects supply evidence; keep workspaces with `TE_KEEP_WORKSPACES=1` when a
+replay needs the original trees. Historical aggregate `transcript.jsonl` is still used for
+grading. Missing, unreadable, or misattributed native Vibe data stops measurement before the
+proposer, while a readable session can have no eligible reads. The 2026-12-06 Calculator export
+at 3068d6e lacks these native artifacts and remains historical.
+
 **Reading the result.** `row.json` carries `knowledge_config`, the paid proposer cost in
 `optimizer_tokens`, and -- on a runner that attests its attempts -- `knowledge_attempts`: the
 series, the task, how many attempts ran, and for each one its id, its real root, its transcript

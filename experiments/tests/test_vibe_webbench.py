@@ -161,7 +161,8 @@ def test_aggregation_keeps_sourced_estimates_separate_and_charges_optimizer_over
     assert next(iter(summary.values()))['api_cost'] == pytest.approx(row['api_cost_estimate']['usd'])
 
 
-def test_knowledge_fold_reads_native_vibe_evidence_instead_of_the_converted_trace(tmp_path):
+@pytest.mark.parametrize('attested', [False, True])
+def test_knowledge_fold_reads_native_vibe_evidence_instead_of_the_converted_trace(tmp_path, attested):
     from fixtures import unified_session
     from tests.test_knowledge_vibe import read_session, OBSERVED
     from te_bench.arms import ARMS
@@ -172,7 +173,7 @@ def test_knowledge_fold_reads_native_vibe_evidence_instead_of_the_converted_trac
     workspace.mkdir()
     (workspace / 'source.txt').write_text(OBSERVED)
     entries, effects = read_session(workspace)
-    native = unified_session(tmp_path / 'native', entries, effects)
+    native = unified_session(tmp_path / 'native', entries, effects, cwd=str(workspace))
     run = tmp_path / 'run'
     run.mkdir()
     to_claude(str(native), str(run / 'transcript.jsonl'))
@@ -181,7 +182,67 @@ def test_knowledge_fold_reads_native_vibe_evidence_instead_of_the_converted_trac
                      runner=lambda *args: ('{"facts":[]}', 1))
     task = {'instance_id': 'task-1'}
     econ.injection_prefix(task)
-    econ.run_kwargs(task)
+    hook = econ.run_kwargs(task)['knowledge_after_tool']
+    if attested:
+        hook.attests_attempts()
+        hook.attest_attempt(attempt_id='task-1#attempt1', index=1, root=str(workspace),
+                            transcript=str(native))
     econ.after_task(task, {'knowledge_workspace': str(workspace),
                            'knowledge_observed_transcript': str(native)}, str(run), {'resolved': True})
     assert econ.knowledge.knowledge.digest.retained()
+
+
+@pytest.mark.parametrize('fault, reason', [
+    ('missing', 'native-transcript-lost'),
+    ('index', 'unreadable Vibe session'),
+    ('projection', 'unreadable Vibe session'),
+    ('origin', 'session origin'),
+    ('no-read', None),
+])
+def test_attested_vibe_transcript_diagnostics_stop_before_proposing(tmp_path, fault, reason):
+    from fixtures import unified_session
+    from tests.test_knowledge_vibe import OBSERVED, message, read_session
+    from te_bench.arms import ARMS
+    from te_bench.facade import Economizer
+
+    workspace = tmp_path / 'workspace'
+    workspace.mkdir()
+    (workspace / 'source.txt').write_text(OBSERVED)
+    native_path = tmp_path / 'native'
+    if fault != 'missing':
+        entries, effects = read_session(workspace)
+        if fault == 'no-read':
+            entries = [message('user', [{'type': 'text', 'text': 'A question with no read'}])]
+            effects = []
+        cwd = tmp_path / 'other-workspace' if fault == 'origin' else workspace
+        unified_session(native_path, entries, effects, cwd=str(cwd))
+        if fault == 'index':
+            (native_path / 'CURRENT').write_text('invalid JSON')
+        if fault == 'projection':
+            (native_path / 'chunks' / 'projection.json').write_text('invalid JSON')
+    run = tmp_path / 'run'
+    run.mkdir()
+    (run / 'transcript.jsonl').write_text('')
+    calls = []
+
+    def propose(*args):
+        calls.append(args)
+        return '{"facts":[]}', 0
+
+    econ = Economizer(ARMS['knowledge-only'].cfg(), agent='vibe', repo='calculator',
+                     results_root=str(tmp_path / 'series'), fresh=True, runner=propose)
+    task = {'instance_id': 'task-1'}
+    econ.injection_prefix(task)
+    hook = econ.run_kwargs(task)['knowledge_after_tool']
+    hook.attests_attempts()
+    hook.attest_attempt(attempt_id='task-1#attempt1', index=1, root=str(workspace),
+                        transcript=str(native_path))
+    row = {'resolved': True}
+    if reason:
+        with pytest.raises(RuntimeError, match=reason):
+            econ.after_task(task, {}, str(run), row)
+        assert not calls
+    else:
+        econ.after_task(task, {}, str(run), row)
+        assert not econ.knowledge.knowledge.digest.retained()
+        assert 'skipped' not in row['knowledge']

@@ -195,13 +195,16 @@ def messages(path):
     return out
 
 
-def tool_effects(path):
+def tool_effects(path, *, strict=False):
     """The tool calls the session's own projection records, oldest first, as
     `{tool_call_id, name, input, status, structured}`: the record the session itself kept of
     what each tool returned -- the tool's own structured result, never the text a hook may
     have appended to a result's rendering. A legacy `messages.jsonl` session records no tool
-    effects, and anything unreadable yields none."""
+    effects. Anything unreadable yields none by default, while a strict caller is given the
+    underlying error instead, so a corrupt projection is not read as an empty one."""
     if os.path.isfile(os.path.join(path, 'messages.jsonl')):
+        if strict:
+            raise ValueError("no native tool projection")
         return []
     try:
         current = _json(os.path.join(path, 'CURRENT'))
@@ -218,6 +221,8 @@ def tool_effects(path):
         if _json(os.path.join(path, 'CURRENT')) != current:
             raise ValueError('checkpoint changed while reading')
     except (OSError, ValueError, KeyError, TypeError):
+        if strict:
+            raise
         return []
     effects, order = {}, []
     for entry in entries:
