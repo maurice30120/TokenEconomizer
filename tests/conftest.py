@@ -38,6 +38,10 @@ def pytest_configure(config):
                                        "(their subprocess is faked inside the test)")
     config.addinivalue_line("markers", "powershell: launches native Windows PowerShell; CI runs "
                                        "these on one Python of the Windows matrix (tests.yml)")
+    config.addinivalue_line("markers", "local_vibe: the local pilot of the Vibe Web-Bench lane "
+                                       "(spec #99 seam 1) -- it launches the real Vibe CLI and "
+                                       "the real Web-Bench evaluator, so it is skipped unless "
+                                       "TE_LOCAL_VIBE=1 and never runs in CI")
 
 
 @pytest.fixture(autouse=True)

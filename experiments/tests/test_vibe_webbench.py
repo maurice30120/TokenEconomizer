@@ -88,6 +88,46 @@ def test_model_and_config_pin_the_requested_provider_and_never_copy_operator_sta
     assert not (home / 'plugins').exists()
 
 
+def test_the_local_pilot_endpoint_override_moves_one_line_and_only_when_it_is_set(tmp_path,
+                                                                                monkeypatch):
+    """`TE_VIBE_API_BASE` is the local pilot's one seam (#93 step 3).
+
+    The pilot drives the REAL Vibe CLI against a scripted provider on loopback, so it must be
+    able to point the isolated config at it -- and nothing else may move: unset (or blank),
+    the file is byte-identical to the pinned Mistral endpoint every benchmark row is stated
+    against, and set, only the `api_base` line differs.
+    """
+    import tomllib
+    home = tmp_path / 'vibe'
+    vibe.write_config(home, MODEL)
+    baseline = (home / 'config.toml').read_text()
+    assert tomllib.loads(baseline)['providers'][0]['api_base'] == vibe.ENDPOINT
+
+    monkeypatch.setenv('TE_VIBE_API_BASE', 'http://127.0.0.1:8123/v1')
+    assert vibe.api_base() == 'http://127.0.0.1:8123/v1'
+    vibe.write_config(home, MODEL)
+    overridden = (home / 'config.toml').read_text()
+    assert tomllib.loads(overridden)['providers'][0]['api_base'] == 'http://127.0.0.1:8123/v1'
+    assert overridden.replace('http://127.0.0.1:8123/v1', vibe.ENDPOINT) == baseline
+
+    monkeypatch.setenv('TE_VIBE_API_BASE', '   ')
+    assert vibe.api_base() == vibe.ENDPOINT
+    vibe.write_config(home, MODEL)
+    assert (home / 'config.toml').read_text() == baseline
+
+
+def test_the_runner_records_the_endpoint_it_actually_wrote(tmp_path, monkeypatch):
+    """A pilot row must not claim to have routed to Mistral while it talked to loopback."""
+    monkeypatch.setattr(vibe, 'require_install', lambda: ('vibe', 'vibe 3.2.1'))
+    monkeypatch.setattr(vibe, 'resolve_api_key', lambda binary: 'test-key')
+    monkeypatch.setenv('TE_VIBE_API_BASE', 'http://127.0.0.1:8123/v1')
+    runner = webbench.make_runner(agent='vibe', model=MODEL, repo=str(tmp_path))
+    assert runner.routing_base == 'http://127.0.0.1:8123/v1'
+    monkeypatch.delenv('TE_VIBE_API_BASE')
+    runner = webbench.make_runner(agent='vibe', model=MODEL, repo=str(tmp_path))
+    assert runner.routing_base == vibe.ENDPOINT
+
+
 def test_optimizer_is_tool_denied_and_uses_the_same_model():
     argv = vibe.build_argv('go', binary='vibe', model=MODEL, output_dir='/output', timeout=60,
                            no_tools=True)
