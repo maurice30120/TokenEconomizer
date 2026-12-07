@@ -305,10 +305,12 @@ def _retain(units):
 
 def _order(session):
     """Oldest first by the session's newest message time; a session whose host recorded no time
-    sorts after the dated ones, by session, so the order stays deterministic."""
+    keeps the order it was absorbed in, so the order stays deterministic AND chronological.
+    The arrival number breaks ties, and a name never stands in for a clock."""
+    seq = session.get("seq") if isinstance(session.get("seq"), int) else 0
     if session.get("emitted") is None:
-        return (1, 0.0, session["session"])
-    return (0, session["emitted"], session["session"])
+        return (1, 0.0, seq, session["session"])
+    return (0, session["emitted"], seq, session["session"])
 
 
 def _fragment(fragment):
@@ -457,6 +459,15 @@ class Digest:
 
     def __init__(self, sessions=()):
         self.sessions = [session for session in sessions if isinstance(session, dict)]
+        # Every arrival is numbered. A host that records no time (Vibe writes none) would
+        # otherwise be ordered by the session's NAME, and `task-10` sorts before `task-4` as
+        # text: the window then keeps the first nine tasks for good and drops each new one as
+        # it arrives (#93). A session saved before this numbering takes its place in the file,
+        # which is the arrangement the old sort produced.
+        for index, session in enumerate(self.sessions):
+            if not isinstance(session.get("seq"), int):
+                session["seq"] = index
+        self._seq = max((session["seq"] for session in self.sessions), default=-1) + 1
 
     def absorb(self, session):
         """Fold in one finished session, then keep the `SESSIONS` newest by their newest message
@@ -464,6 +475,8 @@ class Digest:
         A session with no real user message has no unit and leaves the window as it was."""
         if session is None:
             return
+        session = dict(session, seq=self._seq)
+        self._seq += 1
         kept = [s for s in self.sessions if s.get("session") != session.get("session")]
         self.sessions = sorted(kept + [session], key=_order)[-SESSIONS:]
 

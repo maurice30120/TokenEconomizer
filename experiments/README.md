@@ -494,6 +494,7 @@ than filing rows with no injection — see the limits below.
 | The workspace must be a host checkout at the agent's revision | `knowledge_workspace` on the row is where proofs are verified. A container lane must map its own paths to workspace-relative ones in the calls it reports; otherwise detection rejects the path as outside the workspace and nothing is delivered. |
 | Pi lane: Web-Bench only, baseline arms today | `AGENT=pi` runs the pi coding agent on Web-Bench (`te_harness/pi.py`, `PiWebBenchRunner`), with its guard and this Knowledge channel relayed through an extension (`te_harness/guards/pi_hooks.mjs`) because pi has no settings-file hook. Three limits are deliberate and refuse rather than degrade: no SWE-bench pi runner (a `pi` request there is an error), no external scaffold (rtk registers a per-agent hook file), and no spiral arm (`te_bench.nudge_guard` has no pi stream adapter, so a `trimech`/`spiral` arm would run inert). A pi trial is at least 1.7.0 — `--agent-dir`, which isolates each task's config and auth, is rejected by older builds — and it pins the provider with `TE_PI_PROVIDER` (`pi auth` supplies the credential). Because the CLI reports its own per-turn cost, a pi row's `cost_usd_vendor` is the vendor's figure rather than an estimate. A launch refusal or an accounting flag is explained in "The pi lane: what it refuses, and what stops a series" above. One consequence for reading a `trimech` row here: the lane loads only pi's four builtin tools, all of which are protected, so the UNTOOL rung has nothing it may drop and a pi `trimech` arm is injection + spiral in practice -- `trace.catalog_sources` reads the `toolsAdded` list the stream carries, so the row's catalog is real and this shows up as an empty prune rather than as a silent no-op. |
 | Codex is refused | Knowledge has no Codex delivery channel the plugin verifies, so a Codex `knowledge-*` arm raises at construction rather than passing for a Knowledge result. |
+| A single-file project cannot carry Knowledge | A Knowledge is proved by the hash of the bytes its read returned, and admission re-hashes that file in the tree the task ENDED in. A task that rewrites the file it read therefore invalidates its own claims, and a project whose only source file is the one every task edits admits nothing: Web-Bench `calculator` ships one `src/index.html`, the 2026-12-07 `knowledge-only` cell submitted 16 candidates, and all 16 were refused. HTML has no declaration grammar either, so a cited `symbol` falls back to a whole-file proof and any edit to the page refuses it -- reported as `no-declaration-proof`, not as `stale-proof`, since no code change explains it. Measure on a multi-file project whose language has declarations (`table`, `react`, `zustand`, `expressjs`) and keep `calculator` as a declared negative control: 0 facts is its expected result, not a failed run. |
 | One proposer ticks in `knowledge-microskills` (ticket #74) | The combined arm shares the product's own `SharedProposer`: ONE call proposes both kinds, and it is charged once, to `optimizer_tokens` (see "One proposer in the combined arm"). A cell measured BEFORE #74 paid two cadences and cannot be compared with a current one — re-run it. |
 | Parity is of the COMPONENTS, not of the delivery path | The parity test (`tests/test_knowledge_parity.py`) compares prompts, learned state, proofs, injection text and costs against the same checkout's product, driven over the same saved state. What it does NOT compare, and what no benchmark claim may assume: the TRANSPORT differs (the block reaches the agent through each CLI's own hook and a private unix socket, where the plugin calls its own hook in-process), and the CADENCE is per benchmark TASK where the plugin's is per real SESSION. A benchmark row therefore measures the mechanism on the harness's clock, not the plugin's, and neither difference is corrected for. |
 
@@ -515,14 +516,16 @@ in `_streams/<repo>__<mode>__stream.jsonl`, exactly as `manual_facts` does on th
 
 The top-level Knowledge counters are RUNNING TOTALS of the series (`proposer_tokens` is what the
 series spent so far, not what this task did), so they are read as the series' last value and
-never summed down a column — `aggregate.py` says so when it reports them. What ONE task did is
+never summed down a column — `aggregate.py` says so when it reports them. Each line is flushed
+as it is written, so a cell that ends before its last task keeps every finished task's line, and
+the refusal reasons with it; `row.json` carries no ledger. What ONE task did is
 `knowledge -> ledger -> per_task` (ticket #74):
 
 | `ledger.per_task` key | What it counts |
 |---|---|
 | `proposals` | candidates this task's cycle submitted to admission |
 | `admitted` | how many admission took (a new entry, or a revision of one) |
-| `refusals` | the rest, by the product's own reason (`out-of-digest`, `duplicate`, `stale-proof`, ...) |
+| `refusals` | the rest, by the product's own reason (`out-of-digest`, `duplicate`, `stale-proof`, `no-declaration-proof`, ...) |
 | `cards` | cards actually DELIVERED to the agent's calls during this task |
 | `injected_tokens` | the context those cards cost (`(len(block) + 3) // 4`, the product's own basis) |
 | `proposer_tokens` | the paid figure charged to this task -- the same number as the row's `optimizer_tokens` |

@@ -340,7 +340,7 @@ class KnowledgeDistiller(Distiller):
         origin = self._cited_origin([(evidence, cited)
                                      for evidence, _session, cited, _entry in resolved])
         if origin is None:
-            return False, "stale-proof"
+            return False, self._unproved_reason(resolved)
         # A benchmark's second control: the contract holds in the root its observations were read
         # in, and it must hold in the tree the task ended in too -- that is the one the task's own
         # outcome came from, and an earlier attempt never stands in for it (`final_root`).
@@ -388,6 +388,28 @@ class KnowledgeDistiller(Distiller):
             if origin is not None and all(verify_proof(origin, proof) for proof, _root in sources):
                 return origin
         return None
+
+    @staticmethod
+    def _unproved_reason(resolved):
+        """Why no cited root validates the contract, named for its cause.
+
+        A source that asked for a declaration in a file no grammar can read -- HTML, CSS, a
+        Makefile, a file that does not parse -- fell back to a whole-file proof. That proof
+        refuses on ANY edit to the file, whatever the cited declaration still says, so the
+        candidate never had a chance. Reporting it as `stale-proof` sends a reader looking for
+        a code change that explains nothing: the 2026-12-07 Knowledge run filed sixteen of them
+        on a single-file HTML project, and the ledger read as "the code moved sixteen times"
+        when the truth was "this proof level cannot survive the task" (#93).
+
+        Only when EVERY proof that failed is such a fallback: a contract mixing a coarse source
+        with a real one that moved is still a stale proof.
+        """
+        failed = [(evidence, cited) for evidence, _session, cited, _entry in resolved
+                  if not verify_proof(cited, evidence)]
+        if failed and all((evidence.get("fallback") or {}).get("reason") == "symbol-unresolvable"
+                          for evidence, _cited in failed):
+            return "no-declaration-proof"
+        return "stale-proof"
 
     def exact_duplicate(self, spec):
         """Is some entry of this stock already the same mechanism on the same contract?
