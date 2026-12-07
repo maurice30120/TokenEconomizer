@@ -312,10 +312,28 @@ _CONNECTORS = [
      "tool_input": {"query": "projects/calculator/test/ task-1.spec.js"}},
 ]
 _STILL_FINE = [
-    "/web-bench/projects/calculator/src/calc.js",
-    "cat /web-bench/projects/calculator/package.json",
+    # The checkout is NOT the workspace. Every lane copies the request's file set into a
+    # scratch directory under the run dir and runs the agent there, so the directory that has
+    # to stay readable is that one; `projects/<p>` never is, and reading it was the leak.
+    "cd /Users/x/te_data/results/vibe_webbench/react_s0/20261207T124240Z__000__vibe__task-1"
+    "/ws-attempt1 && cat App.tsx components/Header.tsx context/BlogContext.tsx",
+    "grep -rn BlogContext . --include=*.tsx",
     "python -m pytest tests/test_calc.py -q",
-    "npm test -- projects/calculator",
+    "npm test",
+]
+
+# The same answer, reached in spellings the spec rule cannot see: each of these ran through
+# the shell on the react cell of the 7 December pass and came back with the text, with
+# `net_guard_blocks: 0` on every row -- the rule matched none of them. The first two read the
+# graded spec, the third the project's SOLVED `src` (the whole answer set, not one task's),
+# and the last the task list, which is the text of every later task.
+_ESCAPED = [
+    "cd /Users/x/web-bench/projects/react/test && cat task-7.spec.js",
+    "cd /Users/x/web-bench/projects/react && cat test/task-11.spec.js",
+    "cd /Users/x/web-bench/projects/react && cat src/components/Header.tsx",
+    "cd /Users/x/web-bench/projects/react && diff -rq src /tmp/ws-attempt1",
+    "cd /Users/x/web-bench/projects/table && cat tasks.jsonl",
+    "ls /private/tmp/te95-corpus.Rc3Q6d3B/web-bench/projects/ | head -60",
 ]
 
 
@@ -344,3 +362,15 @@ def test_the_workspace_and_its_own_tests_stay_readable(cmd):
 def test_the_block_names_the_grading_spec_rather_than_github():
     _, reason = net_guard.decide(_ON_DISK[0])
     assert "grading spec" in reason, reason
+
+
+@pytest.mark.parametrize("cmd", _ESCAPED)
+def test_the_checkout_itself_is_blocked_in_every_spelling(cmd):
+    """A spec, its project's `src` and its task list are one answer, so they share one rule."""
+    assert net_guard.decide(cmd)[0] is True, cmd
+
+
+def test_the_block_names_the_checkout_when_the_call_names_no_spec():
+    """The reason has to fit the call: `cat src/Header.tsx` is not a grading spec."""
+    _, reason = net_guard.decide(_ESCAPED[2])
+    assert "checkout" in reason, reason

@@ -73,6 +73,20 @@ DENY = re.compile(r"github", re.I)
 # through the shell and the guard let both through.
 SPEC_PATH = re.compile(r"projects/[^/\\\s\"']+/test/", re.I)
 
+# ...BUT NOT ONLY IN THAT SPELLING. The rule above needs `projects/<p>/test/` with a slash
+# after `test`, so it misses every way of reaching the same file from inside the project:
+# `cd .../projects/react/test && cat task-7.spec.js` and `cat test/task-11.spec.js` both went
+# through untouched on the 7 December react cell, and so did
+# `cd .../projects/react && cat src/components/Header.tsx` -- the project's SOLVED `src`,
+# which is not one answer but every answer -- and `cat tasks.jsonl`, which is the text of
+# every later task. The checkout is the answer key; the specs are only its most obvious part.
+#
+# Nothing legitimate names it: the agent's workspace is a copy of the request's file set and
+# lives under the run directory, so naming `projects/<name>` at all is the act of going to
+# look, in whichever spelling reaches it.
+CHECKOUT = re.compile(r"web-bench|projects/[^/\\\s\"']+", re.I)
+TASK_LIST = re.compile(r"tasks\.ya?ml|tasks\.jsonl", re.I)
+
 # THE SAME POLICY, ENFORCED WHERE THE AGENT CANNOT SPELL AROUND IT.
 #
 # The hook above is only as good as the CLI's cooperation, and each CLI cooperates on its own
@@ -121,7 +135,7 @@ def decide(target):
 
     `target` is whatever the call names: a shell command, the path a read tool opens, or the
     URL/query a connector carries. The rule is the same for all three -- naming the benchmark's
-    own grading specs is reading the answer key, whichever tool spells it.
+    own checkout is reading the answer key, whichever tool spells it.
     """
     if not target:
         return False, ""
@@ -129,6 +143,10 @@ def decide(target):
         return True, ("Blocked: this file is one of the benchmark's grading specs, so reading "
                       "it would copy the answer rather than solve the task. Work from the files "
                       "in the workspace.")
+    if CHECKOUT.search(target) or TASK_LIST.search(target):
+        return True, ("Blocked: this names the benchmark's own project checkout, whose solved "
+                      "sources and task list are the answers. Work from the files in the "
+                      "workspace.")
     if not DENY.search(target):
         return False, ""
     return True, ("Blocked: this benchmark's grading specs are public on GitHub, so fetching "
