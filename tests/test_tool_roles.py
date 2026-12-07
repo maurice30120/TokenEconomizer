@@ -7,6 +7,7 @@ from fixtures import write_claude_transcript
 from tokeneconomizer.loopguard.state import SpiralState, canon_tool
 from tokeneconomizer.microskills import observe
 from tokeneconomizer.plugin.config import LiveConfig
+from tokeneconomizer.microskills.distiller import build_digest
 from tokeneconomizer.trace import parse_tool_role, set_tool_roles, tool_kind
 
 SERENA = ["mcp__serena__replace_content=edit", "mcp__serena__replace_symbol_body=edit",
@@ -70,3 +71,27 @@ def test_micro_skills_read_an_mcp_shell_tool_and_edit_tool(roles, tmp_path):
     digest = observe.observe_task(p)
     assert digest["edited"] == ["mod.py"]
     assert [o.intent for o in digest["obs"]] == ["run_tests"]
+
+
+def test_a_host_namespace_is_stripped_to_the_built_in_tool():
+    """Vibe spells a local tool `file_system.bash`: every mechanism compares against `bash`,
+    `edit` and `read_file`, so the namespace cannot survive into the call list."""
+    set_tool_roles(())
+    assert tool_kind("file_system.bash") == "bash"
+    assert tool_kind("file_system.edit") == "edit"
+    assert tool_kind("file_system.read_file") == "read_file"
+    # A connector keeps its own namespace: nothing reads it as a built-in.
+    assert tool_kind("connector_web_search.open_url") == "connector_web_search.open_url"
+
+
+def test_a_namespaced_stream_counts_commands_and_edits(tmp_path):
+    """The regression this guards: a Vibe stream folded to `n_cmds: 0` and no edited file, so
+    the Knowledge arm billed a proposer that grounded nothing."""
+    set_tool_roles(())
+    p = write_claude_transcript(str(tmp_path / "t.jsonl"), [
+        ("file_system.bash", {"command": "npm run build"}, "ok"),
+        ("file_system.edit", {"file_path": "src/app.js"}, "ok"),
+    ])
+    digest = build_digest("calculator", p, "task-1", True, generic=True)
+    assert digest["n_cmds"] == 1
+    assert digest["edited_files"] == ["app.js"]

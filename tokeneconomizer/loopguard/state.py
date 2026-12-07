@@ -34,15 +34,18 @@ _CONTENT_TOOLS = ("view", "grep", "glob")
 # Normalize agent-specific tool names to the copilot-style canonical names the folding
 # logic below keys on, so ONE code path handles both the Copilot stream schema and Claude
 # Code's stream-json (which names tools Bash/Read/Edit/Write/Grep/Glob/MultiEdit). Unknown
-# names pass through unchanged.
+# names pass through unchanged. The keys are BARE names: `tool_kind` has already stripped a
+# host's namespace, which is how Vibe's `search_replace` and `write_file` arrive here and are
+# counted as the edit and the create they are. `read_file` is deliberately absent: Copilot
+# names a tool that too, and it keeps its own content-tool behavior.
 _TOOL_CANON = {
     "bash": "bash", "shell": "bash", "powershell": "bash",
     "read": "view", "view": "view",
     "grep": "grep",
     "glob": "glob",
     "edit": "edit", "multiedit": "edit", "str_replace": "edit",
-    "apply_patch": "edit",
-    "write": "create", "create": "create",
+    "apply_patch": "edit", "search_replace": "edit",
+    "write": "create", "create": "create", "write_file": "create",
 }
 
 

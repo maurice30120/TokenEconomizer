@@ -34,6 +34,14 @@ SHELL_TOOLS = frozenset({"bash", "powershell", "shell", "stop_bash"})
 TOOL_ROLES = {"shell": "bash", "edit": "edit", "read": "read"}
 _tool_roles = ()
 
+# Hosts that namespace their built-in tools. Vibe spells a local tool
+# `file_system.read_file` and `file_system.bash`, while every mechanism reads the bare name:
+# `SHELL_TOOLS`, the edit families and the digest's file counting all compare against `bash`,
+# `edit` and `read_file`. Left namespaced, a Vibe stream folds to zero commands and zero
+# edited files -- the Knowledge arm then bills a proposer that grounds nothing. Only the
+# local-tool namespace is stripped: a connector keeps its own (`connector_web_search.open_url`).
+TOOL_NAMESPACES = ("file_system.",)
+
 
 def parse_tool_role(entry):
     """`"mcp__serena__replace_content=edit"` -> `("mcp__serena__replace_content", "edit")`;
@@ -50,10 +58,14 @@ def set_tool_roles(entries):
 
 
 def tool_kind(name):
-    """A tool's name as the mechanisms read it: lower-cased, or, for a tool the person gave a
-    role, the built-in tool of that role (`bash`, `edit`, `read`). The first matching entry
-    wins."""
+    """A tool's name as the mechanisms read it: lower-cased and bare, or, for a tool the
+    person gave a role, the built-in tool of that role (`bash`, `edit`, `read`). The first
+    matching entry wins, and a host namespace is stripped before it is matched."""
     low = (name or "").lower()
+    for prefix in TOOL_NAMESPACES:
+        if low.startswith(prefix):
+            low = low[len(prefix):]
+            break
     for pattern, role in _tool_roles:
         if fnmatch.fnmatchcase(low, pattern):
             return TOOL_ROLES[role]
