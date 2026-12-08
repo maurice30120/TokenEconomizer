@@ -145,7 +145,7 @@ def measure_session(transcript, root, iid, host="vibe", captures=None, scope=Non
     return _unit_row(attempt, unit, pre)
 
 
-def _unit_row(attempt, unit, pre=None):
+def _unit_row(attempt, unit, pre=None, transcript_present=None):
     """One attempt's digest unit as the replay keeps it: pre/post-retention sizes, whether the
     consolidated observations crossed the budget BEFORE `_retain` dropped what did not fit,
     what retention discarded, and whether the tree it was read in still exists to verify a
@@ -161,6 +161,7 @@ def _unit_row(attempt, unit, pre=None):
                                  for c in (u.get("comments") or ()))
     return {"attempt": attempt["id"], "transcript": attempt["transcript"],
             "root": attempt["root"], "root_present": os.path.isdir(attempt["root"]),
+            "transcript_present": transcript_present,
             "absorbed": unit is not None,
             "observations": len(sizes), "chars": sum(sizes),
             "pre_retain_chars": pre["chars"], "pre_retain_observations": pre["observations"],
@@ -186,24 +187,128 @@ def parseable(raw):
     return True
 
 
-def replay(series, replies):
-    """Fold the series through the Knowledge stage, proposing only what the run recorded."""
-    runner = RecordedProposer(replies)
+def series_lines(series, replies):
+    """Six facts the fold needs, read out of the directory walk (the manifest replaces it)."""
     dirs = task_dirs(series)
     rows = [json.load(open(os.path.join(d, "row.json"), encoding="utf-8")) for d in dirs]
+    lines = []
+    for run_dir, row in zip(dirs, rows):
+        instance = row.get("instance")
+        lines.append({"task": instance, "run_dir": run_dir,
+                      "attempts": (row.get("knowledge_attempts") or {}).get("attempts") or [],
+                      "resolved": row.get("resolved"),
+                      "reply": replies.get(instance)})
+    return lines
+
+
+def manifest_corpus(manifest, root):
+    """The same six facts, read from the manifest ALONE: no glob, no row, no calls path.
+
+    The manifest names its own lines in stream order, the series and cadence of the cell
+    that ran a Knowledge channel, each attested attempt's root and transcript, the proposer
+    log the replies are logged in and the state to reconcile against. `root` is where the
+    corpus lives (the traces are out of git by design, AC4), so it is the one thing the
+    document cannot carry: an absolute path in a versioned manifest would pin it to one
+    machine.
+    """
+    cells = [cell for cell in manifest.get("cells") or [] if cell.get("series")]
+    if not cells:
+        raise SystemExit("this manifest names no cell that ran a Knowledge channel "
+                         "(no series), so there is nothing to fold")
+    if len(cells) > 1:
+        raise SystemExit("this manifest names more than one Knowledge series: name the one "
+                         "to fold, a single replay folds a single cell")
+    cell = cells[0]
+    calls = ((manifest.get("ledger") or {}).get("calls") or {}).get("path")
+    calls = os.path.join(root, calls) if calls else None
+    replies = recorded_replies(calls) if calls and os.path.isfile(calls) else {}
+    lines = []
+    for line in manifest["lines"]:
+        if not line["source_path"].startswith(cell["cell"] + "/"):
+            continue
+        attempts = []
+        for attempt in line["attempts"]:
+            if not attempt.get("attested"):
+                continue
+            attested_root = (attempt.get("root") or {}).get("rel")
+            transcript = (attempt.get("transcript") or {}).get("rel") or ""
+            attempts.append({"id": attempt["id"], "index": attempt.get("index"),
+                             "root": os.path.join(root, attested_root) if attested_root else "",
+                             "transcript": transcript})
+        lines.append({"task": line["instance"],
+                      "run_dir": os.path.join(root, os.path.dirname(line["source_path"])),
+                      "attempts": attempts,
+                      "resolved": (line.get("verdicts") or {}).get("resolved"),
+                      "reply": replies.get(line["instance"])})
+    return {"key": cell["series"],
+            "every": int((cell.get("knowledge_config") or {}).get("propose_every")
+                         or microskills.PROPOSE_EVERY),
+            "cell": cell["cell"], "lines": lines,
+            "attempts": sum(len(line["attempts"]) for line in lines),
+            "calls": calls, "replies_present": bool(replies),
+            "state": (os.path.join(root, (cell.get("state") or {}).get("path") or "")
+                      if (cell.get("state") or {}).get("path") else None)}
+
+
+def replay(series, replies):
+    """Fold a recorded series through the Knowledge stage, directory walk first."""
+    rows = [json.load(open(os.path.join(d, "row.json"), encoding="utf-8"))
+            for d in task_dirs(series)]
+    if not rows:
+        raise SystemExit(f"no task directory with a row.json under {series}")
     key = rows[0]["knowledge_attempts"]["series"]
     every = int((rows[0].get("knowledge_config") or {}).get("propose_every")
                 or microskills.PROPOSE_EVERY)
+    return _fold(key, every, series_lines(series, replies))
+
+
+def replay_manifest(manifest, root):
+    """Fold the manifest's Knowledge cell: the manifest replaces the directory walk."""
+    corpus = manifest_corpus(manifest, root)
+    stage, units, cycles, key = _fold(corpus["key"], corpus["every"], corpus["lines"],
+                                      strict=False)
+    return stage, units, cycles, key, corpus["state"]
+
+
+def _fold(key, every, lines, strict=True):
+    """Fold `lines` through the Knowledge stage, proposing only what the run recorded.
+
+    `strict` is the directory-walk contract: a tick with no recorded reply is an error,
+    because a collection gap would otherwise read as a cycle that proposed nothing
+    (#96, story 11). A manifest-driven fold is allowed to be degraded instead -- a corpus
+    that is not on disk has no transcripts and no replies -- so it records what it could
+    not do and carries on with the next task rather than failing the whole report.
+    """
+    runner = RecordedProposer({line["task"]: line["reply"] for line in lines
+                               if line.get("reply") is not None})
     stage = Knowledge(key, runner=runner, model="replay")
     stage.host = "vibe"
     previous = microskills.PROPOSE_EVERY
     microskills.PROPOSE_EVERY = every
     units, cycles = [], []
     try:
-        for run_dir, row in zip(dirs, rows):
-            attempts = (row.get("knowledge_attempts") or {}).get("attempts") or []
+        for line in lines:
+            run_dir, attempts = line["run_dir"], line["attempts"]
+            instance = line["task"]
             # An unreached task ran nothing: it learns nothing and does not move the cadence.
             if not attempts:
+                cycles.append({"task": instance, "attempts": [], "now": stage.now,
+                               "last_propose": stage.last_propose, "tick": False,
+                               "folded": False,
+                               "skipped": "no attested attempt: unreached or unattested"})
+                continue
+            readable = [a for a in attempts
+                        if os.path.isfile(os.path.join(run_dir, a["transcript"]))]
+            if not readable:
+                # The traces are out of git (AC4), so a manifest alone has no transcript to
+                # read. Name that, and do not pretend the task folded.
+                for attempt in attempts:
+                    units.append(_unit_row(attempt, None, None, transcript_present=False))
+                cycles.append({"task": instance,
+                               "attempts": [a["id"] for a in attempts], "now": stage.now,
+                               "last_propose": stage.last_propose, "tick": False,
+                               "folded": False,
+                               "skipped": f"no transcript on disk under {run_dir}"})
                 continue
             final = attempts[-1]
             stage.workspace = final["root"]
@@ -212,27 +317,39 @@ def replay(series, replies):
             for attempt in attempts:
                 # Only this attempt's tree: an observation keeps the root it was read in.
                 stage.workspace = attempt["root"]
+                transcript = os.path.join(run_dir, attempt["transcript"])
+                present = os.path.isfile(transcript)
+                if not present:
+                    units.append(_unit_row(attempt, None, None, transcript_present=False))
+                    continue
                 with _RetentionProbe() as probe:
-                    unit = stage.absorb(os.path.join(run_dir, attempt["transcript"]),
-                                        iid=attempt["id"], captures=None,
+                    unit = stage.absorb(transcript, iid=attempt["id"], captures=None,
                                         scope=Scope(None, (attempt["root"],)))
                 pre = _last_consolidated_pre_retain(probe, unit)
-                units.append(_unit_row(attempt, unit, pre))
+                units.append(_unit_row(attempt, unit, pre, transcript_present=True))
             stage.workspace = final["root"]
             # The state as admission will see it, before this fold's own tick: taking it here
             # keeps the per-candidate verdicts exact without admitting anything twice.
             before = copy.deepcopy(stage)
             before.runner = None
-            instance = row.get("instance")
             runner.task = instance
             asked = len(runner.prompts)
-            stage.update(os.path.join(run_dir, "transcript.jsonl"), iid=instance,
-                         resolved=row.get("resolved"), absorb_digest=False)
+            try:
+                stage.update(os.path.join(run_dir, "transcript.jsonl"), iid=instance,
+                             resolved=line.get("resolved"), absorb_digest=False)
+            except LookupError as exc:
+                if strict:
+                    raise
+                cycles.append({"task": instance, "attempts": [a["id"] for a in attempts],
+                               "now": stage.now, "last_propose": stage.last_propose,
+                               "tick": None, "folded": False,
+                               "skipped": f"no recorded proposer reply: {exc}"})
+                break
             ticked = len(runner.prompts) > asked
             verdicts = []
             if ticked:
                 before.now = stage.now
-                _extractors, specs = parse_payload(replies[instance])
+                _extractors, specs = parse_payload(line.get("reply"))
                 for spec in specs:
                     admitted, reason = copy.deepcopy(before)._admit(spec)
                     verdicts.append({"id": spec.get("id"), "admitted": admitted,
@@ -243,7 +360,8 @@ def replay(series, replies):
             cycles.append({
                 "task": instance, "attempts": [a["id"] for a in attempts],
                 "now": stage.now, "last_propose": stage.last_propose, "tick": ticked,
-                "reply_parseable": parseable(replies[instance]) if ticked else None,
+                "folded": True,
+                "reply_parseable": parseable(line.get("reply")) if ticked else None,
                 # The whole context the proposer was rendered, catalogue and messages included.
                 "prompt_chars": len(runner.prompts[-1]) if ticked else None,
                 "digest_sessions": [s["id"] for s in digest.sessions],
@@ -281,12 +399,21 @@ def reconcile(stage, state_path):
 def measures(units, cycles, stage):
     """What the replay can and cannot decide about #95's ranking variants."""
     ticks = [c for c in cycles if c["tick"]]
+    # Cycles the fold really ran: a skipped one carries no digest observation to compare.
+    folded = [c for c in cycles if "digest_sessions" in c]
     parsed = sum(len(c["verdicts"]) for c in ticks)
     return {
         "sha": _sha(),
         "window": SESSIONS, "budget": BUDGET,
-        "tasks_folded": len(cycles),
+        # A cycle this run could not fold (no transcript, or a tick with no recorded reply)
+        # is counted apart: reporting it as folded would be the "pretend" AC5 forbids.
+        "tasks_folded": sum(1 for c in cycles if c.get("folded", True)),
+        "tasks_skipped": sum(1 for c in cycles if c.get("folded") is False),
         "attempts_absorbed": len(units),
+        # Of those, how many produced a digest unit at all. A released workspace makes
+        # `session_unit` yield none, so this is 0 on a corpus whose roots are gone -- the
+        # difference between "folded through absorb" and "was observable".
+        "attempts_with_unit": sum(1 for u in units if u["absorbed"]),
         "attempts_without_observation": sum(1 for u in units if not u["pre_retain_observations"]),
         "sessions_over_budget": sum(1 for u in units if u["over_budget"]),
         "sessions_truncated": sum(1 for u in units if u["discarded_observations"] > 0),
@@ -301,7 +428,8 @@ def measures(units, cycles, stage):
         "candidates_parsed": parsed,
         "admitted_total": len(stage.facts),
         "refusals": _merge(c["rejected"] for c in ticks),
-        "digest_advanced": bool(cycles) and cycles[-1]["digest_sessions"] != cycles[0]["digest_sessions"],
+        "digest_advanced": len(folded) > 1 and (folded[-1]["digest_sessions"]
+                                                != folded[0]["digest_sessions"]),
         # `_retain` keeps a session's first units while they fit and stops at the first that
         # does not, so ranking decides only where the observations overflow the budget.
         # Several observations in a session that fits are all retained in read order: that is
@@ -313,6 +441,10 @@ def measures(units, cycles, stage):
         # proof -- a corpus gap that must not be mistaken for a code change (#95, #102).
         "roots_present": sum(1 for u in units if u["root_present"]),
         "roots_missing": sum(1 for u in units if not u["root_present"]),
+        # Whether the transcript each attempt was read from is on disk at all. A manifest
+        # alone has none: the traces are out of git, so this is the honest zero, not a bug.
+        "transcripts_present": sum(1 for u in units if u.get("transcript_present") is True),
+        "transcripts_missing": sum(1 for u in units if u.get("transcript_present") is False),
     }
 
 
@@ -343,28 +475,73 @@ def print_reconciliation(report):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--series", required=True, help="the cell the run wrote, e.g. .../calculator_s0")
-    ap.add_argument("--calls", required=True, help="the run's optimizer_calls.jsonl")
+    ap.add_argument("--manifest", help="a corpus manifest to fold from, instead of a "
+                                       "directory walk (see manifest_vibe_corpus.py)")
+    ap.add_argument("--root", help="where the manifest's relative paths resolve (default: "
+                                   "the manifest's own directory). The traces themselves are "
+                                   "out of git, so a manifest alone reports them missing")
+    ap.add_argument("--series", help="the cell the run wrote, e.g. .../calculator_s0")
+    ap.add_argument("--calls", help="the run's optimizer_calls.jsonl")
     ap.add_argument("--state", help="the series' saved knowledge_state file, to reconcile against")
     ap.add_argument("--out", required=True, help="where cycles.jsonl and replay.json go")
     args = ap.parse_args()
 
+    if args.manifest and (args.series or args.calls or args.state):
+        ap.error("--manifest replaces --series/--calls/--state: a manifest names them itself")
+    if not args.manifest and not (args.series and args.calls):
+        ap.error("pass either --manifest, or --series and --calls")
+
     os.makedirs(args.out, exist_ok=True)
-    stage, units, cycles, key = replay(args.series, recorded_replies(args.calls))
+    if args.manifest:
+        root = args.root or os.path.dirname(os.path.abspath(args.manifest))
+        with open(args.manifest, encoding="utf-8") as fh:
+            manifest = json.load(fh)
+        corpus = manifest_corpus(manifest, root)
+        stage, units, cycles, key = _fold(corpus["key"], corpus["every"], corpus["lines"],
+                                          strict=False)
+        provenance = {"source": "manifest", "path": os.path.abspath(args.manifest),
+                      "root": os.path.abspath(root),
+                      "corpus_present": os.path.isdir(os.path.join(root, corpus["cell"])),
+                      "lines": len(manifest["lines"]),
+                      "folded_cell": corpus["cell"],
+                      "attempts": corpus["attempts"],
+                      "calls": corpus["calls"],
+                      "replies_present": corpus["replies_present"],
+                      "state": corpus["state"]}
+        state = corpus["state"]
+    else:
+        stage, units, cycles, key = replay(args.series, recorded_replies(args.calls))
+        provenance = {"source": "directory", "path": os.path.abspath(args.series)}
+        state = args.state
     with open(os.path.join(args.out, "cycles.jsonl"), "w", encoding="utf-8") as fh:
         for cycle in cycles:
             fh.write(json.dumps(cycle) + "\n")
-    report = {"series": key, "corpus": os.path.abspath(args.series),
-              "measures": measures(units, cycles, stage), "attempts": units, "cycles": cycles}
-    if args.state:
-        report["reconciliation"] = reconcile(stage, args.state)
+    report = {"series": key, "corpus": os.path.abspath(provenance.get("root")
+                                                       or provenance["path"]),
+              "measures": measures(units, cycles, stage), "attempts": units, "cycles": cycles,
+              "provenance": provenance}
+    if args.manifest:
+        report["manifest"] = provenance
+    if state and os.path.isfile(state):
+        report["reconciliation"] = reconcile(stage, state)
+    elif state:
+        # The manifest names the state the run saved, and it is not on this machine: the
+        # replay says so instead of reconciling against nothing.
+        report["reconciliation_absent"] = state
     with open(os.path.join(args.out, "replay.json"), "w", encoding="utf-8") as fh:
         json.dump(report, fh, indent=1)
 
     m = report["measures"]
     print(f"series {key}\nreplay at {m['sha']}, window {m['window']}, budget {m['budget']}")
-    print(f"tasks {m['tasks_folded']}, attempts {m['attempts_absorbed']} "
-          f"({m['attempts_without_observation']} with no observation)")
+    if args.manifest:
+        present = "present" if report["manifest"]["corpus_present"] else "ABSENT"
+        print(f"loaded from {os.path.basename(report['manifest']['path'])}: "
+              f"{report['manifest']['lines']} lines, "
+              f"{report['manifest']['attempts']} attested attempts, cell "
+              f"{report['manifest']['folded_cell']}; corpus {present} at "
+              f"{report['manifest']['root']}")
+    print(f"tasks {m['tasks_folded']} folded ({m['tasks_skipped']} skipped), attempts "
+          f"{m['attempts_absorbed']} ({m['attempts_without_observation']} with no observation)")
     print(f"ticks {m['ticks']} ({m['ticks_with_unparseable_reply']} with an unparseable logged "
           f"reply), candidates {m['candidates_parsed']}, admitted {m['admitted_total']}, "
           f"refusals {m['refusals']}")
@@ -380,8 +557,15 @@ def main():
         print(f"!! {m['attempts_absorbed'] - m['roots_present']} roots are gone: every proof they "
               f"held reads as stale, so this corpus cannot replay admission. A run with "
               f"TE_KEEP_WORKSPACES=1 keeps them.")
+    if m["transcripts_missing"]:
+        print(f"!! {m['transcripts_missing']} of {len(units)} attested attempts have no "
+              f"transcript under the corpus root: a manifest alone cannot read the traces, "
+              f"which is why they are out of git. Pass --root <results cell> when the corpus "
+              f"is on this machine.")
     if "reconciliation" in report:
         print_reconciliation(report)
+    elif "reconciliation_absent" in report:
+        print(f"reconciliation skipped: no saved state at {report['reconciliation_absent']}")
     print(f"-> {args.out}")
 
 

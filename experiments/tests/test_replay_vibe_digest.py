@@ -17,7 +17,9 @@ _SCRIPTS = os.path.join(os.path.dirname(_TESTS), "scripts")
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 
+import manifest_vibe_corpus as corpus_manifest
 import replay_vibe_digest as replay
+from test_vibe_corpus_manifest import tree as december_tree   # the synthetic cell, shared
 from tokeneconomizer.knowledge.digest import BUDGET, session_unit, unit_chars
 
 
@@ -158,3 +160,75 @@ def test_measures_compute_ranking_signals_from_pre_retention_pressure(tmp_path):
     m_fit = replay.measures([fit], [], _StubStage())
     assert m_fit["ranking_observable"] is False and m_fit["sessions_over_budget"] == 0
     assert m_fit["budget_headroom"] == BUDGET - fit["pre_retain_chars"] > 0
+
+
+# --- the manifest input (AC5) -----------------------------------------------------------
+# A manifest has to be enough on its own: the ordered lines, the series, the cadence, the
+# recorded reply per tick and the state to reconcile against. The directory walk is what
+# the manifest replaces -- not what it complements.
+
+
+def test_a_manifest_loads_the_cell_without_walking_a_directory(december_tree):
+    """The Knowledge cell's three tasks fold from the manifest, in recorded order.
+
+    The baseline arm is in the same document and is not folded: it installs no Knowledge
+    channel, so it has no series and no cadence to advance.
+    """
+    manifest = corpus_manifest.build(december_tree)
+    stage, units, cycles, key, state = replay.replay_manifest(manifest, str(december_tree))
+    assert key == "calculator--c71ee411"
+    assert state.endswith("calculator--c71ee411.json")
+    assert [cycle["task"] for cycle in cycles] == ["task-1", "task-2", "task-3"]
+    assert len(units) == 3
+    # Two roots were released after the run and one survives: the replay says which.
+    measures = replay.measures(units, cycles, stage)
+    assert (measures["roots_present"], measures["roots_missing"]) == (1, 2)
+    assert (measures["transcripts_present"], measures["transcripts_missing"]) == (3, 0)
+    # The cadence came from the manifest (propose_every 1), and every tick answered with
+    # the reply the run logged -- which proposed nothing.
+    assert [cycle["tick"] for cycle in cycles] == [True, True, True]
+    assert measures["candidates_parsed"] == 0 and measures["admitted_total"] == 0
+    assert stage.facts == {}
+    # A transcript with no read in it yields no digest unit, so the digest never advances.
+    # Reporting that apart from "folded" is what AC5 asks of a manifest-only load.
+    assert measures["attempts_with_unit"] == 0 and measures["digest_advanced"] is False
+
+
+def test_a_manifest_with_no_corpus_reports_the_missing_roots_and_transcripts(tmp_path,
+                                                                           december_tree):
+    """The traces are out of git by design, so a manifest alone must still run and say so.
+
+    Printing `0/3 roots` and then crashing on the first transcript would be exactly the
+    "fail or pretend" AC5 forbids.
+    """
+    manifest = corpus_manifest.build(december_tree)
+    stage, units, cycles, key, _state = replay.replay_manifest(
+        manifest, str(tmp_path / "no-corpus-here"))
+    assert len(cycles) == 3
+    measures = replay.measures(units, cycles, stage)
+    assert measures["roots_missing"] == 3
+    assert measures["transcripts_missing"] == 3
+    assert all(unit["absorbed"] is False for unit in units)
+
+
+def test_the_manifest_input_is_a_single_document_not_a_second_directory_walk(tmp_path,
+                                                                           december_tree):
+    """`--manifest` reproduces the directory walk's fold on the same tree, and its report
+    carries the manifest's own accounting. The two must not drift apart."""
+    manifest = corpus_manifest.build(december_tree)
+    out = tmp_path / "replay"
+    argv = ["replay_vibe_digest.py", "--manifest", str(tmp_path / "manifest.json"),
+            "--out", str(out)]
+    corpus_manifest.write(manifest, str(tmp_path / "manifest.json"))
+    old = sys.argv
+    sys.argv = argv
+    try:
+        replay.main()
+    finally:
+        sys.argv = old
+    report = json.load(open(out / "replay.json", encoding="utf-8"))
+    assert report["series"] == "calculator--c71ee411"
+    assert report["manifest"]["lines"] == 5
+    assert report["manifest"]["attempts"] == 3
+    assert report["manifest"]["folded_cell"] == "knowledge-only/calculator_s0"
+    assert report["measures"]["roots_missing"] == 3
