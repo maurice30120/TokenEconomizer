@@ -199,6 +199,7 @@ def _claude_reads(events, scope, captures=None):
             content = file.get("content")
             path = args.get("file_path")
             start, lines = file.get("startLine"), file.get("numLines")
+            total = file.get("totalLines")
             if (meta.get("type") != "text" or not isinstance(path, str)
                     or file.get("filePath") != path
                     or not isinstance(content, str) or "\ufffd" in content
@@ -211,19 +212,26 @@ def _claude_reads(events, scope, captures=None):
                 continue
             if (args.get("offset") is None and args.get("limit") is None
                     and start == 1
-                    and _visible_complete(content, block.get("content"),
-                                          file.get("totalLines"))
-                    and type(file.get("totalLines")) is int
-                    and lines == file.get("totalLines")
-                    and file.get("totalLines") in
-                       (len(content.splitlines()), len(content.split("\n")))):
+                    and _visible_complete(content, block.get("content"), total)
+                    and type(total) is int
+                    and lines == total
+                    and total in (len(content.splitlines()), len(content.split("\n")))):
                 proof = file_proof(origin, path, content.encode("utf-8"), complete=True)
                 if proof:
                     found.append((position, _complete(scope, origin, proof, content, content)))
                     continue
+            # A whole-file read is Knowledge's strongest claim, so it also needs the model to
+            # have been shown all of the file. The capture is taken from `tool_response.file`,
+            # which the hook sees; the rendering is a transcript-side fact the hook never
+            # observes, so no capture can attest what the model saw. A result returned whole but
+            # rendered truncated therefore yields nothing, rather than upgrading to a file proof.
+            if (type(total) is int and start == 1 and lines == total
+                    and not _visible_complete(content, block.get("content"), total)):
+                continue
             # A read of a window is evidence only through the capture taken when it returned:
             # `startLine`/`numLines` state the range, and the capture must hold that same range
-            # over that same text. The rendered gutter text is not the record, so it is not read.
+            # over that same text. The rendered gutter text is never the record -- only the
+            # whole-file guard above reads it, to ask whether the model was shown all of it.
             partial = _captured_read(scope, captured.get(block.get("tool_use_id")), content,
                                      window=(start, lines))
             if partial:

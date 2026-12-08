@@ -162,15 +162,20 @@ def test_a_claude_read_outside_the_attested_scope_is_never_captured(tmp_path):
 # ---- the fold --------------------------------------------------------------------------------
 
 def claude_transcript(path, root, window, path_in_repo="source.py", total=None, gutter=True,
-                      hook_text=None):
+                      hook_text=None, visible_lines=None):
     """A Claude transcript entry pair for one read: the call, then the result block whose visible
     text is Claude's `%6d→line` gutter rendering, and `toolUseResult.file` -- the tool's own
-    record -- beside it."""
+    record -- beside it.
+
+    `visible_lines` renders fewer lines than the tool returned, which is what a truncated
+    rendering of a whole-file result looks like: the record stays whole, the model saw a part.
+    """
     first, lines = window
     every = SOURCE.split("\n")
     content = "\n".join(every[first - 1:first - 1 + lines])
+    shown = lines if visible_lines is None else visible_lines
     visible = "\n".join(f"{i:6d}→{line}"
-                        for i, line in enumerate(every[first - 1:first - 1 + lines], first))
+                        for i, line in enumerate(every[first - 1:first - 1 + shown], first))
     if hook_text:
         visible += "\n" + hook_text
     asked = {"file_path": str(Path(root) / path_in_repo)}
@@ -243,6 +248,28 @@ def test_a_claude_complete_read_keeps_its_file_proof(tmp_path):
         assert read["record"]["proof"] == {
             "path": "source.py", "sha256": hashlib.sha256(SOURCE.encode("utf-8")).hexdigest()}
         assert read["record"].get("partial") is None
+
+
+def test_a_truncated_rendering_never_upgrades_to_a_whole_file_proof(tmp_path):
+    """The capture is taken from `tool_response.file`, which the hook sees; the rendered
+    `tool_result` is a transcript-side fact the hook never observes. So no capture can attest
+    what the model was shown: a whole file returned to the tool but rendered truncated yields no
+    evidence at all, rather than upgrading to Knowledge's strongest claim.
+
+    Reproduces the regression the #108 merge introduced, when `_visible_complete` stopped being a
+    precondition of every whole-file proof and became a condition of only the capture-free path.
+    """
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "source.py").write_text(SOURCE)
+    captures = capture(tmp_path, root, claude_payload(root, 1, 15))
+    # The model was shown every line: the file proof a whole-file read always had.
+    (_position, read), = claude_reads(tmp_path, root, (1, 15), captures)
+    assert read["record"]["proof"] == {
+        "path": "source.py", "sha256": hashlib.sha256(SOURCE.encode("utf-8")).hexdigest()}
+    assert read["record"].get("partial") is None
+    # The same record, rendered as 3 of its 15 lines: nothing is proved, by the capture or not.
+    assert claude_reads(tmp_path, root, (1, 15), captures, visible_lines=3) == []
 
 
 # ---- through the hook, and into the digest ---------------------------------------------------
