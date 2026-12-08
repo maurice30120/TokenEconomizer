@@ -108,16 +108,18 @@ class LiveController:
         self.ctx.settle()
         self.cfg = self.ctx.config
         event = self.p.get("hook_event_name") or ""
-        if event == "PostToolUse" and self.cfg.knowledge and self.host.name == "pi":
+        if event == "PostToolUse" and self.cfg.knowledge:
             # At the instant of the read, and only then: the file may change before the fold.
             # Imported here, as the rest of the Knowledge code is: a host with Knowledge off
-            # never pays for it.
+            # never pays for it. Which hosts have a measured read-time lane is the Knowledge
+            # package's to say (`capture.captures`), not a host name spelled out here.
             from ..knowledge import capture
-            try:
-                capture.record(self.store, self.sid, self.ctx, self.p,
-                               scope=fold.read_scope(self.ctx))
-            except Exception:
-                self._record_error()
+            if capture.captures(self.host.name):
+                try:
+                    capture.record(self.store, self.sid, self.ctx, self.p,
+                                   scope=fold.read_scope(self.ctx), host=self.host.name)
+                except Exception:
+                    self._record_error()
         if event in ("SessionStart", "UserPromptSubmit"):
             try:
                 ensure_launcher(self.ctx.env)

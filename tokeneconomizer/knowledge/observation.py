@@ -4,7 +4,7 @@ import os
 import re
 from pathlib import Path
 
-from .capture import load as load_captures, observed_body, result_fingerprint
+from .capture import load as load_captures, proven_body, vibe_window
 from .proof import file_proof
 from .provenance import Scope
 
@@ -94,10 +94,10 @@ def _host_reads(events, root, host, captures, scope):
     if host == "pi":
         return _pi_reads(events, root, captures, scope)
     if host == "copilot":
-        return _copilot_reads(events, scope)
+        return _copilot_reads(events, scope, captures)
     if host == "vibe":
-        return _vibe_reads(events, scope)
-    return _claude_reads(events, scope) if host == "claude" else []
+        return _vibe_reads(events, scope, captures)
+    return _claude_reads(events, scope, captures) if host == "claude" else []
 
 
 def _vibe_records(path):
@@ -119,11 +119,18 @@ def _vibe_records(path):
     return out
 
 
-def _vibe_reads(events, scope):
-    """The complete reads a Vibe session's own tool effects attest: the read tool's structured
-    result names the file it opened and says what it covered. The text of a tool result is
-    never read here -- hooks append text to results, and appended text is no evidence."""
+def _vibe_reads(events, scope, captures=None):
+    """The reads a Vibe session's own tool effects attest: the read tool's structured result
+    names the file it opened and says what it covered. The text of a tool result is never read
+    here -- hooks append text to results, and appended text is no evidence.
+
+    A result that says it covered the whole file is a file proof, as it always was. One that
+    returned a window is evidence only through the capture taken when the read returned: the
+    capture is what proves the window against the file's bytes at that instant, and the fold
+    checks the transcript's own counts and text against it.
+    """
     found = []
+    captured = load_captures(captures) if captures else {}
     for position, event in enumerate(events):
         m = event.get("message") if isinstance(event, dict) else None
         if not isinstance(m, dict) or m.get("role") != "tool" or m.get("outcome") != "success":
@@ -135,24 +142,42 @@ def _vibe_reads(events, scope):
         if not isinstance(data, dict):
             continue
         content, path = data.get("content"), data.get("path")
-        if (not isinstance(content, str) or not isinstance(path, str) or "\ufffd" in content
-                or data.get("was_truncated") is not False
-                or data.get("next_offset") is not None or data.get("offset") != 0):
-            continue
-        lines, total, size = (data.get("lines_read"), data.get("total_lines"),
-                              data.get("file_size_bytes"))
-        if (type(lines) is not int or type(total) is not int or lines != total
-                or type(size) is not int or size != len(content.encode("utf-8"))):
+        if (not isinstance(content, str) or not isinstance(path, str) or "\ufffd" in content):
             continue
         origin = scope.origin(path)
-        proof = origin and file_proof(origin, path, content.encode("utf-8"), complete=True)
+        if origin is None:
+            continue
+        proof = _vibe_file_proof(origin, path, data, content)
         if proof:
             found.append((position, _complete(scope, origin, proof, content, content)))
+            continue
+        partial = _captured_read(scope, captured.get(effect.get("tool_call_id")), content,
+                                 window=vibe_window(data.get("offset"), data.get("lines_read")))
+        if partial:
+            found.append((position, partial))
     return found
 
 
-def _claude_reads(events, scope):
+def _vibe_file_proof(origin, path, data, content):
+    """The file proof of a read that says it covered the whole file, or None.
+
+    The conditions are the ones this host's complete reads have always been held to: no
+    truncation flag, no `next_offset`, a window starting at the file's first line, and counts
+    that describe the text exactly.
+    """
+    lines, total, size = (data.get("lines_read"), data.get("total_lines"),
+                          data.get("file_size_bytes"))
+    if (data.get("was_truncated") is not False or data.get("next_offset") is not None
+            or data.get("offset") != 0 or type(lines) is not int or type(total) is not int
+            or lines != total or type(size) is not int
+            or size != len(content.encode("utf-8"))):
+        return None
+    return file_proof(origin, path, content.encode("utf-8"), complete=True)
+
+
+def _claude_reads(events, scope, captures=None):
     calls, found = {}, []
+    captured = load_captures(captures) if captures else {}
     for position, event in enumerate(events):
         blocks = (event.get("message") or {}).get("content") or []
         if not isinstance(blocks, list):
@@ -173,23 +198,36 @@ def _claude_reads(events, scope):
                 continue
             content = file.get("content")
             path = args.get("file_path")
+            start, lines = file.get("startLine"), file.get("numLines")
             if (meta.get("type") != "text" or not isinstance(path, str)
                     or file.get("filePath") != path
-                    or args.get("offset") is not None or args.get("limit") is not None
                     or not isinstance(content, str) or "\ufffd" in content
-                    or not _visible_complete(content, block.get("content"),
-                                             file.get("totalLines"))
                     or file.get("truncatedByTokenCap") or file.get("originalSize")
-                    or file.get("startLine") != 1
-                    or type(file.get("totalLines")) is not int
-                    or file.get("numLines") != file.get("totalLines")
-                    or file.get("totalLines") not in
-                       (len(content.splitlines()), len(content.split("\n")))):
+                    or type(start) is not int or type(lines) is not int
+                    or start < 1 or lines < 1):
                 continue
             origin = scope.origin(path)
-            proof = origin and file_proof(origin, path, content.encode("utf-8"), complete=True)
-            if proof:
-                found.append((position, _complete(scope, origin, proof, content, content)))
+            if origin is None:
+                continue
+            if (args.get("offset") is None and args.get("limit") is None
+                    and start == 1
+                    and _visible_complete(content, block.get("content"),
+                                          file.get("totalLines"))
+                    and type(file.get("totalLines")) is int
+                    and lines == file.get("totalLines")
+                    and file.get("totalLines") in
+                       (len(content.splitlines()), len(content.split("\n")))):
+                proof = file_proof(origin, path, content.encode("utf-8"), complete=True)
+                if proof:
+                    found.append((position, _complete(scope, origin, proof, content, content)))
+                    continue
+            # A read of a window is evidence only through the capture taken when it returned:
+            # `startLine`/`numLines` state the range, and the capture must hold that same range
+            # over that same text. The rendered gutter text is not the record, so it is not read.
+            partial = _captured_read(scope, captured.get(block.get("tool_use_id")), content,
+                                     window=(start, lines))
+            if partial:
+                found.append((position, partial))
     return found
 
 
@@ -256,18 +294,22 @@ def _pi_reads(events, root, captures=None, scope=None):
     return found
 
 
-def _captured_read(scope, capture, text):
+def _captured_read(scope, capture, text, window=None):
     """One partial read, proven by the metadata captured when it returned; None if not.
 
     The capture holds the fingerprints and the proofs computed at read time, over the bytes the
     read returned -- there is no copy to re-read here. What is checked is agreement with the
-    transcript: the result text's fingerprint, and the range its body and footer still describe.
+    transcript, and `capture.proven_body` is the one place that decides it, for Pi and Vibe
+    alike: the result text's fingerprint, and the range the transcript states. `window` is how a
+    host whose result carries no footer states that range, in the file's 1-based numbering
+    (Vibe's zero-based offset converted); Pi states it in the text itself and passes none.
+
     A read that covered the file keeps the file-proof contract; otherwise the proof is over the
     whole declaration the read crossed, never over the file: the model read an excerpt, so
     `content` is that excerpt and no file proof is ever the fallback.
     """
-    if not isinstance(capture, dict) or not isinstance(capture.get("path"), str) \
-            or not isinstance(text, str):
+    body = proven_body(capture, text, window)
+    if body is None:
         return None
     # The capture was taken in one root, at read time: that root is the one it proves, and the
     # fold must be given it, or the read stays unproven rather than being re-attributed.
@@ -279,16 +321,7 @@ def _captured_read(scope, capture, text):
         relative = str((base / capture["path"]).resolve().relative_to(base))
     except (OSError, RuntimeError, TypeError, ValueError):
         return None
-    offset, lines, total = capture.get("offset"), capture.get("lines"), capture.get("total_lines")
-    if (type(offset) is not int or type(lines) is not int or type(total) is not int
-            or not isinstance(capture.get("version"), str)
-            or not isinstance(capture.get("result"), str)
-            or not isinstance(capture.get("symbols"), dict)
-            or result_fingerprint(text) != capture["result"]):
-        return None
-    body = observed_body(text, offset, lines, total)
-    if body is None:
-        return None
+    offset, lines, total = capture["offset"], capture["lines"], capture["total_lines"]
     proof = {"path": relative, "sha256": capture["version"]}
     if offset == 1 and offset + lines - 1 == total:
         return _complete(scope, origin, proof, text, body)
@@ -299,9 +332,15 @@ def _captured_read(scope, capture, text):
                      "total_lines": total}})
 
 
-def _copilot_reads(events, scope):
-    """Read the verified Copilot 1.0.105 event format, requiring truncation telemetry."""
+def _copilot_reads(events, scope, captures=None):
+    """Read the verified Copilot 1.0.105 event format, requiring truncation telemetry.
+
+    A `view` carries no line counts at all, so a whole-file read is still recognised by its
+    telemetry; a window is evidence only through the capture taken when it returned, with its
+    range recomputed from the returned text and anchored at `view_range[0]`.
+    """
     calls, found, cwd, supported = {}, [], None, False
+    captured = load_captures(captures) if captures else {}
     for position, event in enumerate(events):
         data = event.get("data") or {}
         if not isinstance(data, dict):
@@ -318,29 +357,51 @@ def _copilot_reads(events, scope):
             props = telemetry.get("properties") or {}
             metrics = telemetry.get("metrics") or {}
             result = data.get("result") or {}
-            if (not supported or not isinstance(cwd, str) or not os.path.isabs(cwd)
-                    or not isinstance(args, dict) or not isinstance(args.get("path"), str)
-                    or set(args) != {"path"} or data.get("success") is not True
+            if (not supported or not isinstance(args, dict) or not isinstance(args.get("path"), str)
+                    or data.get("success") is not True
                     or not isinstance(props, dict) or not isinstance(metrics, dict)
-                    or not isinstance(result, dict) or props.get("viewType") != "file"
-                    or props.get("command") != "view" or props.get("largeOutputAvoided")):
+                    or not isinstance(result, dict)):
                 continue
             text = result.get("content")
             inputs = json.loads(props.get("inputs", "null"))
             options = json.loads(props.get("options", "null"))
-            if (not isinstance(text, str) or "\ufffd" in text or not isinstance(inputs, list)
-                    or set(inputs) != {"path", "command"}
-                    or options != {"truncateBasedOn": "tokenCount", "truncateStyle": "middle"}
-                    or len(text.encode("utf-8")) >= 20480
-                    or text.startswith("File too large to read at once")
-                    or type(metrics.get("resultLength")) is not int
-                    or type(metrics.get("resultForLlmLength")) is not int
-                    or metrics["resultLength"] != metrics["resultForLlmLength"]
-                    or metrics["resultLength"] != len(text.encode("utf-16-le")) // 2):
+            if not isinstance(text, str) or "\ufffd" in text:
                 continue
-            target = os.path.join(cwd, args["path"])
-            origin = scope.origin(target)
-            proof = origin and file_proof(origin, target, text.encode("utf-8"), complete=True)
-            if proof:
-                found.append((position, _complete(scope, origin, proof, text, text)))
+            if (isinstance(cwd, str) and os.path.isabs(cwd) and set(args) == {"path"}
+                    and props.get("viewType") == "file" and props.get("command") == "view"
+                    and not props.get("largeOutputAvoided")
+                    and isinstance(inputs, list) and set(inputs) == {"path", "command"}
+                    and options == {"truncateBasedOn": "tokenCount", "truncateStyle": "middle"}
+                    and len(text.encode("utf-8")) < 20480
+                    and not text.startswith("File too large to read at once")
+                    and type(metrics.get("resultLength")) is int
+                    and type(metrics.get("resultForLlmLength")) is int
+                    and metrics["resultLength"] == metrics["resultForLlmLength"]
+                    and metrics["resultLength"] == len(text.encode("utf-16-le")) // 2):
+                target = os.path.join(cwd, args["path"])
+                origin = scope.origin(target)
+                proof = origin and file_proof(origin, target, text.encode("utf-8"),
+                                              complete=True)
+                if proof:
+                    found.append((position, _complete(scope, origin, proof, text, text)))
+                    continue
+            partial = _captured_read(scope, captured.get(data.get("toolCallId")), text,
+                                     window=_copilot_window_of(args, text))
+            if partial:
+                found.append((position, partial))
     return found
+
+
+def _copilot_window_of(args, text):
+    """The range a `view` log entry states: its text, from the line it was anchored on.
+
+    The result counts no lines, so the count is the text's own -- the same derivation the
+    capture made over the file's bytes, which is what lets the two be compared at all.
+    """
+    window = args.get("view_range")
+    if window is None:
+        return 1, len(text.split("\n"))
+    if (not isinstance(window, list) or len(window) != 2
+            or any(type(number) is not int for number in window) or window[0] < 1):
+        return None
+    return window[0], len(text.split("\n"))
