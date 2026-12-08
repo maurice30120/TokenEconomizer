@@ -501,7 +501,12 @@ than filing rows with no injection — see the limits below.
 Vibe Knowledge attempts attest `vibe-export-attempt<N>-*/session` relative to the task run
 directory and use each attempt's checkout. The native export stays after workspace cleanup and
 its structured read effects supply evidence; keep workspaces with `TE_KEEP_WORKSPACES=1` when a
-replay needs the original trees. Historical aggregate `transcript.jsonl` is still used for
+replay needs the original trees. From this branch on, `te_harness/swebench.py` logs the WHOLE
+proposer reply in `optimizer_calls.jsonl` (the authorized #95 "log enough to replay" change, not
+a protocol change): `response` in logs written from this SHA on is longer than the
+4 000-character prefix stored in the historical (pre-#95 / #102) corpus, while the field names
+and `response_chars` semantics are unchanged and `truncated` still means
+`stop_reason == "max_tokens"`. Historical aggregate `transcript.jsonl` is still used for
 grading. Missing, unreadable, or misattributed native Vibe data stops measurement before the
 proposer, while a readable session can have no eligible reads. The 2026-12-06 Calculator export
 at 3068d6e lacks these native artifacts and remains historical.
@@ -546,6 +551,263 @@ project, task and repetition id, and never pooled across agents or models.
 (an offline digest harness) is DEPRECATED: it is not maintained, and it must not be used as a
 reference for Knowledge. Knowledge's evaluation is the historical benchmark described here. No
 conclusion may be drawn from the offline stub either.
+
+## The warm-stock mode (ticket #106) — offline preparation, and one bounded seed-0 pilot
+
+A distinct, opt-in benchmark mode validated on 2026-12-07: reuse of a Knowledge stock
+produced natively, measured against a no-injection baseline on identical starting code.
+Without its flags nothing changes — the historical cold path (arms, `--fresh`, cadence,
+results layout) behaves exactly as it did, and `tests/test_warm_stock.py` asserts that; the
+only addition anywhere is an always-empty `protocol` column in `scripts/aggregate.py`'s
+output, present on every historical row.
+**Status: offline preparation is complete and tested; a bounded seed-0 pilot ran on
+2026-12-08 (16 learning tasks, then one A/B pair on tasks 17–20 measured from one
+attested snapshot). Its numbers are recorded against #106 and are not reproduced here.
+At that size — one seed, four tasks, a three-entry stock — no gain is claimed and none
+is established.**
+
+Everything lives in `experiments/`; the engine, prompts, proofs, admission and the cold
+protocol are untouched.
+
+**Phase 1 — learn natively on tasks 1–16 (Knowledge only, cold start, historical cadence
+of five).** One series per seed, `--fresh`, no other mechanism:
+
+```bash
+cd experiments
+python scripts/run_experiment.py --arm knowledge-only --agent vibe --model <model> \
+  --repo expressjs --seed 0 --adapter webbench \
+  --tasks-file "$TOKENECONOMIZER_WEBBENCH_TASKS" --workload workloads/webbench.json \
+  --task-range 1-16 --fresh --results-root "$TOKENECONOMIZER_RESULTS/vibe_webbench_<model>" \
+  --runner te_harness.webbench:make_runner
+```
+
+`--task-range 1-16` is a prefix, so the evaluator config carries only `endTask` — no
+`startTask`, hence seeded from the project's `src-init`, never the solved `src`. The stock
+is the cell's `knowledge_state/*.json`; the phase-3 seed tree is the project state after
+task 16 (snapshot it before task 17 runs; `TE_KEEP_WORKSPACES=1` keeps the attempt roots).
+An offline smoke of the same wiring (stub runner, no agent, no dataset, no model call):
+add `--runner stub` and point `--results-root` at a scratch tree.
+
+**Validating the stock (offline, no paid call).** `te_bench/warm_stock.py::validate_stock`
+refuses a zero, malformed or unrelated stock (wrong series, no admission proofs) and --
+whenever the evaluation tree is knowable -- one whose contracts verify against none of that
+tree. On the standalone `--warm-stock` path the tree is resolved by
+`warm_stock._evaluation_root`: `--seed-tree` when given (that IS the tree the agent sees),
+otherwise the Web-Bench project's own `src-init` under `TOKENECONOMIZER_WEBBENCH_PROJECTS`
+(the same env var the adapter and harness already read). A stock that fails there stops the
+run with the diagnosis before any task and before any runner/preflight is built, and the
+driver prints the manifest's `diagnosis.contracts_valid_on_root`. When no tree can be
+resolved (no `--seed-tree`, a non-Web-Bench adapter, or no projects root / no `src-init`)
+the run says so on stdout (`contracts not re-verified on a tree: <reason>`) instead of
+skipping silently; the rest of the gate (structure, provenance, series) still runs, and
+delivery-time revalidation in `after_tool` still fails closed. `scripts/warm_pair.py`
+passes the pair's snapshot as the root on the paired path. `restore_stock_snapshot` copies
+the stock under the measurement cell's OWN series key and writes
+`warm_stock_manifest.json` (source, sha256, diagnosis, protocol). Targeted tests:
+
+```bash
+cd experiments && python -m pytest tests/test_warm_stock.py tests/test_warm_seed_boundary.py -q
+```
+
+**Phase 3 — paired measurement on tasks 17–20 (opt-in; the commands below are wired and
+offline-tested, not yet executed against a real agent):**
+
+```bash
+python scripts/warm_pair.py --snapshot /path/to/task16-state --stock /path/to/learn-cell \
+  --repo expressjs --seed 0 --adapter webbench --agent vibe --model <model> \
+  --tasks-file "$TOKENECONOMIZER_WEBBENCH_TASKS" --workload workloads/webbench.json \
+  --task-range 17-20 --order AB --results-root /path/to/pairs \
+  --runner te_harness.webbench:make_runner     # `--runner stub` for an offline smoke
+```
+
+Alternate `--order AB` / `--order BA` across repetitions and repeat on seeds 0/1/2. Arm A
+(`baseline`, no injection) is launched with `--protocol-tag warm-stock-v1`; arm B
+(`knowledge-only`) with `--warm-stock <cell>`; both therefore file results under
+`<arm>--warm-stock-v1/` and every row AND stream line carries `protocol: warm-stock-v1`
+(`aggregate.py` has the column; warm rows are never aggregated with cold cells). Arm B's
+Knowledge stage is frozen: `after_task` never proposes, learns or saves
+(`knowledge.frozen: true`, `proposer_calls: 0` on every stream line), while `after_tool`
+still delivers and revalidates contracts; `TE_OPTIMIZER_PREFLIGHT=0` for the warm arm so
+not even a paid preflight runs.
+
+**The delivery header (ticket #115) — experimental, retirable, no campaign has run.** One
+wording experiment sits on the same frozen stock: `--knowledge-trust-header` delivers the
+block under the header #107 validated ("The source contracts backing this Knowledge were
+revalidated against this checkout before delivery. …") instead of the product's, and is
+REFUSED without `--warm-stock`. It replaces the header text and nothing else — the same
+stock, mention detection, proofs, admission, ranking, token cap, storage and cadence — and the
+run prints `[knowledge] delivery header: trust (#115 …)` so an arm's log says which text it
+delivered. The two arms of the A/B are that one flag apart, on paired copies of one snapshot
+with `--order AB` / `--order BA`; `scripts/warm_avoided.py` recognises either header, so the
+avoided-work counters read both. No setting, no environment variable and no default reaches
+the variant (`tests/test_knowledge_delivery_header.py`), and without the flag the delivered
+block is byte-identical to today's.
+
+**The confound this A/B must state.** The variant's header is 288 characters against the
+product's 132, and the cap counts the whole block, header included — so the variant spends 39
+more tokens of an UNCHANGED `max_tokens` and, at the margin, one fewer card fits
+(`experiments/tests/test_knowledge_delivery_header_ab.py` pins the 80-token case: two cards
+under the product's header, one under the variant's). A paired result therefore measures the
+header *and* any card the longer text displaced, and no report may read it as the header
+alone. Every pair must carry each arm's `cards_injected`; where the two arms delivered a
+different number of cards, the pair is reported as confounded rather than attributed.
+
+**The seed boundary (risk 2 of #107).** Both arms pass `--seed-tree <their own isolated
+copy of the snapshot>`. The Web-Bench evaluator derives its projects root from its own
+location and seeds from `<projectDir>/src-init` — or from the solved `<projectDir>/src`
+when a `startTask` is present (`tools/evaluator/src/settings/bench.ts`), with no config
+override — so the harness stages a private SHADOW project under the checkout's `projects/`:
+`src-init` is a content copy of the arm's tree (tracked + uncommitted + untracked), the
+task list is filtered to this run's tasks (so the range IS the whole stream and no
+`startTask` is emitted), `package.json` is renamed, every other entry is a symlink to the
+real project, and NO `src` exists. **This requires the Web-Bench checkout's `projects/`
+to be WRITABLE; the original project's files are never modified** (the evaluator writes
+its `eval/` scratch inside the shadow only). Immediately before the evaluator process
+starts, `attest_staged_seed` compares the staged `src-init` content map against the arm
+copy on disk — not merely against a mirror of bench.ts — and records the staged seed's
+identity in `seed_attestation.json` next to the evaluator config and log. Any divergence
+(a changed seed, a present `src`, a `startTask`, a partial task list) blocks the launch
+before the process is spawned. The pair driver additionally fingerprints each arm copy
+before launch and refuses a divergent tree (`check_launch_boundary`); a post-run divergence
+marks the pair invalid in `pair_manifest.json`, traces kept. The shadow directory is
+removed when the session closes unless `TE_KEEP_WORKSPACES=1`, which preserves it (with
+`seed_attestation.json` and the attempt roots) as evidence.
+
+**Still gated:** the 16/17 cut has been checked offline — it covers the recurrence of
+the interface the earlier tasks already required and proof stability at the cut — and
+that result lives with #106. The stock now exists: 3 entries, 2 of whose contracts still
+held when re-verified on the tree after task 16 (the third pointed at `index.js`,
+rewritten since). What remains gated is the repetition on seeds 1/2, any paid extension
+beyond this bounded pilot, and any product adoption, which is a separate maintainer
+decision. The cumulative ledger against the 50 USD global cap of #107 must still be
+estimated before each campaign. A zero or invalid stock is a published diagnostic, never
+padded.
+
+**Avoided work (ticket #110) — offline, from traces already recorded, no paid call.** The
+warm report carries the measurement the cost and verdicts cannot: per task, seed and arm,
+the run's tool calls CLASSIFIED (reads with the size of each result, searches, edits, test
+runs, other) in total and per turn; the first call whose result carried a delivered block,
+with that card's id and text; the reads and searches that name a source the card covers,
+counted before and after the injection; and the turns the delivery itself consumed. Nothing
+here records anything new: `scripts/warm_avoided.py` reads the `row.json`, the
+`transcript.jsonl` beside it and the stock the pair was run against.
+
+`scripts/aggregate.py` runs it whenever the aggregated tree holds `warm-stock-v1` rows — a
+pair root aggregates as two arms — writes `warm_avoided_work.csv` beside the two historical
+CSVs, and prints the counters. A cold tree writes the same two files and the same stdout as
+before, byte for byte, and never imports the module.
+
+```bash
+cd experiments
+python scripts/aggregate.py ~/te_data/results/_pairs_106/seed0 --out /path/to/index \
+  --stock /path/to/learning-cell \
+  --avoided-report /tmp/…-warm-report-avoided.md   # OUTSIDE the results tree: the
+                                                   # repository keeps no run outputs
+```
+
+`--stock` (a learning cell root or its JSON; the pair root's `pair_manifest.json` names the
+same one) is what turns a delivered block into a card id and a set of covered sources.
+Without it both print `N/A` instead of a guess. The Markdown report states, and the counters
+hold to, five rules:
+
+* a call is **on a card's sources** only when its own ARGUMENTS name a file or a symbol the
+  card names — never because it happened after the injection, and never from the text of its
+  result;
+* a bare file name several files share (`api.js` is three routes in this workload) is
+  **ambiguous**: counted apart, attributed to nothing;
+* a shell call that both reads and searches, or that probes with a script, is **other**: it
+  is credited to neither;
+* **`N/A`** wherever a trace cannot establish a figure — no transcript, a turn count that
+  disagrees with the row, a block no stock card matches, an arm with no delivery — and never
+  a zero;
+* **turns consumed by the delivery is 0** because the block rides a tool result the agent had
+  already asked for. That is a property of the trace, not a saving, and the report says so.
+
+Because `turns = calls − calls that shared a turn + turns that made no call`, a turn gap at
+constant calls is a BATCHING gap, not extra work; the report prints that identity per arm,
+and the arm with no delivery is the control that says what the covered sources cost WITHOUT a
+card. Targeted tests (`tests/test_warm_avoided_work.py`) cover the three trace shapes the
+ticket names — a delivery then re-reads, a delivery then none, no delivery at all — the
+ambiguous and unmatched-card `N/A`s, and the historical report being unchanged:
+
+```bash
+cd experiments && python -m pytest tests/test_warm_avoided_work.py -q
+```
+
+## The comment budget (ticket #49) — offline replay, and why nothing was changed
+
+**Status: measured on one recorded cell, and the answer is negative. No product change.** #49's
+own rule is to change nothing when the gain is not demonstrated; on the corpus available the gain
+is zero, so this section records the measurement rather than a variant to adopt.
+
+The question is narrow. `knowledge/digest.py::unit_chars` charges a session's code, its paths and
+its refs **and its comments** against the single 16 000-character `BUDGET`, and `_retain` stops at
+the first unit that would cross it — so a large comment can evict code, and one oversized first
+unit empties the session (#49's synthetic 14 309 + 2 407 case). `scripts/replay_comment_budget.py`
+asks whether that happens on real traces. It folds a recorded cell through `replay_vibe_digest`,
+reads what `session_unit` handed to `_retain` for every attempt, and compares three retention
+variants on those **same** units:
+
+| variant | what it charges |
+|---|---|
+| `current` | the product's own `_retain`, comments included — the control, not a re-implementation |
+| `code-first` | observations first, then the whole comments the balance still holds: still one budget, no new parameter, no storage |
+| `independent` | the 16 000 of observations, unchanged and never enlarged, plus the separate allowance tested against it |
+
+A comment stays whole or is dropped; it carries only its retained refs, so a comment whose carrying
+read was dropped survives on another ref of that series; identical texts are one entry with their
+occurrences and provenance; a comment never proves anything and a ref is never dangling. The fold,
+the cadence, the attested roots, admission and its final-state guard are the recorded run's own —
+retention only ever selects from what the fold produced, and the script refuses to report if its
+control is not the product's output (`control differs from the product in 0 attempts`).
+
+```bash
+cd experiments && python scripts/replay_comment_budget.py \
+  --series "$TOKENECONOMIZER_RESULTS/vibe_webbench_<model>/knowledge-only/expressjs_s0" \
+  --calls "$TOKENECONOMIZER_RESULTS/logs/optimizer_calls.jsonl" \
+  --state <that cell>/knowledge_state/<series>.json --out /tmp/replay-49
+```
+
+**Measured** on the seed-0 ExpressJS `knowledge-only` cell of 2026-12-08, before any truncation:
+
+| figure | value |
+|---|---|
+| attempts folded | 20 (4 absorbed no observation) |
+| comments | 13, in 8 of 20 sessions; 2 327 characters, 2 327 after deduplication (0 repeats) |
+| per comment | median 155, p95 492, max 492 |
+| per session | median 0, p95 441, max 679 (deduplicated max 679: no comment repeats here, so dedup changes no figure) |
+| proposed allowance | 1 000 characters (the largest session rounded up to the next thousand) |
+| sessions over the budget | 7 — **all 7 on their observations alone, 0 only because of a comment** |
+| retained today | 55 observations, 55 refs, 6 comments, 806 comment characters, 6 relations, 145 966 charged |
+| any variant, at 1 000 / 4 000 / 8 000 | **+0 observations, +0 refs, +0 comments, +0 relations; 0 of 20 sessions differ** |
+
+The truncation is observation-driven, not comment-driven: `task-15` alone hands `_retain` 56 614
+characters of code and **no** comment at all, and the corpus's whole comment volume is 1.6 % of the
+145 966 characters it charges. Charging comments nothing recovers nothing, and a separate allowance
+recovers nothing either — at a deliberately starved cap of 50 the variant loses 5 comments and 758
+comment characters and gains **0** observations, which is the same fact from the other side. 4 000
+and 8 000 are the ticket's hypotheses and neither binds here: no session reaches them, so this
+corpus cannot say which is generous. The proposal is a floor, not a validated value.
+
+**The control that makes that null trustworthy.** The comparator does recover an observation where
+a comment really did evict one: on #49's own 14 309 + 2 407 shape today keeps nothing at all,
+`code-first` keeps the code read and drops the comment, and `independent` keeps the comment too
+(its own budget) — `test_the_comparator_recovers_an_observation_a_comment_evicted` pins it. Without
+that control, a zero from any corpus would be indistinguishable from an instrument that never moves.
+
+**What this corpus cannot say — `N/A`, never a 0.** The recorded proposer replies were produced
+from the digest as it stood, so what a variant would have made citable is not measurable from them:
+a variant that showed more code might have been answered differently. The one thing the traces do
+establish is that no recorded candidate was refused `out-of-digest` (`0`, against 2
+`not-in-final-root`, 3 `stale-proof` and 4 `symbol-absent`), so the 33 observations dropped by the
+budget cost this run no refusal it can be shown to have had. One cell, one repository, 20 attempts
+and 8 sessions carrying a comment is also too thin to settle the allowance; a corpus with genuinely
+long comments is what would. **Recommendation: do not implement, and close #49 on this evidence or
+re-open it with such a corpus.**
+
+```bash
+cd experiments && python -m pytest tests/test_replay_comment_budget.py -q
+```
 
 ## Results
 

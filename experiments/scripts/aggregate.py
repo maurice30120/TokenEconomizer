@@ -33,7 +33,11 @@ import re
 import sys
 
 _EXPERIMENTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path[:0] = [_EXPERIMENTS, os.path.dirname(_EXPERIMENTS)]  # te_harness; the core at the root
+# scripts/ too: the warm mode's avoided-work counters are their own module beside this one
+# (tickets #106/#110), imported by `_avoided_work` when -- and only when -- a warm row is
+# aggregated. A cold tree never imports it, so the historical report path is untouched.
+sys.path[:0] = [_EXPERIMENTS, os.path.dirname(_EXPERIMENTS),
+                os.path.dirname(os.path.abspath(__file__))]
 from tokeneconomizer import ledger                     # noqa: E402
 from tokeneconomizer import pricing             # noqa: E402
 
@@ -73,6 +77,9 @@ FIELDS = [
     "effective_tokens", "overhead_tokens", "cost_effective_tokens",
     "wall_clock_s", "patch_bytes", "model", "effort",
     "run_dir", "source_path",
+    # The warm-stock mode's explicit protocol identity (ticket #106); empty on every
+    # historical cold row.
+    "protocol",
 ]
 
 # USD per effective (fresh-input-equivalent) token, for a $5/1M-output-tier model. Adjust
@@ -365,6 +372,7 @@ def _row_from(rj, d, arm, repo_cell, seed, source_path):
         "not_graded_reason": ungraded_reason,
         "output_tokens_missing": d.get("output_tokens_missing", ""),
         "run_dir": rd, "source_path": source_path,
+        "protocol": d.get("protocol", ""),
         "_order": _run_order(rj),
         "_slot": _stream_slot(rj),
     }
@@ -654,6 +662,15 @@ def main():
                     help="print one machine-readable line describing that cell's compared "
                          "trajectory (rows, compared, superseded, stream_lines, problems) "
                          "and exit; main_sweep.sh reads it")
+    ap.add_argument("--stock", default=None,
+                    help="the frozen stock (a learning cell root or its JSON) the warm rows "
+                         "were run against; without it a delivered block's card id and the "
+                         "sources it covers are N/A. Defaults to the stock a "
+                         "<root>/pair_manifest.json names")
+    ap.add_argument("--avoided-report", default=None, metavar="PATH",
+                    help="write the warm-stock-v1 paired report's avoided-work section, as "
+                         "Markdown, to PATH (outside the results tree: this repository keeps "
+                         "no run outputs)")
     args = ap.parse_args()
 
     if args.cell_state:
@@ -856,6 +873,105 @@ def main():
             print(f"     {name}: {snap['proposer_tokens']:g} tokens cumulative (final)")
     print(f"all_rows.csv: {len(rows)} task-runs -> {out}")
     print(f"summary_by_cell.csv: {len(agg)} cells -> {out}")
+    # The warm mode's avoided-work counters (tickets #106/#110). Gated on the protocol the
+    # warm rows carry, so a historical (cold) tree writes the two CSVs above and nothing
+    # else: same files, same stdout, byte for byte.
+    _avoided_work(root, out, rows, args)
+
+
+def _avoided_work(root, out, rows, args):
+    """Write and print the warm-stock-v1 avoided-work counters, or do nothing at all.
+
+    A delivered card is only worth reporting against the stock it came from: the card's id
+    and the sources it covers come from that stock, and without it both are N/A rather than
+    guessed. The counters themselves need nothing but the rows and the transcripts beside
+    them.
+    """
+    warm = [r for r in rows if (r.get("protocol") or "") == "warm-stock-v1"]
+    if not warm:
+        if args.avoided_report:
+            raise SystemExit("--avoided-report needs a warm-stock-v1 tree: no row under "
+                             f"{root} carries that protocol")
+        return
+    import warm_avoided                       # warm trees only; a cold run never loads it
+
+    manifest = None
+    manifest_path = os.path.join(root, "pair_manifest.json")
+    if os.path.isfile(manifest_path):
+        with open(manifest_path, encoding="utf-8") as fh:
+            manifest = json.load(fh)
+    stock = args.stock or ((manifest or {}).get("stock") or {}).get("source") or ""
+    cards = warm_avoided.stock_cards(stock) if stock else []
+    if not cards:
+        print(f"!! avoided work: no stock ({stock or 'none named'}) -- a delivered block's "
+              f"card id and the sources it covers are N/A; pass --stock or aggregate the "
+              f"pair root that holds pair_manifest.json")
+
+    # Two passes: the first finds the cards actually DELIVERED in each pair, so the second
+    # can give a non-delivering arm its control over exactly those sources. A card nobody
+    # delivered cannot be "read of the same sources".
+    runs = [(row, warm_avoided.run_counters(row, cards)) for row in warm]
+    delivered = {}
+    for _row, run in runs:
+        if run["delivery"] and run["card_ids"]:
+            delivered.setdefault((run["seed"], run["task"]), set()).update(
+                run["card_ids"].split(","))
+    for index, (row, run) in enumerate(runs):
+        if run["delivery"] is not False:
+            continue
+        pair_cards = [card for card in cards
+                      if card.id in delivered.get((run["seed"], run["task"]), set())]
+        if pair_cards and len(pair_cards) != len(cards):
+            runs[index] = (row, warm_avoided.run_counters(row, pair_cards))
+    runs = [run for _row, run in runs]
+    with open(os.path.join(out, "warm_avoided_work.csv"), "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(warm_avoided.CSV_FIELDS)
+        w.writerows(warm_avoided.csv_row(run) for run in runs)
+
+    print(f"!! warm-stock-v1: {len(warm)} task-run(s) carry avoided-work counters (#110) -- "
+          f"calls by category, the call that delivered a card, and the reads/searches that "
+          f"name the sources it covers, before and after the injection")
+    print(f"     {'task':10s} {'arm':16s} {'turns':>5s} {'calls':>5s} {'read':>4s} "
+          f"{'search':>6s} {'edit':>4s} {'test':>4s} {'other':>5s} {'batched':>7s} "
+          f"{'deliv':>5s} {'before':>6s} {'after':>5s} {'ambig':>5s}")
+    for run in runs:
+        print(f"     {run['task']:10s} {run['arm']:16s} "
+              f"{_avoided_cell(run['turns']):>5s} {_avoided_cell(run['calls']):>5s} "
+              f"{_avoided_cell(run['calls_read']):>4s} "
+              f"{_avoided_cell(run['calls_search']):>6s} "
+              f"{_avoided_cell(run['calls_edit']):>4s} "
+              f"{_avoided_cell(run['calls_test']):>4s} "
+              f"{_avoided_cell(run['calls_other']):>5s} "
+              f"{_avoided_cell(run['batched_turns']):>7s} "
+              f"{'yes' if run['delivery'] else 'no' if run['delivery'] is False else 'N/A':>5s} "
+              f"{_avoided_cell(run['covered_before']):>6s} "
+              f"{_avoided_cell(run['covered_after']):>5s} "
+              f"{_avoided_cell(run['covered_ambiguous']):>5s}")
+    deliveries = [run for run in runs if run["delivery"] is True]
+    print(f"     delivered: {len(deliveries)} of {len(runs)} run(s); turns the delivery "
+          f"itself consumed: {sum(run['delivery_turns'] or 0 for run in deliveries)} (a block "
+          f"rides a tool result the agent asked for)")
+    print(f"     the runner's own stream lines agree with the transcripts on "
+          f"{sum(1 for run in runs if run['cards_agree'] is True)}/"
+          f"{sum(1 for run in runs if run['cards_agree'] is not None)} run(s) that have one")
+    print(f"     a read/search of a covered source AFTER the injection: "
+          f"{sum(run['covered_after'] or 0 for run in deliveries)}; an ambiguous bare-name "
+          f"mention attributed to nothing: "
+          f"{sum(run['covered_ambiguous'] or 0 for run in runs)}")
+    print(f"warm_avoided_work.csv: {len(runs)} task-runs -> {out}")
+
+    if args.avoided_report:
+        os.makedirs(os.path.dirname(os.path.abspath(args.avoided_report)), exist_ok=True)
+        with open(args.avoided_report, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(warm_avoided.markdown_report(
+                runs, cards=cards, manifest=manifest, root=root,
+                title="# Travail évité — rapport apparié du protocole warm-stock-v1"))
+        print(f"avoided-work report -> {args.avoided_report}")
+
+
+def _avoided_cell(value):
+    return "N/A" if value is None else str(value)
 
 
 if __name__ == "__main__":

@@ -405,3 +405,59 @@ def test_a_partial_read_of_another_attested_checkout_is_captured_with_its_root(t
         "result": hashlib.sha256(there["tool_response"]["content"].encode("utf-8")).hexdigest(),
         "symbols": {"target": symbol_proof(str(other), "source.py", data, "target")},
         "origin": str(other.resolve())}}
+
+
+# ---- Vibe: the read carries its own counts, and the file pins them ---------------------------
+"""A Vibe read result is the tool's own `structured_content`: raw file text with no gutter and
+no footer, plus `offset` (zero-based) and `lines_read`. `total_lines` and `next_offset` are not
+guaranteed -- 398 of 1,526 measured reads carry neither -- and `was_truncated: false` does not
+mean the read covered the file (52 measured reads are false with a mid-file offset). So the
+window is pinned by the bytes: the text must be the file's own slice of those lines.
+"""
+
+
+def vibe_payload(root, path="source.py", offset=0, lines=1, call_id="call_1",
+                 status="success", content=None, **fields):
+    """The `post_tool` payload Vibe 3.2.1's hook receives for one read, as measured: the tool's
+    own structured result under `tool_output`, the file named `file_path` in the input (Vibe
+    renames the log's `path`), the call id as `tool_call_id`, and no `isError`/`tool_use_id`.
+    Prepared by the host, as the hook prepares it before the controller sees it."""
+    from tokeneconomizer.plugin.hosts import Vibe
+    data = (root / path).read_bytes()
+    structured = {"content": vibe_text(data, offset, lines) if content is None else content,
+                  "path": str(root / path), "offset": offset, "lines_read": lines,
+                  "file_size_bytes": len(data),
+                  "returned_bytes": len(vibe_text(data, offset, lines).encode("utf-8")),
+                  "was_truncated": False}
+    structured.update(fields)
+    native = {"hook_event_name": "post_tool", "session_id": "s1",
+              "tool_name": "file_system.read_file", "tool_call_id": call_id,
+              "tool_input": {"file_path": str(root / path), "offset": offset, "limit": lines},
+              "tool_status": status, "tool_output": structured}
+    return Vibe().prepare(native, {})
+
+
+def vibe_text(data, offset, count):
+    """The text Vibe returns for `count` lines from the zero-based `offset`: the file's own
+    bytes, each returned line keeping its terminating newline (verified on 1,526 real reads)."""
+    every = data.decode("utf-8").split("\n")
+    body = "\n".join(every[offset:offset + count])
+    return body + "\n" if offset + count < len(every) else body
+
+
+def test_a_vibe_read_is_captured_from_the_tool_s_own_structured_result(tmp_path):
+    root, store = workspace(tmp_path), Store(str(tmp_path / "state"))
+    ctx = SimpleNamespace(repo=SimpleNamespace(root=str(root)))
+    payload = vibe_payload(root, offset=1, lines=1, call_id="call_1")
+    record(store, "s1", ctx, payload, host="vibe")
+    data = (root / "source.py").read_bytes()
+    text = payload["tool_response"]["content"]
+    assert text == "    return 1\n"
+    assert load(session_dir(store, "s1")) == {"call_1": {
+        "tool_use_id": "call_1", "path": "source.py",
+        "version": hashlib.sha256(data).hexdigest(),
+        "offset": 2, "lines": 1, "total_lines": 2,
+        "result": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        "symbols": {"target": symbol_proof(root, "source.py", data, "target")}}}
+    directory = Path(session_dir(store, "s1"))
+    assert [p.name for p in directory.iterdir()] == ["index.json"]

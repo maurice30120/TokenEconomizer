@@ -478,6 +478,214 @@ def task_range_cfg(ids, full):
     return cfg
 
 
+def evaluator_seed_dir(project_dir, cfg):
+    """The directory the Web-Bench evaluator seeds a run's tasks from, per its own rule.
+
+    Mirrors `tools/evaluator/src/settings/bench.ts:134-146`: with no init task in the
+    run's stream, the presence of `startTask` alone selects the CALIBRATION path and the
+    seed is `<projectDir>/src` (the solved reference); without it the seed is
+    `<projectDir>/src-init`. This is the boundary the warm pair must control: the
+    directory returned here is what the agent's first task actually sees.
+    """
+    if cfg.get("startTask"):
+        return os.path.join(project_dir, "src")
+    return os.path.join(project_dir, "src-init")
+
+
+def _read_project_tasks(project_dir):
+    """The raw task objects of a project dir, in stream order (tasks.jsonl or tasks.yml)."""
+    jsonl = os.path.join(project_dir, "tasks.jsonl")
+    if os.path.isfile(jsonl):
+        with open(jsonl, encoding="utf-8") as fh:
+            return [json.loads(l) for l in fh if l.strip()]
+    yml = os.path.join(project_dir, "tasks.yml")
+    if os.path.isfile(yml):
+        import yaml  # the evaluator reads yaml the same way; the checkout vendors it
+        with open(yml, encoding="utf-8") as fh:
+            return list(yaml.safe_load(fh))
+    raise SystemExit(f"webbench seed: no tasks.jsonl/tasks.yml in {project_dir!r}")
+
+
+def stage_seed_project(repo, project, seed_tree, task_ids, *, projects_root=None,
+                       name=None):
+    """Stage one private shadow project whose evaluator seed is `seed_tree` (ticket #106).
+
+    The evaluator derives its projects root from its own location and reads the seed
+    from `<projectDir>/src-init` (or the solved `src` when `startTask` is set), with no
+    config override -- so the only truthful way to make a run's seed be the pair's
+    attested snapshot is to give the evaluator a project directory of its own. This
+    creates `<projects_root>/<project>__warmseed-<hash>/` containing:
+
+      * `src-init`  -- a content copy of `seed_tree` (committed + uncommitted + untracked
+                       working files, no `.git`), so the seed's content is exactly what
+                       `warm_stock.fingerprint_tree` attested;
+      * `tasks.jsonl` -- the real stream FILTERED to `task_ids`, so the evaluated range
+                       IS the whole stream: the evaluator emits no `startTask` (no
+                       calibration seed from `src`) and stays in production mode (a
+                       startTask/endTask slice would drop Playwright to 2s timeouts);
+      * `package.json` -- the real one with `name` rewritten, so the evaluator resolves
+                       the shadow project by package name;
+      * every other entry (test/, scripts/, configs, assets/) -- SYMLINKS to the real
+                       project's files: same grader, same tasks, nothing duplicated;
+      * NO `src` at all -- the solved reference is unreachable in a seeded run.
+
+    The real project's own `src`/`src-init`/`tasks.jsonl` are never modified: the shadow
+    is a NEW directory and every shared entry is a symlink, so this requires the
+    checkout's `projects/` to be WRITABLE (the evaluator also writes its eval/ scratch
+    inside the shadow; the shadow is removed on session close unless TE_KEEP_WORKSPACES=1).
+    Returns (shadow_name, shadow_dir). Raises SystemExit on an unknown task id or an
+    existing shadow of the requested name.
+    """
+    from te_bench.warm_stock import copy_working_tree
+
+    projects_root = projects_root or os.path.join(repo, "projects")
+    src_project = os.path.join(projects_root, project)
+    if not os.path.isdir(src_project):
+        raise SystemExit(f"webbench seed: no such project {src_project!r}")
+    if not os.path.isdir(seed_tree):
+        raise SystemExit(f"webbench seed: no seed tree at {seed_tree!r}")
+
+    tasks = _read_project_tasks(src_project)
+    wanted = list(task_ids or [])
+    known = {t.get("id") for t in tasks}
+    unknown = [i for i in wanted if i not in known]
+    if unknown:
+        raise SystemExit(
+            f"webbench seed: {unknown} are not tasks of project {project!r} "
+            f"({len(known)} tasks known)")
+    selected = [t for t in tasks if not wanted or t.get("id") in set(wanted)]
+
+    if name is None:
+        digest = hashlib.sha256(
+            (seed_tree + "\0" + "\0".join(wanted)).encode()).hexdigest()[:12]
+        name = f"{project}__warmseed-{digest}"
+    shadow_dir = os.path.join(projects_root, name)
+    if os.path.lexists(shadow_dir):
+        raise SystemExit(f"webbench seed: the shadow project {shadow_dir!r} already exists")
+    os.makedirs(shadow_dir)
+
+    pkg_path = os.path.join(src_project, "package.json")
+    with open(pkg_path, encoding="utf-8") as fh:
+        pkg = json.load(fh)
+    pkg["name"] = f"@web-bench/{name}"
+    with open(os.path.join(shadow_dir, "package.json"), "w", encoding="utf-8") as fh:
+        json.dump(pkg, fh, indent=2)
+
+    # The staged tasks.jsonl must keep the SOURCE file's separator convention exactly.
+    # The evaluator reads it as split('\n') + JSON.parse per element with no empty-line
+    # filter (tools/evaluator/dist/index.js, getInitProjectSetting), so a trailing
+    # newline leaves a final '' and kills the run before the first attempt -- the real
+    # dataset ships without one. A project whose file does end with one is reproduced
+    # faithfully, so read the source's bytes once and mirror its ending.
+    src_tasks_file = os.path.join(src_project, "tasks.jsonl")
+    if not os.path.isfile(src_tasks_file):
+        src_tasks_file = os.path.join(src_project, "tasks.yml")
+    with open(src_tasks_file, "rb") as fh:
+        src_ends_with_newline = fh.read().endswith(b"\n")
+    with open(os.path.join(shadow_dir, "tasks.jsonl"), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(json.dumps(t) for t in selected))
+        if src_ends_with_newline:
+            fh.write("\n")
+
+    copy_working_tree(seed_tree, os.path.join(shadow_dir, "src-init"))
+
+    skip = {"package.json", "tasks.jsonl", "tasks.yml", "src", "src-init", "eval"}
+    for entry in sorted(os.listdir(src_project)):
+        if entry in skip or entry.startswith("."):
+            continue
+        os.symlink(os.path.join(src_project, entry), os.path.join(shadow_dir, entry))
+    return name, shadow_dir
+
+
+def _content_map_digest(content_map):
+    """One sha256 over a sorted {relative path: content sha256} map, so two maps compare
+    as a single recorded identity."""
+    digest = hashlib.sha256()
+    for rel in sorted(content_map):
+        digest.update(rel.encode() + b"\0" + content_map[rel].encode() + b"\n")
+    return digest.hexdigest()
+
+
+def attest_staged_seed(project_dir, cfg, seed_tree, task_ids, attestation_path):
+    """The offline seed-attestation seam, run immediately BEFORE the evaluator starts
+    (ticket #106, risk 2 of #107).
+
+    This does not rely on `evaluator_seed_dir`'s mirror of bench.ts alone: it inspects
+    the STAGED files themselves and blocks the launch (SystemExit) unless every check
+    holds on what is actually on disk:
+
+      * the written evaluator config carries no `startTask` -- its mere presence would
+        switch the real evaluator to the calibration path seeded from the solved `src`;
+      * the shadow project has NO `src` at all, so the solved reference is unreachable;
+      * the seed directory the evaluator will copy from is `<projectDir>/src-init`, and
+        its content map is EXACTLY the arm copy's (`content_digest_map(seed_tree)`) --
+        a staged seed that diverges from the tree the pair fingerprinted, or a seed that
+        changed after staging, blocks the launch here, before the process is spawned;
+      * the shadow's task list is exactly this run's task ids, so the evaluated range
+        IS the whole stream and the evaluator emits no startTask/endTask slice.
+
+    On success the staged seed's identity -- shadow name/dir, seed tree, its fingerprint,
+    the content-map digests on both sides, the task ids and the config's seed rule -- is
+    recorded as JSON at `attestation_path` (inside the run's session dir, so it survives
+    with the other artifacts). Returns the attestation dict.
+    """
+    from te_bench.warm_stock import content_digest_map, fingerprint_tree
+
+    problems = []
+    if cfg.get("startTask"):
+        problems.append(
+            f"the evaluator config carries startTask={cfg['startTask']!r}, which switches "
+            "the real evaluator to the calibration path seeded from the solved src")
+    if os.path.lexists(os.path.join(project_dir, "src")):
+        problems.append("the staged project still has a src/ (the solved reference)")
+    seed_dir = os.path.join(project_dir, "src-init")
+    if not os.path.isdir(seed_dir):
+        problems.append(f"no staged seed directory at {seed_dir!r}")
+        staged_map = None
+    else:
+        staged_map = content_digest_map(seed_dir)
+    expected_map = content_digest_map(seed_tree)
+    if staged_map is not None and staged_map != expected_map:
+        divergent = sorted(rel for rel in set(staged_map) | set(expected_map)
+                           if staged_map.get(rel) != expected_map.get(rel))
+        problems.append(
+            f"the staged seed {seed_dir!r} diverges from the arm copy {seed_tree!r} "
+            f"({len(divergent)} file(s) differ: {', '.join(divergent[:5])}"
+            f"{'...' if len(divergent) > 5 else ''}); refusing to launch")
+    try:
+        staged_ids = [t.get("id") for t in _read_project_tasks(project_dir)]
+    except SystemExit as exc:
+        problems.append(str(exc))
+        staged_ids = None
+    if staged_ids is not None and staged_ids != list(task_ids):
+        problems.append(
+            f"the staged task list {staged_ids!r} is not this run's task ids "
+            f"{list(task_ids)!r}; a partial stream would change what the evaluator runs")
+    if problems:
+        raise SystemExit("webbench seed attestation FAILED, the evaluator was NOT "
+                         "started: " + "; ".join(problems))
+
+    attestation = {
+        "seed_tree": os.path.abspath(seed_tree),
+        "seed_fingerprint": fingerprint_tree(seed_tree),
+        "shadow_project": os.path.basename(os.path.normpath(project_dir)),
+        "shadow_dir": os.path.abspath(project_dir),
+        "staged_seed_dir": os.path.abspath(seed_dir),
+        "staged_seed_rule": "src-init (no startTask in the evaluator config)",
+        "startTask": cfg.get("startTask"),
+        "expected_content_map_sha256": _content_map_digest(expected_map),
+        "staged_content_map_sha256": _content_map_digest(staged_map),
+        "content_maps_equal": staged_map == expected_map,
+        "task_ids": list(task_ids),
+        "files_staged": len(staged_map),
+        "attested_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    os.makedirs(os.path.dirname(os.path.abspath(attestation_path)), exist_ok=True)
+    with open(attestation_path, "w", encoding="utf-8") as fh:
+        json.dump(attestation, fh, indent=2)
+    return attestation
+
+
 class _EvalSession:
     """One project's evaluator run: the agent endpoint plus the `@web-bench/eval` process.
 
@@ -487,10 +695,41 @@ class _EvalSession:
     """
 
     def __init__(self, project, repo, session_dir, *, retry, tasks, node,
-                 reply_timeout, log_level="info", max_workers=4):
-        self.project = project
+                 reply_timeout, log_level="info", max_workers=4, seed_tree=None):
+        self.origin_project = project
         self.repo = repo
         self.dir = session_dir
+        # The warm pair's seed boundary (ticket #106): when `seed_tree` is given, the
+        # evaluator runs a private shadow project whose `src-init` is a content copy of
+        # that tree and whose task list is filtered to this run's tasks -- so the seed
+        # the agent sees IS the tree the pair fingerprinted, and no `startTask` is
+        # emitted (which would switch the evaluator to the solved-`src` calibration).
+        self.seed_tree = seed_tree
+        self.seed_shadow_dir = None
+        if seed_tree is not None:
+            ids = [t.get("instance_id") for t in tasks]
+            project, self.seed_shadow_dir = stage_seed_project(
+                repo, project, seed_tree, ids)
+        try:
+            self._launch(project, repo, retry=retry, tasks=tasks, node=node,
+                         reply_timeout=reply_timeout, log_level=log_level,
+                         max_workers=max_workers, seed_tree=seed_tree)
+        except BaseException:
+            # A launch that fails after the shadow was staged (a divergent seed or
+            # partial task list in the attestation, an evaluator that will not start)
+            # must not leak it: no session exists, so no close() will ever remove it,
+            # and the next attempt with the same seed tree would hit "the shadow
+            # project ... already exists". Remove it -- unless TE_KEEP_WORKSPACES=1
+            # keeps it as preserved evidence -- and re-raise the original exception
+            # unchanged, so the run still fails closed with the same diagnostic.
+            if self.seed_shadow_dir and os.environ.get("TE_KEEP_WORKSPACES") != "1":
+                shutil.rmtree(self.seed_shadow_dir, ignore_errors=True)
+            raise
+
+    def _launch(self, project, repo, *, retry, tasks, node, reply_timeout,
+                log_level="info", max_workers=4, seed_tree=None):
+        self.project = project
+        self.seed_tree_src = seed_tree
         self.retry = retry
         self.reply_timeout = reply_timeout
         self.requests = queue.Queue()
@@ -539,6 +778,20 @@ class _EvalSession:
         self.config_path = os.path.join(self.dir, "evaluator_config.json")
         with open(self.config_path, "w", encoding="utf-8") as fh:
             json.dump(cfg, fh, indent=2)
+
+        # 2.5 the offline seed attestation (ticket #106): for a seeded run, verify the
+        #     STAGED shadow project against the arm copy on disk -- not against a mirror
+        #     of bench.ts -- and record the staged seed's identity as an artifact. Any
+        #     divergence raises SystemExit HERE, before the evaluator process is spawned.
+        self.seed_attestation = None
+        if seed_tree is not None:
+            self.seed_attestation = attest_staged_seed(
+                self.seed_shadow_dir, cfg, seed_tree, ids,
+                os.path.join(self.dir, "seed_attestation.json"))
+            _log(f"webbench {project}: seed attested shadow={self.seed_shadow_dir} "
+                 f"files={self.seed_attestation['files_staged']} "
+                 f"map={self.seed_attestation['staged_content_map_sha256'][:12]} "
+                 f"-> {os.path.join(self.dir, 'seed_attestation.json')}")
 
         # 3. the evaluator process, in its own group so its Playwright/serve children die
         #    with it. NO_COLOR keeps the verdict lines parseable.
@@ -660,6 +913,21 @@ class _EvalSession:
             self._log_fh.close()
         except Exception:
             pass
+        # Shadow-project cleanup, explicitly (ticket #106): a seeded run's shadow lives
+        # inside the Web-Bench checkout's projects/ -- that directory must be WRITABLE --
+        # and the evaluator writes its own eval/ scratch INSIDE the shadow only; the
+        # original project's src/src-init/tasks.jsonl are never touched (the shadow's
+        # other entries are symlinks, and the evaluator only reads them). The shadow is
+        # removed only AFTER the evaluator process group has exited (or the kill loop
+        # above has given up): the evaluator and its Playwright/serve children still use
+        # the shadow directory until then, so deleting it first would leave their final
+        # writes landing in a deleted tree. On close the whole shadow directory is
+        # removed so a pair leaves no seed behind, unless TE_KEEP_WORKSPACES=1, in which
+        # case it stays as preserved evidence alongside the seed_attestation.json
+        # artifact in the session dir. A cold run (no seed_tree) stages nothing and this
+        # is a no-op.
+        if self.seed_shadow_dir and os.environ.get("TE_KEEP_WORKSPACES") != "1":
+            shutil.rmtree(self.seed_shadow_dir, ignore_errors=True)
         self.finished = True
 
 
@@ -827,13 +1095,18 @@ class WebBenchRunner:
             max_tokens=self.optimizer_max_tokens, api_key=self.api_key)
 
     # ---- stream lifecycle (the driver's optional begin_stream/end_stream seam) ---------
-    def begin_stream(self, tasks, *, results_root=None, repo=None, **_info):
+    def begin_stream(self, tasks, *, results_root=None, repo=None, seed_tree=None,
+                     **_info):
         """Start the project's evaluator before the first task.
 
         Web-Bench's evaluator owns the task loop, so it must be started once for the whole
         stream -- starting it per task would reset the workspace chain the benchmark is
         built on. Doing it here rather than lazily also means a misconfigured checkout
         fails before any task has been billed.
+
+        `seed_tree` is the warm pair's seed boundary (ticket #106): when given, the
+        evaluator runs a private shadow project seeded from a content copy of that tree
+        (see `stage_seed_project`), so the agent sees exactly the attested snapshot.
         """
         self._stream = list(tasks or [])
         project = ((repo or "").split("/")[-1]
@@ -850,7 +1123,7 @@ class WebBenchRunner:
         self._session = _EvalSession(
             project, self.repo, session_dir, retry=self.retry, tasks=self._stream,
             node=self.node, reply_timeout=self.task_timeout * (self.retry + 2),
-            max_workers=self.max_workers)
+            max_workers=self.max_workers, seed_tree=seed_tree)
         self._session_project = project
 
     def end_stream(self):
@@ -884,15 +1157,21 @@ class WebBenchRunner:
             held.append(path)
 
     def session_for(self, project):
-        """The live session, checked against the project the task claims to belong to."""
+        """The live session, checked against the project the task claims to belong to.
+
+        A seeded run (warm pair) executes the shadow project, so the task's own project
+        label maps to the shadow; both spellings are accepted, a third one is not.
+        """
         if self._session is None:
             raise RuntimeError(
                 "webbench: no evaluator session. The driver calls begin_stream() before "
                 "the first task; a custom caller must do the same.")
-        if self._session_project != project:
-            raise RuntimeError(f"webbench: session is running {self._session_project!r} "
+        sess = self._session
+        if project not in (sess.project, sess.origin_project):
+            raise RuntimeError(f"webbench: session is running {sess.project!r} "
+                               f"(origin {sess.origin_project!r}) "
                                f"but the task belongs to {project!r}")
-        return self._session
+        return sess
 
     def close_session(self):
         if self._session is not None:

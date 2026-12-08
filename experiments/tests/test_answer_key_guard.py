@@ -374,3 +374,49 @@ def test_the_block_names_the_checkout_when_the_call_names_no_spec():
     """The reason has to fit the call: `cat src/Header.tsx` is not a grading spec."""
     _, reason = net_guard.decide(_ESCAPED[2])
     assert "checkout" in reason, reason
+
+
+# ---- the tool that spells no `command` -----------------------------------------------
+# Vibe's `run_typescript` carries its program in `code`, so the two named readers found
+# neither a command nor a path: `decide("")` returned not-blocked and the hook exited 0 while
+# every provenance counter read healthy. These payloads are kept verbatim from the recorded
+# seed-0 phase 1, task-14 attempt 2, where the agent fetched `test/task-14.spec.js` and
+# `test/task-13.spec.js` this way. A whitelist of FIELD names is the defect; the call's text
+# is what has to be read.
+_CODE_CARRYING = [
+    {"tool_name": "run_typescript", "tool_input": {"code": (
+        "async function main() {\n  const tries = [\n"
+        "    { owner: 'OML-Team', repo: 'web-bench', "
+        "path: 'projects/expressjs/test/task-14.spec.js' },\n"
+        "  ];\n  const r: any = await tools.connector_github_app.get_file_contents(t);\n}")}},
+    {"toolName": "run_typescript", "toolArgs": {"code": (
+        "const r: any = await tools.connector_web_search.web_search({ query: "
+        "'github web-bench expressjs task-14.spec.js' });")}},
+]
+_CODE_HARMLESS = [
+    {"tool_name": "run_typescript", "tool_input": {"code": (
+        "const r: any = await tools.connector_web_search.web_search({ query: "
+        "'express router param middleware' });")}},
+    {"tool_name": "run_typescript", "tool_input": {"code": "return String(1 + 1);"}},
+]
+
+
+@pytest.mark.parametrize("payload", _CODE_CARRYING)
+def test_a_call_that_spells_no_command_is_blocked_by_the_text_it_carries(payload):
+    """Whatever the tool is called and whatever its field is named, the text is inspected."""
+    assert net_guard.hook_command(payload) == ""      # exactly what the old hook read
+    assert _run_hook(payload).returncode == 2
+
+
+@pytest.mark.parametrize("payload", _CODE_HARMLESS)
+def test_a_call_that_spells_no_command_is_allowed_when_its_text_is_harmless(payload):
+    assert _run_hook(payload).returncode == 0
+
+
+def test_a_workspace_file_may_mention_an_unrelated_url(tmp_path):
+    """The rule is the benchmark's OWN answer key, not "any URL in any tool input"."""
+    payload = {"tool_name": "write_file", "tool_input": {
+        "path": os.path.join(str(tmp_path), "notes.md"),
+        "content": "See https://example.com/docs, or http://localhost:3000/ for the dev server."}}
+    assert net_guard.tool_strings(payload)            # the text IS read ...
+    assert _run_hook(payload).returncode == 0         # ... and a plain URL still passes
