@@ -320,8 +320,15 @@ def refused_rows(report, final_root):
                 "tick": task,
                 "id": verdict["id"],
                 "reason": verdict["reason"],
-                "claim": " ".join((spec.get("claim") or "").split())[:160],
+                # The whole claim, never a prefix: judging the quality of a card from its first
+                # line is how a truncated mechanism reads as a vague one.
+                "claim": " ".join((spec.get("claim") or "").split()),
+                "injection": " ".join((spec.get("injection") or "").split()),
+                "sources": [entry.get("ref") for entry in spec.get("sources") or ()],
                 "paths": sorted({proof.get("path") for proof in proofs if proof.get("path")}),
+                "proofs": [{"path": proof.get("path"), "symbol": proof.get("symbol"),
+                            "kind": proof.get("kind") or "file",
+                            "sha256": proof.get("sha256")} for proof in proofs],
                 "final_tree": final_tree_verdict(proofs, final_root),
             })
     return rows
@@ -394,6 +401,9 @@ def report_for(series, live=False, model=MODEL, calls=None):
                                    if not value) if mode == "live" else []
     out["live_tokens"] = proposer_spent
     out["rows"] = refused_rows(report, final_root) if mode != "dry" else []
+    # The answers themselves, never just the verdicts drawn from them. A replay is paid for once;
+    # everything a reader might later want to judge the cards by has to survive that one run.
+    out["replies"] = dict(report["replies"]) if mode != "dry" else {}
     out["tick_matches_expected"] = {task: (sum((expected.get(task) or {}).values())
                                            == sum(1 for row in out["rows"] if row["tick"] == task))
                                     for task in ticks} if mode != "dry" else None
@@ -476,10 +486,14 @@ def main():
     if args.out:
         os.makedirs(args.out, exist_ok=True)
         with open(os.path.join(args.out, "report.json"), "w", encoding="utf-8") as fh:
-            json.dump({k: v for k, v in result.items() if k != "rows"}, fh, indent=1)
+            json.dump({k: v for k, v in result.items() if k not in ("rows", "replies")},
+                      fh, indent=1)
         if result["rows"]:
             with open(os.path.join(args.out, "rows.json"), "w", encoding="utf-8") as fh:
                 json.dump(result["rows"], fh, indent=1)
+        if result["replies"]:
+            with open(os.path.join(args.out, "replies.json"), "w", encoding="utf-8") as fh:
+                json.dump(result["replies"], fh, indent=1, ensure_ascii=False)
     return 0
 
 
