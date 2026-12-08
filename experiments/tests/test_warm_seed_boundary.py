@@ -46,8 +46,13 @@ RE = _load_module("_run_experiment_mod", os.path.join(_EXPERIMENTS, "scripts",
                                                        "run_experiment.py"))
 
 
-def _fake_webbench(tmp_path):
-    """A minimal Web-Bench checkout: one project, 20 tasks, a src-init and a (solved) src."""
+def _fake_webbench(tmp_path, trailing_newline=False):
+    """A minimal Web-Bench checkout: one project, 20 tasks, a src-init and a (solved) src.
+
+    `tasks.jsonl` is written WITHOUT a trailing newline by default, because that is the
+    real dataset's shape: the evaluator reads it as `split('\\n')` + `JSON.parse` per
+    element with no empty-line filter, so a trailing newline leaves a final '' and kills
+    the run before the first attempt. `trailing_newline=True` builds the other shape."""
     repo = tmp_path / "web-bench"
     proj = repo / "projects" / "expressjs"
     (proj / "src-init").mkdir(parents=True)
@@ -64,8 +69,10 @@ def _fake_webbench(tmp_path):
     (proj / "package.json").write_text(json.dumps(pkg), encoding="utf-8")
     tasks = [{"id": f"task-{i}", "date": "2025-05-12", "level": "easy",
               "description": f"task {i}"} for i in range(1, 21)]
-    (proj / "tasks.jsonl").write_text("\n".join(json.dumps(t) for t in tasks) + "\n",
-                                      encoding="utf-8")
+    body = "\n".join(json.dumps(t) for t in tasks)
+    if trailing_newline:
+        body += "\n"
+    (proj / "tasks.jsonl").write_text(body, encoding="utf-8")
     return str(repo), str(proj)
 
 
@@ -93,6 +100,59 @@ def _git_snapshot(tmp_path):
 def _shadow_task_ids(shadow_dir):
     with open(os.path.join(shadow_dir, "tasks.jsonl"), encoding="utf-8") as fh:
         return [json.loads(l)["id"] for l in fh if l.strip()]
+
+
+def _evaluator_read_tasks(path):
+    """Read a tasks.jsonl EXACTLY as the evaluator's getInitProjectSetting does
+    (tools/evaluator/dist/index.js): read the file, split on '\n', JSON.parse EVERY
+    element -- there is no empty-line filter, so a trailing newline leaves a final ''
+    and the parse dies with 'Unexpected end of JSON input' before the first attempt."""
+    with open(path, encoding="utf-8") as fh:
+        raw = fh.read()
+    return [json.loads(line) for line in raw.split("\n")]
+
+
+@pytest.mark.parametrize("trailing_newline", [False, True])
+def test_staged_tasks_jsonl_survives_the_evaluators_own_parse_rule(
+        tmp_path, trailing_newline):
+    """Regression for the #106 pair's zero-attempt kill: the staged tasks.jsonl must be
+    readable by the evaluator's own rule, and must reproduce the SOURCE file's
+    trailing-newline convention exactly -- the real dataset ships without one, and a
+    project that ships with one is copied faithfully rather than 'fixed'."""
+    repo, proj = _fake_webbench(tmp_path, trailing_newline=trailing_newline)
+    snap = _git_snapshot(tmp_path)
+    want_ids = [f"task-{i}" for i in range(17, 21)]
+
+    src_file = os.path.join(proj, "tasks.jsonl")
+    with open(src_file, "rb") as fh:
+        src_bytes = fh.read()
+    all_tasks = [json.loads(l) for l in src_bytes.decode("utf-8").split("\n") if l]
+    selected = [t for t in all_tasks if t["id"] in set(want_ids)]
+
+    _shadow, shadow_dir = stage_seed_project(repo, "expressjs", snap, want_ids)
+    staged_file = os.path.join(shadow_dir, "tasks.jsonl")
+    with open(staged_file, "rb") as fh:
+        staged_bytes = fh.read()
+
+    # the evaluator's own rule over the staged file: with no trailing newline in the
+    # source it must parse cleanly, exactly as the real file does
+    if trailing_newline:
+        # a source that itself ends with '\n' fails the rule on its final empty
+        # element -- the staged copy must fail THE SAME WAY (faithful, not divergent)
+        with pytest.raises(json.JSONDecodeError):
+            _evaluator_read_tasks(src_file)
+        with pytest.raises(json.JSONDecodeError):
+            _evaluator_read_tasks(staged_file)
+    else:
+        parsed = _evaluator_read_tasks(staged_file)
+        assert [t["id"] for t in parsed] == want_ids
+
+    # the staged bytes reproduce the source's separator convention exactly
+    expected = "\n".join(json.dumps(t) for t in selected)
+    if src_bytes.endswith(b"\n"):
+        expected += "\n"
+    assert staged_bytes == expected.encode("utf-8")
+    assert staged_bytes.endswith(b"\n") == src_bytes.endswith(b"\n")
 
 
 # ---- the core control: the evaluator's seed for the target tasks IS the snapshot ----------

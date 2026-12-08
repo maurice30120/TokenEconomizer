@@ -571,9 +571,21 @@ def stage_seed_project(repo, project, seed_tree, task_ids, *, projects_root=None
     with open(os.path.join(shadow_dir, "package.json"), "w", encoding="utf-8") as fh:
         json.dump(pkg, fh, indent=2)
 
+    # The staged tasks.jsonl must keep the SOURCE file's separator convention exactly.
+    # The evaluator reads it as split('\n') + JSON.parse per element with no empty-line
+    # filter (tools/evaluator/dist/index.js, getInitProjectSetting), so a trailing
+    # newline leaves a final '' and kills the run before the first attempt -- the real
+    # dataset ships without one. A project whose file does end with one is reproduced
+    # faithfully, so read the source's bytes once and mirror its ending.
+    src_tasks_file = os.path.join(src_project, "tasks.jsonl")
+    if not os.path.isfile(src_tasks_file):
+        src_tasks_file = os.path.join(src_project, "tasks.yml")
+    with open(src_tasks_file, "rb") as fh:
+        src_ends_with_newline = fh.read().endswith(b"\n")
     with open(os.path.join(shadow_dir, "tasks.jsonl"), "w", encoding="utf-8") as fh:
-        for t in selected:
-            fh.write(json.dumps(t) + "\n")
+        fh.write("\n".join(json.dumps(t) for t in selected))
+        if src_ends_with_newline:
+            fh.write("\n")
 
     copy_working_tree(seed_tree, os.path.join(shadow_dir, "src-init"))
 
