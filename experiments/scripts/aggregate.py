@@ -73,6 +73,9 @@ FIELDS = [
     "effective_tokens", "overhead_tokens", "cost_effective_tokens",
     "wall_clock_s", "patch_bytes", "model", "effort",
     "run_dir", "source_path",
+    # The warm-stock mode's explicit protocol identity (ticket #106); empty on every
+    # historical cold row.
+    "protocol",
 ]
 
 # USD per effective (fresh-input-equivalent) token, for a $5/1M-output-tier model. Adjust
@@ -365,6 +368,7 @@ def _row_from(rj, d, arm, repo_cell, seed, source_path):
         "not_graded_reason": ungraded_reason,
         "output_tokens_missing": d.get("output_tokens_missing", ""),
         "run_dir": rd, "source_path": source_path,
+        "protocol": d.get("protocol", ""),
         "_order": _run_order(rj),
         "_slot": _stream_slot(rj),
     }

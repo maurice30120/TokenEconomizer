@@ -547,6 +547,98 @@ project, task and repetition id, and never pooled across agents or models.
 reference for Knowledge. Knowledge's evaluation is the historical benchmark described here. No
 conclusion may be drawn from the offline stub either.
 
+## The warm-stock mode (ticket #106) — offline preparation only, no campaign has run
+
+A distinct, opt-in benchmark mode validated on 2026-12-07: reuse of a Knowledge stock
+produced natively, measured against a no-injection baseline on identical starting code.
+Without its flags nothing changes — the historical cold path (arms, `--fresh`, cadence,
+results layout) is byte-for-byte what it was, and `tests/test_warm_stock.py` asserts that.
+**Status: offline preparation is complete and tested; NO paid run has happened, no stock has
+been generated yet, and no warm result exists. Nothing below is a measurement.**
+
+Everything lives in `experiments/`; the engine, prompts, proofs, admission and the cold
+protocol are untouched.
+
+**Phase 1 — learn natively on tasks 1–16 (Knowledge only, cold start, historical cadence
+of five).** One series per seed, `--fresh`, no other mechanism:
+
+```bash
+cd experiments
+python scripts/run_experiment.py --arm knowledge-only --agent vibe --model <model> \
+  --repo expressjs --seed 0 --adapter webbench \
+  --tasks-file "$TOKENECONOMIZER_WEBBENCH_TASKS" --workload workloads/webbench.json \
+  --task-range 1-16 --fresh --results-root "$TOKENECONOMIZER_RESULTS/vibe_webbench_<model>" \
+  --runner te_harness.webbench:make_runner
+```
+
+`--task-range 1-16` is a prefix, so the evaluator config carries only `endTask` — no
+`startTask`, hence seeded from the project's `src-init`, never the solved `src`. The stock
+is the cell's `knowledge_state/*.json`; the phase-3 seed tree is the project state after
+task 16 (snapshot it before task 17 runs; `TE_KEEP_WORKSPACES=1` keeps the attempt roots).
+An offline smoke of the same wiring (stub runner, no agent, no dataset, no model call):
+add `--runner stub` and point `--results-root` at a scratch tree.
+
+**Validating the stock (offline, no paid call).** `te_bench/warm_stock.py::validate_stock`
+refuses a zero, malformed, unrelated stock, or one whose contracts verify against none of
+the evaluation tree (`--warm-stock` stops the run with that diagnosis before any task, and
+before any runner/preflight is built). `restore_stock_snapshot` copies it under the
+measurement cell's OWN series key and writes `warm_stock_manifest.json` (source, sha256,
+diagnosis, protocol). Targeted tests:
+
+```bash
+cd experiments && python -m pytest tests/test_warm_stock.py tests/test_warm_seed_boundary.py -q
+```
+
+**Phase 3 — paired measurement on tasks 17–20 (opt-in; the commands below are wired and
+offline-tested, not yet executed against a real agent):**
+
+```bash
+python scripts/warm_pair.py --snapshot /path/to/task16-state --stock /path/to/learn-cell \
+  --repo expressjs --seed 0 --adapter webbench --agent vibe --model <model> \
+  --tasks-file "$TOKENECONOMIZER_WEBBENCH_TASKS" --workload workloads/webbench.json \
+  --task-range 17-20 --order AB --results-root /path/to/pairs \
+  --runner te_harness.webbench:make_runner     # `--runner stub` for an offline smoke
+```
+
+Alternate `--order AB` / `--order BA` across repetitions and repeat on seeds 0/1/2. Arm A
+(`baseline`, no injection) is launched with `--protocol-tag warm-stock-v1`; arm B
+(`knowledge-only`) with `--warm-stock <cell>`; both therefore file results under
+`<arm>--warm-stock-v1/` and every row AND stream line carries `protocol: warm-stock-v1`
+(`aggregate.py` has the column; warm rows are never aggregated with cold cells). Arm B's
+Knowledge stage is frozen: `after_task` never proposes, learns or saves
+(`knowledge.frozen: true`, `proposer_calls: 0` on every stream line), while `after_tool`
+still delivers and revalidates contracts; `TE_OPTIMIZER_PREFLIGHT=0` for the warm arm so
+not even a paid preflight runs.
+
+**The seed boundary (risk 2 of #107).** Both arms pass `--seed-tree <their own isolated
+copy of the snapshot>`. The Web-Bench evaluator derives its projects root from its own
+location and seeds from `<projectDir>/src-init` — or from the solved `<projectDir>/src`
+when a `startTask` is present (`tools/evaluator/src/settings/bench.ts`), with no config
+override — so the harness stages a private SHADOW project under the checkout's `projects/`:
+`src-init` is a content copy of the arm's tree (tracked + uncommitted + untracked), the
+task list is filtered to this run's tasks (so the range IS the whole stream and no
+`startTask` is emitted), `package.json` is renamed, every other entry is a symlink to the
+real project, and NO `src` exists. **This requires the Web-Bench checkout's `projects/`
+to be WRITABLE; the original project's files are never modified** (the evaluator writes
+its `eval/` scratch inside the shadow only). Immediately before the evaluator process
+starts, `attest_staged_seed` compares the staged `src-init` content map against the arm
+copy on disk — not merely against a mirror of bench.ts — and records the staged seed's
+identity in `seed_attestation.json` next to the evaluator config and log. Any divergence
+(a changed seed, a present `src`, a `startTask`, a partial task list) blocks the launch
+before the process is spawned. The pair driver additionally fingerprints each arm copy
+before launch and refuses a divergent tree (`check_launch_boundary`); a post-run divergence
+marks the pair invalid in `pair_manifest.json`, traces kept. The shadow directory is
+removed when the session closes unless `TE_KEEP_WORKSPACES=1`, which preserves it (with
+`seed_attestation.json` and the attempt roots) as evidence.
+
+**Still gated before any paid execution:** the stock must first be produced natively
+(phase 1) and pass `validate_stock` against the actual evaluation tree — it does not
+exist yet; the 16/17 cut's recurrence has NOT been verified offline yet (check source
+recurrence and proof stability before any paid call, per #106); the cumulative ledger
+against the 50 USD global cap of #107 must be estimated before each campaign; and the
+maintainer's explicit authorization is required — `ready-for-agent` covers the offline
+preparation only. A zero or invalid stock is a published diagnostic, never padded.
+
 ## Results
 
 Each lane writes one results tree, `$TOKENECONOMIZER_RESULTS/<agent>_<benchmark>_<model>/`

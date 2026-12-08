@@ -75,6 +75,30 @@ Placeholders (env vars): the driver reads a --tasks-file JSON list per domain
 (TOKENECONOMIZER_SWEBENCH_TASKS / _WEBBENCH_TASKS / _CREDDATA_TASKS / _REPOSVUL_TASKS); the
 adapters + harness separately read the dataset roots (_WEBBENCH_PROJECTS / _CREDDATA_ROOT /
 _REPOSVUL_ROOT). See README.md. The results root is git-ignored.
+
+Warm-stock mode (ticket #106, experimental and opt-in): `--warm-stock PATH` restores the
+Knowledge stock snapshot at PATH into this series' own cell and freezes the proposer and
+all learning for the measurement (delivery after a tool call stays active). Results are
+filed under `<arm>--warm-stock-v1/` and every row carries `protocol: warm-stock-v1`, so the
+warm mode is never aggregated with the historical cold cells. `--warm-stock` refuses
+`--fresh`; without the flag, cold behaviour (including `--fresh`) is exactly as before. A
+zero, invalid or unrelated stock stops the run with a diagnosis before any task. The
+paired evaluation driver is `scripts/warm_pair.py`.
+
+Three more opt-in flags serve the paired evaluation (ticket #106, risk 2 of #107):
+
+  `--seed-tree PATH` (webbench only) makes the evaluator seed every task of this run from
+    a content copy of PATH -- the arm's attested snapshot -- instead of the project's own
+    `src`/`src-init` (see `te_harness.webbench.stage_seed_project`). Without it the
+    evaluator seeds from the project itself, exactly as always.
+  `--task-range 17-20` selects the stream's tasks 17..20 by id (1-based, inclusive). Unlike
+    `--limit`, which takes the FIRST N tasks, a mid-stream range is staged so the evaluator
+    emits no `startTask` -- whose mere presence switches it to the calibration path seeded
+    from the solved `src`.
+  `--protocol-tag TAG` labels the run (results under `<arm>--<TAG>`, every row carrying
+    `protocol: TAG`) without restoring any stock -- the pair mode's baseline arm. It only
+    ever names the protocol; it changes no mechanism.
+
 """
 import argparse
 import collections
@@ -93,6 +117,7 @@ sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)),  # _env, sweep_plan
                 _EXPERIMENTS,                               # te_harness
                 os.path.dirname(_EXPERIMENTS)]              # the core, at the repository root
 from _env import load_env                                           # noqa: E402
+from te_bench import warm_stock                                     # noqa: E402
 from te_bench.facade import Economizer                              # noqa: E402
 from tokeneconomizer import EconomizerConfig                        # noqa: E402
 from tokeneconomizer import ledger                                  # noqa: E402
@@ -307,7 +332,19 @@ def _same_group(task, repo):
     return label == repo or label.split("/")[-1] == repo.split("/")[-1]
 
 
-def load_tasks(tasks_file, repo, limit, workload=None):
+def parse_task_range(spec):
+    """'A-B' (1-based, inclusive) -> the inclusive integer bounds, or SystemExit."""
+    try:
+        a, b = spec.split("-", 1)
+        lo, hi = int(a), int(b)
+    except ValueError:
+        raise SystemExit(f"--task-range expects A-B (1-based, inclusive), got {spec!r}")
+    if lo < 1 or hi < lo:
+        raise SystemExit(f"--task-range expects 1 <= A <= B, got {spec!r}")
+    return lo, hi
+
+
+def load_tasks(tasks_file, repo, limit, workload=None, task_range=""):
     """Task stream as a list of {instance_id, problem_statement, repo}.
 
     With `workload` set (a `workloads/<domain>.json` manifest), keep exactly the ids it
@@ -340,6 +377,18 @@ def load_tasks(tasks_file, repo, limit, workload=None):
         tasks = [t for t in tasks
                  if str(t.get("instance_id", "")).replace("-", "_").startswith(tok)
                  or str(t.get("instance_id", "")).startswith(alt)] or tasks
+    if task_range:
+        lo, hi = parse_task_range(task_range)
+        # Web-Bench streams number their tasks `task-1`..`task-N`; select by id, in
+        # stream order, and refuse an id the stream does not have -- a silent partial
+        # range would evaluate fewer tasks than the caller believes.
+        wanted = {f"task-{i}" for i in range(lo, hi + 1)}
+        selected = [t for t in tasks if str(t.get("instance_id", "")) in wanted]
+        missing = wanted - {str(t.get("instance_id", "")) for t in selected}
+        if missing:
+            raise SystemExit(f"--task-range {task_range}: {sorted(missing)} are not in the "
+                             f"task stream of {repo or 'the tasks file'}")
+        tasks = selected
     for t in tasks:
         t.setdefault("repo", repo)
     return tasks[:limit] if limit else tasks
@@ -411,7 +460,7 @@ def stream_line(srow, row):
     return {**srow, **{k: row.get(k) for k in (
         "input_tokens", "cache_read_input_tokens",
         "cache_creation_input_tokens", "output_tokens", "tokens_total",
-        "optimizer_tokens", "codex_spiral_nudges") + ledger.OVERHEAD_KEYS
+        "optimizer_tokens", "codex_spiral_nudges", "protocol") + ledger.OVERHEAD_KEYS
         if row.get(k) is not None or k in srow}}
 
 
@@ -472,6 +521,32 @@ def main():
     ap.add_argument("--max-turns", type=int, default=80)
     ap.add_argument("--fresh", action="store_true",
                     help="ignore any saved cross-task state (start the stream cold)")
+    ap.add_argument("--warm-stock", metavar="PATH", default=None,
+                    help="EXPERIMENTAL opt-in warm-stock mode (ticket #106): restore the "
+                         "Knowledge stock snapshot at PATH (a learning cell root or a "
+                         "stock JSON) into this series' own cell, freeze the proposer and "
+                         "all learning for the measurement (delivery stays active), and "
+                         "file the results under <arm>--warm-stock with protocol identity "
+                         "in every row. Refuses --fresh; a zero/invalid/unrelated stock "
+                         "stops the run with a diagnosis before any task. Without this "
+                         "flag nothing changes: same cold defaults as always.")
+    ap.add_argument("--protocol-tag", metavar="TAG", default=None,
+                    help="EXPERIMENTAL opt-in label (ticket #106): file results under "
+                         "<arm>--<TAG> and stamp every row with protocol: TAG, without "
+                         "restoring any stock -- the paired mode's baseline arm, so both "
+                         "arms of a pair are isolated and identified. --warm-stock sets "
+                         "the tag to warm-stock-v1 by itself.")
+    ap.add_argument("--seed-tree", metavar="PATH", default=None,
+                    help="EXPERIMENTAL (ticket #106, webbench only): stage PATH as the "
+                         "evaluator's seed for this run -- a private shadow project whose "
+                         "src-init is a content copy of PATH and whose task list is this "
+                         "run's tasks, so the agent sees exactly the tree the pair "
+                         "fingerprinted and no startTask (calibration) is emitted. Without "
+                         "it the evaluator seeds from the project's own src/src-init.")
+    ap.add_argument("--task-range", metavar="A-B", default="",
+                    help="EXPERIMENTAL: evaluate the stream's tasks A..B (1-based, "
+                         "inclusive, e.g. 17-20) instead of --limit's first N. Selects by "
+                         "task id; refuses unknown ids.")
     ap.add_argument("--restart", action="store_true",
                     help="move an existing cell root aside into "
                          "<results-root>/_restarts/ and run the series again from the "
@@ -487,6 +562,19 @@ def main():
             "flag takes an AGENT LABEL. The between-task optimizer runs on the agent's "
             "own model so mechanism overhead is priced on the same basis as the task "
             "rows; pass --optimizer-model agent (or the agent's name).")
+
+    # The warm-stock mode is opt-in and mutually exclusive with the cold reset: restoring a
+    # prepared stock and starting cold are two different protocols, and mixing them would
+    # file a measurement that is neither.
+    warm = args.warm_stock is not None
+    if warm and args.fresh:
+        raise SystemExit(
+            "--warm-stock restores a prepared stock snapshot and freezes learning, so it "
+            "cannot be combined with --fresh; the historical cold path (with or without "
+            "--fresh) is unchanged and stays the default")
+    # The protocol identity a run carries: the warm mode's own, an explicit opt-in tag
+    # (the pair mode's baseline arm), or none -- the historical cold default.
+    protocol_tag = warm_stock.PROTOCOL if warm else args.protocol_tag
 
     arm = ARMS[args.arm]
     mode, cfg_factory = arm.mode, arm.cfg
@@ -510,34 +598,59 @@ def main():
     # preflight (te_harness.copilot's Messages endpoint) must not bill one, or depend on
     # one, for `baseline` -- which never calls it. Same launcher->harness seam as TE_AGENT
     # / TE_SCAFFOLD / TE_EFFORT_APPLIES; unset means "assume it might", which is the safe
-    # default for any caller that does not set it.
-    os.environ["TE_OPTIMIZER_PREFLIGHT"] = "1" if needs_optimizer(config) else "0"
-    adapter = load_adapter(args.adapter, args.tasks_file, args.repo)
-    runner = load_runner(args.runner, args.agent, args.model, arm.scaffold)
-    if config.knowledge.enabled:
-        # Before the first paid task: a runner with no delivery channel would file this
-        # arm's rows as a Knowledge cell that never injected anything.
-        require_knowledge_channel(runner, args.runner)
-    tasks = load_tasks(args.tasks_file, args.repo, args.limit, args.workload)
-    if not tasks:
-        raise SystemExit("no tasks after filtering")
+    # default for any caller that does not set it. The warm measurement is the exception:
+    # its Knowledge stage is frozen, so it makes NO proposer call and must not even pay
+    # the endpoint preflight -- hence "0" whenever --warm-stock is active.
+    os.environ["TE_OPTIMIZER_PREFLIGHT"] = (
+        "1" if needs_optimizer(config) and not warm else "0")
 
     repo_tag = (args.repo.split("/")[-1] or "repo").replace("-", "_")
     cell = f"{repo_tag}_s{args.seed}"
-    arm_root = os.path.join(args.results_root, args.arm, cell)
+    # Warm-mode (or explicitly tagged) results, state and manifests live under their own
+    # arm subdir, so the aggregator indexes them as a separate arm and never mixes them
+    # with the cold cells of the same arm name.
+    arm_dir = f"{args.arm}--{protocol_tag}" if protocol_tag else args.arm
+    arm_root = os.path.join(args.results_root, arm_dir, cell)
+
+    # --restart archives the EXISTING cell BEFORE anything is restored into it: doing it
+    # the other way round would move the just-restored stock snapshot aside with the old
+    # trials, and the run would measure an empty cell while the manifest claimed a
+    # restored one.
     if args.restart:
         archived = restart_cell(arm_root, args.results_root)
         if archived:
             print(f"[restart] series root moved aside -> {archived}")
             print("[restart] the series starts from task 0 with empty state; the old "
                   "trials stay on disk, outside the compared trajectory")
+
+    if warm:
+        # The stock gate fires BEFORE any runner is built (a paid preflight must not run
+        # for a measurement that will not happen): a zero, invalid or unrelated stock
+        # stops here with its diagnosis.
+        os.makedirs(arm_root, exist_ok=True)
+        manifest = warm_stock.restore_stock_snapshot(
+            args.warm_stock, arm_root, args.repo or repo_tag)
+        print(f"[warm-stock] protocol={warm_stock.PROTOCOL} series={manifest['series']} "
+              f"stock={manifest['source']} facts={manifest['diagnosis']['facts']} "
+              f"learning=frozen -> {arm_root}")
+
+    adapter = load_adapter(args.adapter, args.tasks_file, args.repo)
+    runner = load_runner(args.runner, args.agent, args.model, arm.scaffold)
+    if config.knowledge.enabled:
+        # Before the first paid task: a runner with no delivery channel would file this
+        # arm's rows as a Knowledge cell that never injected anything.
+        require_knowledge_channel(runner, args.runner)
+    tasks = load_tasks(args.tasks_file, args.repo, args.limit, args.workload,
+                       task_range=args.task_range)
+    if not tasks:
+        raise SystemExit("no tasks after filtering")
     streams_dir = os.path.join(arm_root, "_streams")
     os.makedirs(streams_dir, exist_ok=True)
 
     econ = Economizer(config, agent=args.agent, repo=args.repo or repo_tag,
                       results_root=arm_root, fresh=args.fresh,
                       optimizer_model=args.optimizer_model, max_turns=args.max_turns,
-                      runner=runner, adapter=adapter)
+                      runner=runner, adapter=adapter, frozen_knowledge=warm)
 
     # Optional stream-level seam. Most harnesses own nothing beyond a single task, but
     # some own the whole stream: Web-Bench's evaluator drives its project's 20 sequentially
@@ -545,7 +658,7 @@ def main():
     # allowed to shut down after the last. A harness without these hooks is unaffected.
     if hasattr(runner, "begin_stream"):
         runner.begin_stream(tasks, results_root=arm_root, arm=args.arm,
-                            repo=args.repo, seed=args.seed)
+                            repo=args.repo, seed=args.seed, seed_tree=args.seed_tree)
 
     stream_path = os.path.join(streams_dir, f"{repo_tag}__{mode}__stream.jsonl")
     n_resolved = 0
@@ -581,6 +694,11 @@ def main():
                 opt_tokens, reason = econ.after_task(task, row, saved_dir, srow)
                 row.setdefault("seed", args.seed)
                 row.setdefault("run_dir", saved_dir)
+                if protocol_tag:
+                    # Explicit protocol identity on every tagged row (the warm mode and
+                    # the pair's baseline arm): these results are never aggregated or
+                    # compared as if they came from the cold mode.
+                    row["protocol"] = protocol_tag
                 row["optimizer_tokens"] = row.get("optimizer_tokens", 0) + (opt_tokens or 0)
                 if config.knowledge.enabled:
                     # The parameters ACTUALLY used, in the artifact a reader and the
@@ -601,6 +719,9 @@ def main():
 
     print(f"arm={args.arm} agent={args.agent} repo={args.repo or repo_tag} "
           f"seed={args.seed} tasks={len(tasks)} resolved={n_resolved} -> {arm_root}")
+    if warm:
+        print(f"protocol={warm_stock.PROTOCOL} (warm-stock mode: stock restored, "
+              f"learning frozen, delivery active)")
     print(f"stream -> {stream_path}")
 
 

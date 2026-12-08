@@ -206,7 +206,7 @@ class KnowledgeStage(Stage):
     name = "knowledge"
 
     def __init__(self, cfg, repo, results_root, fresh, runner=None, optimizer_model="agent",
-                 agent=None, shared=None):
+                 agent=None, shared=None, frozen=False):
         """`results_root` is the series' cell (see the module docstring) and `agent` the
         host whose transcript schema the fold reads. `runner` supplies the paid proposer
         call; Knowledge on a host with no verified delivery channel is refused rather than
@@ -216,6 +216,11 @@ class KnowledgeStage(Stage):
         Given one, this stage makes NO paid call of its own: it folds, publishes its stock to
         the shared proposer, and lets the micro-skills fold's single call propose both kinds.
         The cost is then charged once, by the fold that paid it.
+
+        `frozen` is the warm-stock measurement phase (ticket #106): the stock was restored
+        from a validated snapshot, and `after_task` never proposes, learns or saves -- while
+        `after_tool` keeps delivering and revalidating contracts exactly as before. The
+        default False is the historical learning behaviour, unchanged.
         """
         if agent not in KNOWLEDGE_HOSTS:
             raise RuntimeError(
@@ -228,6 +233,7 @@ class KnowledgeStage(Stage):
         self.agent = agent
         self.series = workspace_id(repo, results_root)
         self.shared = shared
+        self.frozen = bool(frozen)
         if shared is not None:
             runner = None           # the shared tick pays for both, once
         self.knowledge = (
@@ -384,7 +390,16 @@ class KnowledgeStage(Stage):
 
         A runner that attests nothing (the offline stub) keeps the historical path: one
         aggregated transcript, folded against the revision the row or the hook names.
+
+        A FROZEN stage (the warm-stock measurement phase, ticket #106) folds nothing at
+        all: no absorb, no cadence advance, no proposer tick, no save -- the restored
+        stock is measured exactly as it was snapshotted. Delivery is not frozen:
+        `after_tool` above keeps selecting, contract-checking and injecting on every
+        call, which is the whole point of the reuse measurement.
         """
+        if self.frozen:
+            srow["knowledge"] = self.row()
+            return 0, "knowledge-frozen"
         if self.attempts.attested:
             paid = self._fold_attempts(task, run_dir_path, srow)
         elif self.attests:
@@ -636,6 +651,12 @@ class KnowledgeStage(Stage):
             out["invalid"] = self.invalid
         if getattr(self, "skipped", None):
             out["skipped"] = self.skipped
+        if self.frozen:
+            # The measurement phase states its freeze explicitly: the proposer made no
+            # call and the stock was not saved, so the row cannot be read as a learning
+            # cycle that happened to propose nothing.
+            out["frozen"] = True
+            out["proposer_calls"] = 0
         return out
 
 
