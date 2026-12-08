@@ -92,10 +92,14 @@ n'y en a aucune : 28 tentatives `root-released`, 29 `no-attempt-attestation`, 0 
 ## Ce que le manifeste ne contient pas
 
 Aucun prompt, aucune réponse de modèle, aucun transcript, aucun journal natif, aucun `export.json`
-recopié, aucun `config` Vibe, aucun chemin absolu, aucune identité de machine, aucun secret. Les
-champs `*.path` sont relatifs au cell (un `../logs/…` atteint le log du proposeur de l'enveloppe) et
-`*.rel` est relatif au répertoire de la tentative, pour qu'un lecteur qui n'a que `source_path`
-puisse résoudre la référence.
+recopié, aucun `config` Vibe, aucun chemin absolu, aucune identité de machine, aucun secret.
+
+Les champs `*.path` sont relatifs au cell ; le log du proposeur, lui, vit une enveloppe au-dessus,
+d'où son `../logs/optimizer_calls.jsonl`. Les champs `*.rel` sont relatifs à ce que le lecteur tient
+déjà : le répertoire de la tentative pour une référence de tentative (`vibe-export-…/session`,
+`transcript-attempt1.jsonl`), le cell pour une référence de cellule (`knowledge_state/<série>.json`,
+`_streams/<…>.jsonl`), l'enveloppe pour le log du proposeur. Un lecteur qui n'a que `source_path`
+résout donc tout le reste sans connaître l'emplacement du corpus.
 
 ## Le vérifier
 

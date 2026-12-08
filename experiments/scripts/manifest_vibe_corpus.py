@@ -70,7 +70,7 @@ def build(tree):
                       "note": _NO_STAMP},
         "envelope": _envelope(os.path.dirname(tree)),
         "ledger": _proposer(os.path.dirname(tree), tree),
-        "cells": _cells(tree, arms, rows, raws),
+        "cells": _cells(tree, rows, raws),
         "lines": [_line(tree, row, raws[row["source_path"]]) for row in rows],
     }
 
@@ -129,13 +129,13 @@ def _proposer(envelope_dir, tree):
                           "reply_sha256": hashlib.sha256(
                               reply.encode("utf-8")).hexdigest(),
                           "candidates": candidates[task]})
-    reference = _reference(tree, tree, path)
+    reference = _reference(tree, envelope_dir, path)
     return {"present": True, "ticks": len(calls), "cost_usd": cost,
             "by_task": by_task, "candidates_by_task": candidates,
             "calls": reference, "replies": calls}
 
 
-def _cells(tree, arms, rows, raws):
+def _cells(tree, rows, raws):
     """One entry per (arm, project, seed): what the cell ran and what the gate did."""
     grouped = {}
     for row in rows:
@@ -153,19 +153,20 @@ def _cell(tree, key, rows, raws):
         with open(path, encoding="utf-8") as fh:
             lines += [json.loads(line) for line in fh if line.strip()]
     states = sorted(glob.glob(os.path.join(cell_dir, "knowledge_state", "*.json")))
+    ledger = _ledger(lines)
     series = next((r["knowledge_attempts"]["series"] for r in raw
                    if (r.get("knowledge_attempts") or {}).get("series")), None)
     config = next((r["knowledge_config"] for r in raw if r.get("knowledge_config")), None)
     delivered = sum(r.get("knowledge_injected_chars") or 0 for r in raw)
     installed = sum(1 for r in raw if r.get("knowledge_channel_installed") is True)
     return {
-        "arm": arm, "repo": repo, "seed": seed,
+        "arm": arm, "repo": repo, "seed": int(seed) if str(seed).isdigit() else seed,
         "cell": f"{arm}/{repo}_s{seed}",
         "rows": len(rows),
         "series": series, "knowledge_config": config,
-        "state": _state(tree, states[0]) if states else None,
-        "stream": _stream(tree, streams[0], len(lines)) if streams else None,
-        "ledger": _ledger(lines),
+        "state": _state(tree, cell_dir, states[0]) if states else None,
+        "stream": _stream(tree, cell_dir, streams[0], len(lines)) if streams else None,
+        "ledger": ledger,
         "delivery": {"after_tool_calls": _final(lines, "after_tool_calls"),
                      "injected_chars": delivered,
                      "cards_injected": sum((l.get("knowledge") or {}).get("cards_injected")
@@ -174,8 +175,7 @@ def _cell(tree, key, rows, raws):
         "proposer_tokens": {
             "rows": sum((r.get("optimizer_tokens") or 0) for r in raw),
             "stream_final": _final(lines, "proposer_tokens"),
-            "ledger_per_task_total": _ledger(lines)["per_task_totals"].get(
-                "proposer_tokens")},
+            "ledger_per_task_total": ledger["per_task_totals"].get("proposer_tokens")},
     }
 
 
@@ -190,16 +190,16 @@ def _final(lines, field):
     return values[-1] if values else None
 
 
-def _stream(tree, path, count):
+def _stream(tree, cell_dir, path, count):
     """The cell's append-only stream file, pinned."""
-    reference = _reference(tree, tree, path)
+    reference = _reference(tree, cell_dir, path)
     reference["lines"] = count
     return reference
 
 
-def _state(tree, path):
+def _state(tree, cell_dir, path):
     """The saved Knowledge state, pinned, with the counters it alone records."""
-    reference = _reference(tree, tree, path)
+    reference = _reference(tree, cell_dir, path)
     with open(path, encoding="utf-8") as fh:
         data = json.load(fh)
     reference["counters"] = {
@@ -271,12 +271,18 @@ def _sha256(path):
     return digest.hexdigest(), size
 
 
-def _reference(base, attempt_dir, path):
-    """A file the manifest points at, pinned: path from the cell, rel from the attempt."""
+def _reference(base, near, path):
+    """A file the manifest points at, pinned: `path` from the cell, `rel` from `near`.
+
+    `near` is the directory a consumer already holds when it follows the reference: the
+    attempt directory for a per-attempt artifact, the cell for a per-cell one. So a line's
+    transcript is `transcript-attempt1.jsonl` and a cell's state file is
+    `knowledge_state/<series>.json`, and neither consumer has to know where the cell sits.
+    """
     if not path or not os.path.exists(path):
         return None
     sha, size = _sha256(path) if os.path.isfile(path) else (None, None)
-    return {"path": _rel(base, path), "rel": _rel(attempt_dir, path),
+    return {"path": _rel(base, path), "rel": _rel(near, path),
             "sha256": sha, "bytes": size}
 
 
@@ -418,7 +424,8 @@ def _line(tree, row, raw):
     attempts = _attempts(tree, raw, row, attempt_dir)
     reasons = [a["reason"] for a in attempts if a["reason"]]
     return {
-        "arm": row["arm"], "instance": row["instance"],
+        "arm": row["arm"], "repo": row["repo"], "seed": row["seed"],
+        "instance": row["instance"],
         "source_path": row["source_path"], "slot": row["_slot"],
         "verdicts": {"resolved": raw.get("resolved"),
                      "resolved_p1": raw.get("resolved_p1"),

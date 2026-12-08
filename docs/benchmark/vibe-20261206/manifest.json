@@ -21,14 +21,14 @@
       },
       "repo": "calculator",
       "rows": 21,
-      "seed": "0",
+      "seed": 0,
       "series": null,
       "state": null,
       "stream": {
         "bytes": 4631,
         "lines": 21,
         "path": "baseline/calculator_s0/_streams/calculator__standalone__stream.jsonl",
-        "rel": "baseline/calculator_s0/_streams/calculator__standalone__stream.jsonl",
+        "rel": "_streams/calculator__standalone__stream.jsonl",
         "sha256": "9a7cf2d55bc567776e72bf549bb07f1b363fe1412fc7d6f0776f802596e71d99"
       }
     },
@@ -72,7 +72,7 @@
       },
       "repo": "calculator",
       "rows": 21,
-      "seed": "0",
+      "seed": 0,
       "series": "calculator--c71ee4119ae75d909b152991cf882a96dbba64ee38cc36542cdbfce40cf2f857",
       "state": {
         "bytes": 2845,
@@ -86,14 +86,14 @@
           "opt_tokens": 22763.613333333335
         },
         "path": "knowledge-only/calculator_s0/knowledge_state/calculator--c71ee4119ae75d909b152991cf882a96dbba64ee38cc36542cdbfce40cf2f857.json",
-        "rel": "knowledge-only/calculator_s0/knowledge_state/calculator--c71ee4119ae75d909b152991cf882a96dbba64ee38cc36542cdbfce40cf2f857.json",
+        "rel": "knowledge_state/calculator--c71ee4119ae75d909b152991cf882a96dbba64ee38cc36542cdbfce40cf2f857.json",
         "sha256": "1a6374c85087ef1fd5881a2993caf06b80937a26d69451bce916ab80ef2c6e8b"
       },
       "stream": {
         "bytes": 33654,
         "lines": 21,
         "path": "knowledge-only/calculator_s0/_streams/calculator__standalone__stream.jsonl",
-        "rel": "knowledge-only/calculator_s0/_streams/calculator__standalone__stream.jsonl",
+        "rel": "_streams/calculator__standalone__stream.jsonl",
         "sha256": "787eda94be2ebfa745c5f9c6d5a84c03a9c9331c77e50521b315c64d81ebff33"
       }
     }
@@ -178,7 +178,7 @@
     "calls": {
       "bytes": 7670,
       "path": "../logs/optimizer_calls.jsonl",
-      "rel": "../logs/optimizer_calls.jsonl",
+      "rel": "logs/optimizer_calls.jsonl",
       "sha256": "7261bc3f8676781636184f3b7eb519952d98ba65350e583cad22befd638bd0f3"
     },
     "candidates_by_task": {
@@ -341,6 +341,8 @@
         "sha256": "ed0ee41093011d76a98e3cbe6b5595b381bce6d4c09d721a7e7d8bf9ca5cb7d0"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 0,
       "source_path": "baseline/calculator_s0/20261206T103341Z__000__vibe__init__baseline__s0__standalone/row.json",
       "tokens": {
@@ -495,6 +497,8 @@
         "sha256": "bc19dded9c37d9a3816b606756dcb0978779e2260c16bd2e25df96b68e68e9dc"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 1,
       "source_path": "baseline/calculator_s0/20261206T103602Z__001__vibe__task-1__baseline__s0__standalone/row.json",
       "tokens": {
@@ -615,6 +619,8 @@
         "sha256": "395747b2588d4edf4d584ee155cf061db31431d2e4fc4b96da64e951ab09f602"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 2,
       "source_path": "baseline/calculator_s0/20261206T103819Z__002__vibe__task-2__baseline__s0__standalone/row.json",
       "tokens": {
@@ -734,6 +740,8 @@
         "sha256": "7ee6071f0a99a36cb59d44443c48b133ea9d676fd13aae5f1238c97796861860"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 3,
       "source_path": "baseline/calculator_s0/20261206T103908Z__003__vibe__task-3__baseline__s0__standalone/row.json",
       "tokens": {
@@ -853,6 +861,8 @@
         "sha256": "14597bc08171eb30da47c47e49e0c6bf6a9d45091737ba0360044015bf5a8329"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 4,
       "source_path": "baseline/calculator_s0/20261206T104003Z__004__vibe__task-4__baseline__s0__standalone/row.json",
       "tokens": {
@@ -1006,6 +1016,8 @@
         "sha256": "266acf89a1b592380a676c25473095b463b492fcc387175efe8c75e1ec65f10d"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 5,
       "source_path": "baseline/calculator_s0/20261206T104059Z__005__vibe__task-5__baseline__s0__standalone/row.json",
       "tokens": {
@@ -1126,6 +1138,8 @@
         "sha256": "b3ff6cad1181202b6d330d19ce34a99f63178b9b8598c9f85d1d3919cdebe6a2"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 6,
       "source_path": "baseline/calculator_s0/20261206T104238Z__006__vibe__task-6__baseline__s0__standalone/row.json",
       "tokens": {
@@ -1245,6 +1259,8 @@
         "sha256": "592a5cac8a5cd140355c25ac41356608a99e8ef7301eec25c94ae958af266ae3"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 7,
       "source_path": "baseline/calculator_s0/20261206T104316Z__007__vibe__task-7__baseline__s0__standalone/row.json",
       "tokens": {
@@ -1364,6 +1380,8 @@
         "sha256": "96994042e0baef746fc879d6bb9faade32b3a759b04aa472774643639f9fde0c"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 8,
       "source_path": "baseline/calculator_s0/20261206T104457Z__008__vibe__task-8__baseline__s0__standalone/row.json",
       "tokens": {
@@ -1483,6 +1501,8 @@
         "sha256": "321ba4d7fdb2b27d84e9636538bfdf1247e9d59b722b164a0a5457b53901dc68"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 9,
       "source_path": "baseline/calculator_s0/20261206T104552Z__009__vibe__task-9__baseline__s0__standalone/row.json",
       "tokens": {
@@ -1602,6 +1622,8 @@
         "sha256": "dfd3005edc420ef0c82c52f173b4fc7d5eed541df0963f83c9cd63f7876991e2"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 10,
       "source_path": "baseline/calculator_s0/20261206T104631Z__010__vibe__task-10__baseline__s0__standalone/row.json",
       "tokens": {
@@ -1755,6 +1777,8 @@
         "sha256": "66d9b5c58c0b428dd5ecf138c83c04f714eee80648ece37ee66b23854765409d"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 11,
       "source_path": "baseline/calculator_s0/20261206T104743Z__011__vibe__task-11__baseline__s0__standalone/row.json",
       "tokens": {
@@ -1875,6 +1899,8 @@
         "sha256": "e5fe5f98b5f827d82a3d89f98c7d61f825abe6eef24beb42d740203ad4c30d9f"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 12,
       "source_path": "baseline/calculator_s0/20261206T105035Z__012__vibe__task-12__baseline__s0__standalone/row.json",
       "tokens": {
@@ -1994,6 +2020,8 @@
         "sha256": "c1e89da9a34945ec9337c7d61332b6bff1e72d0ef690541d2c4b842955bbe606"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 13,
       "source_path": "baseline/calculator_s0/20261206T105345Z__013__vibe__task-13__baseline__s0__standalone/row.json",
       "tokens": {
@@ -2113,6 +2141,8 @@
         "sha256": "40f97996067a95c1ee176716a812c4d449c1f53ec16ba81fcbbdbc47b9d547e5"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 14,
       "source_path": "baseline/calculator_s0/20261206T105809Z__014__vibe__task-14__baseline__s0__standalone/row.json",
       "tokens": {
@@ -2266,6 +2296,8 @@
         "sha256": "913c1644ba80bf2563cbffdea0a87127d742ebcb8776c42ab6456ed3a8906759"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 15,
       "source_path": "baseline/calculator_s0/20261206T105855Z__015__vibe__task-15__baseline__s0__standalone/row.json",
       "tokens": {
@@ -2420,6 +2452,8 @@
         "sha256": "b73e8bcae16a559ed41a1f70f33b3743e35b62453756fb8065fef64521180333"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 16,
       "source_path": "baseline/calculator_s0/20261206T110420Z__016__vibe__task-16__baseline__s0__standalone/row.json",
       "tokens": {
@@ -2574,6 +2608,8 @@
         "sha256": "4188c0a0451bfe973489c5df194b137b77511f65ac46377526dca3906f6cda46"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 17,
       "source_path": "baseline/calculator_s0/20261206T110740Z__017__vibe__task-17__baseline__s0__standalone/row.json",
       "tokens": {
@@ -2728,6 +2764,8 @@
         "sha256": "14a0d7e56caff3fa67a55db223f559f9bcc6838705662f46bd14fd3a1587ce89"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 18,
       "source_path": "baseline/calculator_s0/20261206T111149Z__018__vibe__task-18__baseline__s0__standalone/row.json",
       "tokens": {
@@ -2848,6 +2886,8 @@
         "sha256": "a33a626bb1542ddf28383d103911de1f35f88f43a0f1e9a21724be0c7aaa62b3"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 19,
       "source_path": "baseline/calculator_s0/20261206T111614Z__019__vibe__task-19__baseline__s0__standalone/row.json",
       "tokens": {
@@ -2967,6 +3007,8 @@
         "sha256": "d9c0a86930d9ef90a0a4531d193ef8a0e6f3773133a2c685db39d7cb15ebf27c"
       },
       "reason": "no-attempt-attestation",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 20,
       "source_path": "baseline/calculator_s0/20261206T111717Z__020__vibe__task-20__baseline__s0__standalone/row.json",
       "tokens": {
@@ -3138,6 +3180,8 @@
         "sha256": "2e0c0336bddf63ebe9624c6313348f259c2c0365be2eb0907da5b72b6b900c28"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 0,
       "source_path": "knowledge-only/calculator_s0/20261206T111830Z__000__vibe__init__knowledge-only__s0__standalone/row.json",
       "tokens": {
@@ -3267,6 +3311,8 @@
         "sha256": "486708bce6aa1342ecf60ad568149604c7f7096ef82673136332cb3c5aa6cca2"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 1,
       "source_path": "knowledge-only/calculator_s0/20261206T111959Z__001__vibe__task-1__knowledge-only__s0__standalone/row.json",
       "tokens": {
@@ -3395,6 +3441,8 @@
         "sha256": "e7d4393f1f9c7c5692d85f3152d71b9043217a541fcf26a852009d0dc9129ccc"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 2,
       "source_path": "knowledge-only/calculator_s0/20261206T112042Z__002__vibe__task-2__knowledge-only__s0__standalone/row.json",
       "tokens": {
@@ -3523,6 +3571,8 @@
         "sha256": "c835ef2f9f6d974ac64984a4f817ff06e030e8da802a83adf90968a010cadb9a"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 3,
       "source_path": "knowledge-only/calculator_s0/20261206T112119Z__003__vibe__task-3__knowledge-only__s0__standalone/row.json",
       "tokens": {
@@ -3651,6 +3701,8 @@
         "sha256": "c568e588cfe8cf9018abf948577c0017d5c02eb960f13e7c0ce549645e9ad384"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 4,
       "source_path": "knowledge-only/calculator_s0/20261206T112208Z__004__vibe__task-4__knowledge-only__s0__standalone/row.json",
       "tokens": {
@@ -3822,6 +3874,8 @@
         "sha256": "43091cfee9583a3f977406e7fcfcc4069f3b61053129d7bb67ea70bb3d0875eb"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 5,
       "source_path": "knowledge-only/calculator_s0/20261206T112244Z__005__vibe__task-5__knowledge-only__s0__standalone/row.json",
       "tokens": {
@@ -3951,6 +4005,8 @@
         "sha256": "e12f4451eab88ff22ea50f4465dcedbd3e279fc216e28a1c625a82d54ec5bc9a"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 6,
       "source_path": "knowledge-only/calculator_s0/20261206T112409Z__006__vibe__task-6__knowledge-only__s0__standalone/row.json",
       "tokens": {
@@ -4122,6 +4178,8 @@
         "sha256": "f78c8d3ae7cb8f875c2b33afbe399058e48ed2dce2254c83251514279350672e"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 7,
       "source_path": "knowledge-only/calculator_s0/20261206T112459Z__007__vibe__task-7__knowledge-only__s0__standalone/row.json",
       "tokens": {
@@ -4251,6 +4309,8 @@
         "sha256": "09dcd40a3f73f1bcca481fcd5a82bd068a1e4f33891ef8526b08294d68e4d8cd"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 8,
       "source_path": "knowledge-only/calculator_s0/20261206T112859Z__008__vibe__task-8__knowledge-only__s0__standalone/row.json",
       "tokens": {
@@ -4379,6 +4439,8 @@
         "sha256": "40cc21e00a1eed3b693cbade82fa6c41d94b88a74ce86f23d9c4a356fbb7105d"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 9,
       "source_path": "knowledge-only/calculator_s0/20261206T113004Z__009__vibe__task-9__knowledge-only__s0__standalone/row.json",
       "tokens": {
@@ -4507,6 +4569,8 @@
         "sha256": "3650f1e5ce3f0800099321ae59e5e1d9d41e7c17c736a4fe028480956d0e0b74"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 10,
       "source_path": "knowledge-only/calculator_s0/20261206T113051Z__010__vibe__task-10__knowledge-only__s0__standalone/row.json",
       "tokens": {
@@ -4678,6 +4742,8 @@
         "sha256": "cfae10a1410d28f1de7bf78a211fbd4be57d0efd4af2697dd60ad33a8ddf7840"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 11,
       "source_path": "knowledge-only/calculator_s0/20261206T113214Z__011__vibe__task-11__knowledge-only__s0__standalone/row.json",
       "tokens": {
@@ -4850,6 +4916,8 @@
         "sha256": "d2fbe325ddf1b3536d7192aa28b85855f0317466e5cb88bb79a4cb67eb78a312"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 12,
       "source_path": "knowledge-only/calculator_s0/20261206T113638Z__012__vibe__task-12__knowledge-only__s0__standalone/row.json",
       "tokens": {
@@ -4979,6 +5047,8 @@
         "sha256": "240bff757b1433de6fb8cd152c6c1a5b50960a93c97618faa75ac59f7e398fe6"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 13,
       "source_path": "knowledge-only/calculator_s0/20261206T114128Z__013__vibe__task-13__knowledge-only__s0__standalone/row.json",
       "tokens": {
@@ -5107,6 +5177,8 @@
         "sha256": "f96427c7ce4076062bd761e33bcbb6a2c9510165194a4a69d4b6ac1ab30b2c0b"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 14,
       "source_path": "knowledge-only/calculator_s0/20261206T114415Z__014__vibe__task-14__knowledge-only__s0__standalone/row.json",
       "tokens": {
@@ -5278,6 +5350,8 @@
         "sha256": "d6ed6e3a2e7a480456caa5583025a7dcdf9adbdb2738990a0a322b337293883d"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 15,
       "source_path": "knowledge-only/calculator_s0/20261206T114503Z__015__vibe__task-15__knowledge-only__s0__standalone/row.json",
       "tokens": {
@@ -5450,6 +5524,8 @@
         "sha256": "275f808dcc0f0b7ec0c4261208e7b7bfbac9eb15a76b69531f05e27ec8ed4e67"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 16,
       "source_path": "knowledge-only/calculator_s0/20261206T114836Z__016__vibe__task-16__knowledge-only__s0__standalone/row.json",
       "tokens": {
@@ -5579,6 +5655,8 @@
         "sha256": "76688c1be2ac36ff9c965bc323eb9baa4ed94920ff19f08feb1002769fb12177"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 17,
       "source_path": "knowledge-only/calculator_s0/20261206T115420Z__017__vibe__task-17__knowledge-only__s0__standalone/row.json",
       "tokens": {
@@ -5707,6 +5785,8 @@
         "sha256": "a0b1200591d3a84bba67b2d0f710706c5f7c8ce92c18c3afb39b976479c049b3"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 18,
       "source_path": "knowledge-only/calculator_s0/20261206T115600Z__018__vibe__task-18__knowledge-only__s0__standalone/row.json",
       "tokens": {
@@ -5835,6 +5915,8 @@
         "sha256": "1aa0a6115ae62924f7945513467e87c560fbdff37d55e26c9820bb0ff748e141"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 19,
       "source_path": "knowledge-only/calculator_s0/20261206T115708Z__019__vibe__task-19__knowledge-only__s0__standalone/row.json",
       "tokens": {
@@ -5963,6 +6045,8 @@
         "sha256": "0ffc0d959c7b73f6ff3071f812ffaca7c6a35c744cee9e722b20aa5fa8d03ffc"
       },
       "reason": "root-released",
+      "repo": "calculator",
+      "seed": 0,
       "slot": 20,
       "source_path": "knowledge-only/calculator_s0/20261206T115825Z__020__vibe__task-20__knowledge-only__s0__standalone/row.json",
       "tokens": {
