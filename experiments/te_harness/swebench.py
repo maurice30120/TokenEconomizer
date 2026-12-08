@@ -353,7 +353,11 @@ def _log_optimizer_call(model, prompt, text, usage, stop_reason=None):
                 "truncated": stop_reason == "max_tokens",
                 "prompt_head": prompt[:400], "prompt_tail": prompt[-400:],
                 "prompt_chars": len(prompt),
-                "response": text[:4000], "response_chars": len(text),
+                # The whole answer, never a prefix: a reply cut here is not a smaller
+                # candidate list but an unparseable JSON, so the tick it belongs to cannot be
+                # replayed offline (#95). `response_chars` is len(text), so a reader can still
+                # tell a long answer from a short one without trusting the stored string.
+                "response": text, "response_chars": len(text),
             }) + "\n")
     except Exception as e:                      # observability must never break a run
         _log(f"could not write optimizer log: {e}")
