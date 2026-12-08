@@ -41,7 +41,10 @@ EXPIRE_SECONDS = 7 * 24 * 3600        # older session directories go
 # The hosts whose read-time lane is measured: each has a `_<host>_read` shape below, and only
 # they are asked for a capture. A host missing here is not attested -- it keeps whatever read
 # evidence its transcript proves on its own, and no read-time metadata.
-CAPTURE_HOSTS = ("pi", "vibe", "claude")
+CAPTURE_HOSTS = ("pi", "vibe", "claude", "copilot")
+
+# A payload that states one record two ways, in disagreement: no record at all.
+_MISSING = object()
 
 # One read, as its host states it: the call it answers for, the file, the result text whose
 # fingerprint ties it to the transcript, and how to recover the window from the file's bytes.
@@ -346,6 +349,59 @@ def _claude_window(content, data, start, lines, total):
     return window if window and window["total_lines"] == total else None
 
 
+def _one(*values):
+    """The one value a payload states under several spellings, or None.
+
+    `_MISSING` when the spellings disagree: a host's native key and the alias this plugin's
+    adapters use name one record, and two readings of it that differ name none.
+    """
+    found = [value for value in values if value is not None]
+    if not found:
+        return None
+    return found[0] if all(value == found[0] for value in found[1:]) else _MISSING
+
+
+def _copilot_read(payload):
+    """One Copilot CLI `view`, as measured on 1.0.119.
+
+    The tool is `view`, not `Read` -- a matcher copied from Claude Code captures nothing -- and
+    the result states no line count at all, so the window comes from the text itself, anchored
+    at `view_range[0]`. `view_range[1]` is a request Copilot clamps (`[45, 144]` returned 17
+    lines), never the window. The payload arrives in Copilot's own camelCase; the snake_case
+    spelling this plugin's readers use is accepted as the same record.
+    """
+    name = _one(payload.get("toolName"), payload.get("tool_name"))
+    args = _one(payload.get("toolArgs"), payload.get("tool_input"))
+    result = _one(payload.get("toolResult"), payload.get("tool_result"))
+    call_id = _one(payload.get("toolCallId"), payload.get("tool_use_id"),
+                   payload.get("tool_call_id"))
+    if not isinstance(args, dict) or not isinstance(result, dict):
+        return None
+    status = _one(result.get("resultType"), result.get("result_type"))
+    text = _one(result.get("textResultForLlm"), result.get("text_result_for_llm"))
+    path = args.get("path")
+    if (name != "view" or status != "success" or not isinstance(call_id, str) or not call_id
+            or not isinstance(text, str) or not isinstance(path, str) or not path):
+        return None
+    window = args.get("view_range")
+    if window is not None and (not isinstance(window, list) or len(window) != 2
+                               or any(type(number) is not int for number in window)
+                               or window[0] < 1):
+        return None
+    first = window[0] if window is not None else 1
+    return _Read(call_id, path, text, lambda data: _copilot_window(text, data, first, window))
+
+
+def _copilot_window(text, data, first, window=None):
+    """The window Copilot returned: its text at `first`, and not past what it was asked for."""
+    found = _line_window(text, data, first)
+    if not found:
+        return None
+    if window is not None and found["offset"] + found["lines"] - 1 > window[1]:
+        return None
+    return found
+
+
 def _vibe_read(payload):
     """One unified-harness Vibe `file_system.read_file`.
 
@@ -423,7 +479,8 @@ def _vibe_window(response, text, data):
             "complete": first == 1 and last == total}
 
 
-_SHAPES = {"pi": _pi_read, "vibe": _vibe_read, "claude": _claude_read}
+_SHAPES = {"pi": _pi_read, "vibe": _vibe_read, "claude": _claude_read,
+           "copilot": _copilot_read}
 
 
 

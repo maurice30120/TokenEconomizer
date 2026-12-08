@@ -94,7 +94,7 @@ def _host_reads(events, root, host, captures, scope):
     if host == "pi":
         return _pi_reads(events, root, captures, scope)
     if host == "copilot":
-        return _copilot_reads(events, scope)
+        return _copilot_reads(events, scope, captures)
     if host == "vibe":
         return _vibe_reads(events, scope, captures)
     return _claude_reads(events, scope, captures) if host == "claude" else []
@@ -332,9 +332,15 @@ def _captured_read(scope, capture, text, window=None):
                      "total_lines": total}})
 
 
-def _copilot_reads(events, scope):
-    """Read the verified Copilot 1.0.105 event format, requiring truncation telemetry."""
+def _copilot_reads(events, scope, captures=None):
+    """Read the verified Copilot 1.0.105 event format, requiring truncation telemetry.
+
+    A `view` carries no line counts at all, so a whole-file read is still recognised by its
+    telemetry; a window is evidence only through the capture taken when it returned, with its
+    range recomputed from the returned text and anchored at `view_range[0]`.
+    """
     calls, found, cwd, supported = {}, [], None, False
+    captured = load_captures(captures) if captures else {}
     for position, event in enumerate(events):
         data = event.get("data") or {}
         if not isinstance(data, dict):
@@ -351,29 +357,51 @@ def _copilot_reads(events, scope):
             props = telemetry.get("properties") or {}
             metrics = telemetry.get("metrics") or {}
             result = data.get("result") or {}
-            if (not supported or not isinstance(cwd, str) or not os.path.isabs(cwd)
-                    or not isinstance(args, dict) or not isinstance(args.get("path"), str)
-                    or set(args) != {"path"} or data.get("success") is not True
+            if (not supported or not isinstance(args, dict) or not isinstance(args.get("path"), str)
+                    or data.get("success") is not True
                     or not isinstance(props, dict) or not isinstance(metrics, dict)
-                    or not isinstance(result, dict) or props.get("viewType") != "file"
-                    or props.get("command") != "view" or props.get("largeOutputAvoided")):
+                    or not isinstance(result, dict)):
                 continue
             text = result.get("content")
             inputs = json.loads(props.get("inputs", "null"))
             options = json.loads(props.get("options", "null"))
-            if (not isinstance(text, str) or "\ufffd" in text or not isinstance(inputs, list)
-                    or set(inputs) != {"path", "command"}
-                    or options != {"truncateBasedOn": "tokenCount", "truncateStyle": "middle"}
-                    or len(text.encode("utf-8")) >= 20480
-                    or text.startswith("File too large to read at once")
-                    or type(metrics.get("resultLength")) is not int
-                    or type(metrics.get("resultForLlmLength")) is not int
-                    or metrics["resultLength"] != metrics["resultForLlmLength"]
-                    or metrics["resultLength"] != len(text.encode("utf-16-le")) // 2):
+            if not isinstance(text, str) or "\ufffd" in text:
                 continue
-            target = os.path.join(cwd, args["path"])
-            origin = scope.origin(target)
-            proof = origin and file_proof(origin, target, text.encode("utf-8"), complete=True)
-            if proof:
-                found.append((position, _complete(scope, origin, proof, text, text)))
+            if (isinstance(cwd, str) and os.path.isabs(cwd) and set(args) == {"path"}
+                    and props.get("viewType") == "file" and props.get("command") == "view"
+                    and not props.get("largeOutputAvoided")
+                    and isinstance(inputs, list) and set(inputs) == {"path", "command"}
+                    and options == {"truncateBasedOn": "tokenCount", "truncateStyle": "middle"}
+                    and len(text.encode("utf-8")) < 20480
+                    and not text.startswith("File too large to read at once")
+                    and type(metrics.get("resultLength")) is int
+                    and type(metrics.get("resultForLlmLength")) is int
+                    and metrics["resultLength"] == metrics["resultForLlmLength"]
+                    and metrics["resultLength"] == len(text.encode("utf-16-le")) // 2):
+                target = os.path.join(cwd, args["path"])
+                origin = scope.origin(target)
+                proof = origin and file_proof(origin, target, text.encode("utf-8"),
+                                              complete=True)
+                if proof:
+                    found.append((position, _complete(scope, origin, proof, text, text)))
+                    continue
+            partial = _captured_read(scope, captured.get(data.get("toolCallId")), text,
+                                     window=_copilot_window_of(args, text))
+            if partial:
+                found.append((position, partial))
     return found
+
+
+def _copilot_window_of(args, text):
+    """The range a `view` log entry states: its text, from the line it was anchored on.
+
+    The result counts no lines, so the count is the text's own -- the same derivation the
+    capture made over the file's bytes, which is what lets the two be compared at all.
+    """
+    window = args.get("view_range")
+    if window is None:
+        return 1, len(text.split("\n"))
+    if (not isinstance(window, list) or len(window) != 2
+            or any(type(number) is not int for number in window) or window[0] < 1):
+        return None
+    return window[0], len(text.split("\n"))
