@@ -1,6 +1,7 @@
-"""The cut's interface overlap (ticket #112): what the script counts, and the two drafts it settles.
+"""The cut's interface overlap (ticket #112): what the script counts, the drafts it settles, and
+what each candidate cut can be handed.
 
-Three seams, all offline:
+Four seams, all offline:
 
   1. extraction -- one route/selector/helper token set per spec, with the foldings the counting
      depends on (`${id}` and the test-util usernames to one parameter, `:has-text(...)` stripped,
@@ -9,10 +10,13 @@ Three seams, all offline:
      pooled, and the shared harness helpers stay out of the domain figure;
   3. the reconciliation -- `legacy_overlap` reproduces both figures ticket #112 had to arbitrate
      (32/65 under strict route identity, 34/65 under the segment rule) from ONE token set, so a
-     later agent can re-derive the difference instead of inheriting a number.
+     later agent can re-derive the difference instead of inheriting a number;
+  4. the anti-leak guard -- the ranges, the statements, the task-row key set and (when a snapshot
+     is given) the learning tree, each reported for exactly what was read. A surface nobody read
+     reports `None`, never clean.
 
-No dataset, no run and no model call. The last test re-checks the two published totals against
-the real Web-Bench checkout when it is present, and skips otherwise.
+No dataset, no run and no model call. The tests that need the real Web-Bench checkout re-check
+the two published totals against it, and skip when it is absent.
 """
 
 import os
@@ -265,14 +269,14 @@ def test_the_two_published_figures_and_the_correction_on_the_real_checkout():
 # --------------------------------------------------------------------------------------------
 
 
-def test_leak_guard_stages_only_the_learning_range(tmp_path):
+def test_leak_guard_reads_the_ranges_and_the_task_rows(tmp_path):
     project = _write_project(tmp_path, {1: _LEARN_1, 2: _TARGET_2},
                              statements=[(1, "build the cart"), (2, "click .pay-my-order")])
     guard = cut.leak_guard(project, [1], [2])
-    assert guard["overlap"] == []
-    assert guard["stream_ids"] == []
-    assert guard["statement_hits"] == []
-    assert guard["stream_clean"] is True
+    assert guard["overlap"] == [] and guard["ranges_clean"] is True
+    assert guard["statement_hits"] == [] and guard["statements_clean"] is True
+    # Web-Bench's rows are exactly these keys: nothing outside them can hide a patch
+    assert guard["patch_fields"] == [] and guard["patch_clean"] is True
     # no snapshot given: the tree surface is NOT checked, and never assumed clean
     assert guard["tree_clean"] is None
     assert guard["residual"]["specs"] == [os.path.join("test", "task-2.spec.js")]
@@ -285,7 +289,18 @@ def test_leak_guard_catches_a_future_statement_inside_the_learning_stream(tmp_pa
                              statements=[(1, "build the cart; " + future), (2, future)])
     guard = cut.leak_guard(project, [1], [2])
     assert guard["statement_hits"] == ["task-2"]
-    assert guard["stream_clean"] is False
+    assert guard["statements_clean"] is False
+
+
+def test_leak_guard_reports_a_key_outside_the_task_row_set(tmp_path):
+    """A reader would have to learn the field before a cut could be called leak-free."""
+    project = _write_project(tmp_path, {1: _LEARN_1, 2: _TARGET_2},
+                             statements=[(1, "cart"), (2, "pay")])
+    with open(os.path.join(project, "tasks.jsonl"), "a", encoding="utf-8") as fh:
+        fh.write('{"id": "task-2", "description": "pay", "patch": "diff --git a/x b/x"}\n')
+    guard = cut.leak_guard(project, [1], [2])
+    assert guard["patch_fields"] == ["patch"]
+    assert guard["patch_clean"] is False
 
 
 def test_leak_guard_catches_a_target_spec_in_the_learning_tree(tmp_path):
@@ -295,19 +310,33 @@ def test_leak_guard_catches_a_target_spec_in_the_learning_tree(tmp_path):
     (tree / "libs").mkdir(parents=True)
     (tree / "libs" / "leak.js").write_text(_TARGET_2, encoding="utf-8")
     guard = cut.leak_guard(project, [1], [2], seed_tree=str(tree))
-    assert {"file": os.path.join("libs", "leak.js"), "leaked": "test/task-2.spec.js"} in guard["tree_hits"]
+    hit = {"file": os.path.join("libs", "leak.js"), "leaked": "test/task-2.spec.js"}
+    assert hit in guard["tree_hits"]
     assert guard["tree_clean"] is False
 
 
-def test_leak_guard_catches_a_solved_src_inside_the_learning_tree(tmp_path):
+def test_leak_guard_catches_a_project_root_passed_as_a_learning_tree(tmp_path):
+    """The snapshot root IS the app, so a `src`/ entry means a project root was handed over --
+    and a project root carries every task's grader spec and the solved `src`."""
+    project = _write_project(tmp_path, {1: _LEARN_1, 2: _TARGET_2},
+                             statements=[(1, "cart"), (2, "pay")])
+    guard = cut.leak_guard(project, [1], [2], seed_tree=project)
+    assert guard["project_root_passed"] is True
+    assert guard["tree_clean"] is False
+
+
+def test_a_snapshot_is_read_for_its_own_cut_only(tmp_path):
+    """One snapshot is one cut's learning tree. A second cut that inherited it would report a
+    surface nobody read -- and would read the WRONG tree, since 1-16 contains 13-16's code."""
     project = _write_project(tmp_path, {1: _LEARN_1, 2: _TARGET_2},
                              statements=[(1, "cart"), (2, "pay")])
     tree = tmp_path / "snapshot"
-    (tree / "src").mkdir(parents=True)
-    (tree / "src" / "index.js").write_text("module.exports = 1", encoding="utf-8")
-    guard = cut.leak_guard(project, [1], [2], seed_tree=str(tree))
-    assert guard["src_exposed"] is True
-    assert guard["tree_clean"] is False
+    tree.mkdir()
+    rows = cut.leak_rows(project, [1], [2], seed_tree=str(tree))
+    current = [guard for label, _l, _t, guard in rows if label == "current cut"][0]
+    second = [guard for label, _l, _t, guard in rows if label == "second cut"][0]
+    assert current["tree_clean"] is not None        # read
+    assert second["tree_clean"] is None             # NOT read, and says so
 
 
 def test_cuts_are_disjoint_and_include_the_status_quo():
@@ -321,16 +350,20 @@ def test_cuts_are_disjoint_and_include_the_status_quo():
         assert not set(learn_rng) & set(target_rng)
 
 
-def test_a_second_cut_never_inherits_the_current_cut_s_spend():
-    """The seed-0 dollars belong to one cut; a row for another cut that claimed them would
-    understate what it costs to run."""
-    current = dict(cut.cost_rows(list(range(1, 17)), list(range(17, 21))))
-    second = dict(cut.cost_rows(list(range(1, 13)), list(range(13, 17))))
-    current_rows = [plan for label, plan in current.items() if "seed 0 as run" in label]
-    second_rows = [plan for label, plan in second.items() if "seed 0 as run" in label]
-    assert current_rows[0]["remaining_usd"] == 0.0        # already paid
-    assert second_rows[0]["remaining_usd"] == second_rows[0]["total_usd"]
-    assert any("task-1-12 -> task-13-16" in label for label in second)
+def test_only_the_cut_that_spent_the_seed_0_dollars_carries_them():
+    """A row for another cut that inherited that spend would understate what it costs to run."""
+    current = cut.cost_rows(list(range(1, 17)), list(range(17, 21)))
+    second = cut.cost_rows(list(range(1, 13)), list(range(13, 17)))
+    # the "as run" regime belongs to the current cut alone: another cut has no run history
+    assert not any("as run" in label for label, _plan in second)
+    # and it inherits none of that spend, so every row must be paid in full
+    assert all(plan["remaining_usd"] == plan["total_usd"] for _label, plan in second)
+    # every second-cut pair is meant to be attested, so every row buys its trajectories
+    assert all(plan["trajectory_usd"] > 0 for _label, plan in second)
+    # the current cut's as-run row is the one that already paid and bought no trajectory
+    as_run = [plan for label, plan in current if "as run" in label]
+    assert as_run[0]["remaining_usd"] == 0.0
+    assert as_run[0]["trajectory_usd"] == 0.0
 
 
 @pytest.mark.skipif(not os.path.isdir(_PROJECT), reason="the Web-Bench checkout is not installed")
@@ -340,8 +373,9 @@ def test_every_candidate_cut_keeps_the_target_out_of_the_learning_phase():
     assert len(rows) == 2
     for label, _learn_rng, _target_rng, guard in rows:
         assert guard["overlap"] == [], label
-        assert guard["stream_ids"] == [], label
         assert guard["statement_hits"] == [], label
-        assert guard["stream_clean"] is True, label
+        assert guard["patch_fields"] == [], label
+        assert guard["ranges_clean"] and guard["statements_clean"], label
+        assert guard["patch_clean"] is True, label
         # the checkout still holds the target's specs: reported, never claimed away
         assert guard["residual"]["specs"], label

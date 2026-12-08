@@ -41,6 +41,11 @@ Usage:
     python scripts/webbench_cut_overlap.py --project ~/te_data/web-bench/projects/expressjs
     python scripts/webbench_cut_overlap.py --learn 1-12 --target 13-16 --costs
     python scripts/webbench_cut_overlap.py --legacy strict      # re-derive 32/65
+
+    # Every candidate cut: its overlap, its costs, and what its learning phase can be handed.
+    # The snapshot is ONE cut's learning tree, so it is read for that cut only.
+    python scripts/webbench_cut_overlap.py --costs --leak-guard \
+        --snapshot ~/te_data/results/_pairs_106/snapshot_expressjs_task16
 """
 import argparse
 import json
@@ -71,6 +76,11 @@ _HELPER_MODULE = re.compile(r"(?:require\(\s*['\"]@web-bench/shop-test-util['\"]
 _SELECTOR_PART = re.compile(r"([.#])([A-Za-z_][\w\-]*\*?)")
 
 DOMAIN_KINDS = ("route", "class", "id")
+
+# The one alternative cut ticket #112 names, in ONE place: what the guard checks (`cuts`) and
+# what it costs (`cost_rows`) must not be able to disagree about which range it is.
+SECOND_CUT_LEARN = list(range(1, 13))
+SECOND_CUT_TARGET = list(range(13, 17))
 
 
 def route_key(raw):
@@ -127,34 +137,18 @@ def spec_tokens(text):
 
 
 def task_tokens(project_dir, task):
-    path = os.path.join(project_dir, "test", "task-%d.spec.js" % task)
-    with open(path, encoding="utf-8", errors="replace") as fh:
-        return spec_tokens(fh.read())
+    return spec_tokens(_read_text(os.path.join(project_dir, "test", "task-%d.spec.js" % task)))
 
 
 def project_tokens(project_dir, tasks):
     return {task: task_tokens(project_dir, task) for task in tasks}
 
 
-def project_statements(project_dir, tasks):
-    """The task descriptions, keyed by number -- from the dataset, never from a spec."""
-    wanted = {"task-%d" % task: task for task in tasks}
-    out = {}
-    with open(os.path.join(project_dir, "tasks.jsonl"), encoding="utf-8",
-              errors="replace") as fh:
-        for line in fh:
-            if not line.strip():
-                continue
-            row = json.loads(line)
-            if row.get("id") in wanted:
-                out[wanted[row["id"]]] = row.get("description") or ""
-    return out
-
-
 def project_task_rows(project_dir):
     """Every row of the stream, in file order -- the dataset's own statements."""
     rows = []
-    with open(os.path.join(project_dir, "tasks.jsonl"), encoding="utf-8", errors="replace") as fh:
+    with open(os.path.join(project_dir, "tasks.jsonl"), encoding="utf-8",
+              errors="replace") as fh:
         for line in fh:
             if line.strip():
                 rows.append(json.loads(line))
@@ -166,50 +160,70 @@ def _read_text(path):
         return fh.read()
 
 
+def project_statements(project_dir, tasks):
+    """The task descriptions, keyed by number -- from the dataset, never from a spec."""
+    wanted = {"task-%d" % task: task for task in tasks}
+    return {wanted[row["id"]]: row.get("description") or ""
+            for row in project_task_rows(project_dir) if row.get("id") in wanted}
+
+
+# What a Web-Bench task row can carry. A row with any other key would need a reader before a
+# cut could be called leak-free, so the guard reports the key set instead of asserting it in
+# prose -- and Web-Bench has no patch field for the target to leak through in the first place.
+TASK_ROW_KEYS = frozenset({"date", "description", "id", "level"})
+
+# Entries that make a directory a PROJECT root rather than an app state. Passing the project
+# (or its solved `src`) as a learning tree is the mistake this catches: the project carries
+# every task's grader spec, and `src` is the answer.
+PROJECT_ROOT_MARKERS = ("tasks.jsonl", "test", "src")
+
+
 def leak_guard(project_dir, learn, target, *, seed_tree=None):
-    """For ONE cut: prove the learning phase is handed none of the target range's material.
+    """For ONE cut: what the learning phase can and cannot be handed from the target range.
 
-    A cut leaks through one of three surfaces, so each is checked rather than assumed:
+    Four surfaces, each stated for exactly what was read:
 
-      stream    the task list staged for the learning range. It must carry no target id and
-                no target statement -- the agent's own prompts are the one surface the
-                staging fully controls.
-      tree      the learning start tree, when one is given (a snapshot). No file in it may
-                carry a target task's spec text or statement, and no solved `src` may sit in
-                it.
-      checkout  the shared dataset on disk, which holds EVERY task's spec, statement and
-                the solved `src` under the project root. Nothing in this repo filters those:
-                an agent that reads outside its workspace by absolute path reaches them.
-                The guard COUNTS them and reports them as a standing residual -- it never
-                reports this surface clean.
+      ranges      the learning and target ranges must be disjoint. This is set arithmetic on
+                  the ranges the caller asked for, NOT a reading of a staged stream: a target
+                  id cannot survive into a task list built from the learning range.
+      statements  no target task's description appears verbatim in a learning task's row. A
+                  MIS-STAGED stream fails here. A target statement repeated in PART does not:
+                  there is no token-level statement diff, and the docstring says so rather
+                  than letting a clean column imply one.
+      patch       the task rows carry no key outside `TASK_ROW_KEYS`. Web-Bench ships no patch
+                  field, so this is the whole patch surface -- checked, not asserted.
+      tree        when a snapshot is given: no file carries a target spec's text or a target
+                  statement, and the directory is not a project root (see
+                  `PROJECT_ROOT_MARKERS`). One snapshot belongs to ONE cut -- `leak_rows` hands
+                  it to that cut alone, because the tree another cut needs is another tree.
 
-    Web-Bench ships no patch field: the task rows are `date`, `description`, `id`, `level`.
-    The grader's spec IS the answer key here, which is why `test/task-<n>.spec.js` is
-    scanned as one.
+    The shared checkout is reported, never proven: it holds EVERY task's spec, statement and
+    the solved `src`, nothing in this repo filters those, and an agent that reads outside its
+    workspace by absolute path reaches them.
     """
     learn_ids = ["task-%d" % task for task in learn]
     target_ids = ["task-%d" % task for task in target]
     rows = project_task_rows(project_dir)
-    by_id = {row.get("id"): row for row in rows}
-    staged = [row for row in rows if row.get("id") in set(learn_ids)]
-    statements = {task: (by_id.get("task-%d" % task) or {}).get("description") or ""
-                  for task in target}
+    statements = project_statements(project_dir, target)
 
     overlapping = sorted(set(learn_ids) & set(target_ids))
-    stream_ids = sorted({row.get("id") for row in staged} & set(target_ids))
-    staged_blob = "\n".join(row.get("description") or "" for row in staged)
+    staging = set(learn_ids)
+    staged_blob = "\n".join(row.get("description") or "" for row in rows
+                            if row.get("id") in staging)
     statement_hits = sorted("task-%d" % task for task, text in statements.items()
                             if text.strip() and text.strip() in staged_blob)
+    patch_fields = sorted({key for row in rows for key in row} - TASK_ROW_KEYS)
 
-    tree_hits, src_exposed = [], False
-    has_tree = bool(seed_tree) and os.path.isdir(seed_tree or "")
+    tree_hits, project_root = [], False
+    has_tree = os.path.isdir(seed_tree) if seed_tree else False
     if has_tree:
         specs = {}
         for task in target:
             path = os.path.join(project_dir, "test", "task-%d.spec.js" % task)
             if os.path.isfile(path):
                 specs[task] = _read_text(path).strip()
-        src_exposed = os.path.isdir(os.path.join(seed_tree, "src"))
+        project_root = any(os.path.exists(os.path.join(seed_tree, marker))
+                           for marker in PROJECT_ROOT_MARKERS)
         for root, _dirs, files in os.walk(seed_tree):
             for name in files:
                 path = os.path.join(root, name)
@@ -232,12 +246,14 @@ def leak_guard(project_dir, learn, target, *, seed_tree=None):
         "learn": learn_ids,
         "target": target_ids,
         "overlap": overlapping,
-        "stream_ids": stream_ids,
         "statement_hits": statement_hits,
+        "patch_fields": patch_fields,
         "tree_hits": tree_hits,
-        "src_exposed": src_exposed,
-        "stream_clean": not overlapping and not stream_ids and not statement_hits,
-        "tree_clean": (not tree_hits and not src_exposed) if has_tree else None,
+        "project_root_passed": project_root,
+        "ranges_clean": not overlapping,
+        "statements_clean": not statement_hits,
+        "patch_clean": not patch_fields,
+        "tree_clean": (not tree_hits and not project_root) if has_tree else None,
         "residual": {
             "specs": residual_specs,
             "statement_tasks": sorted("task-%d" % task for task, text in statements.items()
@@ -251,7 +267,7 @@ def cuts(learn, target):
     """The cuts themselves, independent of seed count -- what a leak guard must hold for."""
     return [
         ("current cut", list(learn), list(target)),
-        ("second cut", parse_range("1-12"), parse_range("13-16")),
+        ("second cut", list(SECOND_CUT_LEARN), list(SECOND_CUT_TARGET)),
     ]
 
 
@@ -527,24 +543,31 @@ def cost_rows(learn, target):
     The seed-0 pilot ran that way on purpose: its tasks 18-20 are descriptive observations, so
     it bought no trajectory. Every row below says which regime it is in.
     """
-    # `paid_usd` is what a campaign has already spent: the seed-0 learning run and its pair,
-    # which are the CURRENT cut's alone. Any other cut has spent nothing.
+    # `paid_usd` is what a campaign has already spent, and only the CURRENT cut has spent it.
+    # The "as run" regime is likewise the current cut's: three of its four pairs are
+    # descriptive observations by decision, which is why it bought no trajectory. Another cut
+    # has neither the spend nor that history, so it gets neither label.
     default_cut = (list(range(1, 17)), list(range(17, 21)))
     this_cut = (list(learn), list(target))
-    paid = SPENT_USD if this_cut == default_cut else 0.0
+    is_default = this_cut == default_cut
+    is_second = this_cut == (list(SECOND_CUT_LEARN), list(SECOND_CUT_TARGET))
+    paid = SPENT_USD if is_default else 0.0
     label = "%s -> %s" % (_range(learn), _range(target))
-    plans = [("cut %s, seed 0 as run (3 of 4 pairs descriptive)" % label,
-              learn, target, 1, 1, 0, paid),
-             ("cut %s, seeds 1-2 only, every pair attested" % label,
-              learn, target, 2, 1, 3, 0.0),
-             ("cut %s, seeds 0-2, every pair attested" % label,
-              learn, target, 3, 1, 3, paid),
-             ("cut %s, seeds 0-2, two repetitions, every pair attested" % label,
-              learn, target, 3, 2, 3, paid),
-             ("second cut 1-12 -> 13-16, seed 0, every pair attested",
-              parse_range("1-12"), parse_range("13-16"), 1, 1, 3, 0.0),
-             ("second cut 1-12 -> 13-16, seeds 0-2, every pair attested",
-              parse_range("1-12"), parse_range("13-16"), 3, 1, 3, 0.0)]
+    plans = []
+    if is_default:
+        plans.append(("cut %s, seed 0 as run (3 of 4 pairs descriptive)" % label,
+                      learn, target, 1, 1, 0, paid))
+    plans += [("cut %s, seeds 1-2 only, every pair attested" % label,
+               learn, target, 2, 1, 3, 0.0),
+              ("cut %s, seeds 0-2, every pair attested" % label,
+               learn, target, 3, 1, 3, paid),
+              ("cut %s, seeds 0-2, two repetitions, every pair attested" % label,
+               learn, target, 3, 2, 3, paid)]
+    if not is_second:
+        plans += [("second cut 1-12 -> 13-16, seed 0, every pair attested",
+                   SECOND_CUT_LEARN, SECOND_CUT_TARGET, 1, 1, 3, 0.0),
+                  ("second cut 1-12 -> 13-16, seeds 0-2, every pair attested",
+                   SECOND_CUT_LEARN, SECOND_CUT_TARGET, 3, 1, 3, 0.0)]
     rows = []
     for label, learn_rng, target_rng, seeds, reps, trajectory, paid in plans:
         plan = campaign(learn_rng, target_rng, seeds, reps, trajectory)
@@ -555,26 +578,38 @@ def cost_rows(learn, target):
 
 
 def leak_rows(project_dir, learn, target, *, seed_tree=None):
-    """Each candidate cut, leak-checked, ready to render or assert on."""
-    return [(label, learn_rng, target_rng,
-             leak_guard(project_dir, learn_rng, target_rng, seed_tree=seed_tree))
-            for label, learn_rng, target_rng in cuts(learn, target)]
+    """Each candidate cut, leak-checked, ready to render or assert on.
+
+    `seed_tree` is ONE cut's learning tree, so it is handed to that cut alone. A second cut
+    inherits no tree: scanning the 1-16 snapshot for a 1-12 -> 13-16 cut would report a
+    surface nobody read, and the tree that cut would need is the state at task 12, which no
+    run has produced. Its row says "not checked", which is the truth.
+    """
+    rows = []
+    for label, learn_rng, target_rng in cuts(learn, target):
+        own_tree = seed_tree if list(learn_rng) == list(learn) else None
+        rows.append((label, learn_rng, target_rng,
+                     leak_guard(project_dir, learn_rng, target_rng, seed_tree=own_tree)))
+    return rows
 
 
 def render_leak(rows):
-    """The leak table: what is PROVEN clean, and what the checkout still holds."""
-    out = ["| Cut | Learning | Target | Staged stream | Learning tree | Residual in the checkout "
-           "|",
-           "| --- | --- | --- | --- | --- | --- |"]
+    """The leak table: what is PROVEN, surface by surface, and what the checkout still holds."""
+    out = ["| Cut | Learning | Target | Ranges | Statements | Patch fields | Learning tree "
+           "| Residual in the checkout |",
+           "| --- | --- | --- | --- | --- | --- | --- | --- |"]
     for label, learn_rng, target_rng, guard in rows:
         tree = ("not checked" if guard["tree_clean"] is None
                 else ("clean" if guard["tree_clean"] else "**LEAK**"))
         residual = "%d spec(s), %d statement(s)%s" % (
             len(guard["residual"]["specs"]), len(guard["residual"]["statement_tasks"]),
             ", solved `src`" if guard["residual"]["solved_src"] else "")
-        out.append("| %s | %s | %s | %s | %s | %s |" % (
+        out.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (
             label, _range(learn_rng), _range(target_rng),
-            "clean" if guard["stream_clean"] else "**LEAK**", tree, residual))
+            "clean" if guard["ranges_clean"] else "**OVERLAP**",
+            "clean" if guard["statements_clean"] else "**LEAK**",
+            "clean" if guard["patch_clean"] else "**%s**" % ", ".join(guard["patch_fields"]),
+            tree, residual))
     return "\n".join(out)
 
 

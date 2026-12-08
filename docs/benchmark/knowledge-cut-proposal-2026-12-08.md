@@ -7,13 +7,18 @@ for interface 1-16 already required. Where it asks for something new, the task i
 and a card cannot name a class its learning phase never saw — the stock is out of reach by
 construction.
 
-This note settles three things before any further paid call: the overlap table per task, at least
-two costed alternatives including the status quo, and an anti-leak guard that holds for each of
-them. Nothing here is read off an A/B result, so it cannot be fitted to the one it interprets.
+This note settles three things before any further paid call: the overlap table per task, the
+alternatives, and an anti-leak guard that holds for each of them. Nothing here is read off an
+A/B result, so it cannot be fitted to the one it interprets.
 
 Reproduce all of it with `experiments/scripts/webbench_cut_overlap.py` — `--costs` for the
 alternatives, `--leak-guard --snapshot <tree>` for the guard, `--legacy strict|lenient` to
 re-derive the two superseded drafts.
+
+**Prices are not in this file.** The cost model behind the alternatives is read off a paid run and
+its ledger, and this repository keeps run-derived figures out of git (`CLAUDE.md`, "No run outputs
+in the repository"). The dollar figure for each row below is published, with the per-task prices it
+rests on, on ticket #106.
 
 ## Method
 
@@ -54,9 +59,9 @@ task-1-16. Shared harness helpers, counted apart: 7 / 10 seen.
 
 The pooled 31 % is the least informative number in the table. Reimbursement, comments/ratings and
 referral do not exist before task 17, so task-19 asks for eighteen tokens of which three were ever
-seen — while task-17 asks for nine of which eight were. **A pooled figure averages a reuse task with
-an implementation task and describes neither.** The last column is what keeps the two apart: "new,
-named by no statement" counts the tokens the task's own statement does not spell out. It is
+seen — while task-17 asks for nine of which eight were. **A pooled figure averages a reuse task
+with an implementation task and describes neither.** The last column is what keeps the two apart:
+"new, named by no statement" counts the tokens the task's own statement does not spell out. It is
 0, 0, 2, 0 — so the low-overlap tasks are implementation of *announced* interfaces, not discovery
 of unannounced ones.
 
@@ -72,69 +77,73 @@ of unannounced ones.
 Distinct domain tokens over the range: **4 / 31 = 13 %**. Helpers, apart: 5 / 7.
 
 **This cut measures less reuse than the status quo, and more discovery**: 8 of its new tokens are
-named by no statement, against 2 for the current cut. Tasks 13-16 introduce the admin portals, the
-wishlist, the cart and the order flow — features 1-12 never touched. A second cut point is
-therefore not the lever it was assumed to be.
+named by no statement, against 2 for the current cut — four times as many. Tasks 13-16 introduce
+the admin portals, the wishlist, the cart and the order flow — features 1-12 never touched. A
+second cut point is therefore not the lever it was assumed to be.
 
-## Alternatives, costed
+## Alternatives
 
-Every figure is read off the one paid campaign of this workload (2026-12-08, seed 0, Vibe,
-`deepseek-v4-1-flash-1017`) and its ledger — never the 0.0247 USD/task historical average, which
-describes the easy end of the benchmark. `trajectory runs` prices the start trees a mid-stream
-range needs: with one tree per seed, only the range's FIRST task begins from an identical state on
-both arms, so the trees before the next three tasks are produced outside the pairs.
+`trajectory runs` prices the start trees a mid-stream range needs: with one tree per seed, only the
+range's FIRST task begins from an identical state on both arms, so the trees before the next three
+tasks are produced outside the pairs — one arm, one task. A row that quoted a full pair count
+without them would price pairs that cannot be attested.
 
-| Alternative | Pairs | Runs | Total USD | Remaining USD | Snapshots |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| current cut, seed 0 as run (3 of 4 pairs descriptive) | 4 | 24 | **1.1221** | 0.0000 | 1 |
-| current cut, seeds 1-2 only, every pair attested | 8 | 54 | **2.6105** | 2.6105 | 8 |
-| current cut, seeds 0-2, every pair attested | 12 | 81 | **3.9158** | 2.7937 | 12 |
-| current cut, seeds 0-2, two repetitions, every pair attested | 24 | 105 | **5.3810** | 4.2589 | 12 |
-| second cut 1-12 → 13-16, seed 0, every pair attested | 4 | 23 | **0.9690** | 0.9690 | 4 |
-| second cut 1-12 → 13-16, seeds 0-2, every pair attested | 12 | 69 | **2.9069** | 2.9069 | 12 |
+| Alternative | Pairs | Runs | Snapshots |
+| --- | ---: | ---: | ---: |
+| current cut, seed 0 as run (3 of 4 pairs descriptive) | 4 | 24 | 1 |
+| current cut, seeds 1-2 only, every pair attested | 8 | 54 | 8 |
+| current cut, seeds 0-2, every pair attested | 12 | 81 | 12 |
+| current cut, seeds 0-2, two repetitions, every pair attested | 24 | 105 | 12 |
+| second cut 1-12 → 13-16, seed 0, every pair attested | 4 | 23 | 4 |
+| second cut 1-12 → 13-16, seeds 0-2, every pair attested | 12 | 69 | 12 |
 
-Against #107's 50 USD global cap, all six fit. The seed-0 row is what has actually been spent:
-1.1221 USD.
+All six fit under #107's 50 USD global cap; their dollar figures are on #106.
 
 ## Anti-leak guard, per cut
 
-`--leak-guard` checks three surfaces, because a cut can leak through any of them. It never reports
-a surface it did not read.
+`--leak-guard` names four surfaces and **reports exactly what it read**. A surface nobody read says
+so; it is never rendered clean.
 
-- **staged stream** — the task list staged for the learning range. No target id, and no target
-  statement text, may appear in it.
-- **learning tree** — the snapshot the arms start from, when one is given. No file may carry a
-  target task's spec text or statement, and no solved `src` may sit inside it.
-- **shared checkout** — the dataset on disk holds EVERY task's spec, statement and the solved
-  `src`. Nothing in this repo filters those: an agent that reads outside its workspace by absolute
-  path reaches them. The guard COUNTS them and reports them as a standing residual.
+- **ranges** — the learning and target ranges must be disjoint. This is set arithmetic on the
+  ranges the caller asked for, not a reading of a staged stream: a target id cannot survive into a
+  task list built from the learning range.
+- **statements** — no target task's description may appear verbatim in a learning task's row. A
+  mis-staged stream fails here. **A target statement repeated only in part does not** — there is no
+  token-level statement diff, and this guard does not pretend to one.
+- **patch fields** — every row's key set must be exactly `{date, description, id, level}`. Web-Bench
+  ships no patch field, so that is the whole patch surface — checked, not asserted in prose.
+- **learning tree** — when a snapshot is given: no file may carry a target spec's text or a target
+  statement, and the directory must not be a project root (`tasks.jsonl`, `test/`, `src/`), which
+  would carry every task's grader spec and the solved `src`.
 
-Web-Bench ships no patch field — its task rows are `date`, `description`, `id`, `level`. The
-grader's spec **is** the answer key here, which is why `test/task-<n>.spec.js` is scanned as one.
+The shared checkout is reported, never proven: it holds every task's spec, statement and the solved
+`src`, nothing in this repo filters those, and an agent that reads outside its workspace by
+absolute path reaches them.
 
-| Cut | Learning | Target | Staged stream | Learning tree | Residual in the checkout |
-| --- | --- | --- | --- | --- | --- |
-| current cut | task-1-16 | task-17-20 | clean | clean | 4 spec(s), 4 statement(s), solved `src` |
-| second cut | task-1-12 | task-13-16 | clean | clean | 4 spec(s), 4 statement(s), solved `src` |
+| Cut | Learning | Target | Ranges | Statements | Patch fields | Learning tree | Residual in the checkout |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| current cut | task-1-16 | task-17-20 | clean | clean | clean | clean | 4 spec(s), 4 statement(s), solved `src` |
+| second cut | task-1-12 | task-13-16 | clean | clean | clean | not checked | 4 spec(s), 4 statement(s), solved `src` |
 
-The learning tree scanned is the attested seed-0 snapshot
-(`snapshot_expressjs_task16`, id `25e181db…`). **Without `--snapshot` the tree surface reports
-"not checked" rather than "clean"** — an unread surface is not a passing one.
+**The second cut's tree is "not checked" and that is the point.** The only snapshot that exists is
+the attested state at task 16. It is the current cut's learning tree; for the second cut it would
+be the *wrong* tree — it already contains 13-16's code — and the tree that cut would need is the
+state at task 12, which no run has produced. One snapshot belongs to one cut, so `--snapshot` is
+read for that cut alone.
 
 ## Recommendation (pending the maintainer's arbitration)
 
 1. **Keep the current cut.** The second cut is measurably worse for the question #107 asks: 13 %
-   overlap against 31 %, and three times as many unannounced new tokens.
+   overlap against 31 %, and four times the unannounced new tokens.
 2. **Report reuse per task, never the pooled figure alone.** 89 % and 17 % sit in the same table; a
    claim about "the range" is a claim about their average, which is a real quantity answering no
    useful question. A reuse verdict is bounded to the tasks that actually reuse (17 and 20).
-3. **Spend any marginal budget on seeds and repetitions, not on a new cut.** At n = 4 pairs per
-   seed the between-task spread dominates; the costed repetition row adds pairs for 1.47 USD and
-   answers the variance risk #107 raises, which a different cut does not.
+3. **Spend any marginal budget on seeds and repetitions, not on a new cut.** At 4 pairs per seed
+   the between-task spread dominates; the repetition row adds twelve pairs and answers the variance
+   risk #107 raises, which a different cut does not.
 4. **State the residual.** The overlap says what the target range *demands*, never whether a proof
    still verifies on the tree after task 16 — that is read from `knowledge.invalid` / `skipped` /
-   `facts` in a run (2 of the pilot's 3 contracts still held) — and never whether reuse saves
-   anything, which is the paired run's business.
+   `facts` in a run — and never whether reuse saves anything, which is the paired run's business.
 
 What would change this recommendation: a cut whose pooled domain overlap clearly exceeds 31 % *and*
 whose new tokens are mostly announced by their statements. Neither property is on offer in 13-16.
