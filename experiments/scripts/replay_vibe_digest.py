@@ -19,6 +19,10 @@ Usage:
 
 Writes `cycles.jsonl` (one line per fold) and `replay.json` (provenance, measures, the
 reconciliation with the recorded state) under `--out`. Diagnostic only: nothing is committed.
+
+Each attempt is measured at the exact pre-retention point -- the consolidated observations
+`session_unit` hands to `_retain` -- so a session that really crossed the budget is reported
+as over budget even though what survives `_retain` never does (#95, PR #105).
 """
 import argparse
 import copy
@@ -31,7 +35,8 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
 
-from tokeneconomizer.knowledge.digest import BUDGET, SESSIONS, citable, unit_chars
+import tokeneconomizer.knowledge.digest as digest_engine
+from tokeneconomizer.knowledge.digest import BUDGET, SESSIONS, citable, session_unit, unit_chars
 from tokeneconomizer.knowledge.provenance import Scope
 from tokeneconomizer.knowledge.stage import Knowledge
 from tokeneconomizer.microskills import distiller as microskills
@@ -75,17 +80,90 @@ def task_dirs(series):
     return sorted(dirs, key=lambda d: int(os.path.basename(d).split("__")[1]))
 
 
-def _unit_row(attempt, unit):
-    """One attempt's digest unit as the replay keeps it: size, whether it filled the budget, and
-    whether the tree it was read in still exists to verify a proof against."""
-    sizes = [unit_chars(u) for u in unit["units"]] if unit else []
+class _RetentionProbe:
+    """Measures what `session_unit` hands to `_retain`, without changing retention.
+
+    `session_unit` resolves `_retain` as a module global at call time, so wrapping the digest
+    module's `_retain` for the duration of one absorb captures the consolidated observations
+    exactly at the pre-retention point (`session["units"] = _retain(_consolidate(...))`) while
+    the original function still decides what stays. The try/finally of the context manager
+    keeps the product module whole even when the absorb raises.
+    """
+
+    def __init__(self):
+        self._original = None
+        self.consolidated = []
+
+    def __enter__(self):
+        self._original = digest_engine._retain
+        probe = self
+
+        def _measured(units):
+            probe.consolidated.append(list(units))
+            return probe._original(units)
+
+        digest_engine._retain = _measured
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        digest_engine._retain = self._original
+        return False
+
+
+def _pre_retain(consolidated):
+    """One session's consolidated observations exactly as `_retain` received them: the pressure
+    the budget was asked to absorb, before anything was dropped."""
+
+    return {"observations": len(consolidated),
+            "chars": sum(unit_chars(u) for u in consolidated),
+            "refs": [ref for u in consolidated for ref in u["refs"]],
+            "comments": sum(len(u.get("comments") or ()) for u in consolidated),
+            "comment_chars": sum(len(c["text"]) for u in consolidated
+                                 for c in (u.get("comments") or ()))}
+
+
+def measure_session(transcript, root, iid, host="vibe", captures=None, scope=None, attempt=None):
+    """Run one session through `session_unit` under the retention probe and return its report
+    row -- the same row `replay` keeps per attempt. The measurement seam the tests drive:
+    pre-retention pressure is captured where `_retain` is called, retention itself unchanged.
+    """
+
+    with _RetentionProbe() as probe:
+        unit = session_unit(transcript, root, iid, host=host, captures=captures,
+                            scope=scope if scope is not None else Scope(root))
+    pre = _pre_retain(probe.consolidated[-1]) if unit is not None and probe.consolidated else None
+    attempt = attempt if attempt is not None else {"id": iid, "transcript": transcript,
+                                                   "root": root}
+    return _unit_row(attempt, unit, pre)
+
+
+def _unit_row(attempt, unit, pre=None):
+    """One attempt's digest unit as the replay keeps it: pre/post-retention sizes, whether the
+    consolidated observations crossed the budget BEFORE `_retain` dropped what did not fit,
+    what retention discarded, and whether the tree it was read in still exists to verify a
+    proof against."""
+
+    retained = unit["units"] if unit else []
+    sizes = [unit_chars(u) for u in retained]
+    if pre is None:
+        pre = {"observations": 0, "chars": 0, "refs": [], "comments": 0, "comment_chars": 0}
+    retained_refs = [ref for u in retained for ref in u["refs"]]
+    retained_comments = sum(len(u.get("comments") or ()) for u in retained)
+    retained_comment_chars = sum(len(c["text"]) for u in retained
+                                 for c in (u.get("comments") or ()))
     return {"attempt": attempt["id"], "transcript": attempt["transcript"],
             "root": attempt["root"], "root_present": os.path.isdir(attempt["root"]),
             "absorbed": unit is not None,
             "observations": len(sizes), "chars": sum(sizes),
-            "citable": sum(1 for u in unit["units"] if citable(u)) if unit else 0,
-            "over_budget": sum(sizes) > BUDGET,
-            "paths": sorted({u["path"] for u in unit["units"]}) if unit else []}
+            "pre_retain_chars": pre["chars"], "pre_retain_observations": pre["observations"],
+            "over_budget": pre["chars"] > BUDGET,
+            "discarded_observations": pre["observations"] - len(sizes),
+            "retained_refs": retained_refs,
+            "discarded_refs": [ref for ref in pre["refs"] if ref not in retained_refs],
+            "discarded_comments": pre["comments"] - retained_comments,
+            "discarded_comment_chars": pre["comment_chars"] - retained_comment_chars,
+            "citable": sum(1 for u in retained if citable(u)),
+            "paths": sorted({u["path"] for u in retained})}
 
 
 def parseable(raw):
@@ -124,10 +202,13 @@ def replay(series, replies):
             for attempt in attempts:
                 # Only this attempt's tree: an observation keeps the root it was read in.
                 stage.workspace = attempt["root"]
-                unit = stage.absorb(os.path.join(run_dir, attempt["transcript"]),
-                                    iid=attempt["id"], captures=None,
-                                    scope=Scope(None, (attempt["root"],)))
-                units.append(_unit_row(attempt, unit))
+                with _RetentionProbe() as probe:
+                    unit = stage.absorb(os.path.join(run_dir, attempt["transcript"]),
+                                        iid=attempt["id"], captures=None,
+                                        scope=Scope(None, (attempt["root"],)))
+                pre = _pre_retain(probe.consolidated[-1]) \
+                    if unit is not None and probe.consolidated else None
+                units.append(_unit_row(attempt, unit, pre))
             stage.workspace = final["root"]
             # The state as admission will see it, before this fold's own tick: taking it here
             # keeps the per-candidate verdicts exact without admitting anything twice.
@@ -197,10 +278,15 @@ def measures(units, cycles, stage):
         "window": SESSIONS, "budget": BUDGET,
         "tasks_folded": len(cycles),
         "attempts_absorbed": len(units),
-        "attempts_without_observation": sum(1 for u in units if not u["observations"]),
+        "attempts_without_observation": sum(1 for u in units if not u["pre_retain_observations"]),
         "sessions_over_budget": sum(1 for u in units if u["over_budget"]),
+        "sessions_truncated": sum(1 for u in units if u["discarded_observations"] > 0),
         "sessions_with_several_observations": sum(1 for u in units if u["observations"] > 1),
-        "largest_session_chars": max((u["chars"] for u in units), default=0),
+        "largest_session_chars": max((u["pre_retain_chars"] for u in units), default=0),
+        "largest_session_chars_retained": max((u["chars"] for u in units), default=0),
+        "discarded_observations": sum(u["discarded_observations"] for u in units),
+        "discarded_refs": sum(len(u["discarded_refs"]) for u in units),
+        "discarded_comment_chars": sum(u["discarded_comment_chars"] for u in units),
         "ticks": len(ticks),
         "ticks_with_unparseable_reply": sum(1 for c in ticks if not c["reply_parseable"]),
         "candidates_parsed": parsed,
@@ -212,11 +298,12 @@ def measures(units, cycles, stage):
         # Several observations in a session that fits are all retained in read order: that is
         # the precondition for a ranking to matter, not the pressure that makes one matter.
         "ranking_observable": any(u["over_budget"] for u in units),
-        "budget_headroom": BUDGET - max((u["chars"] for u in units), default=0),
+        "budget_headroom": BUDGET - max((u["pre_retain_chars"] for u in units), default=0),
         # A proof is verified against the tree the observation was read in. A run that released
         # its trees leaves nothing to verify against, and every candidate then reads as a stale
         # proof -- a corpus gap that must not be mistaken for a code change (#95, #102).
         "roots_present": sum(1 for u in units if u["root_present"]),
+        "roots_missing": sum(1 for u in units if not u["root_present"]),
     }
 
 
@@ -263,8 +350,11 @@ def main():
     print(f"ticks {m['ticks']} ({m['ticks_with_unparseable_reply']} with an unparseable logged "
           f"reply), candidates {m['candidates_parsed']}, admitted {m['admitted_total']}, "
           f"refusals {m['refusals']}")
-    print(f"largest session {m['largest_session_chars']} chars, headroom "
-          f"{m['budget_headroom']}; over budget {m['sessions_over_budget']}; several "
+    print(f"largest session {m['largest_session_chars']} chars before retention "
+          f"({m['largest_session_chars_retained']} retained), headroom {m['budget_headroom']}; "
+          f"over budget {m['sessions_over_budget']}, truncated {m['sessions_truncated']} "
+          f"(discarded observations {m['discarded_observations']}, refs {m['discarded_refs']}, "
+          f"comment chars {m['discarded_comment_chars']}); several "
           f"observations {m['sessions_with_several_observations']}")
     print(f"ranking observable: {m['ranking_observable']}")
     print(f"attempt roots on disk: {m['roots_present']}/{m['attempts_absorbed']}")
