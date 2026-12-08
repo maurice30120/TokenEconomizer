@@ -552,7 +552,9 @@ conclusion may be drawn from the offline stub either.
 A distinct, opt-in benchmark mode validated on 2026-12-07: reuse of a Knowledge stock
 produced natively, measured against a no-injection baseline on identical starting code.
 Without its flags nothing changes — the historical cold path (arms, `--fresh`, cadence,
-results layout) is byte-for-byte what it was, and `tests/test_warm_stock.py` asserts that.
+results layout) behaves exactly as it did, and `tests/test_warm_stock.py` asserts that; the
+only addition anywhere is an always-empty `protocol` column in `scripts/aggregate.py`'s
+output, present on every historical row.
 **Status: offline preparation is complete and tested; NO paid run has happened, no stock has
 been generated yet, and no warm result exists. Nothing below is a measurement.**
 

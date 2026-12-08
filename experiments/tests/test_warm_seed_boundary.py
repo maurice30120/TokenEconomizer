@@ -3,7 +3,7 @@
 
 Web-Bench's evaluator hard-wires its seed: with no init task it copies
 `<projectDir>/src-init` into every task's workspace, and the mere presence of `startTask`
-in the config switches it to the CALIBRATION path, seeding from the solved `<projectDir>/src>`
+in the config switches it to the CALIBRATION path, seeding from the solved `<projectDir>/src`
 (`tools/evaluator/src/settings/bench.ts:134-146`). A mid-stream evaluation range (tasks
 17-20) therefore needs BOTH controls at once: the range must not carry `startTask`, and the
 seed directory itself must be the arm's snapshot copy.
@@ -21,11 +21,13 @@ Everything here is offline: a synthetic Web-Bench checkout, a synthetic git snap
 
 import json
 import os
+import shutil
 import subprocess
 
 import pytest
 
 from te_bench.warm_stock import content_digest_map, fingerprint_tree
+from te_harness import webbench as webbench_mod
 from te_harness.webbench import (_content_map_digest, attest_staged_seed,
                                 evaluator_seed_dir, stage_seed_project, task_range_cfg)
 
@@ -297,3 +299,164 @@ def test_task_range_avoids_starttask_only_because_the_shadow_makes_it_the_whole_
 
     # a prefix range never needed startTask even unstaged (endTask slices from task 1)
     assert task_range_cfg(["task-1", "task-2"], full_stream) == {"endTask": "task-2"}
+
+
+# ---- _EvalSession lifecycle: the shadow outlives the evaluator, and never leaks -----------
+
+
+def _seeded_checkout(tmp_path):
+    """A synthetic checkout that can host a real seeded _EvalSession launch: the fake
+    Web-Bench tree plus the built-evaluator entry file the session checks for."""
+    repo, _proj = _fake_webbench(tmp_path)
+    entry_dir = os.path.join(repo, "apps", "eval", "dist")
+    os.makedirs(entry_dir)
+    with open(os.path.join(entry_dir, "index.js"), "w", encoding="utf-8") as fh:
+        fh.write("// stub evaluator entry\n")
+    snap = _git_snapshot(tmp_path)
+    return repo, snap
+
+
+class _StubHttpd:
+    """Stands in for ThreadingHTTPServer: no socket, no server thread, nothing to leak."""
+
+    def __init__(self, _addr, _handler):
+        self.server_address = ("127.0.0.1", 0)
+
+    def serve_forever(self, **_kw):
+        return
+
+    def shutdown(self):
+        pass
+
+    def server_close(self):
+        pass
+
+
+def _shadow_dirs(repo):
+    return [d for d in os.listdir(os.path.join(repo, "projects"))
+            if "__warmseed-" in d]
+
+
+def test_close_removes_the_shadow_only_after_the_evaluator_process_exits(
+        tmp_path, monkeypatch):
+    """close() signals the evaluator process group FIRST and deletes the shadow project
+    only once the process has exited: the evaluator and its Playwright/serve children
+    still use the shadow directory until then, so removing it first would leave their
+    final writes landing in a deleted tree."""
+    repo, snap = _seeded_checkout(tmp_path)
+    _shadow, shadow_dir = stage_seed_project(repo, "expressjs", snap,
+                                             ["task-17", "task-18"])
+    assert os.path.isdir(shadow_dir)
+
+    events = []
+
+    class _Proc:
+        pid = 4242
+        returncode = None
+
+        def poll(self):
+            return self.returncode
+
+        def wait(self, timeout=None):
+            events.append(("proc.wait", os.path.isdir(shadow_dir)))
+            self.returncode = 0
+            return 0
+
+    proc = _Proc()
+    monkeypatch.setattr(os, "getpgid", lambda pid: 4242)
+
+    def fake_killpg(pgid, sig):
+        # the moment the evaluator is signalled, the shadow must still be on disk
+        events.append(("signal", sig, os.path.isdir(shadow_dir), proc.poll() is None))
+
+    monkeypatch.setattr(os, "killpg", fake_killpg)
+    real_rmtree = shutil.rmtree
+
+    def fake_rmtree(path, **kw):
+        events.append(("rmtree", path, os.path.isdir(path), proc.poll()))
+        return real_rmtree(path, **kw)
+
+    monkeypatch.setattr(shutil, "rmtree", fake_rmtree)
+
+    sess = object.__new__(webbench_mod._EvalSession)
+    sess.seed_shadow_dir = shadow_dir
+    sess.httpd = _StubHttpd(None, None)
+    sess.proc = proc
+    sess._log_fh = open(os.devnull, "w", encoding="utf-8")
+    sess.finished = False
+    sess.close()
+
+    signals = [e for e in events if e[0] == "signal"]
+    rmtree = [e for e in events if e[0] == "rmtree"]
+    assert signals, "the still-live evaluator must be signalled"
+    assert all(e[3] for e in signals), "each signal fires while the process is alive"
+    assert all(e[2] for e in signals), \
+        "the shadow must still exist at the moment the process is signalled"
+    assert len(rmtree) == 1 and rmtree[0][1] == shadow_dir and rmtree[0][2], \
+        "close() removes exactly the shadow, while it still exists"
+    assert rmtree[0][3] is not None, \
+        "the shadow is removed only after the process has exited"
+    assert events.index(rmtree[0]) > max(events.index(s) for s in signals), \
+        "every signal precedes the shadow removal"
+    assert not os.path.exists(shadow_dir)
+
+
+def _inject_launch_failure(monkeypatch, failure):
+    """Force a seeded launch to fail at one of the two points after staging: the
+    attestation (SystemExit, as a divergent seed would) or the evaluator Popen."""
+    if failure == "attestation":
+        def boom(*_a, **_kw):
+            raise SystemExit("webbench seed attestation FAILED, the evaluator was "
+                             "NOT started: the staged seed diverges")
+        monkeypatch.setattr(webbench_mod, "attest_staged_seed", boom)
+        return SystemExit
+    real_popen = subprocess.Popen
+
+    def selective_boom(args, *a, **kw):
+        if "--auto-run" in args:          # only the evaluator spawn fails
+            raise OSError("cannot spawn the evaluator")
+        return real_popen(args, *a, **kw)  # git and friends keep working
+
+    monkeypatch.setattr(webbench_mod.subprocess, "Popen", selective_boom)
+    return OSError
+
+
+def _launch_seeded(repo, snap, session_dir):
+    tasks = [{"instance_id": "task-17"}]
+    return webbench_mod._EvalSession("expressjs", repo, session_dir, retry=2,
+                                     tasks=tasks, node="node", reply_timeout=60,
+                                     seed_tree=snap)
+
+
+@pytest.mark.parametrize("failure", ["attestation", "launch"])
+def test_a_failed_seeded_launch_removes_the_staged_shadow_and_reraises(
+        tmp_path, monkeypatch, failure):
+    """A seeded launch that fails after the shadow was staged must remove it -- no
+    session exists, so no close() will ever run, and the next attempt with the same
+    seed tree would hit 'the shadow project ... already exists' -- and re-raise the
+    original exception unchanged, failing closed with the same diagnostic."""
+    repo, snap = _seeded_checkout(tmp_path)
+    monkeypatch.setattr(webbench_mod, "ThreadingHTTPServer", _StubHttpd)
+    exc_type = _inject_launch_failure(monkeypatch, failure)
+    with pytest.raises(exc_type) as exc:
+        _launch_seeded(repo, snap, str(tmp_path / "session"))
+    if failure == "attestation":
+        assert "attestation FAILED" in str(exc.value)
+    else:
+        assert "cannot spawn the evaluator" in str(exc.value)
+    assert _shadow_dirs(repo) == [], \
+        "a failed launch must not leak the staged shadow on disk"
+
+
+@pytest.mark.parametrize("failure", ["attestation", "launch"])
+def test_a_failed_seeded_launch_keeps_the_shadow_under_te_keep_workspaces(
+        tmp_path, monkeypatch, failure):
+    """TE_KEEP_WORKSPACES=1 preserves a failed launch's shadow as evidence."""
+    monkeypatch.setenv("TE_KEEP_WORKSPACES", "1")
+    repo, snap = _seeded_checkout(tmp_path)
+    monkeypatch.setattr(webbench_mod, "ThreadingHTTPServer", _StubHttpd)
+    exc_type = _inject_launch_failure(monkeypatch, failure)
+    with pytest.raises(exc_type):
+        _launch_seeded(repo, snap, str(tmp_path / "session"))
+    assert len(_shadow_dirs(repo)) == 1, \
+        "TE_KEEP_WORKSPACES=1 keeps the failed launch's shadow on disk"

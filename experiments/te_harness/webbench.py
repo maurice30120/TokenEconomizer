@@ -698,6 +698,24 @@ class _EvalSession:
             ids = [t.get("instance_id") for t in tasks]
             project, self.seed_shadow_dir = stage_seed_project(
                 repo, project, seed_tree, ids)
+        try:
+            self._launch(project, repo, retry=retry, tasks=tasks, node=node,
+                         reply_timeout=reply_timeout, log_level=log_level,
+                         max_workers=max_workers, seed_tree=seed_tree)
+        except BaseException:
+            # A launch that fails after the shadow was staged (a divergent seed or
+            # partial task list in the attestation, an evaluator that will not start)
+            # must not leak it: no session exists, so no close() will ever remove it,
+            # and the next attempt with the same seed tree would hit "the shadow
+            # project ... already exists". Remove it -- unless TE_KEEP_WORKSPACES=1
+            # keeps it as preserved evidence -- and re-raise the original exception
+            # unchanged, so the run still fails closed with the same diagnostic.
+            if self.seed_shadow_dir and os.environ.get("TE_KEEP_WORKSPACES") != "1":
+                shutil.rmtree(self.seed_shadow_dir, ignore_errors=True)
+            raise
+
+    def _launch(self, project, repo, *, retry, tasks, node, reply_timeout,
+                log_level="info", max_workers=4, seed_tree=None):
         self.project = project
         self.seed_tree_src = seed_tree
         self.retry = retry
@@ -860,17 +878,6 @@ class _EvalSession:
 
     def close(self):
         _LIVE_SESSIONS.discard(self)
-        # Shadow-project data/cleanup, explicitly (ticket #106): a seeded run's shadow
-        # lives inside the Web-Bench checkout's projects/ -- that directory must be
-        # WRITABLE -- and the evaluator writes its own eval/ scratch INSIDE the shadow
-        # only; the original project's src/src-init/tasks.jsonl are never touched (the
-        # shadow's other entries are symlinks, and the evaluator only reads them). On
-        # close the whole shadow directory is removed so a pair leaves no seed behind,
-        # unless TE_KEEP_WORKSPACES=1, in which case it stays as preserved evidence
-        # alongside the seed_attestation.json artifact in the session dir. A cold run
-        # (no seed_tree) stages nothing and this is a no-op.
-        if self.seed_shadow_dir and os.environ.get("TE_KEEP_WORKSPACES") != "1":
-            shutil.rmtree(self.seed_shadow_dir, ignore_errors=True)
         try:
             self.httpd.shutdown()
         except Exception:
@@ -894,6 +901,21 @@ class _EvalSession:
             self._log_fh.close()
         except Exception:
             pass
+        # Shadow-project cleanup, explicitly (ticket #106): a seeded run's shadow lives
+        # inside the Web-Bench checkout's projects/ -- that directory must be WRITABLE --
+        # and the evaluator writes its own eval/ scratch INSIDE the shadow only; the
+        # original project's src/src-init/tasks.jsonl are never touched (the shadow's
+        # other entries are symlinks, and the evaluator only reads them). The shadow is
+        # removed only AFTER the evaluator process group has exited (or the kill loop
+        # above has given up): the evaluator and its Playwright/serve children still use
+        # the shadow directory until then, so deleting it first would leave their final
+        # writes landing in a deleted tree. On close the whole shadow directory is
+        # removed so a pair leaves no seed behind, unless TE_KEEP_WORKSPACES=1, in which
+        # case it stays as preserved evidence alongside the seed_attestation.json
+        # artifact in the session dir. A cold run (no seed_tree) stages nothing and this
+        # is a no-op.
+        if self.seed_shadow_dir and os.environ.get("TE_KEEP_WORKSPACES") != "1":
+            shutil.rmtree(self.seed_shadow_dir, ignore_errors=True)
         self.finished = True
 
 
