@@ -661,6 +661,57 @@ decision. The cumulative ledger against the 50 USD global cap of #107 must still
 estimated before each campaign. A zero or invalid stock is a published diagnostic, never
 padded.
 
+**Avoided work (ticket #110) — offline, from traces already recorded, no paid call.** The
+warm report carries the measurement the cost and verdicts cannot: per task, seed and arm,
+the run's tool calls CLASSIFIED (reads with the size of each result, searches, edits, test
+runs, other) in total and per turn; the first call whose result carried a delivered block,
+with that card's id and text; the reads and searches that name a source the card covers,
+counted before and after the injection; and the turns the delivery itself consumed. Nothing
+here records anything new: `scripts/warm_avoided.py` reads the `row.json`, the
+`transcript.jsonl` beside it and the stock the pair was run against.
+
+`scripts/aggregate.py` runs it whenever the aggregated tree holds `warm-stock-v1` rows — a
+pair root aggregates as two arms — writes `warm_avoided_work.csv` beside the two historical
+CSVs, and prints the counters. A cold tree writes the same two files and the same stdout as
+before, byte for byte, and never imports the module.
+
+```bash
+cd experiments
+python scripts/aggregate.py ~/te_data/results/_pairs_106/seed0 --out /path/to/index \
+  --stock /path/to/learning-cell \
+  --avoided-report /tmp/…-warm-report-avoided.md   # OUTSIDE the results tree: the
+                                                   # repository keeps no run outputs
+```
+
+`--stock` (a learning cell root or its JSON; the pair root's `pair_manifest.json` names the
+same one) is what turns a delivered block into a card id and a set of covered sources.
+Without it both print `N/A` instead of a guess. The Markdown report states, and the counters
+hold to, five rules:
+
+* a call is **on a card's sources** only when its own ARGUMENTS name a file or a symbol the
+  card names — never because it happened after the injection, and never from the text of its
+  result;
+* a bare file name several files share (`api.js` is three routes in this workload) is
+  **ambiguous**: counted apart, attributed to nothing;
+* a shell call that both reads and searches, or that probes with a script, is **other**: it
+  is credited to neither;
+* **`N/A`** wherever a trace cannot establish a figure — no transcript, a turn count that
+  disagrees with the row, a block no stock card matches, an arm with no delivery — and never
+  a zero;
+* **turns consumed by the delivery is 0** because the block rides a tool result the agent had
+  already asked for. That is a property of the trace, not a saving, and the report says so.
+
+Because `turns = calls − calls that shared a turn + turns that made no call`, a turn gap at
+constant calls is a BATCHING gap, not extra work; the report prints that identity per arm,
+and the arm with no delivery is the control that says what the covered sources cost WITHOUT a
+card. Targeted tests (`tests/test_warm_avoided_work.py`) cover the three trace shapes the
+ticket names — a delivery then re-reads, a delivery then none, no delivery at all — the
+ambiguous and unmatched-card `N/A`s, and the historical report being unchanged:
+
+```bash
+cd experiments && python -m pytest tests/test_warm_avoided_work.py -q
+```
+
 ## Results
 
 Each lane writes one results tree, `$TOKENECONOMIZER_RESULTS/<agent>_<benchmark>_<model>/`
