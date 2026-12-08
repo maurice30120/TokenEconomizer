@@ -501,7 +501,12 @@ than filing rows with no injection — see the limits below.
 Vibe Knowledge attempts attest `vibe-export-attempt<N>-*/session` relative to the task run
 directory and use each attempt's checkout. The native export stays after workspace cleanup and
 its structured read effects supply evidence; keep workspaces with `TE_KEEP_WORKSPACES=1` when a
-replay needs the original trees. Historical aggregate `transcript.jsonl` is still used for
+replay needs the original trees. From this branch on, `te_harness/swebench.py` logs the WHOLE
+proposer reply in `optimizer_calls.jsonl` (the authorized #95 "log enough to replay" change, not
+a protocol change): `response` in logs written from this SHA on is longer than the
+4 000-character prefix stored in the historical (pre-#95 / #102) corpus, while the field names
+and `response_chars` semantics are unchanged and `truncated` still means
+`stop_reason == "max_tokens"`. Historical aggregate `transcript.jsonl` is still used for
 grading. Missing, unreadable, or misattributed native Vibe data stops measurement before the
 proposer, while a readable session can have no eligible reads. The 2026-12-06 Calculator export
 at 3068d6e lacks these native artifacts and remains historical.
@@ -581,11 +586,21 @@ An offline smoke of the same wiring (stub runner, no agent, no dataset, no model
 add `--runner stub` and point `--results-root` at a scratch tree.
 
 **Validating the stock (offline, no paid call).** `te_bench/warm_stock.py::validate_stock`
-refuses a zero, malformed, unrelated stock, or one whose contracts verify against none of
-the evaluation tree (`--warm-stock` stops the run with that diagnosis before any task, and
-before any runner/preflight is built). `restore_stock_snapshot` copies it under the
-measurement cell's OWN series key and writes `warm_stock_manifest.json` (source, sha256,
-diagnosis, protocol). Targeted tests:
+refuses a zero, malformed or unrelated stock (wrong series, no admission proofs) and --
+whenever the evaluation tree is knowable -- one whose contracts verify against none of that
+tree. On the standalone `--warm-stock` path the tree is resolved by
+`warm_stock._evaluation_root`: `--seed-tree` when given (that IS the tree the agent sees),
+otherwise the Web-Bench project's own `src-init` under `TOKENECONOMIZER_WEBBENCH_PROJECTS`
+(the same env var the adapter and harness already read). A stock that fails there stops the
+run with the diagnosis before any task and before any runner/preflight is built, and the
+driver prints the manifest's `diagnosis.contracts_valid_on_root`. When no tree can be
+resolved (no `--seed-tree`, a non-Web-Bench adapter, or no projects root / no `src-init`)
+the run says so on stdout (`contracts not re-verified on a tree: <reason>`) instead of
+skipping silently; the rest of the gate (structure, provenance, series) still runs, and
+delivery-time revalidation in `after_tool` still fails closed. `scripts/warm_pair.py`
+passes the pair's snapshot as the root on the paired path. `restore_stock_snapshot` copies
+the stock under the measurement cell's OWN series key and writes
+`warm_stock_manifest.json` (source, sha256, diagnosis, protocol). Targeted tests:
 
 ```bash
 cd experiments && python -m pytest tests/test_warm_stock.py tests/test_warm_seed_boundary.py -q

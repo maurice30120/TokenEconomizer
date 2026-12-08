@@ -121,7 +121,35 @@ def validate_stock(state, *, repo, root=None):
             "opt_tokens": state.get("opt_tokens", 0.0), "now": state.get("now", 0)}
 
 
-def restore_stock_snapshot(source, cell_root, repo):
+def _evaluation_root(seed_tree=None, *, repo="", adapter="swebench", environ=None):
+    """The tree the evaluator will actually seed from, as far as it is knowable here.
+
+    Returns (root, reason): `root` is the tree path when it can be resolved, else None
+    together with the reason it cannot. `--seed-tree` IS the tree the agent sees, so it
+    wins when given. Without it, only the Web-Bench seed is resolvable from the
+    experiments layer: the project's own `src-init` under TOKENECONOMIZER_WEBBENCH_PROJECTS
+    -- the same env var `te_bench.adapters.webbench` and `te_harness.webbench` already
+    read, no new one. Any other adapter's seed is not knowable here, and the caller must
+    say so aloud rather than skip the re-verification silently.
+    """
+    if seed_tree:
+        return seed_tree, f"--seed-tree {seed_tree!r}: the tree this run is seeded from"
+    if adapter != "webbench" or not repo:
+        return None, (f"no --seed-tree, and the {adapter!r} adapter's seed of "
+                      f"{repo!r} is not resolvable from the experiments layer")
+    environ = os.environ if environ is None else environ
+    projects = environ.get("TOKENECONOMIZER_WEBBENCH_PROJECTS")
+    if not projects:
+        return None, ("no --seed-tree and TOKENECONOMIZER_WEBBENCH_PROJECTS is unset, "
+                      "so the Web-Bench project's src-init cannot be located")
+    src_init = os.path.join(projects, repo.split("/")[-1] or repo, "src-init")
+    if not os.path.isdir(src_init):
+        return None, (f"no --seed-tree and no src-init at {src_init!r} "
+                      "(is TOKENECONOMIZER_WEBBENCH_PROJECTS the right checkout?)")
+    return src_init, f"the Web-Bench project's own src-init ({src_init})"
+
+
+def restore_stock_snapshot(source, cell_root, repo, root=None):
     """Validate the stock snapshot at `source` and copy it under `cell_root`'s series key.
 
     The destination key is derived from THIS cell (`workspace_id(repo, cell_root)`), so
@@ -129,6 +157,10 @@ def restore_stock_snapshot(source, cell_root, repo):
     the learning cell, and the learning cell's file is left exactly as it was. A
     `warm_stock_manifest.json` beside it records the provenance: source file, its
     sha256, the diagnosis counts and the protocol identity. Returns the manifest dict.
+
+    `root`, when given, is the evaluation tree the stock's contracts are re-verified
+    against (see `_evaluation_root`); `diagnosis.contracts_valid_on_root` in the manifest
+    records how many entries held, or None when no tree was knowable.
     """
     stock_file = _load_stock_file(source)
     with open(stock_file, "rb") as fh:
@@ -137,7 +169,7 @@ def restore_stock_snapshot(source, cell_root, repo):
         state = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, ValueError) as exc:
         raise StockError(f"warm-stock: {stock_file!r} is not readable JSON: {exc}") from exc
-    diagnosis = validate_stock(state, repo=repo)
+    diagnosis = validate_stock(state, repo=repo, root=root)
     series = workspace_id(repo, cell_root)
     dest = stock_path(cell_root, series)
     os.makedirs(os.path.dirname(dest), exist_ok=True)

@@ -58,13 +58,13 @@ def _tasks_file(tmp_path, n=2):
     return str(path)
 
 
-def _driver(results_root, tasks_file, *extra, repo=REPO):
+def _driver(results_root, tasks_file, *extra, repo=REPO, env=None):
     """One real CLI invocation of run_experiment.py, offline via the stub runner."""
     cmd = [sys.executable, DRIVER, "--arm", "knowledge-only", "--agent", "claude",
            "--repo", repo, "--seed", "0", "--adapter", "webbench",
            "--tasks-file", tasks_file, "--results-root", str(results_root),
            "--runner", "stub", *extra]
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=180, env=env)
 
 
 def _learn_cell(tmp_path, repo=REPO, tasks=4):
@@ -201,6 +201,110 @@ def test_an_unrelated_stock_stops_the_measurement_with_a_diagnosis(tmp_path):
     assert done.returncode != 0
     assert "unrelated" in done.stderr
     assert not list(root.rglob("row.json"))
+
+
+# ---- the standalone --warm-stock path re-verifies contracts on the resolved tree -------------
+
+
+def test_evaluation_root_prefers_the_seed_tree_over_everything_else():
+    """`--seed-tree` IS the tree the agent sees, so it wins when given."""
+    root, reason = warm_stock._evaluation_root("/tmp/seed", repo=REPO, adapter="webbench",
+                                               environ={"TOKENECONOMIZER_WEBBENCH_PROJECTS": "/x"})
+    assert root == "/tmp/seed" and "--seed-tree" in reason
+
+
+def test_evaluation_root_falls_back_to_the_webbench_projects_src_init(tmp_path):
+    """Without --seed-tree, the Web-Bench evaluator seeds from the project's own
+    `src-init` under TOKENECONOMIZER_WEBBENCH_PROJECTS (the adapter/harness convention)."""
+    projects = tmp_path / "projects"
+    (projects / REPO / "src-init").mkdir(parents=True)
+    root, reason = warm_stock._evaluation_root(
+        None, repo=f"some-org/{REPO}", adapter="webbench",
+        environ={"TOKENECONOMIZER_WEBBENCH_PROJECTS": str(projects)})
+    assert root == os.path.join(str(projects), REPO, "src-init")
+    assert "src-init" in reason
+
+
+def test_evaluation_root_is_none_with_a_reason_when_no_tree_is_knowable():
+    """No --seed-tree: another adapter's seed is not resolvable here, and neither is a
+    Web-Bench one without the projects root or without the project's src-init."""
+    root, reason = warm_stock._evaluation_root(None, repo=REPO, adapter="swebench", environ={})
+    assert root is None and reason
+    root, reason = warm_stock._evaluation_root(None, repo=REPO, adapter="webbench", environ={})
+    assert root is None and "TOKENECONOMIZER_WEBBENCH_PROJECTS" in reason
+    root, reason = warm_stock._evaluation_root(
+        None, repo=REPO, adapter="webbench",
+        environ={"TOKENECONOMIZER_WEBBENCH_PROJECTS": "/nonexistent-checkout"})
+    assert root is None and "src-init" in reason
+
+
+def test_warm_stock_reverification_stops_the_run_on_a_seed_tree_the_contracts_reject(tmp_path):
+    """Red path: the stock's contracts do not verify against the --seed-tree this run is
+    given, so the run stops with the diagnosis before any task (and before any runner)."""
+    learn_cell, _econ, _runner = _learn_cell(tmp_path)
+    wrong_seed = tmp_path / "wrong-seed"
+    (wrong_seed / "src").mkdir(parents=True)
+    (wrong_seed / "src" / "math.js").write_text(
+        "export function mul(a, b) { return a - b; }\n", encoding="utf-8")
+
+    root = tmp_path / "warm-wrong-seed"
+    done = _driver(root, _tasks_file(tmp_path), "--warm-stock", learn_cell,
+                   "--seed-tree", str(wrong_seed))
+    assert done.returncode != 0
+    assert "contracts verify against" in done.stderr
+    assert not list(root.rglob("row.json")), "no task ran"
+
+
+def test_warm_stock_reverification_passes_and_is_printed_when_the_seed_tree_verifies(tmp_path):
+    """Green path: the stock's contract verifies against the --seed-tree, the run goes on,
+    and the driver prints the manifest's contracts_valid_on_root."""
+    learn_cell, _econ, _runner = _learn_cell(tmp_path)
+    snap = _snapshot(tmp_path)          # holds MATH: the learned contract verifies against it
+
+    root = tmp_path / "warm-ok-seed"
+    done = _driver(root, _tasks_file(tmp_path), "--warm-stock", learn_cell,
+                   "--seed-tree", str(snap))
+    assert done.returncode == 0, done.stderr
+    assert "contracts_valid_on_root=1" in done.stdout
+
+    cell = os.path.join(str(root), "knowledge-only--warm-stock-v1", f"{REPO}_s0")
+    manifest = json.load(open(os.path.join(cell, warm_stock.MANIFEST_NAME), encoding="utf-8"))
+    assert manifest["diagnosis"]["contracts_valid_on_root"] == 1
+
+
+def test_warm_stock_reverifies_on_the_projects_src_init_when_no_seed_tree_is_given(tmp_path):
+    """The fallback tree at driver level: no --seed-tree, but TOKENECONOMIZER_WEBBENCH_PROJECTS
+    resolves a checkout whose expressjs/src-init holds the learned contract's file."""
+    learn_cell, _econ, _runner = _learn_cell(tmp_path)
+    projects = tmp_path / "projects"
+    src_init = projects / REPO / "src-init"
+    (src_init / "src").mkdir(parents=True)
+    (src_init / "src" / "math.js").write_text(MATH, encoding="utf-8")
+
+    env = dict(os.environ)
+    env["TOKENECONOMIZER_WEBBENCH_PROJECTS"] = str(projects)
+    root = tmp_path / "warm-src-init"
+    done = _driver(root, _tasks_file(tmp_path), "--warm-stock", learn_cell, env=env)
+    assert done.returncode == 0, done.stderr
+    assert "contracts_valid_on_root=1" in done.stdout
+
+
+def test_warm_stock_announces_instead_of_skipping_when_no_tree_is_knowable(tmp_path):
+    """Unknown root: the structure/provenance/series gate still runs and the run proceeds,
+    but the missing re-verification is announced on stdout, not silent."""
+    learn_cell, _econ, _runner = _learn_cell(tmp_path)
+    env = dict(os.environ)
+    env.pop("TOKENECONOMIZER_WEBBENCH_PROJECTS", None)
+
+    root = tmp_path / "warm-unknown-root"
+    done = _driver(root, _tasks_file(tmp_path), "--warm-stock", learn_cell, env=env)
+    assert done.returncode == 0, done.stderr
+    assert "contracts not re-verified on a tree:" in done.stdout
+    assert "contracts_valid_on_root=None" in done.stdout
+
+    cell = os.path.join(str(root), "knowledge-only--warm-stock-v1", f"{REPO}_s0")
+    manifest = json.load(open(os.path.join(cell, warm_stock.MANIFEST_NAME), encoding="utf-8"))
+    assert manifest["diagnosis"]["contracts_valid_on_root"] is None
 
 
 # ---- seam 2: the pair launch boundary --------------------------------------------------------

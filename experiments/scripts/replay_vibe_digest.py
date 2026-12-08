@@ -122,6 +122,14 @@ def _pre_retain(consolidated):
                                  for c in (u.get("comments") or ()))}
 
 
+def _last_consolidated_pre_retain(probe, unit):
+    """The pre-retention pressure of the session just absorbed, or None when the absorb
+    produced no unit or no consolidated observation -- the same guard both callers apply."""
+    if unit is None or not probe.consolidated:
+        return None
+    return _pre_retain(probe.consolidated[-1])
+
+
 def measure_session(transcript, root, iid, host="vibe", captures=None, scope=None, attempt=None):
     """Run one session through `session_unit` under the retention probe and return its report
     row -- the same row `replay` keeps per attempt. The measurement seam the tests drive:
@@ -131,7 +139,7 @@ def measure_session(transcript, root, iid, host="vibe", captures=None, scope=Non
     with _RetentionProbe() as probe:
         unit = session_unit(transcript, root, iid, host=host, captures=captures,
                             scope=scope if scope is not None else Scope(root))
-    pre = _pre_retain(probe.consolidated[-1]) if unit is not None and probe.consolidated else None
+    pre = _last_consolidated_pre_retain(probe, unit)
     attempt = attempt if attempt is not None else {"id": iid, "transcript": transcript,
                                                    "root": root}
     return _unit_row(attempt, unit, pre)
@@ -167,8 +175,10 @@ def _unit_row(attempt, unit, pre=None):
 
 
 def parseable(raw):
-    """Whether a logged reply is the whole answer: the harness logs `text[:4000]`, so a longer
-    one is stored cut, and its candidates cannot be replayed from the log (#102 corpus)."""
+    """Whether a logged reply is the whole answer: before #95 the harness logged
+    `text[:4000]`, so a longer reply in the pre-#95 / #102 corpus is stored cut and its
+    candidates cannot be replayed from that log; from this branch on the harness logs the
+    whole reply."""
     try:
         json.loads(raw)
     except ValueError:
@@ -206,8 +216,7 @@ def replay(series, replies):
                     unit = stage.absorb(os.path.join(run_dir, attempt["transcript"]),
                                         iid=attempt["id"], captures=None,
                                         scope=Scope(None, (attempt["root"],)))
-                pre = _pre_retain(probe.consolidated[-1]) \
-                    if unit is not None and probe.consolidated else None
+                pre = _last_consolidated_pre_retain(probe, unit)
                 units.append(_unit_row(attempt, unit, pre))
             stage.workspace = final["root"]
             # The state as admission will see it, before this fold's own tick: taking it here

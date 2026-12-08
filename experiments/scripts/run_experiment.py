@@ -82,7 +82,10 @@ all learning for the measurement (delivery after a tool call stays active). Resu
 filed under `<arm>--warm-stock-v1/` and every row carries `protocol: warm-stock-v1`, so the
 warm mode is never aggregated with the historical cold cells. `--warm-stock` refuses
 `--fresh`; without the flag, cold behaviour (including `--fresh`) is exactly as before. A
-zero, invalid or unrelated stock stops the run with a diagnosis before any task. The
+zero, invalid or unrelated stock stops the run with a diagnosis before any task, and each
+contract is re-verified against the evaluation tree when it is knowable (`--seed-tree`, else
+the Web-Bench project's own `src-init` under `TOKENECONOMIZER_WEBBENCH_PROJECTS`); when no
+tree can be resolved the run says so on stdout instead of skipping the check silently. The
 paired evaluation driver is `scripts/warm_pair.py`.
 
 Three more opt-in flags serve the paired evaluation (ticket #106, risk 2 of #107):
@@ -526,7 +529,7 @@ def main():
                          "Knowledge stock snapshot at PATH (a learning cell root or a "
                          "stock JSON) into this series' own cell, freeze the proposer and "
                          "all learning for the measurement (delivery stays active), and "
-                         "file the results under <arm>--warm-stock with protocol identity "
+                         "file the results under <arm>--warm-stock-v1 with protocol identity "
                          "in every row. Refuses --fresh; a zero/invalid/unrelated stock "
                          "stops the run with a diagnosis before any task. Without this "
                          "flag nothing changes: same cold defaults as always.")
@@ -628,10 +631,20 @@ def main():
         # for a measurement that will not happen): a zero, invalid or unrelated stock
         # stops here with its diagnosis.
         os.makedirs(arm_root, exist_ok=True)
+        # Each contract is re-verified against the tree the evaluator will actually seed
+        # from, when that tree is knowable here (--seed-tree, else the Web-Bench project's
+        # own src-init). When no tree can be resolved the gap is announced, not skipped:
+        # the rest of the gate (structure, provenance, series) still runs, and the
+        # delivery-time revalidation in after_tool still fails closed.
+        eval_root, root_reason = warm_stock._evaluation_root(
+            args.seed_tree, repo=args.repo or repo_tag, adapter=args.adapter)
+        if eval_root is None:
+            print(f"[warm-stock] contracts not re-verified on a tree: {root_reason}")
         manifest = warm_stock.restore_stock_snapshot(
-            args.warm_stock, arm_root, args.repo or repo_tag)
+            args.warm_stock, arm_root, args.repo or repo_tag, root=eval_root)
         print(f"[warm-stock] protocol={warm_stock.PROTOCOL} series={manifest['series']} "
               f"stock={manifest['source']} facts={manifest['diagnosis']['facts']} "
+              f"contracts_valid_on_root={manifest['diagnosis']['contracts_valid_on_root']} "
               f"learning=frozen -> {arm_root}")
 
     adapter = load_adapter(args.adapter, args.tasks_file, args.repo)

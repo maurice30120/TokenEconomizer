@@ -55,8 +55,9 @@ sys.path[:0] = [_EXPERIMENTS, os.path.dirname(_EXPERIMENTS)]
 
 from te_bench import warm_stock                                     # noqa: E402
 from te_bench.warm_stock import (PairLaunchError, PROTOCOL,  # noqa: E402,F401
-                                 arm_entry, check_launch_boundary, fingerprint_tree,
-                                 prepare_arm_copy, reconcile_pair, write_manifest)
+                                 _load_stock_file, arm_entry, check_launch_boundary,
+                                 fingerprint_tree, prepare_arm_copy, reconcile_pair,
+                                 write_manifest)
 
 DRIVER = os.path.join(_EXPERIMENTS, "scripts", "run_experiment.py")
 
@@ -67,7 +68,6 @@ PAIR_ARMS = (("A", "baseline", False), ("B", "knowledge-only", True))
 
 
 def _load_stock_state(stock_source):
-    from te_bench.warm_stock import _load_stock_file
     with open(_load_stock_file(stock_source), encoding="utf-8") as fh:
         return json.load(fh)
 
@@ -78,7 +78,7 @@ def build_manifest(args, snapshot_id, stock_diagnosis):
     return {"protocol": PROTOCOL, "mode": warm_stock.MODE,
             "snapshot": {"path": os.path.abspath(args.snapshot), "id": snapshot_id},
             "stock": {"source": os.path.abspath(args.stock),
-                      "sha256": _file_sha256(_stock_file(args.stock)),
+                      "sha256": _file_sha256(_load_stock_file(args.stock)),
                       "diagnosis": stock_diagnosis},
             "task": {"repo": args.repo, "seed": args.seed, "adapter": args.adapter,
                      "agent": args.agent, "runner": args.runner, "order": args.order,
@@ -86,11 +86,6 @@ def build_manifest(args, snapshot_id, stock_diagnosis):
                      "workload": os.path.abspath(args.workload) if args.workload else None,
                      "limit": args.limit, "task_range": args.task_range},
             "arms": [], "pair_valid": None, "problems": []}
-
-
-def _stock_file(source):
-    from te_bench.warm_stock import _load_stock_file
-    return _load_stock_file(source)
 
 
 def _file_sha256(path):
