@@ -395,7 +395,9 @@ def report_for(series, live=False, model=MODEL, calls=None):
     out["recorded_token_total"] = sum(out["recorded_tokens"].values())
     out["estimated_usd"] = cost_usd(out["recorded_token_total"], model)
     proposer_spent = dict(getattr(report["proposer"], "spent", {}) or {})
-    out["spent_usd"] = (sum(value for value in proposer_spent.values() if value)
+    # `spent` holds EFFECTIVE TOKENS, which are input-equivalents, not dollars: summing them and
+    # calling the total USD reports a five-cent replay as 191 988 USD.
+    out["spent_usd"] = (sum(cost_usd(value, model) for value in proposer_spent.values() if value)
                         if mode == "live" else 0.0)
     out["unpriced_ticks"] = sorted(task for task, value in proposer_spent.items()
                                    if not value) if mode == "live" else []
