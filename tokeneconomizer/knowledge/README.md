@@ -7,7 +7,10 @@ Knowledge is experimental and off by default. Set `knowledge=on` with `te config
 or `TE_KNOWLEDGE=on` to enable it independently of the native mechanisms. It currently
 accepts:
 
-- Claude Code `Read` results with complete-file metadata and matching model-visible content;
+- Claude Code `Read` results with complete-file metadata and matching model-visible content, or
+  a read of a window that the PostToolUse hook captured when it returned: `startLine`/`numLines`
+  state the range, `tool_response.file.content` is the tool's own record of the bytes, and the
+  fold requires both to be the captured ones;
 - Pi `read` results on the active session branch. A complete file read must carry no
   truncation details or notices; a read of part of a file (`offset` and/or `limit`) counts only
   when the PostToolUse hook validated the logged result against the file's bytes immediately
@@ -17,12 +20,19 @@ accepts:
   edit outside that window is caught only when it changes the line count the footer declares.
   This adapter was checked against the locally installed Pi 1.2.0, and the
   result formats against Pi 1.6.0;
-- Copilot `view` file results from session format version 1.0.105, without a range or avoided
-  large output, with telemetry confirming that the whole result reached the model. Files at or
-  above 20 KiB and sessions without the required telemetry are rejected conservatively.
+- Copilot `view` file results from session format version 1.0.105: a whole-file read must carry
+  no range and no avoided large output, with telemetry confirming that the whole result reached
+  the model, while a `view_range` read counts only through the PostToolUse capture taken when it
+  returned -- the range is recomputed from the returned text, which is the only count Copilot
+  gives. Files at or above 20 KiB and sessions without the required telemetry are rejected
+  conservatively;
+- Vibe 3.2.1 `file_system.read_file` results: a read whose structured result says it covered the
+  file is a file proof, and one that returned a window counts only through its capture, whose
+  range is pinned by the file's bytes -- `offset` is zero-based there, and `total_lines`,
+  `next_offset` and `was_truncated` are not trusted for it.
 
 Failed, lossy, transformed and unverifiable reads are ignored, as is a partial read whose
-capture is missing or no longer agrees with its transcript. Captures are kept per Pi session
+capture is missing or no longer agrees with its transcript. Captures are kept per session
 (at most 12 reads and 8 MiB of metadata, expiring after 7 days) and removed after the session
 is folded: each holds only metadata -- the call, the path, the file version, the observed
 range, the result's fingerprint and the proofs computed at read time -- never a copy of the
@@ -32,7 +42,15 @@ that name and layout as a compatibility surface. Several partial reads of one fi
 when they were captured on the same version of the file; after a change in between, the later
 read stands alone. The captured file itself is never stored in
 the observation or in the persisted Knowledge state, where only the excerpt the model received
-appears. Other hosts, Copilot versions and read formats do not yet supply evidence. The Pi and
+appears.
+
+Four hosts have a measured read-time lane: Pi, Vibe 3.2.1's unified `file_system.read_file`,
+Claude Code 2.1.104's `Read`, and Copilot CLI 1.0.119's `view`. Each adapts its own payload
+shape into one rule -- a capture proves a read only when the stored range and the stored result
+fingerprint still agree with what the transcript says the tool returned -- and no host's
+adaptation loosens another's. What remains unsupported is named in
+`docs/PLUGIN.md` §5: Vibe's classic 1-based `read_file`, Copilot versions outside the reader's
+1.0.105 pin, and Claude Code reads of files large enough to be truncated (never measured). The Pi and
 Copilot test fixtures are sanitized local sessions recorded with a simulated model provider;
 their file paths and Pi system prompt were replaced, while the tool calls and results were
 retained.

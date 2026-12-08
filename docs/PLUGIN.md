@@ -762,6 +762,54 @@ was not.)
   call also writes a session log of its own, so side calls stay off until `droid_sidecall` is
   on (or `TE_DROID_SIDECALL=1`).
 
+**Partial reads, per host -- measured 2026-12-07 and 2026-12-08.** Knowledge keeps a read that
+returned only part of a file by capturing it in the post-tool hook, at the instant it returned:
+the window is proved against the file's bytes then, and the proofs of the declarations it crossed
+are computed then, because a file edited before the fold would otherwise prove the wrong thing.
+The capture keeps metadata only -- the call, the path, the file's version, the range, the result's
+fingerprint, and those proofs -- never a copy of the bytes. Every host runs the same rule, and
+each only translates its own payload into it: **a capture proves a read only when the stored range
+and the stored result fingerprint still agree with what the transcript says the tool returned.**
+A read of a whole file keeps the file proof it always had; the capture lane never weakens it.
+
+| host | what a partial read looks like natively | what the read-time hook receives | capture |
+|---|---|---|---|
+| **Pi** (reference) | result text is the body plus a footer, `[N more lines in file. Use offset=K to continue.]` or `[Showing lines A-B of T ...]`; the count is parsed by `knowledge/capture.py` | `tool_name="read"`, `tool_input={path, offset, limit}` (offset **1-based**), `tool_response={content, isError, exit_code}`, `tool_use_id` | **yes** (extended to the other hosts by #108) |
+| **Vibe 3.2.1**, `file_system.read_file` | `structured_content` with `content` (raw text, no gutter, no footer), `offset` (**0-based**), `lines_read`, `file_size_bytes`, `returned_bytes`, `was_truncated`, and *sometimes* `total_lines`/`next_offset` | `tool_name="file_system.read_file"`, `tool_status` (`success`/`failure`), `tool_call_id`, `tool_output` = that structured result, `tool_input={file_path, offset, limit}` -- Vibe renames the log's `path`; **no `isError`, no `tool_use_id`** | **yes** |
+| **Claude Code 2.1.104**, `Read` | `tool_response.file = {filePath, content, numLines, startLine, totalLines}`, raw text and no gutter; `startLine` **1-based** | `tool_name="Read"`, `tool_use_id`, `tool_input={file_path, offset, limit}`; **no `isError`**: a failed read fires `PostToolUseFailure` with `error` and no content | **yes** |
+| **Copilot CLI 1.0.119**, `view` | `toolArgs.view_range=[firstLine, lastLine]`, both **1-based and inclusive**; the result carries the raw text and **no line count at all** | `toolName="view"` (**not** `Read`), `toolCallId`, `toolResult={resultType: "success", textResultForLlm}` | **yes** (window recomputed from the text) |
+
+Measured, in the numbers these answers rest on:
+
+* **Vibe**, 996 unified sessions and 1,526 real read results: `total_lines` and `next_offset` are
+  absent from **398** of them, so neither is required (both are cross-checked when present, and
+  `total_lines` is counted from the file); **52** reads report `was_truncated: false` while
+  starting mid-file, so that flag is read for nothing; the result text is the file's own bytes,
+  each returned line keeping its newline. Vibe counts a newline-terminated file's lines the way an
+  editor does -- 454 for a file this repository counts as 455 -- and the capture stores its own
+  count of the lines it covers, so the stored range still means `offset == 1` and
+  `offset + lines - 1 == total_lines` for the whole file.
+* **Claude Code**, three reads of a 60-line, 1,642-byte file: the content in `tool_response.file`
+  was byte-identical to the file's own slice each time (sha256 match), `totalLines` was **61** --
+  it counts the empty line past the last newline, the same convention Pi's footer uses -- and the
+  *requested* window is not the returned one: `offset=45, limit=100` came back as **17** lines.
+  The hook half is measured; the transcript half (`toolUseResult.file`) is still this
+  repository's own reader, with no real recording to confirm it, so a Claude partial read becomes
+  evidence only when both halves agree.
+* **Copilot CLI**, the same three windows: `textResultForLlm` was byte-identical to Claude's
+  content for each (the two CLIs agree byte for byte), and `view_range=[45, 144]` came back
+  clamped to **17** lines. The payload says `toolName: "view"`, so a matcher copied from Claude
+  Code captures nothing; the window must be recomputed from the returned text, which is the only
+  count Copilot gives.
+
+Three of issue #108's assumptions did not survive that measurement, and the code implements the
+measured facts instead: `offset` is zero-based **only** for the unified `file_system.read_file`
+(Vibe's classic `read_file` is 1-based, with a different result shape -- see §5);
+`total_lines`/`next_offset` are not reliable fields; and `observation.py`'s `offset == 0` test was
+never what excluded partial reads -- a read that starts at the top of a file is a partial read
+with `offset: 0`, while `was_truncated`, `next_offset` and `lines != total` were the conditions
+that did exclude them.
+
 ## 4. State and privacy
 
 All state is local, under `$TOKENECONOMIZER_HOME` (default `~/.tokeneconomizer`), one directory
@@ -919,6 +967,35 @@ open-vocabulary. On a repository you do not trust, leave micro-skills off (the d
 * **Factory Droid (experimental)** — micro-skills, the loop guard and session cost, on 0.233.0
   (macOS). No tool pruning: the TUI has no persistent per-tool setting (Factory issue #65). Side
   calls are off until `droid_sidecall` is on; see `docs/DROID.md`.
+* **Partial reads that cannot be attested.** Four hosts have a measured read-time lane (§3);
+  what remains unproven is named here rather than guessed at.
+  * **Claude Code, large files.** Every measured Claude read was of a 60-line, 1,642-byte file,
+    and whether Claude truncates `tool_response.file.content` for a large one was never measured.
+    The capture is capped by the text the hook received and by `MAX_CAPTURE_BYTES` (8 MiB), and a
+    read whose content is not exactly the file's slice is refused, so a clipped result proves
+    nothing -- but nothing here claims a large Claude read arrives whole.
+  * **Claude Code, the transcript half.** `toolUseResult.file` -- the fold's side of a Claude
+    read -- has only ever been asserted by this repository's own reader: there is no Claude read
+    fixture and no local recording of one. The hook half is measured; a Claude partial read is
+    evidence only where both halves agree, and on a recording this reader mis-parses there is no
+    evidence at all.
+  * **Copilot CLI, the failure value.** `view_range` is a request, and the value `resultType`
+    takes on a *failed* read was never measured. Anything other than `resultType: "success"` is
+    no capture, so an unmeasured failure value can only lose evidence, never invent it.
+  * **Copilot CLI, versions.** The reader pins `copilotVersion == "1.0.105"`, and the capture
+    lane inherits that pin: on the versions measured here (1.0.114, 1.0.119) a Copilot session
+    attests no read at all, whole file or window. Widening the pin is a separate decision about
+    the reader, not part of the capture lane.
+  * **Copilot CLI, hook registration.** The probe's `--plugin-dir` hooks did not fire on 1.0.119
+    (not even the control events); a `settings.json` hook under an isolated `COPILOT_HOME` did.
+    This plugin's registration (`plugin/hooks/copilot-hooks.json`, `plugin/.github/plugin/`) was
+    not changed and is not covered by that measurement.
+  * **Vibe, the classic read tool.** "Vibe" is two read tools. The unified harness's
+    `file_system.read_file` is the one measured and captured; the classic CLI `read_file` returns
+    `{file_path, content, num_lines, start_line, requested_offset, requested_limit, total_lines,
+    was_truncated}` with a **1-based** `offset`, and a capture lane for it would be a different
+    adapter, not a tweak to this one. It has none, so a session that uses it attests complete
+    reads only.
 * **Known gaps:**
   * `codex exec` prints no hook messages, so a headless Codex run shows no notice; `te status`
     counts it afterwards. On Claude Code the notice reaches the conversation and `claude -p`'s
