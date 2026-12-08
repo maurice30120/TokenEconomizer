@@ -175,9 +175,10 @@ def test_a_manifest_loads_the_cell_without_walking_a_directory(december_tree):
     channel, so it has no series and no cadence to advance.
     """
     manifest = corpus_manifest.build(december_tree)
-    stage, units, cycles, key, state = replay.replay_manifest(manifest, str(december_tree))
+    stage, units, cycles, key, corpus = replay.replay_manifest(manifest, str(december_tree))
     assert key == "calculator--c71ee411"
-    assert state.endswith("calculator--c71ee411.json")
+    assert corpus["state"].endswith("calculator--c71ee411.json")
+    assert corpus["cell"] == "knowledge-only/calculator_s0"
     assert [cycle["task"] for cycle in cycles] == ["task-1", "task-2", "task-3"]
     assert len(units) == 3
     # Two roots were released after the run and one survives: the replay says which.
@@ -202,7 +203,7 @@ def test_a_manifest_with_no_corpus_reports_the_missing_roots_and_transcripts(tmp
     "fail or pretend" AC5 forbids.
     """
     manifest = corpus_manifest.build(december_tree)
-    stage, units, cycles, key, _state = replay.replay_manifest(
+    stage, units, cycles, key, _corpus = replay.replay_manifest(
         manifest, str(tmp_path / "no-corpus-here"))
     assert len(cycles) == 3
     measures = replay.measures(units, cycles, stage)

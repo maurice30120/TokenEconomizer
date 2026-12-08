@@ -263,11 +263,16 @@ def replay(series, replies):
 
 
 def replay_manifest(manifest, root):
-    """Fold the manifest's Knowledge cell: the manifest replaces the directory walk."""
+    """Fold the manifest's Knowledge cell, and hand back what the document named.
+
+    Returns `(stage, units, cycles, series, corpus)`; `corpus` is `manifest_corpus`'s own
+    reading, so a caller reports the cell, the attempt count and the state path from the SAME
+    pass it folded -- a second read is a second chance to disagree.
+    """
     corpus = manifest_corpus(manifest, root)
     stage, units, cycles, key = _fold(corpus["key"], corpus["every"], corpus["lines"],
                                       strict=False)
-    return stage, units, cycles, key, corpus["state"]
+    return stage, units, cycles, key, corpus
 
 
 def _fold(key, every, lines, strict=True):
@@ -496,9 +501,7 @@ def main():
         root = args.root or os.path.dirname(os.path.abspath(args.manifest))
         with open(args.manifest, encoding="utf-8") as fh:
             manifest = json.load(fh)
-        corpus = manifest_corpus(manifest, root)
-        stage, units, cycles, key = _fold(corpus["key"], corpus["every"], corpus["lines"],
-                                          strict=False)
+        stage, units, cycles, key, corpus = replay_manifest(manifest, root)
         provenance = {"source": "manifest", "path": os.path.abspath(args.manifest),
                       "root": os.path.abspath(root),
                       "corpus_present": os.path.isdir(os.path.join(root, corpus["cell"])),
