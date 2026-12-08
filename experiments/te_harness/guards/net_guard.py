@@ -237,6 +237,59 @@ def _find_command(node, depth):
     return ""
 
 
+# THE CALL'S ARGUMENTS, NOT A LIST OF THEIR FIELD NAMES.
+#
+# `hook_command` reads a `command` and `hook_path` a `path`/`file_path`/`url`/`query`. A tool
+# that carries its executable or fetchable text in ANY OTHER field therefore names neither, and
+# `decide("")` answers not-blocked: the hook exits 0, `net_guard_blocks` stays 0, every
+# provenance counter reads healthy and nothing is guarded.
+#
+# Measured on the recorded seed-0 phase 1: at task-14 attempt 2 the agent used Vibe's
+# `run_typescript` -- whose one argument is `code` -- to pull `test/task-14.spec.js` and
+# `test/task-13.spec.js`, and the guard let every call through.
+#
+# Adding `code` to a list of field names would rebuild the same defect for the next tool: the
+# list is what was wrong. `_find_command` already argues the fix for its own half -- "searching
+# for a `command` field depends on no key name at all" -- so that walk is used for the whole
+# decision here instead of for one field: every string the call carries goes to `decide`.
+_ARGS_CONTAINERS = ("tool_input", "toolArgs", "input", "arguments", "params")
+_MAX_STRINGS = 2000                  # a pathological payload must not make the hook look hung
+
+
+def tool_strings(payload, depth=4):
+    """Every string the tool call itself carries, whatever the tool and whatever its fields are
+    named. Empty when the payload carries none.
+
+    The call's arguments are read under the envelope spellings the CLIs document: the envelope
+    belongs to the CLI rather than to the tool, so it is the one small surface that can be named
+    -- the tool's own fields cannot, which is the whole point. A payload carrying none of them
+    is walked whole, where coverage matters more than precision. Depth-bounded exactly as
+    `_find_command` is.
+    """
+    if not isinstance(payload, dict):
+        return []
+    roots = [payload[key] for key in _ARGS_CONTAINERS
+             if isinstance(payload.get(key), (dict, list, tuple))]
+    found = []
+    for root in roots or [payload]:
+        _collect_strings(root, depth, found)
+    return found
+
+
+def _collect_strings(node, depth, found):
+    """Append every string at or below `node`, depth- and count-bounded."""
+    if depth < 0 or len(found) >= _MAX_STRINGS:
+        return
+    if isinstance(node, str):
+        found.append(node)
+    elif isinstance(node, dict):
+        for value in node.values():
+            _collect_strings(value, depth - 1, found)
+    elif isinstance(node, (list, tuple)):
+        for value in node:
+            _collect_strings(value, depth - 1, found)
+
+
 def main():
     if os.environ.get("TE_ALLOW_NETWORK_TOOLS", "").strip() in ("1", "true", "yes"):
         return 0
@@ -245,8 +298,17 @@ def main():
     except Exception:
         return 0                      # unreadable input must never wedge the agent
     command = hook_command(payload)
-    target = command or hook_path(payload)
-    blocked, reason = decide(target)
+    # The two named readers first -- their spellings are the documented ones, and `_as_command`
+    # normalizes an argv -- then every other string the call carries, so a tool whose fetch or
+    # shell text sits in a field nobody listed is inspected too.
+    targets = [target for target in (command, hook_path(payload)) if target]
+    targets += tool_strings(payload)
+    blocked, reason, target = False, "", ""
+    for candidate in targets:
+        blocked, reason = decide(candidate)
+        if blocked:
+            target = candidate
+            break
     if not blocked:
         return 0
     path = os.environ.get(LOG_ENV)
