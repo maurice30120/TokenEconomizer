@@ -1,0 +1,86 @@
+{
+ "series": "/Users/dhuyet/te_data/results/vibe_webbench_deepseekv41flash1017/knowledge-only/expressjs_s2",
+ "final_root": "/Users/dhuyet/te_data/results/vibe_webbench_deepseekv41flash1017/knowledge-only/expressjs_s2/20261208T173901Z__015__vibe__task-16__knowledge-only__s2__standalone/ws-attempt2",
+ "reconciliation": {
+  "recorded_state": "/Users/dhuyet/te_data/results/vibe_webbench_deepseekv41flash1017/knowledge-only/expressjs_s2/knowledge_state/expressjs--91f2012ecbe11fc9e9f51a8cb86000899394ac9c61a002e4d3d73625e0b5352f.json",
+  "now": {
+   "replay": 16,
+   "recorded": 16
+  },
+  "last_propose": {
+   "replay": 14,
+   "recorded": 14
+  },
+  "facts": {
+   "replay": 1,
+   "recorded": 0
+  },
+  "digest_sessions": {
+   "replay": [
+    "task-12#attempt1/0",
+    "task-13#attempt1/0",
+    "task-13#attempt2/0",
+    "task-14#attempt1/0",
+    "task-14#attempt2/0",
+    "task-15#attempt1/0",
+    "task-16#attempt1/0",
+    "task-16#attempt2/0"
+   ],
+   "recorded": [
+    "task-12#attempt1/0",
+    "task-13#attempt1/0",
+    "task-13#attempt2/0",
+    "task-14#attempt1/0",
+    "task-14#attempt2/0",
+    "task-15#attempt1/0",
+    "task-16#attempt1/0",
+    "task-16#attempt2/0"
+   ]
+  },
+  "recorded_sessions_have_seq": true
+ },
+ "ticks": [
+  {
+   "task": "task-4",
+   "prompt_chars": 22934
+  },
+  {
+   "task": "task-9",
+   "prompt_chars": 57312
+  },
+  {
+   "task": "task-14",
+   "prompt_chars": 78372
+  }
+ ],
+ "expected_refusals": {
+  "task-4": {
+   "not-in-final-root": 1,
+   "stale-proof": 3
+  },
+  "task-9": {
+   "not-in-final-root": 2,
+   "stale-proof": 2
+  },
+  "task-14": {
+   "not-in-final-root": 1,
+   "stale-proof": 3
+  }
+ },
+ "expected_total": 12,
+ "recorded_tokens": {
+  "task-4": 32850.653333333335,
+  "task-9": 43559.0,
+  "task-14": 46244.653333333335
+ },
+ "mode": "live",
+ "recorded_token_total": 122654.30666666667,
+ "estimated_usd": 0.036796292,
+ "spent_usd": 0,
+ "unpriced_ticks": [],
+ "tick_matches_expected": {
+  "task-4": true,
+  "task-9": true,
+  "task-14": false
+ }
+}

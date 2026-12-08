@@ -29,6 +29,11 @@ runs/
 # are committed rather than regenerated on every run. That ONE file, never `*.jsonl` under
 # `fixtures/`: a wildcard would re-authorize any other run output dropped there later.
 !experiments/tests/fixtures/vibe-20261206-rows.jsonl
+# ...and the #113 refusal study, which is a SCOPED override the maintainer asked for: the two
+# row files under `docs/benchmark/refusals-113/` are the debrief material for the Knowledge
+# refusals, kept in the tree on purpose. Named files, not a wildcard, and nothing else there.
+!docs/benchmark/refusals-113/refusals.jsonl
+!docs/benchmark/refusals-113/refusals-run1.jsonl
 
 # Rendered figures and other local exports are never tracked.
 experiments/figures/

@@ -1,0 +1,85 @@
+{
+ "series": "/Users/dhuyet/te_data/results/vibe_webbench_deepseekv41flash1017/knowledge-only/expressjs_s1",
+ "final_root": "/Users/dhuyet/te_data/results/vibe_webbench_deepseekv41flash1017/knowledge-only/expressjs_s1/20261208T165840Z__015__vibe__task-16__knowledge-only__s1__standalone/ws-attempt2",
+ "reconciliation": {
+  "recorded_state": "/Users/dhuyet/te_data/results/vibe_webbench_deepseekv41flash1017/knowledge-only/expressjs_s1/knowledge_state/expressjs--ff2d1cd58ab2a48308fa3b9b3dc3b600402885422516f5b02e4150130acddff9.json",
+  "now": {
+   "replay": 16,
+   "recorded": 16
+  },
+  "last_propose": {
+   "replay": 14,
+   "recorded": 14
+  },
+  "facts": {
+   "replay": 0,
+   "recorded": 0
+  },
+  "digest_sessions": {
+   "replay": [
+    "task-12#attempt1/0",
+    "task-13#attempt1/0",
+    "task-13#attempt2/0",
+    "task-14#attempt1/0",
+    "task-14#attempt2/0",
+    "task-15#attempt1/0",
+    "task-16#attempt1/0",
+    "task-16#attempt2/0"
+   ],
+   "recorded": [
+    "task-12#attempt1/0",
+    "task-13#attempt1/0",
+    "task-13#attempt2/0",
+    "task-14#attempt1/0",
+    "task-14#attempt2/0",
+    "task-15#attempt1/0",
+    "task-16#attempt1/0",
+    "task-16#attempt2/0"
+   ]
+  },
+  "recorded_sessions_have_seq": true
+ },
+ "ticks": [
+  {
+   "task": "task-4",
+   "prompt_chars": 14936
+  },
+  {
+   "task": "task-9",
+   "prompt_chars": 25842
+  },
+  {
+   "task": "task-14",
+   "prompt_chars": 59435
+  }
+ ],
+ "expected_refusals": {
+  "task-4": {
+   "stale-proof": 1,
+   "not-in-final-root": 2
+  },
+  "task-9": {
+   "stale-proof": 4
+  },
+  "task-14": {
+   "stale-proof": 1,
+   "not-in-final-root": 3
+  }
+ },
+ "expected_total": 11,
+ "recorded_tokens": {
+  "task-4": 19103.666666666664,
+  "task-9": 23826.653333333335,
+  "task-14": 40212.65333333333
+ },
+ "mode": "live",
+ "recorded_token_total": 83142.97333333333,
+ "estimated_usd": 0.024942891999999998,
+ "spent_usd": 0,
+ "unpriced_ticks": [],
+ "tick_matches_expected": {
+  "task-4": false,
+  "task-9": true,
+  "task-14": true
+ }
+}

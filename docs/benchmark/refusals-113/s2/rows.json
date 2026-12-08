@@ -1,0 +1,509 @@
+[
+ {
+  "tick": "task-4",
+  "id": "pug-layout-block",
+  "reason": "stale-proof",
+  "claim": "views/layout.pug declares the `block content` placeholder inside `main.site-main`, and views/home.pug and views/login.pug each `extends layout` and fill that block with their own `h1`; rendering either page therefore emits the layout's doctype, header, main and footer, with the page-specific heading placed where the layout's block sits. The child template supplies the content, the layout supplies the surrounding chrome.",
+  "injection": "To give a new page the app's standard header/footer, create a Pug template that starts with `extends layout` and override `block content` rather than writing a full document; the layout already defines the block, the stylesheet link and the site-header/site-footer markup.",
+  "sources": [
+   "task-3#attempt1/0.1",
+   "task-3#attempt1/0.2",
+   "task-3#attempt1/0.3"
+  ],
+  "paths": [
+   "views/home.pug",
+   "views/layout.pug",
+   "views/login.pug"
+  ],
+  "proofs": [
+   {
+    "path": "views/layout.pug",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "40b29bf8f6df9ad330da8034f41edeeb305dd3b2873587e6583a5b910ff58f60"
+   },
+   {
+    "path": "views/home.pug",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "b488da4caae9b63690c1e9625fdcb7f1fc666b9113b3268b2d729439911d1a59"
+   },
+   {
+    "path": "views/login.pug",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "9e47efbf11d2b096870ff0e40b98033cc83b445582167dd48f1386ed4933d49d"
+   }
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 3,
+   "broken": [
+    "views/layout.pug",
+    "views/home.pug",
+    "views/login.pug"
+   ],
+   "present": [
+    "views/home.pug",
+    "views/layout.pug",
+    "views/login.pug"
+   ],
+   "symbols_resolved": []
+  }
+ },
+ {
+  "tick": "task-4",
+  "id": "render-named-view",
+  "reason": "not-in-final-root",
+  "claim": "index.js sets `views` to the local views directory and `view engine` to pug, then registers app.get('/') and app.get('/login') whose handlers call res.render('home') and res.render('login'); because the engine and views directory are configured on the same app before those handlers run, each render call resolves the template name to views/home.pug and views/login.pug and returns the compiled HTML instead of a static string.",
+  "injection": "New pages are wired by adding an app.get route whose handler calls res.render('<template-name>') matching a file name under views/, relying on the already configured pug view engine and views directory; no absolute template path is needed.",
+  "sources": [
+   "task-1#attempt1/0.2",
+   "task-2#attempt1/0.2",
+   "task-2#attempt1/0.3"
+  ],
+  "paths": [
+   "index.js",
+   "views/home.pug",
+   "views/login.pug"
+  ],
+  "proofs": [
+   {
+    "path": "index.js",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "efc4749330ca06fb38a10dad12e5b693aa796784a797e80bf4dcc93c939e2558"
+   },
+   {
+    "path": "views/home.pug",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "bad8e2af7c4fea4535a5d7faf353f209ad4abd63aa0d8eebb559d0ec2efadd90"
+   },
+   {
+    "path": "views/login.pug",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "73f13a7fe9eb98ade03bb5d99acfb02660c6e0a7ffdb119aa2a6db868941ba37"
+   }
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 3,
+   "broken": [
+    "index.js",
+    "views/home.pug",
+    "views/login.pug"
+   ],
+   "present": [
+    "index.js",
+    "views/home.pug",
+    "views/login.pug"
+   ],
+   "symbols_resolved": []
+  }
+ },
+ {
+  "tick": "task-4",
+  "id": "static-url-css",
+  "reason": "stale-proof",
+  "claim": "index.js mounts express.static over the project's public directory, and views/layout.pug links href=\"/css/style.css\"; the static mount maps that URL path onto public/css/style.css, so every page rendered through the layout loads the stylesheet file from disk through the static middleware rather than through a route handler.",
+  "injection": "Place browser-facing assets under public/ and reference them by their path relative to that directory (e.g. /css/style.css); the existing express.static mount serves them, so no dedicated route is required for a new asset.",
+  "sources": [
+   "task-4#attempt1/0.2",
+   "task-3#attempt1/0.1",
+   "task-3#attempt1/0.4"
+  ],
+  "paths": [
+   "index.js",
+   "public/css/style.css",
+   "views/layout.pug"
+  ],
+  "proofs": [
+   {
+    "path": "index.js",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "94c3a54d883132b571cb22c4de638cfb5f2d6d423ea105f8a8eb2b2efcd90a25"
+   },
+   {
+    "path": "views/layout.pug",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "40b29bf8f6df9ad330da8034f41edeeb305dd3b2873587e6583a5b910ff58f60"
+   },
+   {
+    "path": "public/css/style.css",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "146695e57f078af718fd8cb16a2d958069aa7d19d40e249914abce35b184a7c9"
+   }
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 3,
+   "broken": [
+    "index.js",
+    "views/layout.pug",
+    "public/css/style.css"
+   ],
+   "present": [
+    "index.js",
+    "public/css/style.css",
+    "views/layout.pug"
+   ],
+   "symbols_resolved": []
+  }
+ },
+ {
+  "tick": "task-4",
+  "id": "fixed-header-footer-css",
+  "reason": "stale-proof",
+  "claim": "public/css/style.css defines .site-header and .site-footer with position: fixed against the top and bottom edges and gives .site-main flex: 1 within a column-flex body; those class selectors match the header.site-header and footer.site-footer elements and the main.site-main element emitted by views/layout.pug, so the layout's markup is what pins the header and footer while main absorbs the remaining space.",
+  "injection": "Keep the layout's class names site-header, site-main and site-footer in sync with the stylesheet selectors; new page content belongs inside main.site-main so the fixed header/footer geometry keeps holding, and CSS changes should target those existing classes.",
+  "sources": [
+   "task-3#attempt1/0.1",
+   "task-3#attempt1/0.4"
+  ],
+  "paths": [
+   "public/css/style.css",
+   "views/layout.pug"
+  ],
+  "proofs": [
+   {
+    "path": "views/layout.pug",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "40b29bf8f6df9ad330da8034f41edeeb305dd3b2873587e6583a5b910ff58f60"
+   },
+   {
+    "path": "public/css/style.css",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "146695e57f078af718fd8cb16a2d958069aa7d19d40e249914abce35b184a7c9"
+   }
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 2,
+   "broken": [
+    "views/layout.pug",
+    "public/css/style.css"
+   ],
+   "present": [
+    "public/css/style.css",
+    "views/layout.pug"
+   ],
+   "symbols_resolved": []
+  }
+ },
+ {
+  "tick": "task-9",
+  "id": "db-module-bootstrap",
+  "reason": "not-in-final-root",
+  "claim": "In routes/products/api.js the module is obtained by require('../../libs/db'), which resolves to libs/db.js: that module constructs a single new sqlite3.Database(process.env.DB_HOST), reads libs/setup.sql with fs.readFileSync(path.join(__dirname, 'setup.sql')) and immediately calls db.exec(setup) before module.exports = db. Because the export is the same object that received the schema statements, every consumer of the export (the products router's db.run/db.all calls, index.js's db.all for the /products page) queries one shared connection whose setup.sql CREATE TABLE has been queued at load time.",
+  "injection": "When adding data access, require the existing libs/db export rather than constructing another sqlite3.Database, and add table DDL to libs/setup.sql so it is executed by db.exec on load; queries issued through the shared export then run against the products schema created there.",
+  "sources": [
+   "task-6#attempt1/0.3",
+   "task-6#attempt1/0.8",
+   "task-6#attempt1/0.2"
+  ],
+  "paths": [
+   "libs/db.js",
+   "libs/setup.sql",
+   "routes/products/api.js"
+  ],
+  "proofs": [
+   {
+    "path": "libs/db.js",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "b33fd47948ec9505368437cd446d6fc715886cd7bcbd8ea52774c89ec5bc18aa"
+   },
+   {
+    "path": "libs/setup.sql",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "25eab9fc57ccc4b540e549d353e26c943d1660eb17e484a160ea0dbbc8a8bf49"
+   },
+   {
+    "path": "routes/products/api.js",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "27fd23e7021fe157b6508cf0417e1539fbba1e9b3d2ba2201ef8452c166c0952"
+   }
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 3,
+   "broken": [
+    "libs/setup.sql"
+   ],
+   "present": [
+    "libs/db.js",
+    "libs/setup.sql",
+    "routes/products/api.js"
+   ],
+   "symbols_resolved": []
+  }
+ },
+ {
+  "tick": "task-9",
+  "id": "products-router-mount",
+  "reason": "stale-proof",
+  "claim": "index.js requires './routes/products/api' and mounts the express.Router() that file exports via app.use('/api/products', productsRouter), placed after app.use(express.json()); a POST to /api/products is therefore dispatched to router.post('/') in routes/products/api.js, which destructures name, price, image, description and quantity from req.body, passes them as the parameter array of db.run('INSERT INTO products ...'), and on the sqlite3 callback replies res.json({ success: true, data: { id: this.lastID } }).",
+  "injection": "Add product endpoints as handlers on the Router exported from routes/products/api.js and pick their mount path in the app.use call in index.js; the handler can read a JSON body only because express.json() is registered on the app before the router mount.",
+  "sources": [
+   "task-6#attempt1/0.0",
+   "task-6#attempt1/0.2",
+   "task-4#attempt1/0.2"
+  ],
+  "paths": [
+   "index.js",
+   "routes/products/api.js"
+  ],
+  "proofs": [
+   {
+    "path": "index.js",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "348c36125bd84d16af8ea51b74e2bef47572af04ba40218cd866897ecf6efb7f"
+   },
+   {
+    "path": "routes/products/api.js",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "27fd23e7021fe157b6508cf0417e1539fbba1e9b3d2ba2201ef8452c166c0952"
+   },
+   {
+    "path": "index.js",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "94c3a54d883132b571cb22c4de638cfb5f2d6d423ea105f8a8eb2b2efcd90a25"
+   }
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 3,
+   "broken": [
+    "index.js",
+    "index.js"
+   ],
+   "present": [
+    "index.js",
+    "routes/products/api.js"
+   ],
+   "symbols_resolved": []
+  }
+ },
+ {
+  "tick": "task-9",
+  "id": "products-view-locals",
+  "reason": "stale-proof",
+  "claim": "index.js's app.get('/products') calls db.all('SELECT * FROM products ORDER BY id ASC') and hands the callback rows to res.render('products', { products: rows }), falling back to { products: [] } when err is set; views/products.pug consumes that local through '- var productList = products || []' and the 'each product in productList' loop, emitting div.product-card with id 'product_card_' + product.id containing img.product-image, div.product-name and div.product-price, so the fields rendered per card are the columns of the rows produced by the route's query.",
+  "injection": "To change the products page, change the row set passed as the products local from index.js and reference the same row fields inside the each-loop in views/products.pug; the products || [] guard makes the template tolerant of the missing-array case, and the route already supplies an empty array on query error.",
+  "sources": [
+   "task-6#attempt1/0.0",
+   "task-6#attempt1/0.4"
+  ],
+  "paths": [
+   "index.js",
+   "views/products.pug"
+  ],
+  "proofs": [
+   {
+    "path": "index.js",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "348c36125bd84d16af8ea51b74e2bef47572af04ba40218cd866897ecf6efb7f"
+   },
+   {
+    "path": "views/products.pug",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "005c73df2227da0df0ad6a055dd151b80ca507b8d7acdabfeea17b4ed1b2496b"
+   }
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 2,
+   "broken": [
+    "index.js",
+    "views/products.pug"
+   ],
+   "present": [
+    "index.js",
+    "views/products.pug"
+   ],
+   "symbols_resolved": []
+  }
+ },
+ {
+  "tick": "task-9",
+  "id": "login-form-locals",
+  "reason": "stale-proof",
+  "claim": "views/login.pug posts a form.login-form to action=\"/login\" with method=\"post\" whose inputs carry name=\"username\" and name=\"password\", and index.js's app.post('/login') reads exactly those keys out of req.body (parsed by the express.urlencoded middleware registered on the app) to look the user up; on failure and on error it re-renders 'login' with { error: 'Login Failed', username }, locals that views/login.pug binds as '- var typedUsername = username || ''' for the username input value and 'if error p.login-error= error', while success signs a token and sets res.cookie(TOKEN_KEY, token, ...) before res.redirect('/').",
+  "injection": "Keep the input name attributes in views/login.pug aligned with the keys destructured from req.body in app.post('/login'), and change the rendered failure state by adjusting the error/username locals passed to res.render('login', ...), which the template displays through .login-error and the pre-filled username value.",
+  "sources": [
+   "task-8#attempt1/0.0",
+   "task-8#attempt1/0.1"
+  ],
+  "paths": [
+   "index.js",
+   "views/login.pug"
+  ],
+  "proofs": [
+   {
+    "path": "views/login.pug",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "4e4d29a3426c27d7a5b6e3204d75bd37d5f6b7352adf8c6b1752560c7cb6ae3e"
+   },
+   {
+    "path": "index.js",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "f08bf91acb370a1a1301f44f6b1bf78a15471a72fb4e08e50e2e4b2de8444c66"
+   }
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 2,
+   "broken": [
+    "views/login.pug",
+    "index.js"
+   ],
+   "present": [
+    "index.js",
+    "views/login.pug"
+   ],
+   "symbols_resolved": []
+  }
+ },
+ {
+  "tick": "task-14",
+  "id": "register-default-coin",
+  "reason": "stale-proof",
+  "claim": "index.js's POST /register handler calls createUser(username, password) with only those two arguments, leaving the coin argument to createUser's default parameter (coin = INITIAL_COIN, with INITIAL_COIN = 1000 in libs/auth.js), which then binds that value into the INSERT INTO users (username, password, role, coin) statement \u2014 so the starting balance of a registered account is supplied by the helper's default, not by the route.",
+  "injection": "The initial coin for a new user lives in createUser's default parameter in libs/auth.js; the registration call site in index.js must keep passing only username and password (or be changed together with the helper) so the 1000-coin default is not silently overridden by a literal passed from the route.",
+  "sources": [
+   "task-14#attempt1/0.0",
+   "task-14#attempt1/0.3"
+  ],
+  "paths": [
+   "index.js",
+   "libs/auth.js"
+  ],
+  "proofs": [
+   {
+    "path": "index.js",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "f3d531346acba74b236db17b2378a7cc463f577bf274815942cdbce1bdeb683e"
+   },
+   {
+    "path": "libs/auth.js",
+    "symbol": "createUser",
+    "kind": "symbol",
+    "sha256": "a1a0fb7365d34a470a177a17464ef095d7b6f9a2c254f1f5096a57b630cb2e1f"
+   }
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 2,
+   "broken": [
+    "index.js"
+   ],
+   "present": [
+    "index.js",
+    "libs/auth.js"
+   ],
+   "symbols_resolved": [
+    "libs/auth.js"
+   ]
+  }
+ },
+ {
+  "tick": "task-14",
+  "id": "locals-currentuser-layout",
+  "reason": "stale-proof",
+  "claim": "An app-level middleware in index.js assigns res.locals.currentUser = await getUserFromRequest(req) on every request, and views/layout.pug derives layoutUser from that currentUser local (falling back to the page's user local) before branching between the .header-username dropdown and the .header-go-login button \u2014 so the shared header reflects login state on every page without any route passing a user into it.",
+  "injection": "Pages rendered through layout.pug inherit login state from the res.locals.currentUser middleware, so new routes need no session wiring for the header; layout.pug prefers currentUser over the route's own user local, so a route that must override the header has to change that precedence, not just pass a user.",
+  "sources": [
+   "task-14#attempt1/0.0",
+   "task-14#attempt1/0.8"
+  ],
+  "paths": [
+   "index.js",
+   "views/layout.pug"
+  ],
+  "proofs": [
+   {
+    "path": "index.js",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "f3d531346acba74b236db17b2378a7cc463f577bf274815942cdbce1bdeb683e"
+   },
+   {
+    "path": "views/layout.pug",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "0a27d5e546c38a6ac41fc050129e661151f0658c94e3a6f0e5edb12795d7d063"
+   }
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 2,
+   "broken": [
+    "index.js",
+    "views/layout.pug"
+   ],
+   "present": [
+    "index.js",
+    "views/layout.pug"
+   ],
+   "symbols_resolved": []
+  }
+ },
+ {
+  "tick": "task-14",
+  "id": "iscurrentuser-recharge-gate",
+  "reason": "not-in-final-root",
+  "claim": "index.js's GET /profile/:username passes isCurrentUser = user.username === profile.username alongside profile, and views/profile.pug reads it back with a typeof guard into rechargeIsVisible, so the .recharge-form holding button.recharge-button is emitted only on one's own profile while the same template stays renderable when the local is absent (the profile-not-found branch re-renders without it).",
+  "injection": "Visibility of the profile recharge control is decided by the isCurrentUser local supplied by the profile route, not derived inside the template; the template's typeof check means a caller that omits the local silently drops the button instead of failing, so any new render site for profile.pug must pass isCurrentUser explicitly.",
+  "sources": [
+   "task-14#attempt1/0.0",
+   "task-13#attempt1/0.8"
+  ],
+  "paths": [
+   "index.js",
+   "views/profile.pug"
+  ],
+  "proofs": [
+   {
+    "path": "index.js",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "f3d531346acba74b236db17b2378a7cc463f577bf274815942cdbce1bdeb683e"
+   },
+   {
+    "path": "views/profile.pug",
+    "symbol": null,
+    "kind": "file",
+    "sha256": "6458f2e6feac8bc60ff61f5ae95a9f367768508f749f5f176aea0b3a1102417e"
+   }
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 2,
+   "broken": [
+    "index.js"
+   ],
+   "present": [
+    "index.js",
+    "views/profile.pug"
+   ],
+   "symbols_resolved": []
+  }
+ }
+]
