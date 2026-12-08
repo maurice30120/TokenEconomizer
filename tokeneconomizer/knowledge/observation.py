@@ -97,7 +97,7 @@ def _host_reads(events, root, host, captures, scope):
         return _copilot_reads(events, scope)
     if host == "vibe":
         return _vibe_reads(events, scope, captures)
-    return _claude_reads(events, scope) if host == "claude" else []
+    return _claude_reads(events, scope, captures) if host == "claude" else []
 
 
 def _vibe_records(path):
@@ -175,8 +175,9 @@ def _vibe_file_proof(origin, path, data, content):
     return file_proof(origin, path, content.encode("utf-8"), complete=True)
 
 
-def _claude_reads(events, scope):
+def _claude_reads(events, scope, captures=None):
     calls, found = {}, []
+    captured = load_captures(captures) if captures else {}
     for position, event in enumerate(events):
         blocks = (event.get("message") or {}).get("content") or []
         if not isinstance(blocks, list):
@@ -197,23 +198,36 @@ def _claude_reads(events, scope):
                 continue
             content = file.get("content")
             path = args.get("file_path")
+            start, lines = file.get("startLine"), file.get("numLines")
             if (meta.get("type") != "text" or not isinstance(path, str)
                     or file.get("filePath") != path
-                    or args.get("offset") is not None or args.get("limit") is not None
                     or not isinstance(content, str) or "\ufffd" in content
-                    or not _visible_complete(content, block.get("content"),
-                                             file.get("totalLines"))
                     or file.get("truncatedByTokenCap") or file.get("originalSize")
-                    or file.get("startLine") != 1
-                    or type(file.get("totalLines")) is not int
-                    or file.get("numLines") != file.get("totalLines")
-                    or file.get("totalLines") not in
-                       (len(content.splitlines()), len(content.split("\n")))):
+                    or type(start) is not int or type(lines) is not int
+                    or start < 1 or lines < 1):
                 continue
             origin = scope.origin(path)
-            proof = origin and file_proof(origin, path, content.encode("utf-8"), complete=True)
-            if proof:
-                found.append((position, _complete(scope, origin, proof, content, content)))
+            if origin is None:
+                continue
+            if (args.get("offset") is None and args.get("limit") is None
+                    and start == 1
+                    and _visible_complete(content, block.get("content"),
+                                          file.get("totalLines"))
+                    and type(file.get("totalLines")) is int
+                    and lines == file.get("totalLines")
+                    and file.get("totalLines") in
+                       (len(content.splitlines()), len(content.split("\n")))):
+                proof = file_proof(origin, path, content.encode("utf-8"), complete=True)
+                if proof:
+                    found.append((position, _complete(scope, origin, proof, content, content)))
+                    continue
+            # A read of a window is evidence only through the capture taken when it returned:
+            # `startLine`/`numLines` state the range, and the capture must hold that same range
+            # over that same text. The rendered gutter text is not the record, so it is not read.
+            partial = _captured_read(scope, captured.get(block.get("tool_use_id")), content,
+                                     window=(start, lines))
+            if partial:
+                found.append((position, partial))
     return found
 
 

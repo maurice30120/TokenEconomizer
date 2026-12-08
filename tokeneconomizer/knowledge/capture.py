@@ -12,10 +12,12 @@ replace what the read saw; the fold checks the transcript against that metadata 
 proofs as they were computed.
 
 Each host states its window differently -- Pi in a footer appended to the result text, Vibe in
-the structured result's own `offset` and `lines_read` -- so each has one `_<host>_read` function
-that reads the payload and returns a `_Read`: the call, the path, the result text, and a window
-function over the file's bytes. Everything after that point is the same code for every host, so a
-new host adapts a shape here instead of growing a second engine.
+the structured result's own zero-based `offset` and `lines_read`, Claude Code in the 1-based
+`startLine`/`numLines` its result carries, Copilot CLI only in the text it returned -- so each
+has one `_<host>_read` function that reads the payload and returns a `_Read`: the call, the
+path, the result text, and a window function over the file's bytes. Everything after that point
+is the same code for every host, so a new host adapts a shape here instead of growing a second
+engine.
 
 Anything the hook cannot pin down -- a lossy result, a footer whose counts disagree, a window
 that is not there, text that is not the file's own bytes -- yields no match, and no proof.
@@ -39,7 +41,7 @@ EXPIRE_SECONDS = 7 * 24 * 3600        # older session directories go
 # The hosts whose read-time lane is measured: each has a `_<host>_read` shape below, and only
 # they are asked for a capture. A host missing here is not attested -- it keeps whatever read
 # evidence its transcript proves on its own, and no read-time metadata.
-CAPTURE_HOSTS = ("pi", "vibe")
+CAPTURE_HOSTS = ("pi", "vibe", "claude")
 
 # One read, as its host states it: the call it answers for, the file, the result text whose
 # fingerprint ties it to the transcript, and how to recover the window from the file's bytes.
@@ -282,6 +284,68 @@ def _pi_read(payload):
     return _Read(call_id, args["path"], text, lambda data: match_read(text, data, offset, limit))
 
 
+def _line_window(content, data, first, lines=None):
+    """`content` as lines `first..` of the file's own text, joined, or None.
+
+    Claude Code and Copilot CLI both return a window as the file's lines joined by newlines --
+    no gutter, no footer, and no newline past the last line returned -- and both state the
+    window in 1-based line numbers, which is the convention `symbol_proofs_in` and the digest
+    already use. `lines` is passed when the host states the count (Claude); a host that states
+    none (Copilot) has it counted from the text itself, and the join is what checks it.
+    """
+    if not isinstance(content, str) or type(first) is not int or first < 1:
+        return None
+    try:
+        every = data.decode("utf-8").split("\n")
+    except UnicodeDecodeError:
+        return None
+    if lines is None:
+        lines = len(content.split("\n"))
+    if type(lines) is not int or lines < 1:
+        return None
+    last = first + lines - 1
+    if last > len(every) or "\n".join(every[first - 1:last]) != content:
+        return None
+    return {"offset": first, "lines": lines, "total_lines": len(every),
+            "complete": first == 1 and last == len(every)}
+
+
+def _claude_read(payload):
+    """One Claude Code `Read`, as measured on 2.1.104.
+
+    `tool_response.file` is the tool's own record: the raw text of the window plus the counts it
+    returned. The requested `offset`/`limit` are deliberately not read -- Claude clamps them
+    (`offset=45, limit=100` came back as 17 lines at EOF) -- and `totalLines` counts the empty
+    line past a file's last newline, which is the convention this module already stores. A read
+    that failed never reaches here: it fires `PostToolUseFailure`, with no content and no
+    `isError` field.
+    """
+    response, args = payload.get("tool_response"), payload.get("tool_input")
+    if (payload.get("tool_name") != "Read" or not isinstance(response, dict)
+            or response.get("type") != "text" or not isinstance(args, dict)):
+        return None
+    call_id, path, file = payload.get("tool_use_id"), args.get("file_path"), response.get("file")
+    if (not isinstance(call_id, str) or not call_id or not isinstance(path, str)
+            or not isinstance(file, dict)):
+        return None
+    content, named = file.get("content"), file.get("filePath")
+    if not isinstance(content, str) \
+            or (isinstance(named, str) and os.path.isabs(named)
+                and os.path.realpath(named) != os.path.realpath(path)):
+        return None
+    start, lines, total = file.get("startLine"), file.get("numLines"), file.get("totalLines")
+    if type(start) is not int or type(lines) is not int or type(total) is not int:
+        return None
+    return _Read(call_id, path, content,
+                 lambda data: _claude_window(content, data, start, lines, total))
+
+
+def _claude_window(content, data, start, lines, total):
+    """The window Claude states, once the file's own bytes confirm its counts."""
+    window = _line_window(content, data, start, lines)
+    return window if window and window["total_lines"] == total else None
+
+
 def _vibe_read(payload):
     """One unified-harness Vibe `file_system.read_file`.
 
@@ -359,7 +423,7 @@ def _vibe_window(response, text, data):
             "complete": first == 1 and last == total}
 
 
-_SHAPES = {"pi": _pi_read, "vibe": _vibe_read}
+_SHAPES = {"pi": _pi_read, "vibe": _vibe_read, "claude": _claude_read}
 
 
 
