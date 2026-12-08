@@ -560,8 +560,11 @@ Without its flags nothing changes — the historical cold path (arms, `--fresh`,
 results layout) behaves exactly as it did, and `tests/test_warm_stock.py` asserts that; the
 only addition anywhere is an always-empty `protocol` column in `scripts/aggregate.py`'s
 output, present on every historical row.
-**Status: offline preparation is complete and tested; NO paid run has happened, no stock has
-been generated yet, and no warm result exists. Nothing below is a measurement.**
+**Status: offline preparation is complete and tested; a bounded seed-0 pilot ran on
+2026-12-08 (16 learning tasks, then one A/B pair on tasks 17–20 measured from one
+attested snapshot). Its numbers are recorded against #106 and are not reproduced here.
+At that size — one seed, four tasks, a three-entry stock — no gain is claimed and none
+is established.**
 
 Everything lives in `experiments/`; the engine, prompts, proofs, admission and the cold
 protocol are untouched.
@@ -648,13 +651,15 @@ marks the pair invalid in `pair_manifest.json`, traces kept. The shadow director
 removed when the session closes unless `TE_KEEP_WORKSPACES=1`, which preserves it (with
 `seed_attestation.json` and the attempt roots) as evidence.
 
-**Still gated before any paid execution:** the stock must first be produced natively
-(phase 1) and pass `validate_stock` against the actual evaluation tree — it does not
-exist yet; the 16/17 cut's recurrence has NOT been verified offline yet (check source
-recurrence and proof stability before any paid call, per #106); the cumulative ledger
-against the 50 USD global cap of #107 must be estimated before each campaign; and the
-maintainer's explicit authorization is required — `ready-for-agent` covers the offline
-preparation only. A zero or invalid stock is a published diagnostic, never padded.
+**Still gated:** the 16/17 cut has been checked offline — it covers the recurrence of
+the interface the earlier tasks already required and proof stability at the cut — and
+that result lives with #106. The stock now exists: 3 entries, 2 of whose contracts still
+held when re-verified on the tree after task 16 (the third pointed at `index.js`,
+rewritten since). What remains gated is the repetition on seeds 1/2, any paid extension
+beyond this bounded pilot, and any product adoption, which is a separate maintainer
+decision. The cumulative ledger against the 50 USD global cap of #107 must still be
+estimated before each campaign. A zero or invalid stock is a published diagnostic, never
+padded.
 
 ## Results
 
