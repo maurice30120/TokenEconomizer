@@ -1,0 +1,123 @@
+{
+ "final_roots": {
+  "expressjs_s0": "/Users/dhuyet/te_data/results/vibe_webbench_deepseekv41flash1017/knowledge-only/expressjs_s0/20261208T120626Z__015__vibe__task-16__knowledge-only__s0__standalone/ws-attempt2",
+  "expressjs_s1": "/Users/dhuyet/te_data/results/vibe_webbench_deepseekv41flash1017/knowledge-only/expressjs_s1/20261208T165840Z__015__vibe__task-16__knowledge-only__s1__standalone/ws-attempt2",
+  "expressjs_s2": "/Users/dhuyet/te_data/results/vibe_webbench_deepseekv41flash1017/knowledge-only/expressjs_s2/20261208T173901Z__015__vibe__task-16__knowledge-only__s2__standalone/ws-attempt2"
+ },
+ "cards": [
+  {
+   "id": "6824c7ba8795497ba3c69aaeb67c3f5a",
+   "claim": "index.js registers express.json() on app before mounting the products router, which populates req.body, and routes/products/api.js's POST '/' handler destructures name, price, image, description and quantity from req.body (falling back to {} when absent) to build the INSERT parameter array.",
+   "promoted_at": 4,
+   "paths": [
+    "index.js",
+    "routes/products/api.js"
+   ],
+   "proofs": [
+    {
+     "path": "index.js",
+     "sha256": "4cf8bac53046c7eab75b1faaddced4437bcb213eeac5bfc6976ea08ca4dd1d02"
+    },
+    {
+     "path": "routes/products/api.js",
+     "sha256": "a7bf721b46f6a5cdbc5fa138c7f99fe3e022bdd8cfd8a5d6c2d357ddc7058012"
+    }
+   ],
+   "holds": {
+    "expressjs_s0": {
+     "held": 1,
+     "of": 2,
+     "broken": [
+      "index.js"
+     ]
+    },
+    "expressjs_s1": {
+     "held": 0,
+     "of": 2,
+     "broken": [
+      "index.js",
+      "routes/products/api.js"
+     ]
+    },
+    "expressjs_s2": {
+     "held": 0,
+     "of": 2,
+     "broken": [
+      "index.js",
+      "routes/products/api.js"
+     ]
+    }
+   }
+  },
+  {
+   "id": "3e1315e5d0b04d02b4e93d22177ab1ea",
+   "claim": "In routes/products/api.js the POST '/' handler passes db.run a non-arrow function callback, so `this` is the sqlite statement and this.lastID is read there to return { success: true, data: { id: String(this.lastID) } }, while an error instead short-circuits with a 500 JSON body.",
+   "promoted_at": 4,
+   "paths": [
+    "routes/products/api.js"
+   ],
+   "proofs": [
+    {
+     "path": "routes/products/api.js",
+     "sha256": "a7bf721b46f6a5cdbc5fa138c7f99fe3e022bdd8cfd8a5d6c2d357ddc7058012"
+    }
+   ],
+   "holds": {
+    "expressjs_s0": {
+     "held": 1,
+     "of": 1,
+     "broken": []
+    },
+    "expressjs_s1": {
+     "held": 0,
+     "of": 1,
+     "broken": [
+      "routes/products/api.js"
+     ]
+    },
+    "expressjs_s2": {
+     "held": 0,
+     "of": 1,
+     "broken": [
+      "routes/products/api.js"
+     ]
+    }
+   }
+  },
+  {
+   "id": "38e36cc62cb342e886db49493e660971",
+   "claim": "In views/products.pug each loop iteration derives productUrl = '/products/' + product.id and cardClick = \"window.location.href='\" + productUrl + \"'\"; the cardClick string fills the .product-card's onclick attribute while productUrl fills the href of the a.product-name inside that card, so the whole card and its name navigate to the same /products/:id detail path.",
+   "promoted_at": 9,
+   "paths": [
+    "views/products.pug"
+   ],
+   "proofs": [
+    {
+     "path": "views/products.pug",
+     "sha256": "60279f931f22ba96c4c63abbe4e6d0ed457e17a8ff7cea69b26cb7889c117ee3"
+    }
+   ],
+   "holds": {
+    "expressjs_s0": {
+     "held": 1,
+     "of": 1,
+     "broken": []
+    },
+    "expressjs_s1": {
+     "held": 0,
+     "of": 1,
+     "broken": [
+      "views/products.pug"
+     ]
+    },
+    "expressjs_s2": {
+     "held": 0,
+     "of": 1,
+     "broken": [
+      "views/products.pug"
+     ]
+    }
+   }
+  }
+ ]
+}

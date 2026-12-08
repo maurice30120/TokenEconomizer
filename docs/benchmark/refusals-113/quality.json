@@ -1,0 +1,265 @@
+{
+ "read_this_first": "Two replays of the same six ticks, through the same fold, with the same prompts. They produce the same NUMBER of refusals per tick and almost none of the same cards. `run2` is the complete one and the one `refusals.jsonl` holds; `run1` is kept because the #113 comment quotes it, and because the gap between the two is itself a result.",
+ "cost": {
+  "run1_usd": 0.0524,
+  "run2_usd": 0.0576,
+  "cumulative_usd": 0.11,
+  "ledger_107_after_usd": 2.4422,
+  "effective_tokens": {
+   "run1": 174785.92,
+   "run2": 191988.92
+  }
+ },
+ "variance_between_runs": {
+  "ids_run1": 23,
+  "ids_run2": 23,
+  "shared_ids": [
+   "current-user-locals",
+   "products-router-mount"
+  ],
+  "shared_count": 2,
+  "union": 44,
+  "same_cadence_per_tick": true,
+  "cadence": {
+   "run2": {
+    "s1": {
+     "task-4": 4,
+     "task-9": 4,
+     "task-14": 4
+    },
+    "s2": {
+     "task-4": 4,
+     "task-9": 4,
+     "task-14": 3
+    }
+   },
+   "run1": {
+    "s1": {
+     "task-4": 4,
+     "task-9": 4,
+     "task-14": 4
+    },
+    "s2": {
+     "task-4": 4,
+     "task-9": 4,
+     "task-14": 3
+    }
+   }
+  },
+  "read": "The cadence is stable to the card count per tick; the cards themselves are not. Nothing here can be read as 'the 23 refusals' -- only as '23 refusals, under these conditions, on this draw'."
+ },
+ "runs": {
+  "run2": {
+   "refusals": {
+    "total": 23,
+    "by_seed": {
+     "s1": 12,
+     "s2": 11
+    },
+    "by_reason": {
+     "stale-proof": 14,
+     "not-in-final-root": 6,
+     "symbol-absent": 3
+    },
+    "by_seed_and_reason": {
+     "s1": {
+      "stale-proof": 6,
+      "not-in-final-root": 3,
+      "symbol-absent": 3
+     },
+     "s2": {
+      "stale-proof": 8,
+      "not-in-final-root": 3
+     }
+    },
+    "by_seed_and_tick": {
+     "s1": {
+      "task-4": 4,
+      "task-9": 4,
+      "task-14": 4
+     },
+     "s2": {
+      "task-4": 4,
+      "task-9": 4,
+      "task-14": 3
+     }
+    },
+    "distinct_ids": 23,
+    "claims_truncated_at_160": 0
+   },
+   "evidence": {
+    "proof_kinds": {
+     "file": 44,
+     "symbol": 5
+    },
+    "proofs_checked_total": 49,
+    "cards_with_no_proof": 1,
+    "holds_byte_for_byte": 0,
+    "cites_a_file_still_present": 22,
+    "still_resolves_a_cited_declaration": 4
+   },
+   "churn_anchoring": {
+    "citing_index_js": 18,
+    "citing_only_index_js": 4,
+    "citing_a_file_other_than_index_js": 18,
+    "most_cited": [
+     [
+      "index.js",
+      18
+     ],
+     [
+      "views/login.pug",
+      5
+     ],
+     [
+      "views/layout.pug",
+      5
+     ],
+     [
+      "views/home.pug",
+      4
+     ],
+     [
+      "libs/auth.js",
+      4
+     ],
+     [
+      "routes/products/api.js",
+      3
+     ],
+     [
+      "libs/setup.sql",
+      2
+     ],
+     [
+      "views/profile.pug",
+      2
+     ],
+     [
+      "public/css/style.css",
+      2
+     ],
+     [
+      "libs/db.js",
+      1
+     ],
+     [
+      "views/products.pug",
+      1
+     ]
+    ]
+   }
+  },
+  "run1": {
+   "refusals": {
+    "total": 23,
+    "by_seed": {
+     "s1": 12,
+     "s2": 11
+    },
+    "by_reason": {
+     "stale-proof": 15,
+     "not-in-final-root": 6,
+     "symbol-absent": 1,
+     "uncovered-file": 1
+    },
+    "by_seed_and_reason": {
+     "s1": {
+      "stale-proof": 6,
+      "not-in-final-root": 5,
+      "symbol-absent": 1
+     },
+     "s2": {
+      "not-in-final-root": 1,
+      "stale-proof": 9,
+      "uncovered-file": 1
+     }
+    },
+    "by_seed_and_tick": {
+     "s1": {
+      "task-4": 4,
+      "task-9": 4,
+      "task-14": 4
+     },
+     "s2": {
+      "task-4": 4,
+      "task-9": 4,
+      "task-14": 3
+     }
+    },
+    "distinct_ids": 23,
+    "claims_truncated_at_160": 23
+   },
+   "evidence": {
+    "proof_kinds": {},
+    "proofs_checked_total": 45,
+    "cards_with_no_proof": 1,
+    "holds_byte_for_byte": 0,
+    "cites_a_file_still_present": 22,
+    "still_resolves_a_cited_declaration": 3
+   },
+   "churn_anchoring": {
+    "citing_index_js": 18,
+    "citing_only_index_js": 2,
+    "citing_a_file_other_than_index_js": 20,
+    "most_cited": [
+     [
+      "index.js",
+      18
+     ],
+     [
+      "views/home.pug",
+      4
+     ],
+     [
+      "libs/db.js",
+      4
+     ],
+     [
+      "routes/products/api.js",
+      4
+     ],
+     [
+      "libs/setup.sql",
+      3
+     ],
+     [
+      "libs/auth.js",
+      3
+     ],
+     [
+      "views/layout.pug",
+      3
+     ],
+     [
+      "readme.md",
+      1
+     ],
+     [
+      "views/login.pug",
+      1
+     ],
+     [
+      "public/css/style.css",
+      1
+     ],
+     [
+      "views/product.pug",
+      1
+     ],
+     [
+      "views/products.pug",
+      1
+     ]
+    ]
+   }
+  }
+ },
+ "seed0_stock": {
+  "cards": 3,
+  "proofs": 4,
+  "held_on_its_own_final_tree": 3,
+  "held_on_seed1_final_tree": 0,
+  "held_on_seed2_final_tree": 0
+ }
+}

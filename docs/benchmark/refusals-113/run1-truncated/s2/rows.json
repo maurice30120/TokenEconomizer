@@ -1,0 +1,257 @@
+[
+ {
+  "tick": "task-4",
+  "id": "pug-render-resolution",
+  "reason": "not-in-final-root",
+  "claim": "In index.js the app.set('views', path.join(__dirname,'views')) and app.set('view engine','pug') calls define where a template name is looked up and how it is co",
+  "paths": [
+   "index.js",
+   "views/home.pug"
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 2,
+   "broken": [
+    "index.js",
+    "views/home.pug"
+   ],
+   "present": [
+    "index.js",
+    "views/home.pug"
+   ],
+   "symbols_resolved": []
+  }
+ },
+ {
+  "tick": "task-4",
+  "id": "layout-block-inheritance",
+  "reason": "stale-proof",
+  "claim": "views/home.pug declares 'extends layout' and fills 'block content', which views/layout.pug exposes inside main.site-main between header.site-header and footer.s",
+  "paths": [
+   "views/home.pug",
+   "views/layout.pug"
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 2,
+   "broken": [
+    "views/layout.pug",
+    "views/home.pug"
+   ],
+   "present": [
+    "views/home.pug",
+    "views/layout.pug"
+   ],
+   "symbols_resolved": []
+  }
+ },
+ {
+  "tick": "task-4",
+  "id": "static-css-from-public",
+  "reason": "stale-proof",
+  "claim": "index.js mounts app.use(express.static(path.join(__dirname,'public'))) before the routes, which serves the absolute /css/style.css URL that views/layout.pug req",
+  "paths": [
+   "index.js",
+   "public/css/style.css",
+   "views/layout.pug"
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 3,
+   "broken": [
+    "index.js",
+    "views/layout.pug",
+    "public/css/style.css"
+   ],
+   "present": [
+    "index.js",
+    "public/css/style.css",
+    "views/layout.pug"
+   ],
+   "symbols_resolved": []
+  }
+ },
+ {
+  "tick": "task-4",
+  "id": "router-before-404-fallback",
+  "reason": "uncovered-file",
+  "claim": "index.js mounts productsRouter, the value of require('./routes/products/api'), with app.use('/api/products', productsRouter) ahead of the terminal app.use((req,",
+  "paths": [
+   "index.js"
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 1,
+   "broken": [
+    "index.js"
+   ],
+   "present": [
+    "index.js"
+   ],
+   "symbols_resolved": []
+  }
+ },
+ {
+  "tick": "task-9",
+  "id": "db-schema-bootstrap",
+  "reason": "stale-proof",
+  "claim": "libs/db.js constructs a module-level sqlite3.Database from process.env.DB_HOST, reads libs/setup.sql through fs.readFileSync(path.join(__dirname, 'setup.sql')) ",
+  "paths": [
+   "index.js",
+   "libs/db.js"
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 2,
+   "broken": [
+    "index.js"
+   ],
+   "present": [
+    "index.js",
+    "libs/db.js"
+   ],
+   "symbols_resolved": []
+  }
+ },
+ {
+  "tick": "task-9",
+  "id": "products-router-mount",
+  "reason": "stale-proof",
+  "claim": "routes/products/api.js builds express.Router() and registers POST '/' and GET '/' handlers that call db.run and db.all, then exports the router; index.js import",
+  "paths": [
+   "index.js",
+   "routes/products/api.js"
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 2,
+   "broken": [
+    "index.js"
+   ],
+   "present": [
+    "index.js",
+    "routes/products/api.js"
+   ],
+   "symbols_resolved": []
+  }
+ },
+ {
+  "tick": "task-9",
+  "id": "product-detail-null-guard",
+  "reason": "stale-proof",
+  "claim": "index.js GET /products/:product_id passes req.params.product_id as a bound parameter to db.get and renders the 'product' view with { product: null } when the ca",
+  "paths": [
+   "index.js",
+   "views/product.pug"
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 2,
+   "broken": [
+    "index.js",
+    "views/product.pug"
+   ],
+   "present": [
+    "index.js",
+    "views/product.pug"
+   ],
+   "symbols_resolved": []
+  }
+ },
+ {
+  "tick": "task-9",
+  "id": "products-list-render-binding",
+  "reason": "stale-proof",
+  "claim": "index.js GET /products calls db.all('SELECT * FROM products ORDER BY id ASC') and renders the 'products' view with { products: rows } (or { products: [] } on er",
+  "paths": [
+   "index.js",
+   "views/products.pug"
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 2,
+   "broken": [
+    "index.js",
+    "views/products.pug"
+   ],
+   "present": [
+    "index.js",
+    "views/products.pug"
+   ],
+   "symbols_resolved": []
+  }
+ },
+ {
+  "tick": "task-14",
+  "id": "current-user-locals",
+  "reason": "stale-proof",
+  "claim": "index.js installs a global middleware that awaits getUserFromRequest(req) and stores the result on res.locals.currentUser before calling next(), so every route ",
+  "paths": [
+   "index.js",
+   "libs/auth.js",
+   "views/layout.pug"
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 3,
+   "broken": [
+    "index.js",
+    "views/layout.pug"
+   ],
+   "present": [
+    "index.js",
+    "libs/auth.js",
+    "views/layout.pug"
+   ],
+   "symbols_resolved": [
+    "libs/auth.js"
+   ]
+  }
+ },
+ {
+  "tick": "task-14",
+  "id": "profile-owner-gate",
+  "reason": "stale-proof",
+  "claim": "The GET /profile/:username handler in index.js resolves the viewer with getUserFromRequest and the target with findUserByUsername, redirects to /login when ther",
+  "paths": [
+   "index.js",
+   "views/profile.pug"
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 2,
+   "broken": [
+    "index.js"
+   ],
+   "present": [
+    "index.js",
+    "views/profile.pug"
+   ],
+   "symbols_resolved": []
+  }
+ },
+ {
+  "tick": "task-14",
+  "id": "register-initial-coin",
+  "reason": "stale-proof",
+  "claim": "createUser in libs/auth.js inserts the user row with positional coin defaulting to INITIAL_COIN (1000); the POST /register handler in index.js calls createUser(",
+  "paths": [
+   "index.js",
+   "libs/auth.js"
+  ],
+  "final_tree": {
+   "holds": false,
+   "checked": 2,
+   "broken": [
+    "index.js"
+   ],
+   "present": [
+    "index.js",
+    "libs/auth.js"
+   ],
+   "symbols_resolved": [
+    "libs/auth.js"
+   ]
+  }
+ }
+]
