@@ -1,0 +1,125 @@
+"""Focused tests for the refused-candidate diagnosis's measurement seams (#107 follow-up).
+
+The diagnosis answers one question about a Knowledge run that kept no proposer journal: were the
+cards admission refused true in the tree the task ended in? Three of its answers can be wrong in a
+way that still reads plausible:
+
+  * a refusal count read off the `cumulative` running total instead of the per-task delta reports
+    a cell that refused one candidate as having refused thirteen;
+  * a cost priced on the output rate over `effective_tokens` -- which are already input-equivalent
+    -- overstates the replay fourfold;
+  * a final-tree verdict that only asks "does it hold now" calls a card with no proofs at all
+    true, and one that answers a bare boolean cannot say which file moved.
+
+These tests drive those three pure seams on synthetic material: no paid call, no corpus.
+"""
+
+import json
+import os
+import sys
+
+_TESTS = os.path.dirname(os.path.abspath(__file__))
+_SCRIPTS = os.path.join(os.path.dirname(_TESTS), "scripts")
+if _SCRIPTS not in sys.path:
+    sys.path.insert(0, _SCRIPTS)
+
+import diagnose_knowledge_refusals as diagnosis
+from tokeneconomizer.knowledge.proof import file_proof
+
+
+def _stream(*entries):
+    return "\n".join(json.dumps(entry) for entry in entries) + "\n"
+
+
+def _cell(task, per_task=None, cumulative=None):
+    ledger = {}
+    if per_task is not None:
+        ledger["per_task"] = {"refusals": per_task}
+    if cumulative is not None:
+        ledger["cumulative"] = {"refusals": cumulative}
+    return {"instance": task, "knowledge": {"ledger": ledger}}
+
+
+def _file(root, rel, content):
+    path = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(content)
+    return path
+
+
+# ---- the refusals a run recorded ------------------------------------------------------------
+
+def test_refusal_counts_read_the_per_task_delta_not_the_cumulative_running_total(tmp_path):
+    stream = tmp_path / "stream.jsonl"
+    stream.write_text(_stream(
+        _cell("task-4", {"stale-proof": 1, "not-in-final-root": 2},
+              {"stale-proof": 1, "not-in-final-root": 2}),
+        _cell("task-9", {"stale-proof": 4},
+              {"stale-proof": 5, "not-in-final-root": 2}),
+    ), encoding="utf-8")
+    assert diagnosis.refusal_counts(str(stream)) == {
+        "task-4": {"stale-proof": 1, "not-in-final-root": 2},
+        "task-9": {"stale-proof": 4},
+    }
+
+
+def test_refusal_counts_ignore_a_cell_that_proposed_nothing(tmp_path):
+    stream = tmp_path / "stream.jsonl"
+    stream.write_text(_stream(
+        _cell("task-1", {}, {}),
+        _cell("task-4", {"stale-proof": 1}, {"stale-proof": 1}),
+    ), encoding="utf-8")
+    assert diagnosis.refusal_counts(str(stream)) == {"task-4": {"stale-proof": 1}}
+
+
+def test_refusal_total_sums_every_reason_of_every_tick():
+    assert diagnosis.refusal_total({"task-4": {"stale-proof": 1, "not-in-final-root": 2},
+                                    "task-9": {"stale-proof": 4}}) == 7
+
+
+# ---- what the replay costs ------------------------------------------------------------------
+
+def test_cost_prices_effective_tokens_on_the_input_rate_only():
+    # `effective_tokens` is already weighted to fresh-input equivalents, so the output premium
+    # is inside the number: pricing it again would charge the replay four times its cost.
+    assert diagnosis.cost_usd(205797.28, "deepseek-v4-1-flash-1017") == (
+        205797.28 * 0.30 / 1e6)
+
+
+def test_cost_refuses_a_model_it_has_no_published_rate_for():
+    try:
+        diagnosis.cost_usd(1000, "no-such-model")
+    except KeyError as exc:
+        assert "no-such-model" in str(exc)
+    else:
+        raise AssertionError("an unpriced model must not be priced by guesswork")
+
+
+# ---- was the refused card true in the final tree ---------------------------------------------
+
+def test_final_tree_verdict_names_the_path_that_moved_past_the_card(tmp_path):
+    root = tmp_path / "final"
+    _file(str(root), "index.js", "module.exports = 2\n")
+    stale = file_proof(str(root), "index.js", b"module.exports = 1\n", complete=True)
+    _file(str(root), "route.js", "app.get(h)\n")
+    fresh = file_proof(str(root), "route.js", b"app.get(h)\n", complete=True)
+    verdict = diagnosis.final_tree_verdict([stale, fresh], str(root))
+    assert verdict == {"holds": False, "checked": 2, "broken": ["index.js"],
+                       "present": ["index.js", "route.js"], "symbols_resolved": []}
+
+
+def test_final_tree_verdict_reports_a_cited_file_the_final_tree_no_longer_has(tmp_path):
+    root = tmp_path / "final"
+    os.makedirs(str(root))
+    gone = {"path": "libs/gone.js", "sha256": "0" * 64}
+    assert diagnosis.final_tree_verdict([gone], str(root)) == {
+        "holds": False, "checked": 1, "broken": ["libs/gone.js"],
+        "present": [], "symbols_resolved": []}
+
+
+def test_final_tree_verdict_does_not_call_a_card_with_no_proof_true(tmp_path):
+    root = tmp_path / "final"
+    os.makedirs(str(root))
+    assert diagnosis.final_tree_verdict([], str(root)) == {
+        "holds": False, "checked": 0, "broken": [], "present": [], "symbols_resolved": []}
