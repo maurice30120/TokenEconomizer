@@ -24,7 +24,8 @@ import pytest
 from te_bench import warm_stock
 from te_bench.arms import ARMS
 from te_bench.facade import Economizer
-from tokeneconomizer.knowledge.stage import KNOWLEDGE_HEADER, TRUST_HEADER, knowledge_tokens
+from te_bench.knowledge_stage import TRUST_HEADER
+from tokeneconomizer.knowledge.stage import KNOWLEDGE_HEADER, knowledge_tokens
 
 from bench_series import SeriesRunner, knowledge_candidate
 
@@ -98,6 +99,20 @@ def _stock_bytes(cell):
 
 
 # ---- seam 1: what each arm is handed --------------------------------------------------------
+
+def test_the_variant_header_is_the_text_the_parent_spec_validated():
+    """The variant's wording is the spec's, character for character, and it lives here rather
+    than in the package: the product ships only the header it delivers, so this experiment
+    owns the pin. Punctuation included, and no claim of a semantic check or of
+    exhaustiveness -- it says what delivery does."""
+    assert TRUST_HEADER == (
+        "# Knowledge from earlier sessions\n"
+        "The source contracts backing this Knowledge were revalidated against this checkout "
+        "before delivery. Use relevant Knowledge to avoid repeating exploration of the "
+        "covered mechanism. Read code for details it omits, contradictions, or after "
+        "relevant changes.")
+    assert TRUST_HEADER != KNOWLEDGE_HEADER
+
 
 def test_the_variant_arm_delivers_the_same_cards_under_the_other_header(tmp_path):
     """Two measurement arms over one restored stock, frozen both: the same naming call is

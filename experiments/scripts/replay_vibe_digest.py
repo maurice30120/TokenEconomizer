@@ -332,6 +332,15 @@ def _sha():
         return None
 
 
+def print_reconciliation(report):
+    """Each reconciled field as `same` or `DIFFERS`, with both sides: the one place a replay
+    renders that verdict, so every replay reports it the same way."""
+    for field, pair in (report.get("reconciliation") or {}).items():
+        if isinstance(pair, dict) and "replay" in pair:
+            same = "same" if pair["replay"] == pair["recorded"] else "DIFFERS"
+            print(f"  {field}: {same} (replay {pair['replay']!r}, recorded {pair['recorded']!r})")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--series", required=True, help="the cell the run wrote, e.g. .../calculator_s0")
@@ -372,10 +381,7 @@ def main():
               f"held reads as stale, so this corpus cannot replay admission. A run with "
               f"TE_KEEP_WORKSPACES=1 keeps them.")
     if "reconciliation" in report:
-        for field, pair in report["reconciliation"].items():
-            if isinstance(pair, dict) and "replay" in pair:
-                same = "same" if pair["replay"] == pair["recorded"] else "DIFFERS"
-                print(f"  {field}: {same} (replay {pair['replay']!r}, recorded {pair['recorded']!r})")
+        print_reconciliation(report)
     print(f"-> {args.out}")
 
 

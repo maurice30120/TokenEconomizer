@@ -60,6 +60,20 @@ from tokeneconomizer.stage import Stage
 from .attempt_context import AttemptContext
 
 
+# The delivery header of ticket #115's A/B, and the experiment's own text: it describes the
+# guarantee delivery makes -- the sources' contracts were re-verified against this checkout
+# before the block was handed over -- without claiming a semantic check or exhaustiveness.
+# It lives here, not in `tokeneconomizer/`, because the product does not deliver it and its
+# own text makes no claims of effect; the package offers only the `header` seam that a caller
+# NAMES, so this variant is dead outside the frozen-stock A/B and goes away with one commit.
+TRUST_HEADER = (
+    "# Knowledge from earlier sessions\n"
+    "The source contracts backing this Knowledge were revalidated against this checkout "
+    "before delivery. Use relevant Knowledge to avoid repeating exploration of the covered "
+    "mechanism. Read code for details it omits, contradictions, or after relevant changes."
+)
+
+
 class BenchmarkSharedProposer(SharedProposer):
     """The product's ONE proposer, as a benchmark series observes it (ticket #74).
 

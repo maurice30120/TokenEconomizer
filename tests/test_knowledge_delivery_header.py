@@ -6,11 +6,12 @@ Pre-agreed test seams:
      result is answered with, header included;
   2. the plugin's settings: the variant has no key, so nobody can switch it on.
 
-What is pinned: the product's header, byte for byte, and the variant beside it -- the exact
-text the parent spec (#107) validated, delivered only by a caller that NAMES it. Naming it
-changes the header and nothing else: the same cards in the same order, admitted and ranked by
-the same rules, cut by the same token cap. A caller that names nothing gets the product's
-header back whatever another caller did before it.
+What is pinned: the product's header, byte for byte, and the `header` seam beside it -- a
+caller can NAME the text #107 validated, and naming it changes the header and nothing else:
+the same cards in the same order, admitted and ranked by the same rules, cut by the same
+token cap. A caller that names nothing gets the product's header back whatever another caller
+did before it. The variant text itself is NOT the package's: it lives in the experiment that
+A/Bs it (`te_bench`), so no install ships a claim it does not deliver.
 
 The plugin's own path never names it -- the hook tests (`tests/test_knowledge_vibe.py`,
 `tests/test_knowledge_pi.py`, ...) deliver the product's block through the real dispatcher and
@@ -23,7 +24,8 @@ card lines as `- "…"`, and the token counts of those strings' lengths.
 """
 import json
 
-from tokeneconomizer.knowledge.stage import (KNOWLEDGE_HEADER, TRUST_HEADER, knowledge_block,
+import tokeneconomizer.knowledge.stage as stage_module
+from tokeneconomizer.knowledge.stage import (KNOWLEDGE_HEADER, knowledge_block,
                                             knowledge_tokens)
 from tokeneconomizer.plugin import config as plugin_config
 from tests.test_knowledge_workflow import named_mentions, observed_stage
@@ -67,12 +69,15 @@ def test_the_product_header_is_the_recorded_default():
     assert knowledge_block([]) == ""
 
 
-def test_the_variant_header_is_the_text_the_parent_spec_validated():
+def test_the_package_carries_no_wording_it_does_not_deliver():
     """#115 replaces the header text and only the header text: the wording is the spec's, and
-    the product's own header stays where it was -- the variant is a second constant, not an
-    edit of the first."""
-    assert TRUST_HEADER == VARIANT_HEADER
-    assert TRUST_HEADER != KNOWLEDGE_HEADER
+    the product's own header stays where it was. The variant itself is the experiment's -- it
+    lives beside the A/B that measures it, so the package never ships a claim no install
+    delivers; what the package offers is the `header` seam a caller NAMES."""
+    assert VARIANT_HEADER != KNOWLEDGE_HEADER
+    assert not hasattr(stage_module, "TRUST_HEADER")
+    source = open(stage_module.__file__, encoding="utf-8").read()
+    assert "revalidated against this checkout" not in source
 
 
 def test_naming_the_variant_changes_the_header_and_nothing_else(tmp_path):
@@ -82,7 +87,7 @@ def test_naming_the_variant_changes_the_header_and_nothing_else(tmp_path):
     mentions = named_mentions(stage, "cat a.txt b.txt")
 
     product_text, product_chosen = stage.selection(mentions=mentions)
-    variant_text, variant_chosen = stage.selection(mentions=mentions, header=TRUST_HEADER)
+    variant_text, variant_chosen = stage.selection(mentions=mentions, header=VARIANT_HEADER)
 
     assert product_text == TWO_CARDS
     assert variant_text == VARIANT_HEADER + product_text[len(PRODUCT_HEADER):]
@@ -107,7 +112,7 @@ def test_a_card_is_admitted_or_refused_by_the_same_rules_with_the_variant(tmp_pa
     given = []
     text, chosen = variant.selection(
         mentions=named_mentions(variant, "cat a.txt b.txt"), given=given,
-        header=TRUST_HEADER)
+        header=VARIANT_HEADER)
     assert text.startswith(VARIANT_HEADER)
     assert given == [fact.id for fact, _signal in chosen]
     assert [fact.injection for fact, _signal in chosen] == [ALPHA, BETA]
@@ -127,7 +132,7 @@ def test_the_token_cap_cuts_the_same_way_in_both_arms(tmp_path):
 
     product_text, product_chosen = stage.selection(mentions=mentions, max_tokens=80)
     variant_text, variant_chosen = stage.selection(mentions=mentions, max_tokens=80,
-                                                   header=TRUST_HEADER)
+                                                   header=VARIANT_HEADER)
 
     assert product_text == TWO_CARDS
     assert knowledge_tokens(product_text) == 44
@@ -146,7 +151,7 @@ def test_the_default_block_is_unchanged_by_an_earlier_variant_call(tmp_path):
     mentions = named_mentions(stage, "cat a.txt b.txt")
 
     first, _ = stage.selection(mentions=mentions)
-    stage.selection(mentions=mentions, header=TRUST_HEADER)
+    stage.selection(mentions=mentions, header=VARIANT_HEADER)
     again, _ = stage.selection(mentions=mentions)
     fresh_stage = cards_stage(tmp_path / "fresh")
     fresh, _ = fresh_stage.selection(

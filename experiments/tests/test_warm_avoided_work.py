@@ -20,7 +20,8 @@ import sys
 
 import pytest
 
-from tokeneconomizer.knowledge.stage import KNOWLEDGE_HEADER, TRUST_HEADER
+from te_bench.knowledge_stage import TRUST_HEADER
+from tokeneconomizer.knowledge.stage import KNOWLEDGE_HEADER
 
 _EXPERIMENTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SCRIPTS = os.path.join(_EXPERIMENTS, "scripts")

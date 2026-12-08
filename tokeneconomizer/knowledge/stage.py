@@ -22,25 +22,12 @@ KNOWLEDGE_HEADER = (
     "Use Knowledge if it covers the point and sources match code. "
     "Read code for gaps or contradictions."
 )
-# The delivery header of ticket #115, and the only place the product holds it: it describes the
-# guarantee delivery makes -- the sources' contracts were re-verified against this checkout
-# before the block was handed over -- without claiming a semantic check or exhaustiveness. It
-# is a constant that a caller NAMES, never a setting: no configuration key, no environment
-# variable, no default, and no caller inside `tokeneconomizer/` names it, so outside the
-# experiment that A/Bs it (`te_bench`, on the frozen stock) this text is dead code and goes
-# away with one commit.
-TRUST_HEADER = (
-    "# Knowledge from earlier sessions\n"
-    "The source contracts backing this Knowledge were revalidated against this checkout "
-    "before delivery. Use relevant Knowledge to avoid repeating exploration of the covered "
-    "mechanism. Read code for details it omits, contradictions, or after relevant changes."
-)
-
-
 def knowledge_block(lines, header=KNOWLEDGE_HEADER):
     """The block these cards are delivered in: the delivery `header`, then one line per card,
-    and `""` when no card fits. `header` is the product's own unless a caller names another;
-    only the #115 experiment's opt-in does."""
+    and `""` when no card fits. `header` is the product's own unless a caller NAMES another:
+    no setting, no environment variable, and no caller inside `tokeneconomizer/` names one, so
+    the text an experiment A/Bs lives in that experiment (ticket #115) and the package carries
+    no wording it does not deliver."""
     return "\n".join([header, *lines]) + "\n" if lines else ""
 
 

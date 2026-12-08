@@ -133,7 +133,7 @@ from te_bench.facade import Economizer                              # noqa: E402
 from tokeneconomizer import EconomizerConfig                        # noqa: E402
 from tokeneconomizer import ledger                                  # noqa: E402
 from tokeneconomizer.config import needs_optimizer               # noqa: E402
-from tokeneconomizer.knowledge.stage import TRUST_HEADER            # noqa: E402
+from te_bench.knowledge_stage import TRUST_HEADER                # noqa: E402
 
 
 # ---- arm registry ------------------------------------------------------------------------

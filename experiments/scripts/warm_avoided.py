@@ -47,9 +47,9 @@ for _p in (_EXPERIMENTS, os.path.dirname(_EXPERIMENTS)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+from te_bench.knowledge_stage import TRUST_HEADER                             # noqa: E402
 from tokeneconomizer.knowledge.distiller import proofs_of                     # noqa: E402
-from tokeneconomizer.knowledge.stage import (KNOWLEDGE_HEADER, TRUST_HEADER,  # noqa: E402
-                                             match_strength)
+from tokeneconomizer.knowledge.stage import KNOWLEDGE_HEADER, match_strength   # noqa: E402
 from tokeneconomizer.microskills.distiller import TEST_RE                      # noqa: E402
 from tokeneconomizer.trace.calls import (WRITE_TOOLS, load_trajectory,         # noqa: E402
                                          tool_kind)

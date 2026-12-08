@@ -472,10 +472,7 @@ def main():
     _print(key, report["measures"], report["caps"])
     if report["measures"]["control_differs_from_the_product"]:
         raise RuntimeError("the control is not the product's retention: the comparison is void")
-    for field, pair in (report.get("reconciliation") or {}).items():
-        if isinstance(pair, dict) and "replay" in pair:
-            same = "same" if pair["replay"] == pair["recorded"] else "DIFFERS"
-            print(f"  {field}: {same} (replay {pair['replay']!r}, recorded {pair['recorded']!r})")
+    replay.print_reconciliation(report)
     print(f"-> {args.out}")
 
 

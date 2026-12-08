@@ -552,7 +552,7 @@ project, task and repetition id, and never pooled across agents or models.
 reference for Knowledge. Knowledge's evaluation is the historical benchmark described here. No
 conclusion may be drawn from the offline stub either.
 
-## The warm-stock mode (ticket #106) — offline preparation only, no campaign has run
+## The warm-stock mode (ticket #106) — offline preparation, and one bounded seed-0 pilot
 
 A distinct, opt-in benchmark mode validated on 2026-12-07: reuse of a Knowledge stock
 produced natively, measured against a no-injection baseline on identical starting code.
@@ -642,6 +642,15 @@ with `--order AB` / `--order BA`; `scripts/warm_avoided.py` recognises either he
 avoided-work counters read both. No setting, no environment variable and no default reaches
 the variant (`tests/test_knowledge_delivery_header.py`), and without the flag the delivered
 block is byte-identical to today's.
+
+**The confound this A/B must state.** The variant's header is 288 characters against the
+product's 132, and the cap counts the whole block, header included — so the variant spends 39
+more tokens of an UNCHANGED `max_tokens` and, at the margin, one fewer card fits
+(`experiments/tests/test_knowledge_delivery_header_ab.py` pins the 80-token case: two cards
+under the product's header, one under the variant's). A paired result therefore measures the
+header *and* any card the longer text displaced, and no report may read it as the header
+alone. Every pair must carry each arm's `cards_injected`; where the two arms delivered a
+different number of cards, the pair is reported as confounded rather than attributed.
 
 **The seed boundary (risk 2 of #107).** Both arms pass `--seed-tree <their own isolated
 copy of the snapshot>`. The Web-Bench evaluator derives its projects root from its own
