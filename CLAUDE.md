@@ -58,7 +58,22 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   branch's lineage), frozen as the evidence the report tests reconcile against. It is committed
   rather than regenerated because those tests pin the figures that campaign published
   (`0.477627`/`0.485642 USD`): re-running it would cost a paid campaign and move the very
-  numbers it exists to check. `.gitignore` re-includes that one file and nothing else.
+  numbers it exists to check. `.gitignore` re-includes exactly three files by name and never a
+  wildcard: that fixture and the two `docs/benchmark/refusals-113/` streams, each with its
+  reason beside the `!` line. The second and third exceptions are run outputs the maintainer
+  asked for; each lives in its own `docs/benchmark/` package with a README that says why it is
+  in the tree and how to revert (delete the directory).
+- `docs/benchmark/vibe-20261206/manifest.json` is the fourth named exception, and the only
+  run-derived artifact this repository versions as **references instead of content**: for each
+  of the December 6 replay's 42 rows and 57 attempts it records a relative path, a `sha256` and
+  a byte count, never a transcript, a prompt or a model reply. It exists because those traces
+  are gitignored by design and a reader still has to be able to verify which one belongs to
+  which line (#129). No `.gitignore` re-include is needed or wanted: `*.json` is not excluded,
+  and a `!` line there would suggest otherwise. Regenerate it with
+  `experiments/scripts/manifest_vibe_corpus.py` (the only writer, timestamp-free so the
+  committed file stays byte-identical), and read `docs/benchmark/vibe-20261206/README.md` before
+  changing its schema. The corpus it describes is a historical smoke/diagnostic run on
+  `calculator`, explicitly not representative of Knowledge's value (#136).
 - The plugin's own text (`plugin/`, its manifests, slash commands and skills, and what the
   hooks print) makes no claims of effect.
 - Tests: `python -m pytest tests experiments/tests`. A change to what the plugin learns or
