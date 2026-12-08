@@ -116,11 +116,12 @@ P=~/Documents/TokenEconomizer/.venv/bin/python
 - Dépôt : `maurice30120/TokenEconomizer`, base `integration/96-vibe-stabilization`.
 - Corpus : `experiments/results/replay-20261206/vibe_webbench_deepseekv41flash1017/` (gitignoré,
   220 Mo), 42 `row.json`, 57 exports natifs, 2 fichiers de flux.
-- Run enregistré à `source_code.head = c5c2e01f11234843e71e331b4b0b4509cece7695`
-  (`feat/92-vibe-bench-lane`, hors de la lignée de cette branche) et
-  `worktree_sha256 = 8563a628…` : cette empreinte **n'est pas recalculable**, elle inclut les
-  fichiers non commités présents sur le disque au moment du run. Le manifeste la *cite*, il ne la
-  prouve pas.
+- Run enregistré à `source_code.head = c5c2e01f11234843e71e331b4b0b4509cece7695` (« Replay the
+  Vibe benchmark lane onto the realigned base »), qui **est un ancêtre de cette branche**, 75
+  commits en arrière. L'empreinte du worktree, en revanche, n'est pas recalculable : le digest de
+  l'arbre de `c5c2e01` vaut `1507f768…`, pas le `8563a628…` enregistré, donc l'arbre du run portait
+  au moins une différence non commitée (ou non suivie) et cet état a disparu. Le manifeste *cite*
+  l'empreinte, il ne la prouve pas.
 - Modèle : `deepseek-v4-1-flash-1017`, tarif Mistral Standard 0,30 $/Mtok en entrée,
   0,007 $/Mtok en cache lu, 1,20 $/Mtok en sortie, vérifié le 2026-12-06. Une estimation n'est pas
   une facture (`tokeneconomizer/api_pricing.py:1-4`).
