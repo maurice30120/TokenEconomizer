@@ -712,6 +712,81 @@ ambiguous and unmatched-card `N/A`s, and the historical report being unchanged:
 cd experiments && python -m pytest tests/test_warm_avoided_work.py -q
 ```
 
+## The comment budget (ticket #49) — offline replay, and why nothing was changed
+
+**Status: measured on one recorded cell, and the answer is negative. No product change.** #49's
+own rule is to change nothing when the gain is not demonstrated; on the corpus available the gain
+is zero, so this section records the measurement rather than a variant to adopt.
+
+The question is narrow. `knowledge/digest.py::unit_chars` charges a session's code, its paths and
+its refs **and its comments** against the single 16 000-character `BUDGET`, and `_retain` stops at
+the first unit that would cross it — so a large comment can evict code, and one oversized first
+unit empties the session (#49's synthetic 14 309 + 2 407 case). `scripts/replay_comment_budget.py`
+asks whether that happens on real traces. It folds a recorded cell through `replay_vibe_digest`,
+reads what `session_unit` handed to `_retain` for every attempt, and compares three retention
+variants on those **same** units:
+
+| variant | what it charges |
+|---|---|
+| `current` | the product's own `_retain`, comments included — the control, not a re-implementation |
+| `code-first` | observations first, then the whole comments the balance still holds: still one budget, no new parameter, no storage |
+| `independent` | the 16 000 of observations, unchanged and never enlarged, plus the separate allowance tested against it |
+
+A comment stays whole or is dropped; it carries only its retained refs, so a comment whose carrying
+read was dropped survives on another ref of that series; identical texts are one entry with their
+occurrences and provenance; a comment never proves anything and a ref is never dangling. The fold,
+the cadence, the attested roots, admission and its final-state guard are the recorded run's own —
+retention only ever selects from what the fold produced, and the script refuses to report if its
+control is not the product's output (`control differs from the product in 0 attempts`).
+
+```bash
+cd experiments && python scripts/replay_comment_budget.py \
+  --series "$TOKENECONOMIZER_RESULTS/vibe_webbench_<model>/knowledge-only/expressjs_s0" \
+  --calls "$TOKENECONOMIZER_RESULTS/logs/optimizer_calls.jsonl" \
+  --state <that cell>/knowledge_state/<series>.json --out /tmp/replay-49
+```
+
+**Measured** on the seed-0 ExpressJS `knowledge-only` cell of 2026-12-08, before any truncation:
+
+| figure | value |
+|---|---|
+| attempts folded | 20 (4 absorbed no observation) |
+| comments | 13, in 8 of 20 sessions; 2 327 characters, 2 327 after deduplication (0 repeats) |
+| per comment | median 155, p95 492, max 492 |
+| per session | median 0, p95 441, max 679 (deduplicated max 679: no comment repeats here, so dedup changes no figure) |
+| proposed allowance | 1 000 characters (the largest session rounded up to the next thousand) |
+| sessions over the budget | 7 — **all 7 on their observations alone, 0 only because of a comment** |
+| retained today | 55 observations, 55 refs, 6 comments, 806 comment characters, 6 relations, 145 966 charged |
+| any variant, at 1 000 / 4 000 / 8 000 | **+0 observations, +0 refs, +0 comments, +0 relations; 0 of 20 sessions differ** |
+
+The truncation is observation-driven, not comment-driven: `task-15` alone hands `_retain` 56 614
+characters of code and **no** comment at all, and the corpus's whole comment volume is 1.6 % of the
+145 966 characters it charges. Charging comments nothing recovers nothing, and a separate allowance
+recovers nothing either — at a deliberately starved cap of 50 the variant loses 5 comments and 758
+comment characters and gains **0** observations, which is the same fact from the other side. 4 000
+and 8 000 are the ticket's hypotheses and neither binds here: no session reaches them, so this
+corpus cannot say which is generous. The proposal is a floor, not a validated value.
+
+**The control that makes that null trustworthy.** The comparator does recover an observation where
+a comment really did evict one: on #49's own 14 309 + 2 407 shape today keeps nothing at all,
+`code-first` keeps the code read and drops the comment, and `independent` keeps the comment too
+(its own budget) — `test_the_comparator_recovers_an_observation_a_comment_evicted` pins it. Without
+that control, a zero from any corpus would be indistinguishable from an instrument that never moves.
+
+**What this corpus cannot say — `N/A`, never a 0.** The recorded proposer replies were produced
+from the digest as it stood, so what a variant would have made citable is not measurable from them:
+a variant that showed more code might have been answered differently. The one thing the traces do
+establish is that no recorded candidate was refused `out-of-digest` (`0`, against 2
+`not-in-final-root`, 3 `stale-proof` and 4 `symbol-absent`), so the 33 observations dropped by the
+budget cost this run no refusal it can be shown to have had. One cell, one repository, 20 attempts
+and 8 sessions carrying a comment is also too thin to settle the allowance; a corpus with genuinely
+long comments is what would. **Recommendation: do not implement, and close #49 on this evidence or
+re-open it with such a corpus.**
+
+```bash
+cd experiments && python -m pytest tests/test_replay_comment_budget.py -q
+```
+
 ## Results
 
 Each lane writes one results tree, `$TOKENECONOMIZER_RESULTS/<agent>_<benchmark>_<model>/`
