@@ -22,10 +22,26 @@ KNOWLEDGE_HEADER = (
     "Use Knowledge if it covers the point and sources match code. "
     "Read code for gaps or contradictions."
 )
+# The delivery header of ticket #115, and the only place the product holds it: it describes the
+# guarantee delivery makes -- the sources' contracts were re-verified against this checkout
+# before the block was handed over -- without claiming a semantic check or exhaustiveness. It
+# is a constant that a caller NAMES, never a setting: no configuration key, no environment
+# variable, no default, and no caller inside `tokeneconomizer/` names it, so outside the
+# experiment that A/Bs it (`te_bench`, on the frozen stock) this text is dead code and goes
+# away with one commit.
+TRUST_HEADER = (
+    "# Knowledge from earlier sessions\n"
+    "The source contracts backing this Knowledge were revalidated against this checkout "
+    "before delivery. Use relevant Knowledge to avoid repeating exploration of the covered "
+    "mechanism. Read code for details it omits, contradictions, or after relevant changes."
+)
 
 
-def knowledge_block(lines):
-    return "\n".join([KNOWLEDGE_HEADER, *lines]) + "\n" if lines else ""
+def knowledge_block(lines, header=KNOWLEDGE_HEADER):
+    """The block these cards are delivered in: the delivery `header`, then one line per card,
+    and `""` when no card fits. `header` is the product's own unless a caller names another;
+    only the #115 experiment's opt-in does."""
+    return "\n".join([header, *lines]) + "\n" if lines else ""
 
 
 def knowledge_tokens(text):
@@ -154,14 +170,17 @@ class Knowledge(KnowledgeDistiller):
                 ranked.append(((-strength, -fact.firing_rate(), order[fact.id]), fact, matched))
         return [(fact, matched) for _key, fact, matched in sorted(ranked, key=lambda r: r[0])]
 
-    def selection(self, mentions=None, max_facts=4, max_tokens=150, given=None):
+    def selection(self, mentions=None, max_facts=4, max_tokens=150, given=None,
+                  header=KNOWLEDGE_HEADER):
         """What the mentions of one tool call put in context: its text ("" when nothing fits)
         and the `(fact, signal)` pairs that fit the budget, ranked before the cut -- the eligible
         Knowledge the `(signal, path, strength, kind)` mentions make eligible, a file mention
         every entry covering that file including its symbols' entries, a symbol mention only
         the entries covering that symbol. `given`, when a list, holds the ids already injected:
         those are left out, and the ids chosen here are appended to it (the caller's list is
-        mutated)."""
+        mutated). `header` opens the block and counts against the cap like any other text: the
+        product's own, unless the #115 experiment names its variant, which nothing in the
+        plugin does."""
         chosen, lines, seen = [], [], set(given or ())
         for fact, signal in self.named(mentions or ()):
             if len(lines) >= max_facts:
@@ -169,14 +188,14 @@ class Knowledge(KnowledgeDistiller):
             if fact.id in seen:
                 continue
             line = self._card_line(fact)
-            if knowledge_tokens(knowledge_block([*lines, line])) > max_tokens:
+            if knowledge_tokens(knowledge_block([*lines, line], header)) > max_tokens:
                 continue
             lines.append(line)
             chosen.append((fact, signal))
             seen.add(fact.id)
             if given is not None:
                 given.append(fact.id)
-        return knowledge_block(lines), chosen
+        return knowledge_block(lines, header), chosen
 
     @staticmethod
     def _card_line(fact):

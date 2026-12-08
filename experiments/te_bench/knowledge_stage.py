@@ -51,7 +51,8 @@ from tokeneconomizer.knowledge import capture as _capture
 from tokeneconomizer.knowledge import mentions
 from tokeneconomizer.knowledge.fold import KNOWLEDGE_HOSTS, SharedProposer
 from tokeneconomizer.knowledge.provenance import Scope
-from tokeneconomizer.knowledge.stage import Knowledge, knowledge_tokens, workspace_id
+from tokeneconomizer.knowledge.stage import (KNOWLEDGE_HEADER, Knowledge, knowledge_tokens,
+                                             workspace_id)
 from tokeneconomizer.microskills import distiller as _distiller, GENERIC
 from tokeneconomizer.plugin.store import Store
 from tokeneconomizer.stage import Stage
@@ -206,7 +207,7 @@ class KnowledgeStage(Stage):
     name = "knowledge"
 
     def __init__(self, cfg, repo, results_root, fresh, runner=None, optimizer_model="agent",
-                 agent=None, shared=None, frozen=False):
+                 agent=None, shared=None, frozen=False, delivery_header=None):
         """`results_root` is the series' cell (see the module docstring) and `agent` the
         host whose transcript schema the fold reads. `runner` supplies the paid proposer
         call; Knowledge on a host with no verified delivery channel is refused rather than
@@ -221,6 +222,11 @@ class KnowledgeStage(Stage):
         from a validated snapshot, and `after_task` never proposes, learns or saves -- while
         `after_tool` keeps delivering and revalidating contracts exactly as before. The
         default False is the historical learning behaviour, unchanged.
+
+        `delivery_header` is the text the delivered block opens with. `None` -- the default --
+        is the product's own (`knowledge.stage.KNOWLEDGE_HEADER`), and the one other value
+        anything passes is ticket #115's variant, which only the warm-stock A/B's variant arm
+        names. An argument of the arm, never a setting.
         """
         if agent not in KNOWLEDGE_HOSTS:
             raise RuntimeError(
@@ -234,6 +240,7 @@ class KnowledgeStage(Stage):
         self.series = workspace_id(repo, results_root)
         self.shared = shared
         self.frozen = bool(frozen)
+        self.delivery_header = delivery_header or KNOWLEDGE_HEADER
         if shared is not None:
             runner = None           # the shared tick pays for both, once
         self.knowledge = (
@@ -365,7 +372,8 @@ class KnowledgeStage(Stage):
         if facts <= 0 or tokens <= 0:
             return ""
         text, chosen = self.knowledge.selection(mentions=named, max_facts=facts,
-                                                max_tokens=tokens, given=self._given)
+                                                max_tokens=tokens, given=self._given,
+                                                header=self.delivery_header)
         if text:
             cost = knowledge_tokens(text)
             self._tokens += cost

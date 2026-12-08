@@ -630,6 +630,19 @@ Knowledge stage is frozen: `after_task` never proposes, learns or saves
 still delivers and revalidates contracts; `TE_OPTIMIZER_PREFLIGHT=0` for the warm arm so
 not even a paid preflight runs.
 
+**The delivery header (ticket #115) — experimental, retirable, no campaign has run.** One
+wording experiment sits on the same frozen stock: `--knowledge-trust-header` delivers the
+block under the header #107 validated ("The source contracts backing this Knowledge were
+revalidated against this checkout before delivery. …") instead of the product's, and is
+REFUSED without `--warm-stock`. It replaces the header text and nothing else — the same
+stock, mention detection, proofs, admission, ranking, token cap, storage and cadence — and the
+run prints `[knowledge] delivery header: trust (#115 …)` so an arm's log says which text it
+delivered. The two arms of the A/B are that one flag apart, on paired copies of one snapshot
+with `--order AB` / `--order BA`; `scripts/warm_avoided.py` recognises either header, so the
+avoided-work counters read both. No setting, no environment variable and no default reaches
+the variant (`tests/test_knowledge_delivery_header.py`), and without the flag the delivered
+block is byte-identical to today's.
+
 **The seed boundary (risk 2 of #107).** Both arms pass `--seed-tree <their own isolated
 copy of the snapshot>`. The Web-Bench evaluator derives its projects root from its own
 location and seeds from `<projectDir>/src-init` — or from the solved `<projectDir>/src`
