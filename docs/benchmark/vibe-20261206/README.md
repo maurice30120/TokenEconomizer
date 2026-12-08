@@ -57,6 +57,9 @@ cmp /tmp/m.json docs/benchmark/vibe-20261206/manifest.json    # silencieux = ide
 
 * `schema` — la version du document ; un lecteur refuse ce qu'il ne connaît pas.
 * `generator` — le script et la raison de l'absence d'horodatage.
+* `corpus` — l'arbitrage : run de fumée historique, `representative: false`, mono-fichier,
+  explicitement non représentatif de la valeur de Knowledge (#136). Il voyage avec l'artefact pour
+  qu'un lecteur qui n'ouvre que le manifeste l'apprenne aussi.
 * `envelope` — ce que le run a dit de lui-même (`run_manifest.json`) : modèle, provider, version de
   Vibe, `source_code.{head, worktree_sha256}`, révision Web-Bench, campagne, tarif. `recorded_results`
   est le résumé **écrit à côté du run** : ce n'est pas la source de vérité des figures, qui viennent

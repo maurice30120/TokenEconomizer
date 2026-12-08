@@ -68,6 +68,13 @@ def build(tree):
         "schema": SCHEMA,
         "generator": {"script": "experiments/scripts/manifest_vibe_corpus.py",
                       "note": _NO_STAMP},
+        # The arbitration travels WITH the artifact: anyone who opens the manifest alone must
+        # learn what the corpus is, not only what it cost (refs #136).
+        "corpus": {"kind": "historical smoke/diagnostic replay",
+                   "representative": False,
+                   "note": "one mono-file project, run to attest the lane end to end; "
+                           "explicitly not representative of Knowledge's value",
+                   "refs": [136]},
         "envelope": _envelope(os.path.dirname(tree)),
         "ledger": _proposer(os.path.dirname(tree), tree),
         "cells": _cells(tree, rows, raws),

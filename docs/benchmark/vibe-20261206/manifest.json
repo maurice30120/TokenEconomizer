@@ -98,6 +98,14 @@
       }
     }
   ],
+  "corpus": {
+    "kind": "historical smoke/diagnostic replay",
+    "note": "one mono-file project, run to attest the lane end to end; explicitly not representative of Knowledge's value",
+    "refs": [
+      136
+    ],
+    "representative": false
+  },
   "envelope": {
     "approval": "Maintainer approved tier 1 of the #92 replay (42 task-runs, ~0.88 USD estimate)",
     "backend": "mistral",
