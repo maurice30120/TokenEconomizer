@@ -102,6 +102,14 @@ Three more opt-in flags serve the paired evaluation (ticket #106, risk 2 of #107
     `protocol: TAG`) without restoring any stock -- the pair mode's baseline arm. It only
     ever names the protocol; it changes no mechanism.
 
+One flag serves the delivery-header A/B of ticket #115, and only on the frozen stock:
+`--knowledge-trust-header` delivers Knowledge's block under the header that experiment names
+(the sources' contracts were re-verified against this checkout before the block was handed
+over) instead of the product's. It requires `--warm-stock` and is refused without it: the
+variant exists inside that A/B's arms, is not a setting, and changes nothing else -- the same
+stock, mentions, admission, ranking and token cap. Without the flag the product's header is
+delivered, byte for byte, exactly as always.
+
 """
 import argparse
 import collections
@@ -125,6 +133,7 @@ from te_bench.facade import Economizer                              # noqa: E402
 from tokeneconomizer import EconomizerConfig                        # noqa: E402
 from tokeneconomizer import ledger                                  # noqa: E402
 from tokeneconomizer.config import needs_optimizer               # noqa: E402
+from tokeneconomizer.knowledge.stage import TRUST_HEADER            # noqa: E402
 
 
 # ---- arm registry ------------------------------------------------------------------------
@@ -539,6 +548,12 @@ def main():
                          "restoring any stock -- the paired mode's baseline arm, so both "
                          "arms of a pair are isolated and identified. --warm-stock sets "
                          "the tag to warm-stock-v1 by itself.")
+    ap.add_argument("--knowledge-trust-header", action="store_true",
+                    help="EXPERIMENTAL, ticket #115: deliver Knowledge's block under the "
+                         "delivery header of that ticket's A/B instead of the product's. "
+                         "Requires --warm-stock (the variant lives only on the frozen "
+                         "stock); it changes no proof, admission, trigger, budget, storage "
+                         "or cadence, and is not a setting.")
     ap.add_argument("--seed-tree", metavar="PATH", default=None,
                     help="EXPERIMENTAL (ticket #106, webbench only): stage PATH as the "
                          "evaluator's seed for this run -- a private shadow project whose "
@@ -575,6 +590,14 @@ def main():
             "--warm-stock restores a prepared stock snapshot and freezes learning, so it "
             "cannot be combined with --fresh; the historical cold path (with or without "
             "--fresh) is unchanged and stays the default")
+    # The delivery header of ticket #115 belongs to the warm-stock A/B, and to nothing else:
+    # a cold run (learning, or no Knowledge at all) keeps the product's header, so the flag
+    # is refused there rather than allowed to dress a cell that the experiment never measures.
+    if args.knowledge_trust_header and not warm:
+        raise SystemExit(
+            "--knowledge-trust-header is ticket #115's delivery-header A/B and runs ONLY on "
+            "the frozen stock: pass --warm-stock PATH with it. Without the flag the "
+            "product's header is delivered, as always")
     # The protocol identity a run carries: the warm mode's own, an explicit opt-in tag
     # (the pair mode's baseline arm), or none -- the historical cold default.
     protocol_tag = warm_stock.PROTOCOL if warm else args.protocol_tag
@@ -595,6 +618,8 @@ def main():
               " ".join(f"{k}={v}" for k, v in sorted(arm.env.items())))
     if arm.scaffold:
         print(f"[arm {args.arm}] external tool scaffold: {arm.scaffold}")
+    if args.knowledge_trust_header:
+        print("[knowledge] delivery header: trust (#115 experimental A/B, frozen stock only)")
     config = cfg_factory()
     # Tell the harness whether any mechanism on this arm will make a paid between-task
     # call, BEFORE the runner is built. A harness whose mechanism transport needs a live
@@ -663,7 +688,9 @@ def main():
     econ = Economizer(config, agent=args.agent, repo=args.repo or repo_tag,
                       results_root=arm_root, fresh=args.fresh,
                       optimizer_model=args.optimizer_model, max_turns=args.max_turns,
-                      runner=runner, adapter=adapter, frozen_knowledge=warm)
+                      runner=runner, adapter=adapter, frozen_knowledge=warm,
+                      knowledge_delivery_header=(
+                          TRUST_HEADER if args.knowledge_trust_header else None))
 
     # Optional stream-level seam. Most harnesses own nothing beyond a single task, but
     # some own the whole stream: Web-Bench's evaluator drives its project's 20 sequentially

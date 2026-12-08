@@ -48,12 +48,18 @@ for _p in (_EXPERIMENTS, os.path.dirname(_EXPERIMENTS)):
         sys.path.insert(0, _p)
 
 from tokeneconomizer.knowledge.distiller import proofs_of                     # noqa: E402
-from tokeneconomizer.knowledge.stage import KNOWLEDGE_HEADER, match_strength   # noqa: E402
+from tokeneconomizer.knowledge.stage import (KNOWLEDGE_HEADER, TRUST_HEADER,  # noqa: E402
+                                             match_strength)
 from tokeneconomizer.microskills.distiller import TEST_RE                      # noqa: E402
 from tokeneconomizer.trace.calls import (WRITE_TOOLS, load_trajectory,         # noqa: E402
                                          tool_kind)
 from tokeneconomizer.trace.claude import CONVERSATION                          # noqa: E402
 from te_bench.warm_stock import _load_stock_file                               # noqa: E402
+
+# The delivery headers a trace may carry: the product's, and the variant ticket #115 A/Bs on
+# the frozen stock. Both are read so neither arm's deliveries are invisible to the other's
+# report; no other header is (a third one would be a delivery no arm of ours made).
+DELIVERY_HEADERS = (KNOWLEDGE_HEADER, TRUST_HEADER)
 
 # The five categories #110 names. A call lands in exactly one of them.
 CATEGORIES = ("read", "search", "edit", "test", "other")
@@ -303,11 +309,29 @@ def stock_cards(source):
     return cards
 
 
+def header_of(result_text):
+    """The delivery header this tool result's block opens with, or None when it carries none.
+
+    Two headers exist, and only an experiment ever changes which: the product's, and the
+    variant ticket #115 A/Bs on the frozen stock (`tokeneconomizer.knowledge.stage.TRUST_HEADER`,
+    delivered by that experiment's arm alone). A reader that knew one of them would file the
+    other arm's deliveries as "no card delivered" -- the very figure the A/B is measured on.
+    """
+    if not result_text:
+        return None
+    flat = _flat(result_text)
+    for header in DELIVERY_HEADERS:
+        if _flat(header) in flat:
+            return header
+    return None
+
+
 def delivered(result_text):
     """The card texts a tool result carries, or [] when it carries no delivered block."""
-    if not has_block(result_text):
+    header = header_of(result_text)
+    if header is None:
         return []
-    tail = _flat(result_text).split(_flat(KNOWLEDGE_HEADER), 1)[1]
+    tail = _flat(result_text).split(_flat(header), 1)[1]
     return [m.group(1) for m in _BLOCK_ITEM.finditer(tail)]
 
 
@@ -315,9 +339,7 @@ def has_block(result_text):
     """Does this tool result carry a delivered block, in either of the shapes a runner
     writes: appended to the result's text, or serialised into it (the block's newlines and
     quotes then escaped once, or twice when the whole result was dumped inside JSON)?"""
-    if not result_text:
-        return False
-    return _flat(KNOWLEDGE_HEADER) in _flat(result_text)
+    return header_of(result_text) is not None
 
 
 def _flat(text):
@@ -349,9 +371,10 @@ def card_for(text, cards):
     return None
 
 
-def block_text(texts):
-    """The block as it was rendered: header, then one quoted line per card."""
-    return KNOWLEDGE_HEADER + "\n" + "\n".join('- "%s"' % t for t in texts) + "\n"
+def block_text(texts, header=KNOWLEDGE_HEADER):
+    """The block as it was rendered: `header`, then one quoted line per card. The caller hands
+    in the header the trace carried (`header_of`), so a size is the size that arm paid."""
+    return header + "\n" + "\n".join('- "%s"' % t for t in texts) + "\n"
 
 
 # ---- attribution ----------------------------------------------------------------------
@@ -533,7 +556,7 @@ def _delivery_counters(counters, calls, cards):
     rendered = [card.text for card in found] or [
         re.sub(r"\\+", "", text) for text in texts]
     counters["card_texts"] = tuple(rendered)
-    counters["delivery_chars"] = len(block_text(rendered))
+    counters["delivery_chars"] = len(block_text(rendered, header_of(trigger.result)))
     # A block rides a tool result the agent's own call produced: it opens no turn. That is
     # structural, not a measured saving, and the report says so.
     counters["delivery_turns"] = 0

@@ -20,7 +20,7 @@ import sys
 
 import pytest
 
-from tokeneconomizer.knowledge.stage import KNOWLEDGE_HEADER
+from tokeneconomizer.knowledge.stage import KNOWLEDGE_HEADER, TRUST_HEADER
 
 _EXPERIMENTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SCRIPTS = os.path.join(_EXPERIMENTS, "scripts")
@@ -231,6 +231,29 @@ def test_delivery_followed_by_no_reread_reports_zero_after(tmp_path):
     assert c["covered_before"] == 1 and c["covered_after"] == 0
     assert c["covered_before_searches"] == 1 and c["covered_after_reads"] == 0
     assert c["batched_turns"] == 0 and c["text_only_turns"] == 0
+
+
+def test_the_variant_header_of_115_is_read_as_a_delivered_block(tmp_path):
+    """The delivery-header A/B (#115) delivers the SAME cards under another header, and its
+    arm has to be measurable: a result carrying the variant's block is a delivery exactly like
+    one carrying the product's -- same card, same stock match, same attribution -- and the
+    block's rendered size is the one that arm paid, never the product header's, so no figure
+    is computed with the other arm's text."""
+    wa = _wa()
+    cards = wa.stock_cards(_stock(str(tmp_path / "stock")))
+    variant_block = TRUST_HEADER + '\n- "' + CARD_TEXT + '"\n'
+    calls = [
+        _call("t1", "file_system.read_file", {"path": "/ws/" + COVERED}, APP),
+        _call("t2", "file_system.read_file", {"path": "/ws/src/app.js"},
+              APP_TOO + "\n" + variant_block),
+    ]
+    row = _row(str(tmp_path / "B"), "knowledge-only", "task-17", calls, turns=3, ws="/ws")
+    c = wa.run_counters(row, cards)
+
+    assert c["delivery"] is True and c["trigger_call"] == 1 and c["trigger_turn"] == 2
+    assert c["card_ids"] == "card-db-run"
+    assert c["delivery_chars"] == len(variant_block)
+    assert c["delivery_chars"] - len(BLOCK) == len(TRUST_HEADER) - len(KNOWLEDGE_HEADER)
 
 
 # ---------------------------------------------------------------------------------------

@@ -34,14 +34,25 @@ from .spiral_stage import SpiralStage
 class Economizer:
     def __init__(self, config, *, agent, repo, results_root, fresh,
                  optimizer_model="agent", max_turns=80,
-                 runner=None, make_runner=None, adapter=None, frozen_knowledge=False):
+                 runner=None, make_runner=None, adapter=None, frozen_knowledge=False,
+                 knowledge_delivery_header=None):
         """`runner` supplies the paid optimizer call; `make_runner` is a zero-arg factory
         used to lazily build one only when a mechanism actually needs it. Either may be an
         AgentRunner or a bare optimizer callable. `adapter` defaults to SwebenchAdapter.
 
         `frozen_knowledge` is the warm-stock measurement phase (ticket #106): the Knowledge
         stage delivers but never proposes, learns or saves. The default False is the
-        historical behaviour, unchanged."""
+        historical behaviour, unchanged.
+
+        `knowledge_delivery_header` is the delivery header of ticket #115's A/B and of nothing
+        else: `None` -- every caller but that experiment -- is the product's own header, and a
+        stage that is not the frozen warm-stock measurement refuses any other value, so the
+        variant cannot reach the learning phase or a cold arm."""
+        if knowledge_delivery_header is not None and not frozen_knowledge:
+            raise RuntimeError(
+                "the delivery header of ticket #115 is the warm-stock A/B's: a stage that is "
+                "not the frozen measurement (frozen_knowledge=True) delivers the product's "
+                "header, so this option is refused here")
         self.config = config
         self.adapter = adapter if adapter is not None else SwebenchAdapter()
         # ---- the ONE proposer of a combined arm (ticket #74) ----------------------------
@@ -101,7 +112,7 @@ class Economizer:
                 runner=None if (self.shared is not None or frozen_knowledge)
                 else (_resolve() if config.knowledge.paid else None),
                 optimizer_model=optimizer_model, agent=agent, shared=self.shared,
-                frozen=frozen_knowledge)
+                frozen=frozen_knowledge, delivery_header=knowledge_delivery_header)
 
     @classmethod
     def from_args(cls, args, *, repo, results_root, fresh, runner=None,
