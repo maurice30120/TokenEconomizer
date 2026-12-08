@@ -151,6 +151,110 @@ def project_statements(project_dir, tasks):
     return out
 
 
+def project_task_rows(project_dir):
+    """Every row of the stream, in file order -- the dataset's own statements."""
+    rows = []
+    with open(os.path.join(project_dir, "tasks.jsonl"), encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            if line.strip():
+                rows.append(json.loads(line))
+    return rows
+
+
+def _read_text(path):
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        return fh.read()
+
+
+def leak_guard(project_dir, learn, target, *, seed_tree=None):
+    """For ONE cut: prove the learning phase is handed none of the target range's material.
+
+    A cut leaks through one of three surfaces, so each is checked rather than assumed:
+
+      stream    the task list staged for the learning range. It must carry no target id and
+                no target statement -- the agent's own prompts are the one surface the
+                staging fully controls.
+      tree      the learning start tree, when one is given (a snapshot). No file in it may
+                carry a target task's spec text or statement, and no solved `src` may sit in
+                it.
+      checkout  the shared dataset on disk, which holds EVERY task's spec, statement and
+                the solved `src` under the project root. Nothing in this repo filters those:
+                an agent that reads outside its workspace by absolute path reaches them.
+                The guard COUNTS them and reports them as a standing residual -- it never
+                reports this surface clean.
+
+    Web-Bench ships no patch field: the task rows are `date`, `description`, `id`, `level`.
+    The grader's spec IS the answer key here, which is why `test/task-<n>.spec.js` is
+    scanned as one.
+    """
+    learn_ids = ["task-%d" % task for task in learn]
+    target_ids = ["task-%d" % task for task in target]
+    rows = project_task_rows(project_dir)
+    by_id = {row.get("id"): row for row in rows}
+    staged = [row for row in rows if row.get("id") in set(learn_ids)]
+    statements = {task: (by_id.get("task-%d" % task) or {}).get("description") or ""
+                  for task in target}
+
+    overlapping = sorted(set(learn_ids) & set(target_ids))
+    stream_ids = sorted({row.get("id") for row in staged} & set(target_ids))
+    staged_blob = "\n".join(row.get("description") or "" for row in staged)
+    statement_hits = sorted("task-%d" % task for task, text in statements.items()
+                            if text.strip() and text.strip() in staged_blob)
+
+    tree_hits, src_exposed = [], False
+    has_tree = bool(seed_tree) and os.path.isdir(seed_tree or "")
+    if has_tree:
+        specs = {}
+        for task in target:
+            path = os.path.join(project_dir, "test", "task-%d.spec.js" % task)
+            if os.path.isfile(path):
+                specs[task] = _read_text(path).strip()
+        src_exposed = os.path.isdir(os.path.join(seed_tree, "src"))
+        for root, _dirs, files in os.walk(seed_tree):
+            for name in files:
+                path = os.path.join(root, name)
+                try:
+                    content = _read_text(path)
+                except OSError:
+                    continue
+                rel = os.path.relpath(path, seed_tree)
+                for task, spec in specs.items():
+                    if spec and spec in content:
+                        tree_hits.append({"file": rel, "leaked": "test/task-%d.spec.js" % task})
+                for task, text in statements.items():
+                    if text.strip() and text.strip() in content:
+                        tree_hits.append({"file": rel, "leaked": "statement task-%d" % task})
+
+    residual_specs = [os.path.join("test", "task-%d.spec.js" % task) for task in target
+                      if os.path.isfile(os.path.join(project_dir, "test",
+                                                     "task-%d.spec.js" % task))]
+    return {
+        "learn": learn_ids,
+        "target": target_ids,
+        "overlap": overlapping,
+        "stream_ids": stream_ids,
+        "statement_hits": statement_hits,
+        "tree_hits": tree_hits,
+        "src_exposed": src_exposed,
+        "stream_clean": not overlapping and not stream_ids and not statement_hits,
+        "tree_clean": (not tree_hits and not src_exposed) if has_tree else None,
+        "residual": {
+            "specs": residual_specs,
+            "statement_tasks": sorted("task-%d" % task for task, text in statements.items()
+                                      if text.strip()),
+            "solved_src": os.path.isdir(os.path.join(project_dir, "src")),
+        },
+    }
+
+
+def cuts(learn, target):
+    """The cuts themselves, independent of seed count -- what a leak guard must hold for."""
+    return [
+        ("current cut", list(learn), list(target)),
+        ("second cut", parse_range("1-12"), parse_range("13-16")),
+    ]
+
+
 def announced_in_statement(name, kind, statement):
     """Is this token's NAME spelled out by the task's own statement?
 
@@ -414,21 +518,33 @@ def parse_range(text):
 def cost_rows(learn, target):
     """The alternatives #112 has to cost, in one place, so the proposal can quote them.
 
-    `trajectory_runs` is 3 for the 13-16 range: its four start states (13, 14, 15, 16) cannot all
-    come from the learning phase, which stops at 12, so the trees before 14, 15 and 16 have to be
-    produced on a common trajectory, outside the pairs.
+    `trajectory_runs` is 3 wherever EVERY pair is meant to be attested. With one start tree
+    per seed only the range's first task begins from an identical state on both arms, so the
+    trees before the next three tasks have to be produced on a common trajectory, outside the
+    pairs -- one arm, one task, at the measured per-run cost. A row that quoted a full pair
+    count at `trajectory_runs=0` would price pairs that cannot be attested.
+
+    The seed-0 pilot ran that way on purpose: its tasks 18-20 are descriptive observations, so
+    it bought no trajectory. Every row below says which regime it is in.
     """
-    # `paid_usd` is what this campaign has already spent: the seed-0 learning run and its pair,
-    # for the current cut only. A second cut has spent nothing.
-    plans = [("keep the current cut, seed 0 only (already paid)", learn, target, 1, 1, 0,
-              SPENT_USD),
-             ("keep the current cut, seeds 0-2", learn, target, 3, 1, 0, SPENT_USD),
-             ("keep the current cut, seeds 0-2, two repetitions", learn, target, 3, 2, 0,
-              SPENT_USD),
-             ("second cut 1-12 -> 13-16, seed 0", parse_range("1-12"), parse_range("13-16"),
-              1, 1, 3, 0.0),
-             ("second cut 1-12 -> 13-16, seeds 0-2", parse_range("1-12"), parse_range("13-16"),
-              3, 1, 3, 0.0)]
+    # `paid_usd` is what a campaign has already spent: the seed-0 learning run and its pair,
+    # which are the CURRENT cut's alone. Any other cut has spent nothing.
+    default_cut = (list(range(1, 17)), list(range(17, 21)))
+    this_cut = (list(learn), list(target))
+    paid = SPENT_USD if this_cut == default_cut else 0.0
+    label = "%s -> %s" % (_range(learn), _range(target))
+    plans = [("cut %s, seed 0 as run (3 of 4 pairs descriptive)" % label,
+              learn, target, 1, 1, 0, paid),
+             ("cut %s, seeds 1-2 only, every pair attested" % label,
+              learn, target, 2, 1, 3, 0.0),
+             ("cut %s, seeds 0-2, every pair attested" % label,
+              learn, target, 3, 1, 3, paid),
+             ("cut %s, seeds 0-2, two repetitions, every pair attested" % label,
+              learn, target, 3, 2, 3, paid),
+             ("second cut 1-12 -> 13-16, seed 0, every pair attested",
+              parse_range("1-12"), parse_range("13-16"), 1, 1, 3, 0.0),
+             ("second cut 1-12 -> 13-16, seeds 0-2, every pair attested",
+              parse_range("1-12"), parse_range("13-16"), 3, 1, 3, 0.0)]
     rows = []
     for label, learn_rng, target_rng, seeds, reps, trajectory, paid in plans:
         plan = campaign(learn_rng, target_rng, seeds, reps, trajectory)
@@ -436,6 +552,30 @@ def cost_rows(learn, target):
         plan["over_cap"] = plan["total_usd"] > CAMPAIGN_CAP_USD
         rows.append((label, plan))
     return rows
+
+
+def leak_rows(project_dir, learn, target, *, seed_tree=None):
+    """Each candidate cut, leak-checked, ready to render or assert on."""
+    return [(label, learn_rng, target_rng,
+             leak_guard(project_dir, learn_rng, target_rng, seed_tree=seed_tree))
+            for label, learn_rng, target_rng in cuts(learn, target)]
+
+
+def render_leak(rows):
+    """The leak table: what is PROVEN clean, and what the checkout still holds."""
+    out = ["| Cut | Learning | Target | Staged stream | Learning tree | Residual in the checkout "
+           "|",
+           "| --- | --- | --- | --- | --- | --- |"]
+    for label, learn_rng, target_rng, guard in rows:
+        tree = ("not checked" if guard["tree_clean"] is None
+                else ("clean" if guard["tree_clean"] else "**LEAK**"))
+        residual = "%d spec(s), %d statement(s)%s" % (
+            len(guard["residual"]["specs"]), len(guard["residual"]["statement_tasks"]),
+            ", solved `src`" if guard["residual"]["solved_src"] else "")
+        out.append("| %s | %s | %s | %s | %s | %s |" % (
+            label, _range(learn_rng), _range(target_rng),
+            "clean" if guard["stream_clean"] else "**LEAK**", tree, residual))
+    return "\n".join(out)
 
 
 def main(argv=None):
@@ -446,6 +586,11 @@ def main(argv=None):
     parser.add_argument("--target", default="17-20")
     parser.add_argument("--legacy", choices=("strict", "lenient"))
     parser.add_argument("--costs", action="store_true")
+    parser.add_argument("--leak-guard", action="store_true",
+                        help="check every candidate cut for target material in the learning phase")
+    parser.add_argument("--snapshot", default=None,
+                        help="a learning start tree (snapshot) to scan; without it the tree "
+                             "surface is reported 'not checked' rather than assumed clean")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--markdown", help="write the rendered table here")
     args = parser.parse_args(argv)
@@ -485,6 +630,16 @@ def main(argv=None):
                 plan["evaluation_usd"], plan["trajectory_usd"], plan["total_usd"],
                 plan["remaining_usd"], plan["snapshots"],
                 " OVER CAP" if plan["over_cap"] else ""))
+    if args.leak_guard:
+        rows = leak_rows(args.project, learn, target, seed_tree=args.snapshot)
+        print()
+        print(render_leak(rows))
+        if args.json:
+            print(json.dumps([{"cut": label, "learn": guard["learn"], "target": guard["target"],
+                               "stream_clean": guard["stream_clean"],
+                               "tree_clean": guard["tree_clean"],
+                               "residual": guard["residual"]}
+                              for label, _l, _t, guard in rows], indent=1, default=list))
     return 0
 
 
