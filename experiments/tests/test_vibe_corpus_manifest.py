@@ -34,6 +34,7 @@ if str(_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS))
 
 import manifest_vibe_corpus as corpus_manifest          # noqa: E402
+import native_export_check                              # noqa: E402
 
 MODEL = "deepseek-v4-1-flash-1017"
 RATES = {"input": 0.3, "cache_read": 0.007, "output": 1.2}
@@ -438,6 +439,89 @@ def test_two_runs_of_the_same_tree_render_identical_bytes(tree, tmp_path):
     finally:
         sys.argv = old
     assert cli.read_bytes() == first.read_bytes()
+
+
+# --- the native-export leg --------------------------------------------------------------
+# Until #129 no code path opened a `vibe-export-*/export.json`: the reconciliation was
+# rows <-> stream counter, never rows <-> the agent's own accounting. These drive
+# `native_export_check.reconcile()`, which re-reads the export and the native session it
+# sits beside, and prices both with the same tariff the row was priced with.
+
+
+def test_each_row_reconciles_against_the_native_exports_it_was_priced_from(tree, tmp_path):
+    """Two exports under one row, one under each Knowledge task: three sources, one price.
+
+    The figures are the synthetic session's, priced by hand: 0.000277 + 0.0001385 for the
+    two-attempt baseline task, 0.000277 for each single-attempt Knowledge task.
+    """
+    manifest = corpus_manifest.build(tree)
+    report = native_export_check.reconcile(manifest, str(tree))
+    totals = report["totals"]
+    assert totals["exports"] == 4
+    assert totals["journal_complete"] == 4
+    assert totals["row_usd"] == pytest.approx(0.0004155 + 0.000277 + 0.000277)
+    assert totals["export_usd"] == pytest.approx(0.0009695)
+    assert totals["journal_usd"] == pytest.approx(0.0009695)
+    assert totals["lines"] == 5
+    assert totals["lines_without_export"] == 2          # the unreached one and task-3
+
+    for line in report["lines"]:
+        if not line["exports"]:
+            assert line["verdicts"]["row_usage_matches_exports"] is None
+            continue
+        assert line["verdicts"]["row_usage_matches_exports"] is True, line["source_path"]
+        assert line["verdicts"]["row_usd_matches_exports"] is True
+        assert line["verdicts"]["row_turns_match_exports"] is True
+        assert line["verdicts"]["journal_matches_exports"] is True
+        assert line["verdicts"]["export_hashes_match"] is True
+
+    out = tmp_path / "report.json"
+    old = sys.argv
+    sys.argv = ["native_export_check.py", "--manifest", str(tmp_path / "m.json"),
+                "--root", str(tree), "--out", str(out)]
+    try:
+        corpus_manifest.write(manifest, str(tmp_path / "m.json"))
+        native_export_check.main()
+    finally:
+        sys.argv = old
+    assert json.loads(out.read_text(encoding="utf-8"))["totals"]["exports"] == 4
+
+
+def test_a_tampered_export_is_reported_rather_than_believed(tree):
+    """The manifest pins the export's bytes: a reader that trusts the path alone is blind
+    to a trace that changed after the manifest was written."""
+    manifest = corpus_manifest.build(tree)
+    line = next(l for l in manifest["lines"]
+                if l["arm"] == "baseline" and l["instance"] == "task-1")
+    path = tree / line["attempts"][0]["native_export"]["path"]
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["usage"]["output_tokens"] += 1
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    report = native_export_check.reconcile(manifest, str(tree))
+    checked = next(l for l in report["lines"] if l["source_path"] == line["source_path"])
+    assert checked["verdicts"]["export_hashes_match"] is False
+    assert checked["verdicts"]["row_usage_matches_exports"] is False
+
+
+def test_an_incomplete_native_journal_is_named_and_not_priced(tree):
+    """Vibe's journal can be cut mid-session (the task timed out): `usage()` then returns
+    `partial`, and an estimate on incomplete counters would be an invented figure."""
+    manifest = corpus_manifest.build(tree)
+    line = next(l for l in manifest["lines"]
+                if l["arm"] == "knowledge-only" and l["instance"] == "task-2")
+    session = tree / line["attempts"][0]["native_trace"]["path"]
+    journal = sorted((session / "journal").iterdir())[0]
+    kept = [l for l in journal.read_text(encoding="utf-8").splitlines()
+            if '"action_result"' not in l]
+    journal.write_text("\n".join(kept) + "\n", encoding="utf-8")
+
+    report = native_export_check.reconcile(manifest, str(tree))
+    checked = next(l for l in report["lines"] if l["source_path"] == line["source_path"])
+    assert checked["journal_status"] == {"complete": 0, "partial": 1, "absent": 0}
+    assert checked["verdicts"]["journal_matches_exports"] is None
+    assert report["totals"]["journal_complete"] == 3
+    assert report["totals"]["journal_usd"] == pytest.approx(0.0009695 - 0.000277)
 
 
 # --- the versioned artifact ------------------------------------------------------------
