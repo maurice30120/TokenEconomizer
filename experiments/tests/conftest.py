@@ -27,10 +27,10 @@ def tree(tmp_path):
     writer's tests assert what the document says about it, and the replay's tests fold it.
     A fixture imported from a sibling test module is a test that cannot be run alone.
     """
-    return vibe_cells.december_cell(tmp_path)
+    return vibe_cells.december_cell(tmp_path / "replay")
 
 
 @pytest.fixture()
 def diagnostic(tmp_path):
     """The synthetic stopped-stream cell: two unreached rows, no attempt attestation."""
-    return vibe_cells.diagnostic_cell(tmp_path)
+    return vibe_cells.diagnostic_cell(tmp_path / "full")

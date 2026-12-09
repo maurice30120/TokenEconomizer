@@ -35,20 +35,32 @@ if str(_SCRIPTS) not in sys.path:
 
 import manifest_vibe_corpus as corpus_manifest          # noqa: E402
 import native_export_check                              # noqa: E402
+import vibe_cells                                       # noqa: E402
 from vibe_cells import MODEL, SESSION_ID                # noqa: E402
+
+
+def build(tree, role="reference", *, id="replay-20261206"):
+    """The document one writer run produces for a single cell, as the CLI would."""
+    return corpus_manifest.build([corpus_manifest.run(tree, role, id=id)])
+
+
+def run_doc(tree, role="reference", *, id="replay-20261206"):
+    """The one run a single-cell document attests: what a reader opens to read a figure."""
+    return build(tree, role, id=id)["runs"][0]
+
 
 def test_a_cell_becomes_a_schema_versioned_manifest_with_one_line_per_row(tree):
     """Five rows on disk, five lines in the document, each naming where it came from."""
-    manifest = corpus_manifest.build(tree)
-    assert manifest["schema"] == "vibe-corpus-manifest/1"
-    assert [line["source_path"] for line in manifest["lines"]] == [
+    manifest, run = build(tree), run_doc(tree)
+    assert manifest["schema"] == "vibe-corpus-manifest/2"
+    assert [line["source_path"] for line in run["lines"]] == [
         "baseline/calculator_s0/20261206T010000Z__001__vibe__task-1__baseline__s0__standalone/row.json",
         "baseline/calculator_s0/20261206T020000Z__002__vibe__task-2__baseline__s0__standalone/row.json",
         "knowledge-only/calculator_s0/20261206T010000Z__001__vibe__task-1__knowledge-only__s0__standalone/row.json",
         "knowledge-only/calculator_s0/20261206T020000Z__002__vibe__task-2__knowledge-only__s0__standalone/row.json",
         "knowledge-only/calculator_s0/20261206T030000Z__003__vibe__task-3__knowledge-only__s0__standalone/row.json",
     ]
-    assert [(line["arm"], line["instance"]) for line in manifest["lines"]] == [
+    assert [(line["arm"], line["instance"]) for line in run["lines"]] == [
         ("baseline", "task-1"), ("baseline", "task-2"),
         ("knowledge-only", "task-1"), ("knowledge-only", "task-2"),
         ("knowledge-only", "task-3")]
@@ -60,8 +72,7 @@ def test_every_attempt_is_either_attached_or_listed_with_its_reason(tree):
     This is AC1's second sentence: an attempt that cannot be attached is not dropped and
     not called "missing" -- it is listed with the one reason that describes it.
     """
-    manifest = corpus_manifest.build(tree)
-    lines = {(line["arm"], line["instance"]): line for line in manifest["lines"]}
+    lines = {(line["arm"], line["instance"]): line for line in run_doc(tree)["lines"]}
 
     # The stream stopped before task-2 of the baseline arm: nothing ran, nothing is claimed.
     stopped = lines[("baseline", "task-2")]
@@ -93,7 +104,7 @@ def test_every_attempt_is_either_attached_or_listed_with_its_reason(tree):
     assert [(a["id"], a["reason"], a["native_trace"], a["native_export"])
             for a in absent] == [("task-3#attempt1", "trace-absent", None, None)]
 
-    for line in manifest["lines"]:
+    for line in run_doc(tree)["lines"]:
         assert line["reason"] in corpus_manifest.REASONS + (None,), line["reason"]
         for attempt in line["attempts"]:
             assert attempt["reason"] in corpus_manifest.REASONS + (None,)
@@ -102,8 +113,7 @@ def test_every_attempt_is_either_attached_or_listed_with_its_reason(tree):
 def test_the_manifest_names_traces_by_relative_path_and_pins_them_by_sha256(tree):
     """AC4 in one assertion: a reader can verify a trace it is not given, and no home
     directory leaks into the versioned file."""
-    manifest = corpus_manifest.build(tree)
-    line = next(l for l in manifest["lines"]
+    line = next(l for l in run_doc(tree)["lines"]
                 if l["arm"] == "knowledge-only" and l["instance"] == "task-2")
     attempt = line["attempts"][0]
     attempt_dir = (tree / os.path.dirname(line["source_path"]))
@@ -129,7 +139,7 @@ def test_the_manifest_names_traces_by_relative_path_and_pins_them_by_sha256(tree
     assert len(trace["sha256"]) == 64
 
     # Nothing absolute, no transcript content, no prompt: only references and counters.
-    text = corpus_manifest.render(manifest)
+    text = corpus_manifest.render(build(tree))
     assert str(tree) not in text
     assert "/Users/" not in text and "/private/" not in text
     assert "api_key_env_var" not in text, "the export's config block is not the manifest's"
@@ -144,7 +154,7 @@ def test_the_document_carries_the_envelope_the_two_cost_bases_and_the_ledger(tre
     what the gate did: nothing proposed, nothing admitted, nothing refused, nothing
     delivered -- and the proposer's own ticks, which are the only paid part.
     """
-    manifest = corpus_manifest.build(tree)
+    manifest = build(tree)["runs"][0]
     envelope = manifest["envelope"]
     assert envelope["model"] == MODEL
     assert envelope["vibe_version"] == "3.2.1"
@@ -192,13 +202,14 @@ def test_two_runs_of_the_same_tree_render_identical_bytes(tree, tmp_path):
     """The acceptance check: the committed manifest is a regeneration, byte for byte."""
     first = tmp_path / "a" / "manifest.json"
     second = tmp_path / "b" / "manifest.json"
-    corpus_manifest.write(corpus_manifest.build(tree), str(first))
-    corpus_manifest.write(corpus_manifest.build(tree), str(second))
+    corpus_manifest.write(build(tree), str(first))
+    corpus_manifest.write(build(tree), str(second))
     assert first.read_bytes() == second.read_bytes()
     # ...and the CLI is that same writer: no other path may produce the versioned file.
     cli = tmp_path / "c" / "manifest.json"
     old = sys.argv
-    sys.argv = ["manifest_vibe_corpus.py", "--tree", str(tree), "--out", str(cli)]
+    sys.argv = ["manifest_vibe_corpus.py", "--run", "replay-20261206", str(tree),
+                "reference", "--out", str(cli)]
     try:
         corpus_manifest.main()
     finally:
@@ -219,7 +230,7 @@ def test_each_row_reconciles_against_the_native_exports_it_was_priced_from(tree,
     The figures are the synthetic session's, priced by hand: 0.000277 + 0.0001385 for the
     two-attempt baseline task, 0.000277 for each single-attempt Knowledge task.
     """
-    manifest = corpus_manifest.build(tree)
+    manifest = build(tree)
     report = native_export_check.reconcile(manifest, str(tree))
     totals = report["totals"]
     assert totals["exports"] == 4
@@ -230,7 +241,7 @@ def test_each_row_reconciles_against_the_native_exports_it_was_priced_from(tree,
     assert totals["lines"] == 5
     assert totals["lines_without_export"] == 2          # the unreached one and task-3
 
-    for line in report["lines"]:
+    for line in report["runs"][0]["lines"]:
         if not line["exports"]:
             assert line["verdicts"]["row_usage_matches_exports"] is None
             continue
@@ -255,8 +266,8 @@ def test_each_row_reconciles_against_the_native_exports_it_was_priced_from(tree,
 def test_a_tampered_export_is_reported_rather_than_believed(tree):
     """The manifest pins the export's bytes: a reader that trusts the path alone is blind
     to a trace that changed after the manifest was written."""
-    manifest = corpus_manifest.build(tree)
-    line = next(l for l in manifest["lines"]
+    manifest = build(tree)
+    line = next(l for l in manifest["runs"][0]["lines"]
                 if l["arm"] == "baseline" and l["instance"] == "task-1")
     path = tree / line["attempts"][0]["native_export"]["path"]
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -264,7 +275,8 @@ def test_a_tampered_export_is_reported_rather_than_believed(tree):
     path.write_text(json.dumps(data), encoding="utf-8")
 
     report = native_export_check.reconcile(manifest, str(tree))
-    checked = next(l for l in report["lines"] if l["source_path"] == line["source_path"])
+    checked = next(l for l in report["runs"][0]["lines"]
+                   if l["source_path"] == line["source_path"])
     assert checked["verdicts"]["export_hashes_match"] is False
     assert checked["verdicts"]["row_usage_matches_exports"] is False
 
@@ -272,8 +284,8 @@ def test_a_tampered_export_is_reported_rather_than_believed(tree):
 def test_an_incomplete_native_journal_is_named_and_not_priced(tree):
     """Vibe's journal can be cut mid-session (the task timed out): `usage()` then returns
     `partial`, and an estimate on incomplete counters would be an invented figure."""
-    manifest = corpus_manifest.build(tree)
-    line = next(l for l in manifest["lines"]
+    manifest = build(tree)
+    line = next(l for l in manifest["runs"][0]["lines"]
                 if l["arm"] == "knowledge-only" and l["instance"] == "task-2")
     session = tree / line["attempts"][0]["native_trace"]["path"]
     journal = sorted((session / "journal").iterdir())[0]
@@ -282,23 +294,30 @@ def test_an_incomplete_native_journal_is_named_and_not_priced(tree):
     journal.write_text("\n".join(kept) + "\n", encoding="utf-8")
 
     report = native_export_check.reconcile(manifest, str(tree))
-    checked = next(l for l in report["lines"] if l["source_path"] == line["source_path"])
+    checked = next(l for l in report["runs"][0]["lines"]
+                   if l["source_path"] == line["source_path"])
     assert checked["journal_status"] == {"complete": 0, "partial": 1, "absent": 0}
     assert checked["verdicts"]["journal_matches_exports"] is None
     assert report["totals"]["journal_complete"] == 3
     assert report["totals"]["journal_usd"] == pytest.approx(0.0009695 - 0.000277)
 
 
-# --- the versioned artifact ------------------------------------------------------------
+# --- the versioned artifact --------------------------------------------------------------
 # Everything above builds a manifest in a temp dir. These assertions are about the one the
 # repository COMMITS, and they run with no corpus on disk: they are the guard that the
-# versioned file exists, describes the December 6 2026 replay, reconciles to the published
-# figures, and holds no run data.
+# versioned file exists, attests both December 6 2026 runs, reconciles to the published
+# figures, carries the Unreached Tasks and the unattributed spend, and holds no run data.
 
 COMMITTED = (_EXPERIMENTS.parent / "docs" / "benchmark" / "vibe-20261206"
              / "manifest.json")
 FORBIDDEN_KEYS = {"prompt", "prompt_head", "prompt_tail", "response", "text", "content",
                   "messages", "tool_result", "config", "stdout", "stderr"}
+# The longest string the document may hold. Three of them are the runs' own sentences about
+# where a stream stopped (168 and 196 characters), which the reader is entitled to have
+# verbatim; anything longer is a transcript or a reply and has no business here.
+LONGEST_STRING = 200
+REPLAY = "replay-20261206"
+DIAGNOSTIC = "vibe-full-20261206"
 
 
 def _walk(value, path="manifest"):
@@ -313,53 +332,75 @@ def _walk(value, path="manifest"):
         yield path, value
 
 
-def test_the_committed_manifest_describes_the_december_six_cell():
-    """42 rows, two arms of 21 tasks, one Vibe model, and the campaign's identity."""
+@pytest.fixture(scope="module")
+def committed():
+    """The versioned manifest, with its runs keyed by id (read once, never written)."""
     manifest = json.loads(COMMITTED.read_text(encoding="utf-8"))
+    return {run["id"]: run for run in manifest["runs"]}, manifest
+
+
+def test_the_committed_manifest_attests_both_december_six_runs(committed):
+    """Two results trees back this report, and the document says which is which."""
+    runs, manifest = committed
     assert manifest["schema"] == corpus_manifest.SCHEMA
-    assert len(manifest["lines"]) == 42
-    assert {line["arm"] for line in manifest["lines"]} == {"baseline", "knowledge-only"}
-    assert {line["verdicts"]["resolved"] for line in manifest["lines"]} == {True}
-    assert manifest["envelope"]["model"] == MODEL
-    assert manifest["envelope"]["vibe_version"] == "3.2.1"
-    assert manifest["envelope"]["source_code"]["head"].startswith("c5c2e01")
-    assert manifest["envelope"]["webbench_revision"].startswith("7b31ca2")
-    assert [cell["arm"] for cell in manifest["cells"]] == ["baseline", "knowledge-only"]
+    assert [(run["id"], run["role"]) for run in manifest["runs"]] == [
+        (REPLAY, "reference"), (DIAGNOSTIC, "diagnostic")]
+    assert {run["cell"] for run in runs.values()} == {
+        "vibe_webbench_deepseekv41flash1017"}
+    for run in runs.values():
+        assert len(run["lines"]) == 42, run["id"]
+        assert {line["arm"] for line in run["lines"]} == {"baseline", "knowledge-only"}
+        assert [cell["arm"] for cell in run["cells"]] == ["baseline", "knowledge-only"]
+        assert run["envelope"]["model"] == MODEL
+        assert run["envelope"]["vibe_version"] == "3.2.1"
+        assert run["envelope"]["webbench_revision"].startswith("7b31ca2")
+    # The two runs are two commits, and the document keeps them apart.
+    assert runs[REPLAY]["envelope"]["source_code"]["head"].startswith("c5c2e01")
+    assert runs[DIAGNOSTIC]["envelope"]["source_code"]["head"].startswith("998fa8b")
+    assert {line["verdicts"]["resolved"] for line in runs[REPLAY]["lines"]} == {True}
 
 
-def test_the_committed_manifest_reconciles_to_the_published_dollars():
-    """The two cost bases the report publishes, summed from the lines' own cost fields.
+def test_the_committed_manifest_reconciles_to_the_published_dollars(committed):
+    """The two cost bases the report publishes, summed from the reference run's lines.
 
-    A manifest that cannot reproduce 0.477627 / 0.478813 / 0.006829 / 0.485642 is not an
-    attestation of this campaign. These are the published literals of
-    `test_vibe_row_reconciliation.py`, not numbers recomputed here.
+    A manifest that cannot reproduce them is not an attestation of this campaign. The four
+    figures are the literals `test_vibe_row_reconciliation.py` pins the index to, imported
+    from there rather than copied here: one campaign has one set of published dollars.
     """
-    manifest = json.loads(COMMITTED.read_text(encoding="utf-8"))
-    agent = {}
-    proposer = {}
-    for line in manifest["lines"]:
+    from test_vibe_row_reconciliation import (BASELINE_AGENT_USD, KNOWLEDGE_AGENT_USD,
+                                             KNOWLEDGE_PROPOSER_USD, KNOWLEDGE_TOTAL_USD)
+    run = committed[0][REPLAY]
+    agent, proposer = {}, {}
+    for line in run["lines"]:
         agent[line["arm"]] = agent.get(line["arm"], 0.0) + line["cost"]["agent_usd"]
         proposer[line["arm"]] = (proposer.get(line["arm"], 0.0)
                                  + line["cost"]["proposer_usd"])
-    assert agent["baseline"] == pytest.approx(0.477627, abs=5e-7)
-    assert agent["knowledge-only"] == pytest.approx(0.478813, abs=5e-7)
+    assert agent["baseline"] == pytest.approx(BASELINE_AGENT_USD, abs=5e-7)
+    assert agent["knowledge-only"] == pytest.approx(KNOWLEDGE_AGENT_USD, abs=5e-7)
     assert proposer["baseline"] == 0.0
-    assert proposer["knowledge-only"] == pytest.approx(0.006829, abs=5e-7)
+    assert proposer["knowledge-only"] == pytest.approx(KNOWLEDGE_PROPOSER_USD, abs=5e-7)
     assert (agent["knowledge-only"] + proposer["knowledge-only"]
-            == pytest.approx(0.485642, abs=5e-7))
+            == pytest.approx(KNOWLEDGE_TOTAL_USD, abs=5e-7))
     assert sum(agent.values()) + sum(proposer.values()) == pytest.approx(0.963269, abs=5e-7)
 
+    # ...and the summary says the same thing without re-summing a line.
+    summary = {cell["arm"]: cell for cell in run["summary"]}
+    assert summary["baseline"]["total_known_usd"]["agent"] == pytest.approx(
+        BASELINE_AGENT_USD, abs=5e-7)
+    assert summary["knowledge-only"]["valid_series_usd"]["total"] == pytest.approx(
+        KNOWLEDGE_TOTAL_USD, abs=5e-7)
 
-def test_the_committed_manifest_attaches_every_attempt_and_names_what_is_missing():
-    """57 attempts on disk, every one of them linked to a native trace it hashes.
 
-    None of them is fully verifiable, and the manifest says which of the two reasons
-    applies rather than calling them all "missing": 29 baseline attempts have no
-    per-attempt attestation, and the 28 attested ones lost the workspace they were proved
-    against.
+def test_the_committed_manifest_attaches_every_attempt_and_names_what_is_missing(committed):
+    """Every attempt of both runs is linked to a native trace it hashes.
+
+    None of the reference run's attempts is fully verifiable, and the document says which of
+    the two reasons applies rather than calling them all "missing": 29 baseline attempts
+    have no per-attempt attestation, and the 28 attested ones lost the workspace they were
+    proved against. The diagnostic run attests no attempt identity at all.
     """
-    manifest = json.loads(COMMITTED.read_text(encoding="utf-8"))
-    attempts = [a for line in manifest["lines"] for a in line["attempts"]]
+    runs, _manifest = committed
+    attempts = [a for line in runs[REPLAY]["lines"] for a in line["attempts"]]
     assert len(attempts) == 57
     assert all(a["native_trace"] and a["native_export"] for a in attempts)
     assert sum(1 for a in attempts if a["reason"] is None) == 0
@@ -367,14 +408,98 @@ def test_the_committed_manifest_attaches_every_attempt_and_names_what_is_missing
     for attempt in attempts:
         reasons[attempt["reason"]] = reasons.get(attempt["reason"], 0) + 1
     assert reasons == {"no-attempt-attestation": 29, "root-released": 28}
-    assert all(a["attribution"] in ("recorded", "mtime-order") for a in attempts)
     assert sum(1 for a in attempts if a["attribution"] == "recorded") == 21
-    # No line was unreached and none was superseded: this cell ran the whole stream once.
-    assert {line["reason"] for line in manifest["lines"]} == {
+    # No line was unreached and none was superseded: this run streamed the whole task list.
+    assert {line["reason"] for line in runs[REPLAY]["lines"]} == {
         "no-attempt-attestation", "root-released"}
 
+    stopped = [a for line in runs[DIAGNOSTIC]["lines"] for a in line["attempts"]]
+    assert len(stopped) == 27
+    assert {a["reason"] for a in stopped} == {"no-attempt-attestation"}
+    assert all(a["attested"] is False for a in stopped)
+    assert {a["attribution"] for a in stopped} == {"mtime-order"}
+    assert all(a["native_trace"] and a["native_export"] for a in stopped)
 
-def test_the_committed_manifest_holds_no_forbidden_run_data():
+
+def test_the_committed_manifest_states_the_unreached_tasks_and_the_unattributed_spend(
+        committed):
+    """AC2 where it can actually be shown: the run whose streams stopped early.
+
+    The 22 unreached lines are listed with their reason and the run's own sentence about
+    where each arm stopped, and the two cost bases disagree in the way the criterion is
+    about: 7 proposer ticks were paid, 6 of them on a task that never ran, so 0.054452780
+    USD of the 0.062991276 paid is spend no valid series may absorb.
+    """
+    run = committed[0][DIAGNOSTIC]
+    unreached = [line for line in run["lines"] if line["reason"] == "unreached"]
+    assert len(unreached) == 22
+    assert {line["arm"] for line in unreached} == {"baseline", "knowledge-only"}
+    assert sum(1 for line in unreached if line["arm"] == "baseline") == 4
+    cells = {cell["arm"]: cell for cell in run["cells"]}
+    for line in unreached:
+        assert line["attempts"] == []
+        assert line["reason_text"] == cells[line["arm"]]["stream_stop"]
+        assert line["reason_text"].startswith("Stopped after task-")
+    assert cells["baseline"]["stream_stop"].startswith("Stopped after task-16 failed")
+    assert cells["knowledge-only"]["stream_stop"].startswith("Stopped after task-2 failed")
+
+    summary = {cell["arm"]: cell for cell in run["summary"]}
+    baseline, knowledge = summary["baseline"], summary["knowledge-only"]
+    assert (baseline["n_reached"], baseline["n_unreached"], baseline["n_valid"],
+            baseline["n_trials_total_known"]) == (17, 4, 17, 21)
+    assert (knowledge["n_reached"], knowledge["n_unreached"], knowledge["n_valid"],
+            knowledge["n_trials_total_known"]) == (3, 18, 3, 21)
+    assert baseline["total_known_usd"]["agent"] == pytest.approx(0.356977348, abs=5e-9)
+    assert knowledge["total_known_usd"]["agent"] == pytest.approx(0.052192064, abs=5e-9)
+    assert knowledge["total_known_usd"]["proposer"] == pytest.approx(0.008538496, abs=5e-9)
+    assert knowledge["proposer"] == {"ticks": 7, "ticks_on_unreached": 6,
+                                     "paid_usd": pytest.approx(0.062991276, abs=5e-9),
+                                     "unattributed_usd": pytest.approx(0.054452780,
+                                                                       abs=5e-9)}
+    # The sentence the report quotes: 86.4 % of what the proposer was paid is unattributed.
+    share = knowledge["proposer"]["unattributed_usd"] / knowledge["proposer"]["paid_usd"]
+    assert round(share * 100, 1) == 86.4
+    # The reference run has nothing to attribute: every tick landed on a reached task.
+    replay_knowledge = {cell["arm"]: cell for cell in committed[0][REPLAY]["summary"]}[
+        "knowledge-only"]
+    assert replay_knowledge["proposer"] == {"ticks": 4, "ticks_on_unreached": 0,
+                                            "paid_usd": pytest.approx(0.006829084,
+                                                                      abs=5e-9),
+                                            "unattributed_usd": 0.0}
+
+
+def test_the_committed_manifest_pins_the_gate_with_one_reply_shape(committed):
+    """AC3's figures, and the shape of the four paid replies: one, not four.
+
+    All four replies are the same 31-character empty answer, so `reply_sha256` holds ONE
+    digest four times. A table that read it as four distinct replies would be wrong about
+    the only thing the gate statement rests on.
+    """
+    run = committed[0][REPLAY]
+    ledger = run["ledger"]
+    assert ledger["ticks"] == 4
+    assert [reply["instance"] for reply in ledger["replies"]] == [
+        "task-3", "task-8", "task-13", "task-18"]
+    assert ledger["reply_summary"] == {"ticks": 4, "distinct_digests": 1, "min_chars": 31,
+                                       "max_chars": 31, "candidates_total": 0}
+    assert len({reply["reply_sha256"] for reply in ledger["replies"]}) == 1
+    assert ledger["cost_usd"] == pytest.approx(0.006829084, abs=5e-9)
+
+    knowledge = next(cell for cell in run["cells"] if cell["arm"] == "knowledge-only")
+    assert knowledge["ledger"]["per_task_totals"]["proposals"] == 0
+    assert knowledge["ledger"]["per_task_totals"]["admitted"] == 0
+    assert knowledge["ledger"]["per_task_totals"]["refusals"] == {}
+    assert knowledge["state"]["counters"]["facts"] == 0
+    assert knowledge["state"]["counters"]["digest_sessions"] == 0
+    assert knowledge["state"]["counters"]["opt_tokens"] == pytest.approx(22763.613333,
+                                                                        abs=1e-5)
+    assert knowledge["delivery"] == {"after_tool_calls": 388, "injected_chars": 0,
+                                     "cards_injected": 0, "channel_installed": 21}
+    # The diagnostic run's proposer did return candidates -- 24 of them, on 6 of 7 ticks.
+    assert committed[0][DIAGNOSTIC]["ledger"]["reply_summary"]["candidates_total"] == 24
+
+
+def test_the_committed_manifest_holds_no_forbidden_run_data(committed):
     """AC4, mechanically: references and counters only, and nothing a home directory names.
 
     A trace, a prompt or a model reply inlined here would be a long string, and the field
@@ -382,13 +507,13 @@ def test_the_committed_manifest_holds_no_forbidden_run_data():
     repository has committed them before, and this artifact does not.
     """
     text = COMMITTED.read_text(encoding="utf-8")
-    manifest = json.loads(text)
+    _runs, manifest = committed
     assert "/Users/" not in text and "/home/" not in text and "/private/" not in text
     assert not text.startswith("/")
     for key in FORBIDDEN_KEYS:
         assert not any(path.endswith("." + key) for path, _ in _walk(manifest)), key
     long_values = [(path, len(value)) for path, value in _walk(manifest)
-                   if isinstance(value, str) and len(value) > 160]
+                   if isinstance(value, str) and len(value) > LONGEST_STRING]
     assert long_values == [], long_values
     for path, value in _walk(manifest):
         if isinstance(value, str) and path.endswith(".path"):

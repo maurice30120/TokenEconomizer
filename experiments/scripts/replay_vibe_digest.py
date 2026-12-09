@@ -187,89 +187,143 @@ def parseable(raw):
     return True
 
 
-def series_lines(series, replies):
-    """Six facts the fold needs, read out of the directory walk (the manifest replaces it)."""
-    dirs = task_dirs(series)
-    rows = [json.load(open(os.path.join(d, "row.json"), encoding="utf-8")) for d in dirs]
-    lines = []
-    for run_dir, row in zip(dirs, rows):
-        instance = row.get("instance")
-        lines.append({"task": instance, "run_dir": run_dir,
-                      "attempts": (row.get("knowledge_attempts") or {}).get("attempts") or [],
-                      "resolved": row.get("resolved"),
-                      "reply": replies.get(instance)})
-    return lines
+def attempt_ref(attempt_id, index, root, transcript):
+    """One attempt as the fold reads it: the four facts, from either source.
 
-
-def manifest_corpus(manifest, root):
-    """The same six facts, read from the manifest ALONE: no glob, no row, no calls path.
-
-    The manifest names its own lines in stream order, the series and cadence of the cell
-    that ran a Knowledge channel, each attested attempt's root and transcript, the proposer
-    log the replies are logged in and the state to reconcile against. `root` is where the
-    corpus lives (the traces are out of git by design, AC4), so it is the one thing the
-    document cannot carry: an absolute path in a versioned manifest would pin it to one
-    machine.
+    A directory walk spells them in `row.json -> knowledge_attempts`, the manifest in an
+    `attempts[]` entry. Both project them here, so `_fold` never learns which one it got.
     """
-    cells = [cell for cell in manifest.get("cells") or [] if cell.get("series")]
-    if not cells:
-        raise SystemExit("this manifest names no cell that ran a Knowledge channel "
-                         "(no series), so there is nothing to fold")
-    if len(cells) > 1:
-        raise SystemExit("this manifest names more than one Knowledge series: name the one "
-                         "to fold, a single replay folds a single cell")
-    cell = cells[0]
-    calls = ((manifest.get("ledger") or {}).get("calls") or {}).get("path")
+    return {"id": attempt_id, "index": index, "root": root, "transcript": transcript}
+
+
+def task_line(task, run_dir, attempts, resolved, reply):
+    """One task of a series as the fold reads it: the same five facts from either source.
+
+    `series_lines` reads a results tree, `manifest_corpus` reads a document; a second shape
+    for the same five facts is a second place for them to disagree.
+    """
+    return {"task": task, "run_dir": run_dir, "attempts": list(attempts),
+            "resolved": resolved, "reply": reply}
+
+
+def series_lines(series, replies):
+    """The cell's tasks in stream order, read ONCE: lines, series key, cadence.
+
+    The three come out of the same pass because a second read is a second chance to
+    disagree about which series or which cadence the fold was handed.
+    """
+    rows = []
+    for run_dir in task_dirs(series):
+        with open(os.path.join(run_dir, "row.json"), encoding="utf-8") as fh:
+            rows.append((run_dir, json.load(fh)))
+    lines = []
+    for run_dir, row in rows:
+        attested = (row.get("knowledge_attempts") or {}).get("attempts") or []
+        lines.append(task_line(
+            row.get("instance"), run_dir,
+            [attempt_ref(a.get("id"), a.get("index"), a.get("root"), a.get("transcript"))
+             for a in attested],
+            row.get("resolved"), replies.get(row.get("instance"))))
+    return lines, _series_of(rows), _every_of(rows)
+
+
+def _series_of(rows):
+    """The Knowledge series the cell ran, as one of its rows recorded it."""
+    return next((row["knowledge_attempts"]["series"] for _dir, row in rows
+                 if (row.get("knowledge_attempts") or {}).get("series")), None)
+
+
+def _every_of(rows):
+    """The proposer cadence the cell ran at, as one of its rows recorded it."""
+    return int(next((row["knowledge_config"]["propose_every"] for _dir, row in rows
+                     if (row.get("knowledge_config") or {}).get("propose_every"))
+                    or microskills.PROPOSE_EVERY))
+
+
+def manifest_corpus(manifest, root, run=None):
+    """The fold's inputs, read from the manifest ALONE: no glob, no row, no calls path.
+
+    The manifest names its own runs, the lines of the cell that ran a Knowledge channel in
+    stream order, its series and cadence, each attested attempt's root and transcript, the
+    proposer log the replies are logged in and the state to reconcile against. `root` is
+    where the corpus lives (the traces are out of git by design, AC4), so it is the one thing
+    the document cannot carry: an absolute path in a versioned manifest would pin it to one
+    machine.
+
+    `declared` is what the DOCUMENT says about this cell -- tasks, attempts, paid ticks,
+    candidates -- so a loader can state what it got from the artifact alone, before it ever
+    asks the traces for a byte.
+    """
+    candidates = [(doc, cell) for doc in manifest.get("runs") or []
+                  if run is None or doc["id"] == run
+                  for cell in doc.get("cells") or [] if cell.get("series")]
+    if not candidates:
+        raise SystemExit("this manifest names no cell that ran a Knowledge channel (no "
+                         "series) in the run you asked for, so there is nothing to fold")
+    if len(candidates) > 1:
+        named = ", ".join(f"{doc['id']}/{cell['cell']}" for doc, cell in candidates)
+        raise SystemExit(f"this manifest names more than one Knowledge series ({named}): "
+                         "name the run to fold with --run, a single replay folds a single "
+                         "cell")
+    doc, cell = candidates[0]
+    calls = ((doc.get("ledger") or {}).get("calls") or {}).get("path")
     calls = os.path.join(root, calls) if calls else None
     replies = recorded_replies(calls) if calls and os.path.isfile(calls) else {}
     lines = []
-    for line in manifest["lines"]:
+    for line in doc["lines"]:
         if not line["source_path"].startswith(cell["cell"] + "/"):
             continue
+        attempt_dir = os.path.join(root, os.path.dirname(line["source_path"]))
         attempts = []
         for attempt in line["attempts"]:
             if not attempt.get("attested"):
                 continue
             attested_root = (attempt.get("root") or {}).get("rel")
-            transcript = (attempt.get("transcript") or {}).get("rel") or ""
-            attempts.append({"id": attempt["id"], "index": attempt.get("index"),
-                             "root": os.path.join(root, attested_root) if attested_root else "",
-                             "transcript": transcript})
-        lines.append({"task": line["instance"],
-                      "run_dir": os.path.join(root, os.path.dirname(line["source_path"])),
-                      "attempts": attempts,
-                      "resolved": (line.get("verdicts") or {}).get("resolved"),
-                      "reply": replies.get(line["instance"])})
-    return {"key": cell["series"],
+            attempts.append(attempt_ref(
+                attempt["id"], attempt.get("index"),
+                os.path.join(attempt_dir, attested_root) if attested_root else "",
+                (attempt.get("transcript") or {}).get("rel") or ""))
+        lines.append(task_line(line["instance"], attempt_dir, attempts,
+                               (line.get("verdicts") or {}).get("resolved"),
+                               replies.get(line["instance"])))
+    state = (cell.get("state") or {}).get("path")
+    return {"run": doc["id"], "role": doc["role"],
+            "key": cell["series"], "cell": cell["cell"],
             "every": int((cell.get("knowledge_config") or {}).get("propose_every")
                          or microskills.PROPOSE_EVERY),
-            "cell": cell["cell"], "lines": lines,
+            "lines": lines,
             "attempts": sum(len(line["attempts"]) for line in lines),
+            # What the DOCUMENT alone states, so a loader can say what it got for free.
+            "declared": {"tasks": len(lines),
+                         "attempts": sum(1 for line in doc["lines"]
+                                         if line["source_path"].startswith(
+                                             cell["cell"] + "/")
+                                         for attempt in line["attempts"]
+                                         if attempt.get("attested")),
+                         "ticks": (doc.get("ledger") or {}).get("ticks") or 0,
+                         "candidates": ((doc.get("ledger") or {}).get("reply_summary")
+                                        or {}).get("candidates_total"),
+                         "state_counters": (cell.get("state") or {}).get("counters")},
             "calls": calls, "replies_present": bool(replies),
-            "state": (os.path.join(root, (cell.get("state") or {}).get("path") or "")
-                      if (cell.get("state") or {}).get("path") else None)}
+            "state": os.path.join(root, state) if state else None}
 
 
 def replay(series, replies):
     """Fold a recorded series through the Knowledge stage, directory walk first."""
-    rows = [json.load(open(os.path.join(d, "row.json"), encoding="utf-8"))
-            for d in task_dirs(series)]
-    if not rows:
+    lines, key, every = series_lines(series, replies)
+    if not lines:
         raise SystemExit(f"no task directory with a row.json under {series}")
-    key = rows[0]["knowledge_attempts"]["series"]
-    every = int((rows[0].get("knowledge_config") or {}).get("propose_every")
-                or microskills.PROPOSE_EVERY)
-    return _fold(key, every, series_lines(series, replies))
+    return _fold(key, every, lines)
 
 
-def replay_manifest(manifest, root):
+def replay_manifest(manifest, root, run=None):
     """Fold the manifest's Knowledge cell, and hand back what the document named.
 
     Returns `(stage, units, cycles, series, corpus)`; `corpus` is `manifest_corpus`'s own
     reading, so a caller reports the cell, the attempt count and the state path from the SAME
     pass it folded -- a second read is a second chance to disagree.
     """
-    corpus = manifest_corpus(manifest, root)
+    corpus = manifest_corpus(manifest, root, run)
     stage, units, cycles, key = _fold(corpus["key"], corpus["every"], corpus["lines"],
                                       strict=False)
     return stage, units, cycles, key, corpus
@@ -478,13 +532,49 @@ def print_reconciliation(report):
             print(f"  {field}: {same} (replay {pair['replay']!r}, recorded {pair['recorded']!r})")
 
 
+def load(args):
+    """The fold's inputs and what they came from: ONE branch, taken once.
+
+    Two sources, one result shape. A caller that still has to ask which source it used is a
+    caller that will report the same figure twice and disagree with itself.
+    """
+    if args.manifest:
+        root = args.root or os.path.dirname(os.path.abspath(args.manifest))
+        with open(args.manifest, encoding="utf-8") as fh:
+            manifest = json.load(fh)
+        stage, units, cycles, key, corpus = replay_manifest(manifest, root, args.run)
+        return {"fold": (stage, units, cycles, key), "corpus": corpus,
+                "state": corpus["state"],
+                "provenance": {"source": "manifest",
+                               "path": os.path.abspath(args.manifest),
+                               "root": os.path.abspath(root),
+                               "run": corpus["run"], "role": corpus["role"],
+                               "corpus_present": os.path.isdir(
+                                   os.path.join(root, corpus["cell"])),
+                               "folded_cell": corpus["cell"],
+                               "attempts": corpus["attempts"],
+                               "calls": corpus["calls"],
+                               "replies_present": corpus["replies_present"],
+                               "declared": corpus["declared"]}}
+    stage, units, cycles, key = replay(args.series, recorded_replies(args.calls))
+    return {"fold": (stage, units, cycles, key), "corpus": None, "state": args.state,
+            "provenance": {"source": "directory", "path": os.path.abspath(args.series)}}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--manifest", help="a corpus manifest to fold from, instead of a "
-                                       "directory walk (see manifest_vibe_corpus.py)")
+                                       "directory walk (see manifest_vibe_corpus.py). It "
+                                       "names the tasks, the attested attempts, the series, "
+                                       "the cadence, the paid ticks and the state; what it "
+                                       "cannot carry is the traces themselves (AC4 keeps "
+                                       "them out of git), so a fold with --manifest alone "
+                                       "reads none and says so")
     ap.add_argument("--root", help="where the manifest's relative paths resolve (default: "
                                    "the manifest's own directory). The traces themselves are "
                                    "out of git, so a manifest alone reports them missing")
+    ap.add_argument("--run", help="which run of the manifest to fold (default: the one run "
+                                  "whose cell ran a Knowledge channel)")
     ap.add_argument("--series", help="the cell the run wrote, e.g. .../calculator_s0")
     ap.add_argument("--calls", help="the run's optimizer_calls.jsonl")
     ap.add_argument("--state", help="the series' saved knowledge_state file, to reconcile against")
@@ -493,38 +583,22 @@ def main():
 
     if args.manifest and (args.series or args.calls or args.state):
         ap.error("--manifest replaces --series/--calls/--state: a manifest names them itself")
+    if args.run and not args.manifest:
+        ap.error("--run names a run OF A MANIFEST; pass --manifest with it")
     if not args.manifest and not (args.series and args.calls):
         ap.error("pass either --manifest, or --series and --calls")
 
     os.makedirs(args.out, exist_ok=True)
-    if args.manifest:
-        root = args.root or os.path.dirname(os.path.abspath(args.manifest))
-        with open(args.manifest, encoding="utf-8") as fh:
-            manifest = json.load(fh)
-        stage, units, cycles, key, corpus = replay_manifest(manifest, root)
-        provenance = {"source": "manifest", "path": os.path.abspath(args.manifest),
-                      "root": os.path.abspath(root),
-                      "corpus_present": os.path.isdir(os.path.join(root, corpus["cell"])),
-                      "lines": len(manifest["lines"]),
-                      "folded_cell": corpus["cell"],
-                      "attempts": corpus["attempts"],
-                      "calls": corpus["calls"],
-                      "replies_present": corpus["replies_present"],
-                      "state": corpus["state"]}
-        state = corpus["state"]
-    else:
-        stage, units, cycles, key = replay(args.series, recorded_replies(args.calls))
-        provenance = {"source": "directory", "path": os.path.abspath(args.series)}
-        state = args.state
+    loaded = load(args)
+    stage, units, cycles, key = loaded["fold"]
+    state, provenance = loaded["state"], loaded["provenance"]
     with open(os.path.join(args.out, "cycles.jsonl"), "w", encoding="utf-8") as fh:
         for cycle in cycles:
             fh.write(json.dumps(cycle) + "\n")
-    report = {"series": key, "corpus": os.path.abspath(provenance.get("root")
-                                                       or provenance["path"]),
-              "measures": measures(units, cycles, stage), "attempts": units, "cycles": cycles,
-              "provenance": provenance}
-    if args.manifest:
-        report["manifest"] = provenance
+    report = {"series": key,
+              "corpus": os.path.abspath(provenance.get("root") or provenance["path"]),
+              "measures": measures(units, cycles, stage), "attempts": units,
+              "cycles": cycles, "provenance": provenance}
     if state and os.path.isfile(state):
         report["reconciliation"] = reconcile(stage, state)
     elif state:
@@ -536,13 +610,19 @@ def main():
 
     m = report["measures"]
     print(f"series {key}\nreplay at {m['sha']}, window {m['window']}, budget {m['budget']}")
-    if args.manifest:
-        present = "present" if report["manifest"]["corpus_present"] else "ABSENT"
-        print(f"loaded from {os.path.basename(report['manifest']['path'])}: "
-              f"{report['manifest']['lines']} lines, "
-              f"{report['manifest']['attempts']} attested attempts, cell "
-              f"{report['manifest']['folded_cell']}; corpus {present} at "
-              f"{report['manifest']['root']}")
+    print(f"input {provenance['source']}: {provenance['path']}")
+    if loaded["corpus"]:
+        declared = provenance["declared"]
+        present = "present" if provenance["corpus_present"] else "ABSENT"
+        print(f"  the document alone names {declared['tasks']} tasks, "
+              f"{declared['attempts']} attested attempts, {declared['ticks']} paid ticks and "
+              f"{declared['candidates']} candidates of run {provenance['run']} "
+              f"({provenance['role']}), cell {provenance['folded_cell']}; corpus {present} "
+              f"at {provenance['root']}")
+        print(f"  what it cannot carry: the transcripts ({m['transcripts_missing']} of "
+              f"{len(units)} attested attempts have none under the corpus root) and the "
+              f"proposer's replies -- AC4 keeps both out of git, so {m['tasks_folded']} "
+              f"tasks fold here")
     print(f"tasks {m['tasks_folded']} folded ({m['tasks_skipped']} skipped), attempts "
           f"{m['attempts_absorbed']} ({m['attempts_without_observation']} with no observation)")
     print(f"ticks {m['ticks']} ({m['ticks_with_unparseable_reply']} with an unparseable logged "
