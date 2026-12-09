@@ -56,8 +56,24 @@ and, for the same steps one at a time:
   proposer cycles), its trace, the delivery it is supposed to produce, the four host-side
   double-learning sites shown off, and its cost.
 
-Deliberate non-goals (other tickets own them): the SWE-Bench runner
-(#143), the technical sequence (#144), Web-Bench (#146), qualification (#148). The plugin
+#144 runs a SWE-Bench-CL technical sequence, and it is a caller of the Series and of #143:
+
+    from te_harness.docker_native import sequence
+
+    run = sequence.Sequence.launch("experiments/.native-runs/swebench-cl/run1")
+    run.qualification_document()             # the free pre-flight, before task 0
+    document = run.run()                     # the pinned order, one Series, one grade per task
+
+* `sequence` -- the pinned curriculum (`experiments/workloads/swebench_cl_requests.json`), one
+  container and one `vibe -p` per task, the official grade of each task, the product's own
+  contract rule read on the code each task presents, and five counts reported separately;
+* `sequence.Curriculum` / `sequence.Sequence` / `sequence.SequenceTask` -- the pin, the driver and
+  the task session; `sequence.counts(...)` is the accounting, `sequence.render(...)` the page;
+* `sequence.CurriculumRefusal` / `sequence.SequenceRefusal` -- `no-curriculum`, `bad-curriculum`,
+  `no-grader-pin`, `grader-drift`, `covered-drift`, `bad-order`, `duplicate-task`,
+  `multi-conversation-lane`, `one-conversation`, `no-contract-probe`, `no-trace`, ...
+
+Deliberate non-goals (other tickets own them): Web-Bench (#146), qualification (#148). The plugin
 itself is untouched: no product rule, counter or proposer is added here, and
 `tokeneconomizer/` never imports this package.
 """
@@ -101,6 +117,20 @@ from .session import (
                     run_session,
 )
 
+def __getattr__(name):
+    """`docker_native.sequence` on first use, so `python -m ...sequence` is not a re-import.
+
+    The other modules are imported eagerly; this one is imported when it is asked for because
+    the ticket's own command line runs it as `-m`, and an eager import makes `runpy` warn that
+    it found the module in `sys.modules` before executing it.
+    """
+    if name == "sequence":
+        import importlib
+
+        return importlib.import_module(f"{__name__}.sequence")
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 __all__ = [
     # pins
     "Pins", "PinError", "NativeRefusal", "load_pins", "pins_from",
@@ -113,6 +143,8 @@ __all__ = [
     "Series", "SeriesRefusal", "IDENTITY_FIELDS", "SERIES_DIR", "PRODUCT_DEFAULT", "versions_of",
     # arms (#142)
     "arms",
+    # the SWE-Bench-CL technical sequence (#144)
+    "sequence",
     # Web-Bench, containerised (#146)
     "webbench",
     # session

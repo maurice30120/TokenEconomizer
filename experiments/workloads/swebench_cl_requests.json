@@ -1,0 +1,171 @@
+{
+  "schema": 1,
+  "ticket": 144,
+  "id": "swebench-cl-psf-requests-7",
+  "domain": "swebench",
+  "repo": "psf/requests",
+  "description": "Seven of the eight psf/requests instances of SWE-bench_Verified, ordered so that ONE Series runs seven official tasks in their own images and the Series' Knowledge contracts are seen to hold, to be masked, and to come back. Every task keeps its own base_commit and its own official image: no patch carries over from the task before it.",
+  "attested": {
+    "at": "20261209T161500Z",
+    "dataset": {
+      "name": "princeton-nlp/SWE-bench_Verified",
+      "split": "test",
+      "instances": 7
+    },
+    "grader": {
+      "package": "swebench",
+      "functions": [
+        "make_test_spec",
+        "get_eval_report"
+      ],
+      "fields": [
+        "repo",
+        "base_commit",
+        "test_patch",
+        "FAIL_TO_PASS",
+        "PASS_TO_PASS"
+      ],
+      "row_digest": "sha256 over exactly those fields of the instance's grading row, with the two test lists normalized to sorted lists; the pins keep the digest, the test counts and the size of the test patch, never a test name and never the gold patch"
+    },
+    "rule": "base_commit order through task 4 (2013-11, 2013-11, 2015-12, 2021-12); task 5 then revisits the 2014-10-26 revision, whose requests/hooks.py differs from task 4's, and task 6 returns to the 2022-01-03 revision, which presents task 4's bytes again; task 7 runs the remaining 2014-02-13 revision. The revisits are the ticket's second acceptance criterion: a sequence that never masks and never restores a contract cannot show that the product's own rule does either.",
+    "method": "read out of each instance's official image, not from a checkout on the host: `docker run --rm --platform linux/amd64 <image> -lc 'cd /testbed && git merge-base --is-ancestor <base_commit> HEAD && git diff --numstat <base_commit> HEAD && git status --porcelain && sha256sum requests/hooks.py && wc -c < requests/hooks.py'`; the base_commit, the image tag and the grader row are the dataset's own. A task whose tree is not clean in its own image is not pinnable -- the lane refuses `not-at-base` before the CLI runs -- which is why one instance is listed under `excluded`. `python -m te_harness.docker_native.sequence --attest` re-measures all of it and refuses any drift."
+  },
+  "covered": {
+    "path": "requests/hooks.py",
+    "why": "the module every task of the sequence reads: small enough that the CLI's read is complete (so the product can prove the file), and its bytes across these revisions let the order admit on one version, mask it on another, and restore it on a third that presents the first version again."
+  },
+  "excluded": [
+    {
+      "instance_id": "psf__requests-1142",
+      "reason": "its official image carries an untracked `build/` directory at the pinned commit, so `git status --porcelain` is not empty and the lane's initial-code rule (`swebench.initial_code_refusal`) refuses the task `not-at-base`. The rule is not reordered for the sequence: the instance is left out."
+    }
+  ],
+  "tasks": [
+    {
+      "order": 1,
+      "instance_id": "psf__requests-1724",
+      "base_commit": "1ba83c47ce7b177efe90d5f51f7760680f72eda0",
+      "image": "swebench/sweb.eval.x86_64.psf_1776_requests-1724:latest",
+      "grader": {
+        "row_sha256": "ee46c7acd74eddd25da27f67209a0a0fe76519e8e1710f05278e9373b16b8aa9",
+        "fail_to_pass": 6,
+        "pass_to_pass": 79,
+        "test_patch_bytes": 602
+      },
+      "covered": {
+        "path": "requests/hooks.py",
+        "sha256": "f6f362ba244745de50cba057ff4a751f736c5330e8d4cfc76854760052f8d538",
+        "bytes": 820,
+        "role": "first"
+      }
+    },
+    {
+      "order": 2,
+      "instance_id": "psf__requests-1766",
+      "base_commit": "847735553aeda6e6633f2b32e14ba14ba86887a4",
+      "image": "swebench/sweb.eval.x86_64.psf_1776_requests-1766:latest",
+      "grader": {
+        "row_sha256": "b0f3bf6869fdab2530189c5c7c55b997c95c6aa40652b639f17751735804c4f6",
+        "fail_to_pass": 6,
+        "pass_to_pass": 79,
+        "test_patch_bytes": 571
+      },
+      "covered": {
+        "path": "requests/hooks.py",
+        "sha256": "f6f362ba244745de50cba057ff4a751f736c5330e8d4cfc76854760052f8d538",
+        "bytes": 820,
+        "role": "unchanged"
+      }
+    },
+    {
+      "order": 3,
+      "instance_id": "psf__requests-2931",
+      "base_commit": "5f7a3a74aab1625c2bb65f643197ee885e3da576",
+      "image": "swebench/sweb.eval.x86_64.psf_1776_requests-2931:latest",
+      "grader": {
+        "row_sha256": "6b4dab386b7d68b5126e309f025235e812c44167c3c05a4d81e9026a1a204b6e",
+        "fail_to_pass": 1,
+        "pass_to_pass": 84,
+        "test_patch_bytes": 637
+      },
+      "covered": {
+        "path": "requests/hooks.py",
+        "sha256": "8d2766663079a1127ac6628cdd5b6a91892af28153c31ea0a86f406945a9025c",
+        "bytes": 767,
+        "role": "first"
+      }
+    },
+    {
+      "order": 4,
+      "instance_id": "psf__requests-5414",
+      "base_commit": "39d0fdd9096f7dceccbc8f82e1eda7dd64717a8e",
+      "image": "swebench/sweb.eval.x86_64.psf_1776_requests-5414:latest",
+      "grader": {
+        "row_sha256": "3eea7b67841132803df8a4dc14a6316cc0c47c70abe9a9161bd20be7959d32ff",
+        "fail_to_pass": 1,
+        "pass_to_pass": 130,
+        "test_patch_bytes": 516
+      },
+      "covered": {
+        "path": "requests/hooks.py",
+        "sha256": "411786cb2d1b45caf9ae4c02b8e6cd6a46d8b1cec492229e0701b8a877a4af64",
+        "bytes": 757,
+        "role": "admit"
+      }
+    },
+    {
+      "order": 5,
+      "instance_id": "psf__requests-2317",
+      "base_commit": "091991be0da19de9108dbe5e3752917fea3d7fdc",
+      "image": "swebench/sweb.eval.x86_64.psf_1776_requests-2317:latest",
+      "grader": {
+        "row_sha256": "42746e33b9aed06817e25428476389561e58b5c425cac061902d0943c5ec9f38",
+        "fail_to_pass": 8,
+        "pass_to_pass": 133,
+        "test_patch_bytes": 466
+      },
+      "covered": {
+        "path": "requests/hooks.py",
+        "sha256": "f6f362ba244745de50cba057ff4a751f736c5330e8d4cfc76854760052f8d538",
+        "bytes": 820,
+        "role": "changed"
+      }
+    },
+    {
+      "order": 6,
+      "instance_id": "psf__requests-6028",
+      "base_commit": "0192aac24123735b3eaf9b08df46429bb770c283",
+      "image": "swebench/sweb.eval.x86_64.psf_1776_requests-6028:latest",
+      "grader": {
+        "row_sha256": "4dcdaea918ccb45dc6d488f948fcc1dd0d5fda6a08f21b71f2b552ff8d90f6c7",
+        "fail_to_pass": 2,
+        "pass_to_pass": 185,
+        "test_patch_bytes": 728
+      },
+      "covered": {
+        "path": "requests/hooks.py",
+        "sha256": "411786cb2d1b45caf9ae4c02b8e6cd6a46d8b1cec492229e0701b8a877a4af64",
+        "bytes": 757,
+        "role": "restored"
+      }
+    },
+    {
+      "order": 7,
+      "instance_id": "psf__requests-1921",
+      "base_commit": "3c88e520da24ae6f736929a750876e7654accc3d",
+      "image": "swebench/sweb.eval.x86_64.psf_1776_requests-1921:latest",
+      "grader": {
+        "row_sha256": "ebd68213e01258787df718cced173738fb2f1ad1f30912f761e3f9a3e51ce649",
+        "fail_to_pass": 6,
+        "pass_to_pass": 107,
+        "test_patch_bytes": 705
+      },
+      "covered": {
+        "path": "requests/hooks.py",
+        "sha256": "f6f362ba244745de50cba057ff4a751f736c5330e8d4cfc76854760052f8d538",
+        "bytes": 820,
+        "role": "changed"
+      }
+    }
+  ]
+}

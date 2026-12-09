@@ -638,10 +638,22 @@ class SwebenchSession(session_mod.NativeSession):
         self.log(f"session container {self.name} up on {self.network} (image {self.image})")
 
     # -- the run -------------------------------------------------------------------------
+    def _before_cli(self):
+        """A seam for a caller that has to read the container before the CLI touches it (#144).
+
+        One task on this lane needs nothing here, so the default is a no-op and #143's run is
+        byte-for-byte the run it was. The technical sequence overrides it to evaluate the
+        Series' Knowledge contracts against the tree this container presents -- read BEFORE
+        `vibe -p` runs, so what is measured is the code the agent is given, never a tree a
+        previous task's patch or this task's own edits left behind.
+        """
+        return None
+
     def execute(self):
         """Prove the prerequisites, attest the initial code, run ONE CLI, gate on the evidence."""
         self._preflight()
         self.initial = self.attest_initial_code()
+        self._before_cli()
         session_id = self._run_cli()
         self._gate(session_id)
         self.export = export_mod.Export(self.pins, self.run_dir, session_id, state=self.state_dir,
