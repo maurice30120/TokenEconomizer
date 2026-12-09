@@ -239,6 +239,11 @@ class Series:
         return self.document.get("run_id") or os.path.basename(self.root)
 
     @property
+    def results_root(self):
+        """The root the Series directories live under: `<root>/native_series/<run_id>`."""
+        return os.path.dirname(os.path.dirname(self.root))
+
+    @property
     def series_path(self):
         return os.path.join(self.root, SERIES_JSON)
 
@@ -345,7 +350,7 @@ class Series:
         return _slug(f"{self.run_id[-24:]}-{label}", 40)
 
     def session(self, prompt, label=None, script=None, image=None, binary=None, settings=None,
-                deadline=None, log=None):
+                deadline=None, log=None, workspace=None, cli_args=None):
         """One `NativeSession` of this Series: its own evidence, the Series' homes."""
         label = label or self.label()
         binary = binary or os.environ.get(session_mod.DOCKER_BIN_ENV) or "docker"
@@ -361,10 +366,10 @@ class Series:
             binary=binary, image=image, install=getattr(self, "install", None),
             deadline=deadline, log=print if log is None else log,
             state_dir=self.state_dir, vibe_dir=self.vibe_dir, env=env,
-            slug=self.docker_slug(label))
+            slug=self.docker_slug(label), workspace=workspace, cli_args=cli_args)
 
     def run_session(self, prompt, label=None, script=None, image=None, binary=None,
-                    settings=None, deadline=None, log=None):
+                    settings=None, deadline=None, log=None, workspace=None, cli_args=None):
         """Run one session of this Series and archive what it leaves before its container goes.
 
         The order is the ticket's: the session runs, the completion gate proves fold, save and
@@ -374,7 +379,8 @@ class Series:
         """
         label = label or self.label()
         session = self.session(prompt, label=label, script=script, image=image, binary=binary,
-                               settings=settings, deadline=deadline, log=log)
+                               settings=settings, deadline=deadline, log=log,
+                               workspace=workspace, cli_args=cli_args)
         os.makedirs(session.run_dir, exist_ok=True)
         export = session.run()
         record = self._archive(label, prompt, session, export)

@@ -382,6 +382,108 @@ from the configuration that was asked for.
 
 
 
+## The Web-Bench control, in Docker (#146): the historical lane, containerised
+
+Web-Bench stays what it has always been here: a **historical, technical control**. It says whether
+a mechanism runs at all against a real browser benchmark, and nothing about value on the
+operation — that is the SWE-Bench-CL measurement and it is a different lane. What #146 changes is
+where the control runs: the agent, the native plugin and the **official evaluator** are now all
+inside Docker, with their traces exported before the containers go.
+
+```bash
+# the free proof + the lane's refusals (real containers, ~60 s; needs the pinned images)
+bash scripts/launch/docker_native_smoke.sh docker/tests/test_webbench_lane.py
+
+# the offline half: the retry rule, the campaign refusal, the bridge refusal, the versions
+python3 -m pytest experiments/tests/test_docker_webbench_lane.py -q
+
+# the evaluator image (Node + the Playwright the evaluator shells out to), once per pin set
+python3 -m te_harness.docker_native.webbench --build-evaluator
+
+# one bounded REAL run of the official command, in a container, for one task of one project
+TE_WEBBENCH_REPO=~/te_data/web-bench \
+  python3 -m te_harness.docker_native.webbench --evaluator demo
+```
+
+Driving the lane itself uses the same driver as every other lane, naming the Docker runner:
+`--adapter webbench --agent vibe --runner te_harness.webbench:DockerVibeWebBenchRunner` (with
+`TE_WEBBENCH_REPO` set). `make_runner("vibe")` still returns the historical HOST runner, so no
+existing caller starts launching containers by surprise; the Docker lane is asked for by name.
+
+### What is wired where
+
+| Concern | Where it runs | Evidence it left |
+|---|---|---|
+| the agent | one `Series` conversation per attempt (#141), container per conversation | the CLI's own export, archived under `<series>/exports/<label>/` |
+| the attempt's tree | bind-mounted at the **same absolute path** it has on the host | the plugin's `cwd` in `sessions/<sid>.json` equals the path the harness attested (Attested Roots, Read Provenance unchanged) |
+| the plugin | the install in the pinned image, one `$VIBE_HOME` for the Series | its own `folded.json`, ledger row, and the digest's read units |
+| the harness guard | `pre_tool` only, scripts copied into the mounted `$VIBE_HOME` | its refusal line, written **inside** the container, counted on the host |
+| the official evaluator | `node apps/eval/dist/index.js --auto-run --config … --without-local-config` in its own container | the evaluator's own log and its `Started`/verdict lines, parsed by the unchanged `_EvalSession` protocol |
+
+The evaluator container reaches the driver through `host.docker.internal`, so the benchmark's
+rendezvous is untouched: `_EvalSession`'s queues, its attempt regex and its verdict rules are the
+same code on both paths. Only two seams moved (`agent_endpoint`, `_spawn`), which is why the
+containerised lane cannot drift from the benchmark's protocol.
+
+### One learner, and the retry rule is not ours to bend
+
+- **The harness Knowledge bridge is OFF and refused.** `knowledge_after_tool`, or a
+  `TE_VIBE_KNOWLEDGE_SOCKET` in the environment, raises `double-learning`: the plugin's own
+  `post_tool` → fold → save is the only learning path, and a second one would fold a conversation
+  twice. `hooks.toml` in `$VIBE_HOME` carries `pre_tool` and no `post_tool` relay; the absence is
+  checked, not commented.
+- **Retry rules unchanged.** `TE_WEBBENCH_RETRY` still defaults to 2 and the lane reads it from
+  the same variable; `run_task` is the inherited loop, so `resolved_p1` (first attempt) and
+  `resolved_p2` (any attempt) keep their meaning. Nothing lowers the cadence: the proof runs five
+  finished conversations, `PROPOSE_EVERY=5`, and the tick lands on the fourth fold because that is
+  the plugin's rule.
+- **A campaign over a retried lane stays refused.** Two attempts per task makes the benchmark lane
+  a *multi-conversation* one, and this smoke proves **one** conversation per task. So
+  `require_campaign()` / `runner.qualify_campaign()` raise `multi-conversation` unless a
+  **distinct** qualification document names `webbench` and a conversation count ≥ the lane's — and
+  nothing in this ticket writes one. `runner.qualified` is `False` and every row records
+  `webbench_conversations: 2`, `webbench_qualified: false`.
+
+### Versions are attested from what ran
+
+`versions_of_run` reads `vibe --version` **inside the image** and `plugin.json` **inside the
+install**, plus the pin fingerprint — never the pin the lane was configured with (a report that
+restates `mistral_vibe: 3.2.1` cannot tell a run at 3.2.1 from a run at another version). An
+unreadable version is `no-version`, never the configured number standing in for it. The evaluator
+image is pinned by its own block (`pins.evaluator`, `Pins.eval_fingerprint`), so a browser pin
+never rebuilds the plugin image.
+
+### What was actually executed, and what it showed
+
+On this machine (macOS, Docker 29.5.2, the pinned `tokeneconomizer-vibe-native` image reused):
+
+- the free proof: 5 conversations, 5 containers, `folded.json` = 5, one ledger row with usage per
+  conversation, the guard's refusal written in every container, and the **fifth** conversation's
+  own model request carrying the admitted Knowledge exactly once (`occurrences: 1`); a second
+  Series beside it held no state;
+- the official evaluator, in a container, on the `demo` project's first task: it announced
+  `[demo] task-1 1st Attempt Started`, asked the driver for files, ran its browser test and
+  returned a verdict (`Task 29.417s Request 0.013s Test 25.936s`). The verdict was a **miss** —
+  the scripted agent answered with no files — and that is reported as it happened, not repaired.
+
+### What it does not prove
+
+- **Not a Web-Bench score.** The free proof answers from a scripted provider and a one-file
+  workspace; the real evaluator run above graded a task the agent deliberately left unanswered.
+  Neither is a resolve rate.
+- **Not a qualification.** One conversation per task, one project, one task. A campaign needs a
+  distinct attested qualification (#148), and this lane refuses without one.
+- **Not a paid measurement.** No campaign and no paid model call was made; every cost in this
+  lane's reports says `paid_measurement: false`.
+- **Not a value measurement.** Web-Bench is the historical control; SWE-Bench-CL is the value
+  measurement and this lane says nothing about it.
+- **Not portable by assumption.** The evaluator container needs a **built** Web-Bench checkout
+  (`apps/eval/dist/index.js`, `rush build --to @web-bench/eval`) and the evaluator image; a
+  missing checkout, image or daemon is `no-evaluator` / `no-evaluator-image` / `host-fallback`,
+  never a host run. A single-task subset makes the evaluator run in development mode (Playwright
+  timeout 2 s, not 30 s) — stricter than a full stream, and the launcher says so.
+- **Not run in CI**: like the other Docker lanes it needs a daemon and the real CLI.
+
 ## Requirements
 
 - Linux x86_64 with Docker usable without `sudo`, and about 200 GB of disk for the SWE-Bench

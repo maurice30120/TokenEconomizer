@@ -62,6 +62,7 @@ itself is untouched: no product rule, counter or proposer is added here, and
 `tokeneconomizer/` never imports this package.
 """
 from . import arms
+from . import webbench
 from .export import (
                     Export,
                     captures,
@@ -112,6 +113,8 @@ __all__ = [
     "Series", "SeriesRefusal", "IDENTITY_FIELDS", "SERIES_DIR", "PRODUCT_DEFAULT", "versions_of",
     # arms (#142)
     "arms",
+    # Web-Bench, containerised (#146)
+    "webbench",
     # session
     "NativeSession", "run_session", "deadline_from_env", "require_mount", "DEADLINE_ENV",
     # export
