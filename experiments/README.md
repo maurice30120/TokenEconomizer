@@ -65,6 +65,105 @@ is not part of the plugin; the method is described in the [main README](../READM
 | `scripts/` | `launch/` (the launchers), `run_experiment.py` (one arm on one task stream), `aggregate.py` and `compare_arms.py` |
 | `workloads/` | the evaluated task ids: `swebench.json` (277 tasks), `webbench.json` (102), and the security sets |
 | `tests/` | offline tests: no Docker, data or API keys |
+| `docker/` | the Docker native lane: `pins.json`, `vibe-native/Dockerfile`, `provider_server.py`, and Docker-only tests (#140) |
+| `te_harness/docker_native/` | the pinned image, the scripted provider, one native session with its completion gate, and the export |
+
+## The Docker native lane (#140): one real session, and what it proves
+
+Ticket #140 runs the **real Vibe 3.2.1 CLI** in a container against a scripted provider, and
+proves -- from outside the container -- that a real code read was observed by the plugin's native
+path, that the session folded, that the fold saved a row with usage, and that the CLI exported its
+own account before the container was removed. Nothing here calls a paid model.
+
+### Build, once per pin set
+
+```bash
+python3 -c 'import sys; sys.path[:0]=["experiments","."]
+from te_harness.docker_native import build_image, load_pins
+print(build_image(load_pins(), "/tmp/native-image"))'
+```
+
+`build_image` assembles a build context (this checkout's Dockerfile,
+`experiments/docker/provider_server.py`, the plugin the pinned command produces) and builds
+`tokeneconomizer-vibe-native:<pin fingerprint>`. Two runs of one pin set share the image; a
+changed pin set builds a new tag, so an old install is never inherited.
+
+### Pinned versions and where they live
+
+| What | Pinned to | Where |
+|---|---|---|
+| Base image | `python:3.12-slim@sha256:5b5fe805...` (the multi-architecture manifest list digest) | `docker/pins.json` |
+| Interpreter | `3.12`, checked at build time against the image's own `python3` | `docker/pins.json`, `Dockerfile` |
+| CLI | `mistral-vibe==3.2.1` | `docker/pins.json`, `Dockerfile` |
+| Plugin | `scripts/build_plugin.py --vibe` | `docker/pins.json`, `plugin_build` |
+
+`te_harness.docker_native.load_pins()` **refuses** an incomplete set -- a floating tag, a range, a
+missing field, a loopback provider bind -- rather than filling one in, and `Pins.fingerprint()`
+names what a run was built from (the attestation records it as `pins_fingerprint`).
+
+### Smoke: the Docker suite
+
+```bash
+bash scripts/launch/docker_native_smoke.sh                 # all Docker tests
+bash scripts/launch/docker_native_smoke.sh -k one_native   # one of them
+```
+
+The launcher **fails** -- it does not skip -- when `docker` is absent, the daemon is unreachable,
+a pinned file is missing, or the plugin build rule produces no bundle. The suite needs
+`TE_DOCKER_NATIVE=1` (the launcher sets it) and is never collected by `python -m pytest -q`.
+
+| Environment | Effect |
+|---|---|
+| `TE_NATIVE_DEADLINE` | seconds the completion gate waits (default 900) |
+| `TE_DOCKER_BIN` | the docker client to use |
+| `TE_NATIVE_RUN_ROOT` | run directories (default `experiments/.native-runs`) |
+| `TE_NATIVE_KEEP=1` | keep the containers after a completed run, for post-mortem |
+
+### Volumes, and the one thing a run directory must be
+
+Each run gets its own directory and its own user-defined network (`te-<run_id>`):
+
+| Host | Container | Holds |
+|---|---|---|
+| `<run>/vibe` | `/vibe` (`VIBE_HOME`) | the plugin install, `config.toml`, the CLI's unified session journal |
+| `<run>/state` | `/state` (`TOKENECONOMIZER_HOME`) | the plugin's session records, `folded.json`, `ledger.jsonl`, the read digest |
+| `<repo>` | `/workspace/repo` | the checkout the session reads |
+| `<run>/exports` | `/export` | `session-<n>/{export.json,session/}`, the CLI's own export |
+| `<run>/evidence` | `/evidence` | `requests.jsonl` (every request the provider answered), `ready.json` |
+
+The `$VIBE_HOME` mount **shadows** the image's `/vibe`, so the run seeds the install from the
+image's layer before mounting it (`seed_plugin_install`); the preflight then proves, inside the
+container, that the install is there and that all five hooks are registered.
+
+The run root must be a host path the **daemon** carries. `<run>/state` is proved to be a mount by
+writing a token on the host and reading it inside the container: on a colima host a `/tmp` run
+directory is not carried, the probe fails, and the run refuses with `not-a-mount` -- which is why
+the default run root is inside the checkout.
+
+### Cleanup
+
+`te_harness.docker_native.cleanup(run_dir)` gives the CLI's read-only plugin packages their write
+bits back and removes the directory; the suite calls it after each test. Containers and the
+network are removed by `NativeSession.finish()` **after** the export, unless the gate expired or
+`TE_NATIVE_KEEP=1`: then everything is kept and `incomplete.json` says what did not arrive.
+
+### What it does not prove
+
+- **One session.** Series identity and resume (#141), the four arms (#142), SWE-Bench (#143), the
+  technical sequence (#144), Web-Bench (#146) and qualification (#148) are other tickets; this
+  lane's public API is `pins`, `image`, `Provider`, `NativeSession`/`run_session` and `Export`.
+- **The model is scripted.** `requests.jsonl` proves delivery reached a model *request*, not that
+  a model was good: no tariff, quality or campaign claim follows from this lane.
+- **The read-time capture is ephemeral by design.** `knowledge_captures/.../index.json` is written
+  by the `post_tool` hook and **discarded by the fold** (`capture.discard`), so a completed session
+  normally has none left. What the attestation keeps is the fold's digest: a unit
+  `{path, proof.sha256, content}` for `pkg/alpha.py` whose sha256 equals the file's real bytes is
+  the plugin's own record that the read reached the native path. `native-export.json -> captures`
+  reports whatever survived.
+- **The cadence is attested, not exercised.** One session never reaches the proposer's threshold,
+  so this lane proves the defaults are in force (`te config show`: `microskills=off`,
+  `microskills_propose_every=3`, `knowledge=true`) and proves nothing about proposals.
+- **Not run in CI.** Like the `local_vibe` pilot, it needs a daemon and the real CLI.
 
 ## Requirements
 
