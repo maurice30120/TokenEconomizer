@@ -283,12 +283,103 @@ git: states, traces and exports never enter a commit.
 - **One file, one contract level.** The proposal stands on a whole-file proof of `pkg/alpha.py`,
   so any change to that file invalidates it. That is the product's rule for a file proof, and the
   negative control is chosen to exercise it, not to bound every change a checkout can take.
-- **One Series, not a comparison.** The four arms (#142), the SWE-Bench runner (#143), the
-  technical sequence (#144), Web-Bench (#146) and qualification (#148) are other tickets.
+- **One Series, not a campaign.** The four-arm comparison of #142 runs four Series on ONE free
+  scenario (see the next section); the SWE-Bench runner (#143), the technical sequence (#144),
+  Web-Bench (#146) and qualification (#148) are other tickets.
 - **The trigger is the folds'**, not the benchmark's: five conversations tick the proposer on the
   fourth fold because that is `Distiller.update`'s rule at `PROPOSE_EVERY=5`. A lane with more than
   one conversation per task would not line up with tasks, and none of that is changed here.
 - **Not run in CI**, like #140's lane: it needs a daemon and the real CLI.
+
+
+## The four arms (#142): what each one learns, delivers and costs
+
+Ticket #142 runs the standard comparison of `te_bench.mechanism_arms.FOUR_ARMS` natively: the same
+free scenario, once per arm, **each arm its own Series** (#141), with the same scripted provider
+(`experiments/docker/scripts/native_arms.py`). The arms differ in one thing only -- the native
+configuration `te_harness/docker_native/arms.py:arms.native_config()` derives from that arm's own
+`EconomizerConfig`:
+
+| arm | `microskills` | `microskills_propose_every` | `knowledge` | the delivery it exists to produce |
+|---|---|---|---|---|
+| `baseline` | `off` | *(not written: the product default, 3)* | `false` | none |
+| `inject-only` | `distiller` | 5 | `false` | Facts, through the Injected Block at the next session's start |
+| `knowledge-only` | `off` | 5 | `true` | Relevant Knowledge, after a tool call |
+| `knowledge-microskills` | `distiller` | 5 | `true` | both, one prefix each, **one** proposer call |
+
+The two cadences are deliberately different numbers and both are attested: the three learning arms
+carry the benchmark's five (`te_bench/mechanism_arms.PROPOSE_EVERY`, read through the arm's own
+config, never a literal here), and `baseline` writes **no** cadence at all, so the plugin's product
+default of three is what its hooks read (ADR-0006, design D7). An arm whose configuration and
+effective settings disagree is refused as `config-override`: `load_config` reads the environment
+last, so `session.NATIVE_SETTINGS`' own `TE_KNOWLEDGE=on` would otherwise silently turn Knowledge on
+in an arm that reported it off -- the "silent profile substitution" ADR-0006 forbids.
+
+### Commands
+
+```bash
+# the whole four-arm attestation, one Series per arm (real containers, ~80 s)
+python3 - <<'PY'
+import sys; sys.path[:0] = ["experiments", "."]
+from te_harness.docker_native.arms import Report
+report = Report.run("experiments/.native-runs/arms")
+print(*report.paths, sep="\n")
+PY
+
+# the same four arms as the Docker suite, with the negative cases of the attestation gate
+bash scripts/launch/docker_native_smoke.sh docker/tests/test_arms.py
+
+# the offline half: the arms come from the one source of truth, and one scenario is shared
+python3 -m pytest experiments/tests/test_docker_native_arms.py -q
+```
+
+The report is written **outside git**, next to the Series it describes:
+`<root>/report/report.json` and `<root>/report/report.md` (default root
+`experiments/.native-runs/arms/<UTC stamp>/`, which git ignores; `Report(path).write(dir)` puts it
+anywhere else). Environment: the same `TE_NATIVE_RUN_ROOT` / `TE_NATIVE_DEADLINE` / `TE_DOCKER_BIN`
+as the other Docker lanes, and `TE_NATIVE_ARMS_SCRIPT` to answer with another script module.
+
+### What each attestation means
+
+Every field is read back from a file the plugin, the CLI or the provider wrote; nothing is taken
+from the configuration that was asked for.
+
+| Field | Read from | What it means |
+|---|---|---|
+| `configuration.effective` | `te config show` **inside** each container, archived per session | the settings the hooks actually read, including the cadence; `agree_across_sessions` must hold |
+| `configuration.cadence` | the value above, its `source`, and `LiveConfig`'s own default | which number is in force and whether this arm wrote it or it is the product default |
+| `counts.tasks` | the driver's own `TASKS` | what the arm was driven with |
+| `counts.conversations` | `folded.json` | finished native conversations -- the unit the scheduler counts |
+| `counts.proposer_cycles` | each session's `evidence/requests.jsonl` | one request carrying a proposer prompt is one call; cross-checked against the ledger rows that charged one (`cycle-mismatch` otherwise) |
+| `counts.tick_positions` | the same two records | where the tick really landed. **Configuring five does not promise calls on tasks 5, 10 and 15**: at `PROPOSE_EVERY=5` the first tick is the fourth finished conversation, so the four arms each made one call, on conversation 4 |
+| `trace.sessions` | each session's `native-export.json` and its unified journal under `$VIBE_HOME` | one native conversation, provable without the container |
+| `delivery.facts` | the provider's `requests.jsonl` and the plugin's `injection.json` | the Injected Block reached a model request, and `occurrences` says how many times per request (a second prefix would show up here) |
+| `delivery.knowledge` | the same request log and the ledger's `knowledge.injected_cards` | the Relevant Knowledge reached a model request, and how many cards |
+| `learning_sites` | the host's own artifacts, the mechanisms' saved clocks, `distiller.PROPOSE_EVERY` | `benchmark.md` §3.4's four double-learning sites, each shown **off**: no harness task artifact, each mechanism's clock advanced once per conversation, and no host fold rebound the module global |
+| `cost` | the native export (`usage`, and the ledger row it saves) plus `plugin.accounting` | agent usage and proposer overhead, cache **read** and **write** kept apart, injections counted once, `accounting.summarize` reused verbatim |
+
+### The cost, and the two things it will not claim
+
+- **The provider is scripted, and every cost says so** (`cost.basis.paid_measurement: false`,
+  repeated in the markdown next to each total). These numbers attest the *accounting* -- agent
+  tokens, the proposer's one charge, the injections -- not what a paid campaign would cost.
+- **An unknown usage stays unknown.** `agent.effective_tokens` is `null` unless every session is
+  priced (`priced_sessions`/`unpriced_sessions` say why), the four token fields are `null` when no
+  row states them, and `total_effective_tokens` is `null` if either half is. Nothing is filled in
+  with a zero: a zero means "nothing was charged", which is what `baseline`'s proposer row states
+  because it made no call.
+
+### What it does not prove
+
+- **No paid model.** The scenario's claims are the ones a scripted provider can ground; a proposal
+  citing a ref the digest does not hold is still refused as `out-of-digest`.
+- **One file, one check, five tasks.** Enough for one tick at the benchmark cadence and one
+  delivery; it is not a campaign, and it establishes nothing about resolve rate or a longer
+  workload.
+- **Only the four standard arms.** Other profiles (Codex `envfacts+distiller` at ten, the
+  historical harness lanes) are untouched and unmeasured here.
+- **Not run in CI**: it needs a daemon and the real CLI, like the other Docker lanes.
+
 
 
 ## Requirements

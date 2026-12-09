@@ -44,11 +44,24 @@ and, for the same steps one at a time:
 * `SeriesRefusal` -- `series-diverged` (with `.field` naming what moved) and `no-series`;
 * `IDENTITY_FIELDS` / `versions_of(pins)` -- the seven fields a resume compares.
 
-Deliberate non-goals (other tickets own them): the four arms (#142), the SWE-Bench runner
+#142 adds the standard comparison, and it is a caller of the Series rather than a second lane:
+
+    from te_harness.docker_native.arms import Report
+
+    report = Report.run("experiments/.native-runs/arms")   # four arms, four Series, attested
+    report.paths                                          # (report.json, report.md)
+
+* `arms` -- the four descriptions of `te_bench.mechanism_arms.FOUR_ARMS`, each derived from
+  that arm's own configuration: its native settings, its three counts (tasks, conversations and
+  proposer cycles), its trace, the delivery it is supposed to produce, the four host-side
+  double-learning sites shown off, and its cost.
+
+Deliberate non-goals (other tickets own them): the SWE-Bench runner
 (#143), the technical sequence (#144), Web-Bench (#146), qualification (#148). The plugin
 itself is untouched: no product rule, counter or proposer is added here, and
 `tokeneconomizer/` never imports this package.
 """
+from . import arms
 from .export import (
                     Export,
                     captures,
@@ -73,6 +86,7 @@ from .pins import NativeRefusal, PinError, Pins, load_pins, pins_from
 from .provider import Provider, read_requests
 from .series import (
                     IDENTITY_FIELDS,
+                    PRODUCT_DEFAULT,
                     SERIES_DIR,
                     Series,
                     SeriesRefusal,
@@ -95,7 +109,9 @@ __all__ = [
     # provider
     "Provider", "read_requests",
     # series
-    "Series", "SeriesRefusal", "IDENTITY_FIELDS", "SERIES_DIR", "versions_of",
+    "Series", "SeriesRefusal", "IDENTITY_FIELDS", "SERIES_DIR", "PRODUCT_DEFAULT", "versions_of",
+    # arms (#142)
+    "arms",
     # session
     "NativeSession", "run_session", "deadline_from_env", "require_mount", "DEADLINE_ENV",
     # export
