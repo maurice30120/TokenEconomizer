@@ -334,12 +334,12 @@ Aucune n'est tirée, et aucune ne pourrait l'être :
 
 | contrôle | résultat | où |
 |---|---|---|
-| fichiers suivis sous `.vibe-home` | 0 | `git ls-files` |
-| transcript, `vibe-export-*`, journal natif, log d'évaluateur, capture | 0 fichier suivi | idem |
+| fichiers suivis sous `.vibe-home` | 0 | `git ls-files`, filtré sur `.vibe-home` |
+| artefact de run suivi (transcript, `vibe-export-*`, journal natif, log d'évaluateur) | 0 ; les quatre chemins suivis qui portent un de ces mots sont du code et des fixtures écrites à la main | `git ls-files`, filtré sur `transcript`, `vibe-export-`, `journal`, `evaluator` |
 | `.jsonl` de run ré-inclus nommément dans `.gitignore` | 3 (le fixture des lignes du 6 décembre, les 2 flux de #113) | `.gitignore` |
 | chemin absolu dans `manifest.json` | 0 (`/Users/`, `/home/`, `/private/` : absents) | `test_the_committed_manifest_holds_no_forbidden_run_data` |
 | prompt, réponse de modèle, contenu de fichier dans `manifest.json` | 0 (aucune valeur de chaîne > 200 caractères) | idem |
-| secrets | 0 (`sk-…`, `Bearer …`, `MISTRAL_API_KEY=<valeur>` : absents) | idem |
+| secrets | 0 : aucune clé d'API (`sk-` en tête de jeton : absent — les seules occurrences sont dans `task-N`), aucun `Bearer …`, aucun `MISTRAL_API_KEY=<valeur>` | idem |
 
 Le manifeste ne contient que des références (chemin relatif + `sha256` + octets), les compteurs que
 les lignes publient déjà, **la comptabilité des exports** que le `export.json` de la CLI est seul à
