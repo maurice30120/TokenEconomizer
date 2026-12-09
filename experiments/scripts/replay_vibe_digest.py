@@ -619,10 +619,11 @@ def main():
               f"{declared['candidates']} candidates of run {provenance['run']} "
               f"({provenance['role']}), cell {provenance['folded_cell']}; corpus {present} "
               f"at {provenance['root']}")
-        print(f"  what it cannot carry: the transcripts ({m['transcripts_missing']} of "
-              f"{len(units)} attested attempts have none under the corpus root) and the "
-              f"proposer's replies -- AC4 keeps both out of git, so {m['tasks_folded']} "
-              f"tasks fold here")
+        print(f"  what the document cannot carry: the trace bytes "
+              f"({m['transcripts_present']}/{len(units)} attested transcripts here, "
+              f"{m['roots_present']}/{m['attempts_absorbed']} attempt roots) and the replies' "
+              f"text -- the ledger pins their digests, never their words. AC4 keeps both out "
+              f"of git, so {m['tasks_folded']} tasks fold")
     print(f"tasks {m['tasks_folded']} folded ({m['tasks_skipped']} skipped), attempts "
           f"{m['attempts_absorbed']} ({m['attempts_without_observation']} with no observation)")
     print(f"ticks {m['ticks']} ({m['ticks_with_unparseable_reply']} with an unparseable logged "
