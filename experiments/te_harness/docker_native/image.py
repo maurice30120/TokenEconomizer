@@ -115,20 +115,22 @@ def build_image(pins, run_dir, binary="docker", root=None, reuse=True, log=print
     return tag
 
 
-def seed_plugin_install(image, pins, run_dir, binary="docker"):
-    """Copy the image's plugin install into the run's `$VIBE_HOME`.
+def seed_plugin_install(image, pins, run_dir, binary="docker", vibe=None):
+    """Copy the image's plugin install into the session's `$VIBE_HOME`.
 
     `$VIBE_HOME` is a bind mount (design D3), so it shadows the image's `/vibe`: the install
     Vibe actually reads has to be in the run directory too. Copying it from the image keeps one
-    source of truth -- the image's own layer -- instead of building the bundle twice.
+    source of truth -- the image's own layer -- instead of building the bundle twice. `vibe` is
+    the home to seed when it is not the run directory's own: a Series (#141) has one install
+    for all of its containers, and seeds it once.
     """
-    vibe = os.path.join(run_dir, "vibe")
+    vibe = vibe or os.path.join(run_dir, "vibe")
     plugins = os.path.join(vibe, "plugins")
     os.makedirs(plugins, exist_ok=True)
     target = os.path.join(plugins, "tokeneconomizer")
     if os.path.isdir(target):
         shutil.rmtree(target)
-    seed = f"te-seed-{os.path.basename(run_dir)}"[:63]
+    seed = f"te-seed-{os.path.basename(os.path.dirname(vibe))}"[:63]
     docker(["rm", "-f", seed], binary=binary, check=False, timeout=120)
     docker(["create", "--name", seed, image], binary=binary, timeout=300)
     try:

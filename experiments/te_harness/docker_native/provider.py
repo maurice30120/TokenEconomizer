@@ -47,14 +47,16 @@ class Provider:
     """The provider container of one run."""
 
     def __init__(self, pins, image, run_dir, network, script=None, binary="docker",
-                 root=None):
+                 root=None, name=None):
         self.pins = pins
         self.image = image
         self.run_dir = os.path.abspath(run_dir)
         self.network = network
         self.binary = binary
         self.root = root
-        self.name = f"te-{os.path.basename(self.run_dir)}-provider"[:63]
+        # Its own name unless the session names it: two Series may run a session whose
+        # directory has the same name, and two live containers cannot share a name.
+        self.name = (name or f"te-{os.path.basename(self.run_dir)}-provider")[:63]
         self.evidence = os.path.join(self.run_dir, "evidence")
         self.script = script_path(script)
         self._started = False

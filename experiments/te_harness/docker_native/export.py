@@ -48,9 +48,15 @@ def _lines(path):
         return []
 
 
-def repo_state(pins, run_dir):
-    """The plugin's state for the one repository this run has: `<run>/state/repos/<key>/vibe`."""
-    root = os.path.join(run_dir, "state", "repos")
+def repo_state(pins, run_dir, state=None):
+    """The plugin's state for the one repository this run has: `<state>/repos/<key>/vibe`.
+
+    `state` is the `TOKENECONOMIZER_HOME` the session was given. A lone run keeps it inside
+    its own directory (`<run>/state`, the default); a Series (#141, design D3) hands in the
+    one home its containers share, so every reader here follows that home rather than
+    recomputing it.
+    """
+    root = os.path.join(state or os.path.join(run_dir, "state"), "repos")
     try:
         keys = sorted(k for k in os.listdir(root) if os.path.isdir(os.path.join(root, k)))
     except OSError:
@@ -58,12 +64,12 @@ def repo_state(pins, run_dir):
     return os.path.join(root, keys[0], "vibe") if keys else None
 
 
-def session_ids(pins, run_dir):
+def session_ids(pins, run_dir, state=None):
     """The session ids the plugin recorded, oldest first."""
-    state = repo_state(pins, run_dir)
-    if not state:
+    home = repo_state(pins, run_dir, state)
+    if not home:
         return []
-    sessions = os.path.join(state, "sessions")
+    sessions = os.path.join(home, "sessions")
     try:
         names = sorted(n for n in os.listdir(sessions) if n.endswith(".json"))
     except OSError:
@@ -75,27 +81,27 @@ def session_ids(pins, run_dir):
     return [(sid, record) for _, sid, record in sorted(out)]
 
 
-def session_record(pins, run_dir, session_id):
-    state = repo_state(pins, run_dir)
-    if not state:
+def session_record(pins, run_dir, session_id, state=None):
+    home = repo_state(pins, run_dir, state)
+    if not home:
         return None
-    return _json(os.path.join(state, "sessions", f"{session_id}.json"))
+    return _json(os.path.join(home, "sessions", f"{session_id}.json"))
 
 
-def folded(pins, run_dir):
-    state = repo_state(pins, run_dir)
-    return (_json(os.path.join(state, "folded.json")) if state else None) or {}
+def folded(pins, run_dir, state=None):
+    home = repo_state(pins, run_dir, state)
+    return (_json(os.path.join(home, "folded.json")) if home else None) or {}
 
 
-def ledger_rows(pins, run_dir):
-    state = repo_state(pins, run_dir)
-    return [r for r in _lines(os.path.join(state, "ledger.jsonl")) if isinstance(r, dict)] \
-        if state else []
+def ledger_rows(pins, run_dir, state=None):
+    home = repo_state(pins, run_dir, state)
+    return [r for r in _lines(os.path.join(home, "ledger.jsonl")) if isinstance(r, dict)] \
+        if home else []
 
 
-def session_row(pins, run_dir, session_id):
+def session_row(pins, run_dir, session_id, state=None):
     """The save of one session: its ledger row, when the fold has written one."""
-    for row in ledger_rows(pins, run_dir):
+    for row in ledger_rows(pins, run_dir, state):
         if row.get("kind") == "session" and row.get("session_id") == session_id:
             return row
     return None
@@ -111,17 +117,17 @@ def used_tokens(row):
         return 0
 
 
-def read_observations(pins, run_dir):
+def read_observations(pins, run_dir, state=None):
     """Every read the native path observed, from the fold's own digest.
 
     A unit is `{path, proof: {path, sha256}, content}`: the plugin proved the file at read
     time and the fold matched it to the session's journal. That proof is the read observation;
     the capture that made it is discarded by the same fold.
     """
-    state = repo_state(pins, run_dir)
-    if not state:
+    home = repo_state(pins, run_dir, state)
+    if not home:
         return []
-    mechanisms = os.path.join(state, "mechanisms")
+    mechanisms = os.path.join(home, "mechanisms")
     out = []
     try:
         names = sorted(os.listdir(mechanisms))
@@ -145,10 +151,10 @@ def read_observations(pins, run_dir):
     return out
 
 
-def captures(pins, run_dir):
+def captures(pins, run_dir, state=None):
     """The read-time captures still on disk (normally none: the fold consumed them)."""
-    state = repo_state(pins, run_dir)
-    root = os.path.join(state, "knowledge_captures") if state else ""
+    home = repo_state(pins, run_dir, state)
+    root = os.path.join(home, "knowledge_captures") if home else ""
     if not root or not os.path.isdir(root):
         return []
     found = []
@@ -158,25 +164,26 @@ def captures(pins, run_dir):
     return found
 
 
-def native_trace_path(pins, run_dir, session_id):
+def native_trace_path(pins, run_dir, session_id, state=None, vibe=None):
     """Where the CLI wrote this session's unified journal, as the plugin recorded it."""
-    record = session_record(pins, run_dir, session_id) or {}
+    record = session_record(pins, run_dir, session_id, state) or {}
     path = record.get("transcript") or ""
     if not path:
         return ""
     if path.startswith(pins.vibe_home):
-        return os.path.join(run_dir, "vibe", path[len(pins.vibe_home):].lstrip("/"))
+        return os.path.join(vibe or os.path.join(run_dir, "vibe"),
+                            path[len(pins.vibe_home):].lstrip("/"))
     return path
 
 
-def require_native_trace(pins, run_dir, session_id):
+def require_native_trace(pins, run_dir, session_id, state=None, vibe=None):
     """A native journal for this session, or a refusal (design D5).
 
     Ticket #140: the trace must be verifiable without rebuilding the session from stdout. A
     missing journal means the plugin's own record names a directory that is not there, which
     is the failure mode that otherwise reports success having folded nothing.
     """
-    path = native_trace_path(pins, run_dir, session_id)
+    path = native_trace_path(pins, run_dir, session_id, state, vibe)
     if not path or not os.path.isdir(path):
         raise NativeRefusal(f"no native trace: session {session_id} has no unified journal "
                             f"({path or 'no transcript recorded'})", code="no-native-trace")
@@ -200,11 +207,15 @@ def export_dirs(run_dir):
 class Export:
     """Everything one run attested, and the file that states it."""
 
-    def __init__(self, pins, run_dir, session_id):
+    def __init__(self, pins, run_dir, session_id, state=None, vibe=None):
         self.pins = pins
         self.run_dir = os.path.abspath(run_dir)
         self.session_id = session_id
         self.fingerprint = pins.fingerprint()
+        # The homes this session ran with: its own directory's, or the Series' it shares
+        # (#141, design D3). The CLI's export stays the session's own.
+        self.state = state
+        self.vibe = vibe
 
     @property
     def evidence(self):
@@ -215,8 +226,8 @@ class Export:
         return read_requests(self.evidence)
 
     def as_dict(self):
-        record = session_record(self.pins, self.run_dir, self.session_id) or {}
-        row = session_row(self.pins, self.run_dir, self.session_id)
+        record = session_record(self.pins, self.run_dir, self.session_id, self.state) or {}
+        row = session_row(self.pins, self.run_dir, self.session_id, self.state)
         export_json = self.export_json()
         return {
             "ticket": 140,
@@ -229,15 +240,16 @@ class Export:
             "requests": len(self.requests()),
             "session": {k: record.get(k) for k in ("started", "ended", "end_reason", "source",
                                                    "cwd", "vibe_home", "transcript")},
-            "fold": {"folded": self.session_id in folded(self.pins, self.run_dir),
-                     "entry": folded(self.pins, self.run_dir).get(self.session_id)},
+            "fold": {"folded": self.session_id in folded(self.pins, self.run_dir, self.state),
+                     "entry": folded(self.pins, self.run_dir, self.state).get(
+                         self.session_id)},
             "save": row,
             "usage": {"input_tokens": (row or {}).get("input_tokens"),
                       "output_tokens": (row or {}).get("output_tokens"),
                       "usage_status": (row or {}).get("usage_status"),
                       "tokens": used_tokens(row)},
-            "reads": read_observations(self.pins, self.run_dir),
-            "captures": captures(self.pins, self.run_dir),
+            "reads": read_observations(self.pins, self.run_dir, self.state),
+            "captures": captures(self.pins, self.run_dir, self.state),
             "export": {"dir": self.export_dir(),
                        "export_json": export_json,
                        "session_dir": self.session_dir()},

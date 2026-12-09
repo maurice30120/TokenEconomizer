@@ -65,8 +65,8 @@ is not part of the plugin; the method is described in the [main README](../READM
 | `scripts/` | `launch/` (the launchers), `run_experiment.py` (one arm on one task stream), `aggregate.py` and `compare_arms.py` |
 | `workloads/` | the evaluated task ids: `swebench.json` (277 tasks), `webbench.json` (102), and the security sets |
 | `tests/` | offline tests: no Docker, data or API keys |
-| `docker/` | the Docker native lane: `pins.json`, `vibe-native/Dockerfile`, `provider_server.py`, and Docker-only tests (#140) |
-| `te_harness/docker_native/` | the pinned image, the scripted provider, one native session with its completion gate, and the export |
+| `docker/` | the Docker native lane: `pins.json`, `vibe-native/Dockerfile`, `provider_server.py`, the scripted provider scripts (`scripts/`), and Docker-only tests (#140, #141) |
+| `te_harness/docker_native/` | the pinned image, the scripted provider, one native session with its completion gate, the export, and the Series that spans containers (#141) |
 
 ## The Docker native lane (#140): one real session, and what it proves
 
@@ -164,6 +164,132 @@ network are removed by `NativeSession.finish()` **after** the export, unless the
   so this lane proves the defaults are in force (`te config show`: `microskills=off`,
   `microskills_propose_every=3`, `knowledge=true`) and proves nothing about proposals.
 - **Not run in CI.** Like the `local_vibe` pilot, it needs a daemon and the real CLI.
+
+## The Series A/B (#141): one container learns, another is given it back
+
+Ticket #141 runs two **distinct containers of one Series** and proves, from the files they leave
+outside the containers, that the first learned a Knowledge natively and that the second was given
+it in a **model request**:
+
+* **A** runs five finished native conversations of `experiments/docker/scripts/native_series.py`
+  against a scripted provider. Each conversation reads the real `pkg/alpha.py` of the Series'
+  checkout with Vibe's own `file_system.read_file`, the `post_tool` hook captures the read, the
+  fold absorbs it into the Knowledge digest and, on its **fourth** fold, the native shared proposer
+  (`knowledge.fold.SharedProposer`) makes its one paid call. The scripted model answers with a
+  candidate citing the digest ref it was shown; the engine resolves that ref, hashes the file and
+  admits the entry as `ACTIVE` -- an admission the harness never writes.
+* **B** is a second container of the same Series and the same native repository identity
+  (`TOKENECONOMIZER_REPO`). It reads the same file, and the `post_tool` hook gives it the Relevant
+  Knowledge: the block appears in the **provider's own `requests.jsonl`** for the request that
+  follows the read.
+* **The negative control** changes the covered code in B's checkout: the contract no longer
+  verifies, so nothing is delivered -- the product's own revalidation, with no benchmark-specific
+  rewrite. Putting the code back brings the delivery back.
+* **Isolation**: a second launch of the same workload, agent, model, arm, seed and repository
+  identity is a new Series, with its own state home, its own empty stock, and nothing from the
+  first.
+
+### Commands
+
+```bash
+# the whole Docker suite (this is the documented way; it fails, never skips)
+bash scripts/launch/docker_native_smoke.sh
+
+# just the Series contract -- run directories, resume refusals (no container)
+bash scripts/launch/docker_native_smoke.sh -k "series and not a_learns and not second_launch"
+
+# the A/B, and the isolation proof (real containers, five or six sessions each)
+bash scripts/launch/docker_native_smoke.sh -k a_learns
+bash scripts/launch/docker_native_smoke.sh -k second_launch
+```
+
+Environment: `TE_NATIVE_RUN_ROOT` (where Series directories live, default
+`experiments/.native-runs`), `TE_NATIVE_DEADLINE` (the per-session completion gate, default 900 s),
+`TE_DOCKER_BIN`, `TE_NATIVE_KEEP=1` (keep the containers of a completed run). `TE_NATIVE_SERIES_ROOT`
+does the same for a Python caller that does not pass a root.
+
+### The run directory, and where the state lives
+
+| Host | Container | Holds |
+|---|---|---|
+| `<root>/native_series/<run_id>/series.json` | -- | the identity, its fingerprint, and each session in order |
+| `<root>/.../<run_id>/state` | `/state` (`TOKENECONOMIZER_HOME`) | `config.json`, the plugin's session records, `folded.json`, `ledger.jsonl`, `repos/<key>/vibe/mechanisms/knowledge_state/*.json` (the stock) |
+| `<root>/.../<run_id>/vibe` | `/vibe` (`VIBE_HOME`) | the one plugin install, `config.toml`, the CLI's unified journals |
+| `<root>/.../<run_id>/repo` | `/workspace/repo` | the checkout every container of the Series reads |
+| `<root>/.../<run_id>/sessions/<label>` | -- | that session's `evidence/requests.jsonl` and its CLI export |
+| `<root>/.../<run_id>/requests.jsonl` | -- | every provider line of the Series, in session order |
+| `<root>/.../<run_id>/exports/<label>` | -- | the CLI's export and the session's `native-export.json`, archived before the container went |
+
+`<run_id>` is `<arm>-<repo-slug>-s<seed>-<UTC stamp>`, and a launch in the same second takes the
+next free suffix: two launches are never one Series. `state/` and `vibe/` are the **same absolute
+container paths in every container of the Series**, which is what makes B find A's stock: the fold
+records `$VIBE_HOME` in the session record and re-reads it, and Knowledge files its stock under the
+repository's native identity inside `$TOKENECONOMIZER_HOME`. The checkout carries no git metadata
+(an export of a checkout, which is what a container mounts), so `TOKENECONOMIZER_REPO` names the
+repository and every container of the Series is keyed by the same remote.
+
+### What the evidence is
+
+| Claim | File it is read from |
+|---|---|
+| the cadence in force | `te config show` inside the session, archived in `exports/<label>/native-export.json -> plugin_config` (`microskills_propose_every: 5`, `microskills: distiller`, `knowledge: true`) |
+| the proposer ran at the native trigger | the proposer's own prompt (`Mine repository-specific Knowledge`) in one session's `evidence/requests.jsonl`, and only that session's |
+| the proposal was grounded on a real read | the same request carries the digest: `pkg/alpha.py`, its retained ref, and the code |
+| the Knowledge was admitted natively | `state/repos/<key>/vibe/mechanisms/knowledge_state/*.json`: `state: ACTIVE`, `proof[0].sha256` equal to the file's own bytes, `provenance.sources[0].session` one of A's sessions |
+| delivery reached a model request | the **provider-written** `sessions/<label>/evidence/requests.jsonl`: the block `# Knowledge from earlier sessions` in the request after the read, and in none before it |
+| the save preceded the removal | `folded.json`, one ledger row with usage per session, `exports/<label>/native-export.json`, and no container of the Series left on the daemon |
+| the identity was the same in both | one `<state>/repos/<key>` for the whole Series, and the ledger row's `repo` equal to `TOKENECONOMIZER_REPO`'s own label |
+
+Nothing above is read from a harness log or from the CLI's stdout, and nothing is pre-filled: the
+stock is empty until the proposer's tick admits its first entry, and an empty proposal would leave
+it empty (the engine refuses a ref the digest does not hold as `out-of-digest`).
+
+### Resume
+
+A resume names the run it continues and is refused, naming the field, on any divergence:
+
+```bash
+python3 -c 'import sys; sys.path[:0]=["experiments","."]
+from te_harness.docker_native import Series
+Series.launch("experiments/.native-runs", resume="knowledge-only-native-series-s0-20261209T101112Z",
+              workload="read-the-alpha-module", agent="vibe", model="fake",
+              arm="knowledge-only", seed=0,
+              repo_remote="https://example.invalid/te/native-series.git")'
+```
+
+| Field | Compared as |
+|---|---|
+| `workload`, `agent`, `model`, `arm`, `seed` | as launched |
+| `versions` | the pin set's fingerprint, base image, python, `mistral-vibe` and plugin build rule |
+| `configuration` | the native settings the Series writes to `<state>/config.json` (`knowledge`, `microskills`, `microskills_propose_every`, `vibe_sidecall`, ...) |
+
+The refusal codes are `series-diverged` (with `.field` set to the diverging name) and `no-series`
+(the run does not exist). There is no implicit resume: a launch without `resume=` is always a new
+Series.
+
+### Cleanup
+
+`te_harness.docker_native.cleanup(<run root>)` gives the CLI's read-only plugin packages their
+write bits back and removes the tree -- a plain `rm -rf` fails on them, and the test fixtures call
+`cleanup` for exactly that reason. Containers and their per-session network are removed by the
+session itself once fold, save and export have arrived. `experiments/.native-runs/` is ignored by
+git: states, traces and exports never enter a commit.
+
+### What it does not prove
+
+- **No paid model.** The provider is scripted, so this proves the plugin's own proposal,
+  admission and delivery path -- not that a model's proposal would be good. A model that cited a
+  ref the digest did not hold would be refused, and one that cited nothing would admit nothing.
+- **One file, one contract level.** The proposal stands on a whole-file proof of `pkg/alpha.py`,
+  so any change to that file invalidates it. That is the product's rule for a file proof, and the
+  negative control is chosen to exercise it, not to bound every change a checkout can take.
+- **One Series, not a comparison.** The four arms (#142), the SWE-Bench runner (#143), the
+  technical sequence (#144), Web-Bench (#146) and qualification (#148) are other tickets.
+- **The trigger is the folds'**, not the benchmark's: five conversations tick the proposer on the
+  fourth fold because that is `Distiller.update`'s rule at `PROPOSE_EVERY=5`. A lane with more than
+  one conversation per task would not line up with tasks, and none of that is changed here.
+- **Not run in CI**, like #140's lane: it needs a daemon and the real CLI.
+
 
 ## Requirements
 

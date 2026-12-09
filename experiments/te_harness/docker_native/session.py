@@ -79,7 +79,7 @@ def _vibe_local(root=None):
     return module
 
 
-def write_config(pins, run_dir, root=None):
+def write_config(pins, run_dir, root=None, vibe=None):
     """The isolated Vibe config, with the one line that names the endpoint moved.
 
     `write_vibe_config` writes the loopback URL a host pilot uses; inside a container that
@@ -87,7 +87,7 @@ def write_config(pins, run_dir, root=None):
     the run's network (`te_harness/vibe.api_base` is the seam this mirrors).
     """
     kit = _vibe_local(root)
-    home = os.path.join(run_dir, "vibe")
+    home = vibe or os.path.join(run_dir, "vibe")
     os.makedirs(home, exist_ok=True)
     kit.write_vibe_config(pathlib.Path(home), pins.provider_port)
     path = os.path.join(home, "config.toml")
@@ -106,10 +106,19 @@ class NativeSession:
     """One session container, one provider, one completion gate."""
 
     def __init__(self, pins, run_dir, repo, prompt=PROMPT, script=None, binary=None,
-                 root=None, image=None, install=None, deadline=None, log=print):
+                 root=None, image=None, install=None, deadline=None, log=print,
+                 state_dir=None, vibe_dir=None, env=None, slug=None):
         self.pins = pins
         self.run_dir = os.path.abspath(run_dir)
         self.repo = os.path.abspath(repo)
+        # Where this session keeps its native homes and what else it is told. A lone run
+        # keeps both inside its own directory (the default, unchanged); a Series (#141,
+        # design D3) mounts the one state and Vibe home all of its containers share, so the
+        # fold that reads `$VIBE_HOME` from `sessions/<sid>.json` finds it in the next
+        # container too, and the Knowledge stock is the same stock.
+        self._state_dir = os.path.abspath(state_dir) if state_dir else ""
+        self._vibe_dir = os.path.abspath(vibe_dir) if vibe_dir else ""
+        self.env = dict(env or {})
         self.prompt = prompt
         self.script = script
         self.binary = binary or os.environ.get(DOCKER_BIN_ENV) or "docker"
@@ -121,7 +130,9 @@ class NativeSession:
         self.install = install
         self.deadline = deadline if deadline is not None else deadline_from_env()
         self.log = log
-        self.run_id = _slug(os.path.basename(self.run_dir))
+        # The docker names of this session: its own directory's name unless a Series names
+        # it, because two Series may run sessions of the same label on one daemon.
+        self.run_id = _slug(slug or os.path.basename(self.run_dir))
         self.network = f"te-{self.run_id}"[:63]
         self.name = f"te-{self.run_id}-session"[:63]
         self.provider = None
@@ -131,11 +142,11 @@ class NativeSession:
     # -- paths ----------------------------------------------------------------------------
     @property
     def state_dir(self):
-        return os.path.join(self.run_dir, "state")
+        return self._state_dir or os.path.join(self.run_dir, "state")
 
     @property
     def vibe_dir(self):
-        return os.path.join(self.run_dir, "vibe")
+        return self._vibe_dir or os.path.join(self.run_dir, "vibe")
 
     @property
     def exports_dir(self):
@@ -156,21 +167,24 @@ class NativeSession:
         image_mod.require_hooks(install)
         for path in (self.state_dir, self.vibe_dir, self.exports_dir):
             os.makedirs(path, exist_ok=True)
-        write_config(self.pins, self.run_dir, root=self.root)
+        write_config(self.pins, self.run_dir, root=self.root, vibe=self.vibe_dir)
         self._network_up()
         try:
             self.provider = Provider(self.pins, self.image, self.run_dir, self.network,
-                                     script=self.script, binary=self.binary, root=self.root)
+                                     script=self.script, binary=self.binary, root=self.root,
+                                     name=f"te-{self.run_id}-provider")
             self.provider.start()
             self.log(f"provider {self.provider.name} answering on {self.pins.api_base}")
             self._start_session_container()
             self._preflight()
             session_id = self._run_cli()
             self._gate(session_id)
-            self.export = export_mod.Export(self.pins, self.run_dir, session_id)
+            self.export = export_mod.Export(self.pins, self.run_dir, session_id,
+                                            state=self.state_dir, vibe=self.vibe_dir)
             # Design D7: the effective values are read back and recorded, never assumed.
             self.export.plugin_config = self.read_plugin_config()
-            export_mod.require_native_trace(self.pins, self.run_dir, session_id)
+            export_mod.require_native_trace(self.pins, self.run_dir, session_id,
+                                            state=self.state_dir, vibe=self.vibe_dir)
             self.export.write()
             self.log(f"session {session_id} folded, saved and exported")
             return self.export
@@ -193,7 +207,7 @@ class NativeSession:
         """The plugin install the run will mount: the image's, or the one a caller pinned."""
         if not self.install:
             return image_mod.seed_plugin_install(self.image, self.pins, self.run_dir,
-                                                 binary=self.binary)
+                                                 binary=self.binary, vibe=self.vibe_dir)
         target = os.path.join(self.vibe_dir, "plugins", "tokeneconomizer")
         if os.path.abspath(self.install) == os.path.abspath(target):
             return target            # already the mounted install: nothing to copy over it
@@ -216,6 +230,7 @@ class NativeSession:
                "TE_VIBE_API_BASE": self.pins.api_base}
         env.update(CONTAINER_ENV)
         env.update(NATIVE_SETTINGS)
+        env.update(self.env)
         return env
 
     def _start_session_container(self):
@@ -249,7 +264,8 @@ class NativeSession:
                                 f"{', '.join(missing)}", code="unregistered-hooks")
 
     def _run_cli(self):
-        before = {sid for sid, _ in export_mod.session_ids(self.pins, self.run_dir)}
+        before = {sid for sid, _ in export_mod.session_ids(self.pins, self.run_dir,
+                                                          self.state_dir)}
         command = ["exec", "-w", self.pins.repo]
         for key, value in self.container_env().items():
             command += ["-e", f"{key}={value}"]
@@ -264,7 +280,8 @@ class NativeSession:
             raise NativeRefusal(f"the CLI exited {done.returncode}: "
                                 f"{(done.stderr or done.stdout).strip()[-1200:]}",
                                 code="cli-failed")
-        new = [sid for sid, _ in export_mod.session_ids(self.pins, self.run_dir) if sid not in before]
+        new = [sid for sid, _ in export_mod.session_ids(self.pins, self.run_dir, self.state_dir)
+               if sid not in before]
         if not new:
             self._diagnostics({"cli_exit": done.returncode})
             raise NativeRefusal("no native trace: the CLI wrote no session record for this run",
@@ -298,9 +315,9 @@ class NativeSession:
     def arrivals(self, session_id):
         """What the gate waits for, each read from the file that carries it."""
         export_json = self.export_json(session_id)
-        return {"fold": session_id in export_mod.folded(self.pins, self.run_dir),
-                "save": export_mod.used_tokens(export_mod.session_row(self.pins, self.run_dir,
-                                                                     session_id)) > 0,
+        return {"fold": session_id in export_mod.folded(self.pins, self.run_dir, self.state_dir),
+                "save": export_mod.used_tokens(export_mod.session_row(
+                    self.pins, self.run_dir, session_id, self.state_dir)) > 0,
                 "export": bool(export_json) and os.path.isdir(os.path.join(
                     self.exports_dir, EXPORT_DIR, "session"))}
 
