@@ -78,6 +78,8 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   committed file stays byte-identical), and read `docs/benchmark/vibe-20261206/README.md` before
   changing its schema. The runs it describes are historical smoke/diagnostic runs on
   `calculator`, explicitly not representative of Knowledge's value (#136).
+  The companion `docs/benchmark/vibe-20261206-reconciliation.md` report and the directory's
+  README may quote these attested counters and tables, with their provenance and limitations.
 - The plugin's own text (`plugin/`, its manifests, slash commands and skills, and what the
   hooks print) makes no claims of effect.
 - Tests: `python -m pytest tests experiments/tests`. A change to what the plugin learns or

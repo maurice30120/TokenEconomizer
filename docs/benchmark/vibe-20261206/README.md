@@ -172,6 +172,11 @@ hors de la cellule (un `rel` qui remonte est alors `../…`, et la preuve n'est 
 
 ## Le vérifier
 
+Le rejeu vérifie l'empreinte SHA-256 et la taille des transcripts, du log du proposeur et de
+l'état sauvegardé avant de les utiliser. Un fichier présent mais modifié provoque une erreur
+d'intégrité ; un fichier absent reste signalé comme tel. La réconciliation vérifie aussi
+l'empreinte des journaux natifs, noms de fichiers compris, même si leurs compteurs n'ont pas changé.
+
 ```bash
 P=~/Documents/TokenEconomizer/.venv/bin/python
 R=~/Documents/TokenEconomizer/experiments/results

@@ -35,6 +35,8 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
 
+from manifest_vibe_corpus import ManifestIntegrityError, verified_file_path
+
 import tokeneconomizer.knowledge.digest as digest_engine
 from tokeneconomizer.knowledge.digest import BUDGET, SESSIONS, citable, session_unit, unit_chars
 from tokeneconomizer.knowledge.provenance import Scope
@@ -268,8 +270,7 @@ def manifest_corpus(manifest, root, run=None):
                          "name the run to fold with --run, a single replay folds a single "
                          "cell")
     doc, cell = candidates[0]
-    calls = ((doc.get("ledger") or {}).get("calls") or {}).get("path")
-    calls = os.path.join(root, calls) if calls else None
+    calls = verified_file_path(root, (doc.get("ledger") or {}).get("calls"))
     replies = recorded_replies(calls) if calls and os.path.isfile(calls) else {}
     lines = []
     for line in doc["lines"]:
@@ -280,6 +281,7 @@ def manifest_corpus(manifest, root, run=None):
         for attempt in line["attempts"]:
             if not attempt.get("attested"):
                 continue
+            verified_file_path(root, attempt.get("transcript"))
             attested_root = (attempt.get("root") or {}).get("rel")
             attempts.append(attempt_ref(
                 attempt["id"], attempt.get("index"),
@@ -288,7 +290,7 @@ def manifest_corpus(manifest, root, run=None):
         lines.append(task_line(line["instance"], attempt_dir, attempts,
                                (line.get("verdicts") or {}).get("resolved"),
                                replies.get(line["instance"])))
-    state = (cell.get("state") or {}).get("path")
+    state = verified_file_path(root, cell.get("state"))
     return {"run": doc["id"], "role": doc["role"],
             "key": cell["series"], "cell": cell["cell"],
             "every": int((cell.get("knowledge_config") or {}).get("propose_every")
@@ -307,7 +309,7 @@ def manifest_corpus(manifest, root, run=None):
                                         or {}).get("candidates_total"),
                          "state_counters": (cell.get("state") or {}).get("counters")},
             "calls": calls, "replies_present": bool(replies),
-            "state": os.path.join(root, state) if state else None}
+            "state": state}
 
 
 def replay(series, replies):
@@ -593,7 +595,10 @@ def main():
         ap.error("pass either --manifest, or --series and --calls")
 
     os.makedirs(args.out, exist_ok=True)
-    loaded = load(args)
+    try:
+        loaded = load(args)
+    except ManifestIntegrityError as exc:
+        ap.exit(1, f"{exc}\n")
     stage, units, cycles, key = loaded["fold"]
     state, provenance = loaded["state"], loaded["provenance"]
     with open(os.path.join(args.out, "cycles.jsonl"), "w", encoding="utf-8") as fh:

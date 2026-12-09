@@ -281,6 +281,28 @@ def test_a_tampered_export_is_reported_rather_than_believed(tree):
     assert checked["verdicts"]["row_usage_matches_exports"] is False
 
 
+@pytest.mark.parametrize("change", ["append", "rename"])
+def test_a_changed_native_journal_is_reported_even_when_its_usage_still_matches(tree, change):
+    manifest = build(tree)
+    line = next(line for line in manifest["runs"][0]["lines"]
+                if line["arm"] == "knowledge-only" and line["instance"] == "task-2")
+    session = tree / line["attempts"][0]["native_trace"]["path"]
+    journal = next((session / "journal").iterdir())
+    if change == "append":
+        with journal.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"type": "note", "payload": {"content": "changed"}}) + "\n")
+    else:
+        journal.rename(journal.with_name("0000000000000002.jsonl"))
+
+    report = native_export_check.reconcile(manifest, str(tree))
+    checked = next(item for item in report["runs"][0]["lines"]
+                   if item["source_path"] == line["source_path"])
+    assert checked["verdicts"]["journal_matches_exports"] is True
+    assert checked["verdicts"]["export_hashes_match"] is True
+    assert checked["verdicts"]["native_trace_hashes_match"] is False
+    assert report["totals"]["disagreements"] == 1
+
+
 def test_an_incomplete_native_journal_is_named_and_not_priced(tree):
     """Vibe's journal can be cut mid-session (the task timed out): `usage()` then returns
     `partial`, and an estimate on incomplete counters would be an invented figure."""

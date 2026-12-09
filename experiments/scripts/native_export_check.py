@@ -42,7 +42,7 @@ _EXPERIMENTS = os.path.dirname(_HERE)
 _REPO = os.path.dirname(_EXPERIMENTS)
 sys.path[:0] = [_EXPERIMENTS, _REPO, _HERE]
 
-from manifest_vibe_corpus import sha256_and_size                           # noqa: E402
+from manifest_vibe_corpus import native_trace_fingerprint, sha256_and_size  # noqa: E402
 from te_harness.vibe import export_usage                                   # noqa: E402
 from tokeneconomizer import api_pricing                                    # noqa: E402
 from tokeneconomizer.trace.vibe import usage as journal_usage              # noqa: E402
@@ -183,8 +183,13 @@ def _line(line, root, model):
         exported_usd += price.get("usd") or 0.0
         steps += mapped.get("num_turns") or 0
 
+    trace_hashes_match = True
     for trace in traces:
-        reading = journal_usage(os.path.join(root, trace["path"]))
+        path = os.path.join(root, trace["path"])
+        if not os.path.isdir(path) or native_trace_fingerprint(path) != {
+                key: trace.get(key) for key in ("sha256", "bytes", "journal_files")}:
+            trace_hashes_match = False
+        reading = journal_usage(path)
         out["journal_status"][reading["usage_status"]] = (
             out["journal_status"].get(reading["usage_status"], 0) + 1)
         if reading["usage_status"] != "complete":
@@ -211,12 +216,14 @@ def _line(line, root, model):
             out["journal_status"], complete_usage, complete_usd,
             exported_usage, exported_usd, len(exports)),
         "export_hashes_match": hashes_match if exports else None,
+        "native_trace_hashes_match": trace_hashes_match if traces else None,
     }
     return out
 
 
 _VERDICTS = ("row_usage_matches_exports", "row_usd_matches_exports",
-             "row_turns_match_exports", "journal_matches_exports", "export_hashes_match")
+             "row_turns_match_exports", "journal_matches_exports", "export_hashes_match",
+             "native_trace_hashes_match")
 
 
 def _journal_verdict(status, complete_usage, complete_usd, exported_usage, exported_usd,

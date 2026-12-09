@@ -197,6 +197,34 @@ def test_a_manifest_loads_the_cell_without_walking_a_directory(tree):
     assert measures["attempts_with_unit"] == 0 and measures["digest_advanced"] is False
 
 
+@pytest.mark.parametrize("artifact", ["calls", "transcript", "state"])
+def test_manifest_replay_rejects_modified_inputs_before_folding(tree, monkeypatch, artifact):
+    manifest = corpus_manifest.build([corpus_manifest.run(tree, "reference")])
+    doc = manifest["runs"][0]
+    cell = next(cell for cell in doc["cells"] if cell["series"])
+    line = next(line for line in doc["lines"] if line["arm"] == "knowledge-only")
+    reference = {"calls": doc["ledger"]["calls"],
+                 "transcript": line["attempts"][0]["transcript"],
+                 "state": cell["state"]}[artifact]
+    path = tree / reference["path"]
+    # Keep valid JSON/JSONL and the same byte count: this requires the SHA check.
+    before = path.read_bytes()
+    old, new = {"calls": (b"facts", b"Facts"),
+                "transcript": (b'"user"', b'"USER"'),
+                "state": (b'"now": 3', b'"now": 4')}[artifact]
+    changed = before.replace(old, new, 1)
+    assert changed != before and len(changed) == len(before)
+    path.write_bytes(changed)
+
+    def unexpected_fold(*args, **kwargs):
+        pytest.fail("a modified corpus must be rejected before the fold starts")
+
+    monkeypatch.setattr(replay, "_fold", unexpected_fold)
+    with pytest.raises(ValueError, match="manifest integrity mismatch") as exc:
+        replay.replay_manifest(manifest, str(tree))
+    assert str(path.resolve()) in str(exc.value)
+
+
 def test_a_manifest_with_no_corpus_reports_the_missing_roots_and_transcripts(tmp_path,
                                                                            tree):
     """The traces are out of git by design, so a manifest alone must still run and say so.

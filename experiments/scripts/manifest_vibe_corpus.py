@@ -434,6 +434,26 @@ def sha256_and_size(path):
     return digest.hexdigest(), size
 
 
+class ManifestIntegrityError(ValueError):
+    """A present artifact differs from the bytes the manifest attests."""
+
+
+def verified_file_path(root, reference):
+    """Resolve a file reference, rejecting changed bytes but allowing an absent corpus.
+
+    The returned path may be absent: consumers already report those gaps separately.
+    A file that IS present must match both pins before a consumer reads its contents.
+    """
+    if not reference:
+        return None
+    path = os.path.abspath(os.path.join(root, reference["path"]))
+    if os.path.exists(path):
+        if not os.path.isfile(path) or sha256_and_size(path) != (
+                reference.get("sha256"), reference.get("bytes")):
+            raise ManifestIntegrityError(f"manifest integrity mismatch: {path}")
+    return path
+
+
 def _reference(base, near, path):
     """A file the manifest points at, pinned: `path` from the cell, `rel` from `near`.
 
@@ -467,6 +487,13 @@ def _native_trace(base, attempt_dir, export_dir):
     session = os.path.join(export_dir, "session")
     if not os.path.isdir(session):
         return None
+    return {"path": _rel(base, session), "rel": _rel(attempt_dir, session),
+            **native_trace_fingerprint(session),
+            "digest": "sha256(journal name\\0bytes, sorted)"}
+
+
+def native_trace_fingerprint(session):
+    """Pin the sorted journal names and bytes identically for writer and verifier."""
     journals = sorted(glob.glob(os.path.join(session, "journal", "*.jsonl")))
     digest = hashlib.sha256()
     size = 0
@@ -477,9 +504,7 @@ def _native_trace(base, attempt_dir, export_dir):
         digest.update(b"\0")
         digest.update(data)
         size += len(data)
-    return {"path": _rel(base, session), "rel": _rel(attempt_dir, session),
-            "sha256": digest.hexdigest(), "bytes": size,
-            "journal_files": len(journals), "digest": "sha256(journal name\\0bytes, sorted)"}
+    return {"sha256": digest.hexdigest(), "bytes": size, "journal_files": len(journals)}
 
 
 def _native_export(base, attempt_dir, export_dir):
