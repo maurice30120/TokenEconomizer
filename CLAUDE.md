@@ -58,7 +58,28 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   branch's lineage), frozen as the evidence the report tests reconcile against. It is committed
   rather than regenerated because those tests pin the figures that campaign published
   (`0.477627`/`0.485642 USD`): re-running it would cost a paid campaign and move the very
-  numbers it exists to check. `.gitignore` re-includes that one file and nothing else.
+  numbers it exists to check. `.gitignore` re-includes three RUN OUTPUTS by name: that fixture
+  and the two `docs/benchmark/refusals-113/` streams, each with its reason beside the `!` line
+  (its other `!` lines are asset wildcards and `.env.example`, not run outputs). They are run
+  outputs the maintainer asked for: the refusals pair lives in its own `docs/benchmark/` package
+  with a README that says why it is in the tree and how to revert (delete the directory), and the
+  fixture's provenance is in the README beside it.
+- `docs/benchmark/vibe-20261206/manifest.json` is a documented exception of a different kind,
+  and the only run-derived artifact this repository versions as **references and derived tables
+  instead of content**. For each run's 42 rows and its attempts it records a relative path, a
+  `sha256` and a byte count, and the counters and tables a reader needs to check a figure
+  without the tree: `verdicts`, `usage`, `cost`, `tokens`, the mechanism `ledger` and the paid
+  proposer ticks, and each export's own accounting. Never a transcript, a prompt or a model
+  reply. It exists because those traces are gitignored by design and a reader still has to be
+  able to verify which one belongs to which line, and what it cost (#129). Nothing is
+  re-included for it -- `*.json` was never excluded, and a `!` line would suggest otherwise --
+  which is why it is not one of the three above. Regenerate it with
+  `experiments/scripts/manifest_vibe_corpus.py` (the only writer, timestamp-free so the
+  committed file stays byte-identical), and read `docs/benchmark/vibe-20261206/README.md` before
+  changing its schema. The runs it describes are historical smoke/diagnostic runs on
+  `calculator`, explicitly not representative of Knowledge's value (#136).
+  The companion `docs/benchmark/vibe-20261206-reconciliation.md` report and the directory's
+  README may quote these attested counters and tables, with their provenance and limitations.
 - The plugin's own text (`plugin/`, its manifests, slash commands and skills, and what the
   hooks print) makes no claims of effect.
 - Tests: `python -m pytest tests experiments/tests`. A change to what the plugin learns or

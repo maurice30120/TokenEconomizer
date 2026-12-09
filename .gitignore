@@ -34,6 +34,9 @@ runs/
 # refusals, kept in the tree on purpose. Named files, not a wildcard, and nothing else there.
 !docs/benchmark/refusals-113/refusals.jsonl
 !docs/benchmark/refusals-113/refusals-run1.jsonl
+# ...and nothing else is re-included. `docs/benchmark/vibe-20261206/manifest.json` is versioned
+# on the same terms and needs NO `!` line: it is a `.json` of references (path + sha256 + bytes),
+# and `*.json` was never excluded -- a re-include here would imply it had been. See its README.
 
 # Rendered figures and other local exports are never tracked.
 experiments/figures/

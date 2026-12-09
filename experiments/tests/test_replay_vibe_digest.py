@@ -17,6 +17,9 @@ _SCRIPTS = os.path.join(os.path.dirname(_TESTS), "scripts")
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 
+import pytest
+
+import manifest_vibe_corpus as corpus_manifest
 import replay_vibe_digest as replay
 from tokeneconomizer.knowledge.digest import BUDGET, session_unit, unit_chars
 
@@ -158,3 +161,175 @@ def test_measures_compute_ranking_signals_from_pre_retention_pressure(tmp_path):
     m_fit = replay.measures([fit], [], _StubStage())
     assert m_fit["ranking_observable"] is False and m_fit["sessions_over_budget"] == 0
     assert m_fit["budget_headroom"] == BUDGET - fit["pre_retain_chars"] > 0
+
+
+# --- the manifest input (AC5) -----------------------------------------------------------
+# A manifest has to be enough on its own: the ordered lines, the series, the cadence, the
+# recorded reply per tick and the state to reconcile against. The directory walk is what
+# the manifest replaces -- not what it complements.
+
+
+def test_a_manifest_loads_the_cell_without_walking_a_directory(tree):
+    """The Knowledge cell's three tasks fold from the manifest, in recorded order.
+
+    The baseline arm is in the same document and is not folded: it installs no Knowledge
+    channel, so it has no series and no cadence to advance.
+    """
+    manifest = corpus_manifest.build([corpus_manifest.run(tree, "reference",
+                                                         id="replay-20261206")])
+    stage, units, cycles, key, corpus = replay.replay_manifest(manifest, str(tree))
+    assert key == "calculator--c71ee411"
+    assert corpus["state"].endswith("calculator--c71ee411.json")
+    assert corpus["cell"] == "knowledge-only/calculator_s0"
+    assert [cycle["task"] for cycle in cycles] == ["task-1", "task-2", "task-3"]
+    assert len(units) == 3
+    # Two roots were released after the run and one survives: the replay says which.
+    measures = replay.measures(units, cycles, stage)
+    assert (measures["roots_present"], measures["roots_missing"]) == (1, 2)
+    assert (measures["transcripts_present"], measures["transcripts_missing"]) == (3, 0)
+    # The cadence came from the manifest (propose_every 1), and every tick answered with
+    # the reply the run logged -- which proposed nothing.
+    assert [cycle["tick"] for cycle in cycles] == [True, True, True]
+    assert measures["candidates_parsed"] == 0 and measures["admitted_total"] == 0
+    assert stage.facts == {}
+    # A transcript with no read in it yields no digest unit, so the digest never advances.
+    # Reporting that apart from "folded" is what AC5 asks of a manifest-only load.
+    assert measures["attempts_with_unit"] == 0 and measures["digest_advanced"] is False
+
+
+@pytest.mark.parametrize("artifact", ["calls", "transcript", "state"])
+def test_manifest_replay_rejects_modified_inputs_before_folding(tree, monkeypatch, artifact):
+    manifest = corpus_manifest.build([corpus_manifest.run(tree, "reference")])
+    doc = manifest["runs"][0]
+    cell = next(cell for cell in doc["cells"] if cell["series"])
+    line = next(line for line in doc["lines"] if line["arm"] == "knowledge-only")
+    reference = {"calls": doc["ledger"]["calls"],
+                 "transcript": line["attempts"][0]["transcript"],
+                 "state": cell["state"]}[artifact]
+    path = tree / reference["path"]
+    # Keep valid JSON/JSONL and the same byte count: this requires the SHA check.
+    before = path.read_bytes()
+    old, new = {"calls": (b"facts", b"Facts"),
+                "transcript": (b'"user"', b'"USER"'),
+                "state": (b'"now": 3', b'"now": 4')}[artifact]
+    changed = before.replace(old, new, 1)
+    assert changed != before and len(changed) == len(before)
+    path.write_bytes(changed)
+
+    def unexpected_fold(*args, **kwargs):
+        pytest.fail("a modified corpus must be rejected before the fold starts")
+
+    monkeypatch.setattr(replay, "_fold", unexpected_fold)
+    with pytest.raises(ValueError, match="manifest integrity mismatch") as exc:
+        replay.replay_manifest(manifest, str(tree))
+    assert str(path.resolve()) in str(exc.value)
+
+
+def test_a_manifest_with_no_corpus_reports_the_missing_roots_and_transcripts(tmp_path,
+                                                                           tree):
+    """The traces are out of git by design, so a manifest alone must still run and say so.
+
+    Printing `0/3 roots` and then crashing on the first transcript would be exactly the
+    "fail or pretend" AC5 forbids.
+    """
+    manifest = corpus_manifest.build([corpus_manifest.run(tree, "reference",
+                                                         id="replay-20261206")])
+    stage, units, cycles, key, _corpus = replay.replay_manifest(
+        manifest, str(tmp_path / "no-corpus-here"))
+    assert len(cycles) == 3
+    measures = replay.measures(units, cycles, stage)
+    assert measures["roots_missing"] == 3
+    assert measures["transcripts_missing"] == 3
+    assert all(unit["absorbed"] is False for unit in units)
+
+
+def test_the_manifest_input_is_a_single_document_not_a_second_directory_walk(tmp_path,
+                                                                           tree):
+    """`--manifest` reproduces the directory walk's fold on the same tree, and its report
+    carries the manifest's own accounting. The two must not drift apart."""
+    manifest = corpus_manifest.build([corpus_manifest.run(tree, "reference",
+                                                         id="replay-20261206")])
+    out = tmp_path / "replay"
+    argv = ["replay_vibe_digest.py", "--manifest", str(tmp_path / "manifest.json"),
+            "--root", str(tree), "--out", str(out)]
+    corpus_manifest.write(manifest, str(tmp_path / "manifest.json"))
+    old = sys.argv
+    sys.argv = argv
+    try:
+        replay.main()
+    finally:
+        sys.argv = old
+    report = json.load(open(out / "replay.json", encoding="utf-8"))
+    assert report["series"] == "calculator--c71ee411"
+    assert report["provenance"]["run"] == "replay-20261206"
+    assert report["provenance"]["role"] == "reference"
+    assert report["provenance"]["attempts"] == 3
+    assert report["provenance"]["folded_cell"] == "knowledge-only/calculator_s0"
+    # One provenance key, not two spellings of the same dict.
+    assert "manifest" not in report and "provenance" in report
+    # One root survived the run and two were released: the manifest's attempt-relative
+    # paths have to resolve to exactly that, or the replay is counting the wrong trees.
+    assert report["measures"]["roots_present"] == 1
+    assert report["measures"]["roots_missing"] == 2
+    assert report["measures"]["tasks_folded"] == 3
+
+
+def test_the_manifest_alone_says_what_it_buys_and_what_it_cannot_read(tmp_path, tree):
+    """AC5's honest half: with no corpus at all, the document still names what it holds.
+
+    `--manifest` on its own carries the tasks, the attested attempts, the series, the cadence,
+    the paid ticks and the counters -- enough to state the corpus and to plan the fold. It
+    cannot carry the transcripts or the proposer's replies (AC4 keeps both out of git), so
+    the fold is 0 and every skip says WHICH gap stopped it. The claim is the one tested here:
+    not "the manifest replaces the corpus", but "the manifest alone names everything it can
+    and reads nothing it does not have".
+    """
+    manifest = corpus_manifest.build([corpus_manifest.run(tree, "reference",
+                                                         id="replay-20261206")])
+    # The manifest is written somewhere with no corpus beside it.
+    documents = tmp_path / "documents"
+    corpus_manifest.write(manifest, str(documents / "manifest.json"))
+    out = tmp_path / "replay-alone"
+    old = sys.argv
+    sys.argv = ["replay_vibe_digest.py", "--manifest", str(documents / "manifest.json"),
+                "--out", str(out)]
+    try:
+        replay.main()
+    finally:
+        sys.argv = old
+    report = json.load(open(out / "replay.json", encoding="utf-8"))
+    declared = report["provenance"]["declared"]
+    assert declared["tasks"] == 3
+    assert declared["attempts"] == 3
+    assert declared["ticks"] == 3
+    assert declared["candidates"] == 0
+    assert declared["state_counters"]["facts"] == 0
+    assert report["provenance"]["replies_present"] is False
+    assert report["provenance"]["corpus_present"] is False
+
+    measures = report["measures"]
+    assert (measures["tasks_folded"], measures["tasks_skipped"]) == (0, 3)
+    assert (measures["transcripts_present"], measures["transcripts_missing"]) == (0, 3)
+    assert measures["attempts_absorbed"] == 3        # listed from the document, not read
+    assert measures["ticks"] == 0                    # no reply, no tick invented
+    # Every skipped cycle names the missing trace, so nothing is skipped in silence.
+    skipped = [cycle["skipped"] for cycle in report["cycles"]]
+    assert all("no transcript on disk under" in reason for reason in skipped), skipped
+    assert "reconciliation_absent" in report
+
+
+def test_the_run_to_fold_can_be_named_when_a_manifest_attests_several(tmp_path, tree,
+                                                                     diagnostic):
+    """A second run must never be folded by accident: the cell that ran no series is not it,
+    and a name that is not in the document is an error rather than a silent default."""
+    manifest = corpus_manifest.build([
+        corpus_manifest.run(tree, "reference", id="replay-20261206"),
+        corpus_manifest.run(diagnostic, "diagnostic", id="vibe-full-20261206")])
+    # Only the reference run attests a Knowledge series, so it is found without --run...
+    corpus = replay.manifest_corpus(manifest, str(tree))
+    assert corpus["run"] == "replay-20261206"
+    # ...and asking for a run the document does not attest is refused, not defaulted.
+    with pytest.raises(SystemExit):
+        replay.manifest_corpus(manifest, str(tree), "no-such-run")
+    with pytest.raises(SystemExit):
+        replay.replay_manifest(manifest, str(tree), "vibe-full-20261206")
