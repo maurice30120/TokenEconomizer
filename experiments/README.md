@@ -1,5 +1,59 @@
 # Reproducing the experiments
 
+## Product and benchmark cadences — decision for #137
+
+Latest maintainer decision in the design discussion on 9 December 2026: retain the native
+plugin default of three finished conversations and the historical benchmark cadence of
+five tasks. This supersedes the earlier agreement in that discussion to align both at
+five finished Sessions. Issue #137 has been updated accordingly; the rationale is recorded
+in [ADR-0006](../docs/adr/0006-product-and-benchmark-proposer-cadences.md).
+First qualification preserves the native lifecycle on a lane that already has one
+conversation per task, as detailed below; multi-conversation lanes remain unqualified.
+
+The standard four-arm comparison already configures its three learning arms at five;
+baseline does not propose. Other configuration paths still differ: `KnowledgeConfig`
+defaults to three, while the Codex `envfacts+distiller` profile specifies ten. Profiles
+outside the standard comparison remain unchanged in #137; their settings must not
+silently replace those of the compared arms.
+
+Sequence qualification for #136 must allow several discovery cycles and subsequent tasks
+on which reuse can be observed, with native state retained between tasks. Report tasks,
+finished Sessions and proposer cycles separately, and attest the effective cadence.
+Results at different cadences or counting units must not be presented as equivalent.
+This criterion does not guarantee useful Knowledge or authorize a paid run; the exact
+workload remains to be qualified before it is frozen.
+
+## Docker qualification and Series lifecycle — decisions for #137
+
+Confirmed on 9 December 2026: qualify Vibe first using its real CLI and the existing
+scripted provider path inside Docker, with actual code observations and inter-container
+reuse. Qualify its SWE-Bench integration separately; this first proof does not establish
+SWE-Bench support or coverage for other agents.
+
+Every independent launch starts a distinct Benchmark Series with fresh isolated native
+state, even when project, agent, model, arm and seed match a previous launch. Continuing
+the previous Series requires an explicit resume naming that execution. Keep the native
+repository identity stable within a Series and isolate its state from other Series.
+Resume must reject changes to the workload, agent, model, arm, seed, versions or
+configuration. Before container deletion, wait for native fold, persistence and trace
+export completion with a bounded timeout; on timeout retain state and diagnostics and
+mark the execution incomplete.
+
+Preserve the existing Micro-skills protocol as the reference for Docker parity: retain
+the native shared proposer, lifecycle and triggering rules. Profiles outside the standard
+comparison, including Codex `envfacts+distiller` at ten, remain unchanged in #137; attest
+the standard learning arms' effective configuration and reject silent profile substitution.
+
+The native scheduler counts folds, not benchmark tasks. A configured interval of five
+can correspond to five tasks only on a qualified lane with one native conversation per
+task; it does not promise calls on tasks 5, 10 and 15. Native first-trigger timing and
+eligibility rules remain authoritative. First qualification is restricted to a lane that
+already has one native conversation per task, without changing its retry rules. Lanes
+with multiple conversations per task remain explicitly unqualified for now; do not merge
+sessions, suppress hooks or add another learner to force the historical task-based
+schedule. This restriction does not establish coverage for those other lanes or waive
+their qualification before a campaign.
+
 This directory is the code behind the paper's results: a harness that runs Claude Code, Codex,
 the Copilot CLI, pi and Vibe (Web-Bench), the launchers, and the aggregation scripts. It
 is not part of the plugin; the method is described in the [main README](../README.md).

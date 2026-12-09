@@ -10,6 +10,7 @@ call but keep separate languages.
 
 **Benchmark Series**:
 An ordered run of benchmark tasks for one project, agent and model, arm, and seed, sharing the learning accumulated within that run.
+Independent executions with the same project, agent, model, arm and seed are distinct Series; only an explicit resume continues an existing Series.
 
 **Benchmark Attempt**:
 One conversation trying to solve a benchmark task. A task may have several attempts; each attempt has its own workspace.
@@ -122,6 +123,7 @@ _Avoid_: knowledge index, prompt facts, inventory
 
 **Session**:
 One finished conversation in a workspace, whatever requests and subjects it held. A session with no real user message contributes no **Knowledge Digest** unit; any other session is one unit, however many requests it holds, ordered by the emission time of its newest real user message.
+In a benchmark, distinct finished conversations from attempts of the same task remain distinct Sessions; the task is not a Session-counting unit.
 
 **Work Sequence**:
 A user message and the work that follows it until the next user message or the end of the session. A message with no work still starts a sequence. A subdivision of one finished session: it carries its message and bounds a comment's window, but it is never a unit of the **Knowledge Digest** on its own.
