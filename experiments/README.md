@@ -419,6 +419,65 @@ for), `TE_SWEBENCH_MAX_CPUS` (clamped to the daemon's own CPUs), `TE_SWEBENCH_NA
 `get_eval_report` answered -- `resolved: false`, `patch_successfully_applied: true`.
 
 
+## A SWE-Bench-CL technical sequence (#144): one Series, an attested order, the official grade
+
+`te_harness/docker_native/sequence.py` runs **seven** `psf/requests` instances of
+`SWE-bench_Verified` as **one Series** (#141): each task in its **own official image** from its
+**own `base_commit`**, one `vibe -p` per task, graded per task by the **official** grader (#143).
+The Series' `state/` and `vibe/` persist between tasks; the container and `/testbed` are that
+task's own, so no patch carries over and no conversation stands in for another.
+
+```bash
+# the free qualification only: no task, no container for a task, no model call
+python -m te_harness.docker_native.sequence --qualify --json      # from experiments/
+
+# re-measure every pin inside its official image and refuse any drift (no task runs)
+python -m te_harness.docker_native.sequence --attest
+
+# the sequence, and an explicit named resume of the Series it created
+TE_SWEBENCH_REPO=<site-packages of the pinned grader> \
+TE_SWEBENCH_GRADING=<host-only grading table> \
+TOKENECONOMIZER_SWEBENCH_TASKS=<the driver's task list> \
+  python -m te_harness.docker_native.sequence --root <run directory>
+python -m te_harness.docker_native.sequence --root <run directory> --tasks 3
+python -m te_harness.docker_native.sequence --root <run directory> --resume <series run id>
+
+# the Docker suite: refusals, then the qualification (one full run per session)
+TE_SWEBENCH_CL_QUALIFY=1 TE_SWEBENCH_REPO=... TE_SWEBENCH_GRADING=... \
+TOKENECONOMIZER_SWEBENCH_TASKS=... PYTHON=<an interpreter with the pinned grader> \
+  bash scripts/launch/docker_native_smoke.sh -k sequence
+```
+
+The curriculum is **pinned** (`workloads/swebench_cl_requests.json`): instance, `base_commit`,
+official image, a digest of the instance's grading row, and the digest of the module the sequence
+reads -- no test name, no test patch, no gold patch. `psf__requests-1142` is **excluded** and the
+file says why: its image carries an untracked `build/`, so the initial-code rule refuses it
+`not-at-base`. The rule is not reordered to make the sequence pass.
+
+Contracts are read **on the code each task presents**: before the CLI runs, and again after the
+fold, `docker/scripts/native_contract_probe.py` asks the product's own rule
+(`Knowledge.contract_valid` and `Knowledge.selection`) what would be delivered if a tool call named
+the covered file, against that container's `/testbed`. A covered file that moved with the revision
+reads **masked** -- no card, nothing erased -- and a task that presents the admitting bytes again
+reads **available** and delivers. The harness never decides this with a digest comparison of its
+own.
+
+> **Seven tasks give ONE proposer cycle.** `microskills.distiller.update` ticks on
+> `now - last_propose >= PROPOSE_EVERY` with `last_propose` starting at -1, so at the attested
+> cadence of five the first call lands on the **fourth** finished conversation, then one every
+> five. Tasks, finished conversations, proposer cycles, admissions and deliveries are reported
+> separately, each from its own record; several cycles need nine or more tasks in one repository,
+> which `SWE-bench_Verified` does not offer for `psf/requests`. It does **not** freeze the #136
+> value workload, it is **not** a budget authorization (the scripted provider answers every
+> request: `paid_measurement: false`), and it promises no useful Knowledge.
+
+Environment: `TE_SWEBENCH_CL_CURRICULUM` (another pinned curriculum), `TE_SWEBENCH_CL_SCRIPT`
+(another scripted provider), `TE_SWEBENCH_CL_PROBE` (another probe), `TE_SWEBENCH_CL_TASKS` (a
+prefix, for the Docker suite), plus #143's `TE_SWEBENCH_PULL`, `TE_SWEBENCH_PLATFORM`,
+`TE_SWEBENCH_NATIVE_DEADLINE`. The measured run, the counts and the comparability limits are in
+[docs/benchmark/swebench-cl-sequence.md](../docs/benchmark/swebench-cl-sequence.md).
+
+
 ## The Web-Bench control, in Docker (#146): the historical lane, containerised
 
 Web-Bench stays what it has always been here: a **historical, technical control**. It says whether
