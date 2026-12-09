@@ -382,6 +382,44 @@ from the configuration that was asked for.
 
 
 
+## The native lane on a SWE-Bench task (#143): one task, the official image, the official grade
+
+`te_harness/docker_native/swebench.py` runs the same real CLI and the same native plugin, but in
+an instance's **official SWE-Bench image**, on `/testbed` at its `base_commit`, and grades the
+result with the **official** grader (`$TE_SWEBENCH_REPO`: `make_test_spec(...).eval_script` in the
+container, `get_eval_report(...)` on the host). It is a port of `te_harness/swebench.py`'s
+lifecycle, not a second one: `image_for`, `_reap_exited`, `_activate_project_env`,
+`_graded_diff`, `_grade` and `_stop` are inherited; the provider, the Series and the completion
+gate are the ones #140/#141 built.
+
+> **The generic Vibe proof (#140/#141/#142) is NOT a SWE-Bench proof.** Those tickets attest the
+> plugin, the Series and the four arms inside `python:3.12-slim` on a synthetic checkout, with no
+> `/testbed`, no instance `base_commit`, no official image and no official grader. Neither result
+> stands in for the other. The qualification, its versions and its measured outcome are in
+> `docs/benchmark/swebench-native-qualification.md`.
+
+```bash
+# refusals only (needs a daemon; fails, never skips)
+bash scripts/launch/docker_native_smoke.sh -k swebench
+
+# the qualification itself: one task end to end, official grading included
+PYTHON=<an interpreter with the pinned grader> \
+TE_SWEBENCH_QUALIFY=1 TE_SWEBENCH_INSTANCE=psf__requests-2317 \
+TE_SWEBENCH_REPO=<site-packages of that interpreter> \
+TE_SWEBENCH_GRADING=<host-only grading table> \
+TOKENECONOMIZER_SWEBENCH_TASKS=<the driver's task list> \
+  bash scripts/launch/docker_native_smoke.sh -k swebench
+```
+
+Environment: `TE_SWEBENCH_PULL=0` refuses instead of pulling an absent official image,
+`TE_SWEBENCH_PLATFORM` (default `linux/amd64`, the platform the official images are published
+for), `TE_SWEBENCH_MAX_CPUS` (clamped to the daemon's own CPUs), `TE_SWEBENCH_NATIVE_DEADLINE`
+(the completion gate) and `TE_SWEBENCH_NATIVE_SCRIPT` (another scripted provider). A resolve is
+**not** expected: the scripted provider attempts no fix, and the row records what
+`get_eval_report` answered -- `resolved: false`, `patch_successfully_applied: true`.
+
+
+
 ## Requirements
 
 - Linux x86_64 with Docker usable without `sudo`, and about 200 GB of disk for the SWE-Bench
