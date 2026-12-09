@@ -88,6 +88,21 @@ def run_dir(tmp_path):
 
 
 @pytest.fixture()
+def series_root(tmp_path):
+    """Where a Series directory lives: a run root the daemon carries, cleaned afterwards.
+
+    A Series (#141, design D3) is a directory of its own under `<root>/native_series/`, so
+    the root is the fixture's unit here -- not one run directory, as for a single session.
+    """
+    directory = os.path.join(_run_root(), f"series-{os.getpid()}-{tmp_path.name}")
+    os.makedirs(directory, exist_ok=True)
+    yield directory
+    from te_harness.docker_native import cleanup
+
+    cleanup(directory)
+
+
+@pytest.fixture()
 def repo(run_dir):
     """A real checkout with a real file: what the native path reads.
 

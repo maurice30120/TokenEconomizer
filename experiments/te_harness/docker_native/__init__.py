@@ -29,10 +29,25 @@ and, for the same steps one at a time:
   `unregistered-hooks`, `not-a-mount`, `no-native-trace`, `incomplete`, `cli-failed`, ...
   No refusal falls back to running on the host, and none returns a zero.
 
-Deliberate non-goals (other tickets own them): Series identity and resume (#141), the four
-arms (#142), the SWE-Bench runner (#143), the technical sequence (#144). The plugin itself is
-untouched: no product rule, counter or proposer is added here, and `tokeneconomizer/` never
-imports this package.
+#141 adds the Series, and it is a caller of all of the above rather than a second lane:
+
+    from te_harness.docker_native import Series
+
+    series = Series.launch("experiments/.native-runs", workload="read-the-alpha-module",
+                           repo_remote="https://example.invalid/te/native-series.git")
+    series.prepare()                          # the image, and the one plugin install
+    series.run_session("Read pkg/alpha.py", script=".../native_series.py")
+    series.stock()                            # what the native engine admitted
+
+* `Series` -- one identity, one run directory, one state home, however many containers
+  (`launch(...)` is always a fresh Series; `launch(..., resume=<run_id>)` continues that one);
+* `SeriesRefusal` -- `series-diverged` (with `.field` naming what moved) and `no-series`;
+* `IDENTITY_FIELDS` / `versions_of(pins)` -- the seven fields a resume compares.
+
+Deliberate non-goals (other tickets own them): the four arms (#142), the SWE-Bench runner
+(#143), the technical sequence (#144), Web-Bench (#146), qualification (#148). The plugin
+itself is untouched: no product rule, counter or proposer is added here, and
+`tokeneconomizer/` never imports this package.
 """
 from .export import (
                     Export,
@@ -56,6 +71,13 @@ from .image import (
 )
 from .pins import NativeRefusal, PinError, Pins, load_pins, pins_from
 from .provider import Provider, read_requests
+from .series import (
+                    IDENTITY_FIELDS,
+                    SERIES_DIR,
+                    Series,
+                    SeriesRefusal,
+                    versions_of,
+)
 from .session import (
                     DEADLINE_ENV,
                     NativeSession,
@@ -72,6 +94,8 @@ __all__ = [
     "require_hooks", "hook_types", "seed_plugin_install",
     # provider
     "Provider", "read_requests",
+    # series
+    "Series", "SeriesRefusal", "IDENTITY_FIELDS", "SERIES_DIR", "versions_of",
     # session
     "NativeSession", "run_session", "deadline_from_env", "require_mount", "DEADLINE_ENV",
     # export
