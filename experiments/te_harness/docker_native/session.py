@@ -107,7 +107,8 @@ class NativeSession:
 
     def __init__(self, pins, run_dir, repo, prompt=PROMPT, script=None, binary=None,
                  root=None, image=None, install=None, deadline=None, log=print,
-                 state_dir=None, vibe_dir=None, env=None, slug=None):
+                 state_dir=None, vibe_dir=None, env=None, slug=None, workspace=None,
+                 cli_args=None):
         self.pins = pins
         self.run_dir = os.path.abspath(run_dir)
         self.repo = os.path.abspath(repo)
@@ -119,6 +120,13 @@ class NativeSession:
         self._state_dir = os.path.abspath(state_dir) if state_dir else ""
         self._vibe_dir = os.path.abspath(vibe_dir) if vibe_dir else ""
         self.env = dict(env or {})
+        # A workspace mounted at the SAME absolute path it has on the host (#146): the tree a
+        # Web-Bench attempt is attested against is then the tree the agent edited, and the
+        # `origin_directory` a transcript records is the path the harness attested -- the one
+        # check (`knowledge_stage._validate_vibe_transcript`) that says a session belongs to
+        # its attempt. `cli_args` is the benchmark lane's own mask (max turns, disabled tools).
+        self.workspace = os.path.abspath(workspace) if workspace else ""
+        self.cli_args = [str(a) for a in (cli_args or [])]
         self.prompt = prompt
         self.script = script
         self.binary = binary or os.environ.get(DOCKER_BIN_ENV) or "docker"
@@ -151,6 +159,11 @@ class NativeSession:
     @property
     def exports_dir(self):
         return os.path.join(self.run_dir, "exports")
+
+    @property
+    def workdir(self):
+        """Where the CLI runs: the attempt's workspace when one is mounted, else the checkout."""
+        return self.workspace or self.pins.repo
 
     def docker(self, args, check=True, timeout=900):
         return image_mod.docker(args, binary=self.binary, check=check, timeout=timeout)
@@ -239,8 +252,10 @@ class NativeSession:
                 "-v", f"{self.vibe_dir}:{self.pins.vibe_home}",
                 "-v", f"{self.state_dir}:{self.pins.state_home}",
                 "-v", f"{self.repo}:{self.pins.repo}",
-                "-v", f"{self.exports_dir}:{self.pins.export}",
-                "-w", self.pins.repo]
+                "-v", f"{self.exports_dir}:{self.pins.export}"]
+        if self.workspace:
+            args += ["-v", f"{self.workspace}:{self.workspace}"]
+        args += ["-w", self.workdir]
         for key, value in self.container_env().items():
             args += ["-e", f"{key}={value}"]
         args += [self.image, "-lc", "sleep infinity"]
@@ -251,6 +266,11 @@ class NativeSession:
         """Prove, inside the container, the three things a run cannot assume (design D5)."""
         require_mount(self.docker, self.name, self.pins.state_home, self.state_dir)
         require_mount(self.docker, self.name, self.pins.vibe_home, self.vibe_dir)
+        if self.workspace:
+            # The attempt's tree is mounted at its own host path (#146): a daemon that does not
+            # carry it would hand the agent an EMPTY workspace and every read would fail, so it
+            # is proved the same way the homes are -- a token written here and read inside.
+            require_mount(self.docker, self.name, self.workspace, self.workspace)
         listing = self.docker(["exec", self.name, "test", "-f",
                                os.path.join(self.pins.plugin_dir, "plugin.json")], check=False)
         if listing.returncode != 0:
@@ -266,11 +286,11 @@ class NativeSession:
     def _run_cli(self):
         before = {sid for sid, _ in export_mod.session_ids(self.pins, self.run_dir,
                                                           self.state_dir)}
-        command = ["exec", "-w", self.pins.repo]
+        command = ["exec", "-w", self.workdir]
         for key, value in self.container_env().items():
             command += ["-e", f"{key}={value}"]
         command += [self.name, "vibe", "-p", self.prompt, "--trust", "--auto-approve",
-                    "--output-dir", f"{self.pins.export}/{EXPORT_DIR}"]
+                    "--output-dir", f"{self.pins.export}/{EXPORT_DIR}"] + self.cli_args
         started = time.time()
         done = self.docker(command, check=False, timeout=max(60, int(self.deadline)))
         self.log(f"the CLI exited {done.returncode} after {time.time() - started:.1f}s")

@@ -23,9 +23,11 @@ import re
 from dataclasses import dataclass, field, replace
 
 # The fields a complete pin set has. `schema` and `base_image_index` are commentary.
-REQUIRED = ("base_image", "python", "mistral_vibe", "plugin_build", "paths", "provider")
+REQUIRED = ("base_image", "python", "mistral_vibe", "plugin_build", "paths", "provider",
+            "evaluator")
 PATH_KEYS = ("vibe_home", "state_home", "repo", "evidence", "export")
 PROVIDER_KEYS = ("host", "port", "bind")
+EVALUATOR_KEYS = ("node_image", "playwright", "browsers", "command")
 
 _DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
 _PYTHON = re.compile(r"^[0-9]+\.[0-9]+$")
@@ -65,6 +67,7 @@ class Pins:
     plugin_build: tuple
     paths: dict = field(default_factory=dict)
     provider: dict = field(default_factory=dict)
+    evaluator: dict = field(default_factory=dict)
     schema: int = 1
 
     # -- the container's own paths, as the plugin will record them -------------------------
@@ -109,6 +112,34 @@ class Pins:
     def api_base(self):
         """What the container reads as `TE_VIBE_API_BASE` (design D2)."""
         return f"http://{self.provider_host}:{self.provider_port}/v1"
+
+    # -- the official evaluator's own image (#146) -----------------------------------------
+    # The Web-Bench evaluator is a Node program that shells out to `npx playwright`, so it
+    # needs its own image. It is pinned by ITS OWN fingerprint (`eval_fingerprint`) rather
+    # than folded into `as_dict()`: the native image is keyed on this document's fingerprint,
+    # and moving a headline tag because a browser pin changed would rebuild (and re-attest)
+    # the plugin image for no reason.
+    @property
+    def eval_node_image(self):
+        return self.evaluator["node_image"]
+
+    @property
+    def eval_playwright(self):
+        return self.evaluator["playwright"]
+
+    @property
+    def eval_browsers(self):
+        return tuple(self.evaluator["browsers"])
+
+    @property
+    def eval_command(self):
+        """The evaluator's official command, as pinned: the argv after `node`."""
+        return tuple(self.evaluator["command"])
+
+    def eval_fingerprint(self):
+        """sha256 of the evaluator pin block: one tag per evaluator pin set."""
+        canonical = json.dumps(self.evaluator, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
     def as_dict(self):
         return {"schema": self.schema, "base_image": self.base_image, "python": self.python,
@@ -173,9 +204,30 @@ def pins_from(doc):
     if provider["bind"] == "127.0.0.1":
         # Design D2: a loopback bind answers only the provider's own container.
         raise PinError("pins: provider.bind must not be loopback (design D2)")
+    evaluator = doc.get("evaluator")
+    if not isinstance(evaluator, dict):
+        raise PinError("pins: evaluator must be an object")
+    for key in EVALUATOR_KEYS:
+        if evaluator.get(key) in (None, "", [], {}):
+            raise PinError(f"pins: evaluator.{key} is missing")
+    node_image = str(evaluator["node_image"])
+    if not _DIGEST.search(node_image):
+        raise PinError(f"pins: evaluator.node_image must be pinned by digest "
+                       f"(@sha256:<64 hex>), got {node_image!r}")
+    playwright = str(evaluator["playwright"])
+    if not _VERSION.match(playwright):
+        raise PinError(f"pins: evaluator.playwright must be an exact version, got {playwright!r}")
+    if not isinstance(evaluator["browsers"], list) or not all(
+            isinstance(name, str) and name for name in evaluator["browsers"]):
+        raise PinError(f"pins: evaluator.browsers must be a list of names, "
+                       f"got {evaluator['browsers']!r}")
+    command = evaluator["command"]
+    if not isinstance(command, list) or not all(isinstance(a, str) and a for a in command):
+        raise PinError(f"pins: evaluator.command must be an argv list of strings, got {command!r}")
     return Pins(base_image=base_image, python=python, mistral_vibe=version,
                 plugin_build=tuple(build), paths={k: paths[k] for k in PATH_KEYS},
                 provider={k: provider[k] for k in PROVIDER_KEYS},
+                evaluator={k: evaluator[k] for k in EVALUATOR_KEYS},
                 schema=int(doc.get("schema") or 1))
 
 

@@ -4,7 +4,10 @@
   "base_image_index": "the multi-architecture manifest list digest of python:3.12-slim, so the pin resolves on every platform",
   "python": "3.12",
   "mistral_vibe": "3.2.1",
-  "plugin_build": ["scripts/build_plugin.py", "--vibe"],
+  "plugin_build": [
+    "scripts/build_plugin.py",
+    "--vibe"
+  ],
   "paths": {
     "vibe_home": "/vibe",
     "state_home": "/state",
@@ -16,5 +19,21 @@
     "host": "provider",
     "port": 8000,
     "bind": "0.0.0.0"
+  },
+  "evaluator": {
+    "node_image": "node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
+    "node_image_note": "the official evaluator is a Node program; pinned by digest like the base image, and by its own fingerprint so a change here does not rebuild the native image",
+    "playwright": "1.57.0",
+    "browsers": [
+      "chromium"
+    ],
+    "command": [
+      "node",
+      "apps/eval/dist/index.js",
+      "--auto-run",
+      "--config",
+      "<config>",
+      "--without-local-config"
+    ]
   }
 }

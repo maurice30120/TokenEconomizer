@@ -755,7 +755,7 @@ class _EvalSession:
             "models": [],
             "projects": [f"@web-bench/{project}"],
             "agentMode": "http",
-            "agentEndPoint": f"http://127.0.0.1:{self.port}/message",
+            "agentEndPoint": self.agent_endpoint(self.port),
             "httpLimit": 1,
             "maxdop": 1,
             "taskMode": "sequential",
@@ -805,17 +805,33 @@ class _EvalSession:
                     "MAX_TEST_WORKERS": str(max_workers)})
         env.update(webbench_undici_env(env, repo=repo))
         self._log_fh = open(self.log_path, "w", encoding="utf-8")
-        self.proc = subprocess.Popen(
-            [node, entry, "--auto-run", "--config", self.config_path,
-             "--without-local-config"],
-            cwd=os.path.join(repo, "apps", "eval"), env=env,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, bufsize=1, start_new_session=True)
+        self._node = node
+        self._env = env
+        self.proc = self._spawn(entry, self.config_path)
         _LIVE_SESSIONS.add(self)
         self._reader = threading.Thread(target=self._read_stdout, daemon=True)
         self._reader.start()
         _log(f"webbench {project}: evaluator pid={self.proc.pid} endpoint=:{self.port} "
              f"retry={retry} log={self.log_path}")
+
+    # ---- the two seams a containerised evaluator moves (#146) --------------------------
+    def agent_endpoint(self, port):
+        """What the evaluator is told to call. On the host: the driver's own loopback port."""
+        return f"http://127.0.0.1:{port}/message"
+
+    def _spawn(self, entry, config_path):
+        """The evaluator process, in its own group so its Playwright/serve children die with it.
+
+        The default is the host invocation this lane has always used; `#146` subclasses it to
+        run the SAME official command inside a container, so the verdict rules above are the
+        benchmark's own on both paths and the protocol cannot drift between them.
+        """
+        return subprocess.Popen(
+            [self._node, entry, "--auto-run", "--config", config_path,
+             "--without-local-config"],
+            cwd=os.path.join(self.repo, "apps", "eval"), env=self._env,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, bufsize=1, start_new_session=True)
 
     def _full_task_ids(self):
         """The project's whole stream, in order, as the evaluator reads it."""
@@ -1120,11 +1136,15 @@ class WebBenchRunner:
         self.close_session()
         self._stream_broken = False
         session_dir = os.path.join(results_root or os.getcwd(), f"_webbench_{project}")
-        self._session = _EvalSession(
-            project, self.repo, session_dir, retry=self.retry, tasks=self._stream,
+        self._session = self._make_eval_session(
+            project, session_dir, retry=self.retry, tasks=self._stream,
             node=self.node, reply_timeout=self.task_timeout * (self.retry + 2),
             max_workers=self.max_workers, seed_tree=seed_tree)
         self._session_project = project
+
+    def _make_eval_session(self, project, session_dir, **kwargs):
+        """The evaluator session of one stream, host-side. `#146` replaces it by a container."""
+        return _EvalSession(project, self.repo, session_dir, **kwargs)
 
     def end_stream(self):
         # The last task's attempt workspaces were held for its fold, which the driver ran
@@ -3106,6 +3126,261 @@ class VibeWebBenchRunner(WebBenchRunner):
                 for b in entry["message"].get("content", []) if b.get("type") == "text")
             _log_optimizer_call(self.model, prompt, text, usage)
             return text, pricing.effective_tokens(dict(usage, model=self.model, agent=self.agent))
+
+
+class DockerVibeWebBenchRunner(VibeWebBenchRunner):
+    """The Web-Bench lane with its agent, its plugin and its evaluator inside Docker (#146).
+
+    Same benchmark, same attempt rules, same evaluator protocol -- but nothing runs on the
+    host. The agent is one `Series` conversation per attempt (#141: one identity, one state
+    home, one `$VIBE_HOME`), its workspace is bind-mounted at the same absolute path it has
+    here so the tree a proof is filed against is the tree the agent edited, the plugin is the
+    install the pinned image carries, and the evaluator is the official command in its own
+    container (`docker_native.webbench.DockerEvalSession`).
+
+    Three refusals shape it, and none of them falls back:
+
+    * **no daemon** -- `host-fallback`: this lane will not run the agent or the evaluator here;
+    * **the harness bridge** -- `double-learning`: a `knowledge_after_tool` callback or a
+      `TE_VIBE_KNOWLEDGE_SOCKET` is refused, because the plugin is the one learner;
+    * **a campaign** -- `multi-conversation`: `TE_WEBBENCH_RETRY` (2) makes a task two
+      conversations, this lane proofed ONE, and `qualify_campaign()` therefore refuses until a
+      distinct attested qualification names the lane and its conversation count.
+
+    The retry rules are the benchmark's own: `run_task` is the inherited loop, unchanged, so
+    pass@1 and pass@N keep the meaning they have on the host lane.
+    """
+
+    LANE = "webbench-docker-native"
+    SOCKET_ENV = "TE_VIBE_KNOWLEDGE_SOCKET"
+    NETWORK_TOOLS = ("web_search", "web_fetch", "task", "run_subagent")
+
+    def __init__(self, agent="vibe", model=None, repo=None, scaffold=None, results_root=None):
+        super().__init__(agent=agent, model=model, repo=repo, scaffold=scaffold)
+        from .docker_native.pins import NativeRefusal
+        from .docker_native import webbench as lane
+        self._lane = lane
+        lane.require_harness_bridge_off(env=os.environ)
+        binary = os.environ.get("TE_DOCKER_BIN") or "docker"
+        try:
+            lane.require_docker(binary)
+        except NativeRefusal as refused:
+            raise lane.WebBenchRefusal(
+                f"host-fallback: {refused}. This lane runs the agent, the native plugin and "
+                f"the official evaluator in Docker; it will NOT run them on the host, and it "
+                f"reports no row at all rather than a host one.", code="host-fallback")
+        self.docker_bin = binary
+        self.results_root = results_root
+        self.remote = lane.repo_remote(self.repo)
+        self.conversations = lane.conversations_per_task(self.retry)
+        self.qualified = self.conversations <= lane.QUALIFIED_CONVERSATIONS
+        self.versions = {}
+        self.session_roots = []
+        self._series = None
+        self._conversations = []
+
+    # -- the Series every attempt of this lane runs in -----------------------------------
+    @property
+    def series(self):
+        """The one Series this lane runs in: its identity, homes and repository.
+
+        A launch is always a FRESH Series (#141, AC4), so the Series' own seed is 0: the
+        driver's cell seed is on the row (`seed`), and `run_id` already carries the UTC stamp
+        that makes two launches two Series even when every field matches.
+
+        `checkout=None`: a Web-Bench attempt's tree is the workspace the evaluator's request
+        materialized, bind-mounted as its own root, so the Series' `repo/` stays empty on
+        purpose. What keys the state is the checkout's REAL remote (`repo_remote`), never a
+        copied tree and never an invented one.
+        """
+        if self._series is None:
+            from .docker_native import webbench as lane
+            self._series = lane.Series.launch(
+                self.results_root, workload=f"webbench:{os.path.basename(self.repo)}",
+                agent=self.agent, model=self.model, arm="knowledge-only", seed=0,
+                repo_remote=self.remote, checkout=None, log=_log)
+        return self._series
+
+    def prepare(self):
+        """The pinned image and the one plugin install, proven before a task is billed."""
+        from .docker_native import webbench as lane
+        self.series.prepare(binary=self.docker_bin)
+        if not self.versions:
+            self.versions = lane.versions_of_run(
+                lambda args, **kwargs: self._docker(args, **kwargs), self.series.image,
+                self.series.install, self.series.pins)
+        return self.series.image
+
+    def _docker(self, args, **kwargs):
+        from .docker_native.image import docker as run_docker
+        return run_docker(args, binary=self.docker_bin, **kwargs)
+
+    def qualify_campaign(self, qualification=None):
+        """A campaign over this lane, or the refusal that says why it is not qualified."""
+        return self._lane.require_campaign(self.retry, qualification=qualification)
+
+    # -- the plugin's home, and the guard that coexists with its hooks --------------------
+    def agent_home(self, run_dir_path):
+        """`$VIBE_HOME`, the one home every container of the Series mounts at `/vibe`."""
+        return self.series.vibe_dir
+
+    def prepare_agent_home(self, home):
+        """The container's `config.toml`: the scripted provider's endpoint and NOTHING disabled.
+
+        `vibe.write_config` -- the historical lane's builder -- writes
+        `disabled_plugins = ["*"]`, which is exactly what must not happen here (design D6).
+        The kit's builder is reused instead, and the refusal below keeps the two apart.
+        """
+        from .docker_native import session as session_mod
+        self.prepare()
+        session_mod.write_config(self.series.pins, self.series.root, vibe=home)
+        text = Path(home, "config.toml").read_text(encoding="utf-8")
+        if "disabled_plugins" in text:
+            raise self._lane.WebBenchRefusal(
+                f"no-plugin: {home}/config.toml disables plugins, so the native plugin would "
+                f"never load; this lane's configuration must not carry `disabled_plugins`",
+                code="no-plugin")
+        return home
+
+    def _install_net_guard(self, home, run_dir_path=None):
+        """Register the answer-key guard in the container's own `hooks.toml`, and prove it.
+
+        The installation is the lane's (`docker_native.webbench.install_guard`), so the proof
+        and the runner register the SAME hook in the same shape. Only `pre_tool` is written:
+        the `post_tool` relay is the harness Knowledge bridge, which this lane refuses (design
+        D6). A missing plugin hook, a configuration that disables plugins and a guard that
+        admits its own probe are all explicit refusals -- never a flagged row, and never a
+        quiet host run.
+        """
+        from .docker_native import image as image_mod
+        from .docker_native import webbench as lane
+        self.prepare()
+        image_mod.require_hooks(self.series.install)
+        self.prepare_agent_home(home)
+        # The guard log is the Series' one file, so this task's count starts where the last
+        # one left it: without the baseline a row would report a cumulative number as its own.
+        self._guard_baseline = self._guard_lines()
+        return lane.install_guard(home, self.series.pins)
+
+    def _guard_lines(self):
+        try:
+            with open(self._net_guard_log(self.agent_home("")), encoding="utf-8") as stream:
+                return sum(1 for line in stream if line.strip())
+        except OSError:
+            return 0
+
+    def _net_guard_blocks(self, run_dir_path):
+        """The refusals THIS task's attempts provoked, out of the Series' cumulative log."""
+        return max(0, self._guard_lines() - getattr(self, "_guard_baseline", 0))
+
+    def _container_path(self, host_path):
+        """`<series>/vibe/x` as the container sees it: `/vibe/x`."""
+        host = os.path.abspath(self.series.vibe_dir)
+        path = os.path.abspath(host_path)
+        if path != host and not path.startswith(host + os.sep):
+            return host_path
+        return os.path.join(self.series.pins.vibe_home,
+                            os.path.relpath(path, host)).rstrip(os.sep)
+
+    # -- one learner: the harness bridge is refused --------------------------------------
+    def _open_knowledge_channel(self, after_tool, home, run_dir_path):
+        self._lane.require_harness_bridge_off(after_tool=after_tool, env=os.environ)
+        return None, False
+
+    def _register_knowledge_hook(self, home, run_dir_path, channel):
+        raise self._lane.WebBenchRefusal(
+            "double-learning: this lane never registers the harness Knowledge hook; the "
+            "plugin's own post_tool hook is the one learner", code="double-learning")
+
+    # -- one attempt, one conversation, one container ------------------------------------
+    def _cli_args(self, max_turns, exclude_tools):
+        drop = [t for t in (exclude_tools or []) if t not in self.protected_tools]
+        drop += [t for t in self.NETWORK_TOOLS if t not in drop]
+        args = ["--max-turns", str(max_turns)]
+        if drop:
+            args += ["--disabled-tools", ",".join(drop)]
+        return args
+
+    def _settings(self):
+        """What the container needs to write its guard log where the host reads it."""
+        return {net_guard.LOG_ENV: self._container_path(self._net_guard_log(self.agent_home(""))),
+                "TE_KNOWLEDGE": "on"}
+
+    def _next_label(self):
+        attempt = len(self._conversations) + 1
+        return _slug_label(f"{self._current_task or 'task'}-a{attempt}")
+
+    def _segment(self, workspace, prompt, transcript_fh, exclude_tools, max_turns, guard):
+        """One native conversation: the real CLI in a container, its export before removal."""
+        from .docker_native import webbench as lane
+        if guard is not None:
+            raise lane.WebBenchRefusal(
+                "no-guard: this lane runs the benchmark's own attempts, not a spiral segment",
+                code="no-guard")
+        self.prepare()
+        label = self._next_label()
+        export = self.series.run_session(
+            prompt, label=label, workspace=workspace, image=self.series.image,
+            binary=self.docker_bin, settings=self._settings(),
+            cli_args=self._cli_args(max_turns, exclude_tools), log=_log)
+        document = export.write()
+        document["label"] = label
+        self._conversations.append(document)
+        native = export.session_dir()
+        self._last_native_session = native
+        self.session_roots.append({"label": label, "session_id": export.session_id,
+                                   "attested_root": workspace,
+                                   "container_root": workspace, "export": document.get(
+                                       "export", {}).get("dir", "")})
+        converted = None
+        if native and os.path.isdir(native):
+            from tokeneconomizer.trace.vibe import to_claude
+            converted = to_claude(native, os.path.join(os.path.dirname(workspace),
+                                                      f"trace-{label}.jsonl"))
+        if converted is None:
+            raise lane.WebBenchRefusal(
+                f"no-native-trace: conversation {label} exported no readable trajectory "
+                f"({native or 'no session dir'}); the attempt is not attested", code="no-native-trace")
+        transcript_fh.write(Path(converted).read_text(encoding="utf-8"))
+        transcript_fh.flush()
+        usage = document.get("usage") or {}
+        return {"input_tokens": usage.get("input_tokens") or 0,
+                "output_tokens": usage.get("output_tokens") or 0,
+                "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0,
+                "num_turns": (document.get("save") or {}).get("num_turns") or 0,
+                "n_api_calls": int(document.get("requests") or 0)}
+
+    def _make_eval_session(self, project, session_dir, **kwargs):
+        """The official evaluator, in a container, on the pin's own image and command."""
+        from .docker_native import webbench as lane
+        lane.evaluator_checkout(self.repo)
+        image = lane.require_eval_image(
+            lambda args, **kw: self._docker(args, **kw), lane.eval_image(self.series.pins))
+        kwargs.pop("node", None)
+        return lane.DockerEvalSession(project, self.repo, session_dir, binary=self.docker_bin,
+                                      image=image, log=_log, **kwargs)
+
+    # -- what the row says ---------------------------------------------------------------
+    def run_task(self, task, *, arm, knowledge_after_tool=None, **kwargs):
+        self._lane.require_harness_bridge_off(after_tool=knowledge_after_tool,
+                                              env=os.environ)
+        row, out_dir = super().run_task(task, arm=arm, knowledge_after_tool=None, **kwargs)
+        row.update({
+            "webbench_lane": self.LANE,
+            "webbench_conversations": self.conversations,
+            "webbench_qualified": self.qualified,
+            "webbench_versions": dict(self.versions),
+            "webbench_series": self.series.run_id,
+            "webbench_native_sessions": self.session_roots,
+            "webbench_container_roots": [r["attested_root"] for r in self.session_roots],
+        })
+        return row, out_dir
+
+
+def _slug_label(text, limit=40):
+    """A docker-safe, file-system-safe session label (attempts name their own)."""
+    cleaned = "".join(c if c.isalnum() or c in "-_." else "-" for c in str(text or ""))
+    return cleaned.strip("-")[:limit] or "attempt"
 
 
 class CodexWebBenchRunner(WebBenchRunner):
