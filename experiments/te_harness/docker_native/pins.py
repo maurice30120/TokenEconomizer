@@ -1,0 +1,198 @@
+"""The pinned inputs of the Docker native lane: one file, one fingerprint, no defaults.
+
+Design D1 puts the pins in `experiments/docker/pins.json` and D5 says an unpinned or
+unbuildable image is an explicit refusal. This module is that refusal, and the fingerprint
+that lets a later report say which pins a run was built from:
+
+* the base image is a **digest** (`python:3.12-slim@sha256:...`), not a tag that moves;
+* the interpreter and the CLI are exact versions (`python: "3.12"`, `mistral_vibe: "3.2.1"`);
+* the plugin is built from this checkout by the command named in `plugin_build`, so an image
+  cannot carry a plugin the checkout does not produce;
+* the container paths are part of the pin set (`paths`), because the plugin records them
+  (`Vibe.session_state` writes `$VIBE_HOME` into `sessions/<sid>.json`) and a fold in another
+  namespace is the failure D3 describes.
+
+A field that is absent, blank, a range, a floating tag, or a relative container path is refused
+here -- never filled in with a guess. That is the whole point: every other guarantee in this
+package is stated against these numbers.
+"""
+import hashlib
+import json
+import os
+import re
+from dataclasses import dataclass, field, replace
+
+# The fields a complete pin set has. `schema` and `base_image_index` are commentary.
+REQUIRED = ("base_image", "python", "mistral_vibe", "plugin_build", "paths", "provider")
+PATH_KEYS = ("vibe_home", "state_home", "repo", "evidence", "export")
+PROVIDER_KEYS = ("host", "port", "bind")
+
+_DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
+_PYTHON = re.compile(r"^[0-9]+\.[0-9]+$")
+_VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
+
+
+class NativeRefusal(RuntimeError):
+    """A prerequisite is missing, so the lane refuses instead of running.
+
+    Design D5: no host fallback, no zero, no synthetic row. `code` is stable and short so a
+    test can assert *which* prerequisite was refused without matching prose.
+    """
+
+    code = "refused"
+
+    def __init__(self, message, code=None):
+        super().__init__(message)
+        self.code = code or type(self).code
+
+    def as_dict(self):
+        return {"code": self.code, "message": str(self)}
+
+
+class PinError(NativeRefusal):
+    """The pin set is unusable. A refusal, carrying the field that made it one."""
+
+    code = "pins"
+
+
+@dataclass(frozen=True)
+class Pins:
+    """One complete, validated pin set."""
+
+    base_image: str
+    python: str
+    mistral_vibe: str
+    plugin_build: tuple
+    paths: dict = field(default_factory=dict)
+    provider: dict = field(default_factory=dict)
+    schema: int = 1
+
+    # -- the container's own paths, as the plugin will record them -------------------------
+    @property
+    def vibe_home(self):
+        return self.paths["vibe_home"]
+
+    @property
+    def state_home(self):
+        return self.paths["state_home"]
+
+    @property
+    def repo(self):
+        return self.paths["repo"]
+
+    @property
+    def evidence(self):
+        return self.paths["evidence"]
+
+    @property
+    def export(self):
+        return self.paths["export"]
+
+    @property
+    def plugin_dir(self):
+        """Where Vibe looks for a plugin: `$VIBE_HOME/plugins` (`GLOBAL_PLUGINS_DIR`)."""
+        return os.path.join(self.vibe_home, "plugins", "tokeneconomizer")
+
+    @property
+    def provider_host(self):
+        return self.provider["host"]
+
+    @property
+    def provider_port(self):
+        return int(self.provider["port"])
+
+    @property
+    def provider_bind(self):
+        return self.provider["bind"]
+
+    @property
+    def api_base(self):
+        """What the container reads as `TE_VIBE_API_BASE` (design D2)."""
+        return f"http://{self.provider_host}:{self.provider_port}/v1"
+
+    def as_dict(self):
+        return {"schema": self.schema, "base_image": self.base_image, "python": self.python,
+                "mistral_vibe": self.mistral_vibe, "plugin_build": list(self.plugin_build),
+                "paths": dict(self.paths), "provider": dict(self.provider)}
+
+    def fingerprint(self):
+        """sha256 of the pin set, so a run can say what it was built from."""
+        canonical = json.dumps(self.as_dict(), sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    def with_version(self, **changes):
+        """A copy with versions changed -- how a test proves the fingerprint covers them."""
+        unknown = set(changes) - {"base_image", "python", "mistral_vibe", "schema"}
+        if unknown:
+            raise PinError(f"not a pinned field: {sorted(unknown)}")
+        return replace(self, **changes)
+
+
+def _require_text(doc, key):
+    value = doc.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise PinError(f"pins: {key} is missing or blank")
+    return value.strip()
+
+
+def pins_from(doc):
+    """Validate one pin document. Raises `PinError`, naming the field that refused."""
+    if not isinstance(doc, dict):
+        raise PinError("pins: the document is not an object")
+    missing = [key for key in REQUIRED if doc.get(key) in (None, "", [], {})]
+    if missing:
+        raise PinError(f"pins: incomplete pin set, missing {', '.join(missing)}")
+    base_image = _require_text(doc, "base_image")
+    if not _DIGEST.search(base_image):
+        raise PinError(f"pins: base_image must be pinned by digest (@sha256:<64 hex>), "
+                       f"got {base_image!r}")
+    python = _require_text(doc, "python")
+    if not _PYTHON.match(python):
+        raise PinError(f"pins: python must be an exact major.minor version, got {python!r}")
+    version = _require_text(doc, "mistral_vibe")
+    if not _VERSION.match(version):
+        raise PinError(f"pins: mistral_vibe must be an exact version, got {version!r}")
+    build = doc.get("plugin_build")
+    if not isinstance(build, (list, tuple)) or not all(isinstance(a, str) and a for a in build):
+        raise PinError(f"pins: plugin_build must be a command as a list of strings, got {build!r}")
+    paths = doc.get("paths")
+    if not isinstance(paths, dict):
+        raise PinError("pins: paths must be an object")
+    for key in PATH_KEYS:
+        value = paths.get(key)
+        if not isinstance(value, str) or not value.startswith("/"):
+            raise PinError(f"pins: paths.{key} must be an absolute container path, got {value!r}")
+    provider = doc.get("provider")
+    if not isinstance(provider, dict):
+        raise PinError("pins: provider must be an object")
+    for key in PROVIDER_KEYS:
+        if provider.get(key) in (None, ""):
+            raise PinError(f"pins: provider.{key} is missing")
+    if not isinstance(provider["port"], int) or isinstance(provider["port"], bool):
+        raise PinError(f"pins: provider.port must be an integer, got {provider['port']!r}")
+    if provider["bind"] == "127.0.0.1":
+        # Design D2: a loopback bind answers only the provider's own container.
+        raise PinError("pins: provider.bind must not be loopback (design D2)")
+    return Pins(base_image=base_image, python=python, mistral_vibe=version,
+                plugin_build=tuple(build), paths={k: paths[k] for k in PATH_KEYS},
+                provider={k: provider[k] for k in PROVIDER_KEYS},
+                schema=int(doc.get("schema") or 1))
+
+
+def default_path(root=None):
+    """`experiments/docker/pins.json`, from the checkout this module lives in."""
+    base = root or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return os.path.join(base, "docker", "pins.json")
+
+
+def load_pins(path=None):
+    """Load and validate the pin set. A missing file is a refusal, not an empty default."""
+    path = path or default_path()
+    try:
+        with open(path, encoding="utf-8") as stream:
+            doc = json.load(stream)
+    except OSError as e:
+        raise PinError(f"no pins at {path}: {e}")
+    except ValueError as e:
+        raise PinError(f"pins at {path} are not valid JSON: {e}")
+    return pins_from(doc)

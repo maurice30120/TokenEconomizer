@@ -23,6 +23,10 @@ venv/
 results/
 artifacts/
 runs/
+# The Docker native lane (#140) keeps each run's state, Vibe home and export under
+# experiments/.native-runs; nothing there is a source file, and the CLI's plugin packages are
+# read-only copies of this checkout.
+experiments/.native-runs/
 *.jsonl
 # ...except the recorded rows a test pins a figure against: the December 6 Vibe rows
 # (`experiments/tests/fixtures/vibe-20261206-rows.jsonl`) are historical evidence, so they
