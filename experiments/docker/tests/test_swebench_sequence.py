@@ -23,6 +23,7 @@ Two kinds of test live here:
 """
 import json
 import os
+import sys
 
 import pytest
 
@@ -81,7 +82,63 @@ def _run_root():
 
 
 # -- the refusals -------------------------------------------------------------------------------
-def test_the_sequence_refuses_without_a_grading_table(tmp_path, monkeypatch):
+@pytest.fixture
+def stub_grader(tmp_path, monkeypatch):
+    """An importable module pair with the two names the lane imports -- and nothing else.
+
+    The refusals below are about the grading TABLE and the official IMAGE, so the grader is a
+    prerequisite they build themselves instead of reading one off the host: with no
+    `TE_SWEBENCH_REPO` at all the pre-flight stops at `no-grader` long before the table, which
+    is a different refusal, proved on its own by the test after these two. The real grader is
+    never shadowed beyond the test: `sys.modules` and `sys.path` are put back as they were.
+    """
+    root = tmp_path / "grader"
+    spec = root / "swebench" / "harness" / "test_spec"
+    spec.mkdir(parents=True)
+    for package in (root / "swebench", root / "swebench" / "harness", spec):
+        (package / "__init__.py").write_text("", encoding="utf-8")
+    (spec / "test_spec.py").write_text(
+        "def make_test_spec(*args, **kwargs):\n"
+        "    raise NotImplementedError('stub grader: these tests never grade')\n",
+        encoding="utf-8")
+    (root / "swebench" / "harness" / "grading.py").write_text(
+        "def get_eval_report(*args, **kwargs):\n"
+        "    raise NotImplementedError('stub grader: these tests never grade')\n",
+        encoding="utf-8")
+    saved = {name: module for name, module in sys.modules.items()
+             if name == "swebench" or name.startswith("swebench.")}
+    for name in saved:
+        del sys.modules[name]
+    added = str(root)
+    monkeypatch.setenv("TE_SWEBENCH_REPO", added)
+    try:
+        yield added
+    finally:
+        for name in [name for name in sys.modules
+                     if name == "swebench" or name.startswith("swebench.")]:
+            del sys.modules[name]
+        sys.modules.update(saved)
+        for entry in (added, os.path.realpath(added)):
+            while entry in sys.path:
+                sys.path.remove(entry)
+
+
+def test_the_sequence_refuses_without_a_grader(tmp_path, monkeypatch):
+    """No `TE_SWEBENCH_REPO` anywhere: the pre-flight refuses by name, before any table.
+
+    This is the refusal the two tests below must not be measuring by accident: they hand
+    themselves a grader, and this one proves that its absence is still caught.
+    """
+    sequence = _lane()
+    monkeypatch.delenv("TE_SWEBENCH_REPO", raising=False)
+    launched = sequence.Sequence.launch(str(tmp_path / "run"), tasks=1)
+    with pytest.raises(sequence.lane.SwebenchRefusal) as found:
+        launched.qualification_document(images=False)
+    assert found.value.code == "no-grader"
+    assert "TE_SWEBENCH_REPO" in str(found.value)
+
+
+def test_the_sequence_refuses_without_a_grading_table(tmp_path, monkeypatch, stub_grader):
     from te_harness.docker_native import swebench as lane
 
     sequence = _lane()
@@ -91,9 +148,11 @@ def test_the_sequence_refuses_without_a_grading_table(tmp_path, monkeypatch):
     with pytest.raises(lane.SwebenchRefusal) as found:
         launched.qualification_document(images=False)
     assert found.value.code == "no-grading-table"
+    assert str(tmp_path / "absent.json") in str(found.value)
 
 
-def test_the_sequence_refuses_an_official_image_it_does_not_have(tmp_path, monkeypatch):
+def test_the_sequence_refuses_an_official_image_it_does_not_have(tmp_path, monkeypatch,
+                                                                 stub_grader):
     """One pinned task whose official image is absent: the qualification refuses by name.
 
     The curriculum is the shipped order's first six tasks with the FIRST one replaced by an
