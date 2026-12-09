@@ -413,8 +413,13 @@ def _inside(base, path):
     return None if rel is None or rel.startswith(os.pardir) else rel
 
 
-def _sha256(path):
-    """The sha256 and byte count of one file."""
+def sha256_and_size(path):
+    """The sha256 and byte count of one file, in one pass over it.
+
+    Public because the reader that verifies a pin needs the digest of the same bytes this
+    writer hashed: two implementations of "the sha256 of a file" is two answers waiting to
+    disagree (`native_export_check` imports this one).
+    """
     digest = hashlib.sha256()
     size = 0
     with open(path, "rb") as fh:
@@ -434,7 +439,7 @@ def _reference(base, near, path):
     """
     if not path or not os.path.exists(path):
         return None
-    sha, size = _sha256(path) if os.path.isfile(path) else (None, None)
+    sha, size = sha256_and_size(path) if os.path.isfile(path) else (None, None)
     return {"path": _rel(base, path), "rel": _rel(near, path),
             "sha256": sha, "bytes": size}
 
@@ -486,7 +491,7 @@ def _native_export(base, attempt_dir, export_dir):
             data = json.load(fh)
         except ValueError:
             return None
-    sha, size = _sha256(path)
+    sha, size = sha256_and_size(path)
     usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
     return {"path": _rel(base, path), "rel": _rel(attempt_dir, path),
             "sha256": sha, "bytes": size,

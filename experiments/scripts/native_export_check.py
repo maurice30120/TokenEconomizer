@@ -42,6 +42,7 @@ _EXPERIMENTS = os.path.dirname(_HERE)
 _REPO = os.path.dirname(_EXPERIMENTS)
 sys.path[:0] = [_EXPERIMENTS, _REPO, _HERE]
 
+from manifest_vibe_corpus import sha256_and_size                           # noqa: E402
 from te_harness.vibe import export_usage                                   # noqa: E402
 from tokeneconomizer import api_pricing                                    # noqa: E402
 from tokeneconomizer.trace.vibe import usage as journal_usage              # noqa: E402
@@ -52,15 +53,6 @@ USAGE_FIELDS = ("input_tokens", "cache_read_input_tokens",
 # terms cannot differ by more than the last bit; anything visible in a cent is a real
 # disagreement, not a rounding.
 USD_TOLERANCE = 1e-9
-
-
-def _sha256(path):
-    import hashlib
-    digest = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for block in iter(lambda: fh.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def _zero():
@@ -175,7 +167,7 @@ def _line(line, root, model):
     requests = 0
     for export in exports:
         path = os.path.join(root, export["path"])
-        if not os.path.isfile(path) or _sha256(path) != export.get("sha256"):
+        if not os.path.isfile(path) or sha256_and_size(path)[0] != export.get("sha256"):
             hashes_match = False
         mapped = None
         try:
