@@ -67,6 +67,12 @@ NATIVE_CONFIG = {"knowledge": True, "microskills": "distiller", "vibe_sidecall":
 # The seven fields a resume compares; a divergence is refused under the field's own name.
 IDENTITY_FIELDS = ("workload", "agent", "model", "arm", "seed", "versions", "configuration")
 
+# `propose_every=PRODUCT_DEFAULT` writes NO cadence at all, so `LiveConfig`'s own default (3) is
+# what the hooks read. Design D7 requires that default to be distinguished from the benchmark
+# cadence the learning arms run at: an arm with no proposer has no cadence of its own, and
+# writing 5 into its configuration would claim one it never used (#142).
+PRODUCT_DEFAULT = "product-default"
+
 
 class SeriesRefusal(NativeRefusal):
     """A Series cannot be launched or resumed as asked. `field` names what moved."""
@@ -134,9 +140,24 @@ class Identity:
 
 def _merge_config(propose_every_value, config=None):
     settings = dict(NATIVE_CONFIG)
-    settings["microskills_propose_every"] = int(propose_every_value)
+    if propose_every_value is not None:
+        settings["microskills_propose_every"] = int(propose_every_value)
     settings.update(config or {})
     return settings
+
+
+def _cadence_value(propose_every):
+    """What to write as `microskills_propose_every`, or None to write no key.
+
+    `None` keeps the historical meaning -- the benchmark cadence, stated by the arms' one
+    source of truth. `PRODUCT_DEFAULT` is the sentinel for an arm that has no cadence of its
+    own: the key is left out, and the plugin's own default is what the hooks read (#142).
+    """
+    if propose_every is None:
+        return benchmark_cadence()
+    if propose_every == PRODUCT_DEFAULT:
+        return None
+    return int(propose_every)
 
 
 class Series:
@@ -159,13 +180,17 @@ class Series:
         A fresh launch always gets a new `run_id` and empty state, whatever it is launched
         with; `resume` is the only way to continue another Series, and it refuses any
         divergence from the identity that Series recorded.
+
+        `propose_every` is the `microskills_propose_every` the Series writes: `None` is the
+        benchmark cadence (`te_bench.mechanism_arms.PROPOSE_EVERY`), a number is that number, and
+        `PRODUCT_DEFAULT` writes no cadence at all so the plugin's own default is what its hooks
+        read -- which is how an arm with no proposer is attested without claiming a cadence it
+        never used (#142, design D7).
         """
         pins = pins or load_pins()
         identity = Identity(workload, agent=agent, model=model, arm=arm, seed=seed,
                             versions=versions_of(pins),
-                            configuration=_merge_config(
-                                propose_every if propose_every is not None else benchmark_cadence(),
-                                config))
+                            configuration=_merge_config(_cadence_value(propose_every), config))
         root = _results_root(results_root)
         if resume:
             return cls._resume(root, resume, identity, pins)
