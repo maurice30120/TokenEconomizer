@@ -19,7 +19,6 @@ if _SCRIPTS not in sys.path:
 
 import manifest_vibe_corpus as corpus_manifest
 import replay_vibe_digest as replay
-from test_vibe_corpus_manifest import tree as december_tree   # the synthetic cell, shared
 from tokeneconomizer.knowledge.digest import BUDGET, session_unit, unit_chars
 
 
@@ -168,14 +167,14 @@ def test_measures_compute_ranking_signals_from_pre_retention_pressure(tmp_path):
 # the manifest replaces -- not what it complements.
 
 
-def test_a_manifest_loads_the_cell_without_walking_a_directory(december_tree):
+def test_a_manifest_loads_the_cell_without_walking_a_directory(tree):
     """The Knowledge cell's three tasks fold from the manifest, in recorded order.
 
     The baseline arm is in the same document and is not folded: it installs no Knowledge
     channel, so it has no series and no cadence to advance.
     """
-    manifest = corpus_manifest.build(december_tree)
-    stage, units, cycles, key, corpus = replay.replay_manifest(manifest, str(december_tree))
+    manifest = corpus_manifest.build(tree)
+    stage, units, cycles, key, corpus = replay.replay_manifest(manifest, str(tree))
     assert key == "calculator--c71ee411"
     assert corpus["state"].endswith("calculator--c71ee411.json")
     assert corpus["cell"] == "knowledge-only/calculator_s0"
@@ -196,13 +195,13 @@ def test_a_manifest_loads_the_cell_without_walking_a_directory(december_tree):
 
 
 def test_a_manifest_with_no_corpus_reports_the_missing_roots_and_transcripts(tmp_path,
-                                                                           december_tree):
+                                                                           tree):
     """The traces are out of git by design, so a manifest alone must still run and say so.
 
     Printing `0/3 roots` and then crashing on the first transcript would be exactly the
     "fail or pretend" AC5 forbids.
     """
-    manifest = corpus_manifest.build(december_tree)
+    manifest = corpus_manifest.build(tree)
     stage, units, cycles, key, _corpus = replay.replay_manifest(
         manifest, str(tmp_path / "no-corpus-here"))
     assert len(cycles) == 3
@@ -213,10 +212,10 @@ def test_a_manifest_with_no_corpus_reports_the_missing_roots_and_transcripts(tmp
 
 
 def test_the_manifest_input_is_a_single_document_not_a_second_directory_walk(tmp_path,
-                                                                           december_tree):
+                                                                           tree):
     """`--manifest` reproduces the directory walk's fold on the same tree, and its report
     carries the manifest's own accounting. The two must not drift apart."""
-    manifest = corpus_manifest.build(december_tree)
+    manifest = corpus_manifest.build(tree)
     out = tmp_path / "replay"
     argv = ["replay_vibe_digest.py", "--manifest", str(tmp_path / "manifest.json"),
             "--out", str(out)]
