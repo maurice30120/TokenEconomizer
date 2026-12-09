@@ -18,16 +18,19 @@ Three records per task, compared field by field:
     export.json usage         ==  native session journal (when the journal is complete)
     the manifest's sha256     ==  the bytes on disk right now
 
-Usage:
+A manifest can attest more than one run of the same campaign, and their cells live in
+different directories, so a root is named per run:
+
     python experiments/scripts/native_export_check.py \\
         --manifest docs/benchmark/vibe-20261206/manifest.json \\
-        --root experiments/results/replay-20261206/vibe_webbench_deepseekv41flash1017 \\
+        --root replay-20261206=RESULTS/replay-20261206/vibe_webbench_deepseekv41flash1017 \\
+        --root vibe-full-20261206=RESULTS/vibe-full-20261206/vibe_webbench_deepseekv41flash1017 \\
         --out /tmp/native-export.json
 
-Paths in the manifest are relative to the cell root, so `--root` defaults to the
-manifest's own directory: a manifest committed with its corpus absent reports every line as
-unavailable instead of failing. Nothing here writes to the corpus, calls a model or opens a
-socket.
+A bare `--root PATH` applies to every run (the single-run case), and a run with no root is
+read under the manifest's own directory: a manifest committed with its corpus absent reports
+every line as unavailable instead of failing. Nothing here writes to the corpus, calls a
+model or opens a socket.
 """
 import argparse
 import json
@@ -39,6 +42,7 @@ _EXPERIMENTS = os.path.dirname(_HERE)
 _REPO = os.path.dirname(_EXPERIMENTS)
 sys.path[:0] = [_EXPERIMENTS, _REPO, _HERE]
 
+from manifest_vibe_corpus import sha256_and_size                           # noqa: E402
 from te_harness.vibe import export_usage                                   # noqa: E402
 from tokeneconomizer import api_pricing                                    # noqa: E402
 from tokeneconomizer.trace.vibe import usage as journal_usage              # noqa: E402
@@ -51,25 +55,51 @@ USAGE_FIELDS = ("input_tokens", "cache_read_input_tokens",
 USD_TOLERANCE = 1e-9
 
 
-def _sha256(path):
-    import hashlib
-    digest = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for block in iter(lambda: fh.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def _zero():
     return {"input_tokens": 0, "cache_read_input_tokens": 0,
             "cache_creation_input_tokens": 0, "output_tokens": 0}
 
 
-def reconcile(manifest, root):
-    """The three-way reconciliation of every line of `manifest`, read under `root`."""
-    root = os.path.abspath(root)
-    model = (manifest.get("envelope") or {}).get("model")
-    lines = [_line(line, root, model) for line in manifest["lines"]]
+def reconcile(manifest, roots=None, run=None):
+    """The three-way reconciliation of every run of `manifest`, read under `roots`.
+
+    `roots` is a path (applied to every run) or a mapping from run id to the cell directory
+    its paths are relative to. A run with no root is read under the current directory, where
+    every line reports itself unavailable rather than failing the report.
+    """
+    runs = _runs(manifest, run)
+    out = []
+    for doc in runs:
+        root = _root_for(doc, roots)
+        model = (doc.get("envelope") or {}).get("model")
+        lines = [_line(line, root, model) for line in doc["lines"]]
+        out.append({"id": doc["id"], "role": doc["role"], "model": model,
+                    "root": "absent" if not os.path.isdir(root) else "present",
+                    "totals": _totals(lines), "lines": lines})
+    return {"model": (runs[0].get("envelope") or {}).get("model") if runs else None,
+            "runs": out, "totals": _combined([doc["totals"] for doc in out])}
+
+
+def _runs(manifest, run):
+    """The runs to reconcile: all of them, or the one `run` names."""
+    docs = manifest.get("runs") or []
+    if run is None:
+        return docs
+    named = [doc for doc in docs if doc["id"] == run]
+    if not named:
+        raise SystemExit(f"this manifest attests no run {run!r}: it names "
+                         f"{', '.join(doc['id'] for doc in docs) or 'none'}")
+    return named
+
+
+def _root_for(doc, roots):
+    """Where one run's relative paths resolve: its own entry, a shared path, or nowhere."""
+    if isinstance(roots, dict):
+        return os.path.abspath(roots.get(doc["id"], "."))
+    return os.path.abspath(roots or ".")
+
+
+def _totals(lines):
     totals = {"lines": len(lines), "exports": 0, "journal_complete": 0,
               "lines_without_export": 0, "unavailable_lines": 0,
               "row_usd": 0.0, "export_usd": 0.0, "journal_usd": 0.0, "disagreements": 0}
@@ -88,8 +118,19 @@ def reconcile(manifest, root):
     totals["row_usd"] = round(totals["row_usd"], 9)
     totals["export_usd"] = round(totals["export_usd"], 9)
     totals["journal_usd"] = round(totals["journal_usd"], 9)
-    return {"model": model, "root": "absent" if not os.path.isdir(root) else "present",
-            "totals": totals, "lines": lines}
+    return totals
+
+
+def _combined(totals):
+    """Every run's counters added up, so a single cell still prints one set of figures."""
+    out = dict(totals[0]) if totals else {}
+    for other in totals[1:]:
+        for key, value in other.items():
+            out[key] = out.get(key, 0) + value
+    for key in ("row_usd", "export_usd", "journal_usd"):
+        if key in out:
+            out[key] = round(out[key], 9)
+    return out
 
 
 def _line(line, root, model):
@@ -126,7 +167,7 @@ def _line(line, root, model):
     requests = 0
     for export in exports:
         path = os.path.join(root, export["path"])
-        if not os.path.isfile(path) or _sha256(path) != export.get("sha256"):
+        if not os.path.isfile(path) or sha256_and_size(path)[0] != export.get("sha256"):
             hashes_match = False
         mapped = None
         try:
@@ -204,35 +245,38 @@ def _close(left, right):
 
 
 def print_report(report):
-    """The reconciliation as one screen: what agreed, what did not, and on what."""
-    totals = report["totals"]
-    print(f"root: {report['root']}; model {report['model']}")
-    print(f"lines {totals['lines']} ({totals['unavailable_lines']} unavailable, "
-          f"{totals['lines_without_export']} with no export)")
-    print(f"exports {totals['exports']}, native journals complete "
-          f"{totals['journal_complete']}/{totals['exports']}")
-    print(f"rows {totals['row_usd']:.9f} USD, exports {totals['export_usd']:.9f} USD, "
-          f"journals {totals['journal_usd']:.9f} USD")
-    if totals["disagreements"]:
-        print(f"!! {totals['disagreements']} line(s) disagree, and the report says which")
-        for line in report["lines"]:
-            bad = [key for key, value in line["verdicts"].items() if value is False]
-            if bad:
-                print(f"   {line['arm']}/{line['instance']}: {' '.join(bad)}")
+    """The reconciliation as one screen per run: what agreed, what did not, and on what."""
+    for run in report["runs"]:
+        totals = run["totals"]
+        print(f"run {run['id']} ({run['role']}): root {run['root']}; model {run['model']}")
+        print(f"  lines {totals['lines']} ({totals['unavailable_lines']} unavailable, "
+              f"{totals['lines_without_export']} with no export)")
+        print(f"  exports {totals['exports']}, native journals complete "
+              f"{totals['journal_complete']}/{totals['exports']}")
+        print(f"  rows {totals['row_usd']:.9f} USD, exports {totals['export_usd']:.9f} USD, "
+              f"journals {totals['journal_usd']:.9f} USD")
+        if totals["disagreements"]:
+            print(f"!! {totals['disagreements']} line(s) disagree, and the report says which")
+            for line in run["lines"]:
+                bad = [key for key, value in line["verdicts"].items() if value is False]
+                if bad:
+                    print(f"   {line['arm']}/{line['instance']}: {' '.join(bad)}")
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--manifest", required=True, help="the corpus manifest to read")
-    ap.add_argument("--root", help="the cell root the manifest's paths are relative to "
-                                   "(default: the manifest's own directory)")
+    ap.add_argument("--root", action="append", metavar="[RUN=]PATH",
+                    help="the cell directory a run's paths are relative to; bare PATH "
+                         "applies to every run. Default: the manifest's own directory")
+    ap.add_argument("--run", help="reconcile only this run of the manifest")
     ap.add_argument("--out", help="write the reconciliation as JSON to this path")
     args = ap.parse_args()
 
     with open(args.manifest, encoding="utf-8") as fh:
         manifest = json.load(fh)
-    report = reconcile(manifest, args.root or os.path.dirname(
-        os.path.abspath(args.manifest)))
+    root = _roots(args.root, manifest, os.path.dirname(os.path.abspath(args.manifest)))
+    report = reconcile(manifest, root, args.run)
     print_report(report)
     if args.out:
         os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
@@ -240,7 +284,25 @@ def main():
             json.dump(report, fh, indent=1, sort_keys=True)
             fh.write("\n")
         print(f"-> {args.out}")
-    return 0 if not report["totals"]["disagreements"] else 1
+    return 0 if not report["totals"].get("disagreements") else 1
+
+
+def _roots(values, manifest, default):
+    """`--root` as a mapping run id -> cell directory, defaulting to the manifest's own.
+
+    A named root applies to its run; a bare path applies to every run; a run nobody names is
+    read under the manifest's own directory, where it reports its lines as unavailable
+    instead of resolving them against whatever the shell's cwd happens to be.
+    """
+    ids = [doc["id"] for doc in manifest.get("runs") or []]
+    roots = {run_id: default for run_id in ids}
+    for value in values or []:
+        name, sep, path = value.partition("=")
+        if sep and name in ids:
+            roots[name] = path
+        else:
+            roots = {run_id: value for run_id in ids}
+    return roots
 
 
 if __name__ == "__main__":

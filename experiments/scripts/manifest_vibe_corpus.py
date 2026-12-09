@@ -1,16 +1,24 @@
 #!/usr/bin/env python3
-"""Write the provenance manifest of a recorded Vibe results cell, offline.
+"""Write the provenance manifest of a recorded Vibe campaign, offline.
 
-The manifest is a document of REFERENCES: for each `row.json` of the cell -- baseline
-included -- the attempt directories that produced it and, for each attempt, the native
-export and native session it came from, named by a path relative to the cell and pinned by
-a sha256 and a byte count. No transcript, no prompt and no model reply is ever copied: the
-traces stay in the results tree, which `.gitignore` keeps out of git (AC4), and the
-manifest is what makes them auditable without them.
+The manifest is a document of REFERENCES: for each run of the campaign, each `row.json` of
+its cell -- baseline included -- the attempt directories that produced it and, for each
+attempt, the native export and native session it came from, named by a path relative to the
+cell and pinned by a sha256 and a byte count. No transcript, no prompt and no model reply is
+ever copied: the traces stay in the results tree, which `.gitignore` keeps out of git (AC4),
+and the manifest is what makes them auditable without them.
+
+A campaign can leave more than one results tree, and they do not support the same sentences.
+Each one is a RUN of its own in the document, with the role the caller gives it:
+
+  * `reference`   -- the run a report's figures are quoted from;
+  * `diagnostic`  -- a run attested for what only it can show (a stream that stopped, spend
+                     that landed on no row), never mixed with a reference run's figures.
 
 Usage:
     python experiments/scripts/manifest_vibe_corpus.py \\
-        --tree experiments/results/replay-20261206/vibe_webbench_deepseekv41flash1017 \\
+        --run replay-20261206 RESULTS/replay-20261206/vibe_webbench_... reference \\
+        --run vibe-full-20261206 RESULTS/vibe-full-20261206/vibe_webbench_... diagnostic \\
         --out docs/benchmark/vibe-20261206/manifest.json
 
 The only writer of the schema, and deliberately timestamp-free: the acceptance check is
@@ -27,7 +35,9 @@ be conflated:
                                  proofs cannot be re-verified against the tree they read;
   * `trace-absent`            -- attested and named, but no native session exists.
 
-`reason: null` is the only value that says "attested, traced, and verifiable".
+`reason: null` is the only value that says "attested, traced, and verifiable". A line also
+carries `reason_text` when it is `unreached`: the sentence the run itself wrote about where
+its stream stopped, never the writer's paraphrase of it.
 """
 import argparse
 import glob
@@ -43,7 +53,7 @@ sys.path[:0] = [_HERE, os.path.dirname(_HERE),
 import aggregate                                        # noqa: E402
 from tokeneconomizer.microskills import distiller as microskills   # noqa: E402
 
-SCHEMA = "vibe-corpus-manifest/1"
+SCHEMA = "vibe-corpus-manifest/2"
 
 UNREACHED = "unreached"
 NO_ATTESTATION = "no-attempt-attestation"
@@ -51,19 +61,35 @@ ROOT_RELEASED = "root-released"
 TRACE_ABSENT = "trace-absent"
 REASONS = (UNREACHED, NO_ATTESTATION, ROOT_RELEASED, TRACE_ABSENT)
 
+# What a run is to a reader. A role is the caller's judgement, so it is the one thing the
+# writer cannot derive -- and it is a closed vocabulary, because a third label would be a
+# third meaning nobody documented.
+ROLES = ("reference", "diagnostic")
+
 _NO_STAMP = ("manifest generation is timestamp-free on purpose: the committed manifest must "
              "stay byte-identical to a regeneration of the same tree")
 
 
-def build(tree):
-    """The manifest document for one results cell."""
+def run(tree, role, id=None):
+    """One recorded results cell, as `build` and the CLI take it."""
+    if role not in ROLES:
+        raise ValueError(f"unknown run role {role!r}: the schema knows {', '.join(ROLES)}")
     tree = os.path.abspath(tree)
-    arms = aggregate.discover_arms(tree)
-    rows = sorted(aggregate._rows_on_disk(tree, arms), key=lambda r: r["source_path"])
-    raws = {}
-    for row in rows:
-        with open(os.path.join(tree, row["source_path"]), encoding="utf-8") as fh:
-            raws[row["source_path"]] = json.load(fh)
+    return {"id": id or os.path.basename(os.path.dirname(tree)), "role": role, "tree": tree}
+
+
+def build(runs):
+    """The manifest document for every run of one campaign."""
+    specs = list(runs)
+    if not specs:
+        raise ValueError("build() needs at least one run")
+    for spec in specs:
+        if spec.get("role") not in ROLES:
+            raise ValueError(f"unknown run role {spec.get('role')!r}: the schema knows "
+                             f"{', '.join(ROLES)}")
+    ids = [spec["id"] for spec in specs]
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"two runs share one id: {ids}")
     return {
         "schema": SCHEMA,
         "generator": {"script": "experiments/scripts/manifest_vibe_corpus.py",
@@ -75,11 +101,58 @@ def build(tree):
                    "note": "one mono-file project, run to attest the lane end to end; "
                            "explicitly not representative of Knowledge's value",
                    "refs": [136]},
-        "envelope": _envelope(os.path.dirname(tree)),
-        "ledger": _proposer(os.path.dirname(tree), tree),
-        "cells": _cells(tree, rows, raws),
-        "lines": [_line(tree, row, raws[row["source_path"]]) for row in rows],
+        "runs": [_run_doc(spec) for spec in specs],
     }
+
+
+def _run_doc(spec):
+    """One results tree, as the document states it: envelope, proposer, cells, lines."""
+    tree = spec["tree"]
+    arms = aggregate.discover_arms(tree)
+    rows = sorted(aggregate.collect(tree, arms), key=lambda r: r["source_path"])
+    raws = _raws(tree, arms)
+    _refuse_unnamed(tree, rows, raws)
+    envelope_dir = os.path.dirname(tree)
+    envelope = _envelope(envelope_dir)
+    stops = (((envelope.get("recorded_results") or {}).get("stream_stop_details")) or {})
+    proposer = _proposer(envelope_dir, tree)
+    return {
+        "id": spec["id"], "role": spec["role"], "cell": os.path.basename(tree),
+        "envelope": envelope,
+        "ledger": proposer,
+        "cells": _cells(tree, rows, raws, stops),
+        "summary": _summary(rows, proposer),
+        "lines": [_line(tree, row, raws[row["source_path"]], stops.get(row["arm"]))
+                  for row in rows],
+    }
+
+
+def _raws(tree, arms):
+    """Every `row.json` of the cell, keyed by its path relative to the cell.
+
+    The manifest attests each row it lists, so it enumerates the disk itself instead of
+    trusting a walker's de-duplication: a row this map has and `rows` does not is refused by
+    `_refuse_unnamed` rather than dropped.
+    """
+    out = {}
+    for arm in arms:
+        for path in sorted(glob.glob(os.path.join(tree, arm, "**", "row.json"),
+                                     recursive=True)):
+            with open(path, encoding="utf-8") as fh:
+                out[os.path.relpath(path, tree).replace(os.sep, "/")] = json.load(fh)
+    return out
+
+
+def _refuse_unnamed(tree, rows, raws):
+    """A row on disk with no line in the document is an attestation that lost a trial."""
+    named = {row["source_path"] for row in rows}
+    unnamed = sorted(set(raws) - named)
+    if unnamed:
+        raise SystemExit(
+            f"{tree}: {len(unnamed)} row.json on disk are not part of the compared\n"
+            f"  trajectory ({', '.join(unnamed[:3])}), i.e. a re-run of a task the index\n"
+            f"  de-duplicates. AC1 attests every row.json, so this writer refuses the tree\n"
+            f"  instead of publishing a manifest that silently omits a trial.")
 
 
 def _envelope(envelope_dir):
@@ -136,21 +209,36 @@ def _proposer(envelope_dir, tree):
                           "reply_sha256": hashlib.sha256(
                               reply.encode("utf-8")).hexdigest(),
                           "candidates": candidates[task]})
-    reference = _reference(tree, envelope_dir, path)
     return {"present": True, "ticks": len(calls), "cost_usd": cost,
             "by_task": by_task, "candidates_by_task": candidates,
-            "calls": reference, "replies": calls}
+            "reply_summary": _reply_summary(calls, candidates),
+            "calls": _reference(tree, envelope_dir, path), "replies": calls}
 
 
-def _cells(tree, rows, raws):
+def _reply_summary(calls, candidates):
+    """How many paid replies there were, and how many SHAPES they share.
+
+    Four ticks that all answered `{"extractors": [], "facts": []}` are one shape paid four
+    times, and a gate statement has to say that rather than count four distinct answers.
+    """
+    chars = [call["response_chars"] for call in calls
+             if isinstance(call.get("response_chars"), int)]
+    return {"ticks": len(calls),
+            "distinct_digests": len({call["reply_sha256"] for call in calls}),
+            "min_chars": min(chars) if chars else None,
+            "max_chars": max(chars) if chars else None,
+            "candidates_total": sum(candidates.values())}
+
+
+def _cells(tree, rows, raws, stops):
     """One entry per (arm, project, seed): what the cell ran and what the gate did."""
     grouped = {}
     for row in rows:
         grouped.setdefault((row["arm"], row["repo"], str(row["seed"])), []).append(row)
-    return [_cell(tree, key, grouped[key], raws) for key in sorted(grouped)]
+    return [_cell(tree, key, grouped[key], raws, stops) for key in sorted(grouped)]
 
 
-def _cell(tree, key, rows, raws):
+def _cell(tree, key, rows, raws, stops):
     arm, repo, seed = key
     cell_dir = os.path.join(tree, arm, f"{repo}_s{seed}")
     raw = [raws[row["source_path"]] for row in rows]
@@ -171,6 +259,8 @@ def _cell(tree, key, rows, raws):
         "cell": f"{arm}/{repo}_s{seed}",
         "rows": len(rows),
         "series": series, "knowledge_config": config,
+        # Why this arm's stream stopped, in the run's own words, or None when it ran out.
+        "stream_stop": stops.get(arm),
         "state": _state(tree, cell_dir, states[0]) if states else None,
         "stream": _stream(tree, cell_dir, streams[0], len(lines)) if streams else None,
         "ledger": ledger,
@@ -184,6 +274,67 @@ def _cell(tree, key, rows, raws):
             "stream_final": _final(lines, "proposer_tokens"),
             "ledger_per_task_total": ledger["per_task_totals"].get("proposer_tokens")},
     }
+
+
+def _summary(rows, proposer):
+    """Both cost bases and the proposer's own ledger, per cell, from the same rows.
+
+    The index's two dollar bases answer two questions: what a VALID SERIES can be compared
+    on, and what the cell really cost. `api_overhead` is what the rows themselves carry as
+    proposer spend; `paid_usd` is what the ledger says was paid. They differ wherever a tick
+    landed on a task that never ran -- and that difference is not a rounding, it is spend no
+    valid series may absorb.
+
+    Both bases are computed from the COMPARED rows, because `_run_doc` refuses a tree whose
+    re-run trials the walker de-duplicates: on the trees this writer accepts,
+    `n_trials_total_known == n_tasks`, and the two bases are told apart by `n_valid` and by
+    the proposer's paid-versus-billed gap rather than by a hidden extra trial.
+    """
+    series = aggregate.summarize(rows)
+    known = aggregate.total_known(rows)
+    lines = {(r["arm"], r["instance"]) for r in rows}
+    unreached = {(r["arm"], r["instance"]) for r in rows if r.get("unreached") is True}
+    paid, ticks, on_unreached = {}, {}, {}
+    for reply in proposer.get("replies") or []:
+        arm = reply.get("arm")
+        cost = reply.get("cost_usd") or 0.0
+        paid[arm] = paid.get(arm, 0.0) + cost
+        ticks[arm] = ticks.get(arm, 0) + 1
+        if (arm, reply.get("instance")) in unreached \
+                or (arm, reply.get("instance")) not in lines:
+            on_unreached[arm] = on_unreached.get(arm, 0) + 1
+    out = []
+    for key in sorted(series):
+        a, k = series[key], known[key]
+        arm = key[0]
+        billed = k["api_overhead"]
+        out.append({
+            "arm": arm, "repo": key[1], "seed": key[2],
+            "n_tasks": a["n"], "n_reached": a["n_reached"],
+            "n_unreached": a["n_unreached"], "n_valid": a["n_valid"],
+            "n_trials_total_known": k["n"],
+            "n_total_known_incomplete": k["incomplete"],
+            "valid_series_usd": {"agent": _usd(a["api_valid_cost"]),
+                                 "proposer": _usd(a["api_valid_overhead"]),
+                                 "total": _usd(a["api_valid_cost"] + a["api_valid_overhead"])},
+            "total_known_usd": {"agent": _usd(k["api"]), "proposer": _usd(billed),
+                                "total": _usd(k["api"] + billed)},
+            "proposer": {"ticks": ticks.get(arm, 0),
+                         "ticks_on_unreached": on_unreached.get(arm, 0),
+                         "paid_usd": _usd(paid.get(arm, 0.0)),
+                         "unattributed_usd": _usd(_usd(paid.get(arm, 0.0)) - _usd(billed))},
+        })
+    return out
+
+
+def _usd(value):
+    """A dollar as the index publishes it: nine decimals, and never a negative zero.
+
+    Every figure here is a sum of per-row estimates, so ten of them disagree in the last
+    bit with the same ten summed in another order. Rounding at the published precision keeps
+    the document readable and stops a -1e-19 remainder from reading as a disagreement.
+    """
+    return round(value, 9) + 0.0
 
 
 def _final(lines, field):
@@ -267,8 +418,13 @@ def _inside(base, path):
     return None if rel is None or rel.startswith(os.pardir) else rel
 
 
-def _sha256(path):
-    """The sha256 and byte count of one file."""
+def sha256_and_size(path):
+    """The sha256 and byte count of one file, in one pass over it.
+
+    Public because the reader that verifies a pin needs the digest of the same bytes this
+    writer hashed: two implementations of "the sha256 of a file" is two answers waiting to
+    disagree (`native_export_check` imports this one).
+    """
     digest = hashlib.sha256()
     size = 0
     with open(path, "rb") as fh:
@@ -288,7 +444,7 @@ def _reference(base, near, path):
     """
     if not path or not os.path.exists(path):
         return None
-    sha, size = _sha256(path) if os.path.isfile(path) else (None, None)
+    sha, size = sha256_and_size(path) if os.path.isfile(path) else (None, None)
     return {"path": _rel(base, path), "rel": _rel(near, path),
             "sha256": sha, "bytes": size}
 
@@ -340,7 +496,7 @@ def _native_export(base, attempt_dir, export_dir):
             data = json.load(fh)
         except ValueError:
             return None
-    sha, size = _sha256(path)
+    sha, size = sha256_and_size(path)
     usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
     return {"path": _rel(base, path), "rel": _rel(attempt_dir, path),
             "sha256": sha, "bytes": size,
@@ -351,13 +507,18 @@ def _native_export(base, attempt_dir, export_dir):
             "cost_usd": data.get("cost_usd")}
 
 
-def _root(base, attempt_dir, recorded):
-    """The Benchmark Workspace an attempt attests, as a path relative to the cell."""
+def _root(tree, attempt_dir, recorded):
+    """The Benchmark Workspace an attempt attests, named from the attempt directory.
+
+    `rel` obeys the same rule as every other per-attempt reference -- the directory the
+    reader already holds is the attempt's -- so a consumer with `source_path` and nothing
+    else can resolve it. `outside_tree` says the workspace is not even inside the recorded
+    cell, which no path relative to the cell can name.
+    """
     if not recorded:
         return None
-    rel = _inside(base, recorded)
-    return {"rel": rel, "present": os.path.isdir(recorded),
-            "outside_tree": rel is None}
+    return {"rel": _rel(attempt_dir, recorded), "present": os.path.isdir(recorded),
+            "outside_tree": _inside(tree, recorded) is None}
 
 
 def _attempt(base, attempt_dir, instance, index, *, attested, export=None,
@@ -425,21 +586,22 @@ def _attempts(tree, raw, row, attempt_dir):
     return out
 
 
-def _line(tree, row, raw):
+def _line(tree, row, raw, stop):
     """One `row.json`, as the manifest states it: verdicts, cost, and every attempt."""
     attempt_dir = os.path.join(tree, os.path.dirname(row["source_path"]))
     attempts = _attempts(tree, raw, row, attempt_dir)
     reasons = [a["reason"] for a in attempts if a["reason"]]
+    unreached = aggregate.unreached(raw)
     return {
         "arm": row["arm"], "repo": row["repo"], "seed": row["seed"],
         "instance": row["instance"],
-        "source_path": row["source_path"], "slot": row["_slot"],
+        "source_path": row["source_path"],
         "verdicts": {"resolved": raw.get("resolved"),
                      "resolved_p1": raw.get("resolved_p1"),
                      "resolved_p2": raw.get("resolved_p2"),
                      "webbench_attempts": raw.get("webbench_attempts"),
                      "webbench_attempt_results": raw.get("webbench_attempt_results"),
-                     "unreached": aggregate.unreached(raw),
+                     "unreached": unreached,
                      "stream_broken": raw.get("stream_broken"),
                      "is_error": raw.get("is_error"),
                      "not_graded": row["not_graded"],
@@ -470,6 +632,8 @@ def _line(tree, row, raw):
                        "fully_attached": sum(1 for a in attempts if a["reason"] is None),
                        "reasons": {r: reasons.count(r) for r in REASONS if r in reasons}},
         "reason": _line_reason(attempts, raw),
+        # Only an unreached line has one: the run's own sentence about where it stopped.
+        "reason_text": stop if unreached and not attempts else None,
         "native_trace": attempts[-1]["native_trace"] if attempts else None,
         "native_export": attempts[-1]["native_export"] if attempts else None,
     }
@@ -504,13 +668,18 @@ def write(manifest, path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--tree", required=True,
-                    help="one results cell, the directory holding <arm>/<repo>_s<seed>/")
+    ap.add_argument("--run", nargs=3, action="append", required=True,
+                    metavar=("ID", "TREE", "ROLE"),
+                    help="one results cell: the id a reader will cite it by, the cell "
+                         "directory holding <arm>/<repo>_s<seed>/, and its role "
+                         f"({' or '.join(ROLES)}); repeat for each run of the campaign")
     ap.add_argument("--out", required=True, help="where the manifest is written")
     args = ap.parse_args()
-    manifest = build(args.tree)
+    manifest = build([run(tree, role, id=name) for name, tree, role in args.run])
     size = write(manifest, args.out)
-    print(f"{len(manifest['lines'])} lines -> {args.out} ({size} bytes)")
+    for doc in manifest["runs"]:
+        print(f"{doc['id']} ({doc['role']}): {len(doc['lines'])} lines -> {args.out} "
+              f"({size} bytes)")
 
 
 if __name__ == "__main__":
