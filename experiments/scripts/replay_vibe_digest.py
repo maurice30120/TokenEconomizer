@@ -254,9 +254,11 @@ def manifest_corpus(manifest, root, run=None):
     candidates -- so a loader can state what it got from the artifact alone, before it ever
     asks the traces for a byte.
     """
-    candidates = [(doc, cell) for doc in manifest.get("runs") or []
-                  if run is None or doc["id"] == run
-                  for cell in doc.get("cells") or [] if cell.get("series")]
+    candidates = []
+    for doc in manifest.get("runs") or []:
+        if run is not None and doc["id"] != run:
+            continue
+        candidates += [(doc, cell) for cell in doc.get("cells") or [] if cell.get("series")]
     if not candidates:
         raise SystemExit("this manifest names no cell that ran a Knowledge channel (no "
                          "series) in the run you asked for, so there is nothing to fold")

@@ -284,6 +284,11 @@ def _summary(rows, proposer):
     proposer spend; `paid_usd` is what the ledger says was paid. They differ wherever a tick
     landed on a task that never ran -- and that difference is not a rounding, it is spend no
     valid series may absorb.
+
+    Both bases are computed from the COMPARED rows, because `_run_doc` refuses a tree whose
+    re-run trials the walker de-duplicates: on the trees this writer accepts,
+    `n_trials_total_known == n_tasks`, and the two bases are told apart by `n_valid` and by
+    the proposer's paid-versus-billed gap rather than by a hidden extra trial.
     """
     series = aggregate.summarize(rows)
     known = aggregate.total_known(rows)

@@ -288,16 +288,21 @@ def main():
 
 
 def _roots(values, manifest, default):
-    """`--root` as a mapping run id -> cell directory, defaulting to the manifest's own."""
+    """`--root` as a mapping run id -> cell directory, defaulting to the manifest's own.
+
+    A named root applies to its run; a bare path applies to every run; a run nobody names is
+    read under the manifest's own directory, where it reports its lines as unavailable
+    instead of resolving them against whatever the shell's cwd happens to be.
+    """
     ids = [doc["id"] for doc in manifest.get("runs") or []]
-    roots = {}
+    roots = {run_id: default for run_id in ids}
     for value in values or []:
         name, sep, path = value.partition("=")
         if sep and name in ids:
             roots[name] = path
         else:
             roots = {run_id: value for run_id in ids}
-    return roots or default
+    return roots
 
 
 if __name__ == "__main__":
