@@ -583,11 +583,13 @@ def main():
     ap.add_argument("--out", required=True, help="where cycles.jsonl and replay.json go")
     args = ap.parse_args()
 
-    if args.manifest and (args.series or args.calls or args.state):
-        ap.error("--manifest replaces --series/--calls/--state: a manifest names them itself")
-    if args.run and not args.manifest:
+    if args.manifest:
+        if args.series or args.calls or args.state:
+            ap.error("--manifest replaces --series/--calls/--state: a manifest names them "
+                     "itself")
+    elif args.run:
         ap.error("--run names a run OF A MANIFEST; pass --manifest with it")
-    if not args.manifest and not (args.series and args.calls):
+    elif not (args.series and args.calls):
         ap.error("pass either --manifest, or --series and --calls")
 
     os.makedirs(args.out, exist_ok=True)
