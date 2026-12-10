@@ -144,7 +144,7 @@ dernières colonnes se lisent ensemble.
 | [`vibe-knowledge-retrospective-2026-12-07.md`](vibe-knowledge-retrospective-2026-12-07.md) | L'observation du 7 décembre : dans les trois paires où des cartes ont été livrées, les deux bras ont lu les mêmes fichiers parce que les prompts les imposaient | Un effet des cartes, ni une mesure de rentabilité |
 | [`knowledge-cut-proposal-2026-12-08.md`](knowledge-cut-proposal-2026-12-08.md) | Une proposition de coupure 1-16 / 17-20 avec son garde anti-fuite. **Page gelée, arbitrage en cours** ; sa ligne « ticket #114 bloqué » précède la fermeture de #114 | Une décision : la confirmation du mainteneur est encore en attente |
 | [`swe-bench-second-milestone.md`](swe-bench-second-milestone.md) | Le cadrage historique de SWE-Bench comme second workload (#81, sous #29 et #76). **Page gelée, décision en attente** | Le workload TE : la page ne mentionne pas les 277 tâches et précède la décision du 10 décembre |
-| [`campaign-plan-151/README.md`](campaign-plan-151/README.md) | Le plan chiffré préalable à toute exécution réelle : les valeurs que la section suivante liste | Rien d'exécuté : un plan ne mesure pas |
+| [`campaign-plan-151/README.md`](campaign-plan-151/README.md) | Le plan préalable à toute exécution réelle : les valeurs à figer (celles que la section suivante liste) et le contrôleur qui rend un verdict nommé ; son statut exact est dans la page | Rien d'exécuté : un plan ne mesure pas, et il n'autorise aucune dépense à lui seul |
 
 Hors du répertoire, trois références de cadre : [`../../GLOSSARY.md`](../../GLOSSARY.md),
 [ADR-0005](../adr/0005-attested-benchmark-workspaces.md),
