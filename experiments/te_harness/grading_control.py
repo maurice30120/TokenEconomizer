@@ -10,15 +10,24 @@ corrected evaluator: it edits no list, excludes no task, and never re-derives a
 The four outcomes, and what distinguishes them:
 
     controlled               the unmodified tree does not resolve, the reference patch
-                             does, and `grading_audit` finds no invariant violated;
-    metadata_inconsistent    the official scored lists cannot express this instance's
+                             does, and `grading_audit` finds no invariant violated, on the
+                             graded row the containers were actually given;
+    metadata_inconsistent    the scored lists in force cannot express this instance's
                              discriminating test -- `grading_audit`'s own vocabulary,
-                             delegated rather than reimplemented;
-    positive_control_failed  the reference patch does not reach `resolved: true`;
+                             delegated rather than reimplemented. Without a bound
+                             manifest that means the official lists reproduce the anomaly:
+                             an unmodified tree that resolves;
+    positive_control_failed  coherent metadata, a usable run, and a reference patch that
+                             does not reach `resolved: true`;
     harness_failed           the run produced no usable status map at all.
 
 Absence of data is never a pass: a half whose status map is missing, or whose patch did
 not apply, refuses as `harness_failed` instead of blaming the metadata or the patch.
+
+Which lists were judged is part of the verdict, not decoration. `grading_audit` NAMES a
+violation of the official row (`unscored_test_patch_test`, `fail_to_pass_passes_at_base`)
+and `derive_te_grading` CORRECTS it in a derived profile; this module says which of the two
+it judged, because the same two runs mean opposite things under each.
 
 Offline by construction -- standard library only, no `swebench` import, no Docker, no
 network, no clock. `experiments/` is excluded from the distributed package.
@@ -45,6 +54,7 @@ __all__ = [
     "decide",
     "exit_code",
     "report_statuses",
+    "run_summary",
 ]
 
 CONTROLLED = "controlled"
@@ -106,20 +116,28 @@ class Reason:
 
 
 class Control:
-    """The verdict, the reasons that produced it, and what each half observed."""
+    """The verdict, the reasons that produced it, the profile judged, and what each half saw.
 
-    __slots__ = ("instance_id", "verdict", "reasons", "halves", "audit")
+    `profile_id` is the derived grading profile the row came from, or None when the row is
+    the official one. It is part of the verdict, not decoration: the same two runs mean
+    opposite things under the official lists and under the correction.
+    """
 
-    def __init__(self, instance_id, verdict, reasons=(), halves=None, audit=None):
+    __slots__ = ("instance_id", "verdict", "reasons", "halves", "audit", "profile_id")
+
+    def __init__(self, instance_id, verdict, reasons=(), halves=None, audit=None,
+                 profile_id=None):
         self.instance_id = instance_id
         self.verdict = verdict
         self.reasons = tuple(reasons)
         self.halves = dict(halves or {})
         self.audit = audit
+        self.profile_id = profile_id
 
     def _key(self):
         return (self.instance_id, self.verdict, self.reasons,
-                sorted((half, sorted(value.items())) for half, value in self.halves.items()))
+                sorted((half, sorted(value.items())) for half, value in self.halves.items()),
+                self.profile_id)
 
     def __eq__(self, other):
         return isinstance(other, Control) and self._key() == other._key()
@@ -128,14 +146,21 @@ class Control:
         return f"Control({self.instance_id!r}, {self.verdict!r}, {self.reasons!r})"
 
 
-def decide(row, reports, statuses):
+def decide(row, reports, statuses, *, binding=None):
     """One control's verdict, from the row, the two reports and the two status maps.
 
-    `row` is the instance's official graded metadata (the grading table's one row);
-    `reports` maps `no-fix`/`gold` to what `get_eval_report` returned for it; `statuses`
-    maps each half to the `{test id: status}` map its log parsed to.
+    `row` is the graded metadata the containers were ACTUALLY given -- the official row, or
+    the derived one a bound manifest names; `reports` maps `no-fix`/`gold` to what
+    `get_eval_report` returned for it; `statuses` maps each half to the `{test id: status}`
+    map its log parsed to; `binding` is what `verify_grading_binding` returned, or None
+    when no derived manifest was bound and the official profile is what is being judged.
+
+    The audit judges that same row, so `grading_audit` names the violation and
+    `derive_te_grading` corrects it in a profile: `control.audit` carries the audit's answer
+    for whichever profile ran, and `control.profile_id` says which one it was.
     """
     instance_id = (row or {}).get("instance_id") or ""
+    profile_id = (binding or {}).get("profile_id")
     reports, statuses = reports or {}, statuses or {}
     audit = audit_row(row or {}, statuses=statuses.get(NO_FIX))
     halves = {half: {"resolved": (reports.get(half) or {}).get("resolved") is True,
@@ -150,7 +175,7 @@ def decide(row, reports, statuses):
         # a patch that never applied is orchestration, not a fix that missed. The metadata
         # question is deferred to a re-run that produces evidence, so only the harness
         # reasons are reported here.
-        return Control(instance_id, HARNESS_FAILED, broken, halves, audit)
+        return Control(instance_id, HARNESS_FAILED, broken, halves, audit, profile_id)
 
     # The reasons, in a fixed order: the audit's own refusals first, then the run-level
     # observation the audit cannot state. Every fact that holds is reported, not only the
@@ -158,7 +183,8 @@ def decide(row, reports, statuses):
     metadata = [_audit_reason(code, audit) for code in _audit_reasons(audit)]
     if halves[NO_FIX]["resolved"]:
         metadata.append(Reason(NEGATIVE_CONTROL_RESOLVED, NO_FIX,
-                               "the unmodified tree resolved with no source fix"))
+                               "the unmodified tree resolved with no source fix under "
+                               + _profile_name(profile_id)))
     reasons = list(metadata)
     if not halves[GOLD]["resolved"]:
         reasons.append(Reason(POSITIVE_CONTROL_NOT_RESOLVED, GOLD,
@@ -177,7 +203,12 @@ def decide(row, reports, statuses):
         verdict = POSITIVE_CONTROL_FAILED
     else:
         verdict = CONTROLLED
-    return Control(instance_id, verdict, reasons, halves, audit)
+    return Control(instance_id, verdict, reasons, halves, audit, profile_id)
+
+
+def _profile_name(profile_id):
+    """Which lists judged this run, in the words a reader of `control.json` needs."""
+    return f"the bound profile {profile_id}" if profile_id else "the official profile"
 
 
 def _harness_reasons(halves, statuses):
@@ -222,6 +253,30 @@ def _audit_reason(code, audit):
 # --------------------------------------------------------------------------------------
 # what control.json says
 # --------------------------------------------------------------------------------------
+def run_summary(instance_id, official_image_id, official_repo_digests, grader_image, reports,
+                *, binding=None, paid_model_calls=0):
+    """The keys a run itself computes, in the order the published artefacts carry them.
+
+    The five `grading_*`/`selection_*` keys are the derived binding, and they are always
+    present: `grading_manifest_bound` false is the official profile, stated rather than
+    implied, because a reader has to be able to tell which lists were judged. Everything
+    else on the published documents is annotation, and `control_document` keeps it.
+    """
+    binding = binding or {}
+    return {"instance_id": instance_id,
+            "official_image_id": official_image_id,
+            "official_repo_digests": official_repo_digests,
+            "grader_image": grader_image,
+            "paid_model_calls": paid_model_calls,
+            "grading_manifest_bound": bool(binding),
+            "grading_profile_id": binding.get("profile_id"),
+            "selection_sha256": binding.get("selection_sha256"),
+            "parent_selection_sha256": binding.get("parent_selection_sha256"),
+            "grading_rows_sha256": binding.get("grading_rows_sha256"),
+            "controls_passed": controls_passed(reports),
+            "reports": reports}
+
+
 def controls_passed(reports):
     """The conjunction `control.json` has always carried, unchanged in meaning.
 

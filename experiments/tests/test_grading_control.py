@@ -32,6 +32,7 @@ from te_harness.grading_control import (
     decide,
     exit_code,
     report_statuses,
+    run_summary,
 )
 from te_harness.grading_audit import COHERENT, METADATA_INCONSISTENT as AUDIT_INCONSISTENT
 
@@ -287,11 +288,21 @@ def test_the_archived_django_7530_control_is_metadata_inconsistent_with_both_rea
 # --------------------------------------------------------------------------------------
 # what control.json says, and what a re-run may not lose
 # --------------------------------------------------------------------------------------
-_RUN_KEYS = ("instance_id", "official_image_id", "official_repo_digests", "grader_image",
-             "paid_model_calls", "reports")
 _PUBLISHED = os.path.join(_REPO, "..", "docs", "benchmark", "te-workload-136",
                           "grading-control.json")
-_ARCHIVED_CONTROL = os.path.join(_RUN_ROOT, "te136-grading-controls", "control.json")
+_FIXTURE = os.path.join(_REPO, "tests", "fixtures", "django_7530_grading.json")
+_PUBLISHED_DERIVED = os.path.join(_REPO, "..", "docs", "benchmark", "te-workload-136",
+                                  "grading-control-derived-v1.json")
+_BINDING_KEYS = ("grading_manifest_bound", "grading_profile_id", "selection_sha256",
+                 "parent_selection_sha256", "grading_rows_sha256")
+
+
+def test_a_missed_gold_on_a_bound_profile_is_still_the_positive_control():
+    """Binding a derived profile does not turn a fix that missed into a metadata problem."""
+    control = decide(_row(), _reports(gold_resolved=False), _statuses(),
+                     binding={"profile_id": "te-example-grading-v1"})
+    assert control.verdict == POSITIVE_CONTROL_FAILED
+    assert control.profile_id == "te-example-grading-v1"
 
 
 def test_the_legacy_boolean_still_means_exactly_what_it_meant():
@@ -302,43 +313,48 @@ def test_the_legacy_boolean_still_means_exactly_what_it_meant():
     assert controls_passed(_reports(gold_applied=False)) is False
 
 
-def test_a_rerun_cannot_drop_the_hand_added_keys_of_the_published_control():
-    """`grading-control.json` carries three keys the script never writes.
+@pytest.mark.parametrize("path", [_PUBLISHED, _PUBLISHED_DERIVED],
+                         ids=["official", "derived"])
+def test_a_rerun_keeps_every_published_key_byte_for_byte(path):
+    """Both published controls are annotated after the run; a re-run must drop nothing.
 
-    A re-run into the same directory used to rewrite `control.json` with the seven keys it
-    computes, so `scope`, `raw_artifacts_root` and `artifact_sha256` -- added by hand after
-    the only container run -- would vanish without a word. Every key the destination
-    already has must survive byte for byte, and the new verdict must be this run's.
+    The official document carries ten keys, three of which (`scope`,
+    `raw_artifacts_root`, `artifact_sha256`) no run computes; the derived one carries 24,
+    twelve of them the run's own and five of those the profile binding. Rebuilding each
+    from its own run data has to reproduce every one of them, value for value.
     """
-    with open(_PUBLISHED, encoding="utf-8") as handle:
+    with open(path, encoding="utf-8") as handle:
         published = json.load(handle)
-    if not os.path.exists(_ARCHIVED_CONTROL):
-        pytest.skip(f"the archived control.json is not in this checkout: {_ARCHIVED_CONTROL} "
-                    "is missing; point TE_NATIVE_RUN_ROOT at a checkout that holds it")
-    with open(_ARCHIVED_CONTROL, encoding="utf-8") as handle:
-        run = json.load(handle)
-
-    summary = {key: run[key] for key in _RUN_KEYS}
-    summary["controls_passed"] = controls_passed(summary["reports"])
-    row, reports, statuses = _archived()
-    document = control_document(published, summary, decide(row, reports, statuses))
+    bound = published.get("grading_manifest_bound") is True
+    reports = published["reports"]
+    row = _derived_row() if bound else _official_row()
+    binding = _binding_of(published) if bound else None
+    control = decide(row, reports,
+                     {half: report_statuses(report) for half, report in reports.items()},
+                     binding=binding)
+    summary = run_summary(published["instance_id"], published["official_image_id"],
+                          published["official_repo_digests"], published["grader_image"],
+                          reports, binding=binding)
+    document = control_document(published, summary, control)
 
     assert set(published) <= set(document)
     for key in published:
         assert json.dumps(document[key], sort_keys=True) == json.dumps(published[key],
                                                                        sort_keys=True), key
-    assert document["verdict"] == METADATA_INCONSISTENT
-    assert [reason["code"] for reason in document["reasons"]] == [
-        "unscored_test_patch_test", "fail_to_pass_passes_at_base", "negative_control_resolved"]
+    # Which profile was judged is always stated, on the official document too.
+    assert set(_BINDING_KEYS) <= set(document)
+    assert document["grading_manifest_bound"] is bound
+    assert document["verdict"] == (CONTROLLED if bound else METADATA_INCONSISTENT)
 
 
 def test_a_document_is_built_from_nothing_when_the_destination_is_empty():
     """No previous document, no problem: the run's keys and the verdict, nothing invented."""
-    summary = {key: None for key in _RUN_KEYS}
-    summary["controls_passed"] = controls_passed(summary["reports"])
-    control = decide(_row(), _reports(), _statuses())
+    reports = _reports()
+    summary = run_summary("example__example-1", None, None, None, reports)
+    control = decide(_row(), reports, _statuses())
     document = control_document(None, summary, control)
-    assert set(document) == set(_RUN_KEYS) | {"controls_passed", "verdict", "reasons", "halves"}
+    assert set(document) == set(summary) | {"verdict", "reasons", "halves"}
+    assert set(_BINDING_KEYS) <= set(document)
     assert document["verdict"] == CONTROLLED
     assert document["reasons"] == []
 
@@ -364,3 +380,115 @@ def test_a_report_becomes_the_status_map_of_its_log():
 def test_the_process_exits_zero_only_for_controlled(verdict, expected):
     """The published lane has always refused with 1; a named verdict does not add codes."""
     assert exit_code(Control("example__example-1", verdict)) == expected
+
+
+# --------------------------------------------------------------------------------------
+# which profile was judged: the official lists, or the derived ones that correct them
+# --------------------------------------------------------------------------------------
+# `grading_audit` NAMES the violation (`unscored_test_patch_test`,
+# `fail_to_pass_passes_at_base`) and `derive_te_grading` CORRECTS it in a derived profile.
+# The control must say which of the two it judged, because the same two runs mean opposite
+# things under each: an unmodified tree that resolves is a broken instance on the official
+# row and a broken run on the derived one.
+def _official_row():
+    with open(_FIXTURE, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def _derived_row():
+    from scripts.derive_te_grading import apply_django_fix
+    return apply_django_fix(_official_row())
+
+
+def _binding_of(published):
+    return {"profile_id": published["grading_profile_id"],
+            "selection_sha256": published["selection_sha256"],
+            "parent_selection_sha256": published["parent_selection_sha256"],
+            "grading_rows_sha256": published["grading_rows_sha256"]}
+
+
+def test_the_published_official_profile_is_metadata_inconsistent_unnamed_as_it_is():
+    """No derived manifest bound, and the official row reproduces the anomaly.
+
+    The row and the reports are both committed, so this case never skips: it is the
+    published observation, and the reason's detail has to say which profile produced it.
+    """
+    with open(_PUBLISHED, encoding="utf-8") as handle:
+        published = json.load(handle)
+    reports = published["reports"]
+    control = decide(_official_row(), reports,
+                     {half: report_statuses(report) for half, report in reports.items()})
+
+    assert control.verdict == METADATA_INCONSISTENT
+    assert control.profile_id is None
+    assert [reason.code for reason in control.reasons] == [
+        "unscored_test_patch_test", "fail_to_pass_passes_at_base", "negative_control_resolved"]
+    assert "official" in control.reasons[2].detail
+
+
+def test_the_published_derived_profile_is_controlled():
+    """The authorised correction, judged: the same two runs now pass, on the derived row.
+
+    `apply_django_fix` puts the modified regression test in `FAIL_TO_PASS` and moves the
+    test that already passed into `PASS_TO_PASS`, so the unmodified tree no longer
+    resolves and the reference patch does. Both halves are the committed derived report.
+    """
+    with open(_PUBLISHED_DERIVED, encoding="utf-8") as handle:
+        published = json.load(handle)
+    reports = published["reports"]
+    control = decide(_derived_row(), reports,
+                     {half: report_statuses(report) for half, report in reports.items()},
+                     binding=_binding_of(published))
+
+    assert control.verdict == CONTROLLED
+    assert control.reasons == ()
+    assert control.profile_id == published["grading_profile_id"]
+    assert control.halves["no-fix"]["resolved"] is False
+    assert control.halves["gold"]["resolved"] is True
+
+
+def test_the_audit_judges_the_row_the_containers_were_given():
+    """The link between the two modules, as behaviour: name it, then correct it.
+
+    On the official row the audit refuses (`unscored_test_patch_test`, and
+    `fail_to_pass_passes_at_base` once the log is available); on the derived row it is
+    coherent. The control reports the audit's verdict for the row in force, so a reader
+    can see which vocabulary applied to which profile.
+    """
+    with open(_PUBLISHED, encoding="utf-8") as handle:
+        official_reports = json.load(handle)["reports"]
+    with open(_PUBLISHED_DERIVED, encoding="utf-8") as handle:
+        derived_published = json.load(handle)
+    derived_reports = derived_published["reports"]
+
+    official = decide(_official_row(), official_reports,
+                      {half: report_statuses(report)
+                       for half, report in official_reports.items()})
+    derived = decide(_derived_row(), derived_reports,
+                     {half: report_statuses(report) for half, report in derived_reports.items()},
+                     binding=_binding_of(derived_published))
+
+    assert official.audit.verdict == AUDIT_INCONSISTENT
+    assert official.audit.violations == ("unscored_test_patch_test",
+                                        "fail_to_pass_passes_at_base")
+    assert derived.audit.verdict == COHERENT
+    assert derived.audit.violations == ()
+
+
+def test_a_bound_profile_that_still_resolves_at_base_is_named_by_its_profile():
+    """A derived profile that does not discriminate is still `metadata_inconsistent`.
+
+    The distinction from the official case is the reason's detail, not the verdict: with a
+    manifest bound, the reader has to know which profile failed to separate the two halves.
+    """
+    with open(_PUBLISHED_DERIVED, encoding="utf-8") as handle:
+        published = json.load(handle)
+    reports = json.loads(json.dumps(published["reports"]))
+    reports["no-fix"]["resolved"] = True
+    control = decide(_derived_row(), reports,
+                     {half: report_statuses(report) for half, report in reports.items()},
+                     binding=_binding_of(published))
+
+    assert control.verdict == METADATA_INCONSISTENT
+    assert published["grading_profile_id"] in control.reasons[0].detail
+    assert [reason.code for reason in control.reasons] == ["negative_control_resolved"]

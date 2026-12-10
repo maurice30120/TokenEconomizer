@@ -3,11 +3,16 @@
 
 The host only orchestrates containers. Keep --out outside git: it holds answer keys.
 
+Pass --grading-manifest to bind an explicitly derived grading file: its rows digest,
+profile identity, selection fingerprint and target grader-fields hash are checked here,
+before any container starts. Without it the original official controls are reproduced.
+
 The run concludes with one named verdict from `te_harness.grading_control` -- `controlled`,
-`metadata_inconsistent`, `positive_control_failed` or `harness_failed` -- with the reasons
-that produced it, so a refusal says WHICH half failed and WHY. `controls_passed` keeps its
-old meaning beside it, and every key `control.json` already had is carried over, because
-the published artefact is annotated by hand after the only container run.
+`metadata_inconsistent`, `positive_control_failed` or `harness_failed` -- decided on the row
+the containers were ACTUALLY given, with the reasons that produced it, so a refusal says
+which profile was judged and WHY. `controls_passed` keeps its old meaning beside it, and
+every key `control.json` already had is carried over, because both published artefacts are
+annotated after the run.
 
 Exit 0 only for `controlled`; 1 otherwise, the one refusal code this lane has always used.
 """
@@ -17,11 +22,13 @@ from pathlib import Path
 import subprocess
 import sys
 
-sys.path[:0] = [str(Path(__file__).resolve().parents[1])]
+sys.path[:0] = [str(Path(__file__).resolve().parents[1]),
+                str(Path(__file__).resolve().parents[2])]
 
 from te_bench.workloads import swebench_image_tag
+from scripts.derive_te_grading import verify_grading_binding
 from te_harness.grading_control import (control_document, controls_passed, decide,  # noqa: E402
-                                        exit_code, report_statuses)
+                                        exit_code, report_statuses, run_summary)
 
 
 PREPARE = '''
@@ -57,8 +64,20 @@ def run(command, **kwargs):
     return subprocess.run(command, check=True, **kwargs)
 
 
+def bind_grading(grading, manifest_path, instance):
+    """Refuse an explicitly supplied manifest that does not bind this grading file."""
+    path = Path(manifest_path)
+    if not path.is_file():
+        raise SystemExit(f'grading-manifest: not found: {path}; refusing to run unbound')
+    try:
+        return verify_grading_binding(json.loads(Path(grading).read_text()),
+                                      json.loads(path.read_text()), instance)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+
+
 def instance_row(path, instance_id):
-    """The instance's own official grading row -- the one the containers are given."""
+    """The instance's own grading row -- the one the containers are given, derived or not."""
     rows = json.loads(Path(path).read_text())
     if isinstance(rows, dict):
         return rows.get(instance_id) or {}
@@ -79,7 +98,11 @@ def main():
     ap.add_argument('--instance', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--grader-image', required=True, help='use the recorded image ID/digest')
+    ap.add_argument('--grading-manifest',
+                    help='public derived manifest binding an explicitly derived grading file')
     args = ap.parse_args()
+    binding = bind_grading(args.grading, args.grading_manifest, args.instance) \
+        if args.grading_manifest else None
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     grading = Path(args.grading).resolve()
@@ -105,15 +128,15 @@ def main():
     run([*grader, SCORE, args.instance], timeout=300)
     reports = json.loads((out / 'reports.json').read_text())
     control = decide(instance_row(grading, args.instance), reports,
-                     {half: report_statuses(report) for half, report in reports.items()})
-    summary = {'instance_id': args.instance, 'official_image_id': image_id,
-               'official_repo_digests': image.get('RepoDigests'),
-               'grader_image': args.grader_image, 'paid_model_calls': 0,
-               'controls_passed': controls_passed(reports), 'reports': reports}
+                     {half: report_statuses(report) for half, report in reports.items()},
+                     binding=binding)
+    summary = run_summary(args.instance, image_id, image.get('RepoDigests'),
+                          args.grader_image, reports, binding=binding)
     document = control_document(previous_document(out / 'control.json'), summary, control)
     (out / 'control.json').write_text(json.dumps(document, indent=2) + '\n')
-    print(json.dumps({k: document[k] for k in ('instance_id', 'controls_passed', 'verdict',
-                                               'paid_model_calls')}))
+    print(json.dumps({k: document[k] for k in ('instance_id', 'grading_manifest_bound',
+                                               'grading_profile_id', 'controls_passed',
+                                               'verdict', 'paid_model_calls')}))
     return exit_code(control)
 
 
