@@ -7,6 +7,12 @@ Décision et contrôles du **10 décembre 2026**. Aucun appel modèle payant.
 > `django__django-7530`. Un workload gelé, un provider scripté ou une preuve technique sur un autre
 > corpus ne qualifient pas cette campagne.
 >
+> **Deux profils de grading, aucun ne qualifie la campagne.** Les listes officielles restent
+> intactes et leur contrôle reproduit toujours l'anomalie ; un profil **dérivé** en corrige une
+> seule instance et passe ses deux contrôles sans-agent. Cela répond à la question de cohérence du
+> grading, pas à celle de l'exécution : quatre bras, persistance/reprise et plusieurs cycles natifs
+> sur TE restent non qualifiés.
+>
 > **Cette page n'autorise aucune dépense.** Elle relie des décisions, des étapes et des rapports ;
 > elle ne remplace ni un plan d'exécution chiffré, ni un accord de budget, ni la qualification #136.
 
@@ -59,15 +65,18 @@ Le manifeste fait foi pour les faits — liste, ordre, empreintes, versions, sou
 `docs/benchmark/te-workload-136/manifest.json`, avec
 [`te-workload-136/README.md`](te-workload-136/README.md) pour la décision et
 [`swebench-cl-136/README.md`](swebench-cl-136/README.md) pour l'inventaire documentaire. Cette page
-ne recalcule ni les comptes ni les empreintes.
+ne recalcule ni les comptes ni les empreintes. Le profil de grading dérivé a son propre manifeste,
+[`te-workload-136/manifest-derived-v1.json`](te-workload-136/manifest-derived-v1.json) : celui des
+277 tâches n'est pas modifié, et le dérivé porte une empreinte de sélection distincte, reliée à
+celle de l'original.
 
 ## Ordre de progression
 
 | Étape | Tickets existants | Critère de passage | État | Bloqueur |
 | --- | --- | --- | --- | --- |
-| 1. Qualification TE/Vibe | #136 ; PR #150 en brouillon | Résoudre la provenance/cohérence du grading officiel avec contrôles négatif/positif corrects ; compléter quatre bras, persistance/reprise et plusieurs cycles natifs suivis de tâches ultérieures. Aucun contournement par exclusion silencieuse ou listes de tests inventées. | bloqué | Le contrôle négatif du grader annonce un faux succès sur `django__django-7530` ([preuves](te-workload-136/README.md)) |
+| 1. Qualification TE/Vibe | #136 ; PR #150 en brouillon | Cohérence du grading traitée hors ligne aussi loin qu'elle peut l'être : listes officielles intactes, leur contrôle reproduit toujours l'anomalie, et un **profil dérivé** explicite corrige la seule instance — régression dans `FAIL_TO_PASS`, test déjà passant dans `PASS_TO_PASS` — lié avant tout conteneur par un manifeste à empreinte de sélection neuve, reliée à celle de l'original, avec `resolved=false` sans correctif et `resolved=true` avec le patch de référence ([page](te-workload-136/README.md)). Restent les quatre bras, la persistance/reprise et plusieurs cycles natifs suivis de tâches ultérieures. Aucun contournement par exclusion silencieuse ou listes de tests inventées. | bloqué | L'exécution elle-même : aucun des quatre bras au-delà de la baseline observée, ni cadence, ni persistance, ni reprise sur TE. Le grading **officiel** reste refusé sur `django__django-7530` ([preuves](te-workload-136/README.md)) |
 | 1 bis. Mesure réelle de référence | Volet #121, campagne #133 à découper explicitement | Après qualification et validation du plan d'exécution, des critères d'analyse et du budget, commencer par le dépôt pilote complet, quatre bras et seed 0. Aucun changement de digest/prompt. Publier mesures et traces avant sélection des variantes. #131 ne bloque pas cette référence : sa dépendance concerne les choix expérimentaux ultérieurs. | bloqué | Étape 1, puis un [plan d'exécution chiffré](campaign-plan-151/README.md) et un budget validés |
-| 2. Rejeux hors ligne | #130 et #49 | Rapports à entrées identiques sur traces représentatives attestées ; A–I et budgets de commentaires comparés séparément, sans appel modèle. Les traces scriptées prouvent le fonctionnement technique, pas un comportement représentatif de Vibe ; si des traces réelles manquent, consigner le besoin et chiffrer une collecte distincte avant exécution. | ouvert | Aucun ticket bloquant ; exige des traces représentatives attestées — le corpus du 6 décembre est un diagnostic mono-fichier |
+| 2. Rejeux hors ligne | #130 et #49 | Rapports à entrées identiques sur traces représentatives attestées ; A–I et budgets de commentaires comparés séparément, sans appel modèle. Le rejeu A–G existe sur une **fixture déclarée** de quatre cycles ; sur le corpus attesté il ne peut que nommer une absence — **28 transcriptions sur 28** manquantes dans un checkout propre — donc aucun chiffre A–G sur traces réelles et aucune variante recommandée. Ce qui est publié est cette absence nommée et un besoin de collecte chiffré. Les traces scriptées prouvent le fonctionnement technique, pas un comportement représentatif de Vibe. | ouvert | Aucun ticket bloquant ; exige des traces représentatives attestées — le corpus du 6 décembre est un diagnostic mono-fichier dont les traces sont hors git (#129 AC4) |
 | 3. Arbitrage | #131 | Variantes retenues ou aucune, digest et contrôle de référence désignés, budgets chiffrés et décision consignée. | bloqué | #130 |
 | 4. Générations réelles | #132 | Deux rapports séparés, sélection puis prompt à digest constant, modèle/entrées/cadence appariés, juge externe unique à l'aveugle. | bloqué | #130, et #131 pour les variantes retenues |
 | 5. Extension et comparaisons de campagne | #133, volet #121 | Compléter la référence et les comparaisons retenues selon les budgets validés ; quatre bras/seeds sur TE ; tous les résultats et coûts publiés. Les variantes attendent #131 et les preuves pertinentes de #132. Si l'existant est retenu, aucune génération expérimentale n'est requise pour poursuivre sa référence. | bloqué | #136, puis budget validé |
@@ -112,13 +121,33 @@ comme telle.
 **Bloqué.** #133 et #126 par #136 ; #132 et #131 par #130. La PR #150 est en brouillon et son
 provider scripté n'établit aucun résultat de résolution modèle.
 
+**Mesuré hors ligne.** Un audit a parcouru les 277 tâches TE, hors Docker et hors réseau, avec les
+deux exports épinglés : **251 `coherent`**, **16 `metadata_inconsistent`**, **10
+`insufficient_evidence`** ([Calibration](te-workload-136/README.md#calibration)). Il établit, ligne
+par ligne, si les listes scorées peuvent exprimer le test que le `test_patch` modifie, et il nomme
+les lignes où la donnée manque au lieu de les compter comme cohérentes. Il n'exécute aucun test de
+tâche, ne qualifie aucun bras, et ne modifie aucune liste, aucun ordre, aucun JSON. La mesure a fait
+démoter un invariant de gate à signal — `unscored_test_patch_test`, pour la seule forme où le
+`test_patch` se contente d'**ajouter** un test voisin ; les deux formes restent mesurées et
+publiées.
+
+**Verdicts nommés.** Le contrôle négatif/positif ne rend plus un booléen nu : il nomme un verdict,
+et ce verdict dit **quel profil** il a jugé
+([`grading_control.py`](../../experiments/te_harness/grading_control.py)). `controlled` sur le
+profil dérivé, `metadata_inconsistent` sur le profil officiel ; `positive_control_failed` et
+`harness_failed` sont les deux autres issues. **Aucune voie conteneur n'a été relancée** : ces
+verdicts sont rendus sur les rapports déjà publiés, et la clé `verdict` n'est donc pas encore écrite
+dans un `control.json` publié.
+
 **Ouvert.** Les volets #121, #122 et #120 ; #124, #125, #127 et #130 ; #136 comme prérequis. Pi
 reste différé : #123, #134, #135, #145, #147. #138 est une exploration séparée, non bloquante,
 soumise à arbitrage.
 
-**Prochaine action libre : le contrôle de cohérence du grading (#136), sans appel payant** —
-résoudre la provenance du `FAIL_TO_PASS`, faire passer les contrôles négatif et positif sur un
-snapshot officiel adéquat, sans exclure silencieusement la tâche ni modifier ses listes.
+**Prochaine action libre : compléter la qualification d'exécution sur TE (#136), sous Docker, avec
+un provider scripté et sans appel payant** — les quatre bras natifs, la persistance/reprise entre
+les tâches et plusieurs cycles natifs suivis de tâches ultérieures. La provenance du grading n'est
+plus la question ouverte : elle est traitée hors ligne aussi loin qu'elle peut l'être, par deux
+profils qui ne qualifient rien.
 
 ## Rapports
 
@@ -128,7 +157,7 @@ dernières colonnes se lisent ensemble.
 
 | Page | Ce qu'elle prouve | Ce qu'elle ne prouve pas |
 | --- | --- | --- |
-| [`te-workload-136/README.md`](te-workload-136/README.md), avec [`manifest.json`](te-workload-136/manifest.json), [`qualification.json`](te-workload-136/qualification.json), [`grader-preflight.json`](te-workload-136/grader-preflight.json), [`grading-control.json`](te-workload-136/grading-control.json) et [`native-probe.json`](te-workload-136/native-probe.json) | La décision du 10 décembre : 277 tâches figées, ordre, sources et empreintes ; les contrôles négatif et positif du grader sur `django__django-7530` ; une conversation native baseline sous Docker | La qualification d'exécution (`execution_qualified: false`) ; un second bras ; une cadence, une persistance et une reprise sur TE ; un coût fournisseur |
+| [`te-workload-136/README.md`](te-workload-136/README.md), avec [`manifest.json`](te-workload-136/manifest.json), [`provenance.json`](te-workload-136/provenance.json), [`manifest-derived-v1.json`](te-workload-136/manifest-derived-v1.json), [`grading-control.json`](te-workload-136/grading-control.json), [`grading-control-derived-v1.json`](te-workload-136/grading-control-derived-v1.json), [`qualification.json`](te-workload-136/qualification.json), [`grader-preflight.json`](te-workload-136/grader-preflight.json) et [`native-probe.json`](te-workload-136/native-probe.json) | La décision du 10 décembre : 277 tâches figées, ordre, sources et empreintes ; les deux profils de grading — l'officiel, dont le contrôle reproduit l'anomalie sur `django__django-7530`, et le dérivé, lié par son manifeste et dont les contrôles sans-agent passent (`resolved=false` sans correctif, `resolved=true` avec le patch de référence) ; la calibration de l'audit sur les 277 ; le verdict nommé de chaque contrôle ; une conversation native baseline sous Docker | La qualification d'exécution (`execution_qualified: false`) ; un second bras ; une cadence, une persistance et une reprise sur TE ; un coût fournisseur. Le profil dérivé n'est comparable à aucun score officiel |
 | [`swebench-cl-136/README.md`](swebench-cl-136/README.md) | L'inventaire documentaire et le remplacement du scénario CL par les 277 tâches TE, avec les six dépôts et leurs nombres. **Son titre se lit à l'envers** : le corps dit TE principal, CL secondaire | Aucune exécution : aucun test ni benchmark n'y a été lancé, et sa partie antérieure au 10 décembre précède la qualification |
 | [`swebench-cl-136/candidate-manifest.json`](swebench-cl-136/candidate-manifest.json) | Le manifeste candidat du workload TE (`status: candidate_not_execution_authorized`), épinglé à `te-workload-136/manifest.json` par un test | Ni un gel ni une qualification : le gel est dans `te-workload-136/manifest.json` |
 | [`swebench-cl-136/cl-selection-report.md`](swebench-cl-136/cl-selection-report.md) et [`cl-candidate-manifest.json`](swebench-cl-136/cl-candidate-manifest.json) | L'analyse CL secondaire : 232 tâches, leur ordre officiel, l'intersection de 170 | Un corpus principal, ni la qualification des transitions dans l'ordre TE |
@@ -144,6 +173,7 @@ dernières colonnes se lisent ensemble.
 | [`vibe-knowledge-retrospective-2026-12-07.md`](vibe-knowledge-retrospective-2026-12-07.md) | L'observation du 7 décembre : dans les trois paires où des cartes ont été livrées, les deux bras ont lu les mêmes fichiers parce que les prompts les imposaient | Un effet des cartes, ni une mesure de rentabilité |
 | [`knowledge-cut-proposal-2026-12-08.md`](knowledge-cut-proposal-2026-12-08.md) | Une proposition de coupure 1-16 / 17-20 avec son garde anti-fuite. **Page gelée, arbitrage en cours** ; sa ligne « ticket #114 bloqué » précède la fermeture de #114 | Une décision : la confirmation du mainteneur est encore en attente |
 | [`swe-bench-second-milestone.md`](swe-bench-second-milestone.md) | Le cadrage historique de SWE-Bench comme second workload (#81, sous #29 et #76). **Page gelée, décision en attente** | Le workload TE : la page ne mentionne pas les 277 tâches et précède la décision du 10 décembre |
+| [`digest-variants-130/README.md`](digest-variants-130/README.md), avec [`report.json`](digest-variants-130/report.json) | La comparaison A–G à entrées identiques — fenêtre, plafond et quatre cycles — sur une **fixture déclarée**, écrite pour l'occasion ; le garde de refus mesuré cycle par cycle ; et l'absence nommée du corpus attesté : **28 transcriptions sur 28** manquantes dans un checkout propre, donc aucun chiffre A–G sur traces réelles et aucune variante recommandée | Rien sur du code réel : la fixture ne représente aucun dépôt, la fenêtre de 8 sessions n'est jamais atteinte, aucun dollar par variante n'existe, et adopter une variante est #131. Rejeu sur l'hôte, sans Docker |
 | [`campaign-plan-151/README.md`](campaign-plan-151/README.md) | Le plan préalable à toute exécution réelle : les valeurs à figer (celles que la section suivante liste) et le contrôleur qui rend un verdict nommé ; son statut exact est dans la page | Rien d'exécuté : un plan ne mesure pas, et il n'autorise aucune dépense à lui seul |
 
 Hors du répertoire, trois références de cadre : [`../../GLOSSARY.md`](../../GLOSSARY.md),
@@ -176,6 +206,9 @@ Cette page ne crée pas d'artefact de ledger pour combler l'écart ; elle consta
   que l'appariement n'est pas établi.
 - **Le faux succès concerne une instance et les snapshots observés.** Il ne s'étend ni aux 276
   autres tâches, ni aux anciennes cellules, sans vérification.
+- **Un profil dérivé n'est pas une exécution qualifiée.** Corriger les deux listes scorées d'une
+  seule instance, avec un manifeste lié et des contrôles sans-agent verts, ne qualifie ni un bras,
+  ni une cadence, ni une reprise, et ne rend aucun score comparable à l'officiel.
 - Aucun coût fournisseur n'est déduit d'un provider scripté, et aucune preuve insuffisante ne vaut
   preuve d'absence de régression.
 
