@@ -520,6 +520,8 @@ prefix, for the Docker suite), plus #143's `TE_SWEBENCH_PULL`, `TE_SWEBENCH_PLAT
 
 ## The Web-Bench control, in Docker (#146): the historical lane, containerised
 
+> **Superseded framing (#136).** SWE-Bench-CL is the secondary documentary comparison; the principal campaign workload is the 277 TE tasks of [docs/benchmark/te-workload-136/README.md](../docs/benchmark/te-workload-136/README.md).
+
 Web-Bench stays what it has always been here: a **historical, technical control**. It says whether
 a mechanism runs at all against a real browser benchmark, and nothing about value on the
 operation — that is the SWE-Bench-CL measurement and it is a different lane. What #146 changes is
@@ -603,6 +605,8 @@ On this machine (macOS, Docker 29.5.2, the pinned `tokeneconomizer-vibe-native` 
   the scripted agent answered with no files — and that is reported as it happened, not repaired.
 
 ### What it does not prove
+
+> **Superseded framing (#136).** SWE-Bench-CL is the secondary documentary comparison; the principal campaign workload is the 277 TE tasks of [docs/benchmark/te-workload-136/README.md](../docs/benchmark/te-workload-136/README.md).
 
 - **Not a Web-Bench score.** The free proof answers from a scripted provider and a one-file
   workspace; the real evaluator run above graded a task the agent deliberately left unanswered.
