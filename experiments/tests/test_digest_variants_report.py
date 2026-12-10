@@ -525,3 +525,34 @@ def test_every_counter_report_json_could_not_measure_is_null_with_its_reason():
     text = _page()
     assert "28 of 28" in text
     assert "cycles: []" in text
+
+
+def test_the_committed_report_is_what_one_invocation_writes(tmp_path):
+    # The point of the whole writer: `report.json` beside the page is a COMMAND's output, not a
+    # document assembled by hand from two runs. Regenerating it here and comparing the bytes is
+    # what keeps it one: a field the writer stops emitting, a key order that drifts, a timestamp
+    # that creeps in, or an absence block gathered by a second invocation all fail on the next run.
+    # The comparison folds CRLF (this clone's `core.autocrlf=true`); the bytes git stores are LF.
+    out = tmp_path / "published"
+    variants.main(["--publish", str(out),
+                   "--fixtures", _require(_FIXTURE, "the declared fixture"),
+                   "--manifest", _require(_MANIFEST, "the attested manifest")])
+    written = (out / "report.json").read_bytes().replace(b"\r\n", b"\n")
+    committed = open(_REPORT, "rb").read().replace(b"\r\n", b"\n")
+    assert written == committed, (
+        "the committed report.json is not what the harness publishes: regenerate it with\n"
+        "  python experiments/scripts/replay_digest_variants.py --publish "
+        "docs/benchmark/digest-variants-130 --fixtures "
+        "experiments/tests/fixtures/digest-variants-cycles.json --manifest "
+        "docs/benchmark/vibe-20261206/manifest.json")
+
+
+def test_publish_refuses_to_invent_the_absence_it_did_not_gather(tmp_path):
+    # The absence block is a measurement of the attested corpus, so it is gathered by the same
+    # invocation. A publish run that was not given the manifest has no presence counters, and it
+    # exits rather than publishing an absence nobody looked at.
+    with pytest.raises(SystemExit) as exit_info:
+        variants.main(["--publish", str(tmp_path / "published"),
+                       "--fixtures", _require(_FIXTURE, "the declared fixture")])
+    assert "absence" in str(exit_info.value)
+    assert not (tmp_path / "published" / "report.json").exists()

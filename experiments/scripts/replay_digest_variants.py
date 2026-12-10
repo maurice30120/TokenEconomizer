@@ -46,10 +46,24 @@ Usage:
     python experiments/scripts/replay_digest_variants.py \
         --manifest docs/benchmark/vibe-20261206/manifest.json --root CORPUS --out /tmp/replay-130
 
-Writes one JSON document (counters and examples, no transcript content) to `--out/report.json`
-and prints the comparison. Diagnostic only: nothing is committed, and the corpus is only read.
+    # the PUBLISHED document: the one docs/benchmark/digest-variants-130/report.json holds
+    python experiments/scripts/replay_digest_variants.py --publish \
+        docs/benchmark/digest-variants-130 \
+        --fixtures experiments/tests/fixtures/digest-variants-cycles.json \
+        --manifest docs/benchmark/vibe-20261206/manifest.json
+
+`--out` writes the diagnostic document -- counters and examples, no transcript content -- to
+`--out/report.json` and prints the comparison: nothing is committed, and the corpus is only read.
+`--publish` is the ONLY writer of the published shape the page ships. It gathers both halves of
+that document in one invocation -- the fixture's comparison and the attested corpus's absence -- so
+no second run contributes a byte to it, and it is timestamp-free and machine-free (repo-relative
+paths, `sha256` of the bytes git stores) so the committed file stays byte-identical across
+checkouts. `experiments/tests/test_digest_variants_report.py` regenerates it and demands the same
+bytes. The absence block is a measurement of the attested corpus: `--publish` without `--manifest`
+exits rather than publishing an absence nobody looked at.
 """
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -84,6 +98,55 @@ SCHEMA = "digest-variants/1"
 # The four sections the product's own renderer emits, in its order.
 SECTIONS = (("sessions", DIGEST_HEADER), ("excerpts", EXCERPTS_HEADER),
             ("comments", COMMENTS_HEADER), ("signals", SIGNALS_HEADER))
+
+# --- The published document -------------------------------------------------
+# `docs/benchmark/digest-variants-130/report.json` is a versioned derived artefact, and this module
+# is its only writer (`--publish`): one shape, timestamp-free, so the committed file stays
+# byte-identical -- CLAUDE.md's rule for `docs/benchmark/vibe-20261206/manifest.json`, applied to
+# the #130 package. Everything below is what that shape states about itself; none of it is a
+# measurement, so none of it may drift into a run.
+PUBLISHED = "digest-variants-report/1"
+PAGE = "docs/benchmark/digest-variants-130/README.md"
+PUBLISHED_SCRIPT = "experiments/scripts/replay_digest_variants.py"
+PUBLISHED_SIBLINGS = {"fixture_readme": "experiments/tests/fixtures/README.md",
+                      "harness_tests": "experiments/tests/test_replay_digest_variants.py",
+                      "pin_tests": "experiments/tests/test_digest_variants_report.py"}
+# Why a digest is not a plain `sha256` of the file: the rule, not the file's line endings.
+DIGEST_RULE = ("sha256 of the bytes with CRLF folded to LF: the bytes git stores, never the "
+               "checkout's line endings (core.autocrlf=true makes those a property of how the "
+               "file reached the disk); equals `git cat-file blob HEAD:<path>` and needs no git "
+               "to verify")
+# I's absence, stated once: the reason a blocked split has no recoverable volume, in the harness's
+# own document and in the published one, so the two cannot tell a reader different stories.
+SPLIT_REASON = ("a complete read is one file proof with no per-declaration map, and "
+                "`Digest.evidence` has no contract for citing a sub-range of it, so a split by "
+                "symbol needs a product change before it can be measured as a variant (#130's "
+                "open question)")
+# The missing corpus, stated once, for the same reason.
+MISSING_MESSAGE = ("the attested traces are not on this machine, so no variant saw an input: the "
+                   "counters are absent, not zero")
+MISSING_REMEDY = ("run once with TE_KEEP_WORKSPACES=1 so the attempt roots and their transcripts "
+                  "survive the run (see #129 and #137)")
+# The `--out` the page shows beside the absence: a reader's scratch directory, not a path of this
+# machine, so the command the document quotes is the command anyone runs.
+ABSENCE_OUT = "/tmp/replay-130-corpus"
+NO_TOKENS = ("no model call: the fold runs no proposer, so no token count was measured anywhere "
+             "in this replay")
+NO_DOLLARS = ("no paid run per variant exists; the page publishes the measured characters "
+              "(extraits retenus, prompt rendu) and no dollar")
+# The collection estimate of the page's "Un chiffrage de collecte" section, restated as the
+# document's own counters so the two cannot disagree: two Benchmark Series (django 40 + sphinx 44,
+# seed 0, one arm), 84 tasks, and the 17 proposer ticks a cadence of 5 finished conversations
+# schedules over them (ADR-0006, first tick at the 4th conversation).
+COLLECTION = {"status": "proposal_only", "authorises": None,
+              "authorises_reason": "a proposal in a report authorises nothing: the plan must be "
+                                   "approved, the lane qualified (#136) and the budget estimated "
+                                   "before any call",
+              "series": 2, "tasks": 84, "repos": ["django", "sphinx"], "proposer_ticks": 17,
+              "cost_usd_floor": None,
+              "cost_usd_floor_reason": "the only attested unit price is a mono-file calculator "
+                                       "task; a TE task reads a multi-file repository, so the "
+                                       "floor is estimated in the page and never measured here"}
 
 
 def _key(unit):
@@ -781,12 +844,7 @@ def symbolic_split(folds, lines):
         for field in ("dropped_units", "dropped_complete_units", "dropped_extract_chars",
                       "dropped_declarations"):
             total[field] += cycle[field]
-    return {"status": "blocked",
-            "reason": "a complete read is one file proof with no per-declaration map, and "
-                      "`Digest.evidence` has no contract for citing a sub-range of it, so a split "
-                      "by symbol needs a product change before it can be measured as a variant "
-                      "(#130's open question)",
-            "cycles": cycles, "total": total}
+    return {"status": "blocked", "reason": SPLIT_REASON, "cycles": cycles, "total": total}
 
 
 def _refs(units):
@@ -939,6 +997,19 @@ def corpus_presence(lines):
     return counts
 
 
+def _manifest_corpus(args):
+    """The attested corpus behind the absence block: `--manifest`, and `--root`/`--run` if named.
+
+    One reader for the two modes that need it, so the diagnostic run and the published one count
+    the same transcripts and roots: the publish mode's absence is a measurement of this manifest,
+    never a sentence about it.
+    """
+    with open(args.manifest, encoding="utf-8") as fh:
+        manifest = json.load(fh)
+    root = args.root or os.path.dirname(os.path.abspath(args.manifest))
+    return replay.manifest_corpus(manifest, root, args.run), root
+
+
 def load_corpus(args):
     """The fold's inputs, the provenance a report may state, and the host their transcripts use.
 
@@ -956,10 +1027,7 @@ def load_corpus(args):
                   "workdir": workdir, "synthetic": True,
                   "what": "declared edge cases, written from the document; not a run output"}
         return materialise(document, workdir), source, (document.get("host") or "claude")
-    with open(args.manifest, encoding="utf-8") as fh:
-        manifest = json.load(fh)
-    root = args.root or os.path.dirname(os.path.abspath(args.manifest))
-    corpus = replay.manifest_corpus(manifest, root, args.run)
+    corpus, root = _manifest_corpus(args)
     source = {"kind": "manifest", "path": os.path.abspath(args.manifest), "root": root,
               "run": corpus["run"], "role": corpus["role"], "cell": corpus["cell"],
               "series": corpus["key"], "declared": corpus["declared"],
@@ -981,10 +1049,7 @@ def absent_document(source, presence):
                 "attested_attempts": presence["attempts"],
                 "missing_transcripts": presence["transcripts_missing"],
                 "missing_roots": presence["roots_missing"],
-                "message": "the attested traces are not on this machine, so no variant saw an "
-                           "input: the counters are absent, not zero",
-                "remedy": "run once with TE_KEEP_WORKSPACES=1 so the attempt roots and their "
-                          "transcripts survive the run (see #129 and #137)"},
+                "message": MISSING_MESSAGE, "remedy": MISSING_REMEDY},
             "variants": {name: NAMES[name] for name in VARIANTS}, "separate": list(SEPARATE),
             "cycles": [], "totals": {}, "cold_start": None, "later": None,
             "recurrence_marginal": None, "guard": {}, "examples": [],
@@ -1002,6 +1067,143 @@ def write_document(document, out):
     path = os.path.join(out, "report.json")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(text)
+    return path
+
+
+def _relative(path):
+    """A path as the published document states it: relative to this repository when it is inside
+    one, so the same command in another clone writes the same bytes, and absolute only for an input
+    that really does live outside the tree."""
+    full = os.path.abspath(path)
+    return (os.path.relpath(full, REPO).replace(os.sep, "/") if full.startswith(REPO + os.sep)
+            else full.replace(os.sep, "/"))
+
+
+def _file_digest(path):
+    """The digest `DIGEST_RULE` describes: `sha256` of the bytes git stores, never the checkout's.
+
+    `core.autocrlf=true` makes a file's line endings a property of how it reached THIS disk, so
+    hashing raw bytes would record the clone instead of the content. Folding CRLF to LF is
+    `git cat-file blob HEAD:<path>` and needs no git to reproduce.
+    """
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def _counted(source, fields):
+    """The named counters of a mapping, in the order the published tables read them: a projection,
+    so a field the harness adds later cannot leak into a committed shape unnoticed."""
+    return {field: source[field] for field in fields}
+
+
+def _period(block, fields):
+    """One group of cycles as the page reads it: how many, and each variant's kept material and
+    rendered prompt. The harness's own block carries every section and every lost counter; the
+    published one states what the split table prints, so the table and the file cannot disagree
+    about what a period means."""
+    return {"cycles": block["cycles"],
+            "variants": {name: {"kept": _counted(block["variants"][name], fields),
+                                "prompt_chars": block["variants"][name]["prompt_chars"]}
+                         for name in VARIANTS}}
+
+
+def published(measured, presence, fixture, manifest):
+    """The published document: what `docs/benchmark/digest-variants-130/report.json` holds.
+
+    `measured` is `report`'s diagnostic document over the declared fixture, and `presence` is
+    `corpus_presence` over the attested manifest's lines -- both gathered by the caller in ONE
+    invocation, because the published file carries both halves: the comparison, and the absence a
+    reader must not mistake for a measurement.
+
+    Nothing here is computed twice and nothing here is a copy of a run: every counter is a
+    projection of the diagnostic document, every path is repository-relative, every digest is the
+    one `DIGEST_RULE` defines, and no key is a timestamp. That is what lets the committed file stay
+    byte-identical across checkouts and machines.
+    """
+    fields = ("observations", "refs", "symbols", "extract_chars", "chars")
+    material = {field: 0 for field in fields}
+    for cycle in measured["cycles"]:
+        for field in fields:
+            material[field] += cycle["consolidated"][field]
+    return {
+        "schema": PUBLISHED,
+        "page": PAGE,
+        "harness_schema": measured["schema"],
+        "paths": {"script": PUBLISHED_SCRIPT, "fixture": _relative(fixture),
+                  "fixture_readme": PUBLISHED_SIBLINGS["fixture_readme"],
+                  "harness_tests": PUBLISHED_SIBLINGS["harness_tests"],
+                  "pin_tests": PUBLISHED_SIBLINGS["pin_tests"],
+                  "manifest": _relative(manifest)},
+        "digests": {"rule": DIGEST_RULE, "fixture": _file_digest(fixture),
+                    "manifest": _file_digest(manifest)},
+        "window": measured["window"],
+        "budget": measured["budget"],
+        "separate": measured["separate"],
+        # The provenance a reader needs and no path of this machine: what was read, not where.
+        "source": _counted(measured["source"], ("kind", "synthetic", "cycles", "sessions")),
+        "inputs": measured["inputs"],
+        "control_differs_from_the_product": measured["control_differs_from_the_product"],
+        "material": material,
+        "totals": {name: {"kept": _counted(measured["totals"][name], fields),
+                          "lost": _counted(measured["totals"][name]["lost"], RECOVERED),
+                          "recovered": _counted(measured["totals"][name]["recovered"], RECOVERED),
+                          "prompt_chars": measured["totals"][name]["prompt_chars"],
+                          "digest_chars": measured["totals"][name]["digest_chars"],
+                          "sections": measured["totals"][name]["sections"]}
+                   for name in VARIANTS},
+        "cycles": [{"cycle": cycle["cycle"], "name": cycle["name"],
+                    "cold_start": cycle["cold_start"], "window": cycle["window"],
+                    "sessions": cycle["sessions"], "material": cycle["consolidated"],
+                    "variants": {name: {"kept": cycle["variants"][name]["kept"],
+                                        "lost": _counted(cycle["variants"][name]["lost"],
+                                                         RECOVERED),
+                                        "recovered": cycle["variants"][name]["recovered"],
+                                        "prompt_chars": cycle["variants"][name]["prompt_chars"]}
+                                 for name in VARIANTS}}
+                   for cycle in measured["cycles"]],
+        "cold_start": _period(measured["cold_start"], fields),
+        "later": _period(measured["later"], fields),
+        "recurrence_marginal": _counted(measured["recurrence_marginal"],
+                                        ("delta", "per_cycle", "total", "cycles_differing")),
+        "guard": measured["guard"],
+        "slimming": _counted(measured["slimming"], ("cycles", "total")),
+        # I stays blocked and its null keeps its reason, in the key that names the counter.
+        "symbolic_split": {"status": measured["symbolic_split"]["status"],
+                           "total": dict(measured["symbolic_split"]["total"],
+                                         recoverable_extract_chars_reason=SPLIT_REASON)},
+        "prompt_volume": measured["prompt_volume"],
+        "examples": measured["examples"],
+        # The two counters this replay could not measure, each null with the reason beside it: a
+        # zero would read as "measured, and nothing", which neither is.
+        "tokens": None, "tokens_reason": NO_TOKENS,
+        "cost_usd_per_variant": None, "cost_usd_per_variant_reason": NO_DOLLARS,
+        # The attested corpus, counted by the same invocation that folded the fixture.
+        "absence": {"manifest": _relative(manifest),
+                    "command": f"python {PUBLISHED_SCRIPT} --manifest {_relative(manifest)} "
+                               f"--out {ABSENCE_OUT}",
+                    "exit_code": 1, "presence": presence,
+                    # Empty, never zero: nothing was folded here, so no variant kept anything.
+                    "cycles": [], "totals": {},
+                    "message": MISSING_MESSAGE, "remedy": MISSING_REMEDY,
+                    "a_g_figures": None,
+                    "a_g_figures_reason": f"{presence['transcripts_missing']} of "
+                                          f"{presence['attempts']} attested transcripts and "
+                                          f"{presence['roots_missing']} of {presence['attempts']} "
+                                          f"attempt roots are missing: nothing was folded, so no "
+                                          f"A-G counter exists to publish"},
+        "collection": COLLECTION,
+    }
+    return document
+
+
+def write_published(document, out):
+    """Write the published document to `out/report.json`, with the newline a text file in a
+    repository ends with, and nothing else: no timestamp, no path of this machine, no ordering that
+    depends on a dict built in another order."""
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, "report.json")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(document, indent=1) + "\n")
     return path
 
 
@@ -1097,6 +1299,40 @@ def _print_absence(source, presence, stream=None):
           "work", file=stream)
 
 
+def _refuse_a_void_comparison(document):
+    """The two guards that make ANY reading of the comparison possible, whichever mode wrote it:
+    every variant saw identical inputs, and the control is the product's own retention. A published
+    document is no exception -- it is the one a reader is most likely to trust."""
+    if document["inputs"]["differing"] or document["control_differs_from_the_product"]:
+        raise RuntimeError("the variants did not see identical inputs, or A is not the product's "
+                           "retention: the comparison is void")
+    violations = {name: document["guard"][name]["violations"] for name in VARIANTS
+                  if document["guard"][name]["violations"]}
+    if violations:
+        raise RuntimeError(f"a variant made a refused proof citable: {violations}")
+
+
+def publish(args):
+    """The published document, gathered by ONE invocation and written where `--publish` names.
+
+    Two corpora, one run: `--fixtures` is folded for the comparison and `--manifest` is counted for
+    the absence. That is the whole point of the mode -- a published file assembled from two runs is
+    a file no command reproduces -- and it is why `--publish` without `--manifest` exits instead of
+    publishing an absence nobody looked at.
+    """
+    lines, source, host = load_corpus(args)
+    measured = report(lines, host=host, key=(source.get("series") or "replay"), source=source)
+    _refuse_a_void_comparison(measured)
+    absence, _root = _manifest_corpus(args)
+    presence = corpus_presence(absence["lines"])
+    document = published(measured, presence, args.fixtures, args.manifest)
+    path = write_published(document, args.publish)
+    print(f"published {path}: {document['source']['cycles']} cycles folded, "
+          f"{presence['transcripts_missing']} of {presence['attempts']} attested transcripts "
+          f"absent (the absence block is measured, not assumed)")
+    return path
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--fixtures", help="a declarative fixture document to materialise and fold")
@@ -1105,7 +1341,17 @@ def main(argv=None):
     ap.add_argument("--run", help="which run of the manifest to fold, when it names several")
     ap.add_argument("--workdir", help="where a fixture corpus is written (default: a temp dir)")
     ap.add_argument("--out", help="directory for report.json (default: stdout)")
+    ap.add_argument("--publish", metavar="DIR",
+                    help="write the PUBLISHED document to DIR/report.json; needs --fixtures and "
+                         "--manifest, which it gathers in one invocation")
     args = ap.parse_args(argv)
+    if args.publish:
+        if not (args.fixtures and args.manifest):
+            raise SystemExit(
+                "--publish writes the committed document, so it needs both corpora: --fixtures for "
+                "the comparison and --manifest for the absence block it publishes")
+        publish(args)
+        return 0
     if bool(args.fixtures) == bool(args.manifest):
         raise SystemExit("name exactly one corpus: --fixtures for the declared edge cases, "
                          "--manifest for the attested one")
@@ -1127,13 +1373,7 @@ def main(argv=None):
     _print(document, stream=sys.stdout if args.out else sys.stderr)
     if path:
         print(f"-> {path}")
-    if document["inputs"]["differing"] or document["control_differs_from_the_product"]:
-        raise RuntimeError("the variants did not see identical inputs, or A is not the product's "
-                           "retention: the comparison is void")
-    violations = {name: document["guard"][name]["violations"] for name in VARIANTS
-                  if document["guard"][name]["violations"]}
-    if violations:
-        raise RuntimeError(f"a variant made a refused proof citable: {violations}")
+    _refuse_a_void_comparison(document)
     return 0
 
 

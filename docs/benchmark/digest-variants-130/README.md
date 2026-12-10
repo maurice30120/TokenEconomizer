@@ -358,13 +358,25 @@ n'ayant besoin que de traces gardées, pas de quatre bras.
 ```bash
 python experiments/scripts/replay_digest_variants.py \
   --fixtures experiments/tests/fixtures/digest-variants-cycles.json --out /tmp/replay-130
+python experiments/scripts/replay_digest_variants.py --publish docs/benchmark/digest-variants-130 \
+  --fixtures experiments/tests/fixtures/digest-variants-cycles.json \
+  --manifest docs/benchmark/vibe-20261206/manifest.json
 python -m pytest -o addopts='' -q experiments/tests/test_replay_digest_variants.py
 python -m pytest -o addopts='' -q experiments/tests/test_digest_variants_report.py
 ```
 
-Le premier écrit `report.json` dans `--out` et imprime le tableau ; le reste est hors ligne et ne
-touche ni au corpus ni au dépôt. `report.json` de ce dossier ne porte que des compteurs, des
-empreintes `sha256` et des chemins : jamais une transcription, jamais un extrait, jamais un prompt.
+La deuxième commande est **la seule qui écrive `report.json` de ce dossier** : `--publish` est le
+writer unique de la forme publiée, et il rassemble en **une** invocation les deux moitiés du
+document — la comparaison de la fixture et l'absence du corpus attesté. Sans `--manifest` il
+s'arrête au lieu de publier une absence que personne n'a regardée. Le document ne porte ni horodatage
+ni chemin de la machine (chemins relatifs au dépôt, `sha256` des octets que git stocke), donc la
+troisième et la quatrième commande peuvent le régénérer dans un répertoire temporaire et exiger les
+mêmes octets. La première commande, elle, écrit le document **de diagnostic** dans `--out` et
+imprime le tableau : c'est elle qui sert à lire, pas à publier.
+
+Tout cela est hors ligne et ne touche ni au corpus ni au dépôt. `report.json` de ce dossier ne porte
+que des compteurs, des empreintes `sha256` et des chemins : jamais une transcription, jamais un
+extrait, jamais un prompt.
 
 **Ce que les empreintes sont, exactement** — le `sha256` des octets **les fins de ligne ramenées à
 LF**, c'est-à-dire les octets que git stocke, jamais ceux du poste de travail. La règle n'est pas

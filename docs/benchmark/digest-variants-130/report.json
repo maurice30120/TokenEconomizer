@@ -1311,7 +1311,7 @@
    "dropped_extract_chars": 74,
    "dropped_declarations": 1,
    "recoverable_extract_chars": null,
-   "recoverable_extract_chars_reason": "a complete read is one file proof with no per-declaration map and Digest.evidence has no contract for citing a sub-range, so no volume is measured: null, never zero"
+   "recoverable_extract_chars_reason": "a complete read is one file proof with no per-declaration map, and `Digest.evidence` has no contract for citing a sub-range of it, so a split by symbol needs a product change before it can be measured as a variant (#130's open question)"
   }
  },
  "prompt_volume": {
