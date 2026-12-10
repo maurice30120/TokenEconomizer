@@ -1,5 +1,99 @@
 # Reproducing the experiments
 
+## Qualification guard (#148)
+
+Before a benchmark, inspect the [qualification manifest and report](../docs/benchmark/qualification-137/report.md).
+The matrix in `experiments/qualification.json` names the exact agent, runner and configuration;
+an absent or incomplete lane is refused before its factory is imported. This includes custom
+factories. Only the explicit `stub` runner is synthetic. Planning and dry runs show refusals
+without qualifying a lane. No lane is authorized for a campaign: workload #136, full parity
+and budget approval remain separate gates. Pi and other agents need their own proofs.
+
+From the repository root, render or inspect the matrix without launching a model:
+
+```bash
+PYTHONPATH=experiments:. python3 -m te_bench.qualification --manifest
+PYTHONPATH=experiments:. python3 -m te_bench.qualification --write docs/benchmark/qualification-137
+```
+
+All execution checks below use Docker. The native gate fails if Docker, the install, volumes,
+hooks, traces or version parity are missing. It includes the free official Web-Bench evaluator
+control; official SWE-Bench grading requires the opt-in commands in the generated report.
+
+```bash
+bash experiments/scripts/launch/docker_native_smoke.sh
+# Build after the native gate has produced the pinned Vibe image:
+docker build -t te-148-offline-tests experiments/docker/offline-tests
+docker run --rm --user 65534:65534 --network none \
+  -e HOME=/tmp -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory \
+  -e GIT_CONFIG_VALUE_0=/workspace \
+  -v "$PWD:/workspace:ro" -v /dev/null:/workspace/experiments/.env:ro \
+  -w /workspace te-148-offline-tests \
+  python -m pytest -o addopts='' -q -p no:cacheprovider
+```
+
+The read-only checkout and masked local `.env` keep workstation datasets and credentials out
+of offline tests. The unprivileged user exercises permission refusals. Native image builders
+always submit the current plugin, provider and Dockerfile to Docker's layer cache instead of
+accepting an old image merely because its pin tag exists. A timeout during the CLI or during
+completion preserves the containers and diagnostics. See the [Series sequence guide](../docs/benchmark/swebench-cl-sequence.md)
+for resume checkpoints and partial-task refusals. Successful fixtures clean up their own
+containers; incomplete attempts remain for inspection and explicit cleanup.
+
+## Product and benchmark cadences — decision for #137
+
+Latest maintainer decision in the design discussion on 9 December 2026: retain the native
+plugin default of three finished conversations and the historical benchmark cadence of
+five tasks. This supersedes the earlier agreement in that discussion to align both at
+five finished Sessions. Issue #137 has been updated accordingly; the rationale is recorded
+in [ADR-0006](../docs/adr/0006-product-and-benchmark-proposer-cadences.md).
+First qualification preserves the native lifecycle on a lane that already has one
+conversation per task, as detailed below; multi-conversation lanes remain unqualified.
+
+The standard four-arm comparison already configures its three learning arms at five;
+baseline does not propose. Other configuration paths still differ: `KnowledgeConfig`
+defaults to three, while the Codex `envfacts+distiller` profile specifies ten. Profiles
+outside the standard comparison remain unchanged in #137; their settings must not
+silently replace those of the compared arms.
+
+Sequence qualification for #136 must allow several discovery cycles and subsequent tasks
+on which reuse can be observed, with native state retained between tasks. Report tasks,
+finished Sessions and proposer cycles separately, and attest the effective cadence.
+Results at different cadences or counting units must not be presented as equivalent.
+This criterion does not guarantee useful Knowledge or authorize a paid run; the exact
+workload remains to be qualified before it is frozen.
+
+## Docker qualification and Series lifecycle — decisions for #137
+
+Confirmed on 9 December 2026: qualify Vibe first using its real CLI and the existing
+scripted provider path inside Docker, with actual code observations and inter-container
+reuse. Qualify its SWE-Bench integration separately; this first proof does not establish
+SWE-Bench support or coverage for other agents.
+
+Every independent launch starts a distinct Benchmark Series with fresh isolated native
+state, even when project, agent, model, arm and seed match a previous launch. Continuing
+the previous Series requires an explicit resume naming that execution. Keep the native
+repository identity stable within a Series and isolate its state from other Series.
+Resume must reject changes to the workload, agent, model, arm, seed, versions or
+configuration. Before container deletion, wait for native fold, persistence and trace
+export completion with a bounded timeout; on timeout retain state and diagnostics and
+mark the execution incomplete.
+
+Preserve the existing Micro-skills protocol as the reference for Docker parity: retain
+the native shared proposer, lifecycle and triggering rules. Profiles outside the standard
+comparison, including Codex `envfacts+distiller` at ten, remain unchanged in #137; attest
+the standard learning arms' effective configuration and reject silent profile substitution.
+
+The native scheduler counts folds, not benchmark tasks. A configured interval of five
+can correspond to five tasks only on a qualified lane with one native conversation per
+task; it does not promise calls on tasks 5, 10 and 15. Native first-trigger timing and
+eligibility rules remain authoritative. First qualification is restricted to a lane that
+already has one native conversation per task, without changing its retry rules. Lanes
+with multiple conversations per task remain explicitly unqualified for now; do not merge
+sessions, suppress hooks or add another learner to force the historical task-based
+schedule. This restriction does not establish coverage for those other lanes or waive
+their qualification before a campaign.
+
 This directory is the code behind the paper's results: a harness that runs Claude Code, Codex,
 the Copilot CLI, pi and Vibe (Web-Bench), the launchers, and the aggregation scripts. It
 is not part of the plugin; the method is described in the [main README](../README.md).
@@ -11,6 +105,521 @@ is not part of the plugin; the method is described in the [main README](../READM
 | `scripts/` | `launch/` (the launchers), `run_experiment.py` (one arm on one task stream), `aggregate.py` and `compare_arms.py` |
 | `workloads/` | the evaluated task ids: `swebench.json` (277 tasks), `webbench.json` (102), and the security sets |
 | `tests/` | offline tests: no Docker, data or API keys |
+| `docker/` | the Docker native lane: `pins.json`, `vibe-native/Dockerfile`, `provider_server.py`, the scripted provider scripts (`scripts/`), and Docker-only tests (#140, #141) |
+| `te_harness/docker_native/` | the pinned image, the scripted provider, one native session with its completion gate, the export, and the Series that spans containers (#141) |
+
+## The Docker native lane (#140): one real session, and what it proves
+
+Ticket #140 runs the **real Vibe 3.2.1 CLI** in a container against a scripted provider, and
+proves -- from outside the container -- that a real code read was observed by the plugin's native
+path, that the session folded, that the fold saved a row with usage, and that the CLI exported its
+own account before the container was removed. Nothing here calls a paid model.
+
+### Build, once per pin set
+
+```bash
+python3 -c 'import sys; sys.path[:0]=["experiments","."]
+from te_harness.docker_native import build_image, load_pins
+print(build_image(load_pins(), "/tmp/native-image"))'
+```
+
+`build_image` assembles a build context (this checkout's Dockerfile,
+`experiments/docker/provider_server.py`, the plugin the pinned command produces) and builds
+`tokeneconomizer-vibe-native:<pin fingerprint>`. Two runs of one pin set share the image; a
+changed pin set builds a new tag, so an old install is never inherited.
+
+### Pinned versions and where they live
+
+| What | Pinned to | Where |
+|---|---|---|
+| Base image | `python:3.12-slim@sha256:5b5fe805...` (the multi-architecture manifest list digest) | `docker/pins.json` |
+| Interpreter | `3.12`, checked at build time against the image's own `python3` | `docker/pins.json`, `Dockerfile` |
+| CLI | `mistral-vibe==3.2.1` | `docker/pins.json`, `Dockerfile` |
+| Plugin | `scripts/build_plugin.py --vibe` | `docker/pins.json`, `plugin_build` |
+
+`te_harness.docker_native.load_pins()` **refuses** an incomplete set -- a floating tag, a range, a
+missing field, a loopback provider bind -- rather than filling one in, and `Pins.fingerprint()`
+names what a run was built from (the attestation records it as `pins_fingerprint`).
+
+### Smoke: the Docker suite
+
+```bash
+bash scripts/launch/docker_native_smoke.sh                 # all Docker tests
+bash scripts/launch/docker_native_smoke.sh -k one_native   # one of them
+```
+
+The launcher **fails** -- it does not skip -- when `docker` is absent, the daemon is unreachable,
+a pinned file is missing, or the plugin build rule produces no bundle. The suite needs
+`TE_DOCKER_NATIVE=1` (the launcher sets it) and is never collected by `python -m pytest -q`.
+
+| Environment | Effect |
+|---|---|
+| `TE_NATIVE_DEADLINE` | seconds the completion gate waits (default 900) |
+| `TE_DOCKER_BIN` | the docker client to use |
+| `TE_NATIVE_RUN_ROOT` | run directories (default `experiments/.native-runs`) |
+| `TE_NATIVE_KEEP=1` | keep the containers after a completed run, for post-mortem |
+
+### Volumes, and the one thing a run directory must be
+
+Each run gets its own directory and its own user-defined network (`te-<run_id>`):
+
+| Host | Container | Holds |
+|---|---|---|
+| `<run>/vibe` | `/vibe` (`VIBE_HOME`) | the plugin install, `config.toml`, the CLI's unified session journal |
+| `<run>/state` | `/state` (`TOKENECONOMIZER_HOME`) | the plugin's session records, `folded.json`, `ledger.jsonl`, the read digest |
+| `<repo>` | `/workspace/repo` | the checkout the session reads |
+| `<run>/exports` | `/export` | `session-<n>/{export.json,session/}`, the CLI's own export |
+| `<run>/evidence` | `/evidence` | `requests.jsonl` (every request the provider answered), `ready.json` |
+
+The `$VIBE_HOME` mount **shadows** the image's `/vibe`, so the run seeds the install from the
+image's layer before mounting it (`seed_plugin_install`); the preflight then proves, inside the
+container, that the install is there and that all five hooks are registered.
+
+The run root must be a host path the **daemon** carries. `<run>/state` is proved to be a mount by
+writing a token on the host and reading it inside the container: on a colima host a `/tmp` run
+directory is not carried, the probe fails, and the run refuses with `not-a-mount` -- which is why
+the default run root is inside the checkout.
+
+### Cleanup
+
+`te_harness.docker_native.cleanup(run_dir)` gives the CLI's read-only plugin packages their write
+bits back and removes the directory; the suite calls it after each test. Containers and the
+network are removed by `NativeSession.finish()` **after** the export, unless the gate expired or
+`TE_NATIVE_KEEP=1`: then everything is kept and `incomplete.json` says what did not arrive.
+
+### What it does not prove
+
+- **One session.** Series identity and resume (#141), the four arms (#142), SWE-Bench (#143), the
+  technical sequence (#144), Web-Bench (#146) and qualification (#148) are other tickets; this
+  lane's public API is `pins`, `image`, `Provider`, `NativeSession`/`run_session` and `Export`.
+- **The model is scripted.** `requests.jsonl` proves delivery reached a model *request*, not that
+  a model was good: no tariff, quality or campaign claim follows from this lane.
+- **The read-time capture is ephemeral by design.** `knowledge_captures/.../index.json` is written
+  by the `post_tool` hook and **discarded by the fold** (`capture.discard`), so a completed session
+  normally has none left. What the attestation keeps is the fold's digest: a unit
+  `{path, proof.sha256, content}` for `pkg/alpha.py` whose sha256 equals the file's real bytes is
+  the plugin's own record that the read reached the native path. `native-export.json -> captures`
+  reports whatever survived.
+- **The cadence is attested, not exercised.** One session never reaches the proposer's threshold,
+  so this lane proves the defaults are in force (`te config show`: `microskills=off`,
+  `microskills_propose_every=3`, `knowledge=true`) and proves nothing about proposals.
+- **Not run in CI.** Like the `local_vibe` pilot, it needs a daemon and the real CLI.
+
+## The Series A/B (#141): one container learns, another is given it back
+
+Ticket #141 runs two **distinct containers of one Series** and proves, from the files they leave
+outside the containers, that the first learned a Knowledge natively and that the second was given
+it in a **model request**:
+
+* **A** runs five finished native conversations of `experiments/docker/scripts/native_series.py`
+  against a scripted provider. Each conversation reads the real `pkg/alpha.py` of the Series'
+  checkout with Vibe's own `file_system.read_file`, the `post_tool` hook captures the read, the
+  fold absorbs it into the Knowledge digest and, on its **fourth** fold, the native shared proposer
+  (`knowledge.fold.SharedProposer`) makes its one paid call. The scripted model answers with a
+  candidate citing the digest ref it was shown; the engine resolves that ref, hashes the file and
+  admits the entry as `ACTIVE` -- an admission the harness never writes.
+* **B** is a second container of the same Series and the same native repository identity
+  (`TOKENECONOMIZER_REPO`). It reads the same file, and the `post_tool` hook gives it the Relevant
+  Knowledge: the block appears in the **provider's own `requests.jsonl`** for the request that
+  follows the read.
+* **The negative control** changes the covered code in B's checkout: the contract no longer
+  verifies, so nothing is delivered -- the product's own revalidation, with no benchmark-specific
+  rewrite. Putting the code back brings the delivery back.
+* **Isolation**: a second launch of the same workload, agent, model, arm, seed and repository
+  identity is a new Series, with its own state home, its own empty stock, and nothing from the
+  first.
+
+### Commands
+
+```bash
+# the whole Docker suite (this is the documented way; it fails, never skips)
+bash scripts/launch/docker_native_smoke.sh
+
+# just the Series contract -- run directories, resume refusals (no container)
+bash scripts/launch/docker_native_smoke.sh -k "series and not a_learns and not second_launch"
+
+# the A/B, and the isolation proof (real containers, five or six sessions each)
+bash scripts/launch/docker_native_smoke.sh -k a_learns
+bash scripts/launch/docker_native_smoke.sh -k second_launch
+```
+
+Environment: `TE_NATIVE_RUN_ROOT` (where Series directories live, default
+`experiments/.native-runs`), `TE_NATIVE_DEADLINE` (the per-session completion gate, default 900 s),
+`TE_DOCKER_BIN`, `TE_NATIVE_KEEP=1` (keep the containers of a completed run). `TE_NATIVE_SERIES_ROOT`
+does the same for a Python caller that does not pass a root.
+
+### The run directory, and where the state lives
+
+| Host | Container | Holds |
+|---|---|---|
+| `<root>/native_series/<run_id>/series.json` | -- | the identity, its fingerprint, and each session in order |
+| `<root>/.../<run_id>/state` | `/state` (`TOKENECONOMIZER_HOME`) | `config.json`, the plugin's session records, `folded.json`, `ledger.jsonl`, `repos/<key>/vibe/mechanisms/knowledge_state/*.json` (the stock) |
+| `<root>/.../<run_id>/vibe` | `/vibe` (`VIBE_HOME`) | the one plugin install, `config.toml`, the CLI's unified journals |
+| `<root>/.../<run_id>/repo` | `/workspace/repo` | the checkout every container of the Series reads |
+| `<root>/.../<run_id>/sessions/<label>` | -- | that session's `evidence/requests.jsonl` and its CLI export |
+| `<root>/.../<run_id>/requests.jsonl` | -- | every provider line of the Series, in session order |
+| `<root>/.../<run_id>/exports/<label>` | -- | the CLI's export and the session's `native-export.json`, archived before the container went |
+
+`<run_id>` is `<arm>-<repo-slug>-s<seed>-<UTC stamp>`, and a launch in the same second takes the
+next free suffix: two launches are never one Series. `state/` and `vibe/` are the **same absolute
+container paths in every container of the Series**, which is what makes B find A's stock: the fold
+records `$VIBE_HOME` in the session record and re-reads it, and Knowledge files its stock under the
+repository's native identity inside `$TOKENECONOMIZER_HOME`. The checkout carries no git metadata
+(an export of a checkout, which is what a container mounts), so `TOKENECONOMIZER_REPO` names the
+repository and every container of the Series is keyed by the same remote.
+
+### What the evidence is
+
+| Claim | File it is read from |
+|---|---|
+| the cadence in force | `te config show` inside the session, archived in `exports/<label>/native-export.json -> plugin_config` (`microskills_propose_every: 5`, `microskills: distiller`, `knowledge: true`) |
+| the proposer ran at the native trigger | the proposer's own prompt (`Mine repository-specific Knowledge`) in one session's `evidence/requests.jsonl`, and only that session's |
+| the proposal was grounded on a real read | the same request carries the digest: `pkg/alpha.py`, its retained ref, and the code |
+| the Knowledge was admitted natively | `state/repos/<key>/vibe/mechanisms/knowledge_state/*.json`: `state: ACTIVE`, `proof[0].sha256` equal to the file's own bytes, `provenance.sources[0].session` one of A's sessions |
+| delivery reached a model request | the **provider-written** `sessions/<label>/evidence/requests.jsonl`: the block `# Knowledge from earlier sessions` in the request after the read, and in none before it |
+| the save preceded the removal | `folded.json`, one ledger row with usage per session, `exports/<label>/native-export.json`, and no container of the Series left on the daemon |
+| the identity was the same in both | one `<state>/repos/<key>` for the whole Series, and the ledger row's `repo` equal to `TOKENECONOMIZER_REPO`'s own label |
+
+Nothing above is read from a harness log or from the CLI's stdout, and nothing is pre-filled: the
+stock is empty until the proposer's tick admits its first entry, and an empty proposal would leave
+it empty (the engine refuses a ref the digest does not hold as `out-of-digest`).
+
+### Resume
+
+A resume names the run it continues and is refused, naming the field, on any divergence:
+
+```bash
+python3 -c 'import sys; sys.path[:0]=["experiments","."]
+from te_harness.docker_native import Series
+Series.launch("experiments/.native-runs", resume="knowledge-only-native-series-s0-20261209T101112Z",
+              workload="read-the-alpha-module", agent="vibe", model="fake",
+              arm="knowledge-only", seed=0,
+              repo_remote="https://example.invalid/te/native-series.git")'
+```
+
+| Field | Compared as |
+|---|---|
+| `workload`, `agent`, `model`, `arm`, `seed` | as launched |
+| `versions` | the pin set's fingerprint, base image, python, `mistral-vibe` and plugin build rule |
+| `configuration` | the native settings the Series writes to `<state>/config.json` (`knowledge`, `microskills`, `microskills_propose_every`, `vibe_sidecall`, ...) |
+
+The refusal codes are `series-diverged` (with `.field` set to the diverging name) and `no-series`
+(the run does not exist). There is no implicit resume: a launch without `resume=` is always a new
+Series.
+
+### Cleanup
+
+`te_harness.docker_native.cleanup(<run root>)` gives the CLI's read-only plugin packages their
+write bits back and removes the tree -- a plain `rm -rf` fails on them, and the test fixtures call
+`cleanup` for exactly that reason. Containers and their per-session network are removed by the
+session itself once fold, save and export have arrived. `experiments/.native-runs/` is ignored by
+git: states, traces and exports never enter a commit.
+
+### What it does not prove
+
+- **No paid model.** The provider is scripted, so this proves the plugin's own proposal,
+  admission and delivery path -- not that a model's proposal would be good. A model that cited a
+  ref the digest did not hold would be refused, and one that cited nothing would admit nothing.
+- **One file, one contract level.** The proposal stands on a whole-file proof of `pkg/alpha.py`,
+  so any change to that file invalidates it. That is the product's rule for a file proof, and the
+  negative control is chosen to exercise it, not to bound every change a checkout can take.
+- **One Series, not a campaign.** The four-arm comparison of #142 runs four Series on ONE free
+  scenario (see the next section); the SWE-Bench runner (#143), the technical sequence (#144),
+  Web-Bench (#146) and qualification (#148) are other tickets.
+- **The trigger is the folds'**, not the benchmark's: five conversations tick the proposer on the
+  fourth fold because that is `Distiller.update`'s rule at `PROPOSE_EVERY=5`. A lane with more than
+  one conversation per task would not line up with tasks, and none of that is changed here.
+- **Not run in CI**, like #140's lane: it needs a daemon and the real CLI.
+
+
+## The four arms (#142): what each one learns, delivers and costs
+
+Ticket #142 runs the standard comparison of `te_bench.mechanism_arms.FOUR_ARMS` natively: the same
+free scenario, once per arm, **each arm its own Series** (#141), with the same scripted provider
+(`experiments/docker/scripts/native_arms.py`). The arms differ in one thing only -- the native
+configuration `te_harness/docker_native/arms.py:arms.native_config()` derives from that arm's own
+`EconomizerConfig`:
+
+| arm | `microskills` | `microskills_propose_every` | `knowledge` | the delivery it exists to produce |
+|---|---|---|---|---|
+| `baseline` | `off` | *(not written: the product default, 3)* | `false` | none |
+| `inject-only` | `distiller` | 5 | `false` | Facts, through the Injected Block at the next session's start |
+| `knowledge-only` | `off` | 5 | `true` | Relevant Knowledge, after a tool call |
+| `knowledge-microskills` | `distiller` | 5 | `true` | both, one prefix each, **one** proposer call |
+
+The two cadences are deliberately different numbers and both are attested: the three learning arms
+carry the benchmark's five (`te_bench/mechanism_arms.PROPOSE_EVERY`, read through the arm's own
+config, never a literal here), and `baseline` writes **no** cadence at all, so the plugin's product
+default of three is what its hooks read (ADR-0006, design D7). An arm whose configuration and
+effective settings disagree is refused as `config-override`: `load_config` reads the environment
+last, so `session.NATIVE_SETTINGS`' own `TE_KNOWLEDGE=on` would otherwise silently turn Knowledge on
+in an arm that reported it off -- the "silent profile substitution" ADR-0006 forbids.
+
+### Commands
+
+```bash
+# the whole four-arm attestation, one Series per arm (real containers, ~80 s)
+python3 - <<'PY'
+import sys; sys.path[:0] = ["experiments", "."]
+from te_harness.docker_native.arms import Report
+report = Report.run("experiments/.native-runs/arms")
+print(*report.paths, sep="\n")
+PY
+
+# the same four arms as the Docker suite, with the negative cases of the attestation gate
+bash scripts/launch/docker_native_smoke.sh docker/tests/test_arms.py
+
+# the offline half: the arms come from the one source of truth, and one scenario is shared
+python3 -m pytest experiments/tests/test_docker_native_arms.py -q
+```
+
+The report is written **outside git**, next to the Series it describes:
+`<root>/report/report.json` and `<root>/report/report.md` (default root
+`experiments/.native-runs/arms/<UTC stamp>/`, which git ignores; `Report(path).write(dir)` puts it
+anywhere else). Environment: the same `TE_NATIVE_RUN_ROOT` / `TE_NATIVE_DEADLINE` / `TE_DOCKER_BIN`
+as the other Docker lanes, and `TE_NATIVE_ARMS_SCRIPT` to answer with another script module.
+
+### What each attestation means
+
+Every field is read back from a file the plugin, the CLI or the provider wrote; nothing is taken
+from the configuration that was asked for.
+
+| Field | Read from | What it means |
+|---|---|---|
+| `configuration.effective` | `te config show` **inside** each container, archived per session | the settings the hooks actually read, including the cadence; `agree_across_sessions` must hold |
+| `configuration.cadence` | the value above, its `source`, and `LiveConfig`'s own default | which number is in force and whether this arm wrote it or it is the product default |
+| `counts.tasks` | the driver's own `TASKS` | what the arm was driven with |
+| `counts.conversations` | `folded.json` | finished native conversations -- the unit the scheduler counts |
+| `counts.proposer_cycles` | each session's `evidence/requests.jsonl` | one request carrying a proposer prompt is one call; cross-checked against the ledger rows that charged one (`cycle-mismatch` otherwise) |
+| `counts.tick_positions` | the same two records | where the tick really landed. **Configuring five does not promise calls on tasks 5, 10 and 15**: at `PROPOSE_EVERY=5` the first tick is the fourth finished conversation, so the four arms each made one call, on conversation 4 |
+| `trace.sessions` | each session's `native-export.json` and its unified journal under `$VIBE_HOME` | one native conversation, provable without the container |
+| `delivery.facts` | the provider's `requests.jsonl` and the plugin's `injection.json` | the Injected Block reached a model request, and `occurrences` says how many times per request (a second prefix would show up here) |
+| `delivery.knowledge` | the same request log and the ledger's `knowledge.injected_cards` | the Relevant Knowledge reached a model request, and how many cards |
+| `learning_sites` | the host's own artifacts, the mechanisms' saved clocks, `distiller.PROPOSE_EVERY` | `benchmark.md` §3.4's four double-learning sites, each shown **off**: no harness task artifact, each mechanism's clock advanced once per conversation, and no host fold rebound the module global |
+| `cost` | the native export (`usage`, and the ledger row it saves) plus `plugin.accounting` | agent usage and proposer overhead, cache **read** and **write** kept apart, injections counted once, `accounting.summarize` reused verbatim |
+
+### The cost, and the two things it will not claim
+
+- **The provider is scripted, and every cost says so** (`cost.basis.paid_measurement: false`,
+  repeated in the markdown next to each total). These numbers attest the *accounting* -- agent
+  tokens, the proposer's one charge, the injections -- not what a paid campaign would cost.
+- **An unknown usage stays unknown.** `agent.effective_tokens` is `null` unless every session is
+  priced (`priced_sessions`/`unpriced_sessions` say why), the four token fields are `null` when no
+  row states them, and `total_effective_tokens` is `null` if either half is. Nothing is filled in
+  with a zero: a zero means "nothing was charged", which is what `baseline`'s proposer row states
+  because it made no call.
+
+### What it does not prove
+
+- **No paid model.** The scenario's claims are the ones a scripted provider can ground; a proposal
+  citing a ref the digest does not hold is still refused as `out-of-digest`.
+- **One file, one check, five tasks.** Enough for one tick at the benchmark cadence and one
+  delivery; it is not a campaign, and it establishes nothing about resolve rate or a longer
+  workload.
+- **Only the four standard arms.** Other profiles (Codex `envfacts+distiller` at ten, the
+  historical harness lanes) are untouched and unmeasured here.
+- **Not run in CI**: it needs a daemon and the real CLI, like the other Docker lanes.
+
+
+
+## The native lane on a SWE-Bench task (#143): one task, the official image, the official grade
+
+`te_harness/docker_native/swebench.py` runs the same real CLI and the same native plugin, but in
+an instance's **official SWE-Bench image**, on `/testbed` at its `base_commit`, and grades the
+result with the **official** grader (`$TE_SWEBENCH_REPO`: `make_test_spec(...).eval_script` in the
+container, `get_eval_report(...)` on the host). It is a port of `te_harness/swebench.py`'s
+lifecycle, not a second one: `image_for`, `_reap_exited`, `_activate_project_env`,
+`_graded_diff`, `_grade` and `_stop` are inherited; the provider, the Series and the completion
+gate are the ones #140/#141 built.
+
+> **The generic Vibe proof (#140/#141/#142) is NOT a SWE-Bench proof.** Those tickets attest the
+> plugin, the Series and the four arms inside `python:3.12-slim` on a synthetic checkout, with no
+> `/testbed`, no instance `base_commit`, no official image and no official grader. Neither result
+> stands in for the other. The qualification, its versions and its measured outcome are in
+> `docs/benchmark/swebench-native-qualification.md`.
+
+```bash
+# refusals only (needs a daemon; fails, never skips)
+bash scripts/launch/docker_native_smoke.sh -k swebench
+
+# the qualification itself: one task end to end, official grading included
+PYTHON=<an interpreter with the pinned grader> \
+TE_SWEBENCH_QUALIFY=1 TE_SWEBENCH_INSTANCE=psf__requests-2317 \
+TE_SWEBENCH_REPO=<site-packages of that interpreter> \
+TE_SWEBENCH_GRADING=<host-only grading table> \
+TOKENECONOMIZER_SWEBENCH_TASKS=<the driver's task list> \
+  bash scripts/launch/docker_native_smoke.sh -k swebench
+```
+
+Environment: `TE_SWEBENCH_PULL=0` refuses instead of pulling an absent official image,
+`TE_SWEBENCH_PLATFORM` (default `linux/amd64`, the platform the official images are published
+for), `TE_SWEBENCH_MAX_CPUS` (clamped to the daemon's own CPUs), `TE_SWEBENCH_NATIVE_DEADLINE`
+(the completion gate) and `TE_SWEBENCH_NATIVE_SCRIPT` (another scripted provider). A resolve is
+**not** expected: the scripted provider attempts no fix, and the row records what
+`get_eval_report` answered -- `resolved: false`, `patch_successfully_applied: true`.
+
+
+## A SWE-Bench-CL technical sequence (#144): one Series, an attested order, the official grade
+
+`te_harness/docker_native/sequence.py` runs **seven** `psf/requests` instances of
+`SWE-bench_Verified` as **one Series** (#141): each task in its **own official image** from its
+**own `base_commit`**, one `vibe -p` per task, graded per task by the **official** grader (#143).
+The Series' `state/` and `vibe/` persist between tasks; the container and `/testbed` are that
+task's own, so no patch carries over and no conversation stands in for another.
+
+```bash
+# the free qualification only: no task, no container for a task, no model call
+python -m te_harness.docker_native.sequence --qualify --json      # from experiments/
+
+# re-measure every pin inside its official image and refuse any drift (no task runs)
+python -m te_harness.docker_native.sequence --attest
+
+# the sequence, and an explicit named resume of the Series it created
+TE_SWEBENCH_REPO=<site-packages of the pinned grader> \
+TE_SWEBENCH_GRADING=<host-only grading table> \
+TOKENECONOMIZER_SWEBENCH_TASKS=<the driver's task list> \
+  python -m te_harness.docker_native.sequence --root <run directory>
+python -m te_harness.docker_native.sequence --root <run directory> --tasks 3
+python -m te_harness.docker_native.sequence --root <run directory> --resume <series run id>
+
+# the Docker suite: refusals, then the qualification (one full run per session)
+TE_SWEBENCH_CL_QUALIFY=1 TE_SWEBENCH_REPO=... TE_SWEBENCH_GRADING=... \
+TOKENECONOMIZER_SWEBENCH_TASKS=... PYTHON=<an interpreter with the pinned grader> \
+  bash scripts/launch/docker_native_smoke.sh -k sequence
+```
+
+The curriculum is **pinned** (`workloads/swebench_cl_requests.json`): instance, `base_commit`,
+official image, a digest of the instance's grading row, and the digest of the module the sequence
+reads -- no test name, no test patch, no gold patch. `psf__requests-1142` is **excluded** and the
+file says why: its image carries an untracked `build/`, so the initial-code rule refuses it
+`not-at-base`. The rule is not reordered to make the sequence pass.
+
+Contracts are read **on the code each task presents**: before the CLI runs, and again after the
+fold, `docker/scripts/native_contract_probe.py` asks the product's own rule
+(`Knowledge.contract_valid` and `Knowledge.selection`) what would be delivered if a tool call named
+the covered file, against that container's `/testbed`. A covered file that moved with the revision
+reads **masked** -- no card, nothing erased -- and a task that presents the admitting bytes again
+reads **available** and delivers. The harness never decides this with a digest comparison of its
+own.
+
+> **Seven tasks give ONE proposer cycle.** `microskills.distiller.update` ticks on
+> `now - last_propose >= PROPOSE_EVERY` with `last_propose` starting at -1, so at the attested
+> cadence of five the first call lands on the **fourth** finished conversation, then one every
+> five. Tasks, finished conversations, proposer cycles, admissions and deliveries are reported
+> separately, each from its own record; several cycles need nine or more tasks in one repository,
+> which `SWE-bench_Verified` does not offer for `psf/requests`. It does **not** freeze the #136
+> value workload, it is **not** a budget authorization (the scripted provider answers every
+> request: `paid_measurement: false`), and it promises no useful Knowledge.
+
+Environment: `TE_SWEBENCH_CL_CURRICULUM` (another pinned curriculum), `TE_SWEBENCH_CL_SCRIPT`
+(another scripted provider), `TE_SWEBENCH_CL_PROBE` (another probe), `TE_SWEBENCH_CL_TASKS` (a
+prefix, for the Docker suite), plus #143's `TE_SWEBENCH_PULL`, `TE_SWEBENCH_PLATFORM`,
+`TE_SWEBENCH_NATIVE_DEADLINE`. The measured run, the counts and the comparability limits are in
+[docs/benchmark/swebench-cl-sequence.md](../docs/benchmark/swebench-cl-sequence.md).
+
+
+## The Web-Bench control, in Docker (#146): the historical lane, containerised
+
+Web-Bench stays what it has always been here: a **historical, technical control**. It says whether
+a mechanism runs at all against a real browser benchmark, and nothing about value on the
+operation — that is the SWE-Bench-CL measurement and it is a different lane. What #146 changes is
+where the control runs: the agent, the native plugin and the **official evaluator** are now all
+inside Docker, with their traces exported before the containers go.
+
+```bash
+# the free proof + the lane's refusals (real containers, ~60 s; needs the pinned images)
+bash scripts/launch/docker_native_smoke.sh docker/tests/test_webbench_lane.py
+
+# the offline half: the retry rule, the campaign refusal, the bridge refusal, the versions
+python3 -m pytest experiments/tests/test_docker_webbench_lane.py -q
+
+# the evaluator image (Node + the Playwright the evaluator shells out to), once per pin set
+python3 -m te_harness.docker_native.webbench --build-evaluator
+
+# one bounded REAL run of the official command, in a container, for one task of one project
+TE_WEBBENCH_REPO=~/te_data/web-bench \
+  python3 -m te_harness.docker_native.webbench --evaluator demo
+```
+
+Driving the lane itself uses the same driver as every other lane, naming the Docker runner:
+`--adapter webbench --agent vibe --runner te_harness.webbench:DockerVibeWebBenchRunner` (with
+`TE_WEBBENCH_REPO` set). `make_runner("vibe")` still returns the historical HOST runner, so no
+existing caller starts launching containers by surprise; the Docker lane is asked for by name.
+
+### What is wired where
+
+| Concern | Where it runs | Evidence it left |
+|---|---|---|
+| the agent | one `Series` conversation per attempt (#141), container per conversation | the CLI's own export, archived under `<series>/exports/<label>/` |
+| the attempt's tree | bind-mounted at the **same absolute path** it has on the host | the plugin's `cwd` in `sessions/<sid>.json` equals the path the harness attested (Attested Roots, Read Provenance unchanged) |
+| the plugin | the install in the pinned image, one `$VIBE_HOME` for the Series | its own `folded.json`, ledger row, and the digest's read units |
+| the harness guard | `pre_tool` only, scripts copied into the mounted `$VIBE_HOME` | its refusal line, written **inside** the container, counted on the host |
+| the official evaluator | `node apps/eval/dist/index.js --auto-run --config … --without-local-config` in its own container | the evaluator's own log and its `Started`/verdict lines, parsed by the unchanged `_EvalSession` protocol |
+
+The evaluator container reaches the driver through `host.docker.internal`, so the benchmark's
+rendezvous is untouched: `_EvalSession`'s queues, its attempt regex and its verdict rules are the
+same code on both paths. Only two seams moved (`agent_endpoint`, `_spawn`), which is why the
+containerised lane cannot drift from the benchmark's protocol.
+
+### One learner, and the retry rule is not ours to bend
+
+- **The harness Knowledge bridge is OFF and refused.** `knowledge_after_tool`, or a
+  `TE_VIBE_KNOWLEDGE_SOCKET` in the environment, raises `double-learning`: the plugin's own
+  `post_tool` → fold → save is the only learning path, and a second one would fold a conversation
+  twice. `hooks.toml` in `$VIBE_HOME` carries `pre_tool` and no `post_tool` relay; the absence is
+  checked, not commented.
+- **Retry rules unchanged.** `TE_WEBBENCH_RETRY` still defaults to 2 and the lane reads it from
+  the same variable; `run_task` is the inherited loop, so `resolved_p1` (first attempt) and
+  `resolved_p2` (any attempt) keep their meaning. Nothing lowers the cadence: the proof runs five
+  finished conversations, `PROPOSE_EVERY=5`, and the tick lands on the fourth fold because that is
+  the plugin's rule.
+- **A campaign over a retried lane stays refused.** Two attempts per task makes the benchmark lane
+  a *multi-conversation* one, and this smoke proves **one** conversation per task. So
+  `require_campaign()` / `runner.qualify_campaign()` raise `multi-conversation` unless a
+  **distinct** qualification document names `webbench` and a conversation count ≥ the lane's — and
+  nothing in this ticket writes one. `runner.qualified` is `False` and every row records
+  `webbench_conversations: 2`, `webbench_qualified: false`.
+
+### Versions are attested from what ran
+
+`versions_of_run` reads `vibe --version` **inside the image** and `plugin.json` **inside the
+install**, plus the pin fingerprint — never the pin the lane was configured with (a report that
+restates `mistral_vibe: 3.2.1` cannot tell a run at 3.2.1 from a run at another version). An
+unreadable version is `no-version`, never the configured number standing in for it. The evaluator
+image is pinned by its own block (`pins.evaluator`, `Pins.eval_fingerprint`), so a browser pin
+never rebuilds the plugin image.
+
+### What was actually executed, and what it showed
+
+On this machine (macOS, Docker 29.5.2, the pinned `tokeneconomizer-vibe-native` image reused):
+
+- the free proof: 5 conversations, 5 containers, `folded.json` = 5, one ledger row with usage per
+  conversation, the guard's refusal written in every container, and the **fifth** conversation's
+  own model request carrying the admitted Knowledge exactly once (`occurrences: 1`); a second
+  Series beside it held no state;
+- the official evaluator, in a container, on the `demo` project's first task: it announced
+  `[demo] task-1 1st Attempt Started`, asked the driver for files, ran its browser test and
+  returned a verdict (`Task 29.417s Request 0.013s Test 25.936s`). The verdict was a **miss** —
+  the scripted agent answered with no files — and that is reported as it happened, not repaired.
+
+### What it does not prove
+
+- **Not a Web-Bench score.** The free proof answers from a scripted provider and a one-file
+  workspace; the real evaluator run above graded a task the agent deliberately left unanswered.
+  Neither is a resolve rate.
+- **Not a qualification.** One conversation per task, one project, one task. A campaign needs a
+  distinct attested qualification (#148), and this lane refuses without one.
+- **Not a paid measurement.** No campaign and no paid model call was made; every cost in this
+  lane's reports says `paid_measurement: false`.
+- **Not a value measurement.** Web-Bench is the historical control; SWE-Bench-CL is the value
+  measurement and this lane says nothing about it.
+- **Not portable by assumption.** The evaluator container needs a **built** Web-Bench checkout
+  (`apps/eval/dist/index.js`, `rush build --to @web-bench/eval`) and the evaluator image; a
+  missing checkout, image or daemon is `no-evaluator` / `no-evaluator-image` / `host-fallback`,
+  never a host run. A single-task subset makes the evaluator run in development mode (Playwright
+  timeout 2 s, not 30 s) — stricter than a full stream, and the launcher says so.
+- **Not run in CI**: like the other Docker lanes it needs a daemon and the real CLI.
+
 
 ## Requirements
 

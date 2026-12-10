@@ -226,6 +226,37 @@ class StubRunner:
         return row, run_dir_path
 
 
+def require_qualified_lane(agent, spec):
+    """Refuse a lane the qualification matrix does not attest (#148, `benchmark.md` §4.5).
+
+    This is the driver's chokepoint: every launcher and every lane goes through `load_runner`,
+    so the verdict reaches all of them from `te_bench/qualification.py` rather than from a
+    second list of what is allowed. The matrix is a document in this repository and the
+    refusal names its own rule (`no-qualification` for a lane with no row, `unqualified-lane`
+    for an explicit NO such as Pi's, `no-campaign` for a lane qualified only for a run), so a
+    reader can look the sentence up.
+
+    Only `stub` is synthetic: it runs no agent, grades nothing, and is labelled at launch.
+    Every other runner needs its own qualification, including caller-supplied factories.
+
+    Nothing here falls back to the host: a refusal is a `SystemExit`, before the harness is
+    imported, so no CLI is started and no model call is made.
+    """
+    from te_bench import qualification
+
+    if not spec or spec == "stub":
+        print(f"[qualification] runner {spec or '(none)'!r} is SYNTHETIC: no lane, no proof — "
+              f"rows from it are not a benchmark", file=sys.stderr)
+        return None
+    try:
+        return qualification.require_qualified(agent=agent, runner=spec, campaign=True)
+    except qualification.QualificationRefusal as refusal:
+        raise SystemExit(
+            f"{refusal.code}: {refusal}\n"
+            f"(`python3 -m te_bench.qualification --manifest` lists what IS attested, and "
+            f"experiments/qualification.json is where a row would have to be added.)")
+
+
 def load_runner(spec, agent, model=None, scaffold=None):
     """`spec` is 'stub' or 'module.path:factory' -> AgentRunner.
 
@@ -239,7 +270,11 @@ def load_runner(spec, agent, model=None, scaffold=None):
     `scaffold` (from the arm) is offered the same way. A harness that accepts NEITHER the
     keyword nor TE_SCAFFOLD would run NATIVE and file the rows under a scaffold's name --
     the same class of error as the agent label -- so that case raises rather than runs.
+
+    Before any of that, the lane is checked against the qualification matrix (#148): a lane
+    with no attested row does not get a runner built at all.
     """
+    require_qualified_lane(agent, spec)
     if spec == "stub":
         if scaffold:
             # The stub runs no agent and installs nothing, so a "scaffold" row from it

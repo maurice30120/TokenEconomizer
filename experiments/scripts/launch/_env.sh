@@ -244,6 +244,50 @@ te_check_openai_base_url() {
   exit 2
 }
 
+# te_check_qualification <agent> [runner] [--report-only|--campaign] — ask the matrix (#148).
+#
+# The shell's half of `te_bench/qualification.py`, which owns the verdict and the vocabulary:
+# a lane is `agent/runner/configuration`, and a lane with no attested row is REFUSED
+# (`no-qualification`), as is a row that says NO (`unqualified-lane`), a smoke-proven row
+# asked for a campaign (`smoke-only`) and a lane qualified for a run but not for a campaign
+# (`no-campaign`). This function never decides anything itself -- it runs the module and
+# passes its exit status, 2, on. That is the point: two launchers and a driver that each
+# carried their own list would disagree at the worst possible moment.
+#
+#   --report-only   print the verdict and return 0: a DRYRUN costs nothing and enumerates
+#                   cells, so it must not be refused -- but the operator sees the verdict
+#                   BEFORE the cells, which is what "visible before any campaign" means
+#   --campaign      ask the campaign question, which also refuses a lane whose proof covers a
+#                   run and not a campaign (#136's workload, full parity and the budget are
+#                   separate gates)
+#
+# `runner` defaults to $RUNNER (the launcher's own), and the module reads $TE_QUALIFICATION
+# for another matrix document. Nothing here falls back to the host: Docker, the plugin, the
+# volume, the hooks, the trace and the parity are the module's refusals, and the ones a
+# container has to check are re-measured by `--preflight` at launch time.
+te_check_qualification() {
+  local agent="${1:-}" runner="${2:-${RUNNER:-stub}}" mode="${3:-}"
+  local here experiments repo py out status
+  case "$mode" in
+    ""|--report-only|--campaign) ;;
+    *) echo "!! te_check_qualification: unknown mode '$mode' (--report-only|--campaign)" >&2
+       return 2 ;;
+  esac
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  experiments="$(cd "$here/../.." && pwd)"
+  repo="$(cd "$experiments/.." && pwd)"
+  py="${PYTHON:-${PY:-python3}}"
+  local args=(--agent "$agent" --runner "$runner")
+  [[ "$mode" == --campaign ]] && args+=(--campaign)
+  [[ "$mode" != --report-only ]] && args=(--require "${args[@]}")
+  out="$(PYTHONPATH="$experiments:$repo:${PYTHONPATH:-}" \
+         "$py" -m te_bench.qualification "${args[@]}" 2>&1)"
+  status=$?
+  [[ -n "$out" ]] && printf '%s\n' "$out" >&2
+  [[ "$mode" == --report-only ]] && return 0
+  return "$status"
+}
+
 # te_check_routing <agent> — say what this lane bills, and preflight the credential it needs.
 #
 #   claude   the Anthropic API on ANTHROPIC_API_KEY
@@ -263,6 +307,14 @@ te_check_routing() {
     echo "[env] RUNNER=stub -- SYNTHETIC run: no agent, no grading, numbers are NOT a benchmark" >&2
     echo "[env]   set RUNNER=<module>:<factory> for a real run" >&2
     return 0
+  fi
+  # #148: a real runner means this lane would spend money, so it needs an attested row --
+  # and the refusal has to come BEFORE demanding a credential, or the operator would go and
+  # find a key for a lane that cannot run.
+  if [[ "${DRYRUN:-0}" == "1" ]]; then
+    te_check_qualification "$1" "${RUNNER:-stub}" --report-only
+  else
+    te_check_qualification "$1" "${RUNNER:-stub}" --campaign || exit 2
   fi
   case "$1" in
     copilot)

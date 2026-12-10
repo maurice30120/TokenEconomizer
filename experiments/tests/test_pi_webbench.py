@@ -568,8 +568,15 @@ def test_a_refused_task_stops_the_series_with_a_diagnostic(tmp_path):
     (tmp_path / "t71_refusing_runner.py").write_text(_REFUSING_RUNNER)
     attempts = tmp_path / "attempts.txt"
     results = tmp_path / "results"
+    # This offline fake deliberately tests the later answer-key refusal. Patch the
+    # qualification boundary inside the probe process, never in the production driver.
+    bootstrap = ("import sys; from unittest.mock import patch; "
+                 f"sys.path.insert(0, {os.path.join(experiments, 'scripts')!r}); "
+                 "import run_experiment as driver; "
+                 "guard = patch.object(driver, 'require_qualified_lane'); "
+                 "guard.start(); driver.main()")
     done = subprocess.run(
-        [sys.executable, os.path.join(experiments, "scripts", "run_experiment.py"),
+        [sys.executable, "-c", bootstrap,
          "--arm", "baseline", "--agent", "pi", "--repo", "pydata/xarray", "--seed", "0",
          "--adapter", "swebench", "--tasks-file", str(tasks), "--results-root", str(results),
          "--runner", "t71_refusing_runner:make_runner", "--fresh"],

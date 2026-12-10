@@ -1,0 +1,194 @@
+# What the Docker perimeter qualifies, and what it does not (#148)
+
+Rendered from `experiments/qualification.json` by `python -m te_bench.qualification --report`. Do not edit this page: edit the row.
+
+Read this **before** any campaign. A lane absent from the table below is refused (`no-qualification`); a lane whose row says NO is refused (`unqualified-lane`, or `smoke-only` for a campaign); a lane qualified for a run but not for a campaign is refused with `no-campaign`. Nothing here falls back to the host.
+
+## The verdicts
+
+| lane | qualified | proof | conversations | campaign | exact command |
+|---|---|---|---|---|---|
+| `claude/te_harness.swebench:make_runner/historical-host` | **NO** (none) | none | 1 | **no** | `python3 -m te_bench.qualification --require --agent claude --runner te_harness.swebench:make_runner` |
+| `codex/te_harness.swebench:make_runner/historical-host` | **NO** (none) | none | 1 | **no** | `python3 -m te_bench.qualification --require --agent codex --runner te_harness.swebench:make_runner` |
+| `copilot/te_harness.swebench:make_runner/historical-host` | **NO** (none) | none | 1 | **no** | `python3 -m te_bench.qualification --require --agent copilot --runner te_harness.swebench:make_runner` |
+| `pi/te_harness.swebench:make_runner/historical-host` | **NO** (none) | none | 1 | **no** | `python3 -m te_bench.qualification --require --agent pi --runner te_harness.swebench:make_runner` |
+| `vibe/te_harness.docker_native.sequence/swebench-cl-sequence` | YES (session) | #144 | 1 | **no** | `PYTHON=<python-with-swebench-3.0.0> TE_SWEBENCH_CL_QUALIFY=1 TE_SWEBENCH_REPO=<site-packages> TE_SWEBENCH_GRADING=<grading.json> TOKENECONOMIZER_SWEBENCH_TASKS=<tasks.json> bash experiments/scripts/launch/docker_native_smoke.sh -k sequence` |
+| `vibe/te_harness.docker_native.swebench/swebench-single-task` | YES (session) | #143 | 1 | **no** | `PYTHON=<python with swebench==3.0.0> TE_SWEBENCH_QUALIFY=1 TE_SWEBENCH_INSTANCE=psf__requests-2317 TE_SWEBENCH_REPO=<site-packages> TE_SWEBENCH_GRADING=<grading.json> TOKENECONOMIZER_SWEBENCH_TASKS=<tasks.json> bash experiments/scripts/launch/docker_native_smoke.sh -k swebench` |
+| `vibe/te_harness.docker_native.webbench/webbench-single-conversation` | **NO** (smoke) | #146 | 1 | **no** | `bash experiments/scripts/launch/docker_native_smoke.sh -k webbench` |
+| `vibe/te_harness.docker_native/native-session` | YES (session) | #140, #141, #142 | 1 | **no** | `TE_DOCKER_NATIVE=1 bash experiments/scripts/launch/docker_native_smoke.sh -k "native or series or arms"` |
+| `vibe/te_harness.webbench:make_runner/historical-host` | **NO** (none) | none | 1 | **no** | `python3 -m te_bench.qualification --require --agent vibe --runner te_harness.webbench:make_runner` |
+
+Qualified for a run: 3 lane(s). Explicitly unqualified: 6 lane(s). No lane is qualified for a **campaign**: #136's workload, full parity of the Docker perimeter and the budget are separate gates (#148 opens none of them).
+
+## `claude/te_harness.swebench:make_runner/historical-host`
+
+- **verdict**: UNQUALIFIED (none proof, 1 conversation(s) per task, campaign: no)
+- **agent / runner / configuration**: `claude` / `te_harness.swebench:make_runner` / `historical-host`
+- **docker**: **nothing**
+- **plugin**: **nothing**
+- **volume**: **nothing**
+- **hooks**: **nothing**
+- **trace**: **nothing**
+- **parity**: **nothing**
+- **proof**: none -- attests: 
+  - does **not** attest: no Docker perimeter: the CLI is on the host and the plugin is not in the container; no native trace from the plugin's own hooks, and no parity with a native row
+  - documents: `experiments/README.md (Running the paper's experiments)`
+- **note**: UNQUALIFIED. The historical host lane: the Claude Code CLI runs on the host, the task runs in the instance's image, and this repository's plugin is not in that container at all. The trees it produced stay readable and comparable among themselves, but it is outside the #137 perimeter and a launch through the guarded commands is refused.
+- **exact command**: `python3 -m te_bench.qualification --require --agent claude --runner te_harness.swebench:make_runner`
+
+## `codex/te_harness.swebench:make_runner/historical-host`
+
+- **verdict**: UNQUALIFIED (none proof, 1 conversation(s) per task, campaign: no)
+- **agent / runner / configuration**: `codex` / `te_harness.swebench:make_runner` / `historical-host`
+- **docker**: **nothing**
+- **plugin**: **nothing**
+- **volume**: **nothing**
+- **hooks**: **nothing**
+- **trace**: **nothing**
+- **parity**: **nothing**
+- **proof**: none -- attests: 
+  - does **not** attest: no Docker perimeter: the CLI is on the host and the plugin is not in the container; no native trace from the plugin's own hooks, and no parity with a native row; the `envfacts+distiller` profile stays at ten: this matrix changes no profile
+  - documents: `experiments/README.md (Running the paper's experiments)`, `docs/adr/0006-product-and-benchmark-proposer-cadences.md`
+- **note**: UNQUALIFIED. The historical host lane for the Codex CLI and its own `envfacts+distiller` profile at cadence ten, unchanged by #137 (ADR-0006). Outside the perimeter: no plugin in the task container, no native trace.
+- **exact command**: `python3 -m te_bench.qualification --require --agent codex --runner te_harness.swebench:make_runner`
+
+## `copilot/te_harness.swebench:make_runner/historical-host`
+
+- **verdict**: UNQUALIFIED (none proof, 1 conversation(s) per task, campaign: no)
+- **agent / runner / configuration**: `copilot` / `te_harness.swebench:make_runner` / `historical-host`
+- **docker**: **nothing**
+- **plugin**: **nothing**
+- **volume**: **nothing**
+- **hooks**: **nothing**
+- **trace**: **nothing**
+- **parity**: **nothing**
+- **proof**: none -- attests: 
+  - does **not** attest: no Docker perimeter: the CLI is on the host and the plugin is not in the container; no native trace from the plugin's own hooks, and no parity with a native row
+  - documents: `experiments/README.md (Running the paper's experiments)`
+- **note**: UNQUALIFIED. The historical host lane for the Copilot CLI: on the host, no plugin in the task container, no native trace. Readable as a historical tree, outside the #137 perimeter.
+- **exact command**: `python3 -m te_bench.qualification --require --agent copilot --runner te_harness.swebench:make_runner`
+
+## `pi/te_harness.swebench:make_runner/historical-host`
+
+- **verdict**: UNQUALIFIED (none proof, 1 conversation(s) per task, campaign: no)
+- **agent / runner / configuration**: `pi` / `te_harness.swebench:make_runner` / `historical-host`
+- **docker**: **nothing**
+- **plugin**: **nothing**
+- **volume**: **nothing**
+- **hooks**: **nothing**
+- **trace**: **nothing**
+- **parity**: **nothing**
+- **proof**: none -- attests: 
+  - does **not** attest: no Docker perimeter: no pinned image, no plugin install, no state volume, no registered hooks, no native trace; no parity with the native Vibe lane, and no qualification of any kind; no campaign, no paid measurement, no value claim
+  - documents: `experiments/README.md (The pi lane, ticket #71)`
+- **tracker**: #123 (the Pi qualification is separate and deferred; a Vibe validation does not close it)
+- **note**: UNQUALIFIED. The Pi lane has no Docker proof at all: it runs the pi CLI on the host, in the instance's container for the task, with none of the perimeter's refusals in front of it. #148 refuses every Pi launch, and a Vibe result closes nothing here -- the Pi qualification is #123's own work.
+- **exact command**: `python3 -m te_bench.qualification --require --agent pi --runner te_harness.swebench:make_runner`
+
+## `vibe/te_harness.docker_native.sequence/swebench-cl-sequence`
+
+- **verdict**: qualified for a run (session proof, 1 conversation(s) per task, campaign: no)
+- **agent / runner / configuration**: `vibe` / `te_harness.docker_native.sequence` / `swebench-cl-sequence`
+- **versions**: {"base_image": "python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016", "mistral_vibe": "3.2.1", "pins_fingerprint": "9893e4c241d492977877c8d46e18f81cae6b162df1840b9ed87dca846f75430e", "plugin_build": "scripts/build_plugin.py --vibe", "python": "3.12"}
+- **registered hooks**: `session_start`, `pre_agent`, `post_tool`, `post_agent`, `session_end`
+- **effective configuration**: `{"arm": "knowledge-only", "cadence": {"first_tick": "the fourth finished conversation (last_propose starts at -1): seven tasks give one proposer cycle and three tasks after it", "product_default": 3, "propose_every": 5, "source": "te_bench.mechanism_arms.PROPOSE_EVERY", "unit": "finished conversations, never tasks"}, "curriculum": "experiments/workloads/swebench_cl_requests.json (seven psf/requests instances, no test name, no test patch, no gold patch)", "deadline": "TE_SWEBENCH_NATIVE_DEADLINE (the completion gate)", "grade": "get_eval_report per task (the official grader)", "homes": {"state_home": "/state", "vibe_home": "/vibe"}, "model": "scripted", "paid_measurement": false, "provider": "scripted (experiments/docker/provider_server.py)", "tasks": 7}`
+- **Series identity**: fields workload, agent, model, arm, seed, versions, configuration; homes `/state` / `/vibe`; resume refused as `series-diverged`
+- **docker**: image.require_docker (code no-docker) and swebench.require_official_image per task (code no-official-image)
+- **plugin**: image.require_plugin_install (code no-plugin); the install is seeded once for the Series
+- **volume**: session.require_mount (code not-a-mount) per task container: the same host state directory, the same absolute paths
+- **hooks**: image.require_hooks (code unregistered-hooks); the fired events come from each task's own journal
+- **trace**: export.require_native_trace (code no-native-trace) per task, plus the sequence's own no-trace refusal
+- **parity**: series.versions_of(pins) is this row's `versions`; the curriculum pins each grader row by digest (grader-drift, covered-drift)
+- **proof**: #144 -- attests: one Series over seven tasks: state and vibe persist, the workspace and the container are per task; per-task official grade, with the initial-code rule refused rather than reordered; the covered-file contract read on the code each task presents: masked, restored, empty; five counts reported separately (tasks, finished conversations, proposer cycles, admissions, deliveries)
+  - does **not** attest: not a value measurement: the provider is scripted, so no resolved rate and no model claim; no comparability with the historical paid SWE-Bench rows (other workload, other cadence accounting); no campaign: seven tasks give one proposer cycle, which is a limit of this qualification and a decision #136's workload has to make
+  - documents: `docs/benchmark/swebench-cl-sequence.md`, `experiments/README.md (A SWE-Bench-CL technical sequence, #144)`, `experiments/workloads/swebench_cl_requests.json`
+  - where it is asserted: `experiments/docker/tests/test_swebench_sequence.py`
+- **note**: A SWE-Bench-CL technical sequence: seven pinned psf/requests instances in an attested order, one Series, one conversation per task, each task in its own official image from its own base_commit and graded by the official grader. The covered-file contract is read by the product's own rule on the code each task presents, so a mask and a restore are observed rather than asserted.
+- **exact command**: `PYTHON=<python-with-swebench-3.0.0> TE_SWEBENCH_CL_QUALIFY=1 TE_SWEBENCH_REPO=<site-packages> TE_SWEBENCH_GRADING=<grading.json> TOKENECONOMIZER_SWEBENCH_TASKS=<tasks.json> bash experiments/scripts/launch/docker_native_smoke.sh -k sequence`
+
+## `vibe/te_harness.docker_native.swebench/swebench-single-task`
+
+- **verdict**: qualified for a run (session proof, 1 conversation(s) per task, campaign: no)
+- **agent / runner / configuration**: `vibe` / `te_harness.docker_native.swebench` / `swebench-single-task`
+- **versions**: {"base_image": "python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016", "mistral_vibe": "3.2.1", "pins_fingerprint": "9893e4c241d492977877c8d46e18f81cae6b162df1840b9ed87dca846f75430e", "plugin_build": "scripts/build_plugin.py --vibe", "python": "3.12"}
+- **registered hooks**: `session_start`, `pre_agent`, `post_tool`, `post_agent`, `session_end`
+- **effective configuration**: `{"arm": "knowledge-only", "cadence": {"first_tick": "the fourth finished conversation (last_propose starts at -1)", "product_default": 3, "propose_every": 5, "source": "te_bench.mechanism_arms.PROPOSE_EVERY", "unit": "finished conversations, never tasks"}, "deadline": "TE_SWEBENCH_NATIVE_DEADLINE (the completion gate)", "grade": "get_eval_report (the official grader), never a resolve of our own", "homes": {"state_home": "/state", "vibe_home": "/vibe"}, "model": "scripted", "paid_measurement": false, "provider": "scripted (experiments/docker/provider_server.py)", "sandbox": "the instance's own official image, /testbed at base_commit; pinned CLI under /opt/te (standalone CPython 3.12.16 from uv, glibc-compatible with the image)"}`
+- **Series identity**: fields workload, agent, model, arm, seed, versions, configuration; homes `/state` / `/vibe`; resume refused as `series-diverged`
+- **docker**: image.require_docker (code no-docker) and swebench.require_official_image (code no-official-image, no substitution, no pull when TE_SWEBENCH_PULL=0)
+- **plugin**: image.require_plugin_install (code no-plugin) over the bundle the pins' build rule produces
+- **volume**: session.require_mount (code not-a-mount): the Series' state is the host's directory or the run refuses
+- **hooks**: image.require_hooks (code unregistered-hooks); the events that fired come from the CLI's journal under $VIBE_HOME/logs/session
+- **trace**: export.require_native_trace (code no-native-trace) and swebench's no-native-evidence refusal: an export with no native trace is a host run wearing the lane's name
+- **parity**: series.versions_of(pins) is this row's `versions`; the grader itself is pinned by TE_SWEBENCH_REPO and reported with the row
+- **proof**: #143 -- attests: the CLI and the plugin run inside the official image and their hooks fire there; the initial code is the instance's: base_commit is an ancestor and no content moved; the row carries the official grader's own answer (resolved, patch_successfully_applied, FAIL_TO_PASS/PASS_TO_PASS status); the fold, the save and the export are read off the mount before the container is removed
+  - does **not** attest: no resolved rate and no leaderboard claim: the provider is scripted and attempts no fix; no comparability with a paid vendor row; not the generic native proof of #140 either: the two do not stand in for each other
+  - documents: `docs/benchmark/swebench-native-qualification.md`, `experiments/README.md (The native lane on a SWE-Bench task, #143)`
+  - where it is asserted: `experiments/docker/tests/test_vibe_swebench.py`
+- **note**: One real SWE-Bench Verified instance, in its own OFFICIAL image, from its own base_commit, graded by the OFFICIAL grader. The layer on top is the same pinned CLI and plugin; the answer key (gold patch, test patch, FAIL_TO_PASS) stays on the host and is never mounted. A resolve is not expected: the scripted provider attempts no fix.
+- **exact command**: `PYTHON=<python with swebench==3.0.0> TE_SWEBENCH_QUALIFY=1 TE_SWEBENCH_INSTANCE=psf__requests-2317 TE_SWEBENCH_REPO=<site-packages> TE_SWEBENCH_GRADING=<grading.json> TOKENECONOMIZER_SWEBENCH_TASKS=<tasks.json> bash experiments/scripts/launch/docker_native_smoke.sh -k swebench`
+
+## `vibe/te_harness.docker_native.webbench/webbench-single-conversation`
+
+- **verdict**: UNQUALIFIED (smoke proof, 1 conversation(s) per task, campaign: no)
+- **agent / runner / configuration**: `vibe` / `te_harness.docker_native.webbench` / `webbench-single-conversation`
+- **versions**: {"base_image": "python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016", "mistral_vibe": "3.2.1", "pins_fingerprint": "9893e4c241d492977877c8d46e18f81cae6b162df1840b9ed87dca846f75430e", "plugin_build": "scripts/build_plugin.py --vibe", "python": "3.12"}
+- **registered hooks**: `session_start`, `pre_agent`, `post_tool`, `post_agent`, `session_end`
+- **effective configuration**: `{"arm": "knowledge-only", "benchmark_retry_rule": "TE_WEBBENCH_RETRY, default 2: the lane a campaign runs is multi-conversation, which is NOT the configuration this proof ran", "cadence": {"first_tick": "the fourth finished conversation (last_propose starts at -1)", "product_default": 3, "propose_every": 5, "source": "te_bench.mechanism_arms.PROPOSE_EVERY", "unit": "finished conversations, never tasks"}, "evaluator": "apps/eval/dist/index.js --auto-run --config <config> --without-local-config, in its own Node+Playwright container", "homes": {"state_home": "/state", "vibe_home": "/vibe"}, "model": "scripted", "paid_measurement": false, "provider": "scripted (experiments/docker/provider_server.py)", "qualified_conversations": 1, "tasks": 5}`
+- **Series identity**: fields workload, agent, model, arm, seed, versions, configuration; homes `/state` / `/vibe`; resume refused as `series-diverged`
+- **docker**: image.require_docker (code no-docker); the evaluator image is its own refusal (no-evaluator-image)
+- **plugin**: image.require_plugin_install (code no-plugin) over the bundle the pins' build rule produces
+- **volume**: session.require_mount (code not-a-mount): the attempt tree a proof is filed against is the tree the agent edited, at the same absolute path
+- **hooks**: image.require_hooks (code unregistered-hooks); the plugin's own post_tool is what fires, and the harness bridge is refused
+- **trace**: export.require_native_trace (code no-native-trace) and webbench's own no-trace refusal
+- **parity**: webbench.versions_of_run compares the versions read from what ran against the row; a missing one is no-version
+- **proof**: #146 -- attests: the historical lane's agent, plugin and official evaluator all run in containers; five conversations at the benchmark cadence, each in the tree it was attested against; the plugin is the only learner: the harness Knowledge bridge is refused (double-learning); no evaluator, no evaluator image and no daemon are named refusals, never a host run
+  - does **not** attest: no multi-conversation qualification: the proof ran one conversation per task and the benchmark lane retries twice; no Web-Bench score: the free proof answers from a scripted provider and the graded attempt was a deliberate miss; no campaign, no paid measurement, no value claim
+  - documents: `experiments/README.md (The Web-Bench control, in Docker, #146)`
+  - where it is asserted: `experiments/docker/tests/test_webbench_lane.py`
+- **tracker**: #148 (a multi-conversation qualification is not written yet)
+- **note**: SMOKE-PROVEN ONLY. The Web-Bench control runs off the host (the agent, the plugin and the official evaluator in containers), and the free proof ran five conversations, one per task, on a scripted provider. The benchmark lane retries each task twice by its own rule (TE_WEBBENCH_RETRY, default 2), so the lane a campaign would run is MULTI-CONVERSATION and this proof does not cover it: webbench.require_campaign refuses a campaign without a distinct qualification that names it, and ADR-0006 keeps the first Docker qualification on a one-conversation lane. Nothing here lowers the retry rule to make the two fit.
+- **exact command**: `bash experiments/scripts/launch/docker_native_smoke.sh -k webbench`
+
+## `vibe/te_harness.docker_native/native-session`
+
+- **verdict**: qualified for a run (session proof, 1 conversation(s) per task, campaign: no)
+- **agent / runner / configuration**: `vibe` / `te_harness.docker_native` / `native-session`
+- **versions**: {"base_image": "python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016", "mistral_vibe": "3.2.1", "pins_fingerprint": "9893e4c241d492977877c8d46e18f81cae6b162df1840b9ed87dca846f75430e", "plugin_build": "scripts/build_plugin.py --vibe", "python": "3.12"}
+- **registered hooks**: `session_start`, `pre_agent`, `post_tool`, `post_agent`, `session_end`
+- **effective configuration**: `{"arms": ["baseline", "inject-only", "knowledge-only", "knowledge-microskills"], "cadence": {"first_tick": "the fourth finished conversation (last_propose starts at -1)", "product_default": 3, "propose_every": 5, "source": "te_bench.mechanism_arms.PROPOSE_EVERY", "unit": "finished conversations, never tasks"}, "deadline": "TE_NATIVE_DEADLINE (default 900 s, the bounded completion gate)", "homes": {"state_home": "/state", "vibe_home": "/vibe"}, "model": "scripted", "paid_measurement": false, "provider": "scripted (experiments/docker/provider_server.py, one container per run on te-<run_id>)"}`
+- **Series identity**: fields workload, agent, model, arm, seed, versions, configuration; homes `/state` / `/vibe`; resume refused as `series-diverged`
+- **docker**: image.require_docker (code no-docker), re-measured by te_bench.qualification.preflight
+- **plugin**: image.require_plugin_install (code no-plugin) over the bundle `scripts/build_plugin.py --vibe` produces; preflight rebuilds that bundle from scratch
+- **volume**: session.require_mount (code not-a-mount): a token written into <run>/state is read back at /state inside the container
+- **hooks**: image.require_hooks (code unregistered-hooks) over the types hooks.toml registers; the ones that FIRED are read from $VIBE_HOME/logs/session
+- **trace**: export.require_native_trace (code no-native-trace): the CLI's own journal plus the export taken before removal
+- **parity**: series.versions_of(pins) is this row's `versions`, compared by fingerprint; a moved pin is no-parity
+- **proof**: #140, #141, #142 -- attests: the plugin loads inside the container and four required hooks fire; session_end is registered but not emitted by this CLI, read from the CLI's own session journal; the fold, the save and the export land before the container is removed; one state home survives containers, and a second Series shares neither identity nor state; the four arms run at the benchmark cadence, each as its own Series, with deliveries counted from the provider's requests.jsonl
+  - does **not** attest: no SWE-Bench task, no official image, no official grader, no resolved rate; no paid model measurement: the provider is scripted; no campaign and no value measurement: #136's workload is a separate gate
+  - documents: `experiments/README.md (The Docker native lane, #140)`, `experiments/README.md (The Series A/B, #141)`, `experiments/README.md (The four arms, #142)`
+  - where it is asserted: `experiments/docker/tests/test_native_session.py`, `experiments/docker/tests/test_series.py`, `experiments/docker/tests/test_arms.py`, `experiments/docker/tests/test_native_refusals.py`
+- **note**: The base proof of the perimeter: the real pinned Vibe CLI and the real plugin in python:3.12-slim, on a synthetic checkout, answered by a scripted provider on the run's own network. One Series, up to four arms, one conversation per session. It is a proof of the PATH, not of a benchmark: no task, no official image, no official grader, no paid call.
+- **exact command**: `TE_DOCKER_NATIVE=1 bash experiments/scripts/launch/docker_native_smoke.sh -k "native or series or arms"`
+
+## `vibe/te_harness.webbench:make_runner/historical-host`
+
+- **verdict**: UNQUALIFIED (none proof, 1 conversation(s) per task, campaign: no)
+- **agent / runner / configuration**: `vibe` / `te_harness.webbench:make_runner` / `historical-host`
+- **docker**: **nothing**
+- **plugin**: **nothing**
+- **volume**: **nothing**
+- **hooks**: **nothing**
+- **trace**: **nothing**
+- **parity**: **nothing**
+- **proof**: none -- attests: 
+  - does **not** attest: no Docker perimeter: this is the host path #146 replaced; no native trace from the plugin's own hooks in a container, and no parity with the containerised row
+  - documents: `experiments/README.md (The Web-Bench control, in Docker, #146)`
+- **note**: UNQUALIFIED. The historical Web-Bench Vibe lane, which ran the CLI and the plugin on the HOST; #146 moved that lane into containers and its smoke proof is the row above, not this one. The host lane is kept apart on purpose: a containerised lane and a host lane are different configurations, and one never stands in for the other.
+- **exact command**: `python3 -m te_bench.qualification --require --agent vibe --runner te_harness.webbench:make_runner`
+
+## What this matrix does not claim
+
+- It does not claim the **#136 workload**, the **full parity** of the Docker perimeter, or the **budget**: they are separate gates, and a qualified row is qualified for a run, not for a campaign.
+- It does not claim any lane it has no row for, including the historical host lanes of claude / copilot / codex / pi: those stay UNQUALIFIED until their own proof exists (Pi is tracked by #123).
+- It does not qualify a **multi-conversation** lane. The Web-Bench benchmark retries each task twice by its own rule (`TE_WEBBENCH_RETRY`, default 2); the smoke proof ran one conversation per task and a passing single-conversation test does not authorize a retried lane (ADR-0006).
+- It does not change any protocol, cadence or profile. The benchmark cadence and the product default are read from the code they live in and reported apart; nothing here sets one.

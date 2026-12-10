@@ -47,6 +47,7 @@ resolving to whichever machine happened to write this file):
   TE_VERBOSE             '1' prints per-task progress
 """
 import hashlib
+import importlib
 import inspect
 import base64
 import json
@@ -2767,6 +2768,15 @@ RUNNERS = {
     "codex": CodexSwebenchRunner,
 }
 
+# The NATIVE lane (#143) is not one of the above: those run a host CLI against the task
+# container, while this one runs the real Vibe CLI **and the native plugin** inside it. It is
+# named here so `--agent vibe` is a first-class label -- and still an error, never a fallback,
+# when its prerequisites are missing -- but it is imported on demand, because its module
+# imports this one.
+NATIVE_RUNNERS = {
+    "vibe": "te_harness.docker_native.swebench:VibeSwebenchRunner",
+}
+
 
 def make_runner(agent=None, scaffold=None, **kwargs):
     """Factory the driver's ``--runner te_harness.swebench:make_runner`` calls.
@@ -2780,10 +2790,17 @@ def make_runner(agent=None, scaffold=None, **kwargs):
     fallback for a caller that cannot pass it.
     """
     agent = (agent or os.environ.get("TE_AGENT") or "claude").lower()
+    if agent in NATIVE_RUNNERS:
+        # Imported here, not at module scope: `te_harness.docker_native.swebench` imports this
+        # module for `image_for`, `_Grader`, `_grade` and the container plumbing it reuses.
+        module_name, _, attribute = NATIVE_RUNNERS[agent].partition(":")
+        runner = getattr(importlib.import_module(module_name), attribute)
+        _install_signal_cleanup()
+        return runner(agent=agent, scaffold=scaffold, **kwargs)
     if agent not in RUNNERS:
         raise RuntimeError(
             f"no SWE-bench runner for --agent {agent!r}; "
-            f"available: {', '.join(sorted(RUNNERS))}")
+            f"available: {', '.join(sorted(set(RUNNERS) | set(NATIVE_RUNNERS)))}")
     _install_signal_cleanup()
     scaffold = scaffold or os.environ.get("TE_SCAFFOLD") or None
     return RUNNERS[agent](agent=agent, scaffold=scaffold, **kwargs)

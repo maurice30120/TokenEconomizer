@@ -162,8 +162,18 @@ DEST="$RESULTS_ROOT/$(te_tree_name "$AGENT" "$DOMAIN" "$MODEL_TAG")"
 # Captured into a variable first, NOT piped into `mapfile < <(...)`: a process substitution
 # discards the producer's exit status, so an unknown arm or an unreadable workload would
 # come back as an empty plan and this lane would report a clean zero-cell success.
+#
+# A real launch names its lane to the planner (#148): `sweep_plan.resolve_arms` is then the
+# FIRST refusal, before a cell exists, and it refuses through `te_bench/qualification.py` --
+# the same verdict as the driver's and as te_check_routing's. A DRYRUN does not name it: it
+# enumerates cells and launches nothing, so the lane's verdict is printed below instead of
+# being fatal.
+LANE_ARGS=()
+if [[ "${DRYRUN:-0}" != "1" ]]; then
+  LANE_ARGS=(--agent "$AGENT" --runner "$RUNNER")
+fi
 if ! PLAN_RAW="$("$PY" "$HERE/../sweep_plan.py" --domain "$DOMAIN" "${WORKLOAD_ARGS[@]}" \
-      "${ARM_ARGS[@]}" "${REPO_ARGS[@]}" --seeds $SEEDS --format cells)"; then
+      "${ARM_ARGS[@]}" "${REPO_ARGS[@]}" --seeds $SEEDS --format cells "${LANE_ARGS[@]}")"; then
   echo "!! could not plan the sweep (see the error above)" >&2
   exit 2
 fi
@@ -183,8 +193,22 @@ echo "[main_sweep] cells=${#PLAN[@]} seeds='$SEEDS' runner=$RUNNER skip_done=$SK
 "$PY" "$HERE/../sweep_plan.py" --domain "$DOMAIN" "${WORKLOAD_ARGS[@]}" "${ARM_ARGS[@]}" \
   "${REPO_ARGS[@]}" --seeds $SEEDS --limit "$LIMIT" --format estimate | sed 's/^/[main_sweep] /'
 
+# The qualification verdict, printed BEFORE anything is spent and before the DRYRUN branch,
+# so `DRYRUN=1` shows what the lane is worth as well as what it would cost (#148). It is
+# `--report-only` here: a dry run must not be refused, and the refusal itself belongs to
+# te_check_routing below (a real runner) and to the campaign gate after it.
+te_check_qualification "$AGENT" "${RUNNER:-stub}" --report-only
+
 # Credentials preflight (and the loud synthetic-run warning when RUNNER=stub).
 te_check_routing "$AGENT"
+
+# The campaign gate (#148): a lane can be qualified for a RUN and still not for a CAMPAIGN,
+# because #136's workload, the full parity of the Docker perimeter and the budget are
+# separate gates this launcher does not open. Asked here, where the money is -- a DRYRUN
+# reaches neither this line nor a cell.
+if [[ "${DRYRUN:-0}" != "1" && "$RUNNER" != "stub" ]]; then
+  te_check_qualification "$AGENT" "${RUNNER:-stub}" --campaign || exit 2
+fi
 
 # Copilot only: confirm the subscription actually serves this MODEL and that it accepts a
 # reasoning effort. Both mistakes fail ONCE PER TASK rather than at launch -- the CLI exits

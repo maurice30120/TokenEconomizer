@@ -144,13 +144,32 @@ def group_sizes(domain, manifest=None):
     return {g: len(ids) for g, ids in workloads.runnable_instances(domain).items()}
 
 
-def resolve_arms(domain, arms):
+def qualification_for(agent, runner="", configuration=""):
+    """The lane's verdict, from `te_bench/qualification.py` (#148, `benchmark.md` §4.5).
+
+    The planner is the launcher's offline twin, so it has to reach the SAME verdict as
+    `run_experiment.load_runner` -- it asks the same function rather than carrying a list of
+    its own. The question here is the campaign one: a plan exists to be launched.
+    """
+    from te_bench import qualification
+
+    return qualification.decide(agent=agent, runner=runner, configuration=configuration,
+                                campaign=True)
+
+
+def resolve_arms(domain, arms, agent=None, runner=None):
     """The arm names a plan should use: presets expanded, and lanes that cannot host an arm
     refused BEFORE any cell is enumerated.
 
     A refusal is not a caution: `run_experiment.py` exits non-zero for a Knowledge arm on the
     SWE-bench lane (`require_knowledge_channel`), so a plan that quietly listed those cells
     would produce a sweep that fails once per cell, paid for up to the first refusal.
+
+    `agent`/`runner` name the lane the plan is FOR. When they are given the plan is a
+    campaign and an unqualified lane is refused with its own code, before a cell exists --
+    that is the fourth chokepoint of #148. When they are not, the caller is doing arithmetic
+    (`--format counts`, `estimate`, a test) and no launch follows: a plan without a lane is
+    not a permission, and the launchers always name theirs.
     """
     out = []
     for name in arms:
@@ -168,6 +187,18 @@ def resolve_arms(domain, arms):
                 f"(te_harness.webbench delivers the hook), or an arm without Knowledge."
                 + ("" if "four-arms" not in arms else
                    " This is the four-arms preset, which includes the Knowledge arms."))
+    if agent or runner:
+        runner = runner or f"te_harness.{domain}:make_runner"
+        if runner == "stub":
+            print("[plan] runner 'stub' is SYNTHETIC: no agent, no grading, not a benchmark "
+                  "lane -- nothing here qualifies it", file=sys.stderr)
+        else:
+            decision = qualification_for(agent or "", runner, domain)
+            if not decision.qualified:
+                raise SystemExit(f"{decision.code}: {decision.detail}")
+            print(f"[plan] lane {decision.lane}: {decision.row.proof_strength} proof, "
+                  f"{decision.row.conversations} conversation(s) per task, campaign: "
+                  f"{'yes' if decision.row.campaign else 'no'}", file=sys.stderr)
     return out
 
 
@@ -252,9 +283,16 @@ def main():
                     help="workload manifest to count tasks from (default: workloads/<domain>.json)")
     ap.add_argument("--format", default="estimate",
                     choices=["cells", "estimate", "arms", "counts"])
+    ap.add_argument("--agent", default=None,
+                    help="the lane this plan is for; with it the plan is a LAUNCH and an "
+                         "unqualified lane is refused (#148). Without it the plan is "
+                         "arithmetic: no cell is run, so nothing is authorized")
+    ap.add_argument("--runner", default=None,
+                    help="the lane's runner (default: the domain's own make_runner factory)")
     args = ap.parse_args()
 
-    arms = resolve_arms(args.domain, args.arms or list(SWEEP_ARMS[args.domain]))
+    arms = resolve_arms(args.domain, args.arms or list(SWEEP_ARMS[args.domain]),
+                        agent=args.agent, runner=args.runner)
     repos = args.repos or sorted(group_sizes(args.domain, args.workload))
     seeds = args.seeds if args.seeds is not None else list(SWEEP_SEEDS)
 

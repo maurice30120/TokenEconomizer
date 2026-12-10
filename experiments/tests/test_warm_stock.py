@@ -572,7 +572,14 @@ def _driver_with_env(results_root, tasks_file, probe_file, probe_dir, *extra):
     env = dict(os.environ)
     env["PREFLIGHT_PROBE"] = probe_file
     env["PYTHONPATH"] = probe_dir + os.pathsep + env.get("PYTHONPATH", "")
-    cmd = [sys.executable, DRIVER, "--arm", "knowledge-only", "--agent", "claude",
+    # Patch the qualification seam only inside this offline probe subprocess. Production
+    # must refuse unknown factories rather than keeping a bypass for this test runner.
+    bootstrap = ("import sys; from unittest.mock import patch; "
+                 f"sys.path.insert(0, {os.path.dirname(DRIVER)!r}); "
+                 "import run_experiment as driver; "
+                 "guard = patch.object(driver, 'require_qualified_lane'); "
+                 "guard.start(); driver.main()")
+    cmd = [sys.executable, "-c", bootstrap, "--arm", "knowledge-only", "--agent", "claude",
            "--repo", REPO, "--seed", "0", "--adapter", "webbench",
            "--tasks-file", tasks_file, "--results-root", str(results_root),
            "--runner", "probe_runner:factory", *extra]
