@@ -64,15 +64,15 @@ métadonnées officielles pour `django__django-7530` dans les snapshots épingl�
 | Vérification | Résultat | Portée |
 | --- | --- | --- |
 | Téléchargement Docker des Parquet depuis révisions HF épinglées | Empreintes octets et lignes canoniques correspondent exactement à l'inventaire existant | Exclut la corruption d'export locale pour cette observation ; ne pas généraliser aux autres tâches ni aux snapshots ultérieurs |
-| Rejeu du parser officiel SWE-bench 3.0.0 sur les logs archivés | Détecte ERROR sur le contrôle négatif et PASSED sur le gold pour `test_makemigrations_consistency_checks_respect_routers` | Ce test n'est dans aucune des deux listes notées ; `FAIL_TO_PASS` (`test_squashmigrations_initial_attribute`) passe sur les deux ; conserve le score officiel inchangé |
-| Vérification de l'image Docker | SHA correspond, arbre git propre, diff vide | `843450ff83f4...27f4` ; ne pas confondre égalité des SHA et égalité de l'arbre |
+| Rejeu du parseur officiel SWE-bench 3.0.0 sur les logs archivés | Détecte ERROR sur le contrôle négatif et PASSED sur le gold pour `test_makemigrations_consistency_checks_respect_routers` | Ce test n'est dans aucune des deux listes notées ; `FAIL_TO_PASS` (`test_squashmigrations_initial_attribute`) passe sur les deux ; Rejeu des logs archivés uniquement ; aucun nouveau test de tâche ni score ; conserve le score officiel inchangé |
+| Vérification de l'image Docker | Commits distincts, arbre suivi identique et état propre | `git_head`: 08b78208, `git_base`: f8fab6f9, `git_head_tree`=`git_base_tree`: 65f8c6d08412ffcba7e2422f2ed5b5d08a10a7ba, git status --porcelain: empty |
 | Contrôles des artefacts de grading | 7/7 artefacts archivés correspondent à `grading-control.json` publié ; 10 tests de qualification passent | Aucune modification de code de comportement nécessaire |
 
 **Conclusion** : incohérence externe des métadonnées officielles confirmée pour ces lignes épinglées ; aucune preuve de correction locale n'est établie. Le score officiel et le manifeste figé restent inchangés.
 
-**Décision requise** : il faut qualifier la provenance/cohérence des métadonnées de grading **avant** toute modification de métadonnées ou de protocole. Tout changement de snapshot ou de protocole exige un nouveau manifeste avec arbitration documentée du maintainer.
+**Décision requise** : il faut qualifier la provenance/cohérence des métadonnées de grading **avant** toute modification de métadonnées ou de protocole. Tout changement de snapshot ou de protocole exige un nouveau manifeste avec **arbitrage documenté du mainteneur**.
 
-Les méthodes de reproduction sont les commandes de contrôle existantes, la méthode de téléchargement/vérification officielle et la méthode de rejeu du parser. Les vérifications sont la provenance des sources et le rejeu du parser, sans réexécuter les tests de tâches.
+Les [commandes de reproduction](#annexe--reproduction-minimale) vérifient la provenance des sources et rejouent le parseur, sans réexécuter les tests de tâches.
 
 ## Versions et reproduction
 
@@ -121,6 +121,90 @@ Les clés de réponse, scripts, logs et traces brutes restent hors git ; les pre
 publiées en donnent les SHA-256. Les dépendances sont verrouillées par version,
 pas par empreinte de wheel ; comparer l’ID d’image enregistré après reconstruction.
 
+## Annexe : reproduction minimale
+
+Depuis la racine du dépôt, ces commandes vérifient les sources et rejouent les
+logs archivés. Elles ne relancent aucun test de tâche. Les images doivent déjà
+être disponibles. Le téléchargement des sources nécessite le réseau ; les deux
+autres contrôles sont hors réseau. Aucun conteneur agent n'est lancé.
+
+### Sources officielles épinglées
+
+```sh
+rtk docker run --rm -i \
+  sha256:95ea1db978b16d4c47559997e976d7f5a1d7452d76254bf35b9e48a8cd41b6b4 \
+  python - <<'PY'
+import hashlib, io, json, requests
+import pyarrow.parquet as pq
+sources = [
+    ('SWE-bench_Verified', 'c104f840cc67f8b6eec6f759ebc8b2693d585d4a',
+     'a45b1fe4e2f0c8390b2b2938ac83e92ed5979000856808f3679c07812e9e6dcd',
+     'e1b70254514c107a92a37514ee94faae646baed60f97bd535097bb910d042df5'),
+    ('SWE-bench', 'e48e2bd1e9fecd5bbd641e9414ac59da9f2e69f6',
+     'db4f70ef735b3162c74801ddcdf8d7bae8d704193788c6d844f898c20b571cbb',
+     'aee12e480114895142b1697d94d3aec0feeb3510516965231c79f8bf57ca01ff'),
+]
+for dataset, rev, expected_raw, expected_rows in sources:
+    url = f'https://huggingface.co/datasets/princeton-nlp/{dataset}/resolve/{rev}/data/test-00000-of-00001.parquet'
+    response = requests.get(url, timeout=90)
+    response.raise_for_status()
+    raw = response.content
+    rows = pq.read_table(io.BytesIO(raw)).to_pylist()
+    canonical = json.dumps(rows, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
+    assert hashlib.sha256(raw).hexdigest() == expected_raw
+    assert hashlib.sha256(canonical).hexdigest() == expected_rows
+    row = next(r for r in rows if r['instance_id'] == 'django__django-7530')
+    print(json.dumps({'dataset': dataset, 'parquet_sha256': expected_raw,
+        'canonical_rows_sha256': expected_rows, 'FAIL_TO_PASS': row['FAIL_TO_PASS'],
+        'test_patch_sha256': hashlib.sha256(row['test_patch'].encode()).hexdigest()}))
+PY
+```
+
+Seuls des identifiants de tests et des empreintes sont affichés, jamais les patches.
+La révision courante peut être consultée via les API publiques
+[Verified](https://huggingface.co/api/datasets/princeton-nlp/SWE-bench_Verified) et
+[SWE-bench complet](https://huggingface.co/api/datasets/princeton-nlp/SWE-bench).
+Le 10 décembre 2026, leurs champs `sha` étaient identiques aux révisions ci-dessus.
+
+### Rejeu du parseur officiel
+
+Les deux logs archivés doivent être disponibles aux chemins indiqués. Seuls ces
+logs sont montés en lecture seule, sans les patches ni les solutions.
+
+```sh
+rtk docker run --rm --network none -i \
+  --mount "type=bind,source=$PWD/experiments/.native-runs/te136-grading-controls/no-fix.log,target=/logs/no-fix.log,readonly" \
+  --mount "type=bind,source=$PWD/experiments/.native-runs/te136-grading-controls/gold.log,target=/logs/gold.log,readonly" \
+  sha256:95ea1db978b16d4c47559997e976d7f5a1d7452d76254bf35b9e48a8cd41b6b4 \
+  python - <<'PY'
+import hashlib, json
+from pathlib import Path
+from swebench.harness.log_parsers.python import parse_log_django
+for name in ('no-fix', 'gold'):
+    raw = Path(f'/logs/{name}.log').read_bytes()
+    statuses = parse_log_django(raw.decode(), None)
+    selected = {k: v for k, v in statuses.items() if
+        'test_makemigrations_consistency_checks_respect_routers' in k or
+        'test_squashmigrations_initial_attribute' in k}
+    print(json.dumps({'control': name, 'log_sha256': hashlib.sha256(raw).hexdigest(),
+                      'statuses': selected}))
+PY
+```
+
+### Identité de l'arbre de code
+
+```sh
+rtk docker run --rm --network none --platform linux/amd64 --entrypoint bash \
+  sha256:843450ff83f444aa4626d05cffc0c912b79eb26045f2f625a4f2dd2b58d627f4 \
+  -lc 'cd /testbed && git rev-parse HEAD HEAD^{tree} f8fab6f90233c7114d642dfe01a4e6d4cb14ee7d^{tree} && git status --porcelain'
+```
+
+Les deux objets tree Git (SHA-1) doivent être
+`65f8c6d08412ffcba7e2422f2ed5b5d08a10a7ba` et l'état doit être propre.
+Les commandes à l'intérieur de ces images utilisent les outils qui y sont installés.
+
+
+
 ## Limites de comparabilité et suite
 
 - La provenance historique de 229 tâches et la liste courante de 277 ne prouvent
@@ -137,7 +221,11 @@ pas par empreinte de wheel ; comparer l’ID d’image enregistré après recons
   permettent pas de fixer un budget Vibe. Les lanes payantes et multi-conversations
   restent à qualifier séparément.
 
-Suite : résoudre le gate de grading, puis compléter quatre bras, persistance,
-reprise et plusieurs cycles natifs sur TE ; rejouer les variantes de digest #130
-à entrées identiques ; décider du périmètre et du budget avant la campagne Vibe
-#133. #136 reste ouverte ; aucune autorisation de campagne n’est déduite du gel.
+La [spec mère #151](https://github.com/maurice30120/TokenEconomizer/issues/151)
+fixe l'ordre de la suite : terminer la qualification (grading, quatre bras,
+persistance/reprise et plusieurs cycles natifs suivis de tâches), puis faire
+valider le plan, les critères d'analyse et le budget de la référence réelle.
+Cette référence conserve digest et prompt inchangés et commence par un dépôt
+pilote complet, quatre bras et seed 0. Les rejeux hors ligne, l'arbitrage des
+variantes et les expériences viennent ensuite ; #130 ne bloque pas cette
+référence inchangée. #136 reste ouverte ; aucune campagne n'est autorisée ici.
