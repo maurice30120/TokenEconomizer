@@ -182,8 +182,9 @@ def same_test(left, right):
     Tolerant where a form cannot speak: a bare id has no module and no class, and a test
     patch hunk does not prove the enclosing class, so an unknown side never disagrees.
     Strict where it can: the name must match exactly, the module paths must be suffixes of
-    one another, and two parametrised cases must carry the same parameters. Being tolerant
-    here only ever *loses* a violation, which is the direction a gate may be wrong in.
+    one another, and two tests that both carry parameters must carry the same ones. Being
+    tolerant here only ever *loses* a violation, which is the direction a gate may be
+    wrong in.
     """
     if left is None or right is None:
         return False
@@ -233,12 +234,11 @@ def tests_touched_by_test_patch(patch):
     classes touched by the same patch are dropped, because they are not scored tests and
     naming them would be a violation the metadata never committed.
     """
-    return _walk(patch)[0]
+    return _walk(patch)
 
 
 def _walk(patch):
     tests = {}
-    helpers = set()
     module = ()
     test, indent = None, None
     lines = (patch or "").splitlines()
@@ -289,9 +289,7 @@ def _walk(patch):
             continue
         if _TEST_NAME.match(target):
             tests.setdefault(_patch_id(module, target), basis)
-        else:
-            helpers.add(target)
-    return tests, helpers
+    return tests
 
 
 def _next_def(lines, position, indentation):
