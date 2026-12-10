@@ -236,3 +236,321 @@ def retained(units, variant, context=None):
     if sum(unit_chars(unit) for unit in units) <= BUDGET:
         return _retain(units)
     return _retain(_preferred(list(units), variant, context))
+
+
+def unit_symbols(unit, root):
+    """The declarations one unit proves, by their qualified names, sorted.
+
+    A partial read already carries them: `_fragment` is what renders them, and `evidence` refuses a
+    partial read without one. A COMPLETE read carries none -- `_entry` emits the file's text and no
+    symbol map, which is #130's own open question -- so they are computed here from the content the
+    unit holds, through the product's own `symbol_proofs_in`: the same proofs admission would
+    build, never a second notion of what a declaration is. A file whose declarations cannot be read
+    (no grammar, no parser, unparseable text) proves no symbol, exactly as the catalogue renders it.
+    """
+    if unit.get("partial"):
+        return sorted(unit.get("symbols") or {})
+    content = unit.get("content")
+    if not isinstance(content, str) or not content:
+        return []
+    return sorted(symbol_proofs_in(root, unit["path"], content.encode("utf-8"),
+                                   1, content.count("\n") + 1))
+
+
+def unit_figures(unit, root):
+    """One unit's contribution to the counters #130 publishes: the observation itself, the refs a
+    proposal can cite it by, the declarations it proves, the extract it shows and the characters it
+    charges the session's budget.
+
+    `extract_chars` is the code the proposer reads; `chars` is what the budget charges, which
+    `unit_chars` also makes the path, the refs and the comments pay for. Reporting one as the
+    other would credit a variant with freeing characters it never freed.
+    """
+    return {"observations": 1, "refs": len(unit["refs"]),
+            "symbols": len(unit_symbols(unit, root)),
+            "extract_chars": len(unit.get("content") or ""),
+            "chars": unit_chars(unit)}
+
+
+def figures(units, root):
+    """The counters of a list of units, summed."""
+    out = {field: 0 for field in ("observations", "refs", "symbols", "extract_chars", "chars")}
+    for unit in units:
+        for field, value in unit_figures(unit, root).items():
+            out[field] += value
+    return out
+
+
+def sections(prompt):
+    """The rendered prompt's volume, section by section, split on the product's own headers.
+
+    This READS a render the product produced; it is not a second renderer, and the four sections
+    plus the instructions that precede them add up to `len(prompt)` exactly. H is measured this
+    way: what a slimmer rendering would remove is a section's measured volume, never an estimate.
+    """
+    marks = [(name, prompt.find(header)) for name, header in SECTIONS]
+    if any(start < 0 for _name, start in marks):
+        raise ValueError("the prompt is not the product's render: a section header is missing")
+    out = {"instructions": marks[0][1]}
+    for position, (name, start) in enumerate(marks):
+        end = marks[position + 1][1] if position + 1 < len(marks) else len(prompt)
+        out[name] = end - start
+    return out
+
+
+def _absorb(run_dir, attempt, variant, digest, shown, host):
+    """One session through `session_unit` with one variant installed on `digest._retain`, and the
+    consolidated units it was handed.
+
+    The installation is `replay_vibe_digest._RetentionProbe`'s, resolved the same way: `_retain` is
+    a module global `session_unit` looks up at call time, so replacing it for the duration of one
+    absorb changes what the session keeps and nothing else -- consolidation, refs, comments and the
+    budget's charge are the product's. It is restored in a finally, so a raising absorb leaves the
+    module whole, and exactly one call per session is required: a second consolidation pass would
+    change what the variants are compared on.
+    """
+    transcript = os.path.join(run_dir, attempt["transcript"])
+    captured = []
+
+    def _selected(units):
+        captured.append(list(units))
+        if variant is None:
+            return _retain(units)
+        return retained(list(units), variant, selection_context(digest, units, shown))
+
+    original = digest_engine._retain
+    digest_engine._retain = _selected
+    try:
+        session = session_unit(transcript, attempt["root"], attempt["id"], host=host,
+                               scope=Scope(attempt["root"]))
+    finally:
+        digest_engine._retain = original
+    if session is not None and len(captured) != 1:
+        raise RuntimeError(f"{len(captured)} consolidations for one session: the probe did not "
+                           f"see `_retain` once, so the variants were not compared on the same "
+                           f"inputs")
+    return session, (captured[0] if captured else [])
+
+
+def _showing(units, root):
+    """What the prompt of a cycle carried, as the `(path, version)` pairs a later cycle has to
+    treat as already shown. The product keeps no such record (ADR-0003 declined it), so this is
+    the harness's own bookkeeping and E ranks on it, cycle by cycle."""
+    return {_key(unit) for unit in units}
+
+
+def fold_cycles(lines, variant, host="claude", key="replay", shown=None):
+    """Fold a corpus's cycles with one selection variant installed, rendering each cycle.
+
+    One cycle is one line of the fold's own shape -- a task, the sessions it ran -- exactly as
+    `replay_vibe_digest._fold` reads it, so a synthetic fixture and an attested corpus fold through
+    the same loop and the same product primitives: `session_unit` per session, `Digest.absorb` for
+    the eight-session window, `_proposal_prompt` for the render. What differs between two calls is
+    the order `_retain` was handed, and nothing else.
+
+    `variant=None` installs nothing: the session keeps exactly what the product keeps, which is how
+    a caller checks that A is today's retention rather than a copy of it.
+
+    Each cycle reports the consolidated material as the inputs (identical under every variant), what
+    the variant's retention kept and lost of it, the window depth, the digest volume, and the
+    rendered prompt with its sections. The units themselves come back beside the rows -- `inputs`
+    and `kept`, one list per cycle -- because a report publishes counters, never code, and
+    `compare` still needs the units to say what a variant recovered.
+    """
+    digest = Digest()
+    stage = Knowledge(key, runner=None, model="replay")
+    stage.digest = digest
+    already = set(shown or ())
+    cycles, inputs, kept_units = [], [], []
+    for index, line in enumerate(lines):
+        root = line["attempts"][0]["root"] if line["attempts"] else ""
+        sessions, consolidated = [], []
+        for attempt in line["attempts"]:
+            session, units = _absorb(line["run_dir"], attempt, variant, digest, already, host)
+            consolidated += units
+            if session is not None:
+                digest.absorb(session)
+                sessions.append(session)
+        mine = [unit for session in sessions for unit in session["units"]]
+        consolidated_units = figures(consolidated, root)
+        kept = figures(mine, root)
+        prompt = stage._proposal_prompt()
+        cycles.append({
+            "cycle": index, "name": line["task"], "cold_start": index == 0,
+            "sessions": [session["id"] for session in sessions],
+            "window": len(digest.sessions),
+            "digest_chars": sum(unit_chars(unit) for session in digest.sessions
+                                for unit in session["units"]),
+            "consolidated": consolidated_units, "kept": kept,
+            "lost": {field: consolidated_units[field] - kept[field] for field in kept},
+            "recovered": {field: 0 for field in RECOVERED},
+            "prompt": prompt, "prompt_chars": len(prompt), "sections": sections(prompt),
+        })
+        inputs.append(consolidated)
+        kept_units.append(mine)
+        already |= _showing([unit for session in digest.sessions for unit in session["units"]
+                             if citable(unit)], root)
+    return {"variant": variant, "cycles": cycles, "digest": digest, "stage": stage,
+            "inputs": inputs, "kept": kept_units}
+
+
+def _identity(unit):
+    """What makes two consolidated units the same input: the refs, the path and the code. The
+    variants only ever reorder these objects, so the comparison is of what the product built."""
+    return (tuple(unit["refs"]), unit["path"], unit.get("content"),
+            bool(unit.get("partial")), tuple(sorted(unit.get("symbols") or ())),
+            tuple(comment["text"] for comment in unit.get("comments") or ()))
+
+
+def _gained(kept, control):
+    """The units one variant kept that the control did not, and the refs of theirs the control's
+    digest could not resolve: the material a variant RECOVERS, as opposed to what it merely keeps.
+    A unit the control also kept carries no new ref, so it recovers nothing however it was ranked.
+    """
+    known = {ref for unit in control for ref in unit["refs"]}
+    return [(unit, [ref for ref in unit["refs"] if ref not in known])
+            for unit in kept if any(ref not in known for ref in unit["refs"])]
+
+
+def _recovered(kept, control, root):
+    """What one variant recovered in one cycle, in the counters #130 publishes."""
+    out = {field: 0 for field in RECOVERED}
+    for unit, refs in _gained(kept, control):
+        out["observations"] += 1
+        out["refs"] += len(refs)
+        out["symbols"] += len(unit_symbols(unit, root))
+        out["extract_chars"] += len(unit.get("content") or "")
+    return out
+
+
+def compare(lines, names=VARIANTS, host="claude", key="replay", shown=None):
+    """Every variant's fold of the same cycles, and the two checks that make the table readable.
+
+    `inputs_differing` must be 0: the consolidated observations a variant was handed are compared
+    with those a fold with NO variant installed was handed, session by session, so "identical
+    inputs" is checked rather than asserted. `control_differs` must be 0 too: A is compared with
+    that same plain fold, so the control is the product's retention rather than a copy of it -- the
+    guard #49 keeps, for the same reason.
+
+    `recovered` is filled in per cycle from the units themselves: what this variant kept and the
+    control did not. A variant can gain observations and lose symbols in one cycle, so the report
+    never lets a table of totals stand in for a per-cycle reading.
+    """
+    folds = {name: fold_cycles(lines, name, host=host, key=key, shown=shown) for name in names}
+    plain = fold_cycles(lines, None, host=host, key=key, shown=shown)
+    differing = sum(1 for name in names
+                    if [[_identity(unit) for unit in units] for units in folds[name]["inputs"]]
+                    != [[_identity(unit) for unit in units] for units in plain["inputs"]])
+    control = sum(1 for left, right in zip(folds["A"]["cycles"], plain["cycles"])
+                  if left["kept"] != right["kept"] or left["lost"] != right["lost"])
+    roots = [line["attempts"][0]["root"] if line["attempts"] else "" for line in lines]
+    for name in names:
+        for index, cycle in enumerate(folds[name]["cycles"]):
+            cycle["recovered"] = _recovered(folds[name]["kept"][index],
+                                            folds["A"]["kept"][index], roots[index])
+    return {"folds": folds, "plain": plain, "inputs_differing": differing,
+            "control_differs": control, "inputs_checked": len(plain["inputs"])}
+
+
+def totals(cycles):
+    """What one variant kept over a list of cycles, what it lost and recovered of the same inputs,
+    and what each cycle cost to ask: the rendered prompt volume, section by section, beside the
+    digest volume it spoke for.
+
+    `kept` is what this variant's retention kept -- the window that later evicts a session is one
+    mechanism the variants do not touch, so counting it here would blame the order for the window.
+    """
+    fields = ("observations", "refs", "symbols", "extract_chars", "chars")
+    out = {field: 0 for field in fields}
+    out["consolidated"] = {field: 0 for field in fields}
+    out["lost"] = {field: 0 for field in RECOVERED}
+    out["recovered"] = {field: 0 for field in RECOVERED}
+    out["sections"] = {name: 0 for name in ("instructions",) + tuple(s[0] for s in SECTIONS)}
+    out["prompt_chars"] = 0
+    out["digest_chars"] = 0
+    for cycle in cycles:
+        for field in fields:
+            out[field] += cycle["kept"][field]
+            out["consolidated"][field] += cycle["consolidated"][field]
+        for field in RECOVERED:
+            out["lost"][field] += cycle["lost"][field]
+            out["recovered"][field] += cycle["recovered"][field]
+        for name in out["sections"]:
+            out["sections"][name] += cycle["sections"][name]
+        out["prompt_chars"] += cycle["prompt_chars"]
+        out["digest_chars"] += cycle["digest_chars"]
+    out["cycles"] = len(cycles)
+    return out
+
+
+def _block(cycles, folds):
+    """One group of cycles as the report states it: how many, the control's own figures (A, the
+    chronology the product runs today), and every variant's beside them."""
+    block = {"cycles": len(cycles),
+             "variants": {name: totals([cycle for cycle in folds[name]["cycles"]
+                                        if cycle["cycle"] in [c["cycle"] for c in cycles]])
+                          for name in folds}}
+    block.update(block["variants"]["A"])
+    return block
+
+
+def report(lines, host="claude", key="replay", source=None, shown=None):
+    """The comparison as one JSON document: counters and examples, never transcript content.
+
+    It carries no merit claim. What it states is what each order would have kept, lost and
+    recovered on these inputs, what the prompt would have cost, where the cold start differs from
+    the cycles after it, and what recurrence alone adds to a combination that already has the rest
+    (F against G). Whether that is worth a product change is #131's question, not this script's.
+    """
+    compared = compare(lines, host=host, key=key, shown=shown)
+    folds = compared["folds"]
+    cycles = folds["A"]["cycles"]
+    document = {
+        "window": SESSIONS, "budget": BUDGET,
+        "variants": {name: NAMES[name] for name in VARIANTS},
+        "separate": list(SEPARATE),
+        "source": source or {},
+        # The two guards that make the table readable at all: the inputs were the same, and the
+        # control was the product.
+        "inputs": {"checked": compared["inputs_checked"],
+                   "differing": compared["inputs_differing"]},
+        "control_differs_from_the_product": compared["control_differs"],
+        "cycles": [{"cycle": cycle["cycle"], "name": cycle["name"],
+                    "cold_start": cycle["cold_start"], "window": cycle["window"],
+                    "sessions": cycle["sessions"],
+                    "consolidated": cycle["consolidated"],
+                    "variants": {name: folds[name]["cycles"][cycle["cycle"]] | {"prompt": None}
+                                 for name in VARIANTS}}
+                   for cycle in cycles],
+        "totals": {name: totals(folds[name]["cycles"]) for name in VARIANTS},
+        "cold_start": _block([c for c in cycles if c["cold_start"]], folds),
+        "later": _block([c for c in cycles if not c["cold_start"]], folds),
+    }
+    document["recurrence_marginal"] = marginal(folds)
+    return document
+
+
+def marginal(folds):
+    """What recurrence adds to the combination: F against G, cycle by cycle and in total.
+
+    This is the marginal contribution #130 asks for. It is a comparison of two ORDERS on the same
+    units, so it says what a recurrence term changes in what the proposer keeps, never that the
+    recurrence term is right: ADR-0003 declined recurrence as a product rule, and this figure is
+    the measure a later decision would have to argue against.
+    """
+    per_cycle = []
+    for combination, without in zip(folds["F"]["cycles"], folds["G"]["cycles"]):
+        per_cycle.append({
+            "cycle": combination["cycle"], "cold_start": combination["cold_start"],
+            "kept": {field: combination["kept"][field] - without["kept"][field]
+                     for field in ("observations", "refs", "symbols", "extract_chars")},
+            "prompt_chars": combination["prompt_chars"] - without["prompt_chars"],
+        })
+    total = {field: 0 for field in ("observations", "refs", "symbols", "extract_chars",
+                                    "prompt_chars")}
+    for row in per_cycle:
+        for field in ("observations", "refs", "symbols", "extract_chars"):
+            total[field] += row["kept"][field]
+        total["prompt_chars"] += row["prompt_chars"]
+    differing = sum(1 for row in per_cycle if any(row["kept"].values()) or row["prompt_chars"])
+    return {"delta": "F - G", "per_cycle": per_cycle, "total": total, "cycles_differing": differing}

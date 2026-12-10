@@ -74,16 +74,18 @@ def _reply(mid, text):
             "message": {"id": mid, "content": [{"type": "text", "text": text}]}}
 
 
-def _session(tmp_path, name, steps, message="read the files"):
+def _session(tmp_path, name, steps, message="read the files", root=None):
     """A Claude-style transcript: one prompt, then the given steps in order. A step is
     `("read", rel, content)`, `("reads", [(rel, content), ...])` for one parallel series, or
-    `("comment", text)` for a reply the digest attaches as a Knowledge Comment."""
+    `("comment", text)` for a reply the digest attaches as a Knowledge Comment. `root` is the
+    checkout the reads are written into, `tmp_path` the directory holding the transcript."""
+    root = tmp_path if root is None else root
     events = [{"type": "user", "message": {"content": message}}]
     for n, step in enumerate(steps):
         if step[0] == "read":
-            events += _read_call(f"r{n}", _write(tmp_path, step[1], step[2]), step[2])
+            events += _read_call(f"r{n}", _write(root, step[1], step[2]), step[2])
         elif step[0] == "reads":
-            events += _parallel_call([(_write(tmp_path, rel, content), content)
+            events += _parallel_call([(_write(root, rel, content), content)
                                       for rel, content in step[1]])
         else:
             events.append(_reply(f"m{n}", step[1]))
@@ -174,3 +176,92 @@ def test_a_variant_only_ever_reorders_what_the_product_consolidated(tmp_path):
         # Never a renamed, retitled or extended unit: the same objects, a different order.
         assert {ref for unit in kept for ref in unit["refs"]} <= {
             ref for unit in consolidated for ref in unit["refs"]}
+
+
+def _corpus(tmp_path, cycles, root=None):
+    """A synthetic corpus in the shape the fold reads: one directory per cycle (a task), one
+    transcript per session (an attempt). `cycles` is `[(name, [(iid, steps), ...]), ...]`.
+
+    This is the sibling replay's `lines` shape on purpose -- `task_line`/`attempt_ref` call it the
+    same five facts whichever source produced them -- so a fixture fold and a corpus fold are one
+    code path, not two.
+    """
+    root = str(root if root is not None else tmp_path)
+    lines = []
+    for name, sessions in cycles:
+        run_dir = tmp_path / name
+        run_dir.mkdir(parents=True, exist_ok=True)
+        attempts = []
+        for iid, steps in sessions:
+            transcript = _session(run_dir, f"{iid}.jsonl", steps, root=root)
+            attempts.append({"id": iid, "index": len(attempts), "root": root,
+                             "transcript": os.path.basename(transcript)})
+        lines.append({"task": name, "run_dir": str(run_dir), "attempts": attempts,
+                      "resolved": None, "reply": None})
+    return lines
+
+
+def test_a_cycle_that_fits_drops_nothing_under_any_variant(tmp_path):
+    lines = _corpus(tmp_path, [("cold", [("s0", [("read", "src/a.py", "a" * 400),
+                                                ("read", "src/b.py", "b" * 400)])]),
+                               ("warm", [("s1", [("read", "src/c.py", "c" * 400)])])])
+    folds = variants.compare(lines)["folds"]
+    for name in variants.VARIANTS:
+        assert [cycle["lost"]["observations"] for cycle in folds[name]["cycles"]] == [0, 0], name
+        assert folds[name]["cycles"][0]["kept"]["observations"] == 2
+    # Nothing dropped means nothing to recover: every variant is today's digest, cycle by cycle.
+    for name in variants.VARIANTS[1:]:
+        assert [cycle["kept"] for cycle in folds[name]["cycles"]] == \
+            [cycle["kept"] for cycle in folds["A"]["cycles"]]
+
+
+def test_every_variant_reconciles_kept_lost_and_recovered(tmp_path):
+    lines = _corpus(tmp_path, [("cold", [("s0", [("read", "src/big.py", "x" * 15_900),
+                                                ("read", "src/small.py", "y" * 900)])]),
+                               ("warm", [("s1", [("read", "src/small.py", "y" * 900),
+                                                 ("read", "src/big.py", "x" * 15_900)])])])
+    folds = variants.compare(lines)["folds"]
+    for name in variants.VARIANTS:
+        for cycle in folds[name]["cycles"]:
+            for field in ("observations", "refs", "symbols", "extract_chars"):
+                assert cycle["kept"][field] + cycle["lost"][field] == \
+                    cycle["consolidated"][field], (name, field)
+            # Recovered is what this variant kept that the control did not: never negative, and
+            # always part of what it kept.
+            for field in ("observations", "refs", "symbols", "extract_chars"):
+                assert 0 <= cycle["recovered"][field] <= cycle["kept"][field], (name, field)
+    assert folds["A"]["cycles"][0]["recovered"] == {field: 0 for field in variants.RECOVERED}
+
+
+def test_the_prompt_is_re_rendered_by_the_product_and_deduplicates_the_catalogue(tmp_path):
+    # Two sessions read the SAME version of one file: the catalogue shows that code once and
+    # keeps both refs, so the rendered prompt is smaller than the retained volume it speaks for
+    # (trap 5) -- and it is the product's render, since every section header it defines is there.
+    code = "def read(self):\n    return 1\n"
+    lines = _corpus(tmp_path, [("cold", [("s0", [("read", "src/store.py", code)])]),
+                               ("warm", [("s1", [("read", "src/store.py", code)])])])
+    fold = variants.fold_cycles(lines, "A")
+    last = fold["cycles"][-1]
+    assert last["digest_chars"] > 0 and last["prompt_chars"] > 0
+    assert "def read" in last["prompt"]
+    assert [name for name, _header in variants.SECTIONS
+            if _header in last["prompt"]] == ["sessions", "excerpts", "comments", "signals"]
+    read_entry = json.loads(last["prompt"].split(variants.EXCERPTS_HEADER)[1].split(
+        variants.COMMENTS_HEADER)[0])
+    assert len(read_entry) == 1 and read_entry[0]["counts"] == {"reads": 2, "sessions": 2}
+    assert len(read_entry[0]["refs"]) == 2
+    # The two sessions retained the same code twice; the prompt shows it once.
+    assert last["digest_chars"] > len(read_entry[0]["text"])
+
+
+def test_the_cold_start_is_the_first_cycle_and_later_cycles_are_named(tmp_path):
+    lines = _corpus(tmp_path, [("cold", [("s0", [("read", "src/a.py", "a" * 400)])]),
+                               ("warm", [("s1", [("read", "src/b.py", "b" * 400)])]),
+                               ("late", [("s2", [("read", "src/c.py", "c" * 400)])])])
+    fold = variants.fold_cycles(lines, "A")
+    assert [cycle["cold_start"] for cycle in fold["cycles"]] == [True, False, False]
+    assert [cycle["window"] for cycle in fold["cycles"]] == [1, 2, 3]
+    report = variants.report(lines)
+    assert report["cold_start"]["cycles"] == 1 and report["later"]["cycles"] == 2
+    assert report["cold_start"]["prompt_chars"] > 0
+    assert report["later"]["prompt_chars"] > report["cold_start"]["prompt_chars"]
