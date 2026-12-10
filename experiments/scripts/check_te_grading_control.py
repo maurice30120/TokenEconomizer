@@ -3,6 +3,10 @@
 
 The host only orchestrates containers. Keep --out outside git: it holds answer keys.
 Exit 1 if an unchanged source tree resolves or if the reference patch does not.
+
+Pass --grading-manifest to bind an explicitly derived grading file: its rows digest,
+profile identity, selection fingerprint and target grader-fields hash are checked here,
+before any container starts. Without it the original official controls are reproduced.
 """
 import argparse
 import json
@@ -10,9 +14,11 @@ from pathlib import Path
 import subprocess
 import sys
 
-sys.path[:0] = [str(Path(__file__).resolve().parents[1])]
+sys.path[:0] = [str(Path(__file__).resolve().parents[1]),
+                str(Path(__file__).resolve().parents[2])]
 
 from te_bench.workloads import swebench_image_tag
+from scripts.derive_te_grading import verify_grading_binding
 
 
 PREPARE = '''
@@ -48,13 +54,29 @@ def run(command, **kwargs):
     return subprocess.run(command, check=True, **kwargs)
 
 
+def bind_grading(grading, manifest_path, instance):
+    """Refuse an explicitly supplied manifest that does not bind this grading file."""
+    path = Path(manifest_path)
+    if not path.is_file():
+        raise SystemExit(f'grading-manifest: not found: {path}; refusing to run unbound')
+    try:
+        return verify_grading_binding(json.loads(Path(grading).read_text()),
+                                      json.loads(path.read_text()), instance)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--grading', required=True)
     ap.add_argument('--instance', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--grader-image', required=True, help='use the recorded image ID/digest')
+    ap.add_argument('--grading-manifest',
+                    help='public derived manifest binding an explicitly derived grading file')
     args = ap.parse_args()
+    binding = bind_grading(args.grading, args.grading_manifest, args.instance) \
+        if args.grading_manifest else None
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     grading = Path(args.grading).resolve()
@@ -86,9 +108,16 @@ def main():
     summary = {'instance_id': args.instance, 'official_image_id': image_id,
                'official_repo_digests': image.get('RepoDigests'),
                'grader_image': args.grader_image, 'paid_model_calls': 0,
+               'grading_manifest_bound': binding is not None,
+               'grading_profile_id': (binding or {}).get('profile_id'),
+               'selection_sha256': (binding or {}).get('selection_sha256'),
+               'parent_selection_sha256': (binding or {}).get('parent_selection_sha256'),
+               'grading_rows_sha256': (binding or {}).get('grading_rows_sha256'),
                'controls_passed': passed, 'reports': reports}
     (out / 'control.json').write_text(json.dumps(summary, indent=2) + '\n')
-    print(json.dumps({k: summary[k] for k in ('instance_id', 'controls_passed', 'paid_model_calls')}))
+    print(json.dumps({k: summary[k] for k in ('instance_id', 'grading_manifest_bound',
+                                              'grading_profile_id', 'controls_passed',
+                                              'paid_model_calls')}))
     return 0 if passed else 1
 
 
