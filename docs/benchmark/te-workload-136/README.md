@@ -56,6 +56,24 @@ faire passer les contrôles négatif et positif sur un snapshot officiel adéqua
 sans changer silencieusement les tâches ni inventer un évaluateur corrigé.
 Tout changement de snapshot ou de protocole exige un nouveau manifeste.
 
+## Investigation de provenance du grading (#136)
+
+[`provenance.json`](provenance.json) documente l'enquête sur l'incohérence des
+métadonnées officielles pour `django__django-7530` dans les snapshots épinglés.
+
+| Vérification | Résultat | Portée |
+| --- | --- | --- |
+| Téléchargement Docker des Parquet depuis révisions HF épinglées | Empreintes octets et lignes canoniques correspondent exactement à l'inventaire existant | Exclut la corruption d'export locale pour cette observation ; ne pas généraliser aux autres tâches ni aux snapshots ultérieurs |
+| Rejeu du parser officiel SWE-bench 3.0.0 sur les logs archivés | Détecte ERROR sur le contrôle négatif et PASSED sur le gold pour `test_makemigrations_consistency_checks_respect_routers` | Ce test n'est dans aucune des deux listes notées ; `FAIL_TO_PASS` (`test_squashmigrations_initial_attribute`) passe sur les deux ; conserve le score officiel inchangé |
+| Vérification de l'image Docker | SHA correspond, arbre git propre, diff vide | `843450ff83f4...27f4` ; ne pas confondre égalité des SHA et égalité de l'arbre |
+| Contrôles des artefacts de grading | 7/7 artefacts archivés correspondent à `grading-control.json` publié ; 10 tests de qualification passent | Aucune modification de code de comportement nécessaire |
+
+**Conclusion** : incohérence externe des métadonnées officielles confirmée pour ces lignes épinglées ; aucune preuve de correction locale n'est établie. Le score officiel et le manifeste figé restent inchangés.
+
+**Décision requise** : il faut qualifier la provenance/cohérence des métadonnées de grading **avant** toute modification de métadonnées ou de protocole. Tout changement de snapshot ou de protocole exige un nouveau manifeste avec arbitration documentée du maintainer.
+
+Les méthodes de reproduction sont les commandes de contrôle existantes, la méthode de téléchargement/vérification officielle et la méthode de rejeu du parser. Les vérifications sont la provenance des sources et le rejeu du parser, sans réexécuter les tests de tâches.
+
 ## Versions et reproduction
 
 L’image de préflight est construite depuis le [Dockerfile](../../../experiments/docker/swebench-grader/Dockerfile)

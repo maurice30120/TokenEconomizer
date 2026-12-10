@@ -43,7 +43,8 @@
     "manifest.json",
     "grader-preflight.json",
     "native-probe.json",
-    "grading-control.json"
+    "grading-control.json",
+    "provenance.json"
   ],
   "implementation_sha256": {
     "experiments/scripts/qualify_te_workload.py": "d483bb917a67c310d21e21053d39fa01325fedaaed39baefdd8a8393938846e6",

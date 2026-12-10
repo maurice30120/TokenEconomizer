@@ -1,0 +1,82 @@
+{
+  "investigation_id": "te-workload-136-grading-provenance",
+  "date": "2026-12-10",
+  "scope": "django__django-7530 grading control anomaly in frozen TE workload (277 tasks)",
+  "conclusion": "External official metadata inconsistency confirmed; no local export corruption established; scoring lists omit regression test",
+  "frozen_manifest": {
+    "task_count": 277,
+    "order_preserved": true,
+    "seeds": [0, 1, 2],
+    "arms": 4
+  },
+  "official_source_verification": {
+    "method": "Docker download from pinned HuggingFace revisions",
+    "parquet_files": [
+      {
+        "dataset": "SWE-bench_Verified",
+        "revision": "c104f840cc67f8b6eec6f759ebc8b2693d585d4a",
+        "parquet_sha256": "a45b1fe4e2f0c8390b2b2938ac83e92ed5979000856808f3679c07812e9e6dcd",
+        "canonical_rows_sha256": "e1b70254514c107a92a37514ee94faae646baed60f97bd535097bb910d042df5"
+      },
+      {
+        "dataset": "SWE-bench",
+        "revision": "e48e2bd1e9fecd5bbd641e9414ac59da9f2e69f6",
+        "parquet_sha256": "db4f70ef735b3162c74801ddcdf8d7bae8d704193788c6d844f898c20b571cbb",
+        "canonical_rows_sha256": "aee12e480114895142b1697d94d3aec0feeb3510516965231c79f8bf57ca01ff"
+      }
+    ],
+    "instance": {
+      "instance_id": "django__django-7530",
+      "base_commit": "f8fab6f90233c7114d642dfe01a4e6d4cb14ee7d",
+      "FAIL_TO_PASS": ["test_squashmigrations_initial_attribute (migrations.test_commands.SquashMigrationsTests)"],
+      "test_patch_sha256": "219369b7b0af514fac6bb6243693eec9b14be6288b09b248d043f7119a400402"
+    },
+    "hash_match": "all byte hashes and canonical row hashes match existing inventory exactly",
+    "conclusion": "rules out local export corruption for this observation"
+  },
+  "parser_replay": {
+    "grader": "swebench==3.0.0",
+    "parser_source_sha256": "98cde88bccc0c90341e0b67484338acf452f595112f9a5ff9ff2de02366f4d8d",
+    "get_eval_report_source_sha256": "0b5afe03c2c7b5d5e95e777c1da758a33fb246a68cd7a754b0f1f7b133a22cc9",
+    "no_fix": {
+      "log_sha256": "7899fdc3260ca66a9e8e1b2144131872bd95310b90889dfaf61cb46be344cd05",
+      "regression_test_statuses": {
+        "test_makemigrations_consistency_checks_respect_routers (migrations.test_commands.MakeMigrationsTests)": "ERROR"
+      },
+      "FAIL_TO_PASS_statuses": {
+        "test_squashmigrations_initial_attribute (migrations.test_commands.SquashMigrationsTests)": "PASSED"
+      }
+    },
+    "gold": {
+      "log_sha256": "165fbdb89dad24d7024b4b9cd699c0b201b2b7ffd1e4e89c6011df60fb888d09",
+      "regression_test_statuses": {
+        "test_makemigrations_consistency_checks_respect_routers (migrations.test_commands.MakeMigrationsTests)": "PASSED"
+      },
+      "FAIL_TO_PASS_statuses": {
+        "test_squashmigrations_initial_attribute (migrations.test_commands.SquashMigrationsTests)": "PASSED"
+      }
+    },
+    "conclusion": "parser detects regression test ERROR on no-fix and PASSED on gold, but test_makemigrations_consistency_checks_respect_routers is in neither official scored list; FAIL_TO_PASS is PASSED on both; preserve official score unchanged"
+  },
+  "docker_verification": {
+    "image_sha256": "843450ff83f444aa4626d05cffc0c912b79eb26045f2f625a4f2dd2b58d627f4",
+    "git_head": "08b782086fecd4a72cb9a49a23c7d0264c80f5fc",
+    "git_base": "f8fab6f90233c7114d642dfe01a4e6d4cb14ee7d",
+    "git_diff_stat": "empty",
+    "git_status": "clean",
+    "note": "tracked tree matches despite synthetic image commit; do not equate SHA equality and tree equality"
+  },
+  "codex_artifact_checks": {
+    "grading_control_artifacts": "all 7 archived grading-control artifact hashes match published grading-control.json",
+    "qualification_tests": "10 tests of test_te_workload_qualification.py pass under Docker te-148-offline-tests:latest with PYTHONPATH=/workspace/experiments:/workspace, network none",
+    "note": "grader image lacks pytest; first test invocation failed, corrected with test image; no new behavior code needed"
+  },
+  "reproducibility": {
+    "methods": ["existing control commands", "official download/check method", "parser replay method"],
+    "checks": ["source provenance", "parser replay"],
+    "note": "avoid implying a new automated CLI exists; not rerunning task tests"
+  },
+  "decision_needed": "qualify provenance/consistency of grading metadata BEFORE any metadata/protocol change; changing metadata/snapshot requires documented maintainer arbitration and new manifest",
+  "authoritative_reference": "parent #151: qualify -> budgeted unchanged reference -> replays/arbitration/variants",
+  "files_modified": ["docs/benchmark/te-workload-136/provenance.json", "docs/benchmark/te-workload-136/README.md"]
+}
