@@ -146,10 +146,11 @@ existante sans décision. En attendant, ce contrôle tourne quand une personne l
 ## Vérifier
 
 ```bash
-PYTHONPATH=/chemin/vers/le/worktree python -m pytest experiments/tests/test_campaign_plan.py -q
+python -m pytest experiments/tests/test_campaign_plan.py
 ```
 
-Le test vérifie chaque règle par le champ qui la déclenche, que
+Aucun Docker, aucun réseau, aucune clé : la suite est hors ligne par construction. Elle vérifie
+chaque règle par le champ qui la déclenche, que
 
 - chaque champ de la table `FIELDS` est requis ;
 - chaque code de la table `CHECKS` est atteignable ;
