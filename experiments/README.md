@@ -1422,6 +1422,14 @@ re-open it with such a corpus.**
 cd experiments && python -m pytest tests/test_replay_comment_budget.py -q
 ```
 
+## The digest selection variants A–G (ticket #130) — offline replay, and no attested corpus
+
+The A–G comparison on identical inputs, the refusal guard, H and I, the named absence of
+the corpus and a costed collection that authorises nothing are in
+[`docs/benchmark/digest-variants-130/README.md`](../docs/benchmark/digest-variants-130/README.md) ;
+the script is `scripts/replay_digest_variants.py` and it needs no Docker, no network and no
+model.
+
 ## Results
 
 Each lane writes one results tree, `$TOKENECONOMIZER_RESULTS/<agent>_<benchmark>_<model>/`
