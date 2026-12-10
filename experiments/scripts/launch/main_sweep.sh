@@ -206,7 +206,7 @@ te_check_routing "$AGENT"
 # because #136's workload, the full parity of the Docker perimeter and the budget are
 # separate gates this launcher does not open. Asked here, where the money is -- a DRYRUN
 # reaches neither this line nor a cell.
-if [[ "${DRYRUN:-0}" != "1" ]]; then
+if [[ "${DRYRUN:-0}" != "1" && "$RUNNER" != "stub" ]]; then
   te_check_qualification "$AGENT" "${RUNNER:-stub}" --campaign || exit 2
 fi
 

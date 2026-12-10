@@ -11,6 +11,7 @@ Shell functions, exercised through bash against a stub `copilot` binary: no netw
 credentials, no real CLI.
 """
 import os
+import shutil
 import stat
 import subprocess
 
@@ -149,15 +150,18 @@ def test_copilot_model_check_refuses_when_neither_spelling_serves(stub_copilot):
     assert log.read_text().split() == ["claude-haiku-4.5", "claude-haiku-4-5"]
 
 
-def test_copilot_model_check_refuses_when_timeout_is_missing(stub_copilot):
+def test_copilot_model_check_refuses_when_timeout_is_missing(stub_copilot, tmp_path):
     """`timeout` is not a bash builtin, and macOS does not ship coreutils. The probe's subshell
     then fails with `timeout: command not found`, which `te_copilot_model_unserved` does not
     match -- so the check would print `serves; effort accepted` for a per-model question it
     never asked, and the lane would spend a whole run on an id nobody verified. Refuse at
     launch instead, before the first billed request."""
     env, log = stub_copilot
+    no_timeout = tmp_path / "without-timeout"
+    no_timeout.mkdir()
+    (no_timeout / "bash").symlink_to(shutil.which("bash"))
     p = _sh('te_check_copilot_model claude-opus-4.8 high',
-            dict(env, PATH="/usr/bin:/bin"))     # a PATH with bash's tools and no coreutils
+            dict(env, PATH=str(no_timeout)))
     assert p.returncode == 2
     assert "'timeout' is not on PATH" in p.stderr
     assert "serves" not in p.stdout

@@ -311,7 +311,11 @@ te_check_routing() {
   # #148: a real runner means this lane would spend money, so it needs an attested row --
   # and the refusal has to come BEFORE demanding a credential, or the operator would go and
   # find a key for a lane that cannot run.
-  te_check_qualification "$1" "${RUNNER:-stub}" || exit 2
+  if [[ "${DRYRUN:-0}" == "1" ]]; then
+    te_check_qualification "$1" "${RUNNER:-stub}" --report-only
+  else
+    te_check_qualification "$1" "${RUNNER:-stub}" --campaign || exit 2
+  fi
   case "$1" in
     copilot)
       # The Copilot CLI authenticates to GitHub, NOT to Anthropic: it reads a token from

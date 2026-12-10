@@ -236,15 +236,8 @@ def require_qualified_lane(agent, spec):
     for an explicit NO such as Pi's, `no-campaign` for a lane qualified only for a run), so a
     reader can look the sentence up.
 
-    Two runners are not lanes and do not ask:
-
-    * `stub` runs no agent, grades nothing, and writes synthetic rows the driver already
-      labels SYNTHETIC at launch -- there is nothing to qualify;
-    * a `module:factory` this repository does not ship is a caller's own harness (the tests'
-      probe runners are exactly that). The matrix speaks about the lanes that exist; an
-      unlisted home-made harness is announced as **not a lane** and the campaign launchers
-      refuse it by agent before it could ever be swept. It is the one case where a missing
-      row is not a refusal, and it is not silent.
+    Only `stub` is synthetic: it runs no agent, grades nothing, and is labelled at launch.
+    Every other runner needs its own qualification, including caller-supplied factories.
 
     Nothing here falls back to the host: a refusal is a `SystemExit`, before the harness is
     imported, so no CLI is started and no model call is made.
@@ -258,11 +251,6 @@ def require_qualified_lane(agent, spec):
     try:
         return qualification.require_qualified(agent=agent, runner=spec, campaign=True)
     except qualification.QualificationRefusal as refusal:
-        if refusal.code == "no-qualification" and not spec.startswith(("te_harness.", "te_bench.")):
-            print(f"[qualification] not-a-lane: {spec!r} is not a harness this repository "
-                  f"ships, so the matrix has no row for it and nothing here attests what it "
-                  f"writes; the campaign launchers refuse it by agent", file=sys.stderr)
-            return None
         raise SystemExit(
             f"{refusal.code}: {refusal}\n"
             f"(`python3 -m te_bench.qualification --manifest` lists what IS attested, and "

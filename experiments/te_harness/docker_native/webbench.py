@@ -355,10 +355,6 @@ def require_eval_image(docker_fn, tag):
 def build_eval_image(pins, run_dir, binary="docker", root=None, log=print):
     """Build (or reuse) the evaluator image: Node, the Playwright the evaluator shells out to."""
     tag = eval_image(pins)
-    if image_mod.docker(["image", "inspect", tag], binary=binary, check=False,
-                        timeout=120).returncode == 0:
-        log(f"evaluator image {tag} reused")
-        return tag
     root = image_mod.checkout_root(root)
     dockerfile = os.path.join(root, "experiments", "docker", "webbench-eval", "Dockerfile")
     if not os.path.isfile(dockerfile):

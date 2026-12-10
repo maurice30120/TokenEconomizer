@@ -290,7 +290,7 @@ def test_the_sequence_end_to_end(sequence_run):
         export = os.path.join(sequence_run["sequence"].series.exports_dir, label,
                               "native-export.json")
         assert os.path.isfile(export), export
-        task_dir = os.path.join(sequence_run["root"], "tasks", label)
+        task_dir = os.path.join(sequence_run["sequence"].series.root, "tasks", label)
         for name in ("row.json", "model_patch.diff", "eval.log", "run_config.json"):
             assert os.path.isfile(os.path.join(task_dir, name)), name
         # 5. the contract was read on the code this task presented, with the product's rule
@@ -378,6 +378,13 @@ def test_the_run_can_be_resumed_by_name_and_refuses_a_changed_workload(sequence_
     assert again.series.root == launched.series.root
     assert (again.series.identity.fingerprint()
             == launched.series.identity.fingerprint())
+    # A resumed completed curriculum must read its durable prefix, with no new model
+    # requests or duplicated tasks learned against the state of later tasks.
+    requests = len(again.series.requests())
+    report = again.run(qualify=False)
+    assert len(again.series.requests()) == requests
+    assert [row["instance"] for row in report["tasks"]] == [
+        row["instance"] for row in sequence_run["document"]["tasks"]]
 
     moved = _document(id="another-curriculum")
     with pytest.raises(SeriesRefusal) as found:

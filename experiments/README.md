@@ -1,5 +1,45 @@
 # Reproducing the experiments
 
+## Qualification guard (#148)
+
+Before a benchmark, inspect the [qualification manifest and report](../docs/benchmark/qualification-137/report.md).
+The matrix in `experiments/qualification.json` names the exact agent, runner and configuration;
+an absent or incomplete lane is refused before its factory is imported. This includes custom
+factories. Only the explicit `stub` runner is synthetic. Planning and dry runs show refusals
+without qualifying a lane. No lane is authorized for a campaign: workload #136, full parity
+and budget approval remain separate gates. Pi and other agents need their own proofs.
+
+From the repository root, render or inspect the matrix without launching a model:
+
+```bash
+PYTHONPATH=experiments:. python3 -m te_bench.qualification --manifest
+PYTHONPATH=experiments:. python3 -m te_bench.qualification --write docs/benchmark/qualification-137
+```
+
+All execution checks below use Docker. The native gate fails if Docker, the install, volumes,
+hooks, traces or version parity are missing. It includes the free official Web-Bench evaluator
+control; official SWE-Bench grading requires the opt-in commands in the generated report.
+
+```bash
+bash experiments/scripts/launch/docker_native_smoke.sh
+# Build after the native gate has produced the pinned Vibe image:
+docker build -t te-148-offline-tests experiments/docker/offline-tests
+docker run --rm --user 65534:65534 --network none \
+  -e HOME=/tmp -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory \
+  -e GIT_CONFIG_VALUE_0=/workspace \
+  -v "$PWD:/workspace:ro" -v /dev/null:/workspace/experiments/.env:ro \
+  -w /workspace te-148-offline-tests \
+  python -m pytest -o addopts='' -q -p no:cacheprovider
+```
+
+The read-only checkout and masked local `.env` keep workstation datasets and credentials out
+of offline tests. The unprivileged user exercises permission refusals. Native image builders
+always submit the current plugin, provider and Dockerfile to Docker's layer cache instead of
+accepting an old image merely because its pin tag exists. A timeout during the CLI or during
+completion preserves the containers and diagnostics. See the [Series sequence guide](../docs/benchmark/swebench-cl-sequence.md)
+for resume checkpoints and partial-task refusals. Successful fixtures clean up their own
+containers; incomplete attempts remain for inspection and explicit cleanup.
+
 ## Product and benchmark cadences — decision for #137
 
 Latest maintainer decision in the design discussion on 9 December 2026: retain the native

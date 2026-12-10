@@ -754,13 +754,54 @@ class Sequence:
         """Run the pinned tasks in order, one container each, and return the report document."""
         binary = binary or os.environ.get(session_mod.DOCKER_BIN_ENV) or "docker"
         log = log or self.log
+        self.rows = self._completed_prefix()
         if qualify:
             self.qualification_document(binary=binary)
         self.series.prepare(binary=binary)
-        for task in self.tasks:
-            self.rows.append(self.run_task(task, binary=binary, log=log))
+        for task in self.tasks[len(self.rows):]:
+            row = self.run_task(task, binary=binary, log=log)
+            self.rows.append(row)
+            if not row.get("attested"):
+                self.write(binary=binary)
+                raise SequenceRefusal(
+                    "incomplete-sequence: task did not finish with its grade and native "
+                    "evidence; refusing later tasks and retaining state", code="incomplete-sequence")
         document = self.document()
         return self.write(document, binary=binary)
+
+    def _completed_prefix(self):
+        """Resume only a graded, archived prefix; never replay against future stock.
+
+        A task interrupted after changing native state but before its row is durable cannot
+        safely be retried. Refuse that case and preserve the attempt for inspection.
+        """
+        records = self.series.document.get("sessions") or []
+        labels = {record["label"] for record in records}
+        started = set(os.listdir(self.series.sessions_dir))
+        if started - labels:
+            raise SequenceRefusal(
+                "incomplete-sequence: unarchived native session; start a fresh Series "
+                "instead of replaying a task with partly learned state", code="incomplete-sequence")
+        rows = []
+        for index, record in enumerate(records):
+            path = os.path.join(self.series.root, "tasks", record["label"], "row.json")
+            try:
+                with open(path, encoding="utf-8") as stream:
+                    row = json.load(stream)
+                task = self.tasks[index]
+                valid = (row.get("attested") and row.get("graded")
+                         and row.get("instance") == task["instance_id"]
+                         and row.get("order") == int(task["order"])
+                         and row.get("label") == record["label"]
+                         and (row.get("series") or {}).get("run_id") == self.series.run_id)
+            except (OSError, ValueError, TypeError, IndexError, AttributeError):
+                valid = False
+            if not valid:
+                raise SequenceRefusal(
+                    f"incomplete-sequence: no matching completed task row at {path}; "
+                    "refusing replay against existing native state", code="incomplete-sequence")
+            rows.append(row)
+        return rows
 
     def run_task(self, task, binary=None, log=None):
         """One task: its own container, one conversation, its own grade and its own export."""
@@ -768,7 +809,7 @@ class Sequence:
         log = log or self.log
         instance_id = task["instance_id"]
         label = self.series.label()
-        run_dir = os.path.join(self.report_dir, "tasks", label)
+        run_dir = os.path.join(self.series.root, "tasks", label)
         os.makedirs(run_dir, exist_ok=True)
         started = time.time()
         row = {"order": int(task["order"]), "label": label, "instance": instance_id,

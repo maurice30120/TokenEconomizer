@@ -534,10 +534,13 @@ def _fresh_run_id(root, identity, repo_remote):
     name = name[:-4] if name.endswith(".git") else name
     base = f"{_slug(identity.arm, 24)}-{_slug(name, 24)}-s{identity.seed}-{_stamp()}"
     candidate, suffix = base, 1
-    while os.path.exists(os.path.join(root, SERIES_DIR, candidate)):
-        suffix += 1
-        candidate = f"{base}-{suffix}"
-    return candidate
+    while True:
+        try:
+            os.mkdir(os.path.join(root, SERIES_DIR, candidate))
+            return candidate
+        except FileExistsError:
+            suffix += 1
+            candidate = f"{base}-{suffix}"
 
 
 def _populate(target, source):

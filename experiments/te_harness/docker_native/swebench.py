@@ -531,9 +531,6 @@ class SwebenchSession(session_mod.NativeSession):
         """Build (or reuse) `FROM <the official image>`: the pinned CLI and the plugin install."""
         official = require_official_image(self.instance, binary=self.binary)
         tag = vibe_image_for(self.instance, self.pins)
-        if image_mod.docker(["image", "inspect", tag], binary=self.binary, check=False,
-                            timeout=120).returncode == 0:
-            return tag
         root = image_mod.checkout_root(self.root)
         context = os.path.join(self.run_dir, "build")
         if os.path.isdir(context):
@@ -756,7 +753,7 @@ class SwebenchSession(session_mod.NativeSession):
         command += [self.name, CLI_PYTHON, CLI, "-p", self.prompt, "--trust", "--auto-approve",
                     "--output-dir", f"{self.pins.export}/{session_mod.EXPORT_DIR}"]
         started = time.time()
-        done = self.docker(command, check=False, timeout=max(60, int(self.deadline)))
+        done = self._invoke_cli(command)
         self.log(f"the CLI exited {done.returncode} after {time.time() - started:.1f}s")
         if done.returncode != 0:
             self._diagnostics({"cli_exit": done.returncode,

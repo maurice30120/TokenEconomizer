@@ -80,7 +80,7 @@
           "experiments/README.md (The four arms, #142)"
         ],
         "attests": [
-          "the plugin loads inside the container and its five hooks fire, read from the CLI's own session journal",
+          "the plugin loads inside the container and four required hooks fire; session_end is registered but not emitted by this CLI, read from the CLI's own session journal",
           "the fold, the save and the export land before the container is removed",
           "one state home survives containers, and a second Series shares neither identity nor state",
           "the four arms run at the benchmark cadence, each as its own Series, with deliveries counted from the provider's requests.jsonl"
@@ -113,7 +113,7 @@
         },
         "hooks": {
           "evidence": "image.require_hooks (code unregistered-hooks) over the types hooks.toml registers; the ones that FIRED are read from $VIBE_HOME/logs/session",
-          "observed": "session_start, pre_agent, post_tool, post_agent, session_end registered and fired"
+          "observed": "Five types registered; session_start, pre_agent, post_tool and post_agent observed; session_end is not emitted by the pinned CLI."
         },
         "trace": {
           "evidence": "export.require_native_trace (code no-native-trace): the CLI's own journal plus the export taken before removal",
@@ -225,7 +225,7 @@
         },
         "hooks": {
           "evidence": "image.require_hooks (code unregistered-hooks); the events that fired come from the CLI's journal under $VIBE_HOME/logs/session",
-          "observed": "the five types registered and fired inside /testbed"
+          "observed": "Five types registered; session_start, pre_agent, post_tool and post_agent observed; session_end is not emitted by the pinned CLI."
         },
         "trace": {
           "evidence": "export.require_native_trace (code no-native-trace) and swebench's no-native-evidence refusal: an export with no native trace is a host run wearing the lane's name",
@@ -323,7 +323,7 @@
           "experiments/docker/tests/test_swebench_sequence.py"
         ]
       },
-      "command": "TE_SWEBENCH_CL_QUALIFY=1 TE_SWEBENCH_REPO=<site-packages> TE_SWEBENCH_GRADING=<grading.json> TOKENECONOMIZER_SWEBENCH_TASKS=<tasks.json> bash experiments/scripts/launch/docker_native_smoke.sh -k sequence",
+      "command": "PYTHON=<python-with-swebench-3.0.0> TE_SWEBENCH_CL_QUALIFY=1 TE_SWEBENCH_REPO=<site-packages> TE_SWEBENCH_GRADING=<grading.json> TOKENECONOMIZER_SWEBENCH_TASKS=<tasks.json> bash experiments/scripts/launch/docker_native_smoke.sh -k sequence",
       "prerequisites": {
         "docker": {
           "evidence": "image.require_docker (code no-docker) and swebench.require_official_image per task (code no-official-image)",

@@ -292,7 +292,7 @@ class NativeSession:
         command += [self.name, "vibe", "-p", self.prompt, "--trust", "--auto-approve",
                     "--output-dir", f"{self.pins.export}/{EXPORT_DIR}"] + self.cli_args
         started = time.time()
-        done = self.docker(command, check=False, timeout=max(60, int(self.deadline)))
+        done = self._invoke_cli(command)
         self.log(f"the CLI exited {done.returncode} after {time.time() - started:.1f}s")
         if done.returncode != 0:
             self._diagnostics({"cli_exit": done.returncode, "cli_stderr": done.stderr[-4000:],
@@ -310,6 +310,20 @@ class NativeSession:
             raise NativeRefusal(f"one run wrote {len(new)} session records ({', '.join(new)}); "
                                 f"this lane is one conversation per run", code="many-sessions")
         return new[0]
+
+    def _invoke_cli(self, command):
+        """Keep the attempt on a CLI timeout as well as a completion-gate timeout."""
+        import subprocess
+
+        try:
+            return self.docker(command, check=False, timeout=max(60, int(self.deadline)))
+        except subprocess.TimeoutExpired as error:
+            # Keep before collecting logs, even if diagnostics also encounter a failure.
+            self.incomplete = {"phase": "cli", "deadline_s": self.deadline}
+            self._diagnostics(self.incomplete)
+            raise NativeRefusal(
+                f"incomplete: CLI exceeded its deadline; state and diagnostics kept at "
+                f"{self.run_dir}", code="incomplete") from error
 
     def _gate(self, session_id):
         """Design D4: fold + save + export, bounded, then -- and only then -- removal."""
@@ -392,8 +406,10 @@ class NativeSession:
                 }
 
     def _diagnostics(self, extra):
+        self.incomplete = dict(extra)
         document = self.diagnostics(extra.get("session_id"))
         document.update(extra)
+        self.incomplete = document
         with open(os.path.join(self.run_dir, "incomplete.json"), "w", encoding="utf-8") as stream:
             json.dump(document, stream, indent=2, sort_keys=True)
             stream.write("\n")

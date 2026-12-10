@@ -301,7 +301,10 @@ def test_the_cli_is_only_reached_through_docker_exec():
 
     lane = _lane()
     body = inspect.getsource(lane.SwebenchSession._run_cli)
-    assert re.search(r"self\.docker\(", body), "the CLI must go through the session's docker"
+    assert "self._invoke_cli(command)" in body
+    invocation = inspect.getsource(lane.SwebenchSession._invoke_cli)
+    assert re.search(r"self\.docker\(", invocation), "the CLI must go through session docker"
+    assert "subprocess.run" not in invocation
     assert '"exec"' in body
     assert "subprocess" not in body, (
         "the CLI must not be spawned on the host: that is the fallback this lane refuses")

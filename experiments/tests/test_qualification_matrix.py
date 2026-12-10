@@ -45,7 +45,7 @@ if EXPERIMENTS not in sys.path:
 from te_bench import qualification as q          # noqa: E402
 
 DOCS = os.path.join(REPO, "docs", "benchmark", "qualification-137")
-PAGE = os.path.join(REPO, "docs", "benchmark", "qualification-137.md")
+PAGE = os.path.join(DOCS, "report.md")
 
 
 def _document():
@@ -327,6 +327,31 @@ def test_the_driver_refuses_an_unqualified_lane_before_importing_its_harness():
     assert "unqualified-lane" in str(found.value) or "no-qualification" in str(found.value)
     # The synthetic runner is not a lane, and says so rather than passing for one.
     assert driver.load_runner("stub", "pi").__class__.__name__ == "StubRunner"
+
+
+def test_unknown_factories_cannot_bypass_the_driver_guard(tmp_path, monkeypatch):
+    marker = tmp_path / "imported"
+    (tmp_path / "unqualified_probe.py").write_text(
+        f"from pathlib import Path\nPath({str(marker)!r}).touch()\n"
+        "def factory(agent=None): raise AssertionError('must not be built')\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    with pytest.raises(SystemExit, match="no-qualification"):
+        _driver().load_runner("unqualified_probe:factory", "vibe")
+    assert not marker.exists(), "unqualified code must not even be imported"
+
+
+def test_stub_sweeps_still_run_without_campaign_qualification(tmp_path):
+    tasks = tmp_path / "tasks.json"
+    tasks.write_text(json.dumps([{"instance_id": "task-1", "repo": "expressjs",
+                                  "problem_statement": "synthetic task"}]))
+    env = dict(os.environ, DRYRUN="0", RUNNER="stub", ARMS="baseline", SEEDS="0",
+               REPOS="expressjs", TOKENECONOMIZER_RESULTS=str(tmp_path / "results"),
+               DOMAIN="webbench", TASKS_FILE=str(tasks), DETACH="0", LIMIT="1",
+               TOKENECONOMIZER_ENV_FILE=str(tmp_path / "absent.env"))
+    done = subprocess.run(["bash", os.path.join(EXPERIMENTS, "scripts", "launch", "main_sweep.sh")],
+                          env=env, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "SYNTHETIC" in done.stderr
 
 
 def test_the_planner_reports_the_verdict_of_the_lane_it_plans():

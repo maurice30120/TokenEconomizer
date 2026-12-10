@@ -95,17 +95,13 @@ def build_context(pins, run_dir, root=None):
 def build_image(pins, run_dir, binary="docker", root=None, reuse=True, log=print):
     """Build (or reuse) the pinned image. Returns its tag.
 
-    Reuse is keyed on the tag built from the pin fingerprint, so two runs of one pin set share
-    an image and a changed pin set never inherits an old install.
+    Always submit this checkout's context to Docker. Its layer cache reuses unchanged
+    dependencies while changed plugin, provider or Dockerfile bytes invalidate the build.
     """
     tag = image_tag(pins)
-    if reuse and docker(["image", "inspect", tag], binary=binary, check=False,
-                        timeout=120).returncode == 0:
-        log(f"image {tag} reused")
-        return tag
     context = build_context(pins, run_dir, root=root)
     log(f"building {tag} from {pins.base_image}")
-    docker(["build", "-t", tag,
+    docker(["build", *([] if reuse else ["--no-cache"]), "-t", tag,
             "--build-arg", f"BASE_IMAGE={pins.base_image}",
             "--build-arg", f"PYTHON_VERSION={pins.python}",
             "--build-arg", f"MISTRAL_VIBE={pins.mistral_vibe}",

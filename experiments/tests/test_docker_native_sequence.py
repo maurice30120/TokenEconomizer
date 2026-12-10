@@ -342,6 +342,40 @@ def test_a_lane_is_refused_before_the_series_is_launched(tmp_path):
 
 
 # -- the resume (Series identity, #141) ---------------------------------------------------------
+def test_resume_continues_only_after_the_archived_prefix(tmp_path, monkeypatch):
+    first = seq.Sequence.launch(str(tmp_path), tasks=2, log=lambda *a: None)
+    task = first.tasks[0]
+    label = "01"
+    os.makedirs(first.series.session_dir(label))
+    directory = os.path.join(first.series.root, "tasks", label)
+    os.makedirs(directory)
+    row = {"instance": task["instance_id"], "order": int(task["order"]),
+           "label": label, "attested": True, "graded": True,
+           "series": {"run_id": first.series.run_id}}
+    with open(os.path.join(directory, "row.json"), "w") as stream:
+        json.dump(row, stream)
+    first.series.document["sessions"] = [{"label": label}]
+    called = []
+    monkeypatch.setattr(first.series, "prepare", lambda **kw: None)
+    def run_task(task, **kw):
+        called.append(task["instance_id"])
+        return {"instance": task["instance_id"], "attested": True}
+    monkeypatch.setattr(first, "run_task", run_task)
+    monkeypatch.setattr(first, "write", lambda document=None, **kw: document)
+    monkeypatch.setattr(first, "document", lambda: {"tasks": first.rows})
+    document = first.run(qualify=False)
+    assert called == [first.tasks[1]["instance_id"]]
+    assert document["tasks"][0] == row
+
+
+def test_resume_refuses_a_partly_learned_unarchived_task(tmp_path):
+    first = seq.Sequence.launch(str(tmp_path), tasks=2, log=lambda *a: None)
+    os.makedirs(first.series.session_dir("01"))
+    with pytest.raises(seq.SequenceRefusal) as found:
+        first.run(qualify=False)
+    assert found.value.code == "incomplete-sequence"
+
+
 def test_a_resume_of_another_workload_is_refused(tmp_path):
     root = str(tmp_path / "run")
     first = seq.Sequence.launch(root, curriculum=seq.load_curriculum(), tasks=2)

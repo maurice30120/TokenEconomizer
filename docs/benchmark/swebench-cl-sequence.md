@@ -32,14 +32,20 @@ The run directory is `<root>/`:
 ```
 sequence.json / sequence.md      what ran, the five counts, and what it does not claim
 qualification.json               the free pre-flight (written by the test and by --qualify)
-tasks/01/row.json                one row per task, with model_patch.diff, eval.log,
-tasks/01/run_config.json         run_config.json and the contract readings
 native/native_series/<run id>/   the Series: series.json, state/, vibe/, sessions/,
                                  exports/<label>/ (the CLI's export, archived per task),
-                                 requests.jsonl (every provider request, in order)
+                                 requests.jsonl (every provider request, in order),
+                                 tasks/01/row.json, model_patch.diff, eval.log,
+                                 tasks/01/run_config.json and the contract readings
 ```
 
 ## The pinned curriculum
+
+Task artifacts belong to the Series directory, so independent launches cannot overwrite
+one another's checkpoints. Explicit resume restores the graded, archived prefix and starts
+at the next task. A partially executed session without a matching durable row is refused
+with `incomplete-sequence`: its native state may already have learned, so replay would
+contaminate the curriculum. Preserve it for inspection and launch a fresh Series.
 
 `experiments/workloads/swebench_cl_requests.json` pins **seven** `psf/requests` instances of
 `SWE-bench_Verified`, in an attested order. Per task it pins the instance, its `base_commit`, its
