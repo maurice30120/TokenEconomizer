@@ -109,6 +109,7 @@ mainteneur.
 | 10 décembre 2026 | Périmètre du pilote : un dépôt complet, quatre bras, seed 0, dépôt et ordre choisis avant les résultats. Le pilote qualifie la consommation et le fonctionnement réels, avec des conclusions locales. | #151 | [spec #151](https://github.com/maurice30120/TokenEconomizer/issues/151) |
 | 10 décembre 2026 | Analyse prédéfinie : marge de dégradation acceptable, gain de travail évité recherché et méthode d'analyse figés avant les appels réels ; trois catégories de conclusion — bénéfice démontré, résultat défavorable, preuve insuffisante. | #151 | [spec #151](https://github.com/maurice30120/TokenEconomizer/issues/151) |
 | 10 décembre 2026 | Blocage des conclusions de résolution tant que le faux succès du grader persiste ; les 277 tâches restent la référence, et tout changement de métadonnées ou de corpus exige un arbitrage documenté et un nouveau manifeste. | #136, #151 | [`te-workload-136/README.md`](te-workload-136/README.md) ; [spec #151](https://github.com/maurice30120/TokenEconomizer/issues/151) |
+| 10 décembre 2026 | Correction des métadonnées de grading : les listes officielles restent la référence et reproduisent l'anomalie ; une seule instance (`django__django-7530`) reçoit un profil **dérivé** explicite. Ni les 277 tâches, ni l'ordre, ni les seeds, ni les quatre bras, ni le score officiel ne changent ; un résultat dérivé n'est jamais un score SWE-bench officiel (`official_comparable_score: false`). | #136, #151 | [ADR-0007](../adr/0007-derived-grading-profile-for-one-instance.md), arbitré le 10 décembre 2026 ; [`manifest-derived-v1.json`](te-workload-136/manifest-derived-v1.json) |
 | 10 décembre 2026 | Crédits et budget : Vibe est l'agent retenu ; les crédits disponibles ne chiffrent pas le budget et les plafonds existants sont conservés, dont les 50 USD du volet stock chaud. Modèle, périmètre, estimation, plafond et règle d'arrêt sont consignés avant tout appel réel. | #107, #151 | [spec #151](https://github.com/maurice30120/TokenEconomizer/issues/151) ; règle du ledger en [user story 14 de #107](https://github.com/maurice30120/TokenEconomizer/issues/107) |
 
 ## État et prochaine action utile
@@ -182,9 +183,10 @@ dernières colonnes se lisent ensemble.
 | [`digest-variants-130/README.md`](digest-variants-130/README.md), avec [`report.json`](digest-variants-130/report.json) | La comparaison A–G à entrées identiques — fenêtre, plafond et quatre cycles — sur une **fixture déclarée**, écrite pour l'occasion ; le garde de refus mesuré cycle par cycle ; et l'absence nommée du corpus attesté : **28 transcriptions sur 28** manquantes dans un checkout propre, donc aucun chiffre A–G sur traces réelles et aucune variante recommandée | Rien sur du code réel : la fixture ne représente aucun dépôt, la fenêtre de 8 sessions n'est jamais atteinte, aucun dollar par variante n'existe, et adopter une variante est #131. Rejeu sur l'hôte, sans Docker |
 | [`campaign-plan-151/README.md`](campaign-plan-151/README.md) | Le plan préalable à toute exécution réelle : les valeurs à figer (celles que la section suivante liste) et le contrôleur qui rend un verdict nommé ; son statut exact est dans la page | Rien d'exécuté : un plan ne mesure pas, et il n'autorise aucune dépense à lui seul |
 
-Hors du répertoire, trois références de cadre : [`../../GLOSSARY.md`](../../GLOSSARY.md),
+Hors du répertoire, quatre références de cadre : [`../../GLOSSARY.md`](../../GLOSSARY.md),
 [ADR-0005](../adr/0005-attested-benchmark-workspaces.md),
-[ADR-0006](../adr/0006-product-and-benchmark-proposer-cadences.md). Le run book et les
+[ADR-0006](../adr/0006-product-and-benchmark-proposer-cadences.md) et
+[ADR-0007](../adr/0007-derived-grading-profile-for-one-instance.md). Le run book et les
 commandes de lancement sont dans [`../../experiments/README.md`](../../experiments/README.md), qui
 décrit aussi le contrôle historique Web-Bench : celui-ci reste un contrôle de port, pas une mesure
 de valeur.

@@ -4879,7 +4879,7 @@
   "total_tasks": 277,
   "selection_date": "2026-12-10",
   "paid_measurement": false,
-  "selection_sha256": "561f1b3c6b2c63ed336d965f4e192aabd77f9e635da4be03a35f2c61ab34d585",
+  "selection_sha256": "5253383784f54d98c7bb45fe6a53616c6cec67975ccd57449a6a8886a0367672",
   "execution_qualified": false,
   "grading_rows_sha256": "1af473800f3e968d7f8ad6dbb37add1de8318e967e2b10cc360011ff523f68fc",
   "derived_label": {
@@ -4900,7 +4900,7 @@
     "rationale": "The pinned official grading metadata of this row scores a test that passes without any fix and omits the test that the pinned test_patch makes fail (docs/benchmark/te-workload-136/provenance.json). The maintainer explicitly authorized deriving this local protocol for that single row; the exact old and new scored lists are in `changes`.",
     "authorization": {
       "approved_by": "maintainer",
-      "approved_in": "this chat (implementation session for #136)",
+      "approved_in": "docs/adr/0007-derived-grading-profile-for-one-instance.md (arbitration accepted 2026-12-10)",
       "approved_on": "2026-12-10",
       "issue_refs": [
         "#136",

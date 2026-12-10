@@ -17,11 +17,17 @@ import re
 
 import pytest
 
+from scripts.derive_te_grading import derived_selection_sha256
+
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _FRAME = os.path.join(_ROOT, "docs", "benchmark", "README.md")
 _QUALIFICATION = os.path.join(_ROOT, "docs", "benchmark", "te-workload-136", "qualification.json")
 _DERIVED_CONTROL = os.path.join(_ROOT, "docs", "benchmark", "te-workload-136",
                                 "grading-control-derived-v1.json")
+_DERIVED_MANIFEST = os.path.join(_ROOT, "docs", "benchmark", "te-workload-136",
+                                 "manifest-derived-v1.json")
+_ARBITRATION = os.path.join(_ROOT, "docs", "adr",
+                            "0007-derived-grading-profile-for-one-instance.md")
 
 # The step-1 passage criterion of #151, verbatim. Its authority is the issue body: the mother spec
 # "fait autorité sur ... les critères de passage", and a detailed ticket keeps its technical
@@ -106,3 +112,36 @@ def test_the_container_claim_says_what_this_branch_reran_and_where_the_derived_e
         .split(".")[0], "the claim does not name the day the derived controls ran"
     assert "grading-control-derived-v1.json" in page, (
         "the page says no container ran here without naming the container evidence beside it")
+
+
+def test_the_derivation_arbitration_is_recorded_in_the_repository_not_in_a_chat():
+    # #151: "Une correction des métadonnées ... exige un arbitrage documenté, un nouveau manifeste
+    # et des limites de comparabilité explicites". The manifest and the limits were there; the
+    # arbitration was asserted as "this chat", which is not an arbitration a reader can check.
+    assert os.path.isfile(_ARBITRATION), f"the arbitration is not recorded as an ADR ({_ARBITRATION})"
+    with open(_ARBITRATION, encoding="utf-8") as fh:
+        decision = _flat(fh.read())
+    assert "official graded lists remain the reference" in decision, (
+        "the ADR does not say that the official lists stay the reference")
+    assert "official_comparable_score" in decision, (
+        "the ADR does not state the comparability limit a reader needs")
+    authorization = _json(_DERIVED_MANIFEST, "the derived manifest")["grading_profile"]["authorization"]
+    assert authorization["approved_by"] == "maintainer"
+    assert "0007" in authorization["approved_in"], (
+        "the derived manifest still records its authorisation as a conversation; it must point at "
+        "the decision that is in the repository")
+    assert "chat" not in authorization["approved_in"]
+    assert "0007" in _flat(_page()), "the piloting page's decisions table does not link the ADR"
+
+
+def test_the_derived_manifest_and_the_control_beside_it_bind_the_same_selection():
+    # Both published artefacts state a selection fingerprint, and both are the one the derivation
+    # computes over the manifest's own fields: a hand-edited manifest is caught here rather than
+    # when a container is already running.
+    manifest = _json(_DERIVED_MANIFEST, "the derived manifest")
+    assert manifest["selection_sha256"] == derived_selection_sha256(manifest), (
+        "the committed derived manifest does not hash its own fields; it was edited by hand")
+    control = _json(_DERIVED_CONTROL, "the derived grading control")
+    assert control["selection_sha256"] == manifest["selection_sha256"]
+    assert control["parent_selection_sha256"] == manifest["grading_profile"]["parent_selection_sha256"]
+    assert control["grading_rows_sha256"] == manifest["grading_rows_sha256"]
