@@ -194,3 +194,74 @@ report = audit_workload(ids)
 print(report["verdicts"], report["not_assessed_invariants"])
 PY
 ```
+
+## Verdict nommé du contrôle
+
+**10 décembre 2026, hors Docker, hors réseau, sans appel modèle payant.** Cette section
+s'ajoute aux précédentes : elle n'en modifie aucune affirmation, aucun JSON attesté et
+aucune page générée. Elle **ne qualifie pas le workload**, et le gate de grading reste
+refusé.
+
+Le contrôle négatif/positif ne répond plus par le seul booléen `controls_passed`, qui ne
+disait ni **quelle moitié** échouait ni **pourquoi**, et qui présentait le même
+`resolved=true` que les métadonnées soient incohérentes ou le harnais cassé. Il rend
+désormais un verdict nommé et ses raisons, décidés hors Docker par
+[`experiments/te_harness/grading_control.py`](../../../experiments/te_harness/grading_control.py)
+(bibliothèque standard seule, aucun `swebench` importé) :
+
+| Verdict | Ce qu'il établit |
+| --- | --- |
+| `controlled` | l'arbre non modifié n'est pas résolu, le patch de référence l'est, et `grading_audit` ne viole aucun invariant |
+| `metadata_inconsistent` | les listes scorées officielles ne peuvent pas exprimer le test discriminant de l'instance (`grading_audit` est délégué, jamais réimplémenté) |
+| `positive_control_failed` | le patch de référence n'atteint pas `resolved=true` sur des métadonnées cohérentes |
+| `harness_failed` | le run n'a produit aucune carte de statuts exploitable (log muet, ou patch non appliqué) |
+
+La priorité est explicite et testée : `harness_failed`, puis `metadata_inconsistent` (une
+liste qui ne peut pas exprimer l'instance est terminale, et un `gold` manqué l'est *à cause
+d'elle*), puis `positive_control_failed`, puis `controlled`. Une donnée absente n'est jamais
+un succès. Un rang que l'audit ne peut pas évaluer n'est pas publié comme cohérent : il
+refuse, et sa raison nomme l'invariant non évalué (`scored_lists`, par exemple) plutôt que
+de l'appeler une violation.
+
+`control.json` gagne `verdict`, `reasons` (code, moitié, détail) et `halves` ; il conserve
+`controls_passed` avec exactement son ancien sens (la conjonction « patchs appliqués,
+négatif non résolu, `gold` résolu »), et il conserve toute clé déjà présente dans le
+fichier de destination. C'est nécessaire : le [`grading-control.json`](grading-control.json)
+publié porte trois clés qu'aucun run ne calcule (`scope`, `raw_artifacts_root`,
+`artifact_sha256`), ajoutées à la main après l'unique exécution conteneur, et un re-run les
+aurait effacées sans un mot. Le code de sortie, lui, ne change pas : **1** dès que le
+verdict n'est pas `controlled`.
+
+### Sur `django__django-7530`
+
+Rejoué hors Docker sur les artefacts archivés (`reports.json`, les deux logs et
+`single-grading.json`, tous gitignorés), le contrôle rend `metadata_inconsistent`, avec
+trois raisons :
+
+- `unscored_test_patch_test` — le `test_patch` modifie
+  `tests/migrations/test_commands::test_makemigrations_consistency_checks_respect_routers`,
+  qu'aucune des deux listes scorées ne nomme ;
+- `fail_to_pass_passes_at_base` — le seul `FAIL_TO_PASS`,
+  `test_squashmigrations_initial_attribute (migrations.test_commands.SquashMigrationsTests)`,
+  passe déjà sur l'arbre non modifié ;
+- `negative_control_resolved` — la moitié `no-fix` rapporte `resolved: true` sans aucune
+  correction de source.
+
+Le gate reste refusé, et les deux moitiés du contrôle publié restent `resolved: true` : le
+verdict dit maintenant que c'est la métadonnée qui est en cause, pas le harnais.
+
+### Ce que cette section ne prouve pas
+
+**La lane conteneur n'a pas été rejouée.** Les artefacts de l'unique exécution du
+10 décembre 2026 sont réutilisés tels quels ; cette section change **ce que le contrôle
+conclut**, pas la preuve qu'il a produite. Le [`grading-control.json`](grading-control.json)
+publié est donc inchangé, sans clé `verdict`, et aucun log, rapport ou `control.json`
+nouveau n'entre dans git. Aucun appel modèle payant, aucun accès réseau.
+
+Atteindre `controlled` demanderait, sans changer silencieusement les tâches ni inventer un
+évaluateur corrigé : **un snapshot officiel dont les listes scorées expriment réellement
+l'instance** (le `FAIL_TO_PASS` contient le test que le correctif modifie, et ce test échoue
+sans le correctif), puis une exécution des deux moitiés sur ce snapshot ; **ou** une
+arbitrage de mainteneur documentée, accompagnée d'un nouveau manifeste. Tant que l'un ou
+l'autre n'existe pas, `django__django-7530` reste l'instance bloquante et le workload reste
+figé sans être qualifié.
