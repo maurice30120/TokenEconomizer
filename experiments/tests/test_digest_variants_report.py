@@ -1,0 +1,486 @@
+"""The #130 page quotes figures the harness measures, so the page cannot drift from the code.
+
+`docs/benchmark/digest-variants-130/README.md` publishes a comparison of the Knowledge Digest
+selection variants A–G measured by `experiments/scripts/replay_digest_variants.py` on the declared
+fixture `fixtures/digest-variants-cycles.json`. A report that quotes measurements is only worth
+reading while its numbers still belong to the code: this module re-folds the committed fixture and
+compares, cell by cell, every number the page prints.
+
+What is pinned, and what deliberately is not:
+
+  * the **numbers** of each table of the page (totals, per cycle, cold start versus later, F
+    against G, the refusal guard, H, I) and of `report.json` beside it;
+  * **not** their labels. A variant can be renamed in the page without failing here, because the
+    declaration is the figure; a figure that moves is a fault in the harness, and a page that keeps
+    an old one is a fault in the page;
+  * **not** the fixture. Nothing here rewrites it to make a test pass, and the case-level tests
+    live in `test_replay_digest_variants.py`.
+
+The two absences are pinned as absences, because they are the page's claim: no counter is published
+for the attested corpus (28 of 28 transcripts and 28 of 28 attempt roots missing, `cycles: []`,
+`totals: {}`), and I's recoverable volume is `null`, never 0.
+
+If the page or the fixture is not in this checkout the whole module SKIPS with the missing path in
+the reason: a pin that silently passes would be worse than no pin at all.
+"""
+import hashlib
+import json
+import os
+import re
+import sys
+
+import pytest
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_SCRIPTS = os.path.join(os.path.dirname(_HERE), "scripts")
+_REPO = os.path.dirname(os.path.dirname(_HERE))
+_PACKAGE = os.path.join(_REPO, "docs", "benchmark", "digest-variants-130")
+_PAGE = os.path.join(_PACKAGE, "README.md")
+_REPORT = os.path.join(_PACKAGE, "report.json")
+_FIXTURE = os.path.join(_HERE, "fixtures", "digest-variants-cycles.json")
+_MANIFEST = os.path.join(_REPO, "docs", "benchmark", "vibe-20261206", "manifest.json")
+if _SCRIPTS not in sys.path:
+    sys.path.insert(0, _SCRIPTS)
+
+import replay_digest_variants as variants
+
+VARIANTS = "ABCDEFG"
+# The two groups whose figures the page states identically, and why: on this fixture only the
+# recurrence-aware orders separate, so the page groups the rest. A test that hard-coded the group
+# would hide the day one of them stops coinciding.
+COINCIDES_WITH_A = "CDEG"
+COINCIDES_WITH_B = "F"
+DIGITS = re.compile(r"[^0-9+-]")
+
+
+# The artefacts a pin needs. Every test of this module skips while one is missing: a module that
+# pinned the fold while its page was gone would still print "passed", and a reader would take that
+# for "the page still says what the code measures".
+_ANCHORS = ((_PAGE, "the published page"), (_REPORT, "the reference-counting JSON"),
+            (_FIXTURE, "the declared fixture"))
+
+
+@pytest.fixture(autouse=True)
+def _anchored():
+    missing = [(path, what) for path, what in _ANCHORS if not os.path.isfile(path)]
+    if missing:
+        pytest.skip("#130: " + "; ".join(f"{what} is not in this checkout ({path})"
+                                         for path, what in missing)
+                    + " — NO figure is pinned and nothing here was checked")
+
+
+def _require(path, what):
+    """The file this pin reads, or a loud skip: an absent input pins nothing and must say so."""
+    if not os.path.isfile(path):
+        pytest.skip(f"#130: {what} is not in this checkout ({path}) — no figure is pinned, the "
+                    f"page and the fixture must both be present for this module to mean anything")
+    return path
+
+
+def _page():
+    with open(_require(_PAGE, "the published page"), encoding="utf-8") as fh:
+        return fh.read()
+
+
+def _report():
+    with open(_require(_REPORT, "the reference-counting JSON"), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+_FOLD = {}
+
+
+def _fold():
+    """The harness's own report over the committed fixture, folded once per session.
+
+    Nothing is re-implemented: `load_corpus` materialises the fixture exactly as the command line
+    does, and `report` is the function the CLI prints from.
+    """
+    if "document" not in _FOLD:
+        _require(_FIXTURE, "the declared fixture")
+        from types import SimpleNamespace
+        lines, source, host = variants.load_corpus(SimpleNamespace(
+            fixtures=_FIXTURE, manifest=None, root=None, run=None, workdir=None))
+        _FOLD["document"] = variants.report(lines, host=host, key="replay", source=source)
+    return _FOLD["document"]
+
+
+def _cells(line):
+    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+
+def _tables(text):
+    """Every Markdown table of the page, as `(header, rows)`; a separator line starts one."""
+    lines = text.splitlines()
+    tables, index = [], 0
+    while index < len(lines):
+        if (lines[index].lstrip().startswith("|") and index + 1 < len(lines)
+                and set(lines[index + 1].replace("|", "").replace(" ", "")) <= set("-:")
+                and "-" in lines[index + 1]):
+            header, rows, cursor = _cells(lines[index]), [], index + 2
+            while cursor < len(lines) and lines[cursor].lstrip().startswith("|"):
+                rows.append(_cells(lines[cursor]))
+                cursor += 1
+            tables.append((header, rows))
+            index = cursor
+        else:
+            index += 1
+    return tables
+
+
+def _table(text, *needles):
+    """The one table whose header carries every needle, and its rows. Two matches is an error:
+    a duplicate table would make "the figure the page quotes" ambiguous."""
+    found = [rows for header, rows in _tables(text)
+             if all(needle in " | ".join(header) for needle in needles)]
+    assert len(found) == 1, (f"the page needs exactly one table whose header carries {needles}, "
+                             f"found {len(found)}")
+    return found[0]
+
+
+def _number(cell):
+    """A cell as an integer: thousands separated by spaces (plain, narrow or no-break), a French
+    decimal comma in prose cells, a sign either ASCII or typographic."""
+    cleaned = DIGITS.sub("", cell.replace("\u2212", "-").replace("\u00a0", "")
+                         .replace("\u202f", "").replace(",", "").replace("**", ""))
+    return int(cleaned)
+
+
+def _triple(cell):
+    """`1 / 1 / 1` as three integers; three cells, so a missing one fails here rather than
+    silently comparing a shorter tuple."""
+    parts = [part.strip() for part in cell.split("/")]
+    assert len(parts) == 3, f"expected three counters in {cell!r}, got {len(parts)}"
+    return tuple(_number(part) for part in parts)
+
+
+def _variant_rows(rows, first=0):
+    """The rows of a table keyed by the variant letter they name in cell `first`."""
+    keyed = {}
+    for row in rows:
+        match = re.match(r"^([A-G])\b", row[first])
+        if match:
+            assert match.group(1) not in keyed, f"variant {match.group(1)} appears twice"
+            keyed[match.group(1)] = row
+    return keyed
+
+
+def _measured():
+    """What the page must say, derived from the harness alone: totals, per cycle, the two blocks,
+    the marginal, the guard, H and I."""
+    document = _fold()
+    totals = {}
+    for name in VARIANTS:
+        entry = document["totals"][name]
+        totals[name] = {
+            "kept": tuple(entry[field] for field in
+                          ("observations", "refs", "symbols", "extract_chars", "chars")),
+            # Printed as three counters; the extract volume lost is stated in the prose, so it
+            # is compared there rather than invented as a fourth cell.
+            "lost": tuple(entry["lost"][field] for field in
+                          ("observations", "refs", "symbols")),
+            "recovered": tuple(entry["recovered"][field] for field in
+                               ("observations", "refs", "symbols", "extract_chars"))[:3],
+            "prompt_chars": entry["prompt_chars"],
+        }
+    cycles = {}
+    for cycle in document["cycles"]:
+        for name in VARIANTS:
+            entry = cycle["variants"][name]
+            cycles[(cycle["cycle"], name)] = {
+                "kept": tuple(entry["kept"][field] for field in
+                              ("observations", "refs", "symbols", "extract_chars", "chars")),
+                "lost": tuple(entry["lost"][field] for field in
+                              ("observations", "refs", "symbols")),
+                "recovered": tuple(entry["recovered"][field] for field in
+                                   ("observations", "refs", "symbols")),
+                "prompt_chars": entry["prompt_chars"],
+            }
+    return document, totals, cycles
+
+
+def test_the_page_is_present_with_the_six_tables_it_quotes():
+    # A pin over an absent or half-written page is a pin over nothing: the tables the page
+    # promises are named here, so deleting one is a failure rather than a quieter pin.
+    text = _page()
+    for needles in (("variante", "charge du plafond"), ("cycle", "variante", "charge (car.)"),
+                    ("période", "variantes"), ("refs écartés", "violations"),
+                    ("mesure (H)",), ("mesure (I)",)):
+        _table(text, *needles)
+    assert text.count("(#130)") >= 1, "the page no longer names the ticket it answers"
+    assert "16 000" in text and "8 sessions" in text, "the window and the cap are not restated"
+
+
+def test_every_total_the_page_quotes_is_the_one_the_harness_measured():
+    _document, totals, _cycles = _measured()
+    rows = _variant_rows(_table(_page(), "variante", "charge du plafond", "récupérés"))
+    assert set(rows) == set(VARIANTS), f"the totals table names {sorted(rows)}, not A-G"
+    for name, row in rows.items():
+        measured = totals[name]
+        # obs. | refs | sym. | extraits | charge du plafond | perdus | récupérés | prompt
+        assert _number(row[1]) == measured["kept"][0]
+        assert _number(row[2]) == measured["kept"][1]
+        assert _number(row[3]) == measured["kept"][2]
+        assert _number(row[4]) == measured["kept"][3]
+        assert _number(row[5]) == measured["kept"][4]
+        assert _triple(row[6]) == measured["lost"]
+        assert _triple(row[7]) == measured["recovered"]
+        assert _number(row[8]) == measured["prompt_chars"]
+
+
+def test_the_groups_the_page_says_coincide_really_do():
+    # The page states that C, D, E and G coincide with A and that F coincides with B. That claim is
+    # a table of coincidences, not a rounding: it is checked against the fold, so the day one of
+    # them separates the page stops being true.
+    _document, totals, _cycles = _measured()
+    for name in COINCIDES_WITH_A:
+        assert totals[name] == totals["A"], f"{name} no longer coincides with A"
+    for name in COINCIDES_WITH_B:
+        assert totals[name] == totals["B"], f"{name} no longer coincides with B"
+
+
+def test_every_cycle_row_the_page_quotes_is_the_one_the_harness_measured():
+    text = _page()
+    _document, _totals, cycles = _measured()
+    rows = _table(text, "cycle", "variante", "charge (car.)")
+    assert len(rows) == len(cycles), (f"the per-cycle table has {len(rows)} rows, the fold "
+                                     f"{len(cycles)}")
+    seen = set()
+    for row in rows:
+        key = (_number(row[0]), row[1])
+        assert key in cycles, f"the page names a cycle/variant the fold does not have: {key}"
+        assert key not in seen, f"{key} appears twice"
+        seen.add(key)
+        measured = cycles[key]
+        assert _number(row[2]) == measured["kept"][0]
+        assert _number(row[3]) == measured["kept"][1]
+        assert _number(row[4]) == measured["kept"][2]
+        assert _number(row[5]) == measured["kept"][3]
+        assert _number(row[6]) == measured["kept"][4]
+        assert _number(row[7]) == measured["prompt_chars"]
+        assert _triple(row[8]) == measured["lost"]
+        assert _triple(row[9]) == measured["recovered"]
+    assert seen == set(cycles)
+
+
+def test_the_cold_start_split_is_the_one_the_harness_measured():
+    document = _fold()
+    rows = _table(_page(), "période", "variantes")
+    assert len(rows) == 3, "the split is one cold-start line and the two later groups"
+    cold = rows[0]
+    assert "froid" in cold[0]
+    assert _number(cold[1]) == document["cold_start"]["cycles"]
+    assert [int(_number(cold[index])) for index in (3, 4, 5, 6, 7)] == [
+        document["cold_start"]["variants"]["A"][field] for field in
+        ("observations", "refs", "symbols", "extract_chars", "prompt_chars")]
+    for row, names in zip(rows[1:], (COINCIDES_WITH_A, COINCIDES_WITH_B)):
+        assert [int(_number(row[index])) for index in (3, 4, 5, 6, 7)] == [
+            document["later"]["variants"][names[0]][field] for field in
+            ("observations", "refs", "symbols", "extract_chars", "prompt_chars")]
+        assert _number(row[1]) == document["later"]["cycles"]
+        # Every variant the line names must really have those figures.
+        for name in names:
+            assert document["later"]["variants"][name]["prompt_chars"] == _number(row[7])
+
+
+def test_the_recurrence_marginal_is_the_one_the_harness_measured():
+    document = _fold()
+    marginal = document["recurrence_marginal"]
+    rows = _table(_page(), "cycle 0", "cycle 1", "total")
+    by_label = {row[0]: row for row in rows}
+    same = by_label["refs retenus identiques (F = G)"]
+    for index, cycle in enumerate(marginal["per_cycle"]):
+        assert (same[1 + index].strip("*") == "oui") == cycle["same_refs"], cycle["cycle"]
+    assert same[5].startswith("1")
+    for label, field in (("Δ observations", "observations"), ("Δ refs", "refs"),
+                         ("Δ symboles", "symbols"), ("Δ extraits (car.)", "extract_chars")):
+        row = by_label[label]
+        for index, cycle in enumerate(marginal["per_cycle"]):
+            assert _number(row[1 + index]) == cycle["kept"][field], (label, cycle["cycle"])
+        assert _number(row[5]) == marginal["total"][field]
+    row = by_label["Δ prompt (car.)"]
+    for index, cycle in enumerate(marginal["per_cycle"]):
+        assert _number(row[1 + index]) == cycle["prompt_chars"]
+    assert _number(row[5]) == marginal["total"]["prompt_chars"]
+    assert marginal["cycles_differing"] == 1, "the page says one cycle out of four"
+
+
+def test_the_refusal_guard_the_page_publishes_is_the_one_the_harness_measured():
+    document = _fold()
+    rows = _variant_rows(_table(_page(), "refs écartés", "violations"))
+    assert set(rows) == set(VARIANTS)
+    for name, row in rows.items():
+        measured = document["guard"][name]
+        assert _number(row[1]) == measured["dropped_refs"]
+        assert _number(row[2]) == measured["dropped_refs_resolving"] == 0
+        assert _number(row[3]) == measured["symbols_checked"]
+        assert _number(row[4]) == measured["resolved_more_than_the_digest_would"] == 0
+        assert _number(row[5]) == measured["stale_kept"] == 0
+        assert _number(row[6]) == len(measured["violations"]) == 0
+        # The guard is a measurement only where the corpus tree is on disk: say so per variant.
+        assert measured["roots_present"] == measured["cycles"]
+    # The line of the page that states the SUM of the seven variants, so a reader cannot take it
+    # for a per-variant figure: the test checks both readings.
+    text = _page()
+    assert sum(document["guard"][n]["dropped_refs"] for n in VARIANTS) == 7
+    assert sum(document["guard"][n]["symbols_checked"] for n in VARIANTS) == 93
+    assert "7 dropped refs, 93 symbols asked" in text
+    assert "somme des sept variantes" in text
+
+
+def test_H_and_I_are_reported_apart_and_never_as_eighth_and_ninth_rows():
+    document = _fold()
+    text = _page()
+    assert document["separate"] == ["H", "I"]
+    totals = _variant_rows(_table(text, "variante", "charge du plafond", "récupérés"))
+    assert set(totals) == set(VARIANTS), "H or I has been folded into the A-G table"
+    slimming = document["slimming"]["total"]
+    h_rows = {row[0]: row for row in _table(text, "mesure (H)")}
+    assert _number(h_rows["prompt rendu par A"][1]) == slimming["prompt_chars"]
+    for section, label in (("instructions", "section `instructions`"),
+                           ("sessions", "section `sessions`"),
+                           ("excerpts", "section `excerpts`"),
+                           ("comments", "section `comments`"),
+                           ("signals", "section `signals`")):
+        assert _number(h_rows[label][1]) == slimming["sections"][section]
+    assert _number(h_rows["indentation (`json.dumps(..., indent=1)`)"][1]) == slimming["indent_chars"]
+    assert _number(h_rows["prompt re-rendu **sans** la section des commentaires"][1]) == \
+        slimming["comments_not_rendered"]
+    assert _number(h_rows["économisé par le non-rendu des commentaires"][1]) == \
+        slimming["saved_by_dropping_comments"]
+    split = document["symbolic_split"]
+    i_rows = {row[0]: row for row in _table(text, "mesure (I)")}
+    assert split["status"] == "blocked" and "blocked" in i_rows["statut"][1]
+    assert _number(i_rows["observations écartées par le plafond (A)"][1]) == \
+        split["total"]["dropped_units"]
+    assert _number(i_rows["dont lectures complètes"][1]) == split["total"]["dropped_complete_units"]
+    assert _number(i_rows["déclarations qu'elles portent"][1]) == \
+        split["total"]["dropped_declarations"]
+    assert _number(i_rows["extraits écartés (car.)"][1]) == split["total"]["dropped_extract_chars"]
+    # N/A is the claim: a null, never a zero that would read as a measurement.
+    assert split["total"]["recoverable_extract_chars"] is None
+    assert i_rows["volume récupérable"][1].strip("*") == "N/A"
+
+
+def _pair(units):
+    """One side of a before/after pair as the page writes it: path, refs and charge, joined by the
+    French conjunction, so the figures are compared and the wording is not."""
+    parts = []
+    for unit in units:
+        chars = f"{unit['chars']:,}".replace(",", " ")
+        parts.append(f"`{unit['path']}` (`{'`, `'.join(unit['refs'])}`, {chars} car.)")
+    if len(parts) <= 1:
+        return "".join(parts)
+    return ", ".join(parts[:-1]) + " et " + parts[-1]
+
+
+def test_the_before_after_pairs_are_the_ones_the_harness_kept():
+    document = _fold()
+    rows = _table(_page(), "avant", "après")
+    assert len(rows) == len(document["examples"]), (f"the page shows {len(rows)} pairs, the fold "
+                                                   f"{len(document['examples'])}")
+    for row, example in zip(rows, document["examples"]):
+        assert _number(row[0]) == example["cycle"]
+        assert row[1] == example["variant"]
+        # The pair names paths, refs and characters -- never the code, which no page may print.
+        assert _pair(example["before"]) in row[2]
+        assert _pair(example["after"]) in row[3]
+
+
+def test_the_missing_corpus_is_named_with_the_figures_the_command_prints(tmp_path):
+    # The page's absence is a measurement too: it must be the manifest's own 28 of 28, and the
+    # command it prints must be the one the harness answers with exit 1.
+    _page_text = _page()
+    out = tmp_path / "out"
+    with pytest.raises(SystemExit) as exit_info:
+        variants.main(["--manifest", _require(_MANIFEST, "the attested manifest"),
+                       "--root", str(tmp_path / "absent"), "--out", str(out)])
+    document = json.loads((out / "report.json").read_text(encoding="utf-8"))
+    presence = document["presence"]
+    assert presence["transcripts_missing"] == presence["attempts"] == 28
+    assert presence["roots_missing"] == presence["attempts"] == 28
+    assert document["cycles"] == [] and document["totals"] == {}
+    assert "28 of 28 attested transcripts" in str(exit_info.value)
+    assert "28 of 28 attested transcripts and 28 of 28 attempt roots are missing" in _page_text
+    assert "--manifest docs/benchmark/vibe-20261206/manifest.json" in _page_text
+    assert "code de sortie" in _page_text and "**1**" in _page_text
+    for key in ("cycles: []", "totals: {}", "cold_start: null", "recurrence_marginal: null",
+                "guard: {}", "examples: []", "slimming: null", "symbolic_split: null"):
+        assert key in _page_text, f"the page does not state {key}"
+
+
+def test_report_json_is_the_harness_output_and_carries_no_content():
+    document = _fold()
+    report = _report()
+    assert report["schema"] == "digest-variants-report/1"
+    assert report["page"] == "docs/benchmark/digest-variants-130/README.md"
+    assert report["window"] == document["window"] == 8
+    assert report["budget"] == document["budget"] == 16_000
+    assert report["inputs"] == document["inputs"]
+    assert report["control_differs_from_the_product"] == 0
+    for name in VARIANTS:
+        entry, measured = report["totals"][name], document["totals"][name]
+        assert entry["kept"] == {field: measured[field] for field in
+                                 ("observations", "refs", "symbols", "extract_chars", "chars")}
+        assert entry["lost"]["extract_chars"] == measured["lost"]["extract_chars"]
+        assert entry["recovered"] == measured["recovered"]
+        assert entry["prompt_chars"] == measured["prompt_chars"]
+    assert [cycle["cycle"] for cycle in report["cycles"]] == \
+        [cycle["cycle"] for cycle in document["cycles"]]
+    for entry, measured in zip(report["cycles"], document["cycles"]):
+        for name in VARIANTS:
+            assert entry["variants"][name]["prompt_chars"] == \
+                measured["variants"][name]["prompt_chars"]
+            assert entry["variants"][name]["kept"] == {
+                field: measured["variants"][name]["kept"][field] for field in
+                ("observations", "refs", "symbols", "extract_chars", "chars")}
+    # The cold-start split is published, so it is pinned too -- but only the counters the page's
+    # split table prints, because every other one there is a sum over `cycles`.
+    for block in ("cold_start", "later"):
+        assert report[block]["cycles"] == document[block]["cycles"]
+        for name in VARIANTS:
+            assert report[block]["variants"][name]["kept"] == {
+                field: document[block]["variants"][name][field] for field in
+                ("observations", "refs", "symbols", "extract_chars", "chars")}
+            assert report[block]["variants"][name]["prompt_chars"] == \
+                document[block]["variants"][name]["prompt_chars"]
+    assert report["guard"] == document["guard"]
+    assert report["recurrence_marginal"]["total"] == document["recurrence_marginal"]["total"]
+    assert report["slimming"]["total"] == document["slimming"]["total"]
+    # I's block carries one key the harness does not: the reason beside its null counter.
+    assert {key: report["symbolic_split"]["total"][key]
+            for key in document["symbolic_split"]["total"]} == document["symbolic_split"]["total"]
+    # The digests are the inputs whose drift would move every figure, and they still match.
+    with open(_require(_FIXTURE, "the declared fixture"), "rb") as fh:
+        assert report["digests"]["fixture"] == hashlib.sha256(fh.read()).hexdigest()
+    with open(_require(_MANIFEST, "the attested manifest"), "rb") as fh:
+        assert report["digests"]["manifest"] == hashlib.sha256(fh.read()).hexdigest()
+    # Counters, digests and paths only: never a transcript, an extract or a prompt. The fixture's
+    # code and the sessions' messages are the two things that would leak first.
+    text = json.dumps(report, ensure_ascii=False)
+    for leaked in ("return 1", "return str(value)", "read the files", "the store read and its "
+                   "neighbour form one mechanism"):
+        assert leaked not in text, f"the JSON carries content: {leaked!r}"
+
+
+def test_every_counter_report_json_could_not_measure_is_null_with_its_reason():
+    # A zero would read as "measured, and nothing", which is the one thing these four are not.
+    report = _report()
+    for key in ("tokens", "cost_usd_per_variant"):
+        assert report[key] is None, f"{key} is not measured and must be null"
+        assert report[f"{key}_reason"].strip(), f"{key} is null without a reason beside it"
+    split_total = report["symbolic_split"]["total"]
+    assert split_total["recoverable_extract_chars"] is None
+    assert split_total["recoverable_extract_chars_reason"].strip()
+    assert report["absence"]["a_g_figures"] is None
+    assert report["absence"]["a_g_figures_reason"].strip()
+    assert report["collection"]["authorises"] is None
+    assert report["collection"]["authorises_reason"].strip()
+    assert report["collection"]["cost_usd_floor"] is None
+    assert report["collection"]["cost_usd_floor_reason"].strip()
+    assert report["collection"]["status"] == "proposal_only"
+    # And the page never states an A-G figure for the attested corpus: the only numbers it gives
+    # there are the presence counters of the manifest.
+    text = _page()
+    assert "28 of 28" in text
+    assert "cycles: []" in text
