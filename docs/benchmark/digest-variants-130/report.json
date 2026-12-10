@@ -11,8 +11,9 @@
   "manifest": "docs/benchmark/vibe-20261206/manifest.json"
  },
  "digests": {
+  "rule": "sha256 of the bytes with CRLF folded to LF: the bytes git stores, never the checkout's line endings (core.autocrlf=true makes those a property of how the file reached the disk); equals `git cat-file blob HEAD:<path>` and needs no git to verify",
   "fixture": "34ddc32717e15d4b117e34472de1233166419be9d901692530e9916436823432",
-  "manifest": "3ff2467c87f8f7bf75e0e62ed27f2c8c04925a8c76169935e9e5902c59773e06"
+  "manifest": "2336390aed7b98b006b00693d054ccde3c955d54ddcae9a25135cee2a868643e"
  },
  "window": 8,
  "budget": 16000,

@@ -366,6 +366,17 @@ Le premier écrit `report.json` dans `--out` et imprime le tableau ; le reste es
 touche ni au corpus ni au dépôt. `report.json` de ce dossier ne porte que des compteurs, des
 empreintes `sha256` et des chemins : jamais une transcription, jamais un extrait, jamais un prompt.
 
+**Ce que les empreintes sont, exactement** — le `sha256` des octets **les fins de ligne ramenées à
+LF**, c'est-à-dire les octets que git stocke, jamais ceux du poste de travail. La règle n'est pas
+cosmétique : ce clone pose `core.autocrlf=true`, donc la fin de ligne d'un fichier dépend de la
+façon dont il est arrivé sur le disque — un fichier écrit sur place garde LF, le même fichier
+extrait par git arrive en CRLF — et une empreinte calculée sur les octets bruts ne serait
+reproductible que dans le worktree qui l'a écrite. La règle ci-dessus vaut sans git, sans
+`.gitattributes` et sans `core.autocrlf`, et elle coïncide avec `git cat-file blob HEAD:<chemin>`
+pour les deux fichiers. Les deux valeurs épinglées sont
+`34ddc32717e15d4b117e34472de1233166419be9d901692530e9916436823432` pour la fixture et
+`2336390aed7b98b006b00693d054ccde3c955d54ddcae9a25135cee2a868643e` pour le manifeste.
+
 ## Ce que cette page ne conclut pas
 
 - **Elle ne conclut pas qu'une variante vaut mieux qu'une autre.** Sur quatre cycles déclarés, B et F

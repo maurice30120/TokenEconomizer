@@ -90,6 +90,25 @@ def _report():
 _FOLD = {}
 
 
+def _digest_bytes(raw):
+    """The digest rule the report records: `sha256` of the bytes with CRLF folded to LF.
+
+    A working tree is not the artefact. With `core.autocrlf=true` (this clone's setting) a file's
+    line endings are a property of HOW it reached the disk -- a file written in place keeps LF, the
+    same file checked out gets CRLF -- so hashing raw bytes pins the checkout, not the content, and
+    a reader on another clone cannot reproduce it. This rule is the bytes git stores: it equals
+    `git cat-file blob HEAD:<path>` for both files below, and it is computable from the file alone,
+    with no git, no `.gitattributes` and no `core.autocrlf` -- which is what
+    `docs/benchmark/README.md`'s offline-reproduction promise needs.
+    """
+    return hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()
+
+
+def _digest(path):
+    with open(_require(path, "a digested input"), "rb") as fh:
+        return _digest_bytes(fh.read())
+
+
 def _fold():
     """The harness's own report over the committed fixture, folded once per session.
 
@@ -450,17 +469,39 @@ def test_report_json_is_the_harness_output_and_carries_no_content():
     # I's block carries one key the harness does not: the reason beside its null counter.
     assert {key: report["symbolic_split"]["total"][key]
             for key in document["symbolic_split"]["total"]} == document["symbolic_split"]["total"]
-    # The digests are the inputs whose drift would move every figure, and they still match.
-    with open(_require(_FIXTURE, "the declared fixture"), "rb") as fh:
-        assert report["digests"]["fixture"] == hashlib.sha256(fh.read()).hexdigest()
-    with open(_require(_MANIFEST, "the attested manifest"), "rb") as fh:
-        assert report["digests"]["manifest"] == hashlib.sha256(fh.read()).hexdigest()
+    # The digests are the inputs whose drift would move every figure, and they still match -- under
+    # the recorded rule, which the document has to state, or nobody can re-derive them.
+    assert "sha256" in report["digests"]["rule"] and "LF" in report["digests"]["rule"]
+    assert report["digests"]["fixture"] == _digest(_FIXTURE)
+    assert report["digests"]["manifest"] == _digest(_MANIFEST)
+    # The page quotes the same two digests beside the rule, so a reader can check them by eye.
+    page = _page()
+    assert report["digests"]["fixture"] in page and report["digests"]["manifest"] in page
     # Counters, digests and paths only: never a transcript, an extract or a prompt. The fixture's
     # code and the sessions' messages are the two things that would leak first.
     text = json.dumps(report, ensure_ascii=False)
     for leaked in ("return 1", "return str(value)", "read the files", "the store read and its "
                    "neighbour form one mechanism"):
         assert leaked not in text, f"the JSON carries content: {leaked!r}"
+
+
+def test_the_recorded_digest_survives_the_checkout_it_lands_in(tmp_path):
+    # Why this test exists: the first version of the report hashed the fixture's RAW bytes, so its
+    # digest was true only in the worktree that wrote it -- the fixture sat there LF-encoded (written
+    # in place) while the same file arrived CRLF in every other clone. This test writes the same
+    # JSON twice, once per line ending, and demands ONE recorded digest for both: the old rule dies
+    # on the first assertion, the recorded rule holds on the second.
+    report = _report()
+    for key, path in (("fixture", _FIXTURE), ("manifest", _MANIFEST)):
+        raw = open(_require(path, f"the {key}"), "rb").read().replace(b"\r\n", b"\n")
+        lf, crlf = tmp_path / f"{key}-lf.json", tmp_path / f"{key}-crlf.json"
+        lf.write_bytes(raw)
+        crlf.write_bytes(raw.replace(b"\n", b"\r\n"))
+        assert hashlib.sha256(lf.read_bytes()).hexdigest() != \
+            hashlib.sha256(crlf.read_bytes()).hexdigest(), \
+            "the two checkouts must differ in bytes, or this test proves nothing"
+        assert _digest(lf) == _digest(crlf), "the rule still depends on the checkout"
+        assert _digest(lf) == report["digests"][key], "the recorded digest is not the normalised one"
 
 
 def test_every_counter_report_json_could_not_measure_is_null_with_its_reason():
