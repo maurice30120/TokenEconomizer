@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "_status": "incomplete",
+  "_note": "Squelette du plan préalable à toute exécution réelle (#151). Tous les champs requis sont présents et vides : aucune valeur de ce fichier n'est une décision. Les valeurs sont à déterminer par le mainteneur ; la spec #151 ne les fournit pas. Vérifier avec : PYTHONPATH=experiments:. python -m te_harness.campaign_plan docs/benchmark/campaign-plan-151/plan.json",
+  "pilot": {
+    "repository": null
+  },
+  "effective": {
+    "provider": null,
+    "model": null
+  },
+  "versions": {
+    "plugin": null,
+    "cli": null,
+    "model": null,
+    "provider_revision": null,
+    "image_digests": []
+  },
+  "parameters": {
+    "generation": {},
+    "attempt": {}
+  },
+  "analysis": {
+    "resolution_margin": null,
+    "avoided_work_gain": null,
+    "method": null,
+    "frozen_at": null
+  },
+  "observations": {
+    "first_at": null
+  },
+  "cap": {
+    "amount_usd": null
+  },
+  "stop": {
+    "conditions": []
+  },
+  "resume": {
+    "condition": null
+  },
+  "reference_control": {
+    "description": null,
+    "digest_unchanged": null,
+    "prompt_unchanged": null
+  },
+  "context": {
+    "_note": "Faits vérifiables dans cet arbre, pas des valeurs du plan. Le contrôleur ne lit pas ce bloc ; il ne peut pas autoriser une exécution par ce qu'il contient.",
+    "workload": {
+      "manifest": "docs/benchmark/te-workload-136/manifest.json",
+      "total_tasks": 277,
+      "arms": [
+        "baseline",
+        "inject-only",
+        "knowledge-only",
+        "knowledge-microskills"
+      ],
+      "seeds": [
+        0,
+        1,
+        2
+      ]
+    },
+    "existing_caps": [
+      {
+        "scope": "plafond global du volet stock chaud (#107), maintenu jusqu'à une décision qui le remplace",
+        "amount_usd": 50,
+        "sources": [
+          {
+            "path": "docs/benchmark/refusals-113/README.md",
+            "wording": "ledger #107 après ces deux rejeux | 2,4422 USD sur 50"
+          },
+          {
+            "path": "experiments/README.md",
+            "wording": "The cumulative ledger against the 50 USD global cap of #107"
+          }
+        ]
+      }
+    ]
+  }
+}

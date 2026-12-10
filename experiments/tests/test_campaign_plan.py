@@ -369,6 +369,62 @@ def test_the_cli_reports_a_malformed_document_without_raising(tmp_path):
     assert c.main([str(not_json)]) == 2
 
 
+# --- the committed skeleton: nothing decided, nothing invented ----------------------------
+
+def _skeleton():
+    with open(PLAN, encoding="utf-8") as stream:
+        return json.load(stream)
+
+
+def test_the_committed_skeleton_authorizes_nothing():
+    verdict = c.assess(_skeleton())
+    assert verdict.verdict == c.REFUSED
+    assert verdict.verdict not in c.AUTHORIZING
+    assert {"no-cap", "no-resume-condition", "no-reference-control"} <= set(_codes(verdict))
+
+
+def test_the_committed_skeleton_leaves_every_required_value_unset():
+    document = _skeleton()
+    assert document["_status"] == "incomplete"
+    for field in c.FIELDS:
+        if field.path == "_status":
+            continue
+        assert c.vacancy(c.read(document, field.path)), field.path
+
+
+def test_the_committed_skeleton_invents_no_provider_model_repository_or_threshold():
+    document = _skeleton()
+    assert document["pilot"] == {"repository": None}
+    assert document["effective"] == {"provider": None, "model": None}
+    assert document["cap"]["amount_usd"] is None
+    assert document["reference_control"]["digest_unchanged"] is None
+    assert document["reference_control"]["prompt_unchanged"] is None
+    assert not c.read(document, "analysis.resolution_margin")
+    assert not c.read(document, "analysis.avoided_work_gain")
+
+
+def test_the_skeleton_states_the_four_arms_and_seeds_of_the_frozen_workload():
+    manifest_path = os.path.join(REPO, c.read(_skeleton(), "context.workload.manifest"))
+    with open(manifest_path, encoding="utf-8") as stream:
+        manifest = json.load(stream)
+    assert c.read(_skeleton(), "context.workload.total_tasks") == manifest["total_tasks"] == 277
+    assert c.read(_skeleton(), "context.workload.arms") == manifest["arms"]
+    assert c.read(_skeleton(), "context.workload.seeds") == manifest["seeds"]
+
+
+def test_every_fact_the_skeleton_quotes_is_in_the_tree_where_it_says_it_is():
+    """A quoted cap is worth nothing unless a reader can open the file and read the words."""
+    for cap in c.read(_skeleton(), "context.existing_caps"):
+        assert cap["amount_usd"] == 50
+        for source in cap["sources"]:
+            path = os.path.join(REPO, source["path"])
+            assert os.path.isfile(path), source["path"]
+            with open(path, encoding="utf-8") as stream:
+                text = stream.read()
+            assert source["wording"] in text, source["path"]
+            assert "50" in source["wording"], source["path"]
+
+
 # --- the judgement stays offline, and the schema stays data -------------------------------
 
 FORBIDDEN_ATTRIBUTES = {"now", "today", "utcnow", "fromtimestamp", "time", "monotonic",
@@ -407,3 +463,45 @@ def test_one_more_version_entry_widens_what_a_resume_may_name(monkeypatch):
     assert c.assess(document).verdict == c.APPROVED
 
 
+# --- the page: every field, every code, and the seam it does not close yet ----------------
+
+def test_the_readme_names_every_field_the_checker_requires():
+    text = open(PAGE, encoding="utf-8").read()
+    for field in c.FIELDS:
+        assert field.path in text, field.path
+
+
+def test_the_readme_names_every_code_the_checker_can_return():
+    text = open(PAGE, encoding="utf-8").read()
+    for field in c.FIELDS:
+        assert field.code in text, field.code
+    for check in c.CHECKS:
+        assert check.code in text, check.code
+
+
+def test_the_readme_names_the_four_verdicts_and_says_a_gap_authorizes_nothing():
+    text = open(PAGE, encoding="utf-8").read()
+    for verdict in c.VERDICTS:
+        assert verdict in text, verdict
+    assert "n'autorise rien" in text
+    assert "aucun appel modèle payant" in text.lower()
+
+
+def test_the_readme_says_the_values_are_the_maintainers_to_decide():
+    text = open(PAGE, encoding="utf-8").read()
+    assert "à déterminer par le mainteneur" in text
+    assert "la spec ne les fournit pas" in text
+
+
+def test_the_readme_says_the_launcher_does_not_consult_the_plan_yet():
+    """The seam is a later decision: wiring it here would have changed an existing gate."""
+    text = open(PAGE, encoding="utf-8").read().lower()
+    assert "le lanceur ne consulte pas encore ce plan" in text
+    assert "hors périmètre de ce ticket" in text
+
+
+def test_the_cli_defaults_to_the_committed_skeleton_and_exits_1():
+    done = _cli()
+    assert done.returncode == 1, (done.returncode, done.stdout, done.stderr)
+    assert "refused" in done.stdout
+    assert "plan.json" in done.stdout
