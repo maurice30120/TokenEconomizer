@@ -451,7 +451,7 @@ pour les deux fichiers. Les deux valeurs épinglées sont
 
 ## Ce que cette page ne conclut pas
 
-- **Elle ne conclut pas qu'une variante vaut mieux qu'une autre.** Sur quatre cycles déclarés, B et F
+- **Elle ne conclut pas qu'une variante vaut mieux qu'une autre.** Sur cinq cycles déclarés, B et F
   retiennent 525 caractères d'extraits contre 16 411 et rendent un prompt de 29 214 caractères contre
   61 416 ; elle ne dit pas si c'est mieux, seulement ce que c'est. La décision est #131.
 - **Elle ne conclut rien sur du code réel.** Aucune ligne de cette page ne vient d'un dépôt d'agent.
