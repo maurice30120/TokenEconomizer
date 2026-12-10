@@ -1,0 +1,86 @@
+{
+ "note": "Synthetic fixture for #130: the edge cases of the parent spec (#122 story 16) that a digest selection comparison has to survive, DECLARED rather than recorded. Every byte of this corpus is written from this document by `replay_digest_variants.materialise`, so nothing here is a run output -- no agent produced these transcripts, no file is copied from a benchmark, and no figure comes from one. `chars` stands for a deterministic comment-only file of exactly that many characters, so a session can be made to saturate the 16 000-character cap without a wall of literal here.",
+ "host": "claude",
+ "root": "repo",
+ "cases": [
+  "a single-session cold start",
+  "short sessions",
+  "a cycle where nothing is dropped",
+  "a session that saturates the cap",
+  "a group a Knowledge Comment joined",
+  "one cycle folding two sessions, so recurrence and novelty can disagree"
+ ],
+ "cycles": [
+  {
+   "name": "cold-start",
+   "cases": ["a single-session cold start", "short sessions", "a cycle where nothing is dropped"],
+   "sessions": [
+    {
+     "id": "s0",
+     "message": "where is the store read from?",
+     "reads": [
+      {"path": "src/store.py", "content": "def read(self):\n    return 1\n"}
+     ]
+    }
+   ]
+  },
+  {
+   "name": "short-sessions",
+   "cases": ["short sessions", "a group a Knowledge Comment joined", "a cycle where nothing is dropped"],
+   "sessions": [
+    {
+     "id": "s1",
+     "message": "how does formatting work?",
+     "reads": [
+      {"path": "src/format.py", "content": "def format(value):\n    return str(value)\n"}
+     ]
+    },
+    {
+     "id": "s2",
+     "message": "read the store and its neighbour",
+     "reads": [
+      {"series": [
+        {"path": "src/store.py", "content": "def read(self):\n    return 1\n"},
+        {"path": "src/other.py", "content": "def go():\n    return 0\n"}
+       ],
+       "comment": "the store read and its neighbour form one mechanism"}
+     ]
+    }
+   ]
+  },
+  {
+   "name": "cap-saturated",
+   "cases": ["a session that saturates the cap", "one cycle folding two sessions, so recurrence and novelty can disagree"],
+   "sessions": [
+    {
+     "id": "s3",
+     "message": "look at the later value first",
+     "reads": [
+      {"path": "src/late.py", "content": "def later(value):\n    \"\"\"Compute the later value.\"\"\"\n    return value + 1\n"}
+     ]
+    },
+    {
+     "id": "s4",
+     "message": "check the big module, then the later value again",
+     "reads": [
+      {"path": "src/big.py", "chars": 15960},
+      {"path": "src/late.py", "content": "def later(value):\n    \"\"\"Compute the later value.\"\"\"\n    return value + 1\n"}
+     ]
+    }
+   ]
+  },
+  {
+   "name": "nothing-dropped",
+   "cases": ["short sessions", "a cycle where nothing is dropped"],
+   "sessions": [
+    {
+     "id": "s5",
+     "message": "one last look at the formatter",
+     "reads": [
+      {"path": "src/format.py", "content": "def format(value):\n    return str(value)\n"}
+     ]
+    }
+   ]
+  }
+ ]
+}

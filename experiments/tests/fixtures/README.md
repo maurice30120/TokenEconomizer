@@ -41,3 +41,21 @@ must never be read as a gain figure. Nothing in this fixture is rewritten to mak
 * a figure that moves means the aggregation changed, not the run;
 * a row that needs to be invalid (a killed rollout, a re-run task) is synthesized in the test,
   never edited here.
+
+# The declared digest-selection edge cases
+
+`digest-variants-cycles.json` is the synthetic corpus `experiments/tests/test_replay_digest_variants.py`
+folds for #130, one cycle per edge case of the parent spec: a single-session cold start, short
+sessions, a cycle where nothing is dropped, a session that saturates the 16 000-character cap, a
+group a **Knowledge Comment** joined, and one cycle that folds two sessions so that recurrence and
+novelty can disagree about the same unit.
+
+It is fixture **data**, not a run output: `replay_digest_variants.materialise` writes every byte of
+the corpus from this document into a temporary directory, so no agent produced these transcripts and
+nothing is copied from a benchmark. That is why it may be committed where a recorded transcript may
+not (CLAUDE.md), and why it carries no figure: `chars` stands for a deterministic comment-only file
+of exactly that many characters, which is how a session reaches the cap without a wall of literal.
+
+Nothing here is regenerated. A cycle that stops exercising its case (nothing dropped where the cap
+should bite, no variant recovering anything) is a fault in the harness, not a document to edit: the
+tests assert the cases, and `replay_digest_variants.py --fixtures` prints what they measure.
