@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-10",
+  "issue": 136,
+  "status": "no_go_grading_negative_control_false_positive",
+  "execution_qualified": false,
+  "workload_frozen": true,
+  "selection_sha256": "59811aca4a2d012aee3fbba5a0c4c279112d18cb04323ecd24866ea4cc7bbb21",
+  "paid_model_calls": 0,
+  "docker": {
+    "server_version": "29.5.2",
+    "host_architecture": "arm64",
+    "official_task_platform": "linux/amd64",
+    "task_emulation": true,
+    "grader_image_id": "sha256:95ea1db978b16d4c47559997e976d7f5a1d7452d76254bf35b9e48a8cd41b6b4",
+    "grader": "swebench==3.0.0",
+    "dependencies": "experiments/docker/swebench-grader/requirements.lock"
+  },
+  "checks": {
+    "selection_tasks": 277,
+    "official_eval_scripts_constructed": 277,
+    "native_te_tasks": 1,
+    "native_te_arms": [
+      "baseline"
+    ],
+    "native_finished_conversations": 1,
+    "native_proposer_cycles": 0,
+    "negative_control_resolved": true,
+    "positive_control_resolved": true,
+    "selection_tests_passed": 10
+  },
+  "blocking_instance": "django__django-7530",
+  "blocking_reason": "Unchanged source resolves under official grading despite ERROR in the regression test modified by test_patch; that test appears in neither scored list of the pinned snapshots. Independent fresh-image controls reproduce it.",
+  "remaining": [
+    "qualify coherent official grading metadata and pass no-fix/gold controls before any campaign",
+    "official image digests, initial-code attestation and test execution across the TE workload",
+    "four effective native arms on TE, isolated state per repo/arm/seed, complete cost accounting",
+    "persistent/resumable native TE sequence with multiple observed proposer cycles and following tasks",
+    "actual reads, saturation, admissions and deliveries; historical cell comparability",
+    "replay #130; then choose paid Vibe model, scope and budget before #133"
+  ],
+  "evidence": [
+    "manifest.json",
+    "grader-preflight.json",
+    "native-probe.json",
+    "grading-control.json"
+  ],
+  "implementation_sha256": {
+    "experiments/scripts/qualify_te_workload.py": "d483bb917a67c310d21e21053d39fa01325fedaaed39baefdd8a8393938846e6",
+    "experiments/scripts/check_te_grading_control.py": "a8ef4ef919cfe4bdc19e795be14be52422088615840334b79a4ab547bde76a3f",
+    "experiments/docker/swebench-grader/Dockerfile": "fdce4decd89d534a650d4cc35580a80cda30fb9135234783b9338f1e54a0bac5",
+    "experiments/docker/swebench-grader/requirements.lock": "126fd1c932e2d0852a77c2080c8ad02aad3a352f5a4e4b52d34a85de9144a4d6"
+  }
+}

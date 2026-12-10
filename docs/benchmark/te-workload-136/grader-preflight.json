@@ -1,0 +1,2264 @@
+{
+  "schema_version": 1,
+  "selection_sha256": "59811aca4a2d012aee3fbba5a0c4c279112d18cb04323ecd24866ea4cc7bbb21",
+  "scope": "Docker eval-script construction; official grader may fetch setup requirements; no task tests or native agent run",
+  "grader_version": "3.0.0",
+  "python_version": "3.12.16",
+  "paid_model_calls": 0,
+  "task_tests_executed": 0,
+  "eval_scripts_constructed": 277,
+  "task_count": 277,
+  "tasks": [
+    {
+      "instance_id": "django__django-7530",
+      "repo": "django/django",
+      "position": 1,
+      "version": "1.11",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "23b01edb72d4a3ca62d91bd2161584bd7b194b314466b900878aabd6c1d50518"
+    },
+    {
+      "instance_id": "django__django-10097",
+      "repo": "django/django",
+      "position": 2,
+      "version": "2.2",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "6c1635c7dd7a9f8ad723934c5aaf8c95f8930c1902e76492bd9e3b6015a8c132"
+    },
+    {
+      "instance_id": "django__django-10554",
+      "repo": "django/django",
+      "position": 3,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "17e643fe97cf0de9ae3a43386d90f0a1b1645e85589a142efc7f8e0a6dacd4c6"
+    },
+    {
+      "instance_id": "django__django-10880",
+      "repo": "django/django",
+      "position": 4,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "e975ac74e0914b5824ae816d2c0f0d506a6c11477229979b4de136fcdaac476c"
+    },
+    {
+      "instance_id": "django__django-10914",
+      "repo": "django/django",
+      "position": 5,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "16376bb8dae4421e01a934e48e47080fdfd90d66e2cb32eb0764cfee8003e425"
+    },
+    {
+      "instance_id": "django__django-10973",
+      "repo": "django/django",
+      "position": 6,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "af4befe3517d00ce8ff1e3b0e0649d218b48a8b5b7c74e8d27c96704722c79c1"
+    },
+    {
+      "instance_id": "django__django-10999",
+      "repo": "django/django",
+      "position": 7,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "826d117ad4ff7c399c3301ef0e9414cd6388484274b802df1eb5e969634ee788"
+    },
+    {
+      "instance_id": "django__django-11066",
+      "repo": "django/django",
+      "position": 8,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "d1779aa016bd25a98e7f6eb51cab26ba803e43b14de678fc742326ead0e0d5ee"
+    },
+    {
+      "instance_id": "django__django-11087",
+      "repo": "django/django",
+      "position": 9,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "9d34c1fafdd0044adcee5bc785d1440c7d2ac071ea937856e849fab9ca1e5fda"
+    },
+    {
+      "instance_id": "django__django-11095",
+      "repo": "django/django",
+      "position": 10,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "f4fccb0a6081a9d69fce601cafa1cc2a92a3074cc9b940347e4d67f6ea12ecef"
+    },
+    {
+      "instance_id": "django__django-11099",
+      "repo": "django/django",
+      "position": 11,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "c6a5a3bf2c7c8cd80e186d23402687bd89aa058945198524f1e7e900af795f93"
+    },
+    {
+      "instance_id": "django__django-11119",
+      "repo": "django/django",
+      "position": 12,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "f521afeacf37d6e8d85c74ec1613c92118bef5b4be080d46faae09a392f7bd1f"
+    },
+    {
+      "instance_id": "django__django-11133",
+      "repo": "django/django",
+      "position": 13,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "9e208692e1f3e7588a6d6e7d0668f29558ef3bba28b72fcdb690d0075ed56b51"
+    },
+    {
+      "instance_id": "django__django-11138",
+      "repo": "django/django",
+      "position": 14,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "b794fdc9da7d87f991f504e676c4ce73f79c1c92573df96469d725cf1255323a"
+    },
+    {
+      "instance_id": "django__django-11149",
+      "repo": "django/django",
+      "position": 15,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "11c896b7bf8fc91ba7af697b0373b3bca2f88379024e4d94276b6e6a7f55d291"
+    },
+    {
+      "instance_id": "django__django-11163",
+      "repo": "django/django",
+      "position": 16,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "b473950295303d5fd4c7d9fd363bdc5716665211507d9ef3771320dc21278084"
+    },
+    {
+      "instance_id": "django__django-11179",
+      "repo": "django/django",
+      "position": 17,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "d3bf4398d8d0dd9f37dc9603cbbc2abc4d36cbad5ebd249eacc9dd28f2be08dc"
+    },
+    {
+      "instance_id": "django__django-11206",
+      "repo": "django/django",
+      "position": 18,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "a894028a44ac33bb3d72441a7aea4efdad29d7a5926fa3b6829dcc1bf29bd625"
+    },
+    {
+      "instance_id": "django__django-11211",
+      "repo": "django/django",
+      "position": 19,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "560d4d8c6a610f070a325308e9533fb56b6258e5e50cf5fa201de36670832403"
+    },
+    {
+      "instance_id": "django__django-11239",
+      "repo": "django/django",
+      "position": 20,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "3016da0d19a5294bc38e3e535637d9b4a7670626e58d730ac1a6aa31d03ca81d"
+    },
+    {
+      "instance_id": "django__django-11265",
+      "repo": "django/django",
+      "position": 21,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "01ccfe7f2e5a4e2d1b2a8bda5cca216e82687f56867d1eef176553624f005919"
+    },
+    {
+      "instance_id": "django__django-11276",
+      "repo": "django/django",
+      "position": 22,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "4eb9635f653e309566a795be1eb1ec584a94b2d09e8476a775189f4e7afba63e"
+    },
+    {
+      "instance_id": "django__django-11292",
+      "repo": "django/django",
+      "position": 23,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "e60ad20829580ba4b5f1352e3ac25ae7e6aa57ae7fe4b395b5b6eb4873e6c3fe"
+    },
+    {
+      "instance_id": "django__django-11299",
+      "repo": "django/django",
+      "position": 24,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "235a5d2501eb31a2c7bc29418f857d83d820b95bff2616bca5c7d1166aeb0806"
+    },
+    {
+      "instance_id": "django__django-11333",
+      "repo": "django/django",
+      "position": 25,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "5252861721b04c91ac37bc71edd59b998c896867e9281fc7a86dd7eef61133dc"
+    },
+    {
+      "instance_id": "django__django-11400",
+      "repo": "django/django",
+      "position": 26,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "8d0364700f520a30ca1ed4ea2c6449bc2cd13edefffb0982c2e1c2a3f9c2da9e"
+    },
+    {
+      "instance_id": "django__django-11433",
+      "repo": "django/django",
+      "position": 27,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "c8df0e0ee6f1f3da88dd242215b0b0344eb7b2eb67a86b5da70ce096ce775ad6"
+    },
+    {
+      "instance_id": "django__django-11451",
+      "repo": "django/django",
+      "position": 28,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "17ebf892091631b25f7e246c82cd7623197a274e7df9a534a7702026cee2fe1b"
+    },
+    {
+      "instance_id": "django__django-11477",
+      "repo": "django/django",
+      "position": 29,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "b3ae2220e72ca01a14d995b3a091aa82d91a3fe695f220a6692d389627b984ee"
+    },
+    {
+      "instance_id": "django__django-11490",
+      "repo": "django/django",
+      "position": 30,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "55e6eb5d59c9095e113ea261f08c3b7405cc42f94daee97189aef3b157331a9f"
+    },
+    {
+      "instance_id": "django__django-11532",
+      "repo": "django/django",
+      "position": 31,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "e06790b1998228a456cf9f7dd55c82bca41ee5bb0741fc94f992e2b1a965b4f8"
+    },
+    {
+      "instance_id": "django__django-11551",
+      "repo": "django/django",
+      "position": 32,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "efc897b9d276ea16da5ccbc96aab96e8e49dec32716a107c4b8e0a172e18d5de"
+    },
+    {
+      "instance_id": "django__django-11555",
+      "repo": "django/django",
+      "position": 33,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "28f864994927431d1c50a71563c08831f7c83d327f783153298461261caa9dcf"
+    },
+    {
+      "instance_id": "django__django-11603",
+      "repo": "django/django",
+      "position": 34,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "12893b7927a00804633abbbff1fe3d07343f684314cf1e8e1f19b50dbb8a33c4"
+    },
+    {
+      "instance_id": "django__django-11728",
+      "repo": "django/django",
+      "position": 35,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "6d8fa7cdb60d70fdea9b3248752c1ab58e90c6f146d14abd78f6b60e157a4d7f"
+    },
+    {
+      "instance_id": "django__django-11734",
+      "repo": "django/django",
+      "position": 36,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "22ada197a03f08e1f8a90197dbc608939e826a20b88cc684985f0d887590df2e"
+    },
+    {
+      "instance_id": "django__django-11740",
+      "repo": "django/django",
+      "position": 37,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "5d3f1c17983014b6653f3179a25079c68ffa1cb8e2bd3bd6a22d526ef809a31a"
+    },
+    {
+      "instance_id": "django__django-11749",
+      "repo": "django/django",
+      "position": 38,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "943371721216679658a55b4d92ecca1dd7b82d5fb8cffb8e9ffbba37e3627a69"
+    },
+    {
+      "instance_id": "django__django-11790",
+      "repo": "django/django",
+      "position": 39,
+      "version": "3.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "a0536177263f6ec0a039b874f129a6d7a0325ef5729db0a5de2f6e76c79d8080"
+    },
+    {
+      "instance_id": "django__django-11820",
+      "repo": "django/django",
+      "position": 40,
+      "version": "3.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "abad0c97894b95b1cdb31d10134d5a7090fdaacd445913d3163ed54244e3d871"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-13989",
+      "repo": "matplotlib/matplotlib",
+      "position": 1,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "50724c4127a83538b94b22313d3b0009dd49073361ffb2b7f4ddfb665ead15da"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-14623",
+      "repo": "matplotlib/matplotlib",
+      "position": 2,
+      "version": "3.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "fc878a74f4b01c9f8f6f4929f93610388c1732e1d8db7e257b040d360908d895"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-20488",
+      "repo": "matplotlib/matplotlib",
+      "position": 3,
+      "version": "3.4",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "06d3c176ec9d0be625f338ab7416e03fd74e11989aa762383b3ce45dc2a9b457"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-20676",
+      "repo": "matplotlib/matplotlib",
+      "position": 4,
+      "version": "3.4",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "fe45881a5ad5943566d66a6af35d973fb630b64e6541b6affa9eabc13dd1780f"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-20826",
+      "repo": "matplotlib/matplotlib",
+      "position": 5,
+      "version": "3.4",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "64e1bda4f61e5ea1aaaf75133f5096aab0270f8a0d8c7e85b7b1a2333d43caef"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-20859",
+      "repo": "matplotlib/matplotlib",
+      "position": 6,
+      "version": "3.4",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "f3a432a872953c583ed024a50da0e88a35adad8310f91b43b4269dd0e3f1869a"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-21568",
+      "repo": "matplotlib/matplotlib",
+      "position": 7,
+      "version": "3.4",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "2a8ce5e9babf67a4705f120e5da0d7c930ff56846022d0a4d3ab10e12b6e5769"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-22719",
+      "repo": "matplotlib/matplotlib",
+      "position": 8,
+      "version": "3.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "2677fff9d8d7d66ea8ca4edc9294b5eda8f41c974c3fde8474c3931a5e5a8d1c"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-22865",
+      "repo": "matplotlib/matplotlib",
+      "position": 9,
+      "version": "3.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "32d3641c243f829cceaaf05494e597ef8f8045005c8db09c2413485838a53f38"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-22871",
+      "repo": "matplotlib/matplotlib",
+      "position": 10,
+      "version": "3.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "842f3b0e8c404acde0b0a1899d6b121e3fd48c7f7f39c5b84ad4ce0fa95a9c92"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-23299",
+      "repo": "matplotlib/matplotlib",
+      "position": 11,
+      "version": "3.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "c0ee1de95ee647012fe66196dd381265d86606b52e12454c9c1c75aeb9baec75"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-23314",
+      "repo": "matplotlib/matplotlib",
+      "position": 12,
+      "version": "3.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "89ec917a9d484d88aa683c135500b045b8482a21ab4c02393b73a79c2acd4ce0"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-23412",
+      "repo": "matplotlib/matplotlib",
+      "position": 13,
+      "version": "3.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "482058d089eaf1fed4be813040d6a61cee1335fb71d37f33f1729548529c80fb"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-23476",
+      "repo": "matplotlib/matplotlib",
+      "position": 14,
+      "version": "3.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "c30dd89b0b0cb34b1cf16ec3154fed66e9ab56b9195d54c3ed321f49c828d04c"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-24026",
+      "repo": "matplotlib/matplotlib",
+      "position": 15,
+      "version": "3.6",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "c07f137f49cb3593b25a68b16f52146274fadf23e62ce1bea035cba0b65bebb3"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-24149",
+      "repo": "matplotlib/matplotlib",
+      "position": 16,
+      "version": "3.6",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "82df5023c4c2abd90c17d2103292f516c475b643069a9a1c52d5fb4c407327a9"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-24177",
+      "repo": "matplotlib/matplotlib",
+      "position": 17,
+      "version": "3.6",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "bbee32f046f54df8b8d3f6802e73171719f5a020cfe04be10545d667bca498ea"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-24570",
+      "repo": "matplotlib/matplotlib",
+      "position": 18,
+      "version": "3.6",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "ffa5e852addc70b72cf018adf273141a65fe0dd82eb0444dfa3c05ac430c2a55"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-24627",
+      "repo": "matplotlib/matplotlib",
+      "position": 19,
+      "version": "3.6",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "20a30f0d667e3fad4987d5c01cb1f158f2ef3bf2cae695a9e0d255173750c32d"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-24637",
+      "repo": "matplotlib/matplotlib",
+      "position": 20,
+      "version": "3.6",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "657b89efa35e201c1b073bf7626b30e0fcbed48c96e3ad089494a0426a4e1de5"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-24870",
+      "repo": "matplotlib/matplotlib",
+      "position": 21,
+      "version": "3.6",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "3ba7a8dfb4013958d43a45e0a47b0c478bb2ee1dce9571d6beee5f36a2a84fea"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-24970",
+      "repo": "matplotlib/matplotlib",
+      "position": 22,
+      "version": "3.6",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "10ebe515a4cbb2e23bd64153ae2f272bcb1ac72bab0990155cb0808a22775be5"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-25122",
+      "repo": "matplotlib/matplotlib",
+      "position": 23,
+      "version": "3.6",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "053572ca4dd1d4dac9c6263b89c90a0135fb48f290036f59027f2dc6d88caeed"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-25287",
+      "repo": "matplotlib/matplotlib",
+      "position": 24,
+      "version": "3.7",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "8768ee77b8fd3a15ffb9ecd1b67f46a5deb67bcea20ae4384205f9594deb6158"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-25311",
+      "repo": "matplotlib/matplotlib",
+      "position": 25,
+      "version": "3.7",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "256cc58d49087b0b1bd04d14678210607d4948f95108bb82fead5044addb2226"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-25332",
+      "repo": "matplotlib/matplotlib",
+      "position": 26,
+      "version": "3.7",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "2e461770c5828bc82affd901ceaeaa24ba5bc512de83337c87be4c36f35eb4a3"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-25479",
+      "repo": "matplotlib/matplotlib",
+      "position": 27,
+      "version": "3.7",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "827a38b65f9cbe6ea3358f0b7936dd4cb8a924452b13bffc08c9d77209fa05a0"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-25775",
+      "repo": "matplotlib/matplotlib",
+      "position": 28,
+      "version": "3.7",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "7d9f7385981465c4daf8dc46a624dcd3f519f2ad63a654900272b9d0767438b3"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-25960",
+      "repo": "matplotlib/matplotlib",
+      "position": 29,
+      "version": "3.7",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "b663fd4e4989e5e836df06fad752128694001460ea236cc3d49b0e358bc1112a"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-26113",
+      "repo": "matplotlib/matplotlib",
+      "position": 30,
+      "version": "3.7",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "b1d4404716ae8c5c3e7e938fa35a17a97eec4e016152c2ac6ad76d061a9c72d9"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-26208",
+      "repo": "matplotlib/matplotlib",
+      "position": 31,
+      "version": "3.7",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "7d6b498a865339f5042ae0961c9c99b30f5e6972edb835813f1c1bc8115c0b4a"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-26291",
+      "repo": "matplotlib/matplotlib",
+      "position": 32,
+      "version": "3.7",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "2bf7c1901fd426ad65740a10fced77180d2249ed6e1401511ce68622cb53d8f1"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-26342",
+      "repo": "matplotlib/matplotlib",
+      "position": 33,
+      "version": "3.7",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "6c0d6ca55533340ceea9c991744c80910db840328bc184317e52d41698764c66"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-26466",
+      "repo": "matplotlib/matplotlib",
+      "position": 34,
+      "version": "3.7",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "3624bc81c8a990211cebb39b51aa4e5f6cc4931a8c876ebbcd91502203a1ec49"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-9288",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 1,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "c20bbe79f8a81d1038c05a658c06b59c022cc6280f686daecdf0555ba104de20"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-10297",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 2,
+      "version": "0.20",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "fd3b9040a63ab761b0ce55a57a883a1f86cd34273e871b8740639ff45dd858ae"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-10844",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 3,
+      "version": "0.20",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "edc7420c091e7dc6ab5bd1cb791e00dcdaa2db012cb331cf3d3cc95888354877"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-10908",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 4,
+      "version": "0.20",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "0e910f96583a8add74f4703642b90a62e81842677f974dca49ecff89f6ad8bfb"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-11310",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 5,
+      "version": "0.20",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "f15cdfa1e88d260f52467cc52dd52563229d21d5ba04abcbb4c974d9558ddeed"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-11578",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 6,
+      "version": "0.20",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "0268fe2885d02cd9a6343f6e9769943fd3cfbab3f0c92ac11cbc4e68e543f2c8"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-12585",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 7,
+      "version": "0.21",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "b93cb2100e83fa95de677a8911715c17055c26c1cc50ae69bf348a8e8b6d717e"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-12682",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 8,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "4c38ced0c61875547af9692c7364454e88cc6ffd98f41cc9be622fd452397412"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-12973",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 9,
+      "version": "0.21",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "fa53772867083132341786886ce2bfa063b620dfad4124ebca58313129023e03"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-13124",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 10,
+      "version": "0.21",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "03adf1712d458cf2376b150a1932601be60ebfece5d3fc9f2bc9567860eb833c"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-13135",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 11,
+      "version": "0.21",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "8d65cf937bf4986e93c679d0815b089199cc0f18f95e2e25c77f822c3dd7b134"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-13142",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 12,
+      "version": "0.21",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "7a353d9f4df80806ae032e7187737b0b80d966fd4c59c9839f35af6f2200187f"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-13328",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 13,
+      "version": "0.21",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "1e9a4e6cfe299d593aec1e3ee92e9b366db1abd13f48266bad7f0afd5ccf2c9f"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-13439",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 14,
+      "version": "0.21",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "76c403e34d51c8cd226ae5876e4b899e09800ce4524562ea48c596eb6b041727"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-13496",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 15,
+      "version": "0.21",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "5c0b7339223dfd597e2227826b3af9fd391fbced0e8a4a5457d8c11cffaf014f"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-13779",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 16,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "39ceaf678dde33a18b4989c55a2ba915984a89421d43589dc867c72cf3c21a4e"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-14053",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 17,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "5a31bb4599d950b0030e82f1df05739d1fcdd694e7e8eaed2fcb385bee362a80"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-14087",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 18,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "d5ae41915e40d38aa5f412a210ea5b12147eb40ed36ba28032cf820fe6dd9c8d"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-14141",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 19,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "ef85d38f3b3bf3214f85a906eed6876a64f1f833abd037adcd0070d5318ae201"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-14496",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 20,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "65d2f8bb159af27a94a4773769c4fd038efe6ba2aceeba08827c47fb0701b9ae"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-14629",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 21,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "573b6f3ebe627d07cfd1116e78e93098b7e596bc7bfe36303d5318611186c8a7"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-14894",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 22,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "62a5e76f5825b3c7cfbe6ae3711c51209294d852cc5d1e71fb655657a19b8de8"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-14983",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 23,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "ff9bf7456a8d97d15bf937b150548d5ed6c5fbce8b958d62e3677c03fa1570c6"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-15100",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 24,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "3b67ab3be3b7550d43c6b30afabfc950a5739882d77e9478dc4d628be16b97a5"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-25102",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 25,
+      "version": "1.3",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "6519cc85e4909c3dd7c5ea30cdd3799f3b0cfa1acd3c877a51f80611ef1d7551"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-25232",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 26,
+      "version": "1.3",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "7c2efd579b6fabfd3a47801940eb54b0a5e5c058654fc79a40eb66e18b58a6a2"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-25747",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 27,
+      "version": "1.3",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "2285d2cc18843c4beacf207e61f9a5b09f1276d5cec59a807e035b7d32c6ec0a"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-25931",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 28,
+      "version": "1.3",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "1673b9b79829f550647a9361f4c97e9a4f26ffb2045b64dbb883f021806bbfa9"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-25973",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 29,
+      "version": "1.3",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "33db20ec56dd04e65f8c5a62ab3917480a8872a7d71259661aa200d4fdc0f429"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-26194",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 30,
+      "version": "1.3",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "5c8cc7cfcda6cfbe1b22f321e9ea65cf58fe1eb6f7555761f3f006dec7371e80"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-26323",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 31,
+      "version": "1.3",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "06334e2e3eed0fdc8ca0060ecd02c08df9a2ad6e88ee6c4cf178494ad587d58e"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-3840",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 32,
+      "version": "0.20",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "6fe47e88e1a07b55d46fdcdee1f7868a66756c4a6275bf64adadb81e1f7c279a"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-7760",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 33,
+      "version": "0.20",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "7b623007b94a17fdd7ad9a95127e7b4cdcbc9fb864894cd54737be00eeb51743"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-9274",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 34,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "f4a49c8ec626405b7490a01233a123eb4ddd58fb3fca95427eefd4dfe8c9bf5b"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-10459",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 35,
+      "version": "0.20",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "61100da980f92ce97184068d78d740c2c91f6cf678f690261a6f9d3f1b44fd1c"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-10577",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 36,
+      "version": "0.20",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "73d0fef8206700b32e7c36bfa617f8e0968bac2cd2d242e1c021985f98057223"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-10803",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 37,
+      "version": "0.20",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "958b4b1cb683f6dd825f7729a0cb8596d2bcf5811798596b24c15f0279825b6c"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-11496",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 38,
+      "version": "0.20",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "04ec58de903e1b2f75350e09be10883e5c9d6016941736a1dad6a31c556e1af4"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-11585",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 39,
+      "version": "0.20",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "8fc9b77ebc77bab7e39827f1f26a27b7b8e7db889d07f162a2e3a00431c87101"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-11596",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 40,
+      "version": "0.20",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "64d0d4b42d3a91a67ae982b708c65f807393f1d0061ed79c5f55d161f242747f"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-12421",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 41,
+      "version": "0.21",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "8af0e90b6f7f1ed6f6a7e4b7a1860abc1ef4bfe8b8faa8e042590220502e09a2"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-12758",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 42,
+      "version": "0.21",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "fd7ce582811365159e27ccbeaec0395611828a0843118089631a9ae00025a78a"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-12827",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 43,
+      "version": "0.21",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "efe9834f87b4eefb46b5c16c7bb23f92bc2b9b75a59eeb2d8489ede35731a681"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-12989",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 44,
+      "version": "0.21",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "1694f8f59b1fe39ad6d176467042b5403cc666d4364e05f896d789c4ac2eda9f"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-13010",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 45,
+      "version": "0.21",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "d0bd6c07e0b158927b3560331e4c9bdc4d8258e741a9c88b7b572929352b0b95"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-13046",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 46,
+      "version": "0.21",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "437df776b221fc35e5d341aa149736c154d85cebbcb733c8f12e274d5e1e0b26"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-13363",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 47,
+      "version": "0.21",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "567d5ba92929788c2013f1461dd317b73289ff905a8874c9549878fe3ade1af1"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-13467",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 48,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "fa30d8a4d2c65d16cd811199c1411c2f73606c34ec3372d72df53bec94991f88"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-13618",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 49,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "df87bc1447e544a1645ac7d83d359a87a159f111fdfd5c3959ce29bd674151d6"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-13628",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 50,
+      "version": "0.21",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "4e7d8575b96b7e8c2c67b15c3efe42f113d8c32b1ce7fb26522b2313d06bf628"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-13864",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 51,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "8b33d4f4ef8fd9c070326e96246c0b595eb8f3fdecd3fcc45b13b5b4bb6692c3"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-13910",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 52,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "717e783997a24dec3824f41fb326d1a2093704aa1ce7cd869b3f909836df10b2"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-14237",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 53,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "5ede22e14b59bce1f2c42ea6822a5de7193190c6161de046641c8977a200b469"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-14464",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 54,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "78ecc1c8d078a247bd485cecfbe3007c9595f3c5bb7dd63197909580f532cce2"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-14544",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 55,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "0effd8a40cb9af582a1091a1aff5d627599f08287d53fdc004002c63c93001d0"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-14704",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 56,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "63dbde9950e62e330a844f1db321dbea384b8efc59d97909ff25d56b03f41a5f"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-14806",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 57,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "bd041dd209e44f700027981818200abaf74f7018c01dad75619a3f9023e51ad4"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-14999",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 58,
+      "version": "0.22",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "8606f3c61ecf180b84361943434df76d0e790ab69b91d238dde80c073a3f0880"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-23099",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 59,
+      "version": "1.3",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "5d111d69642319b3ccf92bd98ac454dd9d99bae2bd6157b08a08c4527d7afda1"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-25744",
+      "repo": "scikit-learn/scikit-learn",
+      "position": 60,
+      "version": "1.3",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "1af3520e993c17da12986f3f83631041c5f05095bd0742f7502fc9155ad7f47f"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-7440",
+      "repo": "sphinx-doc/sphinx",
+      "position": 1,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "4138cbab39b3a61a3fb37af7c9957f5af23047974fadcd94599d3bb4ffaef0f0"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-7454",
+      "repo": "sphinx-doc/sphinx",
+      "position": 2,
+      "version": "3.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "155c06a7b24c196dd452f6eabf1830e8a4657a3a7a8936391a213b3c19384b3b"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-7462",
+      "repo": "sphinx-doc/sphinx",
+      "position": 3,
+      "version": "3.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "8725d45a903f453c74f2d2c03693b3fb1fdef624161192254e21819788fe031d"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-7590",
+      "repo": "sphinx-doc/sphinx",
+      "position": 4,
+      "version": "3.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "9b3397347eaba2d3b39aa1b902b67f01fe19f0f3d38580590a9f4d18b6501005"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-7748",
+      "repo": "sphinx-doc/sphinx",
+      "position": 5,
+      "version": "3.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "2fff76aa92b61643845d13f3cbddf94b05a88fe577219819945889da18bf1a49"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-7757",
+      "repo": "sphinx-doc/sphinx",
+      "position": 6,
+      "version": "3.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "5459409e1cfc0e77412657ad2326d1d3a8e96b2c92b55c6c97237f42573506ac"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-7889",
+      "repo": "sphinx-doc/sphinx",
+      "position": 7,
+      "version": "3.2",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "2f03c812b236f9fb39ff56625267483c4c732008bd1660f0a56dfc2812bb51bb"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-7910",
+      "repo": "sphinx-doc/sphinx",
+      "position": 8,
+      "version": "3.2",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "556b34db569b992daf38e7f195b098c791376e1ae189cdcd0d781ac13be2651d"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-7985",
+      "repo": "sphinx-doc/sphinx",
+      "position": 9,
+      "version": "3.2",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "a4e804143c2d9dfdd92973470cf648bac6703b3d7a36f4300df6a288cb62f1d5"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8035",
+      "repo": "sphinx-doc/sphinx",
+      "position": 10,
+      "version": "3.2",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "d51e4df4d2d97bf7edd8e5ed225f36031f7f0cf7df7102345dc2b9e91f525c4d"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8056",
+      "repo": "sphinx-doc/sphinx",
+      "position": 11,
+      "version": "3.2",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "def5fde598363dad970b54a04e5613431df9b416ed40918848c24ee178c70cea"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8120",
+      "repo": "sphinx-doc/sphinx",
+      "position": 12,
+      "version": "3.3",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "9260c9305fbbf1f8e8c5dfeca757d2d8cd18271fc6cadb42319a1e94dbd02195"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8265",
+      "repo": "sphinx-doc/sphinx",
+      "position": 13,
+      "version": "3.3",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "f407cc3b3649934d0b30d0b13462f5d44c134782a37fcd98bfcaacba8b19ce11"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8269",
+      "repo": "sphinx-doc/sphinx",
+      "position": 14,
+      "version": "3.3",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "8916a3bb56e4368171b572e26858f5f111472facac8ecf10f2d427efee52e1f4"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8459",
+      "repo": "sphinx-doc/sphinx",
+      "position": 15,
+      "version": "3.4",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "1bf23810e721847adc2a30b111cd5b27837b6dc8e2564023a4e45a687fd793c9"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8475",
+      "repo": "sphinx-doc/sphinx",
+      "position": 16,
+      "version": "3.4",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "aa027efda5c3d40ceb7eb79cde8fd8cbea7012cfd9a850b9799d5dad49d22dfc"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8548",
+      "repo": "sphinx-doc/sphinx",
+      "position": 17,
+      "version": "3.4",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "3d3e18f5600b0c04d7b0b1cca4d20be27e827e577ea574ce0735c8c5cec03fc4"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8551",
+      "repo": "sphinx-doc/sphinx",
+      "position": 18,
+      "version": "3.4",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "fa8dc9ea6e32c697d31315e705acb856658e1552341e5359c527e2599c69f0f9"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8593",
+      "repo": "sphinx-doc/sphinx",
+      "position": 19,
+      "version": "3.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "0e97ccdfaa8fef9975cbd56a54e63e6b8b3bd61647a884ae7a133369d1819427"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8595",
+      "repo": "sphinx-doc/sphinx",
+      "position": 20,
+      "version": "3.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "cafaffbd392ebb0818014e45af04f89afe22b028604318afdf64c2bdc10daaa1"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8621",
+      "repo": "sphinx-doc/sphinx",
+      "position": 21,
+      "version": "3.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "39f1258d1f8eb13c3c361a338a7b457c1aa7b06d806e9e87474d099c35d118d7"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8638",
+      "repo": "sphinx-doc/sphinx",
+      "position": 22,
+      "version": "4.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "092f815079103acf9ff3a838b2823fd03d3052e3487981ff964d3e4113fcb41a"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8721",
+      "repo": "sphinx-doc/sphinx",
+      "position": 23,
+      "version": "3.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "2c1670f7629deb4348311bc713e5e44a40b93ca865abcff9724640c81e5971ff"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-9229",
+      "repo": "sphinx-doc/sphinx",
+      "position": 24,
+      "version": "4.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "51ee01d62cac6666eba0b5058a1500af3d8bf5d1daa85737e6cef1c798df9186"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-9230",
+      "repo": "sphinx-doc/sphinx",
+      "position": 25,
+      "version": "4.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "8553eefebbdaefe08ffe48c6db4675cf25f8658222e29e39b561e3fcc68f150e"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-9258",
+      "repo": "sphinx-doc/sphinx",
+      "position": 26,
+      "version": "4.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "ead57271661ee14396eefa591b6e9a053c7344d87ba3be48cd250d28190abc36"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-9281",
+      "repo": "sphinx-doc/sphinx",
+      "position": 27,
+      "version": "4.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "95ee59f5f73fd218ce43f90a7e47aedd8e0bc795e3a783f8d0c6da3937eda84c"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-9320",
+      "repo": "sphinx-doc/sphinx",
+      "position": 28,
+      "version": "4.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "f13f2517ac97d1b567395640da3dc6cbe5fa420d02459ac025fffa3676f8f0fc"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-9367",
+      "repo": "sphinx-doc/sphinx",
+      "position": 29,
+      "version": "4.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "84d534fee85aeb883cc80969d1429430a83b763daf52fbb95020ecca7cc9d91b"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-9461",
+      "repo": "sphinx-doc/sphinx",
+      "position": 30,
+      "version": "4.2",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "8b203cd78550f1a8d3721859f3f083c6ccd84dde45eea343251a8b474e97dae1"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-9591",
+      "repo": "sphinx-doc/sphinx",
+      "position": 31,
+      "version": "4.2",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "157b04384f8be0a57afbd208b201db89759caa71cf79741d1d68768f91014e00"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-9602",
+      "repo": "sphinx-doc/sphinx",
+      "position": 32,
+      "version": "4.2",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "a417d26c677e32c26cfd988e46fd1c4dae27eca9e4def60db06c8548c56fa749"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-9658",
+      "repo": "sphinx-doc/sphinx",
+      "position": 33,
+      "version": "4.3",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "25ff048e217a9d359c889130b95467926c41ff0dc5812b334d9d74163d879d8b"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-9673",
+      "repo": "sphinx-doc/sphinx",
+      "position": 34,
+      "version": "4.3",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "e68e2f789287f265d5265f8fa512376521280f8fcda49490bb54b40b8672a375"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-9698",
+      "repo": "sphinx-doc/sphinx",
+      "position": 35,
+      "version": "4.3",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "b2cc5558fa36d5cdd3175d12a502ecdd2b07294397803cdca096d839e2ef8347"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-9711",
+      "repo": "sphinx-doc/sphinx",
+      "position": 36,
+      "version": "4.3",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "f3fa451dac378c9e77bb6897adf4259c85818f5dbd081e231574f8f664cd418f"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-10323",
+      "repo": "sphinx-doc/sphinx",
+      "position": 37,
+      "version": "5.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "944f0096f017ae6c0b9a90714f12642413094ac38cb6c5fefb4fcd94a593fa36"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-10435",
+      "repo": "sphinx-doc/sphinx",
+      "position": 38,
+      "version": "5.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "cb7236fb2ce130ddc9dae259605595c0b9615a0757b30349283d8f377cd39349"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-10449",
+      "repo": "sphinx-doc/sphinx",
+      "position": 39,
+      "version": "5.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "1a7475c4d162df5acbb845137eae45e3128f7cc19c2eb12d84dcd7b3ebb657aa"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-10466",
+      "repo": "sphinx-doc/sphinx",
+      "position": 40,
+      "version": "5.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "a229e1c9dae4b453400bcead87628a0968adc76a81cea53ca42d2a1001281bb0"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-10614",
+      "repo": "sphinx-doc/sphinx",
+      "position": 41,
+      "version": "7.2",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "baef1c069c9a84cf80e830d53ae03f37a494a8b496bdc58b5b190ab44acc7797"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-10673",
+      "repo": "sphinx-doc/sphinx",
+      "position": 42,
+      "version": "5.2",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "5c0b96d0b24f202afd8081ddeb5ea05f888187fb25f471efad805b383be18d7d"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-11445",
+      "repo": "sphinx-doc/sphinx",
+      "position": 43,
+      "version": "7.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "243515b6f5a731cea70870f0bc6e514d8d5204ab0b526d1785d4719266da53fc"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-11510",
+      "repo": "sphinx-doc/sphinx",
+      "position": 44,
+      "version": "7.2",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "eb1fd7e715751f2279d1529d49046c67b88ee66182ea7566e2765503a31ef044"
+    },
+    {
+      "instance_id": "sympy__sympy-11618",
+      "repo": "sympy/sympy",
+      "position": 1,
+      "version": "1.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "48d97b2961099fadccbcf8db0ec3f78d96272493c567bd5ca9e51851daaad046"
+    },
+    {
+      "instance_id": "sympy__sympy-12096",
+      "repo": "sympy/sympy",
+      "position": 2,
+      "version": "1.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "682d5cf22a55dc8261f83531bda8cecb933eed77f77b84780c2104f539d4902e"
+    },
+    {
+      "instance_id": "sympy__sympy-12419",
+      "repo": "sympy/sympy",
+      "position": 3,
+      "version": "1.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "75d5767858057f1cf4643cb117424ddb45efdaf0b5cdd8abf785a01a87cdf2bd"
+    },
+    {
+      "instance_id": "sympy__sympy-12481",
+      "repo": "sympy/sympy",
+      "position": 4,
+      "version": "1.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "1d35f04d761c29dc62671ef974e9cb446f8fbcf906ee1a716ee8ba50f9ca389e"
+    },
+    {
+      "instance_id": "sympy__sympy-12489",
+      "repo": "sympy/sympy",
+      "position": 5,
+      "version": "1.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "eb868a08961b67ddd3e48fe7ac2d902c2840b29de26f9801d9ec5fb2b85ea4a5"
+    },
+    {
+      "instance_id": "sympy__sympy-13031",
+      "repo": "sympy/sympy",
+      "position": 6,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "aa6620bcf0a1d617c815652c39350d0e02c6ac7c748c772546561db941428d22"
+    },
+    {
+      "instance_id": "sympy__sympy-13091",
+      "repo": "sympy/sympy",
+      "position": 7,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "52bfa45237be8f9199bd1e779fef9b5c9a67abb6fca3453bba30b4c0fc39200f"
+    },
+    {
+      "instance_id": "sympy__sympy-13372",
+      "repo": "sympy/sympy",
+      "position": 8,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "ad306984d4b5e59b156fd54888e910975c7dea531d139d765efc72a094da4bb9"
+    },
+    {
+      "instance_id": "sympy__sympy-13480",
+      "repo": "sympy/sympy",
+      "position": 9,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "50a2215bd0a6a0c6fad64a6dcb6af94ee836a365a3a0f8f793999e26805a66bd"
+    },
+    {
+      "instance_id": "sympy__sympy-13551",
+      "repo": "sympy/sympy",
+      "position": 10,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "d478456bddf61dde6dae1a0ae2a209bc5a70f8e930747e8af46a16efd21a3dcb"
+    },
+    {
+      "instance_id": "sympy__sympy-13615",
+      "repo": "sympy/sympy",
+      "position": 11,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "944fe8a2dc1c060c28023c9d8dc4ba8d9e4a256eb6fd42e3640c64f7e4a01e76"
+    },
+    {
+      "instance_id": "sympy__sympy-13647",
+      "repo": "sympy/sympy",
+      "position": 12,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "7da1e1fcf96c96b9de493b1a286e1d7e8a07980e34c1845310b00fbce8b50bd5"
+    },
+    {
+      "instance_id": "sympy__sympy-13757",
+      "repo": "sympy/sympy",
+      "position": 13,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "32d1dd43901058c4f7b0cf54a984b38d02ddca9d69058ab84e6104c3a7611b8c"
+    },
+    {
+      "instance_id": "sympy__sympy-13798",
+      "repo": "sympy/sympy",
+      "position": 14,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "9073327b6a466d5f78d9f6a91d4bb894768afea62e108a8036921f971938195d"
+    },
+    {
+      "instance_id": "sympy__sympy-13852",
+      "repo": "sympy/sympy",
+      "position": 15,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "f189f930a6802d1b5d4c9b41c49a12cc52d522e3e34acf9f35f7ba1c9bbf2c2e"
+    },
+    {
+      "instance_id": "sympy__sympy-13877",
+      "repo": "sympy/sympy",
+      "position": 16,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "40821a5851840a05ff788b36de195b2ae43ece64107aae6e775c6753d92d3f86"
+    },
+    {
+      "instance_id": "sympy__sympy-13878",
+      "repo": "sympy/sympy",
+      "position": 17,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "1932a8ca9f754b7bf1dd50838ae4eac8962de0662933c9a089b9877eed0627db"
+    },
+    {
+      "instance_id": "sympy__sympy-13974",
+      "repo": "sympy/sympy",
+      "position": 18,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "313fbf19025d070ac93ec5987af5da8c474724fad1cfbc873c660e63ece6376d"
+    },
+    {
+      "instance_id": "sympy__sympy-14248",
+      "repo": "sympy/sympy",
+      "position": 19,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "0e4ac706947ed0d0878396e10d6bb4dd7687435772d1513d1528dd92d55d4e72"
+    },
+    {
+      "instance_id": "sympy__sympy-14531",
+      "repo": "sympy/sympy",
+      "position": 20,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "813e4cafcf40b3ec38725f4c329e2482133e3294851ab464fe6dc090bb117726"
+    },
+    {
+      "instance_id": "sympy__sympy-14711",
+      "repo": "sympy/sympy",
+      "position": 21,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "b6c4351c36c32145b46d63c5cd604e05985515020f975f80aee503259081febe"
+    },
+    {
+      "instance_id": "sympy__sympy-14976",
+      "repo": "sympy/sympy",
+      "position": 22,
+      "version": "1.2",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "cce102a96db996fc3fa9e7830be16df909e70303969a9f9e230657002e8fa1c9"
+    },
+    {
+      "instance_id": "sympy__sympy-15017",
+      "repo": "sympy/sympy",
+      "position": 23,
+      "version": "1.2",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "82453725bc744b306bed04a0e7750cd862f5834eba99886488713ed648932b87"
+    },
+    {
+      "instance_id": "sympy__sympy-15345",
+      "repo": "sympy/sympy",
+      "position": 24,
+      "version": "1.4",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "2c3503430c751a9184022d5e566fe9fce730797653c1160155bb2f339968114b"
+    },
+    {
+      "instance_id": "sympy__sympy-15349",
+      "repo": "sympy/sympy",
+      "position": 25,
+      "version": "1.4",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "3f67e1065c862f032566e6319619da2a9727fdbe0d0c10a277b12cecefd00c79"
+    },
+    {
+      "instance_id": "sympy__sympy-15599",
+      "repo": "sympy/sympy",
+      "position": 26,
+      "version": "1.4",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "09e6afaba154de6a495419c897cf6c653f5daf26a4e91a409bf455f075da4999"
+    },
+    {
+      "instance_id": "sympy__sympy-15809",
+      "repo": "sympy/sympy",
+      "position": 27,
+      "version": "1.4",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "036dfa2c1efe4536e3ab825d00e4dab418e97e5111981e0fb2a3f6198fcec89e"
+    },
+    {
+      "instance_id": "sympy__sympy-15875",
+      "repo": "sympy/sympy",
+      "position": 28,
+      "version": "1.4",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "f72091f187b6f974ed427959688abee15d7e88e442426289afcd81b18411fd28"
+    },
+    {
+      "instance_id": "sympy__sympy-15976",
+      "repo": "sympy/sympy",
+      "position": 29,
+      "version": "1.4",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "d43425427bc542026a2f1a90051cc1b878a6c2719e08816a8b97db648ecc6ad9"
+    },
+    {
+      "instance_id": "sympy__sympy-16450",
+      "repo": "sympy/sympy",
+      "position": 30,
+      "version": "1.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "843feecb3580d5388604d184cfc0ce40ef6ad08a971f34b026ef5996566a3876"
+    },
+    {
+      "instance_id": "sympy__sympy-16597",
+      "repo": "sympy/sympy",
+      "position": 31,
+      "version": "1.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "2e005782a026fd836bba9e15ff61b134f62bb16aaf0364ea3e9f278f5f5d423e"
+    },
+    {
+      "instance_id": "sympy__sympy-16766",
+      "repo": "sympy/sympy",
+      "position": 32,
+      "version": "1.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "ce85ac735b052f30a3e37952dd4952a2157dda39bb398c5f06ba1d23961f41cd"
+    },
+    {
+      "instance_id": "sympy__sympy-16792",
+      "repo": "sympy/sympy",
+      "position": 33,
+      "version": "1.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "fe43c582601b40bec306a738819ce327f2177e2f7cca302324ab2c916af34c68"
+    },
+    {
+      "instance_id": "sympy__sympy-16886",
+      "repo": "sympy/sympy",
+      "position": 34,
+      "version": "1.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "3db6de5f5ad67a442501decb5e0cc07fc8bb33d2e080706f073ae65c191884db"
+    },
+    {
+      "instance_id": "sympy__sympy-17139",
+      "repo": "sympy/sympy",
+      "position": 35,
+      "version": "1.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "6f318ad3a71c81f154bd9f6c4e08bb9517ac3e0281f1a21582d767518ce3ed0b"
+    },
+    {
+      "instance_id": "sympy__sympy-17318",
+      "repo": "sympy/sympy",
+      "position": 36,
+      "version": "1.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "e6a25a78230bd54d6760acc3ad6386777f88135fbdc0d45c95a4382a073eb526"
+    },
+    {
+      "instance_id": "sympy__sympy-17630",
+      "repo": "sympy/sympy",
+      "position": 37,
+      "version": "1.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "17610be08dc1d1395018203bf48a07edf0e7da0fdca97e845d71c338eb2aaf34"
+    },
+    {
+      "instance_id": "sympy__sympy-17655",
+      "repo": "sympy/sympy",
+      "position": 38,
+      "version": "1.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "f28014be11c0ff48f4ec4b61f9ad4aa08ef892aee0d683a8fdcb426669a94728"
+    },
+    {
+      "instance_id": "sympy__sympy-18189",
+      "repo": "sympy/sympy",
+      "position": 39,
+      "version": "1.6",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "b261b9f3225beb309a4d961fe4355aec7ced97f6410eafe91b8b6ca8b63a103d"
+    },
+    {
+      "instance_id": "sympy__sympy-18763",
+      "repo": "sympy/sympy",
+      "position": 40,
+      "version": "1.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "2815ea741c0c7dd9bafda38e63a3d3546f174ef1472db3334dab8c660387476b"
+    },
+    {
+      "instance_id": "sympy__sympy-11862",
+      "repo": "sympy/sympy",
+      "position": 41,
+      "version": "1.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "656ab86909fc873aef61cd4fdc14605b460cb04d8f9dca92349c1a6c7d7b5509"
+    },
+    {
+      "instance_id": "sympy__sympy-11989",
+      "repo": "sympy/sympy",
+      "position": 42,
+      "version": "1.0",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "d100ec92e9715c7b5bd8f5ec12488afcc55d7af9506c97126e7859bfe3e58517"
+    },
+    {
+      "instance_id": "sympy__sympy-13259",
+      "repo": "sympy/sympy",
+      "position": 43,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "9a372db833829b03411bd91ab2a4c2b77f47cf16e9c1392c6b8c9dbdbb99ee2a"
+    },
+    {
+      "instance_id": "sympy__sympy-13265",
+      "repo": "sympy/sympy",
+      "position": 44,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "d87c0a44d1d75ea8e09f7f900aebce322bd8131cabdaf7006c8cd236f8c444e2"
+    },
+    {
+      "instance_id": "sympy__sympy-13301",
+      "repo": "sympy/sympy",
+      "position": 45,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "54c21fa7bb29be071094fb6915ed5e182c55c12d8d42c95c2dd43d5e8de257c6"
+    },
+    {
+      "instance_id": "sympy__sympy-13988",
+      "repo": "sympy/sympy",
+      "position": 46,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "5ddabea26f8375345dbc150dd09ac11de3d6d55422a56d66873f66c67ae64c75"
+    },
+    {
+      "instance_id": "sympy__sympy-14308",
+      "repo": "sympy/sympy",
+      "position": 47,
+      "version": "1.1",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "39a4892ece1af83fe3a1d29f323778f027dacfdbfed3c1b0f635827e36253c76"
+    },
+    {
+      "instance_id": "sympy__sympy-15225",
+      "repo": "sympy/sympy",
+      "position": 48,
+      "version": "1.4",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "3340d27b1b3fbeba7a997b09db0e0943a18e304b0cbf0369deb819170ddde09d"
+    },
+    {
+      "instance_id": "sympy__sympy-15304",
+      "repo": "sympy/sympy",
+      "position": 49,
+      "version": "1.4",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "512582057eae2ffc6584bfc5ee1fd0ce701b3512a3a7cf14c44b08702d63d1ae"
+    },
+    {
+      "instance_id": "sympy__sympy-15555",
+      "repo": "sympy/sympy",
+      "position": 50,
+      "version": "1.4",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "1779d5352b6ddd416902779e455d2c96183abb4f46e8fec6b56580ef934a0159"
+    },
+    {
+      "instance_id": "sympy__sympy-15586",
+      "repo": "sympy/sympy",
+      "position": 51,
+      "version": "1.4",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "b0a4e1cce8e89607ccfefc70d2fff48e8f3247fb567e6211533ef19126a8de80"
+    },
+    {
+      "instance_id": "sympy__sympy-16781",
+      "repo": "sympy/sympy",
+      "position": 52,
+      "version": "1.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "253f14511a783d130ee1abc76eb387321f0308504a961adcab09a6c53b922518"
+    },
+    {
+      "instance_id": "sympy__sympy-17194",
+      "repo": "sympy/sympy",
+      "position": 53,
+      "version": "1.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "10fd235e2206510fc92e07e9e26525cc50240a2ec9fffb32bfb65b5c85f59098"
+    },
+    {
+      "instance_id": "sympy__sympy-17313",
+      "repo": "sympy/sympy",
+      "position": 54,
+      "version": "1.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "07c8a9ffe399b65c98f69a429d0bc6e7fd57454bee9bdb663176e845177f1698"
+    },
+    {
+      "instance_id": "sympy__sympy-17340",
+      "repo": "sympy/sympy",
+      "position": 55,
+      "version": "1.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "d7945f55b2f30c5ed4e459f9650c2d5c5e6643f74e329cdc1ca797f27ed91e9e"
+    },
+    {
+      "instance_id": "sympy__sympy-17394",
+      "repo": "sympy/sympy",
+      "position": 56,
+      "version": "1.5",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "5cf469aba81f4fcdf81513b05466f4490033673b148c556d1ac31eaa899c2b61"
+    },
+    {
+      "instance_id": "sympy__sympy-18199",
+      "repo": "sympy/sympy",
+      "position": 57,
+      "version": "1.6",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "f25db22a0a694a6a67e5263f814b8e16c7943503a32dab328ff0439a54cf811e"
+    },
+    {
+      "instance_id": "sympy__sympy-18256",
+      "repo": "sympy/sympy",
+      "position": 58,
+      "version": "1.6",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "afff5cf86bd7fc4b5d7da441bdb7065fcf62403843779506bb5a5299f428e589"
+    },
+    {
+      "instance_id": "sympy__sympy-18477",
+      "repo": "sympy/sympy",
+      "position": 59,
+      "version": "1.6",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "889fcd793409a75e1b03548d33cceb3c72ec852c9e1b3daa0fd74a9fe2f960c6"
+    },
+    {
+      "instance_id": "sympy__sympy-19201",
+      "repo": "sympy/sympy",
+      "position": 60,
+      "version": "1.6",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "814bf660b15dd6b892c1980c3e952138158bc815fe6668834306c3e4b8881016"
+    },
+    {
+      "instance_id": "pydata__xarray-4879",
+      "repo": "pydata/xarray",
+      "position": 1,
+      "version": "0.12",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "cd7b9a8d541b1832782efcba0b8e6d89048b698a53f3143f67a440b8864f2c9c"
+    },
+    {
+      "instance_id": "pydata__xarray-6386",
+      "repo": "pydata/xarray",
+      "position": 2,
+      "version": "2022.03",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "8810f68c3ad21800deba3b62ceaf5c3d4fce1ed75b7d662d3cdb2cb9c967ab14"
+    },
+    {
+      "instance_id": "pydata__xarray-6394",
+      "repo": "pydata/xarray",
+      "position": 3,
+      "version": "2022.03",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "a7b81d8828e9a7cdbc0ceb59eddb8f6edc25756cbcf40ec4ddddd6ae071336c6"
+    },
+    {
+      "instance_id": "pydata__xarray-6400",
+      "repo": "pydata/xarray",
+      "position": 4,
+      "version": "2022.03",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "8f6b6aa404097874824177233053c29c69b37978ca12e5b61583bd091538ca9c"
+    },
+    {
+      "instance_id": "pydata__xarray-6461",
+      "repo": "pydata/xarray",
+      "position": 5,
+      "version": "2022.03",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "e0d1f18973654061bc842f11b49c8cf1eadd27bb64a6a08552c072620c8875b0"
+    },
+    {
+      "instance_id": "pydata__xarray-6548",
+      "repo": "pydata/xarray",
+      "position": 6,
+      "version": "2022.03",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "e371b0c654a46a66848589236e9ed300b1c5acd7a4d2fbc3178df2a3ba7ae3f4"
+    },
+    {
+      "instance_id": "pydata__xarray-6598",
+      "repo": "pydata/xarray",
+      "position": 7,
+      "version": "2022.03",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "16bcc21f4f5b215942aa15558a6f7c0357f7703917865ef42a80560f44d492f1"
+    },
+    {
+      "instance_id": "pydata__xarray-6599",
+      "repo": "pydata/xarray",
+      "position": 8,
+      "version": "2022.03",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "f79ccc8a1c917678a80fa66f1df494448cb64aa272c5fbfad6f6665617384ab0"
+    },
+    {
+      "instance_id": "pydata__xarray-6601",
+      "repo": "pydata/xarray",
+      "position": 9,
+      "version": "2022.03",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "4f9dd8a70618e30d3ea16bfd98e2009849b651604bf80cadd7ff63ef13db6488"
+    },
+    {
+      "instance_id": "pydata__xarray-6721",
+      "repo": "pydata/xarray",
+      "position": 10,
+      "version": "2022.06",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "247ab5a160cc0388f593b422eaf63bfaa08e480c554372a8ce62a8d820c2e12d"
+    },
+    {
+      "instance_id": "pydata__xarray-6744",
+      "repo": "pydata/xarray",
+      "position": 11,
+      "version": "2022.06",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "aad3fc199f62ce283c5a809dc6a9be4d5914384359c33ff17c417325800696b4"
+    },
+    {
+      "instance_id": "pydata__xarray-6798",
+      "repo": "pydata/xarray",
+      "position": 12,
+      "version": "2022.06",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "21bcc8ef8f986a7551ec1b190cb2accc849c64852580750b31fcc57d720cc1eb"
+    },
+    {
+      "instance_id": "pydata__xarray-6804",
+      "repo": "pydata/xarray",
+      "position": 13,
+      "version": "2022.06",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "5dd2dc416af728cc3b088752a3a202978776fce570fc6452f6bf9b3fe2f3fba2"
+    },
+    {
+      "instance_id": "pydata__xarray-6823",
+      "repo": "pydata/xarray",
+      "position": 14,
+      "version": "2022.06",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "683c96c8ce7f0e2e16057af9e2df93bbbfaba15b0965a7f8f4454640bfe05624"
+    },
+    {
+      "instance_id": "pydata__xarray-6857",
+      "repo": "pydata/xarray",
+      "position": 15,
+      "version": "2022.06",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "797510c61ed8fce4ca3084d4e43ca0fdc0347ef19eaaa669da80a6a60c6191e7"
+    },
+    {
+      "instance_id": "pydata__xarray-6882",
+      "repo": "pydata/xarray",
+      "position": 16,
+      "version": "2022.06",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "9037c83e86c4b2f9a768da5124fb71aea08e55a025235ea62c9c63b5da6d9828"
+    },
+    {
+      "instance_id": "pydata__xarray-6889",
+      "repo": "pydata/xarray",
+      "position": 17,
+      "version": "2022.06",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "6565ef089a0685d0dd2ea4cc501c1ccdd047f58051729676acb2f6bbba19e36a"
+    },
+    {
+      "instance_id": "pydata__xarray-6938",
+      "repo": "pydata/xarray",
+      "position": 18,
+      "version": "2022.06",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "cf0f8049f341578401892ce01ed1410d0c6c7d2f370edea41a20144c5ef03941"
+    },
+    {
+      "instance_id": "pydata__xarray-6971",
+      "repo": "pydata/xarray",
+      "position": 19,
+      "version": "2022.06",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "24c98701607e4c5bd78d93f56708012caa8b0f1c33b8456bddf3ac07c3d1aa3d"
+    },
+    {
+      "instance_id": "pydata__xarray-6992",
+      "repo": "pydata/xarray",
+      "position": 20,
+      "version": "2022.06",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "8e3ea7a7b3284a8a226f54d0c259d1b53b7e487e0fff944caa2384ebcbfacfeb"
+    },
+    {
+      "instance_id": "pydata__xarray-6999",
+      "repo": "pydata/xarray",
+      "position": 21,
+      "version": "2022.06",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "abb65a039009dab4680ca3eca502e844e7af6e070e0184583dc5520b9f08b706"
+    },
+    {
+      "instance_id": "pydata__xarray-7003",
+      "repo": "pydata/xarray",
+      "position": 22,
+      "version": "2022.06",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "950c042f6abad056b1d86c1c422e176a2a2f450a79297a4bdab64edea7d92380"
+    },
+    {
+      "instance_id": "pydata__xarray-7019",
+      "repo": "pydata/xarray",
+      "position": 23,
+      "version": "2022.06",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "58d1b4b45467a1c9aacb1e5fb187f31818f2b04f6d1ef0f43d2f594b4bffb94f"
+    },
+    {
+      "instance_id": "pydata__xarray-7052",
+      "repo": "pydata/xarray",
+      "position": 24,
+      "version": "2022.06",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "b1a1514746022c66a67cbd2fb785b0a1c9c07d99d5c398ec457f3bb6437bf68a"
+    },
+    {
+      "instance_id": "pydata__xarray-7089",
+      "repo": "pydata/xarray",
+      "position": 25,
+      "version": "2022.06",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "4c54d7270dee7502f1aa82eacea090fecd1811487ee9c4d007935109d491cad7"
+    },
+    {
+      "instance_id": "pydata__xarray-7101",
+      "repo": "pydata/xarray",
+      "position": 26,
+      "version": "2022.06",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "069305ec949c42ad35b15ce8e8476c7527fd40af0bd16c04c3f661788b32f6f2"
+    },
+    {
+      "instance_id": "pydata__xarray-7105",
+      "repo": "pydata/xarray",
+      "position": 27,
+      "version": "2022.06",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "2904fd0ef75f67fc78e2e131053ca1f4a963157438cd325a6fceadbcd7df536c"
+    },
+    {
+      "instance_id": "pydata__xarray-7112",
+      "repo": "pydata/xarray",
+      "position": 28,
+      "version": "2022.09",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "b6eec3cf9e3c9c18b699c2900eec433b519c7aa6f7284b878393b1bf8e9de1a4"
+    },
+    {
+      "instance_id": "pydata__xarray-7120",
+      "repo": "pydata/xarray",
+      "position": 29,
+      "version": "2022.09",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "db83d436152517563bef2efd5af682494d3463dd6a72bae048deacf56b57a0e2"
+    },
+    {
+      "instance_id": "pydata__xarray-7147",
+      "repo": "pydata/xarray",
+      "position": 30,
+      "version": "2022.09",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "d01d73c7be30b9cdcd60f756d939752e7cd98bbc260106207542176ae9c83090"
+    },
+    {
+      "instance_id": "pydata__xarray-7150",
+      "repo": "pydata/xarray",
+      "position": 31,
+      "version": "2022.09",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "8a3d3c772241cd9f3d2570577e761fee2bda695a88db418fa4f9c40f63686bb8"
+    },
+    {
+      "instance_id": "pydata__xarray-7203",
+      "repo": "pydata/xarray",
+      "position": 32,
+      "version": "2022.09",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "204e99a487bcaf921e6b8279ae870e784180bb809fa8b0093aac5ad00de6e89e"
+    },
+    {
+      "instance_id": "pydata__xarray-7229",
+      "repo": "pydata/xarray",
+      "position": 33,
+      "version": "2022.09",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "14fe43e7c2dd1998db118c71c5d7457f893f73344fc9e48dceb2c2e36b5f54d7"
+    },
+    {
+      "instance_id": "pydata__xarray-7233",
+      "repo": "pydata/xarray",
+      "position": 34,
+      "version": "2022.09",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "f150444705a961da873bd4c36812cd2cc965a8ab317560e97f569da4320af0fd"
+    },
+    {
+      "instance_id": "pydata__xarray-7347",
+      "repo": "pydata/xarray",
+      "position": 35,
+      "version": "2022.09",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "dc3213cb71622337fb82f4deee83e4d532553e9180eed42b3907589371c950d5"
+    },
+    {
+      "instance_id": "pydata__xarray-7391",
+      "repo": "pydata/xarray",
+      "position": 36,
+      "version": "2022.09",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "409a26b9207fff9727f94fd8863cbe6ddf5318c4ea5551ade39a10a159d408fe"
+    },
+    {
+      "instance_id": "pydata__xarray-7393",
+      "repo": "pydata/xarray",
+      "position": 37,
+      "version": "2022.09",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "2c85c7a71229168a760e6a7a2640d4b5613dcd0f243805ed22dc7c2d18041c69"
+    },
+    {
+      "instance_id": "pydata__xarray-7400",
+      "repo": "pydata/xarray",
+      "position": 38,
+      "version": "2022.09",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "c5aa93b28758161ce674a052f8e82c1e7f7067188206ffe94be9b98483727c14"
+    },
+    {
+      "instance_id": "pydata__xarray-7444",
+      "repo": "pydata/xarray",
+      "position": 39,
+      "version": "2022.09",
+      "eval_script_constructed": true,
+      "eval_script_sha256": "48ebe7b21163ddf230553f5b7a10a1350088dbb80f3d739434c5ba8b8b497412"
+    }
+  ],
+  "declared_native_arms": {
+    "baseline": {
+      "knowledge": false,
+      "microskills": "off",
+      "vibe_sidecall": false
+    },
+    "inject-only": {
+      "knowledge": false,
+      "microskills": "distiller",
+      "vibe_sidecall": true,
+      "microskills_propose_every": 5
+    },
+    "knowledge-only": {
+      "knowledge": true,
+      "microskills": "off",
+      "vibe_sidecall": true,
+      "microskills_propose_every": 5
+    },
+    "knowledge-microskills": {
+      "knowledge": true,
+      "microskills": "distiller",
+      "vibe_sidecall": true,
+      "microskills_propose_every": 5
+    }
+  },
+  "effective_native_arms_observed_on_te": false,
+  "execution_qualified": false,
+  "pending": [
+    "official image digests and initial-code attestation for 277 TE tasks",
+    "official test execution on TE images",
+    "four native arms on TE, effective configuration and cost reconciliation",
+    "inter-task persistence/resume and multiple observed native cycles",
+    "saturation, actual reads, admission and delivery measurements",
+    "paid Vibe model/version, parity and budget decision after #130"
+  ]
+}
