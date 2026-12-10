@@ -443,6 +443,18 @@ def _showing(units, root):
     return {_key(unit) for unit in units}
 
 
+def _held_figures(sessions, roots):
+    """The counters of the observations a list of digest sessions holds, each session measured
+    against the root it was read in: one session's units, summed, never a re-read of the tree.
+    """
+    out = {field: 0 for field in ("observations", "refs", "symbols", "extract_chars",
+                                 "chars")}
+    for session in sessions:
+        for field, value in figures(session["units"], roots.get(session["session"], "")).items():
+            out[field] += value
+    return out
+
+
 def fold_cycles(lines, variant, host="claude", key="replay", shown=None):
     """Fold a corpus's cycles with one selection variant installed, rendering each cycle.
 
@@ -460,21 +472,39 @@ def fold_cycles(lines, variant, host="claude", key="replay", shown=None):
     rendered prompt with its sections. The units themselves come back beside the rows -- `inputs`
     and `kept`, one list per cycle -- because a report publishes counters, never code, and
     `compare` still needs the units to say what a variant recovered.
+
+    The WINDOW is measured too, because it is the one selection no variant touches (#130): what
+    it dropped this cycle (`window_dropped`, with the sessions it named and the material they
+    carried) and what it then held (`in_window`, the material the prompt could actually cite).
+    Without them `kept` would credit a cycle with material the proposer never sees, and a
+    window that overflows would be invisible in a table of totals.
     """
     digest = Digest()
     stage = Knowledge(key, runner=None, model="replay")
     stage.digest = digest
     already = set(shown or ())
     cycles, inputs, kept_units, windows, by_session = [], [], [], [], []
+    # Which checkout each absorbed session was read in, so a session the window drops is measured
+    # against the root it really came from and not against the cycle that evicted it.
+    session_root = {}
     for index, line in enumerate(lines):
         root = line["attempts"][0]["root"] if line["attempts"] else ""
-        sessions, consolidated = [], []
+        sessions, consolidated, left = [], [], []
         for attempt in line["attempts"]:
             session, units = _absorb(line["run_dir"], attempt, variant, digest, already, host)
             consolidated += units
             by_session.append(units)
             if session is not None:
+                held = list(digest.sessions)
                 digest.absorb(session)
+                session_root[session["session"]] = root
+                window = {retained_session["session"] for retained_session in digest.sessions}
+                left += [gone for gone in held if gone["session"] not in window]
+                # A session can also leave on ARRIVAL, when its newest message is older than
+                # the eight the window already holds: it is not in `held`, and it is still the
+                # one the window dropped.
+                if session["session"] not in window:
+                    left.append(session)
                 sessions.append(session)
         mine = [unit for session in sessions for unit in session["units"]]
         consolidated_units = figures(consolidated, root)
@@ -484,6 +514,12 @@ def fold_cycles(lines, variant, host="claude", key="replay", shown=None):
             "cycle": index, "name": line["task"], "cold_start": index == 0,
             "sessions": [session["id"] for session in sessions],
             "window": len(digest.sessions),
+            # The window, measured: the sessions it dropped this cycle and what they carried,
+            # then what it holds and the prompt can cite. `kept` above is retention's answer;
+            # these two are the window's, and they are why a cycle can keep more than it shows.
+            "window_dropped": {"sessions": [gone["session"] for gone in left],
+                               "material": _held_figures(left, session_root)},
+            "in_window": _held_figures(digest.sessions, session_root),
             "digest_chars": sum(unit_chars(unit) for session in digest.sessions
                                 for unit in session["units"]),
             "consolidated": consolidated_units, "kept": kept,
@@ -631,6 +667,11 @@ def report(lines, host="claude", key="replay", source=None, shown=None):
                     "cold_start": cycle["cold_start"], "window": cycle["window"],
                     "sessions": cycle["sessions"],
                     "consolidated": cycle["consolidated"],
+                    # The window is not a variant: what it dropped and what it holds are
+                    # reported on every variant alike, so a table cannot blame an order for
+                    # an eviction the product performed.
+                    "window_dropped": cycle["window_dropped"],
+                    "in_window": cycle["in_window"],
                     "variants": {name: folds[name]["cycles"][cycle["cycle"]] | {"prompt": None}
                                  for name in VARIANTS}}
                    for cycle in cycles],
@@ -942,7 +983,9 @@ def materialise(document, workdir):
     project, so a fixture fold is the same loop as an attested one rather than a second mechanism.
     A session is a list of steps: a single read (`{"path", "content"|"chars"}`), a call series
     (`{"series": [...]}`) which is what a **Knowledge Comment** can join into a group, and an
-    optional `comment` the digest attaches to the step before it.
+    optional `comment` the digest attaches to the step before it. A session may also carry
+    `at`, an ISO time: the eight-session window keeps the newest by it, so only a dated
+    session can show the window ordering anything.
     """
     workdir = str(workdir)
     if (document.get("host") or "claude") != "claude":
@@ -954,8 +997,15 @@ def materialise(document, workdir):
         os.makedirs(run_dir, exist_ok=True)
         attempts = []
         for session in cycle["sessions"]:
-            events = [{"type": "user",
-                       "message": {"content": session.get("message") or "read the files"}}]
+            prompt = {"type": "user",
+                      "message": {"content": session.get("message") or "read the files"}}
+            # An optional `at` dates the session. It is the one thing the eight-session window
+            # orders on, so a case that exercises the window has to be able to say when its
+            # sessions happened; a fixture that names no time keeps the product's own
+            # fallback, which is arrival order (see `digest._order`).
+            if session.get("at"):
+                prompt["timestamp"] = session["at"]
+            events = [prompt]
             for step, read in enumerate(session.get("reads") or ()):
                 events += _read_events(root, f"c{step}", read.get("series") or [read])
                 if read.get("comment"):
@@ -1154,6 +1204,10 @@ def published(measured, presence, fixture, manifest):
         "cycles": [{"cycle": cycle["cycle"], "name": cycle["name"],
                     "cold_start": cycle["cold_start"], "window": cycle["window"],
                     "sessions": cycle["sessions"], "material": cycle["consolidated"],
+                    # The window, published beside the retention: what it dropped and what
+                    # it holds are two counters no variant may influence.
+                    "window_dropped": cycle["window_dropped"],
+                    "in_window": cycle["in_window"],
                     "variants": {name: {"kept": cycle["variants"][name]["kept"],
                                         "lost": _counted(cycle["variants"][name]["lost"],
                                                          RECOVERED),
@@ -1243,6 +1297,13 @@ def _print(document, stream=None):
               f"{cycle['consolidated']['chars']} chars -> kept "
               f"{control['kept']['observations']} / {control['kept']['chars']}, prompt "
               f"{control['prompt_chars']} chars", file=stream)
+        if cycle["window_dropped"]["sessions"]:
+            gone = cycle["window_dropped"]["material"]
+            print(f"  the window dropped {len(cycle['window_dropped']['sessions'])} session(s) "
+                  f"({", ".join(cycle['window_dropped']['sessions'])}) carrying "
+                  f"{gone['observations']} obs / {gone['chars']} chars; it holds "
+                  f"{cycle['in_window']['observations']} obs / {cycle['in_window']['chars']} chars",
+                  file=stream)
     print(f"{'variant':<46}{'kept':>6}{'refs':>6}{'sym':>5}{'chars':>8}{'lost':>6}"
           f"{'recov':>7}{'prompt':>8}", file=stream)
     for name in VARIANTS:
