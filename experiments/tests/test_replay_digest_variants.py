@@ -428,3 +428,14 @@ def test_a_corpus_without_its_traces_is_a_named_absence_never_a_zero(tmp_path):
     message = str(exit_info.value)
     assert "28 of 28 attested transcripts" in message
     assert "TE_KEEP_WORKSPACES=1" in message
+
+
+def test_the_prompt_volume_says_what_it_leaves_out(tmp_path):
+    # The fold runs no proposer, so it admits nothing and the catalogue section is empty in every
+    # variant: the volume published is the digest's cost, and the report has to say so rather than
+    # let a reader take it for a prompt a paid tick ever sent.
+    lines = _corpus(tmp_path, [("cold", [("s0", [("read", "src/a.py", "a" * 400)])])])
+    document = variants.report(lines)
+    assert document["prompt_volume"]["catalogue_entries"] == 0
+    assert "catalogue" in document["prompt_volume"]["excludes"]
+    assert "tokens" in document["prompt_volume"]["read_as"]

@@ -577,6 +577,15 @@ def report(lines, host="claude", key="replay", source=None, shown=None):
     }
     document["schema"] = SCHEMA
     document["absence"] = None
+    # What the rendered prompt volume is, and is not: this fold runs no proposer, so it admits
+    # nothing and `proposer_catalogue()` is empty in every variant. The volume below is the DIGEST
+    # the product would render, not a prompt a paid tick ever sent -- the catalogue it would also
+    # carry is #95/#111's subject and is identical across variants by construction.
+    document["prompt_volume"] = {
+        "states": "the product's own render of the digest this variant keeps",
+        "excludes": "the admitted Knowledge catalogue, empty here because no proposer runs",
+        "catalogue_entries": sum(len(fold["stage"].facts) for fold in folds.values()) // len(folds),
+        "read_as": "characters of prompt the digest costs, never tokens and never a saving"}
     document["recurrence_marginal"] = marginal(folds)
     document["guard"] = {name: refusal_guard(lines, folds, name) for name in VARIANTS}
     document["examples"] = examples(folds)
@@ -1070,6 +1079,8 @@ def _print(document, stream=None):
           f"{_figure(split['total']['recoverable_extract_chars'])}", file=stream)
     print(f"examples: {len(document['examples'])} before/after pairs (paths, refs, characters)",
           file=stream)
+    print(f"prompt volume: {document['prompt_volume']['states']}; "
+          f"{document['prompt_volume']['excludes']}", file=stream)
 
 
 def _print_absence(source, presence, stream=None):
