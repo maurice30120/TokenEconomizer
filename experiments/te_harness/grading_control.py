@@ -34,7 +34,9 @@ network, no clock. `experiments/` is excluded from the distributed package.
 """
 from __future__ import annotations
 
-from .grading_audit import COHERENT, FAIL_TO_PASS_PASSES_AT_BASE, audit_row
+from .grading_audit import (COHERENT, EMPTY_FAIL_TO_PASS, FAIL_TO_PASS_ALSO_PASSES_TO_PASS,
+                            FAIL_TO_PASS_PASSES_AT_BASE, NO_ROW, SCORED_LISTS,
+                            UNSCORED_TEST_PATCH_TEST, audit_row)
 
 __all__ = [
     "CONTROLLED",
@@ -237,17 +239,59 @@ def _audit_reasons(audit):
                                  if name not in _SUPPLEMENTARY_AUDIT_GAPS])
 
 
+def _evidence_list(audit, code):
+    """The test ids the audit recorded under one evidence key, joined; empty when it listed none."""
+    return ", ".join((audit.evidence or {}).get(code) or [])
+
+
+def _unscored_tests(audit, code):
+    """The tests the patch touches and no scored list names, each with the audit's own basis."""
+    listed = [(item["test"], item.get("basis")) for item in
+              (audit.evidence or {}).get("unscored") or []]
+    return ", ".join(f"{test} ({basis})" if basis else test for test, basis in listed)
+
+
+def _overlapping_pairs(audit, code):
+    """The pairs the audit found in both scored lists, already in its own description."""
+    return ", ".join(", ".join(pair) for pair
+                     in (audit.evidence or {}).get("overlap") or [])
+
+
+def _empty_fail_to_pass(audit, code):
+    """`FAIL_TO_PASS` declares no test, and there is no id to list: state the consequence."""
+    return ("FAIL_TO_PASS names no test, so a green PASS_TO_PASS alone resolves the row: "
+            "the lists cannot discriminate a fix")
+
+
+def _not_assessed(audit, code):
+    """The one detail every reason can fall back on: it names the verdict and the code, so a
+    code nobody wrote a detail for is still something a reader can look up."""
+    return f"grading_audit: {audit.verdict}, {code} not assessed"
+
+
+# The ONE place a reason's detail is decided. Every code the control can emit is a key: the
+# audit's refusals render the evidence it already computed, its gaps say so, and a code added
+# to the audit tomorrow falls through to `_not_assessed` rather than to an empty string --
+# which is what `empty_fail_to_pass` used to do, and the reason this table exists.
+_DETAILS = {
+    EMPTY_FAIL_TO_PASS: _empty_fail_to_pass,
+    FAIL_TO_PASS_ALSO_PASSES_TO_PASS: _overlapping_pairs,
+    UNSCORED_TEST_PATCH_TEST: _unscored_tests,
+    FAIL_TO_PASS_PASSES_AT_BASE: _evidence_list,
+    SCORED_LISTS: _not_assessed,
+    NO_ROW: _not_assessed,
+}
+
+
 def _audit_reason(code, audit):
-    """One audit reason, carrying the evidence the audit already computed, not a restatement."""
-    evidence = audit.evidence or {}
-    if code == FAIL_TO_PASS_PASSES_AT_BASE:
-        detail = ", ".join(evidence.get(FAIL_TO_PASS_PASSES_AT_BASE) or [])
-    elif code in audit.violations:
-        detail = ", ".join(item["test"] for item in evidence.get("unscored") or [])
-        detail = detail or ", ".join(", ".join(pair) for pair in evidence.get("overlap") or [])
-    else:
-        detail = f"grading_audit: {audit.verdict}, {code} not assessed"
-    return Reason(code, detail=detail)
+    """One audit reason, carrying the evidence the audit already computed, not a restatement.
+
+    The renderer comes from `_DETAILS` and nowhere else, and the result is checked rather than
+    trusted: an audit that returns a code with no evidence still yields a reason whose detail
+    names the verdict and the code.
+    """
+    detail = _DETAILS.get(code, _not_assessed)(audit, code)
+    return Reason(code, detail=detail.strip() or _not_assessed(audit, code))
 
 
 # --------------------------------------------------------------------------------------
