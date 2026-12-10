@@ -11,16 +11,23 @@ Le contrôleur `te_harness.campaign_plan` le lit et rend un verdict nommé.
 
 ## Pourquoi ce paquet existe
 
-Le dernier paragraphe de #151 nomme un livrable préalable à toute exécution réelle : un plan
-chiffré désignant le dépôt pilote, le fournisseur et le modèle effectifs, leurs versions, les
-paramètres de génération et de tentative, les seuils et la méthode d'analyse, le plafond de
-consommation et les conditions d'arrêt/reprise. Le même paragraphe conclut que la publication de
-la spec n'autorise aucun appel modèle payant.
+**La justification tient dans une phrase de #151** — le paragraphe « Livrable préalable à toute
+exécution réelle » de ses *Further Notes*, que [le point de pilotage](../README.md#livrable-préalable-à-toute-exécution-réelle)
+reprend mot pour mot : « *Livrable préalable à toute exécution réelle : un plan chiffré désignant
+le dépôt pilote, le fournisseur et le modèle effectifs, leurs versions, les paramètres de génération
+et de tentative, les seuils et la méthode d'analyse, le plafond de consommation et les conditions
+d'arrêt/reprise.* » La même phrase ajoute que « *ces valeurs seront déterminées et validées à cette
+étape* » et que « *la publication de la spec n'autorise aucun appel modèle payant* ».
 
-Une phrase de spécification n'empêche rien. `te_harness/campaign_plan.py` transforme ce
-paragraphe en verdict exécutable : il lit un document, et répond à une seule question — **l'exécution
-que ce document décrit peut-elle dépenser de l'argent ?** Aucune valeur n'est devinée : un champ
-vide reste vide, et un plan incomplet **n'autorise rien**.
+Ce paquet n'ajoute donc **ni moteur ni protocole** : il rend vérifiable un livrable que la spec
+nomme elle-même, là où #151 interdit d'inventer autre chose (« *Aucun nouveau moteur ni
+infrastructure de test propre à cette issue de coordination* »). Une phrase de spécification
+n'empêche rien ; `te_harness/campaign_plan.py` la transforme en verdict nommé. Il lit un document
+et répond à une seule question — **l'exécution que ce document décrit peut-elle dépenser de
+l'argent ?** Aucune valeur n'est devinée : un champ vide reste vide, et un plan incomplet
+**n'autorise rien**. Ses tests vivent avec les autres, dans
+[`experiments/tests/test_campaign_plan.py`](../../../experiments/tests/test_campaign_plan.py), et il
+n'ouvre ni réseau, ni Docker, ni horloge.
 
 ## Le contrôleur
 
@@ -70,33 +77,36 @@ est approuvé sur son contenu. Le verdict fait foi, pas la signature.
 
 ## Les champs requis
 
-Chaque ligne est une entrée de la table `FIELDS` du module : le champ, ce qu'il désigne, pourquoi
-il doit être figé **avant le premier appel réel**, et ce que le contrôleur rend quand il manque.
-Un champ nul, vide ou resté en brouillon produit le code indiqué, avec le verdict indiqué.
+Chaque ligne est une entrée de la table `FIELDS` du module : le champ, ce qu'il désigne, **la
+phrase de #151 dont il vient**, pourquoi il doit être figé **avant le premier appel réel**, et ce
+que le contrôleur rend quand il manque. Un champ nul, vide ou resté en brouillon produit le code
+indiqué, avec le verdict indiqué. **Une ligne sans phrase de #151 en regard n'a pas sa place ici** :
+c'est la règle de ce paquet, et la raison pour laquelle il ne porte ni budget détaillé, ni
+amortissement, ni plan de collecte — #151 les confie à #133, #107 et #130.
 
-| champ | ce que c'est | pourquoi le figer avant le premier appel | s'il manque |
-|---|---|---|---|
-| `_status` | l'état que le document se donne | qu'un lecteur sache si le plan est un brouillon ou une validation | `missing-_status`, `incomplete` |
-| `pilot.repository` | le dépôt pilote complet, `owner/name` | c'est lui qui qualifie la consommation et le fonctionnement réels ; le choisir après les résultats revient à choisir un résultat | `missing-pilot-repository`, `incomplete` |
-| `effective.provider` | le fournisseur qui répond réellement | un coût fournisseur ne se déduit pas d'un provider scripté ; le nom doit précéder la dépense | `missing-effective-provider`, `incomplete` |
-| `effective.model` | le modèle effectif | deux modèles, deux campagnes : le nom ne se change pas en cours de route | `missing-effective-model`, `incomplete` |
-| `versions.plugin` | la version du plugin TokenEconomizer | une mesure vaut pour une version ; sans elle, aucune reprise n'est comparable | `missing-versions-plugin`, `incomplete` |
-| `versions.cli` | la version de l'agent (CLI) | même raison : l'agent est une variable de l'expérience, pas un décor | `missing-versions-cli`, `incomplete` |
-| `versions.model` | la révision du modèle | un identifiant de modèle n'est pas une révision ; la reprise compare des révisions | `missing-versions-model`, `incomplete` |
-| `versions.provider_revision` | la révision côté fournisseur | le fournisseur peut servir un autre état sous le même nom | `missing-versions-provider_revision`, `incomplete` |
-| `versions.image_digests` | les digests des images utilisées | un tag se déplace, un digest non : c'est ce qui rend l'image attestable | `missing-versions-image_digests`, `incomplete` |
-| `parameters.generation` | les paramètres de génération (température, tokens, …) | ce sont les conditions de comparaison entre bras | `missing-parameters-generation`, `incomplete` |
-| `parameters.attempt` | les paramètres de tentative (nombre, règles de relance) | une tentative de plus change le travail mesuré et le coût | `missing-parameters-attempt`, `incomplete` |
-| `analysis.resolution_margin` | la marge de dégradation acceptable en résolution | #151 la veut fixée **avant** les appels réels ; décidée après, elle décrit les résultats au lieu de les juger | `missing-analysis-resolution_margin`, `incomplete` |
-| `analysis.avoided_work_gain` | le gain de travail évité recherché | même raison : c'est la seconde mesure de succès, pas une lecture d'après coup | `missing-analysis-avoided_work_gain`, `incomplete` |
-| `analysis.method` | la méthode d'analyse (appariement, intervalle, juge à l'aveugle) | un seuil sans méthode ne s'interprète pas, donc ne se fige pas | `missing-analysis-method`, `incomplete` |
-| `analysis.frozen_at` | la date de gel des seuils et de la méthode, ISO 8601 | c'est la preuve que le gel précède les observations ; sans date, le gel n'est pas démontrable | `missing-analysis-frozen_at`, `incomplete` |
-| `cap.amount_usd` | le plafond de consommation de cette exécution, en USD | #151 met la dépense illimitée hors périmètre ; un plafond absent n'est pas un plafond à zéro | `no-cap`, **`refused`** |
-| `stop.conditions` | les conditions d'arrêt | un arrêt décidé en cours de route est une décision prise sur les résultats | `missing-stop-conditions`, `incomplete` |
-| `resume.condition` | la condition de reprise, nommant les versions compatibles | une reprise non nommée mélange deux exécutions indépendantes (ADR-0006) | `no-resume-condition`, **`refused`** |
-| `reference_control.description` | ce que le contrôle de référence maintient constant | #151 mesure l'existant, digest et prompt inchangés, avant toute variante | `no-reference-control`, **`refused`** |
-| `reference_control.digest_unchanged` | le digest de référence est inchangé (`true`) | si le digest bouge, on ne mesure plus la référence | `no-reference-control`, **`refused`** |
-| `reference_control.prompt_unchanged` | le prompt de référence est inchangé (`true`) | si le prompt bouge, la référence devient une variante | `no-reference-control`, **`refused`** |
+| champ | ce que c'est | source #151 | pourquoi le figer avant le premier appel | s'il manque |
+|---|---|---|---|---|
+| `_status` | l'état que le document se donne | « Ces valeurs seront déterminées et validées à cette étape » ; étape 1 bis : « un plan d'exécution chiffré et un budget validés » | qu'un lecteur sache si le plan est un brouillon ou une validation | `missing-_status`, `incomplete` |
+| `pilot.repository` | le dépôt pilote complet, `owner/name` | « désignant le dépôt pilote » ; « commencer par le dépôt pilote complet » | c'est lui qui qualifie la consommation et le fonctionnement réels ; le choisir après les résultats revient à choisir un résultat | `missing-pilot-repository`, `incomplete` |
+| `effective.provider` | le fournisseur qui répond réellement | « le fournisseur et le modèle effectifs » | un coût fournisseur ne se déduit pas d'un provider scripté ; le nom doit précéder la dépense | `missing-effective-provider`, `incomplete` |
+| `effective.model` | le modèle effectif | « le fournisseur et le modèle effectifs » | deux modèles, deux campagnes : le nom ne se change pas en cours de route | `missing-effective-model`, `incomplete` |
+| `versions.plugin` | la version du plugin TokenEconomizer | « leurs versions » ; Docker et traçabilité : « plugin, CLI, modèle, fournisseur, SHA, images … attestés » | une mesure vaut pour une version ; sans elle, aucune reprise n'est comparable | `missing-versions-plugin`, `incomplete` |
+| `versions.cli` | la version de l'agent (CLI) | « leurs versions » ; Docker et traçabilité : « plugin, CLI, modèle, fournisseur, SHA, images … attestés » | même raison : l'agent est une variable de l'expérience, pas un décor | `missing-versions-cli`, `incomplete` |
+| `versions.model` | la révision du modèle | « leurs versions » ; Docker et traçabilité : « plugin, CLI, modèle … attestés » | un identifiant de modèle n'est pas une révision ; la reprise compare des révisions | `missing-versions-model`, `incomplete` |
+| `versions.provider_revision` | la révision côté fournisseur | « leurs versions » ; « le fournisseur peut servir un autre état sous le même nom » est la raison de la révision | le fournisseur peut servir un autre état sous le même nom | `missing-versions-provider_revision`, `incomplete` |
+| `versions.image_digests` | les digests des images utilisées | Docker et traçabilité : « SHA, images … attestés » | un tag se déplace, un digest non : c'est ce qui rend l'image attestable | `missing-versions-image_digests`, `incomplete` |
+| `parameters.generation` | les paramètres de génération (température, tokens, …) | « les paramètres de génération » | ce sont les conditions de comparaison entre bras | `missing-parameters-generation`, `incomplete` |
+| `parameters.attempt` | les paramètres de tentative (nombre, règles de relance) | « […] et de tentative » ; « ne pas promettre un cycle aux tâches 5/10/15 » | une tentative de plus change le travail mesuré et le coût | `missing-parameters-attempt`, `incomplete` |
+| `analysis.resolution_margin` | la marge de dégradation acceptable en résolution | Analyse prédéfinie : « la marge de dégradation acceptable en résolution » | #151 la veut fixée **avant** les appels réels ; décidée après, elle décrit les résultats au lieu de les juger | `missing-analysis-resolution_margin`, `incomplete` |
+| `analysis.avoided_work_gain` | le gain de travail évité recherché | Analyse prédéfinie : « le gain de travail évité recherché » | même raison : c'est la seconde mesure de succès, pas une lecture d'après coup | `missing-analysis-avoided_work_gain`, `incomplete` |
+| `analysis.method` | la méthode d'analyse (appariement, intervalle, juge à l'aveugle) | Analyse prédéfinie : « la méthode d'analyse » | un seuil sans méthode ne s'interprète pas, donc ne se fige pas | `missing-analysis-method`, `incomplete` |
+| `analysis.frozen_at` | la date de gel des seuils et de la méthode, ISO 8601 | « puis les figer après validation » ; « Ne pas décider ces seuils après observation des résultats » | c'est la preuve que le gel précède les observations ; sans date, le gel n'est pas démontrable | `missing-analysis-frozen_at`, `incomplete` |
+| `cap.amount_usd` | le plafond de consommation de cette exécution, en USD | « le plafond de consommation » ; hors périmètre : « Dépense illimitée au motif que des crédits Vibe sont disponibles » | #151 met la dépense illimitée hors périmètre ; un plafond absent n'est pas un plafond à zéro | `no-cap`, **`refused`** |
+| `stop.conditions` | les conditions d'arrêt | Crédits : « consigner modèle, périmètre, estimation, plafond et règle d'arrêt » | un arrêt décidé en cours de route est une décision prise sur les résultats | `missing-stop-conditions`, `incomplete` |
+| `resume.condition` | la condition de reprise, nommant les versions compatibles | Docker et traçabilité : « Reprise explicitement nommée et refusée en cas d'incompatibilité » | une reprise non nommée mélange deux exécutions indépendantes (ADR-0006) | `no-resume-condition`, **`refused`** |
+| `reference_control.description` | ce que le contrôle de référence maintient constant | Référence avant optimisation : « mesurer l'existant, digest et prompt inchangés, avant de sélectionner des variantes » | #151 mesure l'existant, digest et prompt inchangés, avant toute variante | `no-reference-control`, **`refused`** |
+| `reference_control.digest_unchanged` | le digest de référence est inchangé (`true`) | Référence avant optimisation : « digest et prompt inchangés » | si le digest bouge, on ne mesure plus la référence | `no-reference-control`, **`refused`** |
+| `reference_control.prompt_unchanged` | le prompt de référence est inchangé (`true`) | Référence avant optimisation : « digest et prompt inchangés » | si le prompt bouge, la référence devient une variante | `no-reference-control`, **`refused`** |
 
 `observations.first_at` n'est pas requis : c'est la date de la première observation déjà
 existante, `null` quand il n'y en a aucune. Elle ne sert qu'à une chose, comparer : un seuil gelé
@@ -105,15 +115,15 @@ le jour même ou après cette date est refusé.
 ## Les règles
 
 Une règle lit plus d'un champ. Chacune produit un code stable, que la sortie du contrôleur et un
-lecteur grep de la même façon.
+lecteur grep de la même façon, et trace à une phrase de #151 de la même manière que les champs.
 
-| code | verdict | ce qui le déclenche |
-|---|---|---|
-| `bad-cap` | `refused` | le plafond est enregistré mais n'est pas un nombre, ou n'est pas strictement positif |
-| `threshold-without-method` | `inconsistent` | `analysis.resolution_margin` ou `analysis.avoided_work_gain` fixe un seuil sans `analysis.method` |
-| `threshold-recorded-after-observations` | `refused` | `analysis.frozen_at` n'est pas strictement antérieur à `observations.first_at`, ou n'est pas une date lisible alors que des observations existent |
-| `reference-control-changed` | `refused` | `digest_unchanged` ou `prompt_unchanged` n'est pas `true` |
-| `resume-without-versions` | `refused` | la condition de reprise ne cite aucune des versions enregistrées (elles-mêmes, à l'identique) |
+| code | verdict | ce qui le déclenche | source #151 |
+|---|---|---|---|
+| `bad-cap` | `refused` | le plafond est enregistré mais n'est pas un nombre, ou n'est pas strictement positif | « le plafond de consommation » ; hors périmètre : « Dépense illimitée » |
+| `threshold-without-method` | `inconsistent` | `analysis.resolution_margin` ou `analysis.avoided_work_gain` fixe un seuil sans `analysis.method` | Analyse prédéfinie : « les seuils **et** la méthode d'analyse », à proposer ensemble |
+| `threshold-recorded-after-observations` | `refused` | `analysis.frozen_at` n'est pas strictement antérieur à `observations.first_at`, ou n'est pas une date lisible alors que des observations existent | « Ne pas décider ces seuils après observation des résultats » |
+| `reference-control-changed` | `refused` | `digest_unchanged` ou `prompt_unchanged` n'est pas `true` | Référence avant optimisation : « digest et prompt inchangés » |
+| `resume-without-versions` | `refused` | la condition de reprise ne cite aucune des versions enregistrées (elles-mêmes, à l'identique) | « Reprise explicitement nommée et refusée en cas d'incompatibilité » |
 
 ## Le squelette commité
 
