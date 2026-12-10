@@ -123,3 +123,74 @@ Suite : résoudre le gate de grading, puis compléter quatre bras, persistance,
 reprise et plusieurs cycles natifs sur TE ; rejouer les variantes de digest #130
 à entrées identiques ; décider du périmètre et du budget avant la campagne Vibe
 #133. #136 reste ouverte ; aucune autorisation de campagne n’est déduite du gel.
+
+## Calibration
+
+Mesures du **10 décembre 2026**, hors Docker, hors réseau, sans appel modèle payant.
+Elles **ne qualifient pas le workload** et ne remplacent aucun des documents de cette
+page : le gate de grading reste refusé, `django__django-7530` reste l'instance bloquante,
+et aucune liste, aucun ordre ni aucun JSON n'est modifié ici.
+
+L'audit est [`experiments/te_harness/grading_audit.py`](../../../experiments/te_harness/grading_audit.py)
+(bibliothèque standard seule, aucun import de `swebench`). Il normalise les deux formes
+officielles d'identifiants (unittest `nom (module.Classe)` et nœud pytest
+`chemin/test_x.py::nom`, paramètres `[..]` compris), attribue chaque ligne modifiée du
+`test_patch` au test qui la contient dans l'image postérieure, puis rend un verdict par
+tâche : `coherent`, `metadata_inconsistent` ou `insufficient_evidence`. Une liste absente
+donne `insufficient_evidence`, jamais zéro violation.
+
+Mesure sur les **277 tâches TE**, dans l'ordre du manifeste, avec les deux exports épinglés
+(`te-cl-verified.json`, `te-historical-full.json`, tous deux hors git) : en leur absence
+l'audit rend `insufficient_evidence` pour chaque tâche.
+
+| Verdict | Tâches |
+| --- | --- |
+| `coherent` | 251 |
+| `metadata_inconsistent` | 16 |
+| `insufficient_evidence` | 10 |
+
+| Invariant | Portée | Tâches signalées |
+| --- | --- | --- |
+| `unscored_test_patch_test`, gate | un test que le `test_patch` **modifie** n'est dans aucune des deux listes scorées | 16 |
+| `unscored_test_patch_test`, signal | idem, mais le patch ne fait qu'**ajouter** ce test (`defined`) | 11 |
+| `unscored_test_patch_test`, union | | 27 (9,7 %) |
+| `fail_to_pass_also_passes_to_pass` | intersection non vide des deux listes | 0 |
+| `empty_fail_to_pass` | `FAIL_TO_PASS` déclaré mais vide | 0 |
+| `fail_to_pass_passes_at_base` | gate, exige des statuts observés | non évalué sur 277/277 : le workload n'a aucun log ; violation sur `django__django-7530` avec les statuts du contrôle archivé |
+
+Ce que la calibration a changé dans l'outil, et pourquoi :
+
+- **`unscored_test_patch_test` est démotionné de gate à signal pour la seule forme
+  `defined`.** Un `test_patch` qui ajoute un test voisin que le jeu de données ne score pas
+  est ordinaire (les listes scorées font foi) : 11 des 27 tâches signalées ne sont que
+  cela. Un test **modifié** que rien ne score est autre chose — c'est `django__django-7530`,
+  où le test porteur du correctif échoue et où le grader ne le regarde jamais. Les deux
+  formes restent mesurées et publiées ; seule la première refuse.
+- **Découper les identifiants sur `" ("` fabrique 162 faux positifs** : cette seule règle
+  signale 189 tâches sur 277 (68 %) là où l'audit en signale 27 (9,7 %). Les deux formes
+  doivent être normalisées avant d'être comparées.
+- **Supprimer les suffixes de paramétrisation invente des intersections** :
+  `test_x[uint8]` et `test_x[float]` sont deux identifiants que le grader cherche
+  séparément. Comparées sans leurs paramètres, les listes se recoupent sur 28 tâches ;
+  avec, sur 0.
+- **Comparer les modules par leur dernier segment fusionne deux fichiers** :
+  `inline_formsets.tests` et `model_formsets.tests` deviennent un seul module. Les chemins
+  sont donc comparés par suffixes.
+- 10 tâches n'ont **aucun test attribuable** depuis leur `test_patch` (tables de
+  paramétrisation, fichiers de configuration, docstrings) : l'invariant n'y est pas
+  évalué, il n'y est pas satisfait.
+- 23 tâches portent 325 entrées de listes qui ne sont pas des identifiants de test mais des
+  docstrings ; elles sont comptées comme non appariables, jamais comme violations.
+
+Reproduction, avec les deux exports en place :
+
+```sh
+python - <<'PY'
+import json, sys
+sys.path.insert(0, "experiments")
+from te_harness.grading_audit import audit_workload
+ids = [i for g in json.load(open("experiments/workloads/swebench.json"))["groups"].values() for i in g]
+report = audit_workload(ids)
+print(report["verdicts"], report["not_assessed_invariants"])
+PY
+```
