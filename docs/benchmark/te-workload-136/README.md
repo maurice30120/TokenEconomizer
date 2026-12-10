@@ -12,7 +12,15 @@ documente les snapshots de données et les écarts historiques.
 **Le workload est figé ; son exécution n’est pas qualifiée.** Le contrôle négatif
 du grader échoue dès la première tâche, `django__django-7530`. Aucune exclusion,
 correction des listes de tests, modification produit ou modification du score
-officiel n’est introduite pour contourner ce constat.
+officiel n’est introduite pour contourner ce constat. Ce rapport no-go officiel
+reste la référence publiée, conservée telle quelle. Un profil de grading
+**dérivé localement** a été autorisé explicitement par le mainteneur dans cette
+conversation du 10 décembre 2026 : il corrige les deux listes scorées de cette
+seule tâche et fait passer les deux contrôles no-agent, sans changer le code, le
+`test_patch`, les images ni le grader officiel (voir
+[la section dédiée](#dérivation-locale-du-grading-autorisée-le-10-décembre-2026)).
+Ce profil est publié séparément et ses résultats ne sont pas comparables à
+l'officiel ; **la qualification d'exécution de TE reste refusée.**
 
 ## Résultats Docker
 
@@ -229,3 +237,88 @@ Cette référence conserve digest et prompt inchangés et commence par un dépô
 pilote complet, quatre bras et seed 0. Les rejeux hors ligne, l'arbitrage des
 variantes et les expériences viennent ensuite ; #130 ne bloque pas cette
 référence inchangée. #136 reste ouverte ; aucune campagne n'est autorisée ici.
+
+## Dérivation locale du grading (autorisée le 10 décembre 2026)
+
+Le mainteneur a explicitement autorisé, dans cette conversation, la dérivation
+locale des seules listes scorées de `django__django-7530` (réfs #136/#151) :
+`FAIL_TO_PASS` reçoit le test que le `test_patch` épinglé fait échouer, et
+l'ancien test, qui passe déjà, rejoint `PASS_TO_PASS`. Le manifeste officiel,
+les snapshots épinglés, le code du grader et le no-go publié restent inchangés.
+
+La reclassification est exacte et se limite à cette ligne :
+`test_makemigrations_consistency_checks_respect_routers`, que le `test_patch`
+épinglé fait échouer (**régression** réelle), entre dans `FAIL_TO_PASS` ;
+`test_squashmigrations_initial_attribute`, qui passait déjà sans correction,
+rejoint `PASS_TO_PASS`. La sélection reste les 277 tâches TE dans le même ordre,
+avec les mêmes seeds 0/1/2 et les mêmes quatre bras ; le code, le `test_patch`,
+les images et le code de scoring SWE-bench 3.0.0 officiel ne changent pas.
+
+Deux artefacts séparés :
+
+- [`manifest-derived-v1.json`](manifest-derived-v1.json) : manifeste public
+  produit par le CLI de dérivation (empreintes, identifiants de tests,
+  provenance) ;
+- [`grading-control-derived-v1.json`](grading-control-derived-v1.json) :
+  contrôles no-agent frais en Docker sur ce profil dérivé, avec les SHA-256 des
+  artefacts, sans aucune solution.
+
+| Mesure | Résultat |
+| --- | --- |
+| Suite pytest réelle du dépôt sous Docker | 50 tests réussis ; aucun test de tâche |
+| Contrôle négatif dérivé, conteneur frais sans fix | 63 tests exécutés, 1 ERROR, `resolved=false` |
+| Contrôle positif dérivé, patch de référence | 63 tests exécutés, `OK`, `resolved=true` |
+| Sortie du checker | code 0 |
+| `eval.sh` produit vs original | octet pour octet identique |
+
+Aucun appel modèle payant, aucun provider factice, aucun modèle n'intervient.
+Aucune qualification de bras natifs ni de cycles n'est inférée de ces
+contrôles, et ces résultats locaux ne sont pas comparables à l'officiel : aucun
+score « corrigé-officiel » n'est revendiqué.
+
+### Reproduire la dérivation
+
+La table de grading est **privée** (clés de réponse) et ne va jamais dans git ;
+seul le manifeste public est publiable. Le CLI refuse d'écraser une sortie
+existante : utiliser un répertoire **neuf et vide** sous `experiments/.native-runs/`,
+par exemple `te136-derived-repro` (choisir un autre nom s'il existe déjà), jamais
+les répertoires déjà archivés ni le manifeste suivi. Les deux exports épinglés
+sont montés en lecture seule à `/inputs`, la sortie privée à `/private-output`.
+
+```sh
+rtk mkdir -p experiments/.native-runs/te136-derived-repro
+
+rtk docker run --rm \
+  --mount "type=bind,source=$PWD,target=/workspace" \
+  --mount "type=bind,source=$PWD/experiments/.native-runs/te136-inputs,target=/inputs,readonly" \
+  --mount "type=bind,source=$PWD/experiments/.native-runs/te136-derived-repro,target=/private-output" \
+  sha256:95ea1db978b16d4c47559997e976d7f5a1d7452d76254bf35b9e48a8cd41b6b4 \
+  python experiments/scripts/derive_te_grading.py \
+  --verified /inputs/te-cl-verified.json \
+  --full /inputs/te-historical-full.json \
+  --out-grading /private-output/grading.json \
+  --out-manifest /private-output/manifest.json
+```
+
+Le manifeste public généré peut être comparé au manifeste suivi ; le grading
+reste privé. L'hôte ne fait qu'orchestrer Docker, sans provider ni modèle :
+
+```sh
+rtk python3 experiments/scripts/check_te_grading_control.py \
+  --grading experiments/.native-runs/te136-derived-repro/grading.json \
+  --grading-manifest experiments/.native-runs/te136-derived-repro/manifest.json \
+  --instance django__django-7530 \
+  --out experiments/.native-runs/te136-derived-repro/controls \
+  --grader-image sha256:95ea1db978b16d4c47559997e976d7f5a1d7452d76254bf35b9e48a8cd41b6b4
+```
+
+Le contrôle lie les deux fichiers avant tout conteneur : identité du profil,
+digest des lignes de grading, empreinte de sélection et hash des champs de
+grading de la tâche demandée. Le profil corrige une seule ligne mais couvre les
+277 tâches, donc les contrôles des autres tâches incluses restent liables.
+Sans `--grading-manifest`, la même commande rejoue les contrôles officiels
+d'origine avec la table de grading publiée ; les deux preuves restent séparées.
+Aucun score issu de ces artefacts n'est comparable à l'officiel, et la
+[spec mère #151](https://github.com/maurice30120/TokenEconomizer/issues/151)
+reste l'autorité : l'ordre de la suite et la qualification d'exécution ne sont
+pas modifiés par cette dérivation.
