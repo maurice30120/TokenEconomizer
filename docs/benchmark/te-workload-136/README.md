@@ -394,3 +394,66 @@ report = audit_workload(ids)
 print(report["verdicts"], report["not_assessed_invariants"])
 PY
 ```
+
+## Verdict nommé du contrôle
+
+**10 décembre 2026, hors Docker, hors réseau, sans appel modèle payant.** Cette section
+s'ajoute au reste de la page sans en modifier une affirmation : le grading **officiel**
+reste refusé, le profil **dérivé** passe ses contrôles, et le workload reste figé sans être
+qualifié.
+
+Le contrôle négatif/positif ne répond plus par le seul booléen `controls_passed`, qui ne
+disait ni **quel profil** il jugeait, ni pourquoi il refusait. Il rend un verdict nommé et
+ses raisons, décidés hors Docker par
+[`experiments/te_harness/grading_control.py`](../../../experiments/te_harness/grading_control.py)
+(bibliothèque standard seule, aucun `swebench` importé) :
+
+| Verdict | Ce qu'il établit |
+| --- | --- |
+| `controlled` | l'arbre non modifié n'est pas résolu, le patch de référence l'est, et aucun invariant de `grading_audit` n'est violé, sur le profil réellement lié |
+| `metadata_inconsistent` | les listes scorées en vigueur ne peuvent pas exprimer le test discriminant de l'instance (`grading_audit` est délégué, jamais réimplémenté) |
+| `positive_control_failed` | le patch de référence n'atteint pas `resolved=true` sur des métadonnées cohérentes |
+| `harness_failed` | le run n'a produit aucune carte de statuts exploitable (log muet, ou patch non appliqué) |
+
+La priorité, explicite et testée, va du plus pauvre en preuve au plus riche :
+`harness_failed`, puis `metadata_inconsistent` (une liste qui ne peut pas exprimer
+l'instance est terminale, et un `gold` manqué l'est *à cause d'elle*), puis
+`positive_control_failed`, puis `controlled`. Une donnée absente n'est jamais un succès, et
+un invariant que l'audit ne peut pas évaluer refuse en le nommant plutôt que de le compter
+comme satisfait.
+
+Le verdict porte sur la ligne que les conteneurs ont **réellement reçue**, et il dit
+laquelle : `control.audit` porte le verdict de `grading_audit` sur cette ligne, et
+`grading_manifest_bound`, `grading_profile_id`, `selection_sha256`,
+`parent_selection_sha256` et `grading_rows_sha256` nomment le profil. C'est le lien entre
+les deux modules : `grading_audit` **nomme** la violation
+(`unscored_test_patch_test`, `fail_to_pass_passes_at_base`), `derive_te_grading` la
+**corrige** dans un profil dérivé, et le contrôle dit lequel des deux il a jugé.
+`control.json` gagne `verdict`, `reasons` (code, moitié, détail) et `halves`, conserve
+`controls_passed` avec exactement son ancien sens, et conserve toute clé déjà présente dans
+le fichier de destination — les deux contrôles publiés sont annotés à la main après le run.
+Le code de sortie ne change pas : **0** pour `controlled`, **1** sinon.
+
+### Les deux verdicts, sur les preuves déjà publiées
+
+Rendus hors Docker sur les `reports` des deux documents de cette page, sans nouvelle
+exécution conteneur :
+
+| Profil jugé | Verdict | Raisons |
+| --- | --- | --- |
+| officiel — [`grading-control.json`](grading-control.json) | `metadata_inconsistent` | `unscored_test_patch_test` (le test que le `test_patch` modifie n'est dans aucune liste), `fail_to_pass_passes_at_base` (le seul `FAIL_TO_PASS` passe sans correctif), `negative_control_resolved` |
+| dérivé — [`grading-control-derived-v1.json`](grading-control-derived-v1.json) | `controlled` | aucune |
+
+Le premier verdict est l'anomalie officielle, expliquée. Le second dit que **sur le profil
+dérivé** — et seulement sur lui — l'arbre non modifié ne résout plus et le patch de
+référence résout : c'est la correction autorisée, pas la qualification du workload. Aucune
+liste officielle n'est modifiée, aucun ordre, aucun seed, aucun bras.
+
+### Ce que cette section ne prouve pas
+
+- Aucune exécution conteneur n'est ajoutée ici : les deux verdicts sont rendus sur les
+  rapports déjà publiés, et la clé `verdict` n'est donc pas encore écrite dans un
+  `control.json` publié. Un re-run l'ajoutera, en conservant toutes les clés présentes.
+- `controlled` sur le profil dérivé ne qualifie ni les quatre bras natifs sur TE, ni la
+  persistance, ni la reprise, ni plusieurs cycles, ni la campagne Vibe #133. Le grading
+  **officiel** reste refusé et `django__django-7530` en reste l'instance bloquante.

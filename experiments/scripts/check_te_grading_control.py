@@ -2,11 +2,19 @@
 """Negative/positive controls: official TE grading, entirely in Docker, no agent.
 
 The host only orchestrates containers. Keep --out outside git: it holds answer keys.
-Exit 1 if an unchanged source tree resolves or if the reference patch does not.
 
 Pass --grading-manifest to bind an explicitly derived grading file: its rows digest,
 profile identity, selection fingerprint and target grader-fields hash are checked here,
 before any container starts. Without it the original official controls are reproduced.
+
+The run concludes with one named verdict from `te_harness.grading_control` -- `controlled`,
+`metadata_inconsistent`, `positive_control_failed` or `harness_failed` -- decided on the row
+the containers were ACTUALLY given, with the reasons that produced it, so a refusal says
+which profile was judged and WHY. `controls_passed` keeps its old meaning beside it, and
+every key `control.json` already had is carried over, because both published artefacts are
+annotated after the run.
+
+Exit 0 only for `controlled`; 1 otherwise, the one refusal code this lane has always used.
 """
 import argparse
 import json
@@ -19,6 +27,8 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1]),
 
 from te_bench.workloads import swebench_image_tag
 from scripts.derive_te_grading import verify_grading_binding
+from te_harness.grading_control import (control_document, controls_passed, decide,  # noqa: E402
+                                        exit_code, report_statuses, run_summary)
 
 
 PREPARE = '''
@@ -66,6 +76,22 @@ def bind_grading(grading, manifest_path, instance):
         raise SystemExit(str(exc)) from exc
 
 
+def instance_row(path, instance_id):
+    """The instance's own grading row -- the one the containers are given, derived or not."""
+    rows = json.loads(Path(path).read_text())
+    if isinstance(rows, dict):
+        return rows.get(instance_id) or {}
+    return next((row for row in rows if row.get('instance_id') == instance_id), {})
+
+
+def previous_document(path):
+    """The control.json already there, whose hand-added keys this run must not drop."""
+    try:
+        return json.loads(Path(path).read_text())
+    except FileNotFoundError:
+        return None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--grading', required=True)
@@ -101,24 +127,17 @@ def main():
             raise RuntimeError(f'{name}: Docker/eval exited {completed.returncode}; inspect log')
     run([*grader, SCORE, args.instance], timeout=300)
     reports = json.loads((out / 'reports.json').read_text())
-    passed = (reports['no-fix'].get('patch_successfully_applied') is True
-              and reports['no-fix'].get('resolved') is False
-              and reports['gold'].get('patch_successfully_applied') is True
-              and reports['gold'].get('resolved') is True)
-    summary = {'instance_id': args.instance, 'official_image_id': image_id,
-               'official_repo_digests': image.get('RepoDigests'),
-               'grader_image': args.grader_image, 'paid_model_calls': 0,
-               'grading_manifest_bound': binding is not None,
-               'grading_profile_id': (binding or {}).get('profile_id'),
-               'selection_sha256': (binding or {}).get('selection_sha256'),
-               'parent_selection_sha256': (binding or {}).get('parent_selection_sha256'),
-               'grading_rows_sha256': (binding or {}).get('grading_rows_sha256'),
-               'controls_passed': passed, 'reports': reports}
-    (out / 'control.json').write_text(json.dumps(summary, indent=2) + '\n')
-    print(json.dumps({k: summary[k] for k in ('instance_id', 'grading_manifest_bound',
-                                              'grading_profile_id', 'controls_passed',
-                                              'paid_model_calls')}))
-    return 0 if passed else 1
+    control = decide(instance_row(grading, args.instance), reports,
+                     {half: report_statuses(report) for half, report in reports.items()},
+                     binding=binding)
+    summary = run_summary(args.instance, image_id, image.get('RepoDigests'),
+                          args.grader_image, reports, binding=binding)
+    document = control_document(previous_document(out / 'control.json'), summary, control)
+    (out / 'control.json').write_text(json.dumps(document, indent=2) + '\n')
+    print(json.dumps({k: document[k] for k in ('instance_id', 'grading_manifest_bound',
+                                               'grading_profile_id', 'controls_passed',
+                                               'verdict', 'paid_model_calls')}))
+    return exit_code(control)
 
 
 if __name__ == '__main__':
