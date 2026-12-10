@@ -19,6 +19,21 @@ absence of data is not a proof of coherence.
 Offline by construction -- standard library only, no `swebench` import, no Docker, no
 network, no product code. `experiments/` is excluded from the distributed package.
 
+Calibrated over the 277 frozen TE tasks against the two pinned exports, 2026-12-10:
+
+    coherent                         251
+    metadata_inconsistent             16   (every one: unscored_test_patch_test)
+    insufficient_evidence             10   (no test attributable from the test patch)
+    unscored_test_patch_test         gate 16 / signal 11 / union 27 (9.7%)
+    fail_to_pass_also_passes_to_pass   0   (28 if parameter suffixes are stripped)
+    empty_fail_to_pass                 0
+    fail_to_pass_passes_at_base        not assessed 277/277: the workload has no logs.
+                                       Assessed for django__django-7530 from the archived
+                                       control's statuses, where it is a violation.
+
+The measured parse traps are why this module normalises ids and params rather than
+splitting on `' ('`: that split alone flags 189 of the 277 rows (68%), of which 162 do not
+survive the comparison above.
 """
 from __future__ import annotations
 
@@ -27,10 +42,24 @@ import os
 import re
 
 __all__ = [
+    "COHERENT",
+    "EMPTY_FAIL_TO_PASS",
+    "EXPORT_NAMES",
+    "FAIL_TO_PASS_ALSO_PASSES_TO_PASS",
+    "FAIL_TO_PASS_PASSES_AT_BASE",
+    "INSUFFICIENT_EVIDENCE",
+    "METADATA_INCONSISTENT",
+    "NO_ROW",
+    "SCORED_LISTS",
     "TestId",
+    "UNSCORED_TEST_PATCH_TEST",
+    "audit_row",
+    "audit_workload",
     "describe",
+    "load_exports",
     "parse_test_id",
     "same_test",
+    "same_scored_test",
     "scored_tests",
     "tests_touched_by_test_patch",
 ]
@@ -302,3 +331,220 @@ def _list_field(row, key):
     if isinstance(value, str):
         value = json.loads(value)
     return [str(item) for item in value]
+
+
+# --------------------------------------------------------------------------------------
+# the invariants, and how much weight each carries
+# --------------------------------------------------------------------------------------
+# Each name is a statement the official metadata makes about itself. A GATE violation
+# makes the row ungradeable as published; a SIGNAL is recorded and does not. The split is
+# measured, not aesthetic -- see `docs/benchmark/te-workload-136/README.md#calibration`.
+EMPTY_FAIL_TO_PASS = "empty_fail_to_pass"
+FAIL_TO_PASS_ALSO_PASSES_TO_PASS = "fail_to_pass_also_passes_to_pass"
+UNSCORED_TEST_PATCH_TEST = "unscored_test_patch_test"
+FAIL_TO_PASS_PASSES_AT_BASE = "fail_to_pass_passes_at_base"
+
+# Not invariants: the two ways the audit can lack the evidence an invariant needs.
+SCORED_LISTS = "scored_lists"
+NO_ROW = "no_row"
+
+# `fail_to_pass_passes_at_base` is the only invariant that needs a run. Without one it is
+# not assessed -- and because no row in the frozen workload has one, treating that as a
+# reason to withhold the verdict would leave all 277 rows undecided, which says nothing.
+# It stays a gate whenever it *can* be evaluated.
+_SUPPLEMENTARY = (FAIL_TO_PASS_PASSES_AT_BASE,)
+
+
+def _unscored_is_gate(unscored):
+    """Does a touched-but-unscored test make this row ungradeable, or is it ordinary?
+
+    Measured on the 277 TE rows: 27 instances touch a test in neither scored list, and 11
+    of them only ADD one (`basis == 'defined'`). Adding a sibling test the dataset never
+    scores is ordinary SWE-bench metadata -- the scored lists are the authority -- and a
+    gate that fired on it would refuse a tenth of the corpus for a non-reason. A test the
+    patch MODIFIES that no list names is different: that is django__django-7530, where the
+    fix's own test errors and the grader never looks at it.
+    """
+    return any(basis != DEFINED for _, basis in unscored)
+
+
+class Verdict:
+    """One row's answer: the verdict, what it rests on, and what could not be assessed."""
+
+    __slots__ = ("instance_id", "verdict", "violations", "signals", "not_assessed", "evidence")
+
+    def __init__(self, instance_id, verdict, violations=(), signals=(), not_assessed=(), evidence=None):
+        self.instance_id = instance_id
+        self.verdict = verdict
+        self.violations = tuple(violations)
+        self.signals = tuple(signals)
+        self.not_assessed = tuple(not_assessed)
+        self.evidence = evidence if evidence is not None else {}
+
+    def _key(self):
+        return (self.instance_id, self.verdict, self.violations, self.signals,
+                self.not_assessed, sorted(self.evidence.items()))
+
+    def __eq__(self, other):
+        return isinstance(other, Verdict) and self._key() == other._key()
+
+    def __repr__(self):
+        return f"Verdict({self.instance_id!r}, {self.verdict!r}, {self.violations!r})"
+
+
+def audit_row(row, *, statuses=None):
+    """Decide one instance's coherence from its own metadata, and the statuses if given.
+
+    `statuses` maps a test id, exactly as the scored lists spell it, to what a run
+    observed of it (`PASSED`, `FAILED`, ...). Without it `fail_to_pass_passes_at_base` is
+    not assessed; it is never inferred from the metadata, which cannot know.
+    """
+    instance_id = row.get("instance_id") or ""
+    violations, signals, not_assessed = [], [], []
+    evidence = {"unscored": [], "overlap": [], "fail_to_pass_passes_at_base": [],
+                "unparseable": [], "counts": {"fail_to_pass": 0, "pass_to_pass": 0, "touched": 0}}
+
+    declared = {key: _declared(row, key) for key in ("FAIL_TO_PASS", "PASS_TO_PASS")}
+    fail_to_pass, pass_to_pass = scored_tests(row)
+    evidence["counts"]["fail_to_pass"] = len(fail_to_pass)
+    evidence["counts"]["pass_to_pass"] = len(pass_to_pass)
+    if declared["FAIL_TO_PASS"] and not fail_to_pass:
+        # `compute_fail_to_pass` returns 1 for an empty list: a row with no fail-to-pass
+        # test is resolved by a green PASS_TO_PASS alone.
+        violations.append(EMPTY_FAIL_TO_PASS)
+    parsed = [(raw, parse_test_id(raw)) for raw in fail_to_pass + pass_to_pass]
+    evidence["unparseable"] = [raw for raw, test in parsed if test is None]
+    scored = [test for _, test in parsed if test is not None]
+
+    if declared["FAIL_TO_PASS"] and declared["PASS_TO_PASS"]:
+        scored_fail = [test for raw, test in parsed[:len(fail_to_pass)] if test is not None]
+        scored_pass = [test for raw, test in parsed[len(fail_to_pass):] if test is not None]
+        overlap = [(a, b) for a in scored_fail for b in scored_pass if same_scored_test(a, b)]
+        if overlap:
+            violations.append(FAIL_TO_PASS_ALSO_PASSES_TO_PASS)
+            evidence["overlap"] = [[describe(a), describe(b)] for a, b in overlap]
+
+        touched = tests_touched_by_test_patch(row.get("test_patch") or "")
+        evidence["counts"]["touched"] = len(touched)
+        unscored = [(test, basis) for test, basis in touched.items()
+                    if not any(same_test(test, other) for other in scored)]
+        if not touched:
+            not_assessed.append(UNSCORED_TEST_PATCH_TEST)
+        elif unscored:
+            evidence["unscored"] = [{"test": describe(test), "basis": basis}
+                                    for test, basis in unscored]
+            (violations if _unscored_is_gate(unscored) else signals).append(UNSCORED_TEST_PATCH_TEST)
+    else:
+        not_assessed.append(SCORED_LISTS)
+
+    observed = _observed_fail_to_pass(fail_to_pass, statuses)
+    if observed is None:
+        not_assessed.append(FAIL_TO_PASS_PASSES_AT_BASE)
+    elif observed:
+        violations.append(FAIL_TO_PASS_PASSES_AT_BASE)
+        evidence["fail_to_pass_passes_at_base"] = observed
+
+    if violations:
+        verdict = METADATA_INCONSISTENT
+    elif [name for name in not_assessed if name not in _SUPPLEMENTARY]:
+        verdict = INSUFFICIENT_EVIDENCE
+    else:
+        verdict = COHERENT
+    return Verdict(instance_id, verdict, violations, signals, not_assessed, evidence)
+
+
+def same_scored_test(left, right):
+    """The same lookup key: two scored entries name one test only if their params agree.
+
+    `test_x` and `test_x[365_day]` are distinct ids the grader looks up separately, so an
+    overlap between them would be invented, not found.
+    """
+    return same_test(left, right) and left.param == right.param
+
+
+def _observed_fail_to_pass(fail_to_pass, statuses):
+    """Which fail-to-pass tests a run observed passing, or None when nothing is recorded."""
+    if not statuses:
+        return None
+    seen = [(raw, statuses[raw]) for raw in fail_to_pass if raw in statuses]
+    if not seen:
+        return None
+    return [raw for raw, status in seen if str(status).strip().lower() in ("passed", "pass", "ok")]
+
+
+def _declared(row, key):
+    """Is this list a declared value, as opposed to an absent one? `[]` is declared."""
+    return key in row and row[key] is not None and row[key] != ""
+
+
+# --------------------------------------------------------------------------------------
+# one workload, in order
+# --------------------------------------------------------------------------------------
+# The two pinned exports the frozen selection was built from. They are gitignored (they
+# carry the answer keys), so a clean clone has none of them and the audit says so.
+EXPORT_NAMES = ("te-cl-verified.json", "te-historical-full.json")
+DEFAULT_INPUTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                  ".native-runs", "te136-inputs")
+
+
+def audit_workload(instance_ids, rows=None, *, statuses=None, inputs_dir=None):
+    """Audit every id, in the order given. Never drops, reorders or invents a task.
+
+    `rows` may be a mapping or a sequence of dataset rows; when it is omitted the two
+    pinned exports are read from `inputs_dir` (by default the gitignored
+    `experiments/.native-runs/te136-inputs/`), and their absence is reported as
+    `not_assessed` -- an unready checkout must not read as a coherent workload.
+    """
+    if rows is None:
+        rows = load_exports(inputs_dir or DEFAULT_INPUTS_DIR)
+    index = _index(rows)
+    verdicts = {COHERENT: 0, METADATA_INCONSISTENT: 0, INSUFFICIENT_EVIDENCE: 0}
+    inconsistent, signalled, missing = [], [], []
+    not_assessed_invariants = {}
+    for instance_id in instance_ids:
+        row = index.get(instance_id)
+        if row is None:
+            verdict = Verdict(instance_id, INSUFFICIENT_EVIDENCE, not_assessed=(NO_ROW,))
+            missing.append({"instance_id": instance_id})
+        else:
+            verdict = audit_row(row, statuses=statuses)
+        verdicts[verdict.verdict] += 1
+        for name in verdict.not_assessed:
+            not_assessed_invariants[name] = not_assessed_invariants.get(name, 0) + 1
+        if verdict.violations:
+            inconsistent.append({"instance_id": instance_id, "violations": list(verdict.violations),
+                                 "signals": list(verdict.signals), "evidence": verdict.evidence})
+        elif verdict.signals:
+            signalled.append({"instance_id": instance_id, "signals": list(verdict.signals),
+                              "evidence": verdict.evidence})
+    return {
+        "task_count": len(instance_ids),
+        "verdicts": verdicts,
+        "inconsistent": inconsistent,
+        "signalled": signalled,
+        "missing": missing,
+        "not_assessed": verdicts[INSUFFICIENT_EVIDENCE],
+        "not_assessed_invariants": not_assessed_invariants,
+    }
+
+
+def load_exports(inputs_dir):
+    """The pinned rows that are present, `{instance_id: row}`, Verified winning a clash."""
+    rows = {}
+    for name in reversed(EXPORT_NAMES):        # full first, so Verified overwrites it
+        path = os.path.join(inputs_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding="utf-8") as handle:
+            loaded = json.load(handle)
+        for row in loaded.values() if isinstance(loaded, dict) else loaded:
+            rows[row.get("instance_id")] = row
+    return rows
+
+
+def _index(rows):
+    if rows is None:
+        return {}
+    if isinstance(rows, dict):
+        return {key: value for key, value in rows.items() if value is not None}
+    return {row.get("instance_id"): row for row in rows if row}

@@ -11,10 +11,20 @@ These tests pin the audit that says so, and every verdict it can reach. They are
 no Docker, no `swebench` import, no network.
 """
 import json
+import os
 
 import pytest
 
 from te_harness.grading_audit import (
+    COHERENT,
+    EMPTY_FAIL_TO_PASS,
+    FAIL_TO_PASS_ALSO_PASSES_TO_PASS,
+    FAIL_TO_PASS_PASSES_AT_BASE,
+    INSUFFICIENT_EVIDENCE,
+    METADATA_INCONSISTENT,
+    UNSCORED_TEST_PATCH_TEST,
+    audit_row,
+    audit_workload,
     parse_test_id,
     same_test,
     scored_tests,
@@ -22,6 +32,27 @@ from te_harness.grading_audit import (
 # Aliased on import: pytest collects any module-level name starting with `test`, and the
 # audit's attribution entry point is called `tests_touched_by_test_patch`.
 from te_harness.grading_audit import tests_touched_by_test_patch as touched_tests
+
+# experiments/ is the tests' repo root (see conftest.py).
+_REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ARCHIVED_INSTANCE = "django__django-7530"
+_CONTROL = os.path.join(_REPO, "..", "docs", "benchmark", "te-workload-136", "grading-control.json")
+
+
+def _archived_statuses(half="no-fix"):
+    """The statuses the official grader observed, as the published control records them.
+
+    `tests_status` buckets every scored test into success/failure per list, so it is the
+    archived run's own answer to "did this test pass on the unmodified tree?".
+    """
+    with open(_CONTROL, encoding="utf-8") as handle:
+        document = json.load(handle)
+    statuses = {}
+    for bucket in document["reports"][half]["tests_status"].values():
+        statuses.update({test: "PASSED" for test in bucket["success"]})
+        statuses.update({test: "FAILED" for test in bucket["failure"]})
+    return statuses
+
 
 # The two official id forms, one test. `FAIL_TO_PASS` uses the unittest form for django;
 # the same repository-mate is spelled as a pytest node id by the pytest-form datasets.
@@ -187,3 +218,230 @@ def test_a_patch_that_touches_no_python_test_file_touches_no_test():
     assert touched_tests("diff --git a/docs/conf.py b/docs/conf.py\n"
                                        "--- a/docs/conf.py\n+++ b/docs/conf.py\n"
                                        "@@ -1,2 +1,3 @@\n x = 1\n+y = 2\n") == {}
+
+
+# --------------------------------------------------------------------------------------
+# the invariants, one at a time
+# --------------------------------------------------------------------------------------
+def _row(**overrides):
+    """A coherent instance: a scored fail-to-pass, a scored pass-to-pass, and a patch
+    whose changed lines sit in the fail-to-pass test's own body."""
+    row = {
+        "instance_id": "example__example-1",
+        "repo": "example/example",
+        "test_patch": (
+            "diff --git a/tests/test_mod.py b/tests/test_mod.py\n"
+            "--- a/tests/test_mod.py\n"
+            "+++ b/tests/test_mod.py\n"
+            "@@ -1,4 +1,4 @@ def test_the_fix():\n"
+            "     assert True\n"
+            "-    assert 1 == 2\n"
+            "+    assert 1 == 1\n"
+            " \n"
+            "     def test_untouched():\n"
+        ),
+        "FAIL_TO_PASS": "[\"test_the_fix (tests.test_mod.Tests)\"]",
+        "PASS_TO_PASS": "[\"test_still_passing (tests.test_mod.Tests)\"]",
+    }
+    row.update(overrides)
+    return row
+
+
+def test_a_genuinely_coherent_instance_is_coherent():
+    verdict = audit_row(_row())
+    assert verdict.verdict == COHERENT
+    assert verdict.violations == ()
+    assert verdict.signals == ()
+
+
+def test_a_touched_test_in_neither_scored_list_is_metadata_inconsistent():
+    """The django__django-7530 shape: the patch modifies a test nothing scores."""
+    row = _row(test_patch=(
+        "diff --git a/tests/test_mod.py b/tests/test_mod.py\n"
+        "--- a/tests/test_mod.py\n"
+        "+++ b/tests/test_mod.py\n"
+        "@@ -10,3 +10,4 @@ def test_never_scored():\n"
+        "     assert True\n"
+        "+    assert 2 == 2\n"
+    ))
+    verdict = audit_row(row)
+    assert verdict.verdict == METADATA_INCONSISTENT
+    assert UNSCORED_TEST_PATCH_TEST in verdict.violations
+    assert [(item["test"], item["basis"]) for item in verdict.evidence["unscored"]] == [
+        ("tests/test_mod::test_never_scored", "body")]
+
+
+def test_a_test_the_patch_defines_but_no_list_scores_is_a_signal_not_a_gate():
+    """Measured over the 277 TE rows: 11 of the 27 flagged instances are only this shape.
+
+    A test patch that ADDS a sibling test the dataset never scores is ordinary SWE-bench
+    metadata -- the scored lists are the authority -- so it is recorded, not refused.
+    A test whose BODY is changed and that no list names is the case that hides a fix.
+    """
+    row = _row(test_patch=(
+        "diff --git a/tests/test_mod.py b/tests/test_mod.py\n"
+        "--- a/tests/test_mod.py\n"
+        "+++ b/tests/test_mod.py\n"
+        "@@ -1,3 +1,7 @@\n"
+        " from mod import thing\n"
+        " \n"
+        "+def test_added_by_the_patch():\n"
+        "+    assert thing\n"
+        "+\n"
+        " def test_the_fix():\n"
+    ))
+    verdict = audit_row(row)
+    assert verdict.signals == (UNSCORED_TEST_PATCH_TEST,)
+    assert verdict.violations == ()
+    assert verdict.verdict == COHERENT
+    assert [(item["test"], item["basis"]) for item in verdict.evidence["unscored"]] == [
+        ("tests/test_mod::test_added_by_the_patch", "defined")]
+
+
+def test_a_fail_to_pass_that_is_also_scored_as_a_pass_to_pass_is_refused():
+    """The grader's count math assumes the lists are disjoint; nothing checks it."""
+    row = _row(PASS_TO_PASS="[\"test_still_passing (tests.test_mod.Tests)\", \"test_the_fix (tests.test_mod.Tests)\"]")
+    verdict = audit_row(row)
+    assert verdict.verdict == METADATA_INCONSISTENT
+    assert FAIL_TO_PASS_ALSO_PASSES_TO_PASS in verdict.violations
+
+
+def test_a_parametrised_case_does_not_overlap_its_own_base_test():
+    """The 28 false overlaps a parameter-stripping parse produces over the 277 rows."""
+    row = _row(FAIL_TO_PASS="[\"tests/test_mod.py::test_the_fix\"]",
+               PASS_TO_PASS="[\"tests/test_mod.py::test_the_fix[a]\", \"tests/test_mod.py::test_the_fix[b]\"]")
+    verdict = audit_row(row)
+    assert FAIL_TO_PASS_ALSO_PASSES_TO_PASS not in verdict.violations
+
+
+def test_an_empty_fail_to_pass_is_refused():
+    """`compute_fail_to_pass` returns 1 for an empty list: resolvable with no test at all."""
+    verdict = audit_row(_row(FAIL_TO_PASS="[]"))
+    assert verdict.verdict == METADATA_INCONSISTENT
+    assert EMPTY_FAIL_TO_PASS in verdict.violations
+
+
+def test_a_fail_to_pass_that_passes_at_base_needs_observed_statuses_to_be_refused():
+    """Metadata alone cannot know; the observed statuses can, so it is not guessed."""
+    row = _row()
+    without = audit_row(row)
+    assert FAIL_TO_PASS_PASSES_AT_BASE not in without.violations
+    assert FAIL_TO_PASS_PASSES_AT_BASE in without.not_assessed
+
+    with_statuses = audit_row(row, statuses={"test_the_fix (tests.test_mod.Tests)": "PASSED"})
+    assert with_statuses.verdict == METADATA_INCONSISTENT
+    assert FAIL_TO_PASS_PASSES_AT_BASE in with_statuses.violations
+
+    failing = audit_row(row, statuses={"test_the_fix (tests.test_mod.Tests)": "FAILED"})
+    assert FAIL_TO_PASS_PASSES_AT_BASE not in failing.violations
+    assert FAIL_TO_PASS_PASSES_AT_BASE not in failing.not_assessed
+
+
+def test_a_status_map_that_names_none_of_the_fail_to_pass_is_not_assessed():
+    verdict = audit_row(_row(), statuses={"some_other_test (tests.test_mod.Tests)": "PASSED"})
+    assert FAIL_TO_PASS_PASSES_AT_BASE not in verdict.violations
+    assert FAIL_TO_PASS_PASSES_AT_BASE in verdict.not_assessed
+
+
+def test_missing_scored_lists_are_insufficient_evidence_never_coherent():
+    """An absence of data is not a proof of coherence (#151 user story 30)."""
+    verdict = audit_row({"instance_id": "example__example-2", "test_patch": _row()["test_patch"]})
+    assert verdict.verdict == INSUFFICIENT_EVIDENCE
+    assert verdict.violations == ()
+    assert "scored_lists" in verdict.not_assessed
+
+
+def test_the_audit_never_rewrites_the_row_it_was_given():
+    row = _row()
+    before = json.dumps(row, sort_keys=True)
+    audit_row(row, statuses={"test_the_fix (tests.test_mod.Tests)": "PASSED"})
+    assert json.dumps(row, sort_keys=True) == before
+
+
+# --------------------------------------------------------------------------------------
+# one workload, in order
+# --------------------------------------------------------------------------------------
+def test_the_workload_audit_counts_every_verdict_and_names_the_inconsistent_instances():
+    rows = {
+        "a__a-1": _row(instance_id="a__a-1"),
+        "b__b-1": _row(instance_id="b__b-1", FAIL_TO_PASS="[]"),
+        # "c__c-1" is in the workload and absent from the rows: neither dropped nor passed.
+    }
+    report = audit_workload(["a__a-1", "b__b-1", "c__c-1"], rows)
+    assert report["task_count"] == 3
+    assert report["verdicts"] == {COHERENT: 1, METADATA_INCONSISTENT: 1, INSUFFICIENT_EVIDENCE: 1}
+    assert [item["instance_id"] for item in report["inconsistent"]] == ["b__b-1"]
+    assert EMPTY_FAIL_TO_PASS in report["inconsistent"][0]["violations"]
+    assert report["not_assessed"] == 1
+    assert report["not_assessed_invariants"]["fail_to_pass_passes_at_base"] == 2
+
+
+def test_the_workload_audit_keeps_the_given_order_and_never_drops_a_task():
+    ids = ["a__a-1", "b__b-1", "c__c-1"]
+    report = audit_workload(ids, {})
+    assert [item["instance_id"] for item in report["missing"]] == ids
+    assert report["verdicts"][INSUFFICIENT_EVIDENCE] == 3
+
+
+def test_the_workload_audit_degrades_to_not_assessed_when_the_exports_are_absent(tmp_path):
+    """Those two exports are gitignored: a clean clone has no evidence, not a pass."""
+    report = audit_workload(["django__django-7530"], inputs_dir=str(tmp_path / "absent"))
+    assert report["verdicts"] == {COHERENT: 0, METADATA_INCONSISTENT: 0, INSUFFICIENT_EVIDENCE: 1}
+    assert [item["instance_id"] for item in report["missing"]] == ["django__django-7530"]
+    assert report["not_assessed"] == 1
+
+
+def test_the_workload_audit_reads_both_pinned_exports(tmp_path):
+    """Verified first, then the historical export; both store the lists as JSON strings."""
+    verified = tmp_path / "te-cl-verified.json"
+    full = tmp_path / "te-historical-full.json"
+    verified.write_text(json.dumps([_row(instance_id="a__a-1")]))
+    full.write_text(json.dumps([_row(instance_id="b__b-1", FAIL_TO_PASS="[]")]))
+    report = audit_workload(["a__a-1", "b__b-1"], inputs_dir=str(tmp_path))
+    assert report["missing"] == []
+    assert report["verdicts"] == {COHERENT: 1, METADATA_INCONSISTENT: 1, INSUFFICIENT_EVIDENCE: 0}
+
+
+# --------------------------------------------------------------------------------------
+# the archived instance this exists for
+# --------------------------------------------------------------------------------------
+def test_the_archived_django_7530_control_is_metadata_inconsistent():
+    """The published controls, audited: the metadata is what is wrong, not the harness.
+
+    `grading-control.json` carries both halves of the published control and the per-list
+    statuses of the no-fix run (`resolved: true`, FAIL_TO_PASS 1/0, PASS_TO_PASS 59/0).
+    The row itself is the gitignored extraction of the pinned dataset, so this test skips
+    -- visibly -- in a clone that does not hold the exports.
+    """
+    report = audit_workload([ARCHIVED_INSTANCE], statuses=_archived_statuses())
+    if report["missing"]:
+        pytest.skip("the pinned dataset exports are not in this checkout: "
+                    "see docs/benchmark/te-workload-136/README.md for the two files")
+    assert report["verdicts"] == {COHERENT: 0, METADATA_INCONSISTENT: 1, INSUFFICIENT_EVIDENCE: 0}
+    (inconsistent,) = report["inconsistent"]
+    assert inconsistent["instance_id"] == ARCHIVED_INSTANCE
+    assert set(inconsistent["violations"]) >= {UNSCORED_TEST_PATCH_TEST, FAIL_TO_PASS_PASSES_AT_BASE}
+    assert inconsistent["evidence"]["unscored"][0]["test"] == (
+        "tests/migrations/test_commands::test_makemigrations_consistency_checks_respect_routers")
+
+
+def test_a_signal_is_reported_without_refusing_the_workload():
+    """A gate that fired on every added sibling test would refuse a tenth of the corpus."""
+    report = audit_workload(["a__a-1", "b__b-1"], {
+        "a__a-1": _row(instance_id="a__a-1"),
+        "b__b-1": _row(instance_id="b__b-1", test_patch=(
+            "diff --git a/tests/test_mod.py b/tests/test_mod.py\n"
+            "--- a/tests/test_mod.py\n"
+            "+++ b/tests/test_mod.py\n"
+            "@@ -1,3 +1,6 @@\n"
+            " from mod import thing\n"
+            " \n"
+            "+def test_added_by_the_patch():\n"
+            "+    assert thing\n"
+            "+\n"
+            " def test_the_fix():\n")),
+    })
+    assert report["inconsistent"] == []
+    assert [(item["instance_id"], item["signals"]) for item in report["signalled"]] == [
+        ("b__b-1", [UNSCORED_TEST_PATCH_TEST])]
+    assert report["verdicts"] == {COHERENT: 2, METADATA_INCONSISTENT: 0, INSUFFICIENT_EVIDENCE: 0}
