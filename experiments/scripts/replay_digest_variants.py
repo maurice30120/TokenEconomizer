@@ -53,6 +53,7 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
@@ -60,8 +61,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import replay_vibe_digest as replay
 import tokeneconomizer.knowledge.digest as digest_engine
-from tokeneconomizer.knowledge.digest import (BUDGET, SESSIONS, Digest, _catalogue, _entry,
-                                              _retain, citable, session_unit, unit_chars)
+from tokeneconomizer.knowledge.digest import (BUDGET, SESSIONS, Digest, _entry, _retain,
+                                              citable, session_unit, unit_chars)
 from tokeneconomizer.knowledge.distiller import (COMMENTS_HEADER, DIGEST_HEADER, EXCERPTS_HEADER,
                                                  SIGNALS_HEADER)
 from tokeneconomizer.knowledge.proof import symbol_proofs_in, verify_proof
@@ -79,6 +80,7 @@ NAMES = {"A": "chronology (current)", "B": "recurrence alone", "C": "groups",
 SEPARATE = ("H", "I")
 # What a variant can gain or lose against the control, in the counters the report publishes.
 RECOVERED = ("observations", "refs", "symbols", "extract_chars")
+SCHEMA = "digest-variants/1"
 # The four sections the product's own renderer emits, in its order.
 SECTIONS = (("sessions", DIGEST_HEADER), ("excerpts", EXCERPTS_HEADER),
             ("comments", COMMENTS_HEADER), ("signals", SIGNALS_HEADER))
@@ -181,20 +183,60 @@ def _by_groups(units):
     return [units[index] for index in order]
 
 
-def _signals(unit, context, in_group):
-    """The four signals of #122, each 0 or 1, so the combination (F) is the sum and G is the sum
-    without recurrence. Each is a SIGNAL in the product's own sense -- what the prompt tells the
-    proposer is never proof -- which is why the combination ranks and `_retain` still decides."""
-    sessions, reads = _recurrence(unit, context)
-    return {"recurrence": 1 if sessions >= 2 or reads >= 2 else 0,
-            "group": 1 if in_group else 0,
-            "comprehension": 1 if all(_comprehension(unit)) else 0,
-            "novelty": 1 if _novel(unit, context) else 0}
+def _signal_keys(units, context):
+    """Each unit's key under each of the four signals #122 names, as the group it falls in.
+
+    A KEY, not a position: two units with the same key are units the signal cannot separate, and
+    the combination must not read the product's read order as a fifth vote (that is what a stable
+    sort would do). `_average_ranks` turns these into ranks with the ties shared.
+    """
+    inside = {index for group in grouped(units) for index in group}
+    position = {id(unit): index for index, unit in enumerate(units)}
+    return {
+        "recurrence": {id(unit): tuple(-value for value in _recurrence(unit, context))
+                       for unit in units},
+        "group": {id(unit): (0 if position[id(unit)] in inside else 1,) for unit in units},
+        "comprehension": {id(unit): tuple(-value for value in _comprehension(unit))
+                          for unit in units},
+        # Novelty is a preference, never an exclusion: code an earlier proposal carried is shown
+        # LAST, not dropped, so a unique discovery is never denied (story 5) and nothing leaves the
+        # digest that the cap would have kept.
+        "novelty": {id(unit): (0 if _novel(unit, context) else 1,) for unit in units},
+    }
 
 
-def _score(unit, context, in_group, without=()):
-    signals = _signals(unit, context, in_group)
-    return sum(value for name, value in signals.items() if name not in without)
+def _average_ranks(keys):
+    """One signal's ranks, tied units sharing the average of the positions they occupy: a signal
+    that cannot separate two units says nothing about them, and contributes nothing either way."""
+    ordered = sorted(keys.items(), key=lambda item: item[1])
+    ranks, index = {}, 0
+    while index < len(ordered):
+        end = index
+        while end + 1 < len(ordered) and ordered[end + 1][1] == ordered[index][1]:
+            end += 1
+        for position in range(index, end + 1):
+            ranks[ordered[position][0]] = (index + end) / 2
+        index = end + 1
+    return ranks
+
+
+def _combined(units, context, without=()):
+    """F, and G when `without` drops recurrence: the four signals of #122 combined.
+
+    Novelty primes, on the terms story 11 sets ("la nouveauté prime sur la récurrence à intérêt
+    comparable"), and the remaining signals then vote as average ranks, ties shared, so a signal
+    that cannot separate two units neither wins nor loses. Read order decides only a true tie,
+    which keeps the combination's answer inside the product's own order.
+
+    `sum(ranks.values())` is what makes F and G comparable: both are the same four signals over the
+    same units, and G is F with one term removed, which is exactly the marginal #130 asks for.
+    """
+    keys = _signal_keys(units, context)
+    votes = {name: _average_ranks(key) for name, key in keys.items() if name not in without}
+    position = {id(unit): index for index, unit in enumerate(units)}
+    return sorted(units, key=lambda unit: (keys["novelty"][id(unit)],
+                                           sum(rank[id(unit)] for rank in votes.values()),
+                                           position[id(unit)]))
 
 
 def _preferred(units, variant, context):
@@ -209,12 +251,10 @@ def _preferred(units, variant, context):
         return sorted(units, key=lambda unit: tuple(-value for value in _comprehension(unit)))
     if variant == "E":
         return sorted(units, key=lambda unit: 0 if _novel(unit, context) else 1)
-    if variant in ("F", "G"):
-        in_group = {index for group in grouped(units) for index in group}
-        positions = {id(unit): index for index, unit in enumerate(units)}
-        without = ("recurrence",) if variant == "G" else ()
-        return sorted(units, key=lambda unit: (-_score(unit, context, positions[id(unit)] in in_group,
-                                                       without), positions[id(unit)]))
+    if variant == "F":
+        return _combined(units, context)
+    if variant == "G":
+        return _combined(units, context, without=("recurrence",))
     return list(units)
 
 
@@ -333,9 +373,10 @@ def _absorb(run_dir, attempt, variant, digest, shown, host):
 
 
 def _showing(units, root):
-    """What the prompt of a cycle carried, as the `(path, version)` pairs a later cycle has to
-    treat as already shown. The product keeps no such record (ADR-0003 declined it), so this is
-    the harness's own bookkeeping and E ranks on it, cycle by cycle."""
+    """What the prompt of one cycle carried, as the `(path, version)` pairs the next cycle has to
+    treat as already shown: the approximation of "déjà montré" the spec names, the LAST proposal
+    and not a permanent record. The product keeps none of this (ADR-0003 declined it), so it is
+    the harness's own bookkeeping, and it is why E and F are an offline comparison only."""
     return {_key(unit) for unit in units}
 
 
@@ -361,13 +402,14 @@ def fold_cycles(lines, variant, host="claude", key="replay", shown=None):
     stage = Knowledge(key, runner=None, model="replay")
     stage.digest = digest
     already = set(shown or ())
-    cycles, inputs, kept_units, windows = [], [], [], []
+    cycles, inputs, kept_units, windows, by_session = [], [], [], [], []
     for index, line in enumerate(lines):
         root = line["attempts"][0]["root"] if line["attempts"] else ""
         sessions, consolidated = [], []
         for attempt in line["attempts"]:
             session, units = _absorb(line["run_dir"], attempt, variant, digest, already, host)
             consolidated += units
+            by_session.append(units)
             if session is not None:
                 digest.absorb(session)
                 sessions.append(session)
@@ -389,10 +431,13 @@ def fold_cycles(lines, variant, host="claude", key="replay", shown=None):
         inputs.append(consolidated)
         kept_units.append(mine)
         windows.append(list(digest.sessions))
-        already |= _showing([unit for session in digest.sessions for unit in session["units"]
-                             if citable(unit)], root)
+        # The last proposal (story 11): what the NEXT cycle treats as already shown is this cycle's
+        # prompt, and nothing older -- an accumulator would demote code for good, which the ADR's
+        # own option never said.
+        already = _showing([unit for unit in mine if citable(unit)], root)
     return {"variant": variant, "cycles": cycles, "digest": digest, "stage": stage,
-            "inputs": inputs, "kept": kept_units, "windows": windows}
+            "inputs": inputs, "inputs_by_session": by_session, "kept": kept_units,
+            "windows": windows}
 
 
 def _identity(unit):
@@ -440,8 +485,10 @@ def compare(lines, names=VARIANTS, host="claude", key="replay", shown=None):
     folds = {name: fold_cycles(lines, name, host=host, key=key, shown=shown) for name in names}
     plain = fold_cycles(lines, None, host=host, key=key, shown=shown)
     differing = sum(1 for name in names
-                    if [[_identity(unit) for unit in units] for units in folds[name]["inputs"]]
-                    != [[_identity(unit) for unit in units] for units in plain["inputs"]])
+                    if [[_identity(unit) for unit in units]
+                        for units in folds[name]["inputs_by_session"]]
+                    != [[_identity(unit) for unit in units]
+                        for units in plain["inputs_by_session"]])
     control = sum(1 for left, right in zip(folds["A"]["cycles"], plain["cycles"])
                   if left["kept"] != right["kept"] or left["lost"] != right["lost"])
     roots = [line["attempts"][0]["root"] if line["attempts"] else "" for line in lines]
@@ -450,7 +497,8 @@ def compare(lines, names=VARIANTS, host="claude", key="replay", shown=None):
             cycle["recovered"] = _recovered(folds[name]["kept"][index],
                                             folds["A"]["kept"][index], roots[index])
     return {"folds": folds, "plain": plain, "inputs_differing": differing,
-            "control_differs": control, "inputs_checked": len(plain["inputs"])}
+            "control_differs": control,
+            "inputs_checked": len(plain["inputs_by_session"])}
 
 
 def totals(cycles):
@@ -527,7 +575,14 @@ def report(lines, host="claude", key="replay", source=None, shown=None):
         "cold_start": _block([c for c in cycles if c["cold_start"]], folds),
         "later": _block([c for c in cycles if not c["cold_start"]], folds),
     }
+    document["schema"] = SCHEMA
+    document["absence"] = None
     document["recurrence_marginal"] = marginal(folds)
+    document["guard"] = {name: refusal_guard(lines, folds, name) for name in VARIANTS}
+    document["examples"] = examples(folds)
+    # Apart from the table, never in it: H is a render and I is a product change (#130).
+    document["slimming"] = slimming(folds)
+    document["symbolic_split"] = symbolic_split(folds, lines)
     return document
 
 
@@ -540,11 +595,15 @@ def marginal(folds):
     the measure a later decision would have to argue against.
     """
     per_cycle = []
-    for combination, without in zip(folds["F"]["cycles"], folds["G"]["cycles"]):
+    for index, (combination, without) in enumerate(zip(folds["F"]["cycles"],
+                                                       folds["G"]["cycles"])):
         per_cycle.append({
             "cycle": combination["cycle"], "cold_start": combination["cold_start"],
             "kept": {field: combination["kept"][field] - without["kept"][field]
                      for field in ("observations", "refs", "symbols", "extract_chars")},
+            # A difference of counts is not the only difference: a term can swap WHICH observation
+            # is kept without changing how many, and a table of totals would call that "no effect".
+            "same_refs": _refs(folds["F"]["kept"][index]) == _refs(folds["G"]["kept"][index]),
             "prompt_chars": combination["prompt_chars"] - without["prompt_chars"],
         })
     total = {field: 0 for field in ("observations", "refs", "symbols", "extract_chars",
@@ -553,8 +612,12 @@ def marginal(folds):
         for field in ("observations", "refs", "symbols", "extract_chars"):
             total[field] += row["kept"][field]
         total["prompt_chars"] += row["prompt_chars"]
-    differing = sum(1 for row in per_cycle if any(row["kept"].values()) or row["prompt_chars"])
-    return {"delta": "F - G", "per_cycle": per_cycle, "total": total, "cycles_differing": differing}
+    differing = sum(1 for row in per_cycle if not row["same_refs"])
+    return {"delta": "F - G", "per_cycle": per_cycle, "total": total,
+            "cycles_differing": differing,
+            "what": "recurrence's marginal contribution: F against G on the same units. A cycle "
+                    "counts as differing when the two keep different refs, whether or not the "
+                    "counts move."}
 
 
 def _candidate_symbols(unit, root):
@@ -631,3 +694,437 @@ def refusal_guard(lines, folds, variant):
             # A cycle whose tree is gone cannot say whether its proofs are stale. N/A, never 0.
             counts["stale_kept"] = None
     return counts
+
+
+def _indent(prompt):
+    """The characters `json.dumps(..., indent=1)` spends on leading spaces: what a compact render
+    would drop without losing a byte of content. Measured on the render, not estimated."""
+    return sum(len(line) - len(line.lstrip(" ")) for line in prompt.splitlines())
+
+
+def slimming(folds):
+    """H, measured apart from A-G: what a slimmer rendering would remove from the prompt.
+
+    None of this is a variant and none of it touches the digest's selection. The render is the
+    product's own `_proposal_prompt`, and three things are measured on it: the volume of each of
+    its four sections, the indentation a compact render would drop, and what the prompt costs with
+    the comments not rendered at all -- the one slimming this harness can render EXACTLY, because
+    its seam is the digest the product renders, never the renderer, which no experiment may copy.
+    """
+    stage = Knowledge(folds["A"]["stage"].repo, runner=None, model="replay")
+    cycles = []
+    for index, cycle in enumerate(folds["A"]["cycles"]):
+        lean_digest = Digest()
+        lean_digest.sessions = [
+            dict(session, units=[{key: value for key, value in unit.items() if key != "comments"}
+                                 for unit in session["units"]])
+            for session in folds["A"]["windows"][index]]
+        stage.digest = lean_digest
+        lean = stage._proposal_prompt()
+        cycles.append({"cycle": cycle["cycle"], "cold_start": cycle["cold_start"],
+                       "prompt_chars": cycle["prompt_chars"], "sections": cycle["sections"],
+                       "indent_chars": _indent(cycle["prompt"]),
+                       "comments_not_rendered": len(lean),
+                       "saved_by_dropping_comments": cycle["prompt_chars"] - len(lean)})
+    total = {"prompt_chars": 0, "comments_not_rendered": 0, "saved_by_dropping_comments": 0,
+             "indent_chars": 0,
+             "sections": {name: 0 for name in (cycles[0]["sections"] if cycles
+                                               else [name for name, _header in SECTIONS])}}
+    for cycle in cycles:
+        for field in ("prompt_chars", "comments_not_rendered", "saved_by_dropping_comments",
+                      "indent_chars"):
+            total[field] += cycle[field]
+        for name in total["sections"]:
+            total["sections"][name] += cycle["sections"][name]
+    return {"what": "H - the rendered prompt, section by section, and what a slimmer render "
+                    "would remove; never a row of the A-G comparison",
+            "cycles": cycles, "total": total}
+
+
+def symbolic_split(folds, lines):
+    """I, measured apart and reported as BLOCKED rather than as an eighth variant.
+
+    The split #122 story 13 names would keep the declarations of a group that does not fit. It
+    cannot be expressed through the retention seam: a COMPLETE read is one file proof with no
+    per-declaration map (`_entry` emits its text and no symbol list -- #130's open question), and
+    `Digest.evidence` has no contract for citing a sub-range of a complete read, so a split could
+    only ever widen or narrow what a proof means. What is measured is therefore what a split would
+    have had to work on: the units the cap dropped, how many are complete reads, how many
+    declarations they hold and how many characters they cost. The volume a split could recover is
+    `None` -- not 0, which would read as a measurement.
+    """
+    cycles = []
+    for index, cycle in enumerate(folds["A"]["cycles"]):
+        here = lines[index]["attempts"][0]["root"] if lines[index]["attempts"] else ""
+        held = {ref for unit in folds["A"]["kept"][index] for ref in unit["refs"]}
+        dropped = [unit for unit in folds["A"]["inputs"][index]
+                   if not any(ref in held for ref in unit["refs"])]
+        complete = [unit for unit in dropped if not unit.get("partial")]
+        cycles.append({
+            "cycle": cycle["cycle"], "cold_start": cycle["cold_start"],
+            "dropped_units": len(dropped), "dropped_complete_units": len(complete),
+            "dropped_extract_chars": sum(len(unit.get("content") or "") for unit in dropped),
+            "dropped_declarations": sum(len(unit_symbols(unit, here)) for unit in complete),
+            "recoverable_extract_chars": None})
+    total = {"dropped_units": 0, "dropped_complete_units": 0, "dropped_extract_chars": 0,
+             "dropped_declarations": 0, "recoverable_extract_chars": None}
+    for cycle in cycles:
+        for field in ("dropped_units", "dropped_complete_units", "dropped_extract_chars",
+                      "dropped_declarations"):
+            total[field] += cycle[field]
+    return {"status": "blocked",
+            "reason": "a complete read is one file proof with no per-declaration map, and "
+                      "`Digest.evidence` has no contract for citing a sub-range of it, so a split "
+                      "by symbol needs a product change before it can be measured as a variant "
+                      "(#130's open question)",
+            "cycles": cycles, "total": total}
+
+
+def _refs(units):
+    """The refs a cycle's kept units can be cited by, as a comparable tuple: the identity a
+    proposal uses, never the unit dicts themselves (two variants build equal units, not the same
+    objects, so `==` on the dicts would compare more than the report means)."""
+    return tuple(sorted(ref for unit in units for ref in unit["refs"]))
+
+
+def _brief(units):
+    """One side of a before/after example: what a proposal could cite, and what it would cost.
+    Paths, refs and character counts only -- never the code, which is not this report's to publish.
+    """
+    return [{"path": unit["path"], "refs": list(unit["refs"]), "chars": unit_chars(unit),
+             "partial": bool(unit.get("partial"))} for unit in units]
+
+
+def examples(folds, limit=3):
+    """Before/after pairs, cycle by cycle, wherever a variant kept something else than the control
+    -- the material #130 asks for so a decision can be tied to what would have changed."""
+    out = []
+    for name in VARIANTS[1:]:
+        shown = 0
+        for index, cycle in enumerate(folds[name]["cycles"]):
+            control = folds["A"]["cycles"][index]
+            if cycle["kept"] == control["kept"]:
+                continue
+            out.append({"cycle": cycle["cycle"], "variant": name,
+                        "before": _brief(folds["A"]["kept"][index]),
+                        "after": _brief(folds[name]["kept"][index])})
+            shown += 1
+            if shown >= limit:
+                break
+    return out
+
+
+def load_fixtures(path):
+    """The committed synthetic corpus, read from its declarative document.
+
+    It is fixture DATA, not a run output: every byte is written from the document, so nothing here
+    is a transcript an agent ever produced (CLAUDE.md forbids committing those). The document names
+    the spec's edge cases so a reader can see which one a cycle is for, and `materialise` turns it
+    into the corpus the fold reads -- the same fold an attested corpus goes through.
+    """
+    with open(path, encoding="utf-8") as fh:
+        document = json.load(fh)
+    if not isinstance(document.get("cycles"), list) or not document["cycles"]:
+        raise ValueError(f"{path} names no cycle to fold")
+    return document
+
+
+def _filler(chars):
+    """Deterministic content of exactly `chars` characters: a comment-only file, so it proves no
+    declaration and a size can be stated without a megabyte of literal in the fixture."""
+    if chars < 4:
+        raise ValueError("a filler read needs at least four characters")
+    return "# " + "-" * (chars - 3) + "\n"
+
+
+def _content(read):
+    if "content" in read:
+        return read["content"]
+    if "chars" in read:
+        return _filler(int(read["chars"]))
+    raise ValueError(f"a read of {read.get('path')!r} carries neither content nor chars")
+
+
+def _read_events(root, prefix, reads):
+    """One call series as a Claude transcript records it: one assistant message carrying every
+    read's tool_use, then each result with the file its `toolUseResult` attests."""
+    events = [{"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "id": f"{prefix}-{position}", "name": "Read",
+         "input": {"file_path": os.path.join(root, read["path"])}}
+        for position, read in enumerate(reads)]}}]
+    for position, read in enumerate(reads):
+        content = _content(read)
+        full = os.path.join(root, read["path"])
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as fh:
+            fh.write(content)
+        lines = content.count("\n") + 1
+        events.append({"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": f"{prefix}-{position}", "content": content}]},
+            "toolUseResult": {"type": "text", "file": {
+                "filePath": full, "content": content, "startLine": 1,
+                "numLines": lines, "totalLines": lines}}})
+    return events
+
+
+def materialise(document, workdir):
+    """Turn a declarative fixture into the corpus the fold reads, under `workdir`.
+
+    One directory per cycle (a task), one transcript per session (an attempt) and one shared root
+    holding the files the reads return -- the shape `series_lines` and `manifest_corpus` both
+    project, so a fixture fold is the same loop as an attested one rather than a second mechanism.
+    A session is a list of steps: a single read (`{"path", "content"|"chars"}`), a call series
+    (`{"series": [...]}`) which is what a **Knowledge Comment** can join into a group, and an
+    optional `comment` the digest attaches to the step before it.
+    """
+    workdir = str(workdir)
+    if (document.get("host") or "claude") != "claude":
+        raise ValueError("the fixture adapter writes Claude transcripts only")
+    root = os.path.join(workdir, document.get("root") or "repo")
+    lines = []
+    for index, cycle in enumerate(document["cycles"]):
+        run_dir = os.path.join(workdir, f"cycle-{index:02d}")
+        os.makedirs(run_dir, exist_ok=True)
+        attempts = []
+        for session in cycle["sessions"]:
+            events = [{"type": "user",
+                       "message": {"content": session.get("message") or "read the files"}}]
+            for step, read in enumerate(session.get("reads") or ()):
+                events += _read_events(root, f"c{step}", read.get("series") or [read])
+                if read.get("comment"):
+                    events.append({"type": "assistant", "message": {
+                        "id": f"m{step}",
+                        "content": [{"type": "text", "text": read["comment"]}]}})
+            transcript = os.path.join(run_dir, f"{session['id']}.jsonl")
+            with open(transcript, "w", encoding="utf-8") as fh:
+                fh.write("\n".join(json.dumps(event) for event in events))
+            attempts.append({"id": session["id"], "index": len(attempts), "root": root,
+                             "transcript": os.path.basename(transcript)})
+        lines.append({"task": cycle["name"], "run_dir": run_dir, "attempts": attempts,
+                      "resolved": None, "reply": None})
+    return lines
+
+
+def corpus_presence(lines):
+    """How much of the corpus the fold would read is actually on disk.
+
+    The attested traces are out of git by design (#129 AC4) and the reference run's attempt roots
+    were released, so a clean checkout holds the manifest and no bytes. Counting that here is what
+    keeps the report honest: a transcript that is not there is a MISSING INPUT, never a session
+    that avoided work, and `main` refuses to publish an A-G table over one.
+    """
+    counts = {"attempts": 0, "transcripts_present": 0, "transcripts_missing": 0,
+              "roots_present": 0, "roots_missing": 0}
+    for line in lines:
+        for attempt in line["attempts"]:
+            counts["attempts"] += 1
+            path = os.path.join(line["run_dir"], attempt["transcript"] or "")
+            if attempt["transcript"] and os.path.isfile(path):
+                counts["transcripts_present"] += 1
+            else:
+                counts["transcripts_missing"] += 1
+            if attempt["root"] and os.path.isdir(attempt["root"]):
+                counts["roots_present"] += 1
+            else:
+                counts["roots_missing"] += 1
+    return counts
+
+
+def load_corpus(args):
+    """The fold's inputs, the provenance a report may state, and the host their transcripts use.
+
+    Two sources, one shape: a declarative fixture document `materialise` writes into a work
+    directory, or the attested manifest read through `replay_vibe_digest.manifest_corpus`, which
+    verifies every hash it can and reports what it cannot find. Neither calls a model and neither
+    writes under the corpus.
+    """
+    if args.fixtures:
+        document = load_fixtures(args.fixtures)
+        workdir = args.workdir or tempfile.mkdtemp(prefix="te-130-")
+        source = {"kind": "fixtures", "path": os.path.abspath(args.fixtures),
+                  "cases": document.get("cases") or [], "cycles": len(document["cycles"]),
+                  "sessions": sum(len(cycle["sessions"]) for cycle in document["cycles"]),
+                  "workdir": workdir, "synthetic": True,
+                  "what": "declared edge cases, written from the document; not a run output"}
+        return materialise(document, workdir), source, (document.get("host") or "claude")
+    with open(args.manifest, encoding="utf-8") as fh:
+        manifest = json.load(fh)
+    root = args.root or os.path.dirname(os.path.abspath(args.manifest))
+    corpus = replay.manifest_corpus(manifest, root, args.run)
+    source = {"kind": "manifest", "path": os.path.abspath(args.manifest), "root": root,
+              "run": corpus["run"], "role": corpus["role"], "cell": corpus["cell"],
+              "series": corpus["key"], "declared": corpus["declared"],
+              "calls": corpus["calls"], "replies_present": corpus["replies_present"],
+              "what": "the counters the document attests; the traces themselves are out of git"}
+    return corpus["lines"], source, "vibe"
+
+
+def absent_document(source, presence):
+    """The report a missing corpus deserves: the counts, the remedy, and no variant figure.
+
+    Every A-G key is empty rather than zero. A zero would read as "this variant avoided no work",
+    which is a measurement; nothing here was measured, because the traces a fold needs are not in
+    the tree.
+    """
+    return {"schema": SCHEMA, "source": source, "presence": presence,
+            "window": SESSIONS, "budget": BUDGET,
+            "absence": {
+                "attested_attempts": presence["attempts"],
+                "missing_transcripts": presence["transcripts_missing"],
+                "missing_roots": presence["roots_missing"],
+                "message": "the attested traces are not on this machine, so no variant saw an "
+                           "input: the counters are absent, not zero",
+                "remedy": "run once with TE_KEEP_WORKSPACES=1 so the attempt roots and their "
+                          "transcripts survive the run (see #129 and #137)"},
+            "variants": {name: NAMES[name] for name in VARIANTS}, "separate": list(SEPARATE),
+            "cycles": [], "totals": {}, "cold_start": None, "later": None,
+            "recurrence_marginal": None, "guard": {}, "examples": [],
+            "slimming": None, "symbolic_split": None}
+
+
+def write_document(document, out):
+    """Write the one JSON document the ticket asks for: counters and examples, no transcript text.
+    To `--out/report.json` when a directory is named, to stdout when it is not."""
+    text = json.dumps(document, indent=1)
+    if not out:
+        print(text)
+        return None
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, "report.json")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return path
+
+
+def _figure(value):
+    """A measured figure, or `N/A` where the corpus cannot establish one -- never a 0 that would
+    read as a measurement."""
+    return "N/A" if value is None else value
+
+
+def _print(document, stream=None):
+    """The comparison, printed: what each variant kept and cost, per cycle and in total.
+
+    To `stream` -- `sys.stdout` when the document went to a file, `sys.stderr` when the document IS
+    stdout, so a caller that pipes the JSON still gets one JSON document and nothing else.
+    """
+    stream = stream or sys.stdout
+    source = document["source"]
+    print(f"source: {source['kind']} {source['path']}", file=stream)
+    if source["kind"] == "fixtures":
+        print(f"  {source['cycles']} cycles, {source['sessions']} sessions, cases: "
+              + "; ".join(source["cases"]), file=stream)
+    else:
+        print(f"  run {source['run']} ({source['role']}), cell {source['cell']}, "
+              f"declared {source['declared']}", file=stream)
+    print(f"window {document['window']} sessions, budget {document['budget']} chars per session",
+          file=stream)
+    print(f"inputs: {document['inputs']['checked']} sessions checked, "
+          f"{document['inputs']['differing']} differing; "
+          f"control differs from the product in {document['control_differs_from_the_product']} "
+          f"cycles", file=stream)
+    for cycle in document["cycles"]:
+        control = cycle["variants"]["A"]
+        print(f"cycle {cycle['cycle']} {cycle['name']}"
+              f"{' (cold start)' if cycle['cold_start'] else ''}: "
+              f"{len(cycle['sessions'])} session(s), window {cycle['window']}, "
+              f"{cycle['consolidated']['observations']} consolidated obs / "
+              f"{cycle['consolidated']['chars']} chars -> kept "
+              f"{control['kept']['observations']} / {control['kept']['chars']}, prompt "
+              f"{control['prompt_chars']} chars", file=stream)
+    print(f"{'variant':<46}{'kept':>6}{'refs':>6}{'sym':>5}{'chars':>8}{'lost':>6}"
+          f"{'recov':>7}{'prompt':>8}", file=stream)
+    for name in VARIANTS:
+        totals = document["totals"][name]
+        print(f"{name + ' ' + NAMES[name]:<46}{totals['observations']:>6}{totals['refs']:>6}"
+              f"{totals['symbols']:>5}{totals['extract_chars']:>8}"
+              f"{totals['lost']['observations']:>6}{totals['recovered']['observations']:>7}"
+              f"{totals['prompt_chars']:>8}", file=stream)
+    marginal = document["recurrence_marginal"]
+    print(f"F - G (recurrence's marginal contribution): "
+          f"{marginal['total']['observations']} observations, {marginal['total']['refs']} refs, "
+          f"{marginal['total']['symbols']} symbols, "
+          f"{marginal['total']['prompt_chars']} prompt chars, over "
+          f"{marginal['cycles_differing']}/{len(marginal['per_cycle'])} cycles", file=stream)
+    cold, later = document["cold_start"], document["later"]
+    print(f"cold start: {cold['cycles']} cycle(s), control prompt {cold['prompt_chars']} chars; "
+          f"later: {later['cycles']} cycle(s), control prompt {later['prompt_chars']} chars",
+          file=stream)
+    dropped = sum(document["guard"][name]["dropped_refs"] for name in VARIANTS)
+    resolving = sum(document["guard"][name]["dropped_refs_resolving"] for name in VARIANTS)
+    print(f"guard: {dropped} dropped refs ({resolving} still resolving), "
+          f"{sum(document['guard'][n]['symbols_checked'] for n in VARIANTS)} symbols asked, "
+          f"stale kept {_figure(document['guard']['A']['stale_kept'])} (A) / "
+          f"{_figure(document['guard']['F']['stale_kept'])} (F)", file=stream)
+    slimming = document["slimming"]
+    print(f"H, apart from the table: prompt {slimming['total']['prompt_chars']} chars, "
+          f"comments section {slimming['total']['sections']['comments']}, "
+          f"indentation {slimming['total']['indent_chars']}, without comments "
+          f"{slimming['total']['comments_not_rendered']} "
+          f"({slimming['total']['saved_by_dropping_comments']} saved)", file=stream)
+    split = document["symbolic_split"]
+    print(f"I, apart from the table: {split['status']} -- "
+          f"{split['total']['dropped_complete_units']} complete reads dropped, "
+          f"{split['total']['dropped_declarations']} declarations, "
+          f"{split['total']['dropped_extract_chars']} chars; recoverable "
+          f"{_figure(split['total']['recoverable_extract_chars'])}", file=stream)
+    print(f"examples: {len(document['examples'])} before/after pairs (paths, refs, characters)",
+          file=stream)
+
+
+def _print_absence(source, presence, stream=None):
+    stream = stream or sys.stdout
+    print(f"source: {source['kind']} {source['path']}", file=stream)
+    if source["kind"] == "manifest":
+        print(f"  run {source['run']} ({source['role']}), cell {source['cell']}, "
+              f"declared {source['declared']}", file=stream)
+        print(f"  corpus root {source['root']}", file=stream)
+    print(f"absent: {presence['transcripts_missing']} of {presence['attempts']} attested "
+          f"transcripts, {presence['roots_missing']} of {presence['attempts']} attempt roots",
+          file=stream)
+    print("no A-G figure is published: a corpus that is not there is not a corpus that avoided "
+          "work", file=stream)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--fixtures", help="a declarative fixture document to materialise and fold")
+    ap.add_argument("--manifest", help="the attested corpus manifest to fold (needs its traces)")
+    ap.add_argument("--root", help="where the manifest's corpus lives on this machine")
+    ap.add_argument("--run", help="which run of the manifest to fold, when it names several")
+    ap.add_argument("--workdir", help="where a fixture corpus is written (default: a temp dir)")
+    ap.add_argument("--out", help="directory for report.json (default: stdout)")
+    args = ap.parse_args(argv)
+    if bool(args.fixtures) == bool(args.manifest):
+        raise SystemExit("name exactly one corpus: --fixtures for the declared edge cases, "
+                         "--manifest for the attested one")
+
+    lines, source, host = load_corpus(args)
+    presence = corpus_presence(lines)
+    if not lines or presence["transcripts_missing"] or presence["roots_missing"]:
+        document = absent_document(source, presence)
+        write_document(document, args.out)
+        _print_absence(source, presence, stream=sys.stdout if args.out else sys.stderr)
+        raise SystemExit(
+            f"{presence['transcripts_missing']} of {presence['attempts']} attested transcripts "
+            f"and {presence['roots_missing']} of {presence['attempts']} attempt roots are missing: "
+            f"no variant saw an input, so no A-G figure is published (remedy: "
+            f"TE_KEEP_WORKSPACES=1, #129 AC4)")
+
+    document = report(lines, host=host, key=(source.get("series") or "replay"), source=source)
+    path = write_document(document, args.out)
+    _print(document, stream=sys.stdout if args.out else sys.stderr)
+    if path:
+        print(f"-> {path}")
+    if document["inputs"]["differing"] or document["control_differs_from_the_product"]:
+        raise RuntimeError("the variants did not see identical inputs, or A is not the product's "
+                           "retention: the comparison is void")
+    violations = {name: document["guard"][name]["violations"] for name in VARIANTS
+                  if document["guard"][name]["violations"]}
+    if violations:
+        raise RuntimeError(f"a variant made a refused proof citable: {violations}")
+    return 0
+
+
+if __name__ == "__main__":
+    main()

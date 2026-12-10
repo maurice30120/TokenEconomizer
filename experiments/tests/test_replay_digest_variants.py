@@ -22,8 +22,13 @@ import json
 import os
 import sys
 
+import pytest
+
 _TESTS = os.path.dirname(os.path.abspath(__file__))
 _SCRIPTS = os.path.join(os.path.dirname(_TESTS), "scripts")
+_FIXTURES = os.path.join(_TESTS, "fixtures", "digest-variants-cycles.json")
+_REPO = os.path.dirname(os.path.dirname(_TESTS))
+_MANIFEST = os.path.join(_REPO, "docs", "benchmark", "vibe-20261206", "manifest.json")
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 
@@ -339,3 +344,87 @@ def test_a_stale_proof_stays_unadmittable_under_every_variant(tmp_path):
     assert [result for result in verdicts["A"] if result[0] == "src/big.py"] == \
         [("src/big.py", True, "admitted")]
     assert any(result[0] == "src/store.py" for result in verdicts["B"])
+
+
+def test_H_and_I_are_reported_apart_from_the_A_G_table(tmp_path):
+    # H changes the render and I needs a product change, so neither is an eighth row: the report
+    # keeps them under their own keys and the comparison keeps seven variants (#130).
+    code = "def read(self):\n    return 1\ndef write(self):\n    return 2\n"
+    lines = _corpus(tmp_path, [("cold", [("s0", [("reads", [("src/store.py", code),
+                                                            ("src/other.py", "def go():\n"
+                                                                            "    return 0\n")]),
+                                                ("comment", "the store reads and writes")])]),
+                               ("warm", [("s1", [("read", "src/big.py", "x" * 15_960),
+                                                 ("read", "src/store.py", code)])])])
+    document = variants.report(lines)
+    assert document["separate"] == ["H", "I"]
+    assert set(document["totals"]) == set(variants.VARIANTS)
+    for cycle in document["cycles"]:
+        assert set(cycle["variants"]) == set(variants.VARIANTS)
+    assert set(document["slimming"]) == {"what", "cycles", "total"}
+    assert document["slimming"]["total"]["prompt_chars"] == document["totals"]["A"]["prompt_chars"]
+    # The one slimming this harness can render is the comments section: the product's own renderer
+    # on a digest whose units carry none, measured, not estimated.
+    assert document["slimming"]["total"]["comments_not_rendered"] > 0
+    assert document["slimming"]["total"]["sections"]["comments"] > 0
+    assert document["slimming"]["total"]["indent_chars"] > 0
+    assert document["symbolic_split"]["status"] == "blocked"
+    assert document["symbolic_split"]["total"]["recoverable_extract_chars"] is None
+    assert document["symbolic_split"]["total"]["dropped_declarations"] >= 1
+
+
+def test_materialise_builds_a_foldable_corpus_from_the_committed_fixtures(tmp_path):
+    # The committed fixture is the spec's edge cases, declared, not recorded: a run output would
+    # never be committed here. What is pinned is that the adapter turns it into a corpus the
+    # product folds, and that the four cases the ticket names are in it.
+    document = variants.load_fixtures(_FIXTURES)
+    assert set(document["cases"]) >= {"short sessions", "a single-session cold start",
+                                      "a session that saturates the cap",
+                                      "a cycle where nothing is dropped"}
+    lines = variants.materialise(document, tmp_path / "corpus")
+    assert len(lines) == len(document["cycles"])
+    assert all(line["attempts"] for line in lines)
+    assert all(os.path.isfile(os.path.join(line["run_dir"], attempt["transcript"]))
+               for line in lines for attempt in line["attempts"])
+    folds = variants.compare(lines)["folds"]
+    # The fixture really does exercise both sides of #122 story 12: a cycle that fits and one that
+    # saturates, and a saturating one where a variant recovers what the product drops.
+    assert any(cycle["lost"]["observations"] == 0 for cycle in folds["A"]["cycles"])
+    assert any(cycle["lost"]["observations"] > 0 for cycle in folds["A"]["cycles"])
+    assert any(cycle["recovered"]["observations"] > 0
+               for cycle in folds["F"]["cycles"]), "no variant recovers anything"
+    assert any(cycle["consolidated"]["observations"] > 2 for cycle in folds["A"]["cycles"])
+
+
+def test_the_command_line_publishes_one_document_on_the_committed_fixtures(tmp_path):
+    out = tmp_path / "out"
+    assert variants.main(["--fixtures", _FIXTURES, "--workdir", str(tmp_path / "corpus"),
+                          "--out", str(out)]) == 0
+    text = (out / "report.json").read_text(encoding="utf-8")
+    document = json.loads(text)
+    assert document["absence"] is None and document["source"]["synthetic"] is True
+    assert set(document["totals"]) == set(variants.VARIANTS)
+    assert document["inputs"]["differing"] == 0
+    assert document["control_differs_from_the_product"] == 0
+    # Counters and examples only: the document carries paths, refs and characters, never the code
+    # or the messages the sessions held.
+    assert "return 1" not in text and "read the files" not in text
+    assert document["examples"]
+
+
+def test_a_corpus_without_its_traces_is_a_named_absence_never_a_zero(tmp_path):
+    # The attested manifest is in git and its traces are not (#129 AC4), so a clean checkout can
+    # name exactly what is missing -- and must not publish an A-G table over nothing, where every
+    # counter would read as work a variant avoided.
+    out = tmp_path / "out"
+    with pytest.raises(SystemExit) as exit_info:
+        variants.main(["--manifest", _MANIFEST, "--root", str(tmp_path / "absent"),
+                       "--out", str(out)])
+    document = json.loads((out / "report.json").read_text(encoding="utf-8"))
+    assert document["absence"]["missing_transcripts"] == 28
+    assert document["absence"]["missing_roots"] == 28
+    assert document["cycles"] == [] and document["totals"] == {}
+    assert document["slimming"] is None and document["symbolic_split"] is None
+    message = str(exit_info.value)
+    assert "28 of 28 attested transcripts" in message
+    assert "TE_KEEP_WORKSPACES=1" in message
