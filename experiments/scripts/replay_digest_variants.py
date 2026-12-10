@@ -64,7 +64,7 @@ from tokeneconomizer.knowledge.digest import (BUDGET, SESSIONS, Digest, _catalog
                                               _retain, citable, session_unit, unit_chars)
 from tokeneconomizer.knowledge.distiller import (COMMENTS_HEADER, DIGEST_HEADER, EXCERPTS_HEADER,
                                                  SIGNALS_HEADER)
-from tokeneconomizer.knowledge.proof import symbol_proofs_in
+from tokeneconomizer.knowledge.proof import symbol_proofs_in, verify_proof
 from tokeneconomizer.knowledge.provenance import Scope
 from tokeneconomizer.knowledge.stage import Knowledge
 
@@ -361,7 +361,7 @@ def fold_cycles(lines, variant, host="claude", key="replay", shown=None):
     stage = Knowledge(key, runner=None, model="replay")
     stage.digest = digest
     already = set(shown or ())
-    cycles, inputs, kept_units = [], [], []
+    cycles, inputs, kept_units, windows = [], [], [], []
     for index, line in enumerate(lines):
         root = line["attempts"][0]["root"] if line["attempts"] else ""
         sessions, consolidated = [], []
@@ -388,10 +388,11 @@ def fold_cycles(lines, variant, host="claude", key="replay", shown=None):
         })
         inputs.append(consolidated)
         kept_units.append(mine)
+        windows.append(list(digest.sessions))
         already |= _showing([unit for session in digest.sessions for unit in session["units"]
                              if citable(unit)], root)
     return {"variant": variant, "cycles": cycles, "digest": digest, "stage": stage,
-            "inputs": inputs, "kept": kept_units}
+            "inputs": inputs, "kept": kept_units, "windows": windows}
 
 
 def _identity(unit):
@@ -554,3 +555,79 @@ def marginal(folds):
         total["prompt_chars"] += row["prompt_chars"]
     differing = sum(1 for row in per_cycle if any(row["kept"].values()) or row["prompt_chars"])
     return {"delta": "F - G", "per_cycle": per_cycle, "total": total, "cycles_differing": differing}
+
+
+def _candidate_symbols(unit, root):
+    """The names worth asking a unit to prove: the declarations it holds, each also in the short
+    form a proposal may write (which is where `symbol-ambiguous` lives), plus one name no file
+    declares. Asking only the names a unit proves would never exercise a refusal."""
+    names = unit_symbols(unit, root)
+    short = [name.rsplit(".", 1)[-1] for name in names]
+    return sorted(set(names) | set(short) | {"not-a-declaration-anywhere"})
+
+
+def _session_digest(units, session_id="window"):
+    """A digest holding exactly these units, to ask `evidence` what the FULL material would prove:
+    the comparison the guard needs, built from the product's own digest class."""
+    return Digest([{"id": f"{session_id}/0", "session": session_id,
+                    "sequences": [{"index": 0, "message": ""}], "units": list(units)}])
+
+
+def refusal_guard(lines, folds, variant):
+    """Whatever a variant kept or dropped, no proof it was not entitled to.
+
+    Two things are checked, cycle by cycle, against the digest a variant actually rendered:
+
+    * every ref its retention DROPPED is `out-of-digest` for it, so nothing it kept quiet about can
+      be cited -- `Digest.evidence` is the arbiter, never `_shown`, which does not gate citation;
+    * every `(ref, symbol)` it resolves is one the FULL consolidated material resolves too, so
+      choosing which observations to show never turns into proving a declaration the session did
+      not read. A variant can only ever resolve less than the full material -- that is what
+      selection means -- and any excess is a violation.
+
+    `stale_kept` counts the kept units whose proof no longer verifies in the corpus tree, and is
+    `None` when the tree is not on disk: a missing root is not a stale proof, and this counter is
+    never allowed to read as one (the traces are out of git, #129 AC4).
+    """
+    cycles = folds[variant]["cycles"]
+    roots = [line["attempts"][0]["root"] if line["attempts"] else "" for line in lines]
+    counts = {"cycles": len(cycles), "dropped_refs": 0, "dropped_refs_resolving": 0,
+              "symbols_checked": 0, "resolved_more_than_the_digest_would": 0,
+              "stale_kept": 0 if cycles else None, "roots_present": 0, "violations": []}
+    for index, cycle in enumerate(cycles):
+        here = roots[index]
+        digest = Digest(folds[variant]["windows"][index])
+        full = _session_digest(folds[variant]["inputs"][index])
+        held = {ref for session in digest.sessions for unit in session["units"]
+                for ref in unit["refs"]}
+        for unit in folds[variant]["inputs"][index]:
+            for ref in unit["refs"]:
+                if ref in held:
+                    continue
+                counts["dropped_refs"] += 1
+                evidence = digest.evidence({"ref": ref}, here)[0]
+                if evidence is not None:
+                    counts["dropped_refs_resolving"] += 1
+                    counts["violations"].append({"cycle": cycle["cycle"], "ref": ref,
+                                                 "what": "a dropped ref still resolves"})
+            for ref in unit["refs"]:
+                if ref not in held:
+                    continue
+                for symbol in _candidate_symbols(unit, here):
+                    counts["symbols_checked"] += 1
+                    mine = digest.evidence({"ref": ref, "symbol": symbol}, here)
+                    whole = full.evidence({"ref": ref, "symbol": symbol}, here)
+                    if mine[0] is not None and whole[0] is None:
+                        counts["resolved_more_than_the_digest_would"] += 1
+                        counts["violations"].append({"cycle": cycle["cycle"], "ref": ref,
+                                                     "symbol": symbol, "what": "resolves what "
+                                                     "the full material refuses"})
+        if here and os.path.isdir(here):
+            counts["roots_present"] += 1
+            counts["stale_kept"] += sum(1 for unit in folds[variant]["kept"][index]
+                                        if not verify_proof(unit.get("origin") or here,
+                                                            unit.get("proof") or {}))
+        else:
+            # A cycle whose tree is gone cannot say whether its proofs are stale. N/A, never 0.
+            counts["stale_kept"] = None
+    return counts

@@ -30,6 +30,7 @@ if _SCRIPTS not in sys.path:
 import replay_digest_variants as variants
 import replay_vibe_digest as replay
 from tokeneconomizer.knowledge.digest import BUDGET, Digest, session_unit, unit_chars
+from tokeneconomizer.knowledge.stage import Knowledge
 
 
 def _write(root, rel, content):
@@ -265,3 +266,76 @@ def test_the_cold_start_is_the_first_cycle_and_later_cycles_are_named(tmp_path):
     assert report["cold_start"]["cycles"] == 1 and report["later"]["cycles"] == 2
     assert report["cold_start"]["prompt_chars"] > 0
     assert report["later"]["prompt_chars"] > report["cold_start"]["prompt_chars"]
+
+
+def test_no_variant_makes_a_dropped_ref_citable(tmp_path):
+    # The refusal guard (#130, AC bullet 7): whatever a variant drops must be out of ITS digest,
+    # because `Digest.evidence` -- not `_shown` -- is what decides whether a proposal may cite it.
+    lines = _corpus(tmp_path, [("cold", [("s0", [("read", "src/big.py", "x" * 15_900),
+                                                ("read", "src/small.py", "y" * 900)])])])
+    folds = variants.compare(lines)["folds"]
+    for name in variants.VARIANTS:
+        guard = variants.refusal_guard(lines, folds, name)
+        assert guard["dropped_refs"] == 1, name            # one of the two reads was dropped
+        assert guard["dropped_refs_resolving"] == 0, name
+        assert guard["violations"] == [], name
+        assert guard["symbols_checked"] > 0, name
+
+
+def test_no_variant_resolves_a_symbol_the_digest_would_not(tmp_path):
+    # Recovery may change WHICH units a proposal can cite, never whether a given unit proves what
+    # it did not: a symbol the full material refuses stays refused under every variant.
+    code = "def read(self):\n    return 1\ndef write(self):\n    return 2\n"
+    lines = _corpus(tmp_path, [("cold", [("s0", [("read", "src/store.py", code)])])])
+    folds = variants.compare(lines)["folds"]
+    for name in variants.VARIANTS:
+        guard = variants.refusal_guard(lines, folds, name)
+        assert guard["resolved_more_than_the_digest_would"] == 0, name
+        # Two declarations, their short forms (the same here) and one name nothing declares:
+        # the refusal side has to be asked, or the check only ever confirms what resolves.
+        assert guard["symbols_checked"] == 3 * 1, name
+    digest = folds["A"]["digest"]
+    stage = Knowledge("store", runner=None, model="replay")
+    stage.digest = digest
+    stage.workspace = str(tmp_path)
+    ref = digest.sessions[0]["units"][0]["refs"][0]
+    assert stage._admit({"id": "m", "claim": "the store reads",
+                         "sources": [{"ref": ref, "symbol": "read"}]})[0] is True
+
+
+def test_a_stale_proof_stays_unadmittable_under_every_variant(tmp_path):
+    # A variant can keep a unit today's retention would drop, so it can put more proofs in front of
+    # admission -- and admission must still refuse every one whose code moved after the read. The
+    # file read in both cycles recurs, so B and F rank it first in the saturating one.
+    code = "def read(self):\n    return 1\n"
+    lines = _corpus(tmp_path, [("cold", [("s0", [("read", "src/store.py", code)])]),
+                               ("warm", [("s1", [("read", "src/big.py", "x" * 15_960),
+                                                 ("read", "src/store.py", code)])])])
+    folds = variants.compare(lines)["folds"]
+    _write(tmp_path, "src/store.py", code + "# moved after the read\n")
+    verdicts = {}
+    for name in variants.VARIANTS:
+        digest = folds[name]["digest"]
+        stage = Knowledge("store", runner=None, model="replay")
+        stage.digest = digest
+        stage.workspace = str(tmp_path)
+        verdicts[name] = []
+        for session in digest.sessions:
+            for unit in session["units"]:
+                for ref in unit["refs"]:
+                    admitted, reason = stage._admit(
+                        {"id": f"m-{name}-{ref}", "claim": "the store reads",
+                         "sources": [{"ref": ref}]})
+                    verdicts[name].append((unit["path"], admitted, reason))
+    for name in variants.VARIANTS:
+        moved = [result for result in verdicts[name] if result[0] == "src/store.py"]
+        assert moved, name
+        assert all(result[1:] == (False, "stale-proof") for result in moved), name
+    # The guard counts what a variant kept that no longer verifies; it is a measurement, and the
+    # admission above is what enforces it.
+    assert variants.refusal_guard(lines, folds, "A")["stale_kept"] == 1
+    # Keeping a proof is not proving it: the variant that ranks the moved file first keeps it and
+    # still cannot admit it, while the untouched file it dropped is admitted by the control.
+    assert [result for result in verdicts["A"] if result[0] == "src/big.py"] == \
+        [("src/big.py", True, "admitted")]
+    assert any(result[0] == "src/store.py" for result in verdicts["B"])
