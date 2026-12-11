@@ -112,6 +112,21 @@ RESTART="${RESTART:-1}"
 DRYRUN="${DRYRUN:-0}"
 ON_FAIL="${ON_FAIL:-continue}"
 
+# The launch mode (#157). `campaign` is the default and the only mode a published result can
+# come from: the lane must be qualified for a campaign AND the pre-execution plan must
+# authorize exactly the cells this sweep enumerates. `development` exercises a combination
+# nobody has qualified yet -- announced before the first cell with the matrix's own reason,
+# rows marked qualification=development under <arm>--development, and excluded from the
+# official index. It is NOT a Docker qualification, it opens no campaign, and it relaxes no
+# prerequisite, no isolation rule and no budget.
+MODE="${MODE:-campaign}"
+case "$MODE" in
+  campaign)     DEVELOPMENT_ARGS=(); QUAL_MODE="--campaign"; PLAN_MODE="--campaign" ;;
+  development)  DEVELOPMENT_ARGS=(--development); QUAL_MODE="--development"
+                PLAN_MODE="--development" ;;
+  *) echo "!! MODE='$MODE' is not a launch mode (campaign|development)" >&2; exit 2 ;;
+esac
+
 case "$DOMAIN" in
   swebench) TASKS_FILE="${TASKS_FILE:-${TOKENECONOMIZER_SWEBENCH_TASKS:-}}" ;;
   webbench) TASKS_FILE="${TASKS_FILE:-${TOKENECONOMIZER_WEBBENCH_TASKS:-}}" ;;
@@ -184,7 +199,7 @@ if [[ -n "${BENCHMARK_PROTOCOL:-}" ]]; then
 fi
 if ! PLAN_RAW="$("$PY" "$HERE/../sweep_plan.py" --domain "$DOMAIN" "${WORKLOAD_ARGS[@]}" \
       "${ARM_ARGS[@]}" "${REPO_ARGS[@]}" --seeds $SEEDS --format cells "${LANE_ARGS[@]}" \
-      "${PROTOCOL_ARGS[@]}")"; then
+      "${PROTOCOL_ARGS[@]}" "${DEVELOPMENT_ARGS[@]}")"; then
   echo "!! could not plan the sweep (see the error above)" >&2
   exit 2
 fi
@@ -202,7 +217,8 @@ echo "[main_sweep] cells=${#PLAN[@]} seeds='$SEEDS' runner=$RUNNER skip_done=$SK
 # --limit must be forwarded or the estimate describes the FULL stream while the run is
 # capped.
 "$PY" "$HERE/../sweep_plan.py" --domain "$DOMAIN" "${WORKLOAD_ARGS[@]}" "${ARM_ARGS[@]}" \
-  "${REPO_ARGS[@]}" --seeds $SEEDS --limit "$LIMIT" --format estimate | sed 's/^/[main_sweep] /'
+  "${REPO_ARGS[@]}" --seeds $SEEDS --limit "$LIMIT" --format estimate \
+  "${DEVELOPMENT_ARGS[@]}" | sed 's/^/[main_sweep] /'
 
 # The qualification verdict, printed BEFORE anything is spent and before the DRYRUN branch,
 # so `DRYRUN=1` shows what the lane is worth as well as what it would cost (#148). It is
@@ -218,7 +234,29 @@ te_check_routing "$AGENT"
 # separate gates this launcher does not open. Asked here, where the money is -- a DRYRUN
 # reaches neither this line nor a cell.
 if [[ "${DRYRUN:-0}" != "1" && "$RUNNER" != "stub" ]]; then
-  te_check_qualification "$AGENT" "${RUNNER:-stub}" --campaign || exit 2
+  te_check_qualification "$AGENT" "${RUNNER:-stub}" "$QUAL_MODE" || exit 2
+fi
+
+# The pre-execution plan (#151) as a condition of a campaign (#157): a missing, incomplete,
+# inconsistent or refused document stops the sweep HERE, before the first cell and before any
+# paid call -- and so does a document that does not cover the cells this sweep enumerates.
+# The scope is read off the plan itself (arms, repositories, seeds of the cells above) rather
+# than restated, so a sweep of six repositories cannot pass for a one-repository pilot.
+PLAN_SCOPE_ARGS=()
+if ((${#PLAN[@]})); then
+  mapfile -t PLAN_ARMS  < <(printf '%s\n' "${PLAN[@]}" | cut -f1 | sort -u)
+  mapfile -t PLAN_REPOS < <(printf '%s\n' "${PLAN[@]}" | cut -f2 | sort -u)
+  mapfile -t PLAN_SEEDS < <(printf '%s\n' "${PLAN[@]}" | cut -f3 | sort -u)
+  PLAN_SCOPE_ARGS=(--arms "${PLAN_ARMS[@]}" --seeds "${PLAN_SEEDS[@]}"
+                   --repository "${PLAN_REPOS[@]}")
+fi
+# `--seeds`/`--repository` take a list; `--arms` takes the cell names. A DRYRUN prints the
+# verdict instead of dying on it: it spends nothing, and "visible before any campaign" means
+# visible, not silent.
+if [[ "${DRYRUN:-0}" == "1" ]]; then
+  te_check_campaign_plan --report-only "${PLAN_SCOPE_ARGS[@]}"
+elif [[ "$RUNNER" != "stub" ]]; then
+  te_check_campaign_plan "$PLAN_MODE" "${PLAN_SCOPE_ARGS[@]}" || exit 2
 fi
 
 # Copilot only: confirm the subscription actually serves this MODEL and that it accepts a
@@ -315,6 +353,7 @@ for line in "${PLAN[@]}"; do
       --arm "$arm" --agent "$AGENT" --repo "$repo" --seed "$seed" --limit "$LIMIT" \
       --adapter "$DOMAIN" --tasks-file "$TASKS_FILE" "${WORKLOAD_ARGS[@]}" \
       --results-root "$DEST" --runner "$RUNNER" "${PROTOCOL_ARGS[@]}" \
+      "${DEVELOPMENT_ARGS[@]}" \
       --model "$MODEL" --optimizer-model "$AGENT" --fresh "${RESTART_ARGS[@]}"; then
     RAN=$((RAN + 1))
   else

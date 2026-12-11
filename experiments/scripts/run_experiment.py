@@ -238,7 +238,13 @@ class StubRunner:
         return row, run_dir_path
 
 
-def require_qualified_lane(agent, spec, configuration):
+# The mark a development run (#157) carries in its rows, its arm directory and the index.
+# One spelling, shared with `aggregate.py`, so a report filters on a value rather than on a
+# naming convention it has to reverse-engineer.
+DEVELOPMENT = "development"
+
+
+def require_qualified_lane(agent, spec, configuration, development=False):
     """Refuse a lane the qualification matrix does not attest (#148, `benchmark.md` §4.5).
 
     This is the driver's chokepoint: every launcher and every lane goes through `load_runner`,
@@ -259,6 +265,14 @@ def require_qualified_lane(agent, spec, configuration):
 
     Nothing here falls back to the host: a refusal is a `SystemExit`, before the harness is
     imported, so no CLI is started and no model call is made.
+
+    `development` is #157's mode, and it asks the SAME question: `campaign=True` is still
+    passed, so the matrix answers the strictest one, and the flag only decides what a "this
+    lane is not qualified" answer means. With it, such a lane is exercised under a loud
+    announcement carrying the matrix's own reason; without it -- the default -- the lane is
+    refused as a campaign. It never converts a synthetic runner, a lane with no row, an
+    ambiguous lane, a missing attestation or versions that moved: those are not modes, they
+    are the absence of a lane.
     """
     from te_bench import qualification
 
@@ -268,15 +282,113 @@ def require_qualified_lane(agent, spec, configuration):
         return None
     try:
         return qualification.require_qualified(agent=agent, runner=spec,
-                                               configuration=configuration, campaign=True)
+                                               configuration=configuration, campaign=True,
+                                               development=development)
     except qualification.QualificationRefusal as refusal:
+        if refusal.development:
+            # Before any runner is built, any container is started and any model is called:
+            # what is missing, that it is still missing, and what this run is worth.
+            key = refusal.lane or qualification.Lane(agent, spec, configuration).key
+            print(f"!! [development] {key} is NOT qualified: {refusal}", file=sys.stderr)
+            print(f"!! [development] it runs because development mode was selected "
+                  f"explicitly; its rows carry qualification={DEVELOPMENT}, land under "
+                  f"<arm>--{DEVELOPMENT}, and stay out of the official aggregates. This is "
+                  f"not a Docker qualification and it opens no campaign.", file=sys.stderr)
+            return None
         raise SystemExit(
             f"{refusal.code}: {refusal}\n"
             f"(`python3 -m te_bench.qualification --manifest` lists what IS attested, and "
-            f"experiments/qualification.json is where a row would have to be added.)")
+            f"experiments/qualification.json is where a row would have to be added. An "
+            f"unqualified combination can be exercised with --development, which marks its "
+            f"results as not campaign-qualified.)")
 
 
-def load_runner(spec, agent, model=None, scaffold=None, arm=None, protocol=None):
+def lane_configuration(protocol=None):
+    """The matrix configuration a run is filed under: the ROUTE's answer, never a guess.
+
+    `historical-no-plugin` (#154/#155) and `historical-host` are two lanes with two rows, so
+    the selection decides which one is asked about. One helper, because the gate and the
+    durable marker of a development run must not be able to disagree.
+    """
+    from te_bench import comparative
+
+    return comparative.PROTOCOL if protocol else comparative.HISTORICAL_CONFIGURATION
+
+
+def write_development_marker(arm_root, arm, repo, seed, agent, runner, protocol=None):
+    """State, beside the rows, what authorized this development cell (#157).
+
+    `_development.json` sits next to `_streams` in the cell root and carries the same verdict
+    the gate announced: the lane, the matrix's own refusal code and reason, and the fact that
+    this run is NOT campaign-qualified. Reading it is how a reader of one cell answers "what
+    let this run happen?" without inferring it from a directory name.
+
+    The decision is read again from the one decider rather than carried out of the gate: it is
+    a document, the read costs nothing, and a second copy of the rule is what this repository
+    refuses to keep.
+    """
+    from te_bench import qualification
+
+    decision = qualification.decide(agent=agent, runner=runner,
+                                    configuration=lane_configuration(protocol),
+                                    campaign=True, development=True)
+    document = {
+        "qualification": DEVELOPMENT,
+        "campaign_qualified": False,
+        "lane": decision.lane,
+        "code": decision.code,
+        "detail": decision.detail,
+        "matrix": os.path.basename(qualification.MATRIX_PATH),
+        "arm": arm, "repo": repo, "seed": seed,
+        "note": ("a development run is not a Docker qualification and not a campaign row: it "
+                 "is excluded from the official index (aggregate.py) unless asked for"),
+    }
+    os.makedirs(arm_root, exist_ok=True)
+    path = os.path.join(arm_root, "_development.json")
+    with open(path, "w", encoding="utf-8") as stream:
+        json.dump(document, stream, indent=2)
+    return path
+
+
+def require_campaign_plan(arm, seed=None, repository="", protocol=None, development=False,
+                          plan_path=None):
+    """Refuse a campaign the pre-execution plan (#151) does not authorize (#157).
+
+    The verdict is asked ONCE, of `te_harness.campaign_plan.require`, by the driver, the
+    launchers and the planner, and it is asked BEFORE a runner exists: a missing, incomplete,
+    inconsistent or refused plan stops the run while it still costs nothing. `approved` alone
+    is not enough -- the arms, the seed, the pilot repository, the conversation rule and the
+    plugin version this cell is about must be inside the scope and the versions the document
+    validated, because a completeness verdict is not an approval of THIS execution.
+
+    A development run does not consult it: this document authorizes a campaign, and a
+    development run is not one (it is announced, marked and excluded instead). `plan_path`
+    names another document -- the driver never falls back to a second one by itself.
+    """
+    from te_bench import comparative
+    from te_harness import campaign_plan
+
+    if development:
+        print(f"!! [development] the campaign plan is NOT consulted: this run is not a "
+              f"campaign, so no plan authorizes it and none is written against it",
+              file=sys.stderr)
+        return None
+    conversations = comparative.CONVERSATIONS_PER_TASK if protocol else None
+    try:
+        return campaign_plan.require(
+            plan_path or campaign_plan.PLAN_PATH,
+            arms=(arm,) if arm else (), seeds=(seed,) if seed is not None else (),
+            repository=repository or "", conversations=conversations)
+    except campaign_plan.PlanRefused as refused:
+        raise SystemExit(
+            f"{refused.code}: {refused}\n"
+            f"(docs/benchmark/campaign-plan-151/plan.json is the document a campaign is "
+            f"authorized by; an unqualified combination to exercise does not need it -- run "
+            f"with --development, which marks the results as not campaign-qualified.)")
+
+
+def load_runner(spec, agent, model=None, scaffold=None, arm=None, protocol=None, seed=None,
+                repo="", development=False, plan_path=None):
     """`spec` is 'stub' or 'module.path:factory' -> AgentRunner.
 
     The factory is offered the `--agent` label first and called zero-arg only if it does
@@ -299,11 +411,8 @@ def load_runner(spec, agent, model=None, scaffold=None, arm=None, protocol=None)
     #154/#155 is a lane like any other: `te_bench.comparative` never decides whether a lane may
     run, and nothing here is exempt from the matrix.
     """
-    from te_bench import comparative
-
-    configuration = (comparative.PROTOCOL if protocol
-                     else comparative.HISTORICAL_CONFIGURATION)
-    require_qualified_lane(agent, spec, configuration)
+    configuration = lane_configuration(protocol)
+    require_qualified_lane(agent, spec, configuration, development=development)
     if spec == "stub":
         if scaffold:
             # The stub runs no agent and installs nothing, so a "scaffold" row from it
@@ -311,6 +420,12 @@ def load_runner(spec, agent, model=None, scaffold=None, arm=None, protocol=None)
             print(f"[runner stub] scaffold {scaffold!r} NOT installed -- "
                   f"synthetic rows, for wiring checks only")
         return StubRunner(agent)
+    # The pre-execution plan (#151) before the factory is imported: a campaign runs only on
+    # the scope and versions a validated document states (#157). A development run is not a
+    # campaign and says so instead of borrowing the authority of a document it is not covered
+    # by -- `require_campaign_plan` announces that and returns.
+    require_campaign_plan(arm=arm, seed=seed, repository=repo, protocol=protocol,
+                          development=development, plan_path=plan_path)
     if ":" not in spec:
         raise SystemExit(f"--runner must be 'stub' or 'module:factory', got {spec!r}")
     mod_name, fac_name = spec.split(":", 1)
@@ -667,6 +782,24 @@ def main():
                          "<results-root>/_restarts/ and run the series again from the "
                          "beginning in an empty one (the honest way to relaunch an "
                          "interrupted series: see restart_cell)")
+    ap.add_argument("--development", action="store_true",
+                    help="run an UNQUALIFIED agent/runner/configuration combination as a "
+                         "DEVELOPMENT run (#157): the absence of qualification is announced "
+                         "before anything is built, every row carries "
+                         "qualification=development, the results land under "
+                         "<arm>--development, and aggregate.py keeps them out of the official "
+                         "index. It converts only the 'not qualified' refusals -- a synthetic "
+                         "runner, a lane with no matrix row, an ambiguous lane, a missing "
+                         "attestation and versions that moved stay refused -- it does not "
+                         "fall back to the host, it substitutes no runner, and it is not a "
+                         "Docker qualification. Without this flag a campaign is strict, and it "
+                         "also needs the pre-execution plan to authorize it.")
+    ap.add_argument("--campaign-plan", metavar="PATH", default=None,
+                    help="the pre-execution plan a CAMPAIGN is authorized by (#151/#157); "
+                         "defaults to docs/benchmark/campaign-plan-151/plan.json. A missing, "
+                         "incomplete, inconsistent or refused plan stops the run before a "
+                         "runner is created, and the cell must fall inside its scope and "
+                         "versions. A --development run does not consult it.")
     ap.add_argument("--benchmark-protocol", metavar="NAME", default=None,
                     help="EXPLICIT protocol selection (#154/#155): 'historical-no-plugin' "
                          "runs one of the four comparative arms on the historical harness, one "
@@ -769,6 +902,12 @@ def main():
     # arm subdir, so the aggregator indexes them as a separate arm and never mixes them
     # with the cold cells of the same arm name.
     arm_dir = f"{args.arm}--{protocol_tag}" if protocol_tag else args.arm
+    if args.development:
+        # The development mark comes LAST so the markers compose: a tagged run stacks them
+        # (`<arm>--warm-stock-v1--development`) and `aggregate.is_development_arm` reads the
+        # last segment. Structural is the point -- a development cell must never be indexed
+        # as the campaign cell it exercises a combination of.
+        arm_dir = f"{arm_dir}--{DEVELOPMENT}"
     arm_root = os.path.join(args.results_root, arm_dir, cell)
 
     # --restart archives the EXISTING cell BEFORE anything is restored into it: doing it
@@ -781,6 +920,14 @@ def main():
             print(f"[restart] series root moved aside -> {archived}")
             print("[restart] the series starts from task 0 with empty state; the old "
                   "trials stay on disk, outside the compared trajectory")
+
+    if args.development:
+        # Beside the rows, before the first one exists: what authorized this cell (#157).
+        # After --restart archived the old root, so the marker describes THIS run.
+        marker = write_development_marker(arm_root, args.arm, args.repo or repo_tag, args.seed,
+                                          args.agent, args.runner, protocol=protocol)
+        print(f"!! [development] marked -> {marker} (qualification={DEVELOPMENT}, not "
+              f"campaign-qualified)", file=sys.stderr)
 
     if warm:
         # The stock gate fires BEFORE any runner is built (a paid preflight must not run
@@ -805,7 +952,8 @@ def main():
 
     adapter = load_adapter(args.adapter, args.tasks_file, args.repo)
     runner = load_runner(args.runner, args.agent, args.model, arm.scaffold,
-                         arm=args.arm, protocol=protocol)
+                         arm=args.arm, protocol=protocol, seed=args.seed, repo=args.repo,
+                         development=args.development, plan_path=args.campaign_plan)
     if config.knowledge.enabled:
         # Before the first paid task: a runner with no delivery channel would file this
         # arm's rows as a Knowledge cell that never injected anything.
@@ -896,6 +1044,11 @@ def main():
                     opt_tokens, reason = econ.after_task(task, row, saved_dir, srow)
                 row.setdefault("seed", args.seed)
                 row.setdefault("run_dir", saved_dir)
+                if args.development:
+                    # The durable, per-row mark (#157): a development row is real, and it is
+                    # not campaign-qualified. `aggregate.py` carries the same value in its
+                    # `qualification` column, and keeps these arms out of the official index.
+                    row["qualification"] = DEVELOPMENT
                 if protocol_tag:
                     # Explicit protocol identity on every tagged row (the warm mode and
                     # the pair's baseline arm): these results are never aggregated or

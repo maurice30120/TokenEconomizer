@@ -140,7 +140,7 @@ def group_sizes(domain, manifest=None):
     return {g: len(ids) for g, ids in workloads.runnable_instances(domain).items()}
 
 
-def qualification_for(agent, runner="", configuration=None, protocol=None):
+def qualification_for(agent, runner="", configuration=None, protocol=None, development=False):
     """The lane's verdict, from `te_bench/qualification.py` (#148, `benchmark.md` §4.5).
 
     The planner is the launcher's offline twin, so it has to reach the SAME verdict as
@@ -151,6 +151,10 @@ def qualification_for(agent, runner="", configuration=None, protocol=None):
     about: `historical-no-plugin` and the historical `historical-host` are two configurations
     with two rows. Routing first, identity second -- otherwise the plan would read whichever
     row happens to exist.
+
+    The question is the campaign one, and `development` (#157) decides what its "not
+    qualified" answer means -- exactly as in `run_experiment.load_runner`, because this is
+    the same decision read by a second surface.
     """
     from te_bench import comparative, qualification
 
@@ -159,10 +163,39 @@ def qualification_for(agent, runner="", configuration=None, protocol=None):
     elif not configuration:
         configuration = comparative.HISTORICAL_CONFIGURATION
     return qualification.decide(agent=agent, runner=runner, configuration=configuration,
-                                campaign=True)
+                                campaign=True, development=development)
 
 
-def resolve_arms(domain, arms, agent=None, runner=None, protocol=None):
+def _synthetic(args):
+    """Whether this plan drives the stub: it runs no agent, so it is not a campaign either."""
+    return (args.runner or f"te_harness.{args.domain}:make_runner") == "stub"
+
+
+def require_campaign_plan(arms, seeds, plan_path=None, development=False):
+    """The pre-execution plan (#151) a campaign is authorized by, or a refusal (#157).
+
+    The offline twin asks exactly what `run_experiment.require_campaign_plan` asks, so a plan
+    that would stop the first cell stops the enumeration instead -- before a launcher has
+    looped over anything. Arms and seeds are the two facts a plan states offline; the pilot
+    repository and the conversation rule are checked where the run happens.
+    """
+    from te_harness import campaign_plan
+
+    if development:
+        print("!! [development] the campaign plan is NOT consulted: a development plan "
+              "enumerates cells no document authorizes", file=sys.stderr)
+        return None
+    try:
+        return campaign_plan.require(plan_path or campaign_plan.PLAN_PATH, arms=tuple(arms),
+                                     seeds=tuple(seeds))
+    except campaign_plan.PlanRefused as refused:
+        raise SystemExit(
+            f"{refused.code}: {refused}\n"
+            f"(docs/benchmark/campaign-plan-151/plan.json is the document a campaign is "
+            f"authorized by; a development plan needs none -- pass --development.)")
+
+
+def resolve_arms(domain, arms, agent=None, runner=None, protocol=None, development=False):
     """The arm names a plan should use: presets expanded, and lanes that cannot host an arm
     refused BEFORE any cell is enumerated.
 
@@ -199,12 +232,22 @@ def resolve_arms(domain, arms, agent=None, runner=None, protocol=None):
             print("[plan] runner 'stub' is SYNTHETIC: no agent, no grading, not a benchmark "
                   "lane -- nothing here qualifies it", file=sys.stderr)
         else:
-            decision = qualification_for(agent or "", runner, protocol=protocol)
-            if not decision.qualified:
+            decision = qualification_for(agent or "", runner, protocol=protocol,
+                                         development=development)
+            if decision.development:
+                # Announced, not refused: the planner says which lane it is planning and what
+                # is missing, and every cell it enumerates is a development cell (#157).
+                print(f"!! [development] {decision.lane} is NOT qualified: "
+                      f"{decision.detail}", file=sys.stderr)
+                print(f"!! [development] the plan is free to enumerate; the cells it lists "
+                      f"run in development mode and their rows stay out of the official "
+                      f"aggregates. This is not a Docker qualification.", file=sys.stderr)
+            elif not decision.qualified:
                 raise SystemExit(f"{decision.code}: {decision.detail}")
-            print(f"[plan] lane {decision.lane}: {decision.row.proof_strength} proof, "
-                  f"{decision.row.conversations} conversation(s) per task, campaign: "
-                  f"{'yes' if decision.row.campaign else 'no'}", file=sys.stderr)
+            else:
+                print(f"[plan] lane {decision.lane}: {decision.row.proof_strength} proof, "
+                      f"{decision.row.conversations} conversation(s) per task, campaign: "
+                      f"{'yes' if decision.row.campaign else 'no'}", file=sys.stderr)
     return out
 
 
@@ -295,6 +338,16 @@ def main():
                          "arithmetic: no cell is run, so nothing is authorized")
     ap.add_argument("--runner", default=None,
                     help="the lane's runner (default: the domain's own make_runner factory)")
+    ap.add_argument("--development", action="store_true",
+                    help="plan a DEVELOPMENT run (#157): an unqualified lane is announced "
+                         "instead of refused, no campaign plan is consulted, and the cells it "
+                         "lists must be run with --development so their rows stay out of the "
+                         "official aggregates")
+    ap.add_argument("--campaign-plan", metavar="PATH", default=None,
+                    help="the pre-execution plan a CAMPAIGN plan is authorized by (#151/#157); "
+                         "defaults to docs/benchmark/campaign-plan-151/plan.json. With "
+                         "--agent the plan is a LAUNCH, so a scope it does not cover is "
+                         "refused before a single cell is enumerated")
     ap.add_argument("--benchmark-protocol", metavar="NAME", default=None,
                     help="the COMPARATIVE protocol this plan is for (#154/#155). It changes "
                          "which lane the matrix is asked about "
@@ -305,9 +358,16 @@ def main():
 
     arms = resolve_arms(args.domain, args.arms or list(SWEEP_ARMS[args.domain]),
                         agent=args.agent, runner=args.runner,
-                        protocol=args.benchmark_protocol)
+                        protocol=args.benchmark_protocol, development=args.development)
     repos = args.repos or sorted(group_sizes(args.domain, args.workload))
     seeds = args.seeds if args.seeds is not None else list(SWEEP_SEEDS)
+    if args.agent and args.format != "counts" and not _synthetic(args):
+        # A plan that names a lane is a LAUNCH (#148), so it is also a campaign (#157): the
+        # pre-execution plan has to cover the cells this enumeration is about. Two exceptions,
+        # both already stated elsewhere: `counts` is arithmetic on the workload record and
+        # enumerates no cell, and the stub runs no agent -- it makes no paid call to authorize.
+        require_campaign_plan(arms, seeds, plan_path=args.campaign_plan,
+                              development=args.development)
 
     if args.format == "arms":
         for a in arms:
