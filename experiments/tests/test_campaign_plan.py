@@ -771,6 +771,56 @@ def test_the_scope_the_plan_names_is_what_an_execution_inside_it_gets(tmp_path):
     assert verdict.verdict == c.APPROVED
 
 
+def test_a_plan_may_state_that_its_lane_has_no_plugin(tmp_path):
+    """#154's lane runs "sans exiger le plugin": the plan says so and no manifest is read.
+
+    `NO_PLUGIN` is one word in two modules -- `te_bench/comparative.py` states it for the
+    historical lane, and a plan states it in `versions.plugin` -- because a plan forced to name
+    a version could not describe a lane that installs none, and the lane cannot be changed to
+    match the document.
+    """
+    from te_bench import comparative
+
+    assert c.NO_PLUGIN == comparative.PLUGIN
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(_put(_plan(), "versions.plugin", c.NO_PLUGIN)), encoding="utf-8")
+    verdict = c.require(str(path), arms=["baseline"], seeds=[0], repository="example/project",
+                        conversations=1, plugin=c.NO_PLUGIN)
+    assert verdict.verdict == c.APPROVED
+
+
+def test_a_plan_naming_a_version_does_not_conform_to_the_lane_without_one(tmp_path):
+    """A version in `versions.plugin` describes a lane that installs it -- this lane installs
+    none."""
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(_plan()), encoding="utf-8")
+    with pytest.raises(c.PlanRefused) as refused:
+        c.require(str(path), arms=["baseline"], seeds=[0], repository="example/project",
+                  conversations=1, plugin=c.NO_PLUGIN)
+    assert refused.value.code == "plan-scope-mismatch"
+    assert "versions.plugin is '0.0.1'" in str(refused.value)
+    assert "has no plugin" in str(refused.value), \
+        "the refusal is about the LANE, not about what this checkout builds"
+
+
+def test_a_lane_that_builds_the_plugin_refuses_when_its_manifest_cannot_be_read(tmp_path,
+                                                                              monkeypatch):
+    """The other half, unchanged: a plugin lane that cannot name its version authorizes nothing.
+
+    The manifest is the one file a test cannot make unreadable without touching the checkout, so
+    the read itself is stubbed -- `plugin_version` is a function precisely so that a lane can
+    state its version instead of being measured by a file it may not even have.
+    """
+    monkeypatch.setattr(c, "plugin_version", lambda: "")
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(_plan()), encoding="utf-8")
+    with pytest.raises(c.PlanRefused) as refused:
+        c.require(str(path), arms=["baseline"], seeds=[0], repository="example/project",
+                  conversations=1)
+    assert refused.value.code == "plan-scope-mismatch"
+    assert "cannot say which plugin version" in str(refused.value)
+
+
 def test_a_missing_or_unapproved_plan_stops_an_execution_before_it_starts(tmp_path):
     """The launcher's question: may this cell run? No document, no answer, no run."""
     with pytest.raises(c.PlanRefused) as missing:
@@ -809,3 +859,25 @@ def test_the_command_line_refuses_a_scope_the_plan_does_not_cover(tmp_path):
     assert covered == 0, covered
     outside = c.main([str(path), "--arms", "spiral-only"])
     assert outside == 1, outside
+
+
+def test_the_command_line_takes_every_repository_a_sweep_would_run(tmp_path, capsys):
+    """`main_sweep.sh` hands the gate the sweep's own list, not one name per invocation.
+
+    `--repository` was declared single-valued, so a sweep over two repositories exited 2 on a
+    usage error -- the status that means "this file is not a plan" -- instead of the
+    `plan-scope-mismatch` this check exists to print, and a `DRYRUN=1` sweep (whose gate is
+    `--report-only`) swallowed that into a clean exit. The one-repository call is the driver's
+    and stays as it was.
+    """
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(_plan()), encoding="utf-8")
+    assert c.main([str(path), "--arms", "baseline", "--seeds", "0",
+                   "--repository", "example/project"]) == 0
+    capsys.readouterr()
+    assert c.main([str(path), "--arms", "baseline", "--seeds", "0",
+                   "--repository", "example/project", "other/project"]) == 1
+    outside = capsys.readouterr().err
+    assert "unrecognized arguments" not in outside, outside
+    assert "other/project" in outside, outside
+    assert "is not the plan's pilot repository" in outside, outside

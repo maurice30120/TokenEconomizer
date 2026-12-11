@@ -749,6 +749,24 @@ def main():
                 f"    aggregate the whole tree:  {os.path.basename(sys.argv[0])} {args.root}\n"
                 "    or write the subset apart: --out <dir>")
 
+    # `--include-development` widens what the index is WRITTEN from, and the canonical
+    # <root>/index is the index compare_arms.py reads. Those arms are marked precisely because
+    # their rows are not campaign-qualified (#157): an aggregate of record that held them
+    # would publish a combination nobody qualified, under a name that says nothing about it.
+    # Same rule as the subset above, same reason -- a development index needs its own --out.
+    if args.include_development and args.out is None:
+        development = [a for a in present if is_development_arm(a)]
+        if development:
+            ap.error(
+                "--include-development would write the DEVELOPMENT arms into the canonical "
+                "index.\n"
+                f"  index:   {os.path.join(root, 'index')}\n"
+                f"  NOT campaign-qualified: {' '.join(development)}\n"
+                "  Their rows are marked qualification=development so that the official\n"
+                "  aggregate cannot hold them, and the index is what compare_arms.py reads.\n"
+                "  Write the development index apart:\n"
+                "    --include-development --out <dir>")
+
     unknown = [a for a in arms if a not in present]
     if unknown:
         print(f"!! --arms named {len(unknown)} dir(s) with no row.json under {root}: "

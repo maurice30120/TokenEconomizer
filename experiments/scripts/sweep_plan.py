@@ -171,23 +171,30 @@ def _synthetic(args):
     return (args.runner or f"te_harness.{args.domain}:make_runner") == "stub"
 
 
-def require_campaign_plan(arms, seeds, plan_path=None, development=False):
+def require_campaign_plan(arms, seeds, plan_path=None, development=False, protocol=None):
     """The pre-execution plan (#151) a campaign is authorized by, or a refusal (#157).
 
     The offline twin asks exactly what `run_experiment.require_campaign_plan` asks, so a plan
     that would stop the first cell stops the enumeration instead -- before a launcher has
     looped over anything. Arms and seeds are the two facts a plan states offline; the pilot
     repository and the conversation rule are checked where the run happens.
+
+    `protocol` is not a third one: it names the LANE, and a lane states what the plugin is. The
+    comparative protocol of #154/#155 has none on it, so a plan says `versions.plugin:
+    "absent"` for it -- and a planner that measured this checkout's manifest instead would stop
+    the enumeration for a file that lane never installs.
     """
+    from te_bench import comparative
     from te_harness import campaign_plan
 
     if development:
         print("!! [development] the campaign plan is NOT consulted: a development plan "
               "enumerates cells no document authorizes", file=sys.stderr)
         return None
+    plugin = comparative.PLUGIN if protocol else campaign_plan.PLUGIN_UNSET
     try:
         return campaign_plan.require(plan_path or campaign_plan.PLAN_PATH, arms=tuple(arms),
-                                     seeds=tuple(seeds))
+                                     seeds=tuple(seeds), plugin=plugin)
     except campaign_plan.PlanRefused as refused:
         raise SystemExit(
             f"{refused.code}: {refused}\n"
@@ -371,7 +378,8 @@ def main():
         # both already stated elsewhere: `counts` is arithmetic on the workload record and
         # enumerates no cell, and the stub runs no agent -- it makes no paid call to authorize.
         require_campaign_plan(arms, seeds, plan_path=args.campaign_plan,
-                              development=args.development)
+                              development=args.development,
+                              protocol=args.benchmark_protocol)
 
     if args.format == "arms":
         for a in arms:

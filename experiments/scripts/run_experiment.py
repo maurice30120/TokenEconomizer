@@ -359,7 +359,7 @@ def require_campaign_plan(arm, seed=None, repository="", protocol=None, developm
     launchers and the planner, and it is asked BEFORE a runner exists: a missing, incomplete,
     inconsistent or refused plan stops the run while it still costs nothing. `approved` alone
     is not enough -- the arms, the seed, the pilot repository, the conversation rule and the
-    plugin version this cell is about must be inside the scope and the versions the document
+    plugin state THIS CELL's lane has must be inside the scope and the versions the document
     validated, because a completeness verdict is not an approval of THIS execution.
 
     A development run does not consult it: this document authorizes a campaign, and a
@@ -375,11 +375,16 @@ def require_campaign_plan(arm, seed=None, repository="", protocol=None, developm
               file=sys.stderr)
         return None
     conversations = comparative.CONVERSATIONS_PER_TASK if protocol else None
+    # The PLUGIN state of the lane this cell is about (#157), never this checkout's manifest:
+    # #154's comparative lane runs "sans exiger le plugin", so its plan states
+    # `versions.plugin: "absent"` and no file has a say in it. Every other lane builds the
+    # plugin this checkout packages, and `PLUGIN_UNSET` is how a caller says so.
+    plugin = comparative.PLUGIN if protocol else campaign_plan.PLUGIN_UNSET
     try:
         return campaign_plan.require(
             plan_path or campaign_plan.PLAN_PATH,
             arms=(arm,) if arm else (), seeds=(seed,) if seed is not None else (),
-            repository=repository or "", conversations=conversations)
+            repository=repository or "", conversations=conversations, plugin=plugin)
     except campaign_plan.PlanRefused as refused:
         raise SystemExit(
             f"{refused.code}: {refused}\n"

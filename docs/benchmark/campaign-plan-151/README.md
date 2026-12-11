@@ -117,7 +117,7 @@ amortissement, ni plan de collecte — #151 les confie à #133, #107 et #130.
 | `pilot.repository` | le dépôt pilote complet, `owner/name` | « désignant le dépôt pilote » ; « commencer par le dépôt pilote complet » | c'est lui qui qualifie la consommation et le fonctionnement réels ; le choisir après les résultats revient à choisir un résultat | `missing-pilot-repository`, `incomplete` |
 | `effective.provider` | le fournisseur qui répond réellement | « le fournisseur et le modèle effectifs » | un coût fournisseur ne se déduit pas d'un provider scripté ; le nom doit précéder la dépense | `missing-effective-provider`, `incomplete` |
 | `effective.model` | le modèle effectif | « le fournisseur et le modèle effectifs » | deux modèles, deux campagnes : le nom ne se change pas en cours de route | `missing-effective-model`, `incomplete` |
-| `versions.plugin` | la version du plugin TokenEconomizer | « leurs versions » ; Docker et traçabilité : « plugin, CLI, modèle, fournisseur, SHA, images … attestés » | une mesure vaut pour une version ; sans elle, aucune reprise n'est comparable | `missing-versions-plugin`, `incomplete` |
+| `versions.plugin` | la version du plugin TokenEconomizer, ou `absent` sur une voie qui n'en installe aucun (#154) | « leurs versions » ; Docker et traçabilité : « plugin, CLI, modèle, fournisseur, SHA, images … attestés » | une mesure vaut pour une version ; sans elle, aucune reprise n'est comparable | `missing-versions-plugin`, `incomplete` |
 | `versions.cli` | la version de l'agent (CLI) | « leurs versions » ; Docker et traçabilité : « plugin, CLI, modèle, fournisseur, SHA, images … attestés » | même raison : l'agent est une variable de l'expérience, pas un décor | `missing-versions-cli`, `incomplete` |
 | `versions.model` | la révision du modèle | « leurs versions » ; Docker et traçabilité : « plugin, CLI, modèle … attestés » | un identifiant de modèle n'est pas une révision ; la reprise compare des révisions | `missing-versions-model`, `incomplete` |
 | `versions.provider_revision` | la révision côté fournisseur | « leurs versions » ; « le fournisseur peut servir un autre état sous le même nom » est la raison de la révision | le fournisseur peut servir un autre état sous le même nom | `missing-versions-provider_revision`, `incomplete` |
@@ -195,10 +195,11 @@ ce document.
 
 Le verdict répond à « ce document est-il un plan ? ». `conforms()` répond à la seconde moitié
 de l'exigence de #157, « l'exécution correspond-elle au périmètre et aux versions réellement
-validés ? » : les bras, les seeds, le dépôt pilote, la règle de conversation et la version du
-plugin que l'appelant s'apprête à lancer sont comparés au périmètre et aux versions du
-document. Un sous-ensemble du périmètre est dedans — un lanceur peut ne faire tourner que deux
-des quatre bras — et un fait hors périmètre est un refus, pas un avertissement.
+validés ? » : les bras, les seeds, le dépôt pilote, la règle de conversation et l'état du
+plugin de la voie visée — une version, ou `absent` sur la voie historique de #154 — sont
+comparés au périmètre et aux versions du document. Un sous-ensemble du périmètre est
+dedans — un lanceur peut ne faire tourner que deux des quatre bras — et un fait hors
+périmètre est un refus, pas un avertissement.
 
 ```bash
 # le verdict seul

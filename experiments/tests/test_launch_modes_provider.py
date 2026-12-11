@@ -281,7 +281,8 @@ def test_development_mode_runs_the_lane_against_the_scripted_provider_and_marks_
         lines = [line for line in stream.read().splitlines() if line]
     header = lines[0].split(",")
     column = header.index("qualification")
-    assert [line.split(",")[column] for line in lines[1:]] ==         ["development"] * len(lines[1:]), lines
+    assert [line.split(",")[column] for line in lines[1:]] \
+        == ["development"] * len(lines[1:]), lines
 
 
 def test_the_driver_the_planner_and_the_launcher_refuse_the_same_campaign(tmp_path):

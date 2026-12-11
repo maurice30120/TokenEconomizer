@@ -59,6 +59,7 @@ def _aggregate():
 
 def _plan_file(tmp_path, **moves):
     """A complete, approved plan whose scope is the pilot: four arms, the first seed."""
+    os.makedirs(str(tmp_path), exist_ok=True)
     document = _plan_document()
     for dotted, value in moves.items():
         node, path = document, dotted.split(".")
@@ -148,7 +149,9 @@ def test_the_driver_refuses_a_campaign_the_committed_plan_does_not_authorize():
 
 
 def test_the_driver_runs_a_campaign_the_plan_authorizes_and_covers(tmp_path):
-    path = _plan_file(tmp_path)
+    # #154's lane installs no plugin, so the plan says `absent` for it: the driver compares the
+    # document with the LANE, never with this checkout's manifest.
+    path = _plan_file(tmp_path, **{"versions.plugin": plan.NO_PLUGIN})
     verdict = _driver().require_campaign_plan(arm="baseline", seed=0,
                                               repository="example/project", plan_path=path,
                                               protocol="historical-no-plugin")
@@ -161,6 +164,28 @@ def test_the_driver_refuses_a_campaign_cell_outside_the_authorized_scope(tmp_pat
                                         repository="example/project",
                                         plan_path=_plan_file(tmp_path))
     assert "plan-scope-mismatch" in str(refused.value)
+
+
+def test_the_driver_asks_the_plan_about_the_plugin_state_of_the_LANE(tmp_path):
+    """#154's lane runs "sans exiger le plugin", so a plan says so -- and only that lane may.
+
+    The driver used to leave the plugin version to `conforms`' default, which measures this
+    checkout's manifest for every lane: the historical lane was then refused for a file it
+    never installs, and a plan naming a version passed for a lane that has none. The lane
+    decides the answer, and the same plan is read differently by the two lanes it could
+    describe.
+    """
+    absent = _plan_file(tmp_path / "comparative", **{"versions.plugin": plan.NO_PLUGIN})
+    verdict = _driver().require_campaign_plan(arm="baseline", seed=0,
+                                             repository="example/project", plan_path=absent,
+                                             protocol="historical-no-plugin")
+    assert verdict.verdict == plan.APPROVED
+    named = _plan_file(tmp_path / "historical")
+    with pytest.raises(SystemExit) as refused:
+        _driver().require_campaign_plan(arm="baseline", seed=0, repository="example/project",
+                                        plan_path=named, protocol="historical-no-plugin")
+    assert "plan-scope-mismatch" in str(refused.value)
+    assert "has no plugin" in str(refused.value)
 
 
 def _attesting_matrix(tmp_path, lane_agent="vibe", runner="unqualified_probe:factory",
@@ -235,6 +260,23 @@ def test_the_planner_refuses_a_campaign_lane_before_enumerating_a_cell(capsys):
     assert "[development]" in capsys.readouterr().err
 
 
+def test_the_planner_asks_about_the_plugin_state_of_the_lane_it_plans(tmp_path):
+    """The offline twin cannot answer differently: #154's lane has no plugin for it either.
+
+    A plan the driver would accept for the comparative lane must not stop the enumeration that
+    leads to it, and the same plan must still be refused for a lane that installs the plugin --
+    otherwise the two answers would depend on which entry point a sweep happened to reach.
+    """
+    absent = _plan_file(tmp_path / "comparative", **{"versions.plugin": plan.NO_PLUGIN})
+    verdict = _sweep_plan().require_campaign_plan(arms=["baseline"], seeds=[0],
+                                                  plan_path=absent,
+                                                  protocol="historical-no-plugin")
+    assert verdict.verdict == plan.APPROVED
+    with pytest.raises(SystemExit) as refused:
+        _sweep_plan().require_campaign_plan(arms=["baseline"], seeds=[0], plan_path=absent)
+    assert "plan-scope-mismatch" in str(refused.value)
+
+
 def test_the_planner_refuses_a_campaign_the_plan_does_not_cover(tmp_path, monkeypatch):
     """A plan of campaign cells is refused at planning time, before a cell is enumerated."""
     path = _plan_file(tmp_path)
@@ -258,6 +300,10 @@ def test_every_entry_point_takes_its_mode_from_the_same_flag():
     assert "--development" in env_sh and "te_check_qualification" in env_sh
     assert "te_check_campaign_plan" in env_sh, "the shell half has no plan gate"
     assert "--development" in sweep and "te_check_campaign_plan" in sweep
+    codex = open(os.path.join(SCRIPTS, "launch", "codex_ab.sh"),
+                 encoding="utf-8").read()
+    assert "--development" in codex and "te_check_campaign_plan" in codex, \
+        "the Codex launcher runs cells too: same three modes, same gate"
     for name, text in (("driver", driver), ("planner", planner), ("_env.sh", env_sh),
                        ("main_sweep.sh", sweep)):
         assert "te_bench.qualification" in text or "te_bench/qualification" in text, name
@@ -300,9 +346,10 @@ def _aggregate_run(argv):
         sys.argv = old
 
 
-def _index_rows(root):
+def _index_rows(index):
+    """The rows of an index DIRECTORY: the canonical `<root>/index`, or a `--out` of its own."""
     import csv
-    with open(os.path.join(str(root), "index", "all_rows.csv"), encoding="utf-8") as stream:
+    with open(os.path.join(str(index), "all_rows.csv"), encoding="utf-8") as stream:
         return list(csv.DictReader(stream))
 
 
@@ -313,7 +360,7 @@ def test_a_development_arm_is_excluded_from_the_official_index(tmp_path, capsys)
     _row(root, f"baseline--{_aggregate().DEVELOPMENT}", "django_django_s0", "task-1",
          qualification=_aggregate().DEVELOPMENT)
     _aggregate_run([str(root)])
-    rows = _index_rows(root)
+    rows = _index_rows(os.path.join(str(root), "index"))
     assert {row["arm"] for row in rows} == {"baseline"}
     assert not [row for row in rows if row["qualification"]], \
         "an official index carries no development row at all"
@@ -326,10 +373,35 @@ def test_the_development_rows_can_be_indexed_by_name_and_carry_their_marker(tmp_
     _row(root, "baseline", "django_django_s0", "task-1")
     _row(root, f"baseline--{module.DEVELOPMENT}", "django_django_s0", "task-1",
          qualification=module.DEVELOPMENT)
-    _aggregate_run([str(root), "--include-development"])
-    rows = _index_rows(root)
+    apart = tmp_path / "development-index"
+    _aggregate_run([str(root), "--include-development", "--out", str(apart)])
+    rows = _index_rows(apart)
     marker = sorted((row["arm"], row["qualification"]) for row in rows)
     assert marker == [("baseline", ""), (f"baseline--{module.DEVELOPMENT}", module.DEVELOPMENT)]
+
+
+def test_a_development_index_needs_a_path_of_its_own(tmp_path, capsys):
+    """#157 keeps development rows out of the official aggregates; `--out` is that promise.
+
+    `--arms` has had this guard since the subset rewrite: the two CSVs are written whole every
+    time, so a partial write to the canonical `<root>/index` replaces the index `compare_arms.py`
+    reads under a name that says nothing about being partial. A development row is worse than a
+    partial one -- it came from a combination nobody qualified -- so it is the same rule for the
+    same reason, and the refusal has to land before anything is written.
+    """
+    module = _aggregate()
+    root = tmp_path / "results"
+    _row(root, "baseline", "django_django_s0", "task-1")
+    _row(root, f"baseline--{module.DEVELOPMENT}", "django_django_s0", "task-1",
+         qualification=module.DEVELOPMENT)
+    with pytest.raises(SystemExit) as refused:
+        _aggregate_run([str(root), "--include-development"])
+    assert refused.value.code == 2
+    said = capsys.readouterr().err
+    assert "--include-development" in said and "--out" in said, said
+    assert f"baseline--{module.DEVELOPMENT}" in said, "the refusal names the arms it protects"
+    assert not os.path.exists(os.path.join(str(root), "index")), \
+        "the canonical index must not exist: nothing was written"
 
 
 def test_a_development_mark_survives_even_in_an_ordinary_arm_directory(tmp_path):
@@ -339,7 +411,7 @@ def test_a_development_mark_survives_even_in_an_ordinary_arm_directory(tmp_path)
     _row(root, "baseline", "django_django_s0", "task-1", qualification=module.DEVELOPMENT)
     _row(root, "baseline", "django_django_s0", "task-2")
     _aggregate_run([str(root)])
-    rows = _index_rows(root)
+    rows = _index_rows(os.path.join(str(root), "index"))
     assert len(rows) == 2
     assert sorted(row["instance"] for row in rows) == ["task-1", "task-2"], \
         "the column must not be a filter on its own: the structural exclusion is the gate"
@@ -379,6 +451,87 @@ def test_the_launcher_has_a_plan_gate_with_three_modes(tmp_path):
                            "--repository", "example/project", plan=_plan_file(tmp_path))
     assert approved.returncode == 0, approved.stderr
     assert "authorizes the execution it describes" in approved.stderr
+
+
+def test_the_launcher_plan_gate_takes_the_whole_sweep_scope(tmp_path):
+    """`main_sweep.sh` states every repository of its sweep, and a DRYRUN shows the answer.
+
+    The one-repository call is the driver's; the several-repository call is the sweep's, and
+    the CLI used to answer it with a usage error -- exit 2, which means "this document is not a
+    plan" -- so a sweep over two repositories could never print the `plan-scope-mismatch` the
+    gate exists for, and a `--report-only` dry run swallowed the code into a clean exit.
+    """
+    plan = _plan_file(tmp_path)
+    alone = _check_plan("--campaign", "--arms", "baseline", "--seeds", "0",
+                        "--repository", "example/project", plan=plan)
+    assert alone.returncode == 0, alone.stderr
+    assert "authorizes the execution it describes" in alone.stderr
+    refused = _check_plan("--campaign", "--arms", "baseline", "--seeds", "0",
+                          "--repository", "example/project", "other/project", plan=plan)
+    assert refused.returncode != 0, refused.stderr
+    assert "other/project" in refused.stderr
+    assert "unrecognized arguments" not in refused.stderr, refused.stderr
+    dry = _check_plan("--report-only", "--arms", "baseline", "--seeds", "0",
+                      "--repository", "example/project", "other/project", plan=plan)
+    assert dry.returncode == 0, dry.stderr
+    assert "other/project" in dry.stderr, "a dry run prints the refusal it would die on"
+
+
+CODEX = os.path.join(SCRIPTS, "launch", "codex_ab.sh")
+
+
+def _codex_ab(tmp_path, **overrides):
+    """`codex_ab.sh` up to its first cell: a DRYRUN on the stub, over ONE cell of scope.
+
+    Every value the three-mode gate reads is stated here, so a test that moves one of them is
+    about that one: the mode, the plan document, and the cell set whose scope the gate is
+    asked with. The matrix is dropped rather than inherited, as everywhere in this file.
+    """
+    tasks = tmp_path / "tasks.json"
+    tasks.write_text(json.dumps([{"instance_id": "task-1", "problem_statement": "do it",
+                                  "repo": "tokeneconomizer"}]), encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k != q.MATRIX_ENV}
+    env.update(DRYRUN="1", RUNNER="stub", ARMS="baseline", SEEDS="0", DOMAIN="swebench",
+               REPOS="example/project", TASKS_FILE=str(tasks),
+               TOKENECONOMIZER_RESULTS=str(tmp_path / "results"),
+               TOKENECONOMIZER_ENV_FILE=str(tmp_path / "absent.env"))
+    env.pop("CAMPAIGN_PLAN", None)
+    env.pop("MODE", None)
+    env.update(overrides)
+    return subprocess.run(["bash", CODEX], capture_output=True, text=True, timeout=300, env=env)
+
+
+def test_the_codex_launcher_refuses_a_mode_that_is_not_a_launch_mode(tmp_path):
+    """Two modes, no third: an unknown MODE is a launch error here too, not a quiet campaign."""
+    done = _codex_ab(tmp_path, MODE="nonsense")
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "is not a launch mode (campaign|development)" in done.stderr
+
+
+def test_the_codex_launcher_announces_a_development_run_and_consults_no_plan(tmp_path):
+    """`MODE=development` is the announced mode here as on the other lanes, never a silent no-op."""
+    development = _codex_ab(tmp_path, MODE="development")
+    assert development.returncode == 0, development.stdout + development.stderr
+    assert "!! [development]" in development.stderr
+    assert "campaign plan is NOT consulted" in development.stderr
+    campaign = _codex_ab(tmp_path)
+    assert campaign.returncode == 0, campaign.stdout + campaign.stderr
+    assert "NOT consulted" not in campaign.stderr, "the default mode is a campaign"
+
+
+def test_the_codex_launcher_asks_the_plan_with_the_cells_it_is_about(tmp_path):
+    """The default `campaign` asks the gate BEFORE a cell, with this lane's own cell set."""
+    done = _codex_ab(tmp_path)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "authorizes nothing" in done.stderr, "the campaign plan was never asked"
+    assert "  baseline\texample/project\t0" in done.stdout, "the dry run still lists its cells"
+    # A plan of one pilot and a lane naming a second repository: the gate names the offender,
+    # which it can only do if it is asked with the cells this launcher would run.
+    plan = _plan_file(tmp_path)
+    scoped = _codex_ab(tmp_path, CAMPAIGN_PLAN=plan, REPOS="example/project other/project")
+    assert scoped.returncode == 0, scoped.stdout + scoped.stderr
+    assert "other/project" in scoped.stderr
+    assert "is not the plan's pilot repository" in scoped.stderr
 
 
 def test_a_refused_development_run_leaves_no_marker(tmp_path):
