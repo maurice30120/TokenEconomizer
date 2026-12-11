@@ -243,7 +243,11 @@ def resolve_arms(domain, arms, agent=None, runner=None, protocol=None, developme
                       f"run in development mode and their rows stay out of the official "
                       f"aggregates. This is not a Docker qualification.", file=sys.stderr)
             elif not decision.qualified:
-                raise SystemExit(f"{decision.code}: {decision.detail}")
+                raise SystemExit(
+                    f"{decision.code}: {decision.detail}\n"
+                    f"(planning this lane as a DEVELOPMENT run is free and changes nothing "
+                    f"else: pass --development, and run the cells it lists with --development "
+                    f"too so their rows stay out of the official aggregates.)")
             else:
                 print(f"[plan] lane {decision.lane}: {decision.row.proof_strength} proof, "
                       f"{decision.row.conversations} conversation(s) per task, campaign: "

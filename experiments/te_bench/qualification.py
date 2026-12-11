@@ -784,7 +784,16 @@ def main(argv=None):
                   f"qualification.", file=sys.stderr)
             return 0
         if args.require:
-            raise QualificationRefusal(decision.detail, code=decision.code, lane=lane.key)
+            # The remedy travels with the refusal, and only when it has not been used: a
+            # lane absent from the matrix, an ambiguous lane, a missing attestation or a
+            # version that moved are not exercisable in development either, and saying so
+            # would be the second answer this module exists to avoid.
+            hint = ("" if args.development else
+                    "\n(to exercise THIS lane without inviting it into a campaign, pass "
+                    "--development: the run is announced, its rows are marked "
+                    "qualification=development and they stay out of the official aggregates)")
+            raise QualificationRefusal(decision.detail + hint, code=decision.code,
+                                       lane=lane.key)
         print(f"[qualification] {lane.key}: {decision.code} -- {decision.detail}")
         return 0
     except QualificationRefusal as refusal:
