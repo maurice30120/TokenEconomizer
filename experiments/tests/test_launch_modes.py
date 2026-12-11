@@ -480,6 +480,88 @@ def test_the_launcher_plan_gate_takes_the_whole_sweep_scope(tmp_path):
 CODEX = os.path.join(SCRIPTS, "launch", "codex_ab.sh")
 
 
+def _unattested_matrix(tmp_path, runner="nobody_described_this:factory", agent="vibe",
+                       configuration="historical-host"):
+    """One row that DESCRIBES the lane and attests nothing: #153's exact case.
+
+    `qualified: false, proof_strength: none` is a legal row -- a row claiming no proof owes no
+    attestation -- and it is the ONE refusal a development run converts. A lane with no row at
+    all is `no-qualification`, which no mode converts, so the fixture has to describe the lane
+    to reach the difference this file is about.
+    """
+    row = {
+        "lane": f"{agent}/{runner}/{configuration}", "agent": agent, "runner": runner,
+        "configuration": configuration, "qualified": False, "proof_strength": "none",
+        "conversations": 1, "campaign": False, "tracker": "test fixture",
+        "note": "TEST FIXTURE: no proof, deliberately -- it exists to be exercised in "
+                "development mode and refused as a campaign.",
+        "versions": {}, "hooks": [], "effective": {}, "series_identity": {},
+        "proof": {"tickets": [], "attests": [], "documents": [], "does_not_attest": [],
+                  "tests": []},
+        "command": "", "prerequisites": {},
+    }
+    path = tmp_path / "matrix.json"
+    path.write_text(json.dumps({"schema": 1, "rows": [row]}), encoding="utf-8")
+    return str(path)
+
+
+def _routing(mode=None, matrix=None, **env_extra):
+    """`_env.sh::te_check_routing` in a shell, exactly as a launcher calls it.
+
+    `MODE` is the launcher's own switch and it is dropped from the caller's environment first,
+    so "unset" means unset. No credential is set: the qualification refusal comes before the
+    key demand, which is the point of the order.
+    """
+    env = {k: v for k, v in os.environ.items() if k != q.MATRIX_ENV}
+    env.update(PYTHONPATH=os.pathsep.join([EXPERIMENTS, REPO]), PY=sys.executable, DRYRUN="0")
+    env.pop("MODE", None)
+    if mode:
+        env["MODE"] = mode
+    if matrix:
+        env[q.MATRIX_ENV] = matrix
+    env.update(env_extra)
+    return subprocess.run(
+        ["bash", "-c",
+         'set -uo pipefail; . "$1/experiments/scripts/launch/_env.sh"; shift; '
+         'te_check_routing "$@"', "_", REPO, "vibe"],
+        capture_output=True, text=True, timeout=300, env=env)
+
+
+def test_the_routing_preflight_asks_the_mode_the_launcher_runs(tmp_path):
+    """#157: the preflight carries the launcher's mode, or development mode never starts.
+
+    `te_check_routing` asked `--campaign` for every non-stub lane, so `MODE=development` --
+    the way `experiments/README.md` documents exercising an unqualified combination -- was
+    refused with the CAMPAIGN refusal on exactly the lane development mode exists to exercise,
+    and `--development` never reached the driver. One list decides: the launcher's `MODE`
+    block, which this preflight relays instead of answering for itself.
+    """
+    matrix = _unattested_matrix(tmp_path)
+    development = _routing(mode="development", matrix=matrix,
+                           RUNNER="nobody_described_this:factory")
+    assert development.returncode == 0, development.stderr
+    assert "!! [development]" in development.stderr
+    assert "unqualified-lane" in development.stderr, \
+        "the announcement carries the matrix's own reason"
+    assert "development mode was selected explicitly" in development.stderr
+    for mode in ("campaign", None):
+        refused = _routing(mode=mode, matrix=matrix, RUNNER="nobody_described_this:factory")
+        assert refused.returncode == 2, (mode, refused.stderr)
+        assert "unqualified-lane" in refused.stderr, (mode, refused.stderr)
+        assert "[development]" not in refused.stderr, (mode, refused.stderr)
+    synthetic = _routing(mode="development", RUNNER="stub")
+    assert synthetic.returncode == 0, synthetic.stderr
+    assert "SYNTHETIC" in synthetic.stderr
+    assert "[development]" not in synthetic.stderr, "the stub is not a lane in either mode"
+
+
+def test_a_development_preflight_never_repairs_an_undeclared_lane():
+    """`--development` converts three refusals, and a lane nobody described is not one of them."""
+    undeclared = _routing(mode="development", RUNNER="nobody_described_this:factory")
+    assert undeclared.returncode == 2, undeclared.stderr
+    assert "no-qualification" in undeclared.stderr
+
+
 def _codex_ab(tmp_path, **overrides):
     """`codex_ab.sh` up to its first cell: a DRYRUN on the stub, over ONE cell of scope.
 
@@ -532,6 +614,25 @@ def test_the_codex_launcher_asks_the_plan_with_the_cells_it_is_about(tmp_path):
     assert scoped.returncode == 0, scoped.stdout + scoped.stderr
     assert "other/project" in scoped.stderr
     assert "is not the plan's pilot repository" in scoped.stderr
+
+
+def test_each_launcher_asks_the_plan_with_the_mode_it_hands_the_driver():
+    """A gate asked one mode while the cells ran the other would be the second answer.
+
+    Both launchers answer `MODE` in ONE case arm, and the plan gate's mode and the driver's
+    `--development` come out of that arm -- so the pair cannot drift apart without this test
+    failing, and a launcher that ran development cells under a campaign gate (or under a
+    campaign preflight, see `test_the_routing_preflight_asks_the_mode_the_launcher_runs`)
+    cannot be written by moving one line.
+    """
+    for name in ("main_sweep.sh", "codex_ab.sh"):
+        lines = open(os.path.join(SCRIPTS, "launch", name), encoding="utf-8").read().splitlines()
+        start = next(index for index, line in enumerate(lines)
+                     if line.strip().startswith("development)"))
+        end = next(index for index in range(start, len(lines)) if ";;" in lines[index])
+        arm = " ".join(line.strip() for line in lines[start:end + 1])
+        assert "DEVELOPMENT_ARGS=(--development)" in arm, (name, arm)
+        assert 'PLAN_MODE="--development"' in arm, (name, arm)
 
 
 def test_a_refused_development_run_leaves_no_marker(tmp_path):

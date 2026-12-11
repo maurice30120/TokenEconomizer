@@ -364,10 +364,21 @@ te_check_routing() {
   # #148: a real runner means this lane would spend money, so it needs an attested row --
   # and the refusal has to come BEFORE demanding a credential, or the operator would go and
   # find a key for a lane that cannot run.
+  #
+  # #157: the question asked is the one the launcher was told to answer. `--campaign` here for
+  # every lane refused `MODE=development` with the CAMPAIGN refusal on exactly the lane
+  # development mode exists to exercise -- and since this preflight runs before the first cell,
+  # `--development` never reached the driver. `MODE` is the launcher's own switch (one block
+  # decides it, in every launcher), so this relays it rather than deciding again; unset is a
+  # campaign, which is what a caller that never heard of the modes gets.
+  local mode="--campaign"
+  case "${MODE:-campaign}" in
+    development) mode="--development" ;;
+  esac
   if [[ "${DRYRUN:-0}" == "1" ]]; then
     te_check_qualification "$1" "${RUNNER:-stub}" --report-only
   else
-    te_check_qualification "$1" "${RUNNER:-stub}" --campaign || exit 2
+    te_check_qualification "$1" "${RUNNER:-stub}" "$mode" || exit 2
   fi
   case "$1" in
     copilot)
