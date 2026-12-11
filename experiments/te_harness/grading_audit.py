@@ -34,6 +34,14 @@ Calibrated over the 277 frozen TE tasks against the two pinned exports, 2026-12-
 The measured parse traps are why this module normalises ids and params rather than
 splitting on `' ('`: that split alone flags 189 of the 277 rows (68%), of which 162 do not
 survive the comparison above.
+
+Those two exports are *attested* before a row of them is used: their canonical-rows digest
+is pinned in `pinned_exports` (the one home of both digests), and a present file whose
+digest differs raises `PinnedExportRefused` naming the file, the expected digest with its
+dataset revision and the observed one -- none of its rows are read, and the audit renders
+no verdict. An ABSENT export is not that: it is reported as absent and the tasks that
+needed it come out `insufficient_evidence`, so a clone without the archives still runs the
+suite and never reads as a coherent workload.
 """
 from __future__ import annotations
 
@@ -41,7 +49,11 @@ import json
 import os
 import re
 
+from .pinned_exports import PINNED_EXPORTS, canonical_sha256
+
 __all__ = [
+    "ABSENT",
+    "ATTESTED",
     "COHERENT",
     "EMPTY_FAIL_TO_PASS",
     "EXPORT_NAMES",
@@ -50,11 +62,15 @@ __all__ = [
     "INSUFFICIENT_EVIDENCE",
     "METADATA_INCONSISTENT",
     "NO_ROW",
+    "PARTIAL",
+    "PinnedExportRefused",
     "SCORED_LISTS",
     "TestId",
     "UNSCORED_TEST_PATCH_TEST",
+    "attest_exports",
     "audit_row",
     "audit_workload",
+    "default_inputs_dir",
     "describe",
     "load_exports",
     "parse_test_id",
@@ -483,18 +499,113 @@ def _declared(row, key):
 EXPORT_NAMES = ("te-cl-verified.json", "te-historical-full.json")
 DEFAULT_INPUTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                   ".native-runs", "te136-inputs")
+# `TE_NATIVE_RUN_ROOT` names another `.native-runs` root -- the override the Docker suite's
+# own tests use -- so a worktree, which cannot hold a gitignored archive, reads a checkout
+# that does rather than skipping the evidence.
+NATIVE_RUN_ROOT_ENV = "TE_NATIVE_RUN_ROOT"
+
+# What `attest_exports` says about a directory: both pins held, none present, or one of two.
+ATTESTED = "attested"
+PARTIAL = "partial"
+ABSENT = "absent"
 
 
-def audit_workload(instance_ids, rows=None, *, statuses=None, inputs_dir=None):
+class PinnedExportRefused(ValueError):
+    """A pinned export is present, and is not the artefact its pin names.
+
+    Raised before a single row of it is used. An ABSENT export is not this: it is reported
+    as absent, and the tasks that needed it come out `insufficient_evidence` downstream.
+    """
+
+
+def default_inputs_dir():
+    """Where the exports are read from when the caller names no directory."""
+    root = os.environ.get(NATIVE_RUN_ROOT_ENV)
+    return os.path.join(root, "te136-inputs") if root else DEFAULT_INPUTS_DIR
+
+
+def attest_exports(inputs_dir=None, *, pins=None):
+    """Which pinned exports this directory holds, and which source each one attests.
+
+    `pins` replaces the published pin table -- for a re-pin, or for a test that attests its
+    own fixtures through the same seam; the default is the only shipped pin.
+    """
+    return _read_pinned(inputs_dir or default_inputs_dir(), pins)[1]
+
+
+def load_exports(inputs_dir=None, *, pins=None):
+    """The attested rows, `{instance_id: row}`, Verified winning a clash.
+
+    Only the rows of an export whose canonical-rows digest matches its pin are returned: a
+    correctly named file holding substituted or truncated rows raises
+    `PinnedExportRefused`, naming the file, the expected digest and the observed one, and
+    none of its rows are used. An absent file contributes nothing -- the tasks that needed
+    it are reported `insufficient_evidence`, never as coherent.
+    """
+    return _read_pinned(inputs_dir or default_inputs_dir(), pins)[0]
+
+
+def _read_pinned(inputs_dir, pins):
+    """`(rows, attestation)` for the pinned exports this directory holds."""
+    pins = PINNED_EXPORTS if pins is None else pins
+    rows, attested, absent = {}, [], []
+    for name in reversed(EXPORT_NAMES):        # full first, so Verified overwrites it
+        pin = pins[name]
+        path = os.path.join(inputs_dir, name)
+        if not os.path.exists(path):
+            absent.append(name)
+            continue
+        loaded = _load_pinned(path, name, pin)
+        digest = canonical_sha256(loaded)
+        if digest != pin["canonical_rows_sha256"]:
+            raise PinnedExportRefused(
+                f"pinned-export-refused: {path} is not the attested {name}: "
+                f"expected canonical-rows sha256 {pin['canonical_rows_sha256']} of "
+                f"{pin['source']}@{pin['revision']}, actual {digest}")
+        attested.append({"name": name, "path": path, "source": pin["source"],
+                         "revision": pin["revision"], "sha256": digest, "rows": len(loaded)})
+        for row in loaded.values() if isinstance(loaded, dict) else loaded:
+            rows[row.get("instance_id")] = row
+    order = {name: position for position, name in enumerate(EXPORT_NAMES)}
+    attested.sort(key=lambda entry: order[entry["name"]])
+    absent.sort(key=order.get)
+    status = ATTESTED if not absent else (ABSENT if not attested else PARTIAL)
+    return rows, {"inputs_dir": inputs_dir, "status": status,
+                  "attested": attested, "absent": absent}
+
+
+def _load_pinned(path, name, pin):
+    """Parse one present export, or refuse it: an unreadable file is not an absent one."""
+    expected = (f"expected canonical-rows sha256 {pin['canonical_rows_sha256']} of "
+                f"{pin['source']}@{pin['revision']}")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+    except OSError as error:
+        raise PinnedExportRefused(
+            f"pinned-export-refused: {path} is not the attested {name}: {expected}, "
+            f"and the file could not be read ({error})") from error
+    except ValueError as error:                 # json.JSONDecodeError is a ValueError
+        raise PinnedExportRefused(
+            f"pinned-export-refused: {path} is not the attested {name}: {expected}, "
+            f"and the file could not be parsed as JSON ({error})") from error
+
+
+def audit_workload(instance_ids, rows=None, *, statuses=None, inputs_dir=None, pins=None):
     """Audit every id, in the order given. Never drops, reorders or invents a task.
 
     `rows` may be a mapping or a sequence of dataset rows; when it is omitted the two
     pinned exports are read from `inputs_dir` (by default the gitignored
-    `experiments/.native-runs/te136-inputs/`), and their absence is reported as
-    `not_assessed` -- an unready checkout must not read as a coherent workload.
+    `experiments/.native-runs/te136-inputs/`, or the same directory under a
+    `TE_NATIVE_RUN_ROOT` override). Each one is attested before a row of it is used: its
+    canonical-rows digest must be the pinned one, or the audit refuses rather than audit a
+    substituted file. An ABSENT export is a different matter -- the tasks that needed it
+    come out `not_assessed`, because an unready checkout must not read as a coherent
+    workload -- and `report["exports"]` says which of the two happened.
     """
+    exports = None
     if rows is None:
-        rows = load_exports(inputs_dir or DEFAULT_INPUTS_DIR)
+        rows, exports = _read_pinned(inputs_dir or default_inputs_dir(), pins)
     index = _index(rows)
     verdicts = {COHERENT: 0, METADATA_INCONSISTENT: 0, INSUFFICIENT_EVIDENCE: 0}
     inconsistent, signalled, missing = [], [], []
@@ -517,6 +628,7 @@ def audit_workload(instance_ids, rows=None, *, statuses=None, inputs_dir=None):
                               "evidence": verdict.evidence})
     return {
         "task_count": len(instance_ids),
+        "exports": exports,
         "verdicts": verdicts,
         "inconsistent": inconsistent,
         "signalled": signalled,
@@ -524,20 +636,6 @@ def audit_workload(instance_ids, rows=None, *, statuses=None, inputs_dir=None):
         "not_assessed": verdicts[INSUFFICIENT_EVIDENCE],
         "not_assessed_invariants": not_assessed_invariants,
     }
-
-
-def load_exports(inputs_dir):
-    """The pinned rows that are present, `{instance_id: row}`, Verified winning a clash."""
-    rows = {}
-    for name in reversed(EXPORT_NAMES):        # full first, so Verified overwrites it
-        path = os.path.join(inputs_dir, name)
-        if not os.path.exists(path):
-            continue
-        with open(path, encoding="utf-8") as handle:
-            loaded = json.load(handle)
-        for row in loaded.values() if isinstance(loaded, dict) else loaded:
-            rows[row.get("instance_id")] = row
-    return rows
 
 
 def _index(rows):

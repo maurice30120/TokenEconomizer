@@ -24,8 +24,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'experiments'), str(ROOT)]
 
-from scripts.inventory_swebench_cl import FULL_ROWS_SHA, VERIFIED_ROWS_SHA  # noqa: E402
 from scripts.qualify_te_workload import digest, freeze, load_rows  # noqa: E402
+from te_harness.pinned_exports import FULL_ROWS_SHA, VERIFIED_ROWS_SHA  # noqa: E402
 
 TARGET_INSTANCE = 'django__django-7530'
 STALE_TEST = ('test_squashmigrations_initial_attribute '

@@ -7,28 +7,40 @@ OTHER test is parsed and thrown away. `django__django-7530` is the measured case
 is in neither scored list, it errors on the unmodified tree -- and both the negative and
 the positive control still report `resolved: true`.
 
+The two exports the audit calibrates against are not trusted by their file names: their
+pinned digests are checked before a row of them is used, and a substituted or truncated
+file is refused. Those pins live in `te_harness.pinned_exports` and nowhere else.
+
 These tests pin the audit that says so, and every verdict it can reach. They are offline:
 no Docker, no `swebench` import, no network.
 """
 import json
 import os
+import re
 
 import pytest
 
 from te_harness.grading_audit import (
     COHERENT,
     EMPTY_FAIL_TO_PASS,
+    EXPORT_NAMES,
     FAIL_TO_PASS_ALSO_PASSES_TO_PASS,
     FAIL_TO_PASS_PASSES_AT_BASE,
     INSUFFICIENT_EVIDENCE,
     METADATA_INCONSISTENT,
+    PinnedExportRefused,
     UNSCORED_TEST_PATCH_TEST,
     audit_row,
     audit_workload,
+    attest_exports,
+    default_inputs_dir,
+    load_exports,
     parse_test_id,
     same_test,
     scored_tests,
 )
+from te_harness.pinned_exports import (FULL_ROWS_SHA, VERIFIED_ROWS_SHA, canonical_sha256,
+                                       PINNED_EXPORTS)
 # Aliased on import: pytest collects any module-level name starting with `test`, and the
 # audit's attribution entry point is called `tests_touched_by_test_patch`.
 from te_harness.grading_audit import tests_touched_by_test_patch as touched_tests
@@ -383,23 +395,149 @@ def test_the_workload_audit_keeps_the_given_order_and_never_drops_a_task():
     assert report["verdicts"][INSUFFICIENT_EVIDENCE] == 3
 
 
+def test_a_truncated_export_is_refused_rather_than_skipped_as_absent(tmp_path):
+    """Half a download is not an absent file: it must not degrade to a quiet skip.
+
+    Truncation is the case a name-based reader cannot tell from a substitution, and the one
+    that would otherwise silently shrink the calibration -- the refused file names the pin
+    it failed, so the operator knows which copy to re-fetch.
+    """
+    whole = json.dumps([_row(instance_id="a__a-1")])
+    (tmp_path / "te-cl-verified.json").write_text(whole[:len(whole) // 2])
+    with pytest.raises(PinnedExportRefused) as refusal:
+        load_exports(str(tmp_path))
+    message = str(refusal.value)
+    assert str(tmp_path / "te-cl-verified.json") in message
+    assert VERIFIED_ROWS_SHA in message
+    assert "JSON" in message
+
+
 def test_the_workload_audit_degrades_to_not_assessed_when_the_exports_are_absent(tmp_path):
     """Those two exports are gitignored: a clean clone has no evidence, not a pass."""
     report = audit_workload(["django__django-7530"], inputs_dir=str(tmp_path / "absent"))
     assert report["verdicts"] == {COHERENT: 0, METADATA_INCONSISTENT: 0, INSUFFICIENT_EVIDENCE: 1}
     assert [item["instance_id"] for item in report["missing"]] == ["django__django-7530"]
     assert report["not_assessed"] == 1
+    # Absence is reported as absence, export by export, not left to be inferred.
+    assert report["exports"]["status"] == "absent"
+    assert report["exports"]["absent"] == list(EXPORT_NAMES)
+    assert report["exports"]["attested"] == []
 
 
-def test_the_workload_audit_reads_both_pinned_exports(tmp_path):
-    """Verified first, then the historical export; both store the lists as JSON strings."""
-    verified = tmp_path / "te-cl-verified.json"
-    full = tmp_path / "te-historical-full.json"
-    verified.write_text(json.dumps([_row(instance_id="a__a-1")]))
-    full.write_text(json.dumps([_row(instance_id="b__b-1", FAIL_TO_PASS="[]")]))
-    report = audit_workload(["a__a-1", "b__b-1"], inputs_dir=str(tmp_path))
+# --------------------------------------------------------------------------------------
+# the two pinned exports: a file name is not an attestation
+# --------------------------------------------------------------------------------------
+# The published pin is a canonical-rows digest, and `te_harness.pinned_exports` is its only
+# home (the scripts import it from there). These tests never read the real 54 MB exports: a
+# test that wants an attested export pins its own two rows through the same seam, which is
+# what makes the refusal below a statement about the rows rather than about the file name.
+SYNTHETIC_SOURCE = "synthetic/fixture"
+SYNTHETIC_REVISION = "0" * 40
+
+
+def _pin_for(rows, name="te-cl-verified.json"):
+    """The pin a fixture of `rows` would carry, in the shape the library reads."""
+    return {name: {"source": SYNTHETIC_SOURCE, "revision": SYNTHETIC_REVISION,
+                   "canonical_rows_sha256": canonical_sha256(rows)}}
+
+
+def _two_pins(verified_rows, full_rows):
+    pins = _pin_for(verified_rows, "te-cl-verified.json")
+    pins.update(_pin_for(full_rows, "te-historical-full.json"))
+    return pins
+
+
+def test_a_substituted_export_is_refused_with_file_expected_and_actual(tmp_path):
+    """Right name, wrong rows: the calibration must not read a substituted file.
+
+    The refusal names the file, the published digest it expected and the digest it found,
+    and it names them as a refusal -- it never falls through to auditing the rows it read.
+    """
+    substituted = [_row(instance_id="a__a-1", FAIL_TO_PASS="[]")]
+    (tmp_path / "te-cl-verified.json").write_text(json.dumps(substituted))
+    with pytest.raises(PinnedExportRefused) as refusal:
+        load_exports(str(tmp_path))
+    message = str(refusal.value)
+    assert str(tmp_path / "te-cl-verified.json") in message
+    digests = re.findall(r"\b[0-9a-f]{64}\b", message)
+    assert VERIFIED_ROWS_SHA in digests                  # the published pin, quoted as expected
+    assert len(set(digests)) == 2                        # plus what the file actually digests to
+    assert canonical_sha256(substituted) in digests
+
+
+def test_the_same_rows_are_used_once_they_are_what_the_pin_names(tmp_path):
+    """The name is shared with the pin; the rows are what attests. Pin them and they load."""
+    verified_rows = [_row(instance_id="a__a-1")]
+    full_rows = [_row(instance_id="b__b-1", FAIL_TO_PASS="[]")]
+    (tmp_path / "te-cl-verified.json").write_text(json.dumps(verified_rows))
+    (tmp_path / "te-historical-full.json").write_text(json.dumps(full_rows))
+    report = audit_workload(["a__a-1", "b__b-1"], inputs_dir=str(tmp_path),
+                            pins=_two_pins(verified_rows, full_rows))
     assert report["missing"] == []
     assert report["verdicts"] == {COHERENT: 1, METADATA_INCONSISTENT: 1, INSUFFICIENT_EVIDENCE: 0}
+    exports = report["exports"]
+    assert exports["status"] == "attested"
+    assert [entry["name"] for entry in exports["attested"]] == list(EXPORT_NAMES)
+    assert [(entry["source"], entry["revision"], entry["rows"])
+            for entry in exports["attested"]] == [(SYNTHETIC_SOURCE, SYNTHETIC_REVISION, 1),
+                                                  (SYNTHETIC_SOURCE, SYNTHETIC_REVISION, 1)]
+    assert exports["absent"] == []
+
+
+def test_the_pinned_digest_is_the_canonical_rows_serialisation():
+    """Sorted keys, `,`/`:` separators, UTF-8, no ASCII escaping -- and nothing else.
+
+    The expected value was computed outside this code, with an independent implementation
+    (`printf '%s' '{"a":"é","b":[1,2]}' | shasum -a 256`), so the rule cannot pass by
+    agreeing with itself. It matters: the published pins are digests of that form.
+    """
+    assert canonical_sha256({"b": [1, 2], "a": "é"}) == (
+        "9cfb1f938a87f2b8f3b8cc429c7a09116d54f048322742d4c23d4767b85f85da")
+
+
+def test_the_pins_have_one_home_and_the_scripts_read_that_one():
+    """`te_harness` must not import from `scripts/`, so the pins live in the library.
+
+    One copy, read by the two scripts that verify the same exports for the freeze and the
+    derivation: a second literal would drift and one of the three checks would go blind.
+    """
+    from scripts import derive_te_grading, inventory_swebench_cl, qualify_te_workload
+    for module in (inventory_swebench_cl, derive_te_grading):
+        assert module.VERIFIED_ROWS_SHA is VERIFIED_ROWS_SHA, module.__name__
+        assert module.FULL_ROWS_SHA is FULL_ROWS_SHA, module.__name__
+    assert inventory_swebench_cl.PINNED_EXPORTS is PINNED_EXPORTS
+    assert qualify_te_workload.digest is canonical_sha256
+    for module in (inventory_swebench_cl, qualify_te_workload, derive_te_grading):
+        with open(module.__file__, encoding="utf-8") as handle:
+            source = handle.read()
+        assert VERIFIED_ROWS_SHA not in source, module.__name__
+        assert FULL_ROWS_SHA not in source, module.__name__
+
+
+def test_the_two_archived_exports_are_attested_against_the_published_pins():
+    """The published pins against the real files, measured on the archived copies.
+
+    The only test that reads them: they carry answer keys, so `.gitignore` keeps them out
+    and a worktree holds none. `TE_NATIVE_RUN_ROOT` points at a `.native-runs` that does;
+    this skips loudly otherwise, and a skip is not a validation of those archives.
+    """
+    inputs_dir = default_inputs_dir()
+    missing = [name for name in EXPORT_NAMES
+               if not os.path.exists(os.path.join(inputs_dir, name))]
+    if missing:
+        pytest.skip("the pinned dataset exports are not in this checkout (" + ", ".join(missing)
+                    + " missing under " + inputs_dir + "): see "
+                    "docs/benchmark/te-workload-136/README.md, or point TE_NATIVE_RUN_ROOT at "
+                    "a checkout whose experiments/.native-runs holds them")
+    exports = attest_exports(inputs_dir)
+    assert exports["status"] == "attested"
+    assert exports["absent"] == []
+    assert [(entry["name"], entry["sha256"], entry["rows"]) for entry in exports["attested"]] == [
+        ("te-cl-verified.json", VERIFIED_ROWS_SHA, 500),
+        ("te-historical-full.json", FULL_ROWS_SHA, 2294)]
+    for entry in exports["attested"]:
+        assert entry["source"].startswith("princeton-nlp/SWE-bench"), entry
+        assert re.fullmatch(r"[0-9a-f]{40}", entry["revision"]), entry
 
 
 # --------------------------------------------------------------------------------------

@@ -396,8 +396,65 @@ from te_harness.grading_audit import audit_workload
 ids = [i for g in json.load(open("experiments/workloads/swebench.json"))["groups"].values() for i in g]
 report = audit_workload(ids)
 print(report["verdicts"], report["not_assessed_invariants"])
+print(report["exports"]["status"], [e["sha256"] for e in report["exports"]["attested"]])
 PY
 ```
+
+### Attestation des deux exports (11 décembre 2026)
+
+**11 décembre 2026, hors Docker, hors réseau, sans appel modèle payant.** Cette section
+s'ajoute à la calibration ci-dessus sans en modifier une seule affirmation : les comptes restent
+**251 / 16 / 10** sur les 277 tâches, le grading **officiel** reste refusé, le profil
+**dérivé** reste le seul à passer ses contrôles et le workload reste figé sans être
+qualifié.
+
+Jusqu'ici `load_exports()` de
+[`experiments/te_harness/grading_audit.py`](../../../experiments/te_harness/grading_audit.py)
+se fiait au **nom** des deux fichiers : un export absent était ignoré en silence, et un
+export substitué ou tronqué, déposé sous le bon nom, devenait la vérité de calibration.
+Chaque export est désormais **attesté par son empreinte canonique des lignes** avant qu'une
+seule de ses lignes ne serve.
+
+| Export | Source épinglée | Lignes | Empreinte canonique (sha256) |
+| --- | --- | --- | --- |
+| `te-cl-verified.json` | `princeton-nlp/SWE-bench_Verified@c104f840` | 500 | `e1b70254514c107a92a37514ee94faae646baed60f97bd535097bb910d042df5` |
+| `te-historical-full.json` | `princeton-nlp/SWE-bench@e48e2bd1` | 2 294 | `aee12e480114895142b1697d94d3aec0feeb3510516965231c79f8bf57ca01ff` |
+
+- **Une seule source de vérité.** Les deux empreintes et les révisions de dataset dont elles
+  viennent vivent dans
+  [`experiments/te_harness/pinned_exports.py`](../../../experiments/te_harness/pinned_exports.py),
+  importé par `inventory_swebench_cl.py`, `qualify_te_workload.py` et
+  `derive_te_grading.py`. La dépendance ne va que dans un sens : `te_harness` n'importe
+  jamais depuis `scripts/`, et une régression vérifie qu'aucun script ne recopie les
+  empreintes.
+- **L'empreinte est celle des lignes, pas celle des octets.** Elle porte sur les lignes
+  décodées puis re-sérialisées canoniquement (`sort_keys`, séparateurs `,` et `:`, UTF-8) :
+  elle atteste la **donnée**. Un jeu de lignes modifié, tronqué ou substitué est refusé ;
+  une copie réindentée des mêmes lignes n'est pas une substitution et reste lisible.
+- **Une substitution est refusée bruyamment.** `pinned-export-refused` nomme le fichier,
+  l'empreinte attendue avec sa source et sa révision, et l'empreinte observée ; aucune ligne
+  de ce fichier n'est utilisée, et l'audit ne rend aucun verdict. Mesure sur une copie réelle
+  de `te-cl-verified.json` à laquelle il manque sa dernière ligne : 499 lignes sur 500,
+  refusée, avec `e1b7025…` attendu et `a0c8ca0…` observé.
+- **Un fichier illisible ou tronqué est refusé, jamais ignoré.** Il est présent : ce n'est
+  pas une absence, et un téléchargement interrompu ne doit pas se déguiser en skip.
+- **L'absence reste une preuve insuffisante explicite.** Aucun export n'est requis pour que
+  la suite hors ligne tourne : leur absence donne `insufficient_evidence` par tâche, et
+  `report["exports"]["status"]` vaut `absent` (ou `partial` si un seul des deux est
+  présent), jamais un workload cohérent.
+- **Le rapport dit ce qu'il a lu.** `report["exports"]` porte, pour chaque export attesté,
+  son nom, sa source, sa révision, son empreinte et son nombre de lignes. Les exports et
+  leurs logs bruts restent hors git : cette page ne publie que des empreintes.
+- **`TE_NATIVE_RUN_ROOT`** pointe un autre `.native-runs` : un worktree, qui ne peut pas
+  contenir ces archives ignorées, lit celui du checkout qui les détient plutôt que de sauter
+  la preuve.
+
+Régressions : `test_a_substituted_export_is_refused_with_file_expected_and_actual` et
+`test_a_truncated_export_is_refused_rather_than_skipped_as_absent` dans
+[`experiments/tests/test_grading_audit.py`](../../../experiments/tests/test_grading_audit.py),
+ainsi que `test_the_two_archived_exports_are_attested_against_the_published_pins` : cette
+dernière saute, bruyamment et en nommant le fichier manquant, dans un arbre sans les
+archives — et un saut n'est pas une validation de ces archives.
 
 ## Verdict nommé du contrôle
 
