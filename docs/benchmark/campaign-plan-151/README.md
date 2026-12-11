@@ -12,9 +12,15 @@
 > ([#154](https://github.com/maurice30120/TokenEconomizer/issues/154)) — quatre bras sur
 > `experiments/scripts/run_experiment.py` + `te_bench/facade.py` +
 > `te_bench/knowledge_stage.py`, **une conversation par tâche, sans retry**, le protocole étant
-> porté par `te_bench/comparative.py` et attesté par la trace de la tâche. Aucun second
-> benchmark comparatif n'est maintenu : les scénarios chiffrés ci-dessous restent des valeurs
-> historiques datées, pas une autorisation de campagne. Reprise : lire les critères de
+> porté par `te_bench/comparative.py` et attesté par la trace de la tâche. Il se **sélectionne**
+> (`--benchmark-protocol historical-no-plugin`, ou `BENCHMARK_PROTOCOL` pour le lancement) : le
+> nom d'un bras ne suffit pas, et les cellules warm-stock et appariées restent inchangées.
+> Aucune lane n'est qualifiée pour ce protocole aujourd'hui (les lignes
+> `historical-no-plugin` de `experiments/qualification.json`, hôte et conteneur, sont
+> déclarées, non qualifiées, `campaign: false`) : un lancement est refusé, et ce paquet
+> n'ouvre aucune campagne.
+> Aucun second benchmark comparatif n'est maintenu : les scénarios chiffrés ci-dessous restent des
+> valeurs historiques datées, pas une autorisation de campagne. Reprise : lire les critères de
 > [#157](https://github.com/maurice30120/TokenEconomizer/issues/157) (lancement) et
 > [#160](https://github.com/maurice30120/TokenEconomizer/issues/160) (valeurs, accord humain),
 > puis remplir [plan.json](plan.json) ; ne pas reprendre l'ancienne liste de prochaines étapes

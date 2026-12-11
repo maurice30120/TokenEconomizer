@@ -1,27 +1,21 @@
-"""The comparative benchmark's protocol: the historical harness, without the plugin (#154/#155).
+"""The comparative benchmark's protocol, and the one gate that may refuse a lane (#154/#155).
 
-`#154` decided the main comparison returns to the historical architecture: the benchmark
-orchestrates the mechanisms through `run_experiment.py` + `facade.py` + `knowledge_stage.py`,
-and the plugin is neither installed nor activated in the agent's lane. `#155` wires that, and
-this module pins the protocol it must hold, at the interfaces the driver already uses:
+`#154` (11 December 2026) returns the main comparison to the historical architecture: the
+benchmark orchestrates the mechanisms through `run_experiment.py` + `facade.py` +
+`knowledge_stage.py`, and the plugin is neither installed nor activated in the agent's lane.
+`#155` wires that. This module pins the two decisions the wiring must not blur:
 
-* the four arms and only them are governed -- every other arm keeps whatever it was;
-* ONE conversation per task: a lane whose own retry rule makes a task two conversations is
-  refused rather than quietly run as two learning units (`ADR-0006`);
-* the native plugin lane is refused for these arms: a lane that learns inside the container
-  while the facade also folds the task is the double learning `#154` exists to remove;
-* an arm that activates Knowledge still needs a runner that names `knowledge_after_tool`,
-  because the delivery is the harness's and a runner that swallowed the hook would file rows
-  that look like a Knowledge cell with nothing injected;
-* the row says which protocol produced it, so a report never mixes this cell with another.
+* the protocol is SELECTED (`--benchmark-protocol`), never inferred from an arm name: a
+  `baseline` row also exists in the warm-stock and paired runs, and those are unchanged;
+* QUALIFICATION stays where it was. The four arms go through `te_bench.qualification` like
+  every other lane, and the plugin's absence is stated as a prerequisite with its evidence --
+  not as an exemption.
 
-Nothing here runs Docker, calls a model or launches a lane: it is the protocol, and every
-statement is about what the driver refuses before the first paid task.
+Nothing here runs Docker, calls a model or launches a lane.
 """
 import importlib.util
 import json
 import os
-import tempfile
 
 import pytest
 
@@ -29,12 +23,13 @@ from te_bench import comparative as protocol
 from te_bench import qualification as q
 
 _EXPERIMENTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_REPO = os.path.dirname(_EXPERIMENTS)
 
 
 def _driver():
     """The driver module the launchers import, loaded the way the other tests load it."""
     path = os.path.join(_EXPERIMENTS, "scripts", "run_experiment.py")
-    spec = importlib.util.spec_from_file_location("_run_experiment_comparative", path)
+    spec = importlib.util.spec_from_file_location("_run_experiment_comparative_protocol", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -42,6 +37,11 @@ def _driver():
 
 class Historical:
     """A lane of the historical harness: Docker for isolation, the driver for learning."""
+
+    refuses_broken_relay = True
+    # The protocol counts a FINISHED conversation, so a lane must name a host whose terminal
+    # trace event it states (`te_bench.comparative.TERMINAL_EVENTS`).
+    agent = "claude"
 
     def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,
                  knowledge_after_tool=None, **run_kwargs):
@@ -64,127 +64,219 @@ class PluginLane(Historical):
     plugin_learning = True
 
 
-# ---- the four arms, and only them --------------------------------------------------------
-def test_the_four_arms_are_the_protocols_and_nothing_else_is_governed():
-    for arm in ("baseline", "inject-only", "knowledge-only", "knowledge-microskills"):
-        fields = protocol.require_protocol(arm, Historical(),
-                                          "te_harness.webbench:make_runner")
-        assert fields["benchmark_protocol"] == protocol.PROTOCOL
-    # an arm the comparison does not name keeps whatever it had: no refusal, no new rule
-    assert protocol.require_protocol("trimech", Historical(),
-                                     "te_harness.swebench:make_runner") is None
+class NoRefusal(Historical):
+    refuses_broken_relay = False
 
 
-# ---- one conversation per task -----------------------------------------------------------
-def test_a_lane_whose_retry_rule_makes_two_conversations_is_refused():
-    """`#154`: one task executed = one finished conversation = one learning unit. A lane
-    that retries its tasks counts two, so the four arms cannot run on it -- and it is
-    refused, never silently lowered: a lowered retry is a protocol the report does not state."""
+class UnstatedTerminal(Historical):
+    """A host whose terminal trace event this module does not state (Copilot, Pi today)."""
+    agent = "copilot"
+
+
+# ---- selection is explicit, and it governs four arms -------------------------------------
+def test_the_protocol_is_selected_by_name_and_governs_the_four_arms():
+    assert protocol.require_selection("baseline", protocol.PROTOCOL) == protocol.PROTOCOL
+    for arm in protocol.FOUR_ARMS:
+        assert protocol.require_selection(arm, protocol.PROTOCOL) == protocol.PROTOCOL
     with pytest.raises(protocol.ComparativeRefusal) as refused:
-        protocol.require_protocol("knowledge-only", Retried(), "te_harness.webbench:make_runner")
-    assert refused.value.code == "multi-conversation"
-    assert "retry" in str(refused.value).lower() or "conversation" in str(refused.value).lower()
-    # a lane with no retry rule at all (SWE-Bench) satisfies it by construction
-    assert protocol.require_protocol("knowledge-only", Historical(), "te_harness.swebench:make_runner")
-
-
-# ---- no plugin in the comparative lane ---------------------------------------------------
-def test_the_native_plugin_lane_is_refused_for_the_four_arms():
-    """The comparative path must not install or activate the plugin: the benchmark is the
-    only thing that learns. A native lane that learns inside the container *and* is folded by
-    the facade is exactly the double learning `#154` removes."""
+        protocol.require_selection("trimech", protocol.PROTOCOL)
+    assert refused.value.code == "protocol-arm"
     with pytest.raises(protocol.ComparativeRefusal) as refused:
-        protocol.require_protocol("knowledge-only", PluginLane(),
-                                  "te_harness.webbench:make_runner")
-    assert refused.value.code == "plugin-on-lane"
-    with pytest.raises(protocol.ComparativeRefusal) as by_spec:
-        protocol.require_protocol("baseline", Historical(),
-                                  "te_harness.docker_native.swebench:VibeSwebenchRunner")
-    assert by_spec.value.code == "plugin-on-lane"
+        protocol.require_selection("baseline", "historical-with-plugin")
+    assert refused.value.code == "unknown-protocol"
 
 
-def test_the_plugin_lane_is_still_qualified_for_its_own_work():
-    """Refusing it here is a statement about the COMPARISON, not a verdict on the lane: the
-    plugin's integration rows keep whatever the qualification matrix already says."""
-    row = q.Matrix(q.load().document).row(
-        "vibe/te_harness.docker_native.swebench/swebench-single-task")
-    assert row is not None and row.qualified
-
-
-# ---- Knowledge still needs its relay -----------------------------------------------------
-def test_a_knowledge_arm_still_needs_a_runner_that_names_the_relay():
-    """The delivery is the harness's (`knowledge_after_tool`), and a runner that took it in
-    `**run_kwargs` and dropped it would file a Knowledge cell with nothing injected."""
-    with pytest.raises(protocol.ComparativeRefusal) as refused:
-        protocol.require_protocol("knowledge-only", Swallows(), "my_harness:make_runner")
-    assert refused.value.code == "no-knowledge-relay"
-    # an arm with no Knowledge is not asking for the relay and is not refused for it
-    assert protocol.require_protocol("inject-only", Swallows(), "my_harness:make_runner")
-
-
-# ---- what the row says -------------------------------------------------------------------
-def test_the_protocol_fields_state_one_conversation_and_an_absent_plugin():
-    fields = protocol.require_protocol("knowledge-microskills", Historical(),
-                                      "te_harness.webbench:make_runner")
-    assert fields == {"benchmark_protocol": "historical-no-plugin",
-                      "conversations_per_task": 1,
-                      "plugin": "absent"}
-
-
-# ---- the driver asks before the first paid task -------------------------------------------
-def test_the_driver_refuses_through_one_chokepoint_before_any_task(monkeypatch):
-    """The guard is the driver's, in the place `require_knowledge_channel` already is: a
-    launcher cannot reach the task loop without passing it."""
+def test_an_arm_name_alone_never_selects_the_protocol():
+    """`baseline` is also a warm-stock and paired arm: the name cannot identify a protocol."""
+    assert protocol.require_protocol is not None
     driver = _driver()
-    fields = driver.require_comparative_protocol("baseline", Historical(),
-                                                 "te_harness.webbench:make_runner")
-    assert fields["benchmark_protocol"] == "historical-no-plugin"
-    with pytest.raises(SystemExit) as refused:
-        driver.require_comparative_protocol("knowledge-only", Retried(),
-                                            "te_harness.webbench:make_runner")
-    assert "multi-conversation" in str(refused.value)
-    with pytest.raises(SystemExit) as plugin:
-        driver.require_comparative_protocol("inject-only", PluginLane(),
-                                            "te_harness.webbench:make_runner")
-    assert "plugin-on-lane" in str(plugin.value)
-    # an arm outside the comparison is not governed by it
-    assert driver.require_comparative_protocol("trimech", Retried(),
+    # no --benchmark-protocol: nothing about the protocol is asked or written
+    assert driver.require_comparative_protocol("baseline", None, Historical(),
                                                "te_harness.webbench:make_runner") is None
 
 
-# ---- the qualification matrix's own vocabulary -------------------------------------------
-def test_the_plugin_prerequisite_may_be_attested_absent():
-    """`#154`: "l'absence du plugin dans cette voie n'est plus un échec de qualification".
-    A comparative lane attests the ABSENCE -- and the absence has to be attested, like every
-    other prerequisite: a bare `absent: true` is not evidence."""
-    attested = q.Row({"prerequisites": {
-        "plugin": {"absent": True,
-                   "evidence": "no install in the image or the mounted $VIBE_HOME; "
-                               "`disabled_plugins = [\"*\"]` is written by the lane"}}})
-    assert "plugin" not in attested.missing()
-
-    bare = q.Row({"prerequisites": {"plugin": {"absent": True}}})
-    assert bare.missing().get("plugin") == "no-plugin"
-
-    installed = q.Row({"prerequisites": {"plugin": {"evidence": "plugin.json + five hooks"}}})
-    assert "plugin" not in installed.missing()
+# ---- what the lane must be ----------------------------------------------------------------
+def test_the_four_arms_are_accepted_on_a_historical_lane():
+    for arm in protocol.FOUR_ARMS:
+        fields = protocol.require_protocol(arm, Historical(),
+                                           "te_harness.webbench:make_runner")
+        assert fields["benchmark_protocol"] == protocol.PROTOCOL
+        assert fields["conversations_per_task"] == 1
+        assert fields["plugin"] == "absent"
 
 
-def test_a_row_cannot_claim_an_absent_plugin_and_registered_plugin_hooks():
-    """The two halves of the same fact: a lane with no plugin registers none of its hooks,
-    so a row that says both is not a lane this matrix can attest."""
-    document = json.loads(open(q.MATRIX_PATH, encoding="utf-8").read())
-    row = next(row for row in document["rows"] if row.get("hooks"))
-    row["prerequisites"] = dict(row.get("prerequisites") or {})
-    row["prerequisites"]["plugin"] = {"absent": True, "evidence": "attested absent"}
-    path = _write(document)
+def test_a_lane_whose_retry_rule_makes_two_conversations_is_refused():
+    """`#154`: one task executed = one finished conversation = one learning unit."""
+    with pytest.raises(protocol.ComparativeRefusal) as refused:
+        protocol.require_protocol("baseline", Retried(), "te_harness.webbench:make_runner")
+    assert refused.value.code == "multi-conversation"
+
+
+def test_a_lane_whose_terminal_trace_event_is_not_stated_is_refused_before_it_runs():
+    """The protocol counts FINISHED conversations, so a host with no terminal event stated here
+    is refused at launch -- not read as "never finished" once the tasks have been paid for."""
+    with pytest.raises(protocol.ComparativeRefusal) as refused:
+        protocol.require_protocol("baseline", UnstatedTerminal(),
+                                  "te_harness.swebench:make_runner")
+    assert refused.value.code == "no-terminal-marker"
+
+
+def test_the_plugin_native_lane_is_refused_for_the_four_arms():
+    with pytest.raises(protocol.ComparativeRefusal) as refused:
+        protocol.require_protocol("baseline", PluginLane(),
+                                  "te_harness.docker_native.swebench:make_runner")
+    assert refused.value.code == "plugin-on-lane"
+    # ... and the plugin's own lane keeps its own proofs: this protocol does not govern trimech
+    assert protocol.require_protocol("trimech", PluginLane(),
+                                     "te_harness.docker_native.swebench:make_runner") is None
+
+
+def test_a_knowledge_arm_needs_a_runner_that_names_the_relay():
+    with pytest.raises(protocol.ComparativeRefusal) as refused:
+        protocol.require_protocol("knowledge-only", Swallows(),
+                                  "te_harness.webbench:make_runner")
+    assert refused.value.code == "no-knowledge-relay"
+    # an arm without Knowledge does not need one
+    assert protocol.require_protocol("baseline", Swallows(), "te_harness.webbench:make_runner")
+
+
+def test_a_knowledge_arm_needs_a_lane_that_refuses_a_broken_relay():
+    """A lane that logs a dead channel and runs the task spends it for nothing (#154/#155)."""
+    with pytest.raises(protocol.ComparativeRefusal) as refused:
+        protocol.require_protocol("knowledge-only", NoRefusal(),
+                                  "te_harness.webbench:make_runner")
+    assert refused.value.code == "relay-not-refusing"
+
+
+def test_a_spiral_guard_is_a_second_conversation_inside_one_task():
+    with pytest.raises(protocol.ComparativeRefusal) as refused:
+        protocol.require_single_attempt({"spiral_guard": object()})
+    assert refused.value.code == "multi-conversation"
+    assert protocol.require_single_attempt({}) is True
+
+
+def test_binding_marks_the_lane_for_the_protocol_it_is_running():
+    runner = Historical()
+    assert protocol.bind(runner) is runner
+    assert runner.comparative_protocol == protocol.PROTOCOL
+
+
+# ---- qualification stays the single gate --------------------------------------------------
+def _lane(**kwargs):
+    return q.Lane(kwargs.get("agent", ""), kwargs.get("runner", ""),
+                  kwargs.get("configuration", ""))
+
+
+def _matrix(tmp_path, rows, name="qualification.json"):
+    path = tmp_path / name
+    path.write_text(json.dumps({"schema": q.SCHEMA, "rows": rows}))
+    return q.load(str(path))
+
+
+def _attested_row(lane, **overrides):
+    row = {
+        "lane": lane, "agent": lane.split("/")[0], "runner": lane.split("/")[1],
+        "configuration": lane.split("/")[2], "qualified": True, "proof_strength": "session",
+        "conversations": 1, "campaign": False, "tracker": "#155",
+        "versions": {"python": "3.12"}, "hooks": [],
+        "effective": {"cadence": 5}, "series_identity": {"fields": ["arm", "seed"]},
+        "proof": {"tickets": [155], "attests": ["the protocol"]},
+        "command": "python3 -m pytest experiments/tests/test_comparative_protocol.py",
+        "prerequisites": {
+            "docker": {"evidence": "the Web-Bench evaluator runs in its own container"},
+            "plugin": {"absent": True, "evidence": "no bundle, no TE_KNOWLEDGE, no hook"},
+            "volume": {"evidence": "the attempt workspace is a host tree"},
+            "hooks": {"evidence": "the driver registers the relay in the agent's own file"},
+            "trace": {"evidence": "transcript.jsonl, read after the run"},
+            "parity": {"evidence": "one conversation per task on both sides"},
+        },
+    }
+    row.update(overrides)
+    return row
+
+
+def test_plugin_absence_is_a_prerequisite_that_owes_its_evidence(tmp_path):
+    lane = "claude/te_harness.webbench:make_runner/historical-no-plugin"
+    matrix = _matrix(tmp_path, [_attested_row(lane, hooks=[])])
+    assert matrix.require(_lane(agent="claude", runner="te_harness.webbench:make_runner",
+                                configuration="historical-no-plugin"), pins=None)
+    bare = _attested_row(lane, hooks=[])
+    bare["prerequisites"]["plugin"] = {"absent": True}
     with pytest.raises(q.QualificationRefusal) as refused:
-        q.load(path)
+        _matrix(tmp_path, [bare]).require(_lane(
+            agent="claude", runner="te_harness.webbench:make_runner",
+            configuration="historical-no-plugin"), pins=None)
+    assert refused.value.code == "no-plugin"
+
+
+def test_a_row_cannot_claim_an_absent_plugin_and_registered_plugin_hooks(tmp_path):
+    lane = "claude/te_harness.webbench:make_runner/historical-no-plugin"
+    with pytest.raises(q.QualificationRefusal) as refused:
+        _matrix(tmp_path, [_attested_row(lane, hooks=["PostToolUse"])])
     assert refused.value.code == "bad-matrix"
 
 
-def _write(document, name="qualification.json"):
-    path = os.path.join(tempfile.mkdtemp(prefix="te-154-matrix-"), name)
-    with open(path, "w", encoding="utf-8") as stream:
-        json.dump(document, stream)
-    return path
+def test_the_shipped_matrix_states_the_comparative_lane_and_does_not_qualify_it():
+    """An honest row: the lane exists, it says the plugin is absent, and it is NOT qualified."""
+    matrix = q.load()
+    lane = f"claude/te_harness.webbench:make_runner/{protocol.PROTOCOL}"
+    row = matrix.row(lane)
+    assert row is not None, f"{lane} must be stated, not omitted"
+    assert row.qualified is False, "no proof exists yet: the row may not be qualified"
+    assert row.campaign is False
+    assert row.prerequisites["plugin"]["absent"] is True
+    assert row.prerequisites["plugin"]["evidence"]
+    decision = q.decide(agent="claude", runner="te_harness.webbench:make_runner",
+                        configuration=protocol.PROTOCOL, campaign=True)
+    assert decision.qualified is False
+    assert decision.code in ("unqualified-lane", "smoke-only", "no-campaign")
+
+
+def test_the_driver_asks_the_matrix_for_the_lane_it_routes(monkeypatch):
+    """The configuration is the ROUTE's answer: two lanes, two rows, never a wildcard."""
+    driver = _driver()
+    seen = {}
+
+    def refuse(**kwargs):
+        seen.update(kwargs)
+        raise q.QualificationRefusal("unqualified-lane: stated for the test",
+                                     code="unqualified-lane")
+
+    monkeypatch.setattr(q, "require_qualified", refuse)
+    with pytest.raises(SystemExit):
+        driver.load_runner("te_harness.webbench:make_runner", "claude", arm="baseline")
+    assert seen["configuration"] == protocol.HISTORICAL_CONFIGURATION
+    with pytest.raises(SystemExit):
+        driver.load_runner("te_harness.webbench:make_runner", "claude", arm="baseline",
+                           protocol=protocol.PROTOCOL)
+    assert seen["configuration"] == protocol.PROTOCOL
+
+
+# ---- the driver's one chokepoint ----------------------------------------------------------
+def test_the_driver_gates_every_nonsynthetic_runner_through_the_matrix(monkeypatch):
+    driver = _driver()
+    with pytest.raises(SystemExit) as refused:
+        driver.load_runner("te_harness.swebench:make_runner", "claude", arm="baseline")
+    assert "unqualified-lane" in str(refused.value)
+    # an arbitrary factory is a lane too: no exemption, no import, no runner
+    with pytest.raises(SystemExit) as refused:
+        driver.load_runner("some.caller:FACTORY", "claude", arm="baseline")
+    assert "no-qualification" in str(refused.value)
+
+
+def test_the_driver_gates_the_four_arms_the_same_way(monkeypatch):
+    driver = _driver()
+    monkeypatch.setattr(driver, "require_qualified_lane",
+                        lambda agent, spec, configuration: (_ for _ in ()).throw(
+                            SystemExit("unqualified-lane: four arms are not exempt")))
+    for arm in protocol.FOUR_ARMS:
+        with pytest.raises(SystemExit) as refused:
+            driver.load_runner("te_harness.swebench:make_runner", "claude", arm=arm)
+        assert "four arms are not exempt" in str(refused.value)
+
+
+def test_the_stub_is_synthetic_and_announced(capsys):
+    driver = _driver()
+    runner = driver.load_runner("stub", "claude", arm="baseline")
+    assert type(runner).__name__ == "StubRunner"
+    assert "SYNTHETIC" in capsys.readouterr().err

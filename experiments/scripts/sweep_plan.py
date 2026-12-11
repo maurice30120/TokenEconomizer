@@ -102,15 +102,11 @@ SWEEP_ARMS_WEBBENCH_UNAVAILABLE = ("serena", "repomap", "trimech-repomap")
 # cannot enumerate three of them and call it a comparison. `--arms four-arms` (or
 # `ARMS=four-arms` through the launcher) expands to the registry's own tuple, in order.
 ARM_PRESETS = {"four-arms": tuple(FOUR_ARMS)}
-# Which arms a domain CANNOT host, by lane rather than by choice. A Knowledge arm rides a
-# `knowledge_after_tool` hook the runner must deliver, and `te_harness.swebench` does not (its
-# agent runs inside the task container, where this repository's Knowledge is neither
-# importable nor mounted): the driver refuses such an arm outright, so planning its cells
-# would enumerate runs nobody can execute. Refused loudly here, for the same reason the
-# Web-Bench scaffold arms are skipped below.
-SWEEP_ARMS_KNOWLEDGE = ("knowledge-only", "knowledge-microskills")
-SWEEP_ARMS_SWEBENCH_UNAVAILABLE = SWEEP_ARMS_KNOWLEDGE
-
+# There is deliberately no such list for the Knowledge arms. The SWE-bench lane relays
+# Knowledge out of the task container (`te_harness.swebench`, a loopback TCP port behind the
+# runtime's host alias), so both domains can host all four; whether a lane MAY run them is the
+# qualification matrix's answer (#148), and an agent with no Knowledge host adapter is refused
+# by the driver itself, before the first paid task -- not by a second list in this planner.
 SWEEP_SEEDS = (0, 1, 2)   # the paper's three seeds
 
 # Measured on the stored claude_swebench tree: 984 task-runs, mean $0.34/task on the honest
@@ -144,20 +140,29 @@ def group_sizes(domain, manifest=None):
     return {g: len(ids) for g, ids in workloads.runnable_instances(domain).items()}
 
 
-def qualification_for(agent, runner="", configuration=""):
+def qualification_for(agent, runner="", configuration=None, protocol=None):
     """The lane's verdict, from `te_bench/qualification.py` (#148, `benchmark.md` §4.5).
 
     The planner is the launcher's offline twin, so it has to reach the SAME verdict as
     `run_experiment.load_runner` -- it asks the same function rather than carrying a list of
     its own. The question here is the campaign one: a plan exists to be launched.
-    """
-    from te_bench import qualification
 
+    `protocol` is the comparative selection (#154/#155), and it decides WHICH lane is asked
+    about: `historical-no-plugin` and the historical `historical-host` are two configurations
+    with two rows. Routing first, identity second -- otherwise the plan would read whichever
+    row happens to exist.
+    """
+    from te_bench import comparative, qualification
+
+    if protocol:
+        configuration = comparative.PROTOCOL
+    elif not configuration:
+        configuration = comparative.HISTORICAL_CONFIGURATION
     return qualification.decide(agent=agent, runner=runner, configuration=configuration,
                                 campaign=True)
 
 
-def resolve_arms(domain, arms, agent=None, runner=None):
+def resolve_arms(domain, arms, agent=None, runner=None, protocol=None):
     """The arm names a plan should use: presets expanded, and lanes that cannot host an arm
     refused BEFORE any cell is enumerated.
 
@@ -178,22 +183,23 @@ def resolve_arms(domain, arms, agent=None, runner=None):
     bad = [a for a in out if a not in ARMS]
     if bad:
         raise SystemExit(f"unknown arm(s): {' '.join(bad)}")
-    if domain == "swebench":
-        refused = [a for a in out if a in SWEEP_ARMS_SWEBENCH_UNAVAILABLE]
-        if refused:
-            raise SystemExit(
-                f"the swebench lane cannot deliver Knowledge, so these arms cannot run there: "
-                f"{' '.join(dict.fromkeys(refused))}. Use DOMAIN=webbench "
-                f"(te_harness.webbench delivers the hook), or an arm without Knowledge."
-                + ("" if "four-arms" not in arms else
-                   " This is the four-arms preset, which includes the Knowledge arms."))
+    if protocol:
+        # The comparative protocol governs the four arms and nothing else: planning a
+        # warm-stock or plugin arm under its tag would launch a different measurement.
+        from te_bench import comparative
+
+        for name in out:
+            try:
+                comparative.require_selection(name, protocol)
+            except comparative.ComparativeRefusal as refused:
+                raise SystemExit(f"{refused.code}: {refused}")
     if agent or runner:
         runner = runner or f"te_harness.{domain}:make_runner"
         if runner == "stub":
             print("[plan] runner 'stub' is SYNTHETIC: no agent, no grading, not a benchmark "
                   "lane -- nothing here qualifies it", file=sys.stderr)
         else:
-            decision = qualification_for(agent or "", runner, domain)
+            decision = qualification_for(agent or "", runner, protocol=protocol)
             if not decision.qualified:
                 raise SystemExit(f"{decision.code}: {decision.detail}")
             print(f"[plan] lane {decision.lane}: {decision.row.proof_strength} proof, "
@@ -289,10 +295,17 @@ def main():
                          "arithmetic: no cell is run, so nothing is authorized")
     ap.add_argument("--runner", default=None,
                     help="the lane's runner (default: the domain's own make_runner factory)")
+    ap.add_argument("--benchmark-protocol", metavar="NAME", default=None,
+                    help="the COMPARATIVE protocol this plan is for (#154/#155). It changes "
+                         "which lane the matrix is asked about "
+                         "(<agent>/<runner>/historical-no-plugin rather than /historical-host) "
+                         "and refuses arms the protocol does not govern. Without it the plan "
+                         "describes the historical usage, unchanged.")
     args = ap.parse_args()
 
     arms = resolve_arms(args.domain, args.arms or list(SWEEP_ARMS[args.domain]),
-                        agent=args.agent, runner=args.runner)
+                        agent=args.agent, runner=args.runner,
+                        protocol=args.benchmark_protocol)
     repos = args.repos or sorted(group_sizes(args.domain, args.workload))
     seeds = args.seeds if args.seeds is not None else list(SWEEP_SEEDS)
 

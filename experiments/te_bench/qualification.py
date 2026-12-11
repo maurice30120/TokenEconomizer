@@ -221,6 +221,11 @@ class Row:
             if not (value).get("evidence"):
                 out[name] = PREREQUISITE_CODES[name]
         for name, code in ATTESTATION_CODES.items():
+            if name == "hooks" and self._plugin_absent():
+                # A lane with no install registers no plugin hook: the empty list IS the
+                # attestation (`Matrix` already refuses a row that claims both). Requiring a
+                # hook list here would make #154's premise unattestable.
+                continue
             value = getattr(self, name, None)
             if name == "proof":
                 ok = bool(self.proof.get("tickets")) and bool(self.proof.get("attests"))
@@ -231,6 +236,10 @@ class Row:
             if not ok:
                 out[name] = code
         return out
+
+    def _plugin_absent(self):
+        """Whether this row attests the plugin's ABSENCE rather than an install (#154)."""
+        return (self.prerequisites.get("plugin") or {}).get("absent") is True
 
     @property
     def attested(self):
@@ -561,6 +570,9 @@ def _report(manifest):
             box.append(f"- **versions**: {json.dumps(row['versions'], sort_keys=True)}")
         if row["hooks"]:
             box.append(f"- **registered hooks**: {', '.join('`%s`' % h for h in row['hooks'])}")
+        elif (row["prerequisites"].get("plugin") or {}).get("absent") is True:
+            box.append("- **registered hooks**: none -- the plugin is not installed on this "
+                       "lane (#154), so it registers nothing")
         if row["effective"]:
             box.append(f"- **effective configuration**: "
                        f"`{json.dumps(row['effective'], sort_keys=True)}`")
@@ -570,10 +582,19 @@ def _report(manifest):
                        f"homes `{identity.get('state_home')}` / `{identity.get('vibe_home')}`; "
                        f"resume refused as `{identity.get('resume_refusal')}`")
         for name in PREREQUISITES:
-            evidence = (row["prerequisites"].get(name) or {}).get("evidence") or "**nothing**"
+            value = row["prerequisites"].get(name) or {}
+            evidence = value.get("evidence") or "**nothing**"
+            if value.get("absent") is True:
+                # #154's comparative lane owes an ABSENCE, not an install: say which it is, so
+                # a reader cannot mistake "no plugin here" for "the plugin facts are missing".
+                evidence = f"**absent** (no install): {evidence}"
             box.append(f"- **{name}**: {evidence}")
-        box.append(f"- **proof**: {', '.join('#%s' % t for t in (proof.get('tickets') or [])) or 'none'}"
-                   f" -- attests: {'; '.join(proof.get('attests') or [])}")
+        box.append(f"- **proof**: {', '.join('#%s' % t for t in (proof.get('tickets') or [])) or 'none'}")
+        # Only when there IS something attested: an empty `attests` list used to render
+        # `-- attests: ` with a trailing space, which every diff-check flags and no reader
+        # needs. A row that attests nothing says so with `none` on the line above.
+        if proof.get("attests"):
+            box.append(f"  - attests: {'; '.join(proof['attests'])}")
         box.append(f"  - does **not** attest: {'; '.join(proof.get('does_not_attest') or [])}")
         if proof.get("documents"):
             box.append(f"  - documents: {', '.join('`%s`' % d for d in proof['documents'])}")

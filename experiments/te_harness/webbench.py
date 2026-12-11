@@ -81,7 +81,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from te_bench import baselines as scaffolds_pkg
-from te_bench.knowledge_channel import KnowledgeChannel
+from te_bench.knowledge_channel import KnowledgeChannel, KnowledgeChannelNotArmed
 from tokeneconomizer import pricing
 from te_bench.nudge_guard import NudgeGuard
 
@@ -121,15 +121,6 @@ class NetGuardNotArmed(RuntimeError):
     Raised BEFORE the agent is launched. A Web-Bench task whose guard is not armed grades an
     agent that may have read the benchmark's public spec, so the verdict is not a measurement
     -- the command is refused and the series stops rather than filing an unflagged number.
-    """
-
-
-class KnowledgeChannelNotArmed(RuntimeError):
-    """A Knowledge arm's delivery channel was not installed, or answered no probe.
-
-    Not the same thing as "no applicable Knowledge": a task that was given nothing and a
-    task whose channel never existed both read as 0 injections on the row, so the second one
-    is a DELIVERY failure -- it stops the series instead of passing for an empty result.
     """
 
 
@@ -1006,6 +997,13 @@ class _AttemptRecord:
 class WebBenchRunner:
     """AgentRunner: Claude Code against Web-Bench, graded by Web-Bench's own evaluator."""
 
+    #: This lane can refuse a task whose Knowledge relay could not be armed, when
+    #: `te_bench.comparative.bind` has marked the run (`comparative_protocol`). Declared here
+    #: because the protocol has to read the capability before the first task; the behaviour is
+    #: `_open_knowledge_channel`, and `tests/test_knowledge_channel.py` asserts it. Without the
+    #: binding the historical rule stands: log it, flag the row, keep the task.
+    refuses_broken_relay = True
+
     def __init__(self, agent="claude", model=None, repo=None, scaffold=None):
         self.agent = agent
         self.model = model or os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5")
@@ -1444,16 +1442,25 @@ class WebBenchRunner:
         an answer key -- and reusing it here would leave every Read, Grep and Edit call
         undelivered, which is most of what Knowledge fires on. Same shape as the plugin's own
         `hooks/hooks.json`, so the lane registers what the product registers.
+
+        The SHAPE lives on the channel (`KnowledgeChannel.hook_entry`), beside the answer
+        shape it belongs with, so the host and container lanes cannot spell it differently.
         """
-        return {"hooks": [{"type": "command", "command": command, "timeout": "60"}]}
+        return KnowledgeChannel.hook_entry(self.agent, command)
 
     def _open_knowledge_channel(self, after_tool, home, run_dir_path):
         """Start this task's channel and register the hook the agent will run.
 
-        Returns `(channel, installed)`. A task whose registration failed still runs -- costing
-        the task instead of the stream is the rule everywhere else here -- and the row carries
-        `knowledge_channel_installed: false`, so a Knowledge cell with no channel is
-        filterable rather than a Knowledge result with nothing injected.
+        Returns `(channel, installed)`. A task whose registration failed still runs, by the
+        historical rule -- costing the task instead of the stream is the rule everywhere else
+        here -- and the row carries `knowledge_channel_installed: false`, so a Knowledge cell
+        with no channel is filterable rather than a Knowledge result with nothing injected.
+
+        The exception is a run the comparative protocol bound (`te_bench.comparative.bind`): a
+        lane that delivers nothing must not be PAID for, so it raises here instead, before the
+        agent's CLI starts. The switch is read from this instance, and this class declares that
+        it honours it (`refuses_broken_relay`), because a harness that ignored the switch would
+        look exactly like one that obeyed it.
         """
         if after_tool is None:
             return None, False
@@ -1467,6 +1474,8 @@ class WebBenchRunner:
             _log(f"Knowledge hook install FAILED ({type(e).__name__}: {e}) "
                  f"-- this task delivers nothing")
         channel.stop()
+        if getattr(self, "comparative_protocol", None):
+            raise KnowledgeChannelNotArmed.for_task(self.agent, "beside the driver")
         return None, False
 
     def _discard_workspace(self, row, channel, workspace):
@@ -2386,22 +2395,6 @@ class CopilotWebBenchRunner(WebBenchRunner):
     # a hook it never fires. Delivery is Knowledge's only channel here, so a wrong key does not
     # degrade the arm -- it empties it, while the probe still passes.
     KNOWLEDGE_HOOK_KEY = "postToolUse"
-
-    def knowledge_hook_entry(self, command):
-        """Copilot's `postToolUse` entry: FLAT, and no matcher, so every tool call reaches it.
-
-        The guard's `matcher: "bash"` is the guard's question, not Knowledge's. No matcher is
-        what the plugin's own Copilot manifest registers, i.e. every tool; matching every call
-        on THIS CLI is the part a live task still has to confirm -- as the README says.
-
-        `timeout` is a NUMBER here, not the `"60"` Claude Code accepts (1.0.119, verified live
-        by `experiments/scripts/knowledge_copilot_probe.py`): given a string, this CLI rejects
-        the WHOLE settings document -- `hooks.postToolUse[0].timeout: timeout must be a
-        number` -- so the file loads, nothing is armed, and `net_guard_blocks: 0` looks exactly
-        like a guard that never fired. The first live probe of this lane registered `"60"`,
-        the agent made its two tool calls, and the hook was never invoked.
-        """
-        return {"type": "command", "command": command, "timeout": 60}
 
     def prepare_agent_home(self, home):
         """Link the per-task HOME's package cache to the real one before installing.

@@ -74,7 +74,10 @@ from te_bench import baselines as scaffolds_pkg
 from te_bench import codex_spiral
 
 from . import codex, copilot
-from .guards import net_guard
+from .guards import knowledge_hook, net_guard
+
+from te_bench.knowledge_channel import (DOCKER_HOST_ALIAS, KnowledgeChannel,
+                                        KnowledgeChannelNotArmed)
 
 # The one endpoint the Claude lane bills: the Anthropic API, on ANTHROPIC_API_KEY.
 _ANTHROPIC_DIRECT = "https://api.anthropic.com"
@@ -742,24 +745,12 @@ class ClaudeSwebenchRunner:
         except OSError as e:
             _log(f"could not record env_activation in run_config.json: {e}")
 
-    def extra_mounts(self):
-        """`-v` specs this lane needs beyond the agent binary. Empty for every historical arm.
-
-        The comparative lane (`te_harness.comparative`) mounts the directory holding the
-        harness's Knowledge socket, so the agent's `PostToolUse` hook reaches the driver's
-        hook from inside the task container. Nothing else mounts anything here, so every
-        historical run builds the same command it always did.
-        """
-        return []
-
     def _start(self, name, instance_id):
         _run(["docker", "rm", "-f", name])
         self._reap_exited(name)
         cmd = ["docker", "run", "-d", "--name", name, "--entrypoint", "bash",
                "-v", f"{self.claude}:/usr/local/bin/claude:ro",
                "-e", "HOME=/tmp/agent-home", "-w", "/testbed"] + _cpu_limit_args()
-        for spec in self.extra_mounts():
-            cmd += ["-v", spec]
         if self.scaffold is not None:
             for spec in self.scaffold.mounts(self.scaffold_profile):
                 cmd += ["-v", spec]
@@ -780,6 +771,21 @@ class ClaudeSwebenchRunner:
     def _exec(self, name, script, timeout=300, workdir="/testbed"):
         return _run(["docker", "exec", "-w", workdir, name, "bash", "-lc", script],
                     timeout=timeout)
+
+    def _container_python(self, name):
+        """An ABSOLUTE interpreter path inside the task image.
+
+        Resolved IN the container and written absolute: the CLI spawns a hook without a login
+        shell, so a bare `python3` is not guaranteed to be on its PATH, and a hook that always
+        errors is worse than none -- the CLI reports the failure while the agent keeps going,
+        so the run looks wired and is not. Both hooks this lane registers (the guard and the
+        Knowledge relay) need the same answer, so they ask this one question.
+        """
+        probe = self._exec(name, "command -v python3 || command -v python", timeout=60)
+        found = [ln for ln in (probe.stdout or "").split() if ln.startswith("/")]
+        if not found:
+            raise RuntimeError("no python interpreter found in the image")
+        return found[0]
 
     # ---- 2b. the network guard (every arm) ---------------------------------------------
     # Container-side twin of webbench's `_install_net_guard`. The agent runs INSIDE the task
@@ -833,11 +839,8 @@ class ClaudeSwebenchRunner:
             # be on its PATH, and a hook that always errors is worse than none: the CLI
             # reports the failure while the agent keeps going, so the run looks guarded and
             # is not. `net_guard` imports only the stdlib, so any interpreter will serve.
-            probe = self._exec(name, "command -v python3 || command -v python", timeout=60)
-            pys = [ln for ln in (probe.stdout or "").split() if ln.startswith("/")]
-            if not pys:
-                raise RuntimeError("no python interpreter found in the image")
-            if not self._register_net_guard(name, pys[0]):
+            python = self._container_python(name)
+            if not self._register_net_guard(name, python):
                 raise RuntimeError("hook registration did not report success")
             # PROVE IT BLOCKS, rather than trusting that registration reported success.
             # Registration succeeding says the config file was written or the plugin
@@ -846,7 +849,7 @@ class ClaudeSwebenchRunner:
             # (the two CLIs spell that differently -- guards/net_guard.hook_command). Any
             # of those can fail silently while every provenance field reads healthy, so the
             # only trustworthy check is a real refusal.
-            self._verify_net_guard(name, pys[0])
+            self._verify_net_guard(name, python)
             return True
         except Exception as e:
             _log(f"net guard install FAILED ({type(e).__name__}: {e}) -- row runs UNGUARDED")
@@ -911,12 +914,16 @@ class ClaudeSwebenchRunner:
         return answer_key_attempts(run_dir_path)
 
     @staticmethod
-    def _net_guard_merge_program(entry):
-        """Python, run INSIDE the container, that appends `entry` to the `PreToolUse` list
-        of the JSON hook file named by argv[1], idempotently, and prints `armed`.
+    def _hook_merge_program(entry, key, needle):
+        """Python, run INSIDE the container, that appends `entry` to the `key` list of the
+        JSON hook file named by argv[1], idempotently, and prints `armed`.
 
         Claude Code's settings.json and Codex's hooks.json share this shape -- a top-level
-        `hooks` object keyed by PascalCase event name -- so one program serves both lanes."""
+        `hooks` object keyed by PascalCase event name -- so one program serves both lanes and
+        both hooks (the answer-key guard's `PreToolUse`, Knowledge's `PostToolUse`). `needle`
+        is what identifies an entry this lane already wrote, so a re-install cannot stack two
+        copies of one hook -- two would run twice, and one of them would be stale.
+        """
         return (
             "import json, os, sys\n"
             "p = sys.argv[1]\n"
@@ -926,29 +933,30 @@ class ClaudeSwebenchRunner:
             "    cur = json.load(open(p))\n"
             "except Exception:\n"
             "    cur = {}\n"
-            "pre = cur.setdefault('hooks', {}).setdefault('PreToolUse', [])\n"
-            "if not any('net_guard' in json.dumps(h) for h in pre):\n"
+            f"pre = cur.setdefault('hooks', {{}}).setdefault({key!r}, [])\n"
+            f"if not any({needle!r} in json.dumps(h) for h in pre):\n"
             "    pre.append(entry)\n"
             "json.dump(cur, open(p, 'w'), indent=2)\n"
             "print('armed')\n")
 
-    def _write_hook_entry(self, name, python, path):
-        """Append the guard's PreToolUse entry to the hook file at `path` in the container."""
-        entry = {"matcher": "Bash", "hooks": [
-            {"type": "command", "command": f"{python} {self.NET_GUARD_SCRIPT}"}]}
-        prog = self._net_guard_merge_program(entry)
+    def _write_hook_entry(self, name, python, path, entry, key, needle):
+        """Append one hook entry to the hook file at `path` in the container."""
+        prog = self._hook_merge_program(entry, key, needle)
         r = self._exec(
             name,
-            f"cat > /tmp/te_net_guard_install.py <<'TE_EOF'\n{prog}\nTE_EOF\n"
-            f"{python} /tmp/te_net_guard_install.py {path}", timeout=60)
+            f"cat > /tmp/te_hook_install.py <<'TE_EOF'\n{prog}\nTE_EOF\n"
+            f"{python} /tmp/te_hook_install.py {path}", timeout=60)
         if r.returncode != 0 or "armed" not in (r.stdout or ""):
             raise RuntimeError(((r.stderr or "") + (r.stdout or ""))[-200:])
         return True
 
     def _register_net_guard(self, name, python):
         """Claude Code: append a PreToolUse hook to the agent's own settings.json."""
+        entry = {"matcher": "Bash", "hooks": [
+            {"type": "command", "command": f"{python} {self.NET_GUARD_SCRIPT}"}]}
         return self._write_hook_entry(
-            name, python, f"{self.scaffold_profile.home}/.claude/settings.json")
+            name, python, f"{self.scaffold_profile.home}/.claude/settings.json",
+            entry, "PreToolUse", "net_guard")
 
     # The probe command is one the guard MUST refuse and that reaches no network even if
     # the guard is missing: `decide` matches on the substring `github` alone, so `echo`
@@ -995,6 +1003,134 @@ class ClaudeSwebenchRunner:
             return int((p.stdout or "0").strip().split()[0])
         except Exception:
             return 0
+
+    # ---- 2c. the Knowledge channel (Knowledge arms only) -------------------------------
+    # Container-side counterpart of webbench's `_open_knowledge_channel`, over the SAME
+    # channel: the agent runs INSIDE the task container, so the hook script, its registration
+    # and its probe all have to live there -- but what answers a call, what it counts and what
+    # counts as a healthy probe are the driver's (`te_bench.knowledge_channel`). This lane
+    # supplies the transport a container can reach -- a loopback TCP port behind the runtime's
+    # host alias -- and nothing else. A unix socket is not an option here: bind-mounted into a
+    # container it looks present and answers `{}` on every call.
+    KNOWLEDGE_HOOK_KEY = "PostToolUse"
+
+    #: This lane can refuse a task whose Knowledge relay could not be armed, when
+    #: `te_bench.comparative.bind` has marked the run. Declared, not inferred: the protocol
+    #: reads it before the first paid task, and a harness that ignored the switch would look
+    #: exactly like one that obeyed it.
+    refuses_broken_relay = True
+
+    @property
+    def KNOWLEDGE_SCRIPT(self):
+        return f"{self.scaffold_profile.home}/knowledge_hook.py"
+
+    def knowledge_settings_path(self, name):
+        """The hook file THIS agent reads inside the container. Claude: `$HOME/.claude`."""
+        return f"{self.scaffold_profile.home}/.claude/settings.json"
+
+    #: Where this task's tree is copied on the host, under its run directory. Knowledge
+    #: verifies a proof against real bytes, and the container's `/testbed` is not a path this
+    #: process can open: the copy IS the attempt's root, attested to the stage before the
+    #: agent runs.
+    KNOWLEDGE_TREE = "tree"
+
+    @property
+    def KNOWLEDGE_ROOT(self):
+        return "/testbed"
+
+    def _export_tree(self, name, run_dir_path):
+        """Copy the container's tree out. Returns the host root the stage verifies against.
+
+        `docker cp` of a live container, once before the agent runs (so the hook has a root as
+        soon as it answers) and once after it exits (so the fold sees the tree the task ended
+        in, not the one it started from). The SWE-bench repositories this lane runs are a few
+        megabytes, which is why copying is affordable per task.
+        """
+        host = os.path.join(run_dir_path, self.KNOWLEDGE_TREE)
+        os.makedirs(host, exist_ok=True)
+        p = _run(["docker", "cp", f"{name}:{self.KNOWLEDGE_ROOT}/.", host], timeout=600)
+        if p.returncode != 0:
+            raise RuntimeError((p.stderr or "")[-300:])
+        return host
+
+    def knowledge_hook_entry(self, command):
+        """Claude Code's `PostToolUse` entry: nested, and NO matcher, so every tool call
+        reaches it.
+
+        The guard's `matcher: "Bash"` answers a different question -- which calls can fetch an
+        answer key -- and reusing it here would leave every Read, Grep and Edit undelivered,
+        which is most of what Knowledge fires on. The SHAPE lives on the channel
+        (`KnowledgeChannel.hook_entry`), beside the answer shape it belongs with, so the host
+        and container lanes cannot spell it differently.
+        """
+        return KnowledgeChannel.hook_entry(self.agent, command)
+
+    def _open_knowledge_channel(self, name, after_tool, run_dir_path=None, instance_id=""):
+        """Arm this task's Knowledge relay inside the container. `(channel, installed)`.
+
+        Five steps, and skipping any one of them fails SILENTLY: copy the hook script in,
+        resolve an ABSOLUTE interpreter (the CLI spawns a hook without a login shell), copy the
+        TREE out and attest that copy as this attempt's root, register the entry in the file
+        this CLI reads, and PROVE the registered command reaches the driver by running it here.
+
+        The tree copy is what makes delivery possible at all. The agent reports `/testbed/...`;
+        without a host root the stage resolves nothing and answers `{}` on every call while the
+        counters climb -- an arm paid in full that injected nothing.
+
+        A lane the comparative protocol bound refuses the task instead of returning
+        `(None, False)`: the historical rule costs the task and flags the row, but a
+        comparative arm with no channel is a baseline row wearing the arm's name
+        (#154/#155).
+        """
+        if after_tool is None:
+            return None, False
+        channel = None
+        try:
+            # No delivery channel for this agent at all (`te_bench.knowledge_channel` names the
+            # two that have one), or a step below failed. Both land in the same handler: under
+            # the protocol they are the same fact -- this task would deliver nothing.
+            root = self._export_tree(name, run_dir_path) if run_dir_path else None
+            channel = KnowledgeChannel(
+                after_tool, self.agent, tcp=True, script=self.KNOWLEDGE_SCRIPT,
+                mounts={self.KNOWLEDGE_ROOT: root} if root else None).start()
+            cp = _run(["docker", "cp", knowledge_hook.__file__,
+                       f"{name}:{self.KNOWLEDGE_SCRIPT}"], timeout=120)
+            if cp.returncode != 0:
+                raise RuntimeError((cp.stderr or "")[-200:])
+            python = self._container_python(name)
+            target = channel.container_target(DOCKER_HOST_ALIAS)
+            self._write_hook_entry(
+                name, python, self.knowledge_settings_path(name),
+                self.knowledge_hook_entry(channel.hook_command(python, target)),
+                self.KNOWLEDGE_HOOK_KEY, "knowledge_hook")
+            if not channel.probe(python, target, run=lambda argv, payload:
+                                 self._container_hook(name, argv, payload)):
+                raise RuntimeError("the registered hook answered something other than the probe")
+            # AFTER the proof, so a lane that cannot deliver never attests an attempt.
+            attest = getattr(after_tool, "attest_attempt", None)
+            if callable(attest) and root:
+                attest(attempt_id=f"{instance_id or name}#attempt1", index=1, root=root,
+                       transcript=os.path.join(run_dir_path, "transcript.jsonl"))
+            return channel, True
+        except Exception as e:                                          # noqa: BLE001
+            _log(f"Knowledge hook install FAILED ({type(e).__name__}: {e}) "
+                 f"-- this task delivers nothing")
+        if channel is not None:
+            channel.stop()
+        if getattr(self, "comparative_protocol", None):
+            raise KnowledgeChannelNotArmed.for_task(self.agent)
+        return None, False
+
+    def _container_hook(self, name, argv, payload, timeout=60):
+        """Run the registered hook command inside the container: `(returncode, stdout)`.
+
+        `-i` so the payload reaches the script's stdin exactly as the CLI would send it. The
+        argv is the command the settings file carries, so what this proves is that THE
+        REGISTERED COMMAND reaches the driver -- not that some other spelling does.
+        """
+        p = subprocess.run(["docker", "exec", "-i", name] + list(argv), input=payload,
+                           capture_output=True, text=True, timeout=timeout)
+        return p.returncode, p.stdout
 
     # ---- 2b. external tool scaffold (baseline arms only) ------------------------------
     def _scaffold_context(self, name, task, run_dir_path):
@@ -1310,7 +1446,8 @@ class ClaudeSwebenchRunner:
         return f"{stem}-{digest}"
 
     # ---- 4. the AgentRunner entry point ------------------------------------------------
-    def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path, **run_kwargs):
+    def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,
+                 knowledge_after_tool=None, **run_kwargs):
         instance_id = task["instance_id"]
         set_optimizer_context(arm=arm, instance_id=instance_id, model=self.model,
                               agent=self.agent, cell=_cell_of(run_dir_path),
@@ -1342,6 +1479,7 @@ class ClaudeSwebenchRunner:
         # carries start_error is a legible infrastructure failure, not a silent crash.
         net_guard_installed, net_guard_blocks = False, 0
         hosts_blocked = False
+        channel, knowledge_installed = None, False
         try:
             self._start(name, instance_id)
         except (subprocess.TimeoutExpired, RuntimeError) as e:
@@ -1369,6 +1507,12 @@ class ClaudeSwebenchRunner:
             # The DNS layer, on every agent. Independent of the hook above and of each CLI's
             # hook contract, which is per agent and can break silently with a CLI release.
             hosts_blocked = self._install_answer_key_hosts(name)
+            # AFTER the scaffold and the guard, for the same reason the guard is: a scaffold
+            # that rewrites the hook file would otherwise drop this entry. Raises rather than
+            # returning on a comparative run, so a Knowledge arm never spends a task on a lane
+            # that cannot deliver.
+            channel, knowledge_installed = self._open_knowledge_channel(
+                name, knowledge_after_tool, run_dir_path, instance_id)
             with open(transcript, "w", encoding="utf-8") as fh:
                 result = self._segment(name, prompt, fh, exclude_tools, max_turns, guard,
                                        mcp_config=mcp_config)
@@ -1408,6 +1552,18 @@ class ClaudeSwebenchRunner:
         finally:
             # Read BEFORE the container is removed -- the log lives inside it.
             net_guard_blocks = self._net_guard_blocks(name)
+            knowledge_calls = channel.calls if channel else 0
+            knowledge_chars = channel.chars if channel else 0
+            if channel is not None:
+                # The tree the task ENDED in, so the fold verifies its contracts against the
+                # bytes the agent left behind. Never raises: this runs in `finally`, where an
+                # exception would take the whole stream down after the task was paid for.
+                try:
+                    self._export_tree(name, run_dir_path)
+                except Exception as e:                                  # noqa: BLE001
+                    _log(f"could not re-sync the Knowledge tree ({type(e).__name__}: {e}) "
+                         f"-- the fold sees the tree the task STARTED in")
+                channel.stop()
             self._stop(name)
 
         row.update(self._row_from_segment(result))
@@ -1419,6 +1575,21 @@ class ClaudeSwebenchRunner:
         row["net_guard_installed"] = net_guard_installed
         row["net_guard_blocks"] = net_guard_blocks
         row["answer_key_hosts_blocked"] = hosts_blocked
+        if knowledge_after_tool is not None:
+            # What the hook did, where both facts stay visible: a channel that never answered
+            # reads as 0 calls and 0 characters, which is otherwise indistinguishable from an
+            # arm that was given nothing to deliver.
+            row["knowledge_after_tool_calls"] = knowledge_calls
+            row["knowledge_injected_chars"] = knowledge_chars
+            row["knowledge_channel_installed"] = knowledge_installed
+            row["knowledge_workspace"] = os.path.join(run_dir_path, self.KNOWLEDGE_TREE)
+            # Which attempt this task ran, in which tree, from which transcript: what the fold
+            # verified against, on the artifact a campaign reader keeps.
+            attested = getattr(knowledge_after_tool, "attempts_row", None)
+            if callable(attested):
+                block = attested()
+                if block:
+                    row["knowledge_attempts"] = block
         # Attempts, not refusals, and read back from the trace -- the agent-independent
         # number. See _answer_key_attempts.
         row["answer_key_attempts"] = self._answer_key_attempts(run_dir_path)
@@ -2151,28 +2322,27 @@ class CopilotSwebenchRunner(ClaudeSwebenchRunner):
         """
         entry = {"matcher": "bash", "type": "command",
                  "command": f"{python} {self.NET_GUARD_SCRIPT}"}
-        settings = f"{self.scaffold_profile.home}/.copilot/settings.json"
-        prog = (
-            "import json, os, sys\n"
-            "p = sys.argv[1]\n"
-            f"entry = json.loads({json.dumps(json.dumps(entry))})\n"
-            "os.makedirs(os.path.dirname(p), exist_ok=True)\n"
-            "try:\n"
-            "    cur = json.load(open(p))\n"
-            "except Exception:\n"
-            "    cur = {}\n"
-            "pre = cur.setdefault('hooks', {}).setdefault('preToolUse', [])\n"
-            "if not any('net_guard' in json.dumps(h) for h in pre):\n"
-            "    pre.append(entry)\n"
-            "json.dump(cur, open(p, 'w'), indent=2)\n"
-            "print('armed')\n")
-        r = self._exec(
-            name,
-            f"cat > /tmp/te_net_guard_install.py <<'TE_EOF'\n{prog}\nTE_EOF\n"
-            f"{python} /tmp/te_net_guard_install.py {settings}", timeout=60)
-        if r.returncode != 0 or "armed" not in (r.stdout or ""):
-            raise RuntimeError(((r.stderr or "") + (r.stdout or ""))[-200:])
-        return True
+        return self._write_hook_entry(
+            name, python, f"{self.scaffold_profile.home}/.copilot/settings.json",
+            entry, "preToolUse", "net_guard")
+
+    # The same three knobs as the guard, and for the same reason: this CLI keys the event
+    # camelCase and takes a FLAT entry, so the inherited Claude name and shape would register
+    # a hook it never fires. Delivery is Knowledge's only channel here, so a wrong key does
+    # not degrade the arm -- it empties it, while the probe still passes.
+    KNOWLEDGE_HOOK_KEY = "postToolUse"
+
+    def knowledge_settings_path(self, name):
+        """`$COPILOT_HOME/settings.json`: this CLI never reads `.claude/`."""
+        return f"{self.scaffold_profile.home}/.copilot/settings.json"
+
+    def knowledge_hook_entry(self, command):
+        """Copilot's `postToolUse` entry: FLAT, no matcher, `timeout` a NUMBER.
+
+        The shape and the numeric timeout live on the channel
+        (`KnowledgeChannel.hook_entry`), with the measurement that made them load-bearing.
+        """
+        return KnowledgeChannel.hook_entry(self.agent, command)
 
     # ---- 3. one streamed agent segment ------------------------------------------------
     def _segment(self, name, prompt, transcript_fh, exclude_tools, max_turns, guard,
@@ -2291,10 +2461,12 @@ class CopilotSwebenchRunner(ClaudeSwebenchRunner):
         return row      # _debug_log rides along; run_task persists and strips it
 
     # ---- 4. entry point: same lifecycle + the debug log the catalog parser needs --------
-    def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path, **run_kwargs):
+    def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,
+                 knowledge_after_tool=None, **run_kwargs):
         row, out_dir = super().run_task(
             task, arm=arm, injected=injected, exclude_tools=exclude_tools,
-            run_dir_path=run_dir_path, **run_kwargs)
+            run_dir_path=run_dir_path, knowledge_after_tool=knowledge_after_tool,
+            **run_kwargs)
         # trace.parse_catalog(run_dir, 'copilot') reads exactly this filename. Without it
         # the untooling judge is handed tool names with EMPTY descriptions, drops nothing,
         # and still bills for the call -- the mechanism silently measures itself as useless.
@@ -2564,7 +2736,10 @@ class CodexSwebenchRunner(ClaudeSwebenchRunner):
         The rest is the shared lifecycle's: the script is copied in, the interpreter found,
         and the guard made to refuse its probe before the lane reports itself armed.
         """
-        self._write_hook_entry(name, python, f"{codex.C_HOME}/hooks.json")
+        entry = {"matcher": "Bash", "hooks": [
+            {"type": "command", "command": f"{python} {self.NET_GUARD_SCRIPT}"}]}
+        self._write_hook_entry(name, python, f"{codex.C_HOME}/hooks.json",
+                               entry, "PreToolUse", "net_guard")
         self._guard_python = python
         return True
 
@@ -2735,7 +2910,8 @@ class CodexSwebenchRunner(ClaudeSwebenchRunner):
         return row
 
     # ---- 4. entry point ---------------------------------------------------------------
-    def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path, **run_kwargs):
+    def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,
+                 knowledge_after_tool=None, **run_kwargs):
         """Same lifecycle, with the capability mask frozen before the container starts.
 
         The mask reaches the runner two ways and both are needed. `exclude_tools` carries
@@ -2752,7 +2928,8 @@ class CodexSwebenchRunner(ClaudeSwebenchRunner):
         self._guard_python = ""
         row, out_dir = super().run_task(
             task, arm=arm, injected=injected, exclude_tools=exclude_tools,
-            run_dir_path=run_dir_path, **run_kwargs)
+            run_dir_path=run_dir_path, knowledge_after_tool=knowledge_after_tool,
+            **run_kwargs)
         row["codex_config_capabilities"] = list(self._capabilities)
         row["codex_lean_instructions_tokens"] = int(
             getattr(self, "_lean_instructions_tokens", 0) or 0)

@@ -102,6 +102,14 @@ Three more opt-in flags serve the paired evaluation (ticket #106, risk 2 of #107
     `protocol: TAG`) without restoring any stock -- the pair mode's baseline arm. It only
     ever names the protocol; it changes no mechanism.
 
+The comparative benchmark (#154/#155) is SELECTED, never inferred from an arm name:
+`--benchmark-protocol historical-no-plugin` runs one of the four arms on the historical harness,
+one conversation per task, with no plugin on the lane, and attests each task from its own trace.
+Without the flag nothing changes -- a `baseline` cell in a warm-stock or paired run keeps every
+rule it had. It is not a qualification: the lane is still gated by `te_bench.qualification`
+(#148), where the plugin's absence is a prerequisite with its evidence, so the comparative lane
+is refused until a real run attests it.
+
 One flag serves the delivery-header A/B of ticket #115, and only on the frozen stock:
 `--knowledge-trust-header` delivers Knowledge's block under the header that experiment names
 (the sources' contracts were re-verified against this checkout before the block was handed
@@ -171,16 +179,14 @@ class StubRunner:
 
     def _write_transcript(self, run_dir_path):
         path = os.path.join(run_dir_path, "transcript.jsonl")
-        # ONE synthetic conversation, in the CLI's own shape: `system`/`init` names the
-        # session and every later event repeats it. That is what
-        # `te_bench.comparative.conversations_in_trace` counts, so a stub row can be
-        # attested like a real one -- a synthetic trace with no session in it would attest
-        # nothing, and the comparative arms would refuse their own offline smoke run.
-        session = "stub-" + os.path.basename(os.path.normpath(run_dir_path))
-        lines = [{"type": "system", "subtype": "init", "session_id": session}]
+        # Tool calls, in the CLI's shape -- and deliberately NO `system`/`init` marker and no
+        # session id: no agent ran here, so this trace attests no conversation. A trace that
+        # named one would be evidence the stub manufactures about itself, and
+        # `te_bench.comparative` excludes synthetic rows from the learned counts instead.
         if self._codex:
             items = [{"type": "command_execution", "command": "python -m pytest -q"},
                      {"type": "command_execution", "command": "sed -n '1,40p' setup.py"}]
+            lines = []
             for i, item in enumerate(items):
                 it = {"id": f"i{i}", "status": "completed"}
                 it.update(item)
@@ -188,14 +194,13 @@ class StubRunner:
         else:
             calls = [("bash", {"command": "python -m pytest -q"}, "ok"),
                      ("read", {"file_path": "setup.py"}, "...")]
+            lines = []
             for i, (name, inp, res) in enumerate(calls):
                 tid = f"t{i}"
                 lines.append({"message": {"content": [
                     {"type": "tool_use", "id": tid, "name": name, "input": inp}]}})
                 lines.append({"message": {"content": [
                     {"type": "tool_result", "tool_use_id": tid, "content": res}]}})
-        for line in lines:
-            line.setdefault("session_id", session)
         with open(path, "w", encoding="utf-8") as fh:
             fh.write("\n".join(json.dumps(x) for x in lines))
 
@@ -233,18 +238,24 @@ class StubRunner:
         return row, run_dir_path
 
 
-def require_qualified_lane(agent, spec):
+def require_qualified_lane(agent, spec, configuration):
     """Refuse a lane the qualification matrix does not attest (#148, `benchmark.md` §4.5).
 
     This is the driver's chokepoint: every launcher and every lane goes through `load_runner`,
     so the verdict reaches all of them from `te_bench/qualification.py` rather than from a
     second list of what is allowed. The matrix is a document in this repository and the
     refusal names its own rule (`no-qualification` for a lane with no row, `unqualified-lane`
-    for an explicit NO such as Pi's, `no-campaign` for a lane qualified only for a run), so a
-    reader can look the sentence up.
+    for an explicit NO, `ambiguous-lane` when the query names more than one), so a reader can
+    look the sentence up.
+
+    `configuration` is passed on purpose, and it is the ROUTE's answer rather than the
+    caller's: a lane is `agent/runner/configuration`, and `historical-host` (the historical
+    harness as it has always run) and `historical-no-plugin` (the comparative protocol of
+    #154/#155) are two lanes with two rows. A wildcard query would read whichever row exists.
 
     Only `stub` is synthetic: it runs no agent, grades nothing, and is labelled at launch.
-    Every other runner needs its own qualification, including caller-supplied factories.
+    Every other runner needs its own qualification, including caller-supplied factories and
+    the four comparative arms.
 
     Nothing here falls back to the host: a refusal is a `SystemExit`, before the harness is
     imported, so no CLI is started and no model call is made.
@@ -256,7 +267,8 @@ def require_qualified_lane(agent, spec):
               f"rows from it are not a benchmark", file=sys.stderr)
         return None
     try:
-        return qualification.require_qualified(agent=agent, runner=spec, campaign=True)
+        return qualification.require_qualified(agent=agent, runner=spec,
+                                               configuration=configuration, campaign=True)
     except qualification.QualificationRefusal as refusal:
         raise SystemExit(
             f"{refusal.code}: {refusal}\n"
@@ -264,7 +276,7 @@ def require_qualified_lane(agent, spec):
             f"experiments/qualification.json is where a row would have to be added.)")
 
 
-def load_runner(spec, agent, model=None, scaffold=None, arm=None):
+def load_runner(spec, agent, model=None, scaffold=None, arm=None, protocol=None):
     """`spec` is 'stub' or 'module.path:factory' -> AgentRunner.
 
     The factory is offered the `--agent` label first and called zero-arg only if it does
@@ -281,26 +293,17 @@ def load_runner(spec, agent, model=None, scaffold=None, arm=None):
     Before any of that, the lane is checked against the qualification matrix (#148): a lane
     with no attested row does not get a runner built at all.
 
-    `arm` is the arm this run is for, and it decides one thing: the comparative benchmark
-    (#154) runs on the historical harness WITHOUT the plugin, so its four arms are routed to
-    `te_harness.comparative` and gated by the protocol instead of by the matrix. The matrix
-    attests lanes that INSTALL the plugin; the comparative lane's proof is the ABSENCE of an
-    install, attested on its own rows (trace and channel counters), so asking it for an
-    install attestation would refuse the one lane the protocol allows -- while
-    `require_comparative_protocol` still refuses a governed runner that cannot relay
-    Knowledge or that learns inside the container. Every other arm is unchanged.
+    The ROUTE comes first: `protocol` (the launch's `--benchmark-protocol`) names which lane
+    this run means, and that name is part of the lane's identity in the matrix. The gate
+    answers for that lane, and only then is a runner built. The comparative protocol of
+    #154/#155 is a lane like any other: `te_bench.comparative` never decides whether a lane may
+    run, and nothing here is exempt from the matrix.
     """
     from te_bench import comparative
 
-    governed = comparative.governs(arm) and spec != "stub"
-    if governed:
-        from te_harness import comparative as lane
-        routed = lane.build(spec, agent=agent, scaffold=scaffold, model=model, arm=arm)
-        if routed is not None:
-            os.environ.setdefault("TE_AGENT", agent or "")
-            return routed
-    else:
-        require_qualified_lane(agent, spec)
+    configuration = (comparative.PROTOCOL if protocol
+                     else comparative.HISTORICAL_CONFIGURATION)
+    require_qualified_lane(agent, spec, configuration)
     if spec == "stub":
         if scaffold:
             # The stub runs no agent and installs nothing, so a "scaffold" row from it
@@ -362,19 +365,31 @@ def require_knowledge_channel(runner, spec):
         raise SystemExit(f"{refused.code}: {refused}")
 
 
-def require_comparative_protocol(arm, runner, spec):
+def require_comparative_protocol(arm, protocol, runner, spec):
     """The comparative benchmark's protocol (#154/#155), or a `SystemExit` naming the refusal.
+
+    `protocol` is the launch's own selection (`--benchmark-protocol`). Without it nothing here
+    is asked and no row gains a field: `baseline` is also a warm-stock and a paired-run arm, so
+    an arm name alone must never turn this on.
 
     Asked once, before the first paid task, next to the other lane gates: the four arms run on
     the historical harness with one conversation per task and no plugin on the lane, and a lane
     that would break that is refused rather than run. Returns the fields every row of the run
-    then carries, or None for an arm this protocol does not govern (every other arm keeps
-    whatever it had).
+    then carries, and binds the lane so that a Knowledge relay that cannot be armed refuses the
+    task before the agent's CLI starts.
+
+    Whether the lane may be launched at all is NOT answered here: that is
+    `require_qualified_lane` (#148), and it has already refused this lane if it had to.
     """
     from te_bench import comparative
 
+    if not protocol:
+        return None
     try:
-        return comparative.require_protocol(arm, runner, spec)
+        comparative.require_selection(arm, protocol)
+        fields = comparative.require_protocol(arm, runner, spec)
+        comparative.bind(runner)
+        return fields
     except comparative.ComparativeRefusal as refused:
         raise SystemExit(f"{refused.code}: {refused}")
 
@@ -544,11 +559,17 @@ def lift_overhead(row, srow):
 def stream_line(srow, row):
     """One task's stream row: the caller's record -- where a mechanism attaches its own
     telemetry, the per-task Knowledge ledger included -- and the cost fields the row carries,
-    so a report reads both bases off the same line."""
+    so a report reads both bases off the same line.
+
+    The comparative protocol's own fields travel too (`benchmark_protocol`, `conversations`,
+    `learned`): a per-task stream that said nothing about the counting unit would leave a
+    reader to infer it from the arm name, which is exactly what #154 forbids.
+    """
     return {**srow, **{k: row.get(k) for k in (
         "input_tokens", "cache_read_input_tokens",
         "cache_creation_input_tokens", "output_tokens", "tokens_total",
-        "optimizer_tokens", "codex_spiral_nudges", "protocol") + ledger.OVERHEAD_KEYS
+        "optimizer_tokens", "codex_spiral_nudges", "protocol",
+        "benchmark_protocol", "conversations", "learned") + ledger.OVERHEAD_KEYS
         if row.get(k) is not None or k in srow}}
 
 
@@ -646,6 +667,13 @@ def main():
                          "<results-root>/_restarts/ and run the series again from the "
                          "beginning in an empty one (the honest way to relaunch an "
                          "interrupted series: see restart_cell)")
+    ap.add_argument("--benchmark-protocol", metavar="NAME", default=None,
+                    help="EXPLICIT protocol selection (#154/#155): 'historical-no-plugin' "
+                         "runs one of the four comparative arms on the historical harness, one "
+                         "conversation per task, with no plugin on the lane, and attests each "
+                         "task from its trace. Without this flag nothing changes: no protocol "
+                         "field, no trace rule, no retry override. It is not a qualification: "
+                         "the lane is still gated by te_bench.qualification.")
     args = ap.parse_args()
 
     if "-" in args.optimizer_model and any(
@@ -677,6 +705,33 @@ def main():
     # The protocol identity a run carries: the warm mode's own, an explicit opt-in tag
     # (the pair mode's baseline arm), or none -- the historical cold default.
     protocol_tag = warm_stock.PROTOCOL if warm else args.protocol_tag
+
+    # The comparative protocol (#154/#155) is SELECTED, never inferred from the arm name: a
+    # `baseline`/`knowledge-only` cell also exists in the warm-stock and paired runs, and those
+    # keep every rule they had. Two protocols on one run would file a measurement that is
+    # neither, so the combination is refused rather than resolved.
+    protocol = args.benchmark_protocol
+    if protocol:
+        from te_bench import comparative
+
+        if warm or protocol_tag:
+            raise SystemExit(
+                f"--benchmark-protocol {protocol!r} is the comparative benchmark's own protocol "
+                f"and cannot be combined with "
+                f"{'--warm-stock' if warm else '--protocol-tag'}: a run is one protocol, and the "
+                f"warm-stock and paired measurements keep their rules unchanged.")
+        try:
+            protocol = comparative.require_selection(args.arm, protocol)
+        except comparative.ComparativeRefusal as refused:
+            raise SystemExit(f"{refused.code}: {refused}")
+        # The lane's own retry rule is what makes a task more than one conversation, and it is
+        # read at CONSTRUCTION. One task is one conversation here, so the lane is constructed at
+        # one attempt -- for THIS run, explicitly, and not by changing the historical default
+        # (TE_WEBBENCH_RETRY stays 2 for every other use of the benchmark).
+        os.environ["TE_WEBBENCH_RETRY"] = str(comparative.CONVERSATIONS_PER_TASK)
+        print(f"[protocol {protocol}] {args.arm}: one conversation per task "
+              f"(TE_WEBBENCH_RETRY={comparative.CONVERSATIONS_PER_TASK} for this run), plugin "
+              f"{comparative.PLUGIN}")
 
     arm = ARMS[args.arm]
     mode, cfg_factory = arm.mode, arm.cfg
@@ -750,7 +805,7 @@ def main():
 
     adapter = load_adapter(args.adapter, args.tasks_file, args.repo)
     runner = load_runner(args.runner, args.agent, args.model, arm.scaffold,
-                         arm=args.arm)
+                         arm=args.arm, protocol=protocol)
     if config.knowledge.enabled:
         # Before the first paid task: a runner with no delivery channel would file this
         # arm's rows as a Knowledge cell that never injected anything.
@@ -760,11 +815,8 @@ def main():
     # and no plugin on the lane. Refused here, before any container or model call.
     from te_bench import comparative
 
-    protocol_fields = require_comparative_protocol(args.arm, runner, args.runner)
-    if protocol_fields:
-        print(f"[protocol {protocol_fields['benchmark_protocol']}] {args.arm}: "
-              f"{protocol_fields['conversations_per_task']} conversation(s) per task, "
-              f"plugin {protocol_fields['plugin']}")
+    protocol_fields = require_comparative_protocol(args.arm, protocol, runner, args.runner)
+    synthetic = args.runner == "stub"
     tasks = load_tasks(args.tasks_file, args.repo, args.limit, args.workload,
                        task_range=args.task_range)
     if not tasks:
@@ -833,7 +885,9 @@ def main():
                 attestation = None
                 if protocol_fields:
                     try:
-                        attestation = comparative.attest_task(args.arm, row, saved_dir)
+                        attestation = comparative.attest_task(args.arm, row, saved_dir,
+                                                              synthetic=synthetic,
+                                                              agent=args.agent)
                     except comparative.ComparativeRefusal as refused:
                         raise SystemExit(f"{refused.code}: {refused}")
                 if attestation is not None and not attestation["learned"]:

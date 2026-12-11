@@ -303,15 +303,38 @@ def test_a_channel_that_cannot_answer_is_reported_not_assumed(tmp_path):
 
 
 # ---- the driver's own gate ----------------------------------------------------------------
-def test_the_driver_accepts_the_webbench_lane_and_still_refuses_swebench():
+def test_the_driver_accepts_both_lanes_that_deliver_knowledge():
     """`require_knowledge_channel` exists so a runner that swallows the hook cannot wear an
-    arm's name. Web-Bench now names it and delivers per call; SWE-bench runs the agent in a
-    container with no channel yet, so it is refused instead of filed as a Knowledge result."""
+    arm's name. Both historical lanes now name it: Web-Bench relays over a unix socket on the
+    host, SWE-bench over a loopback TCP port behind the container's host alias (#154/#155)."""
     driver = _driver_module()
     driver.require_knowledge_channel(_stub(), "te_harness.webbench:make_runner")
+    driver.require_knowledge_channel(_swebench_runner(),
+                                    "te_harness.swebench:make_runner")
+
+
+def test_the_driver_still_refuses_a_runner_that_swallows_the_hook():
+    """A `**run_kwargs` signature is what a harness that drops the hook looks like: the arm
+    would file rows that read like a Knowledge cell with nothing injected."""
+    driver = _driver_module()
+
+    class _Swallows:
+        agent = "claude"
+
+        def run_task(self, task, *, arm, injected, **run_kwargs):
+            return {}, ""
+
     with pytest.raises(SystemExit, match="knowledge_after_tool"):
-        driver.require_knowledge_channel(_swebench_runner(),
-                                       "te_harness.swebench:make_runner")
+        driver.require_knowledge_channel(_Swallows(), "te_harness.swebench:make_runner")
+
+
+def test_the_driver_refuses_an_agent_with_no_knowledge_channel():
+    """Knowledge is documented for a list of hosts and answers in each agent's own shape, so
+    a lane on another agent cannot deliver it however its hooks are registered."""
+    driver = _driver_module()
+    with pytest.raises(SystemExit, match="no Knowledge delivery channel"):
+        driver.require_knowledge_channel(_stub(agent="codex"),
+                                        "te_harness.swebench:make_runner")
 
 
 def _swebench_runner():

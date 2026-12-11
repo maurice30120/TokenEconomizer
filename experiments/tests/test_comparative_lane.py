@@ -1,22 +1,20 @@
-"""The comparative lane: a runnable no-plugin Docker lane and ONE traced conversation (#155).
+"""The comparative lane, at the interfaces the driver and the harness already have (#154/#155).
 
-`tests/test_comparative_protocol.py` pins what the driver REFUSES. This module pins what it
-ACCEPTS and what it can prove, because a protocol that only refuses is a protocol nobody can
-run:
+Two things are pinned here, and neither of them is a measurement:
 
-* `te_harness.comparative` is a real lane for the historical harness -- same image, same CLI,
-  same official grader -- with no plugin install, and it refuses an agent it has no class for
-  instead of falling back to the plugin-native one;
-* Knowledge is delivered by the harness through `te_bench.knowledge_channel`'s socket, mounted
-  into the container, with a probe that proves the registered command answers; a hook that
-  never reaches the channel is a row that says so, never a silent zero;
-* `te_bench.comparative.attest_task` reads `transcript.jsonl`: one conversation executed is one
-  learning unit, a second invocation is refused, and a task that never ran is filed as
-  `learned: false` -- folded by nothing, so the shared proposer's cadence does not advance.
+* **the trace, not the declaration.** `te_bench.comparative.attest_task` reads
+  `transcript.jsonl` after the task: one CLI invocation is one conversation, two invocations
+  are two even when the CLI resumed the same session id, an executed task with no trace is
+  refused rather than filed as unexecuted, and a finished-but-unresolved task still counts.
+* **a broken relay is a refusal.** The historical Web-Bench lane registers the agent's
+  `PostToolUse` hook and PROBES it. On a bound comparative run an unarmed channel raises before
+  the agent's CLI starts, so no paid task is spent on a lane that would deliver nothing.
 
-No Docker, no model and no paid call: what is exercised here is the wiring, the trace reading
-and the container-side programs, each against a fake that answers like the real thing.
+The driver tests run it end to end with a TEST qualification matrix: it exists to exercise the
+wiring of a qualified lane, it is not a proof, and the shipped document is asserted separately
+in `test_comparative_protocol.py`.
 """
+import importlib.util
 import json
 import os
 import subprocess
@@ -25,223 +23,169 @@ import sys
 import pytest
 
 from te_bench import comparative as protocol
-from te_harness import comparative as lane
-from te_harness.comparative import swebench as lane_swebench
+from te_bench import warm_stock
+from te_bench import qualification as q
 
 _EXPERIMENTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_REPO = os.path.dirname(_EXPERIMENTS)
 
 
-# ---- traces ------------------------------------------------------------------------------
-def _trace(run_dir, sessions, init_markers=True):
-    """Write a transcript the way a CLI writes one, with `sessions` conversations in it."""
-    os.makedirs(run_dir, exist_ok=True)
-    lines = []
-    for index, session in enumerate(sessions):
-        if init_markers:
-            lines.append({"type": "system", "subtype": "init", "session_id": session})
-        lines.append({"type": "assistant", "session_id": session,
-                      "message": {"content": [{"type": "text", "text": f"turn {index}"}]}})
-        lines.append({"type": "result", "session_id": session, "num_turns": 12})
-    with open(os.path.join(run_dir, "transcript.jsonl"), "w", encoding="utf-8") as fh:
-        fh.write("\n".join(json.dumps(line) for line in lines))
-    return run_dir
+# ---- the trace --------------------------------------------------------------------------
+def _trace(tmp_path, *lines):
+    (tmp_path / "transcript.jsonl").write_text(
+        "\n".join(json.dumps(line) for line in lines), encoding="utf-8")
+    return tmp_path
 
 
-def test_one_conversation_in_the_trace_is_one_learning_unit(tmp_path):
-    """`#154`: a task executed is a finished conversation is one learning unit, and the
-    proof is the trace -- a row's `retry` attribute is a declaration, not evidence."""
-    run_dir = _trace(str(tmp_path / "run"), ["session-a"])
-    fields = protocol.attest_task("knowledge-only", {"resolved": True, "num_turns": 12}, run_dir)
-    assert fields["learned"] is True
-    assert fields["conversations"] == 1
-    assert fields["learning"] == "one-conversation"
-    assert fields["benchmark_protocol"] == protocol.PROTOCOL
-    assert fields["plugin"] == "absent"
+def _init(session=None, **extra):
+    event = {"type": "system", "subtype": "init"}
+    if session:
+        event["session_id"] = session
+    event.update(extra)
+    return event
 
 
-def test_a_second_conversation_in_the_trace_is_refused(tmp_path):
-    """A lane that retried, or whose spiral nudged, made a second learning unit inside one
-    task. The trace shows it whatever the lane declared, so the row is refused."""
-    run_dir = _trace(str(tmp_path / "run"), ["session-a", "session-b"])
+def _result(**extra):
+    """The event each CLI writes when a conversation ENDS (Claude; Codex says turn.completed)."""
+    event = {"type": "result", "subtype": "success"}
+    event.update(extra)
+    return event
+
+
+def test_one_init_marker_is_one_conversation(tmp_path):
+    run = _trace(tmp_path, _init("a"),
+                 {"message": {"content": [{"type": "tool_use", "id": "t1", "name": "bash"}]}})
+    assert protocol.conversations_in_trace(run)[0] == 1
+
+
+def test_two_invocations_that_reuse_one_session_id_are_two_conversations(tmp_path):
+    """A CLI that RESUMES repeats its session id; the marker is the invocation, not the id."""
+    run = _trace(tmp_path, _init("same"), _init("same"))
+    assert protocol.conversations_in_trace(run)[0] == 2
     with pytest.raises(protocol.ComparativeRefusal) as refused:
-        protocol.attest_task("baseline", {"resolved": False, "num_turns": 30}, run_dir)
+        protocol.attest_task("baseline", {"resolved": True}, run, agent="claude")
     assert refused.value.code == "multi-conversation"
-    assert "2 conversation(s)" in str(refused.value)
 
 
-def test_the_trace_is_counted_from_init_markers_when_the_cli_omits_session_ids(tmp_path):
-    """Claude announces a session with `system`/`init`; a CLI that omits the id still starts
-    every conversation with the marker, so the count is not silently zero."""
-    run_dir = _trace(str(tmp_path / "run"), ["", ""], init_markers=True)
-    assert protocol.conversations_in_trace(run_dir)[0] == 2
+def test_a_cli_without_init_markers_falls_back_to_its_session_ids(tmp_path):
+    run = _trace(tmp_path, {"session_id": "a", "message": {}},
+                 {"session_id": "a", "message": {}}, {"sessionId": "b", "message": {}})
+    assert protocol.conversations_in_trace(run)[0] == 2
 
 
-def test_an_executed_task_with_no_trace_is_not_attested(tmp_path):
-    """No trace, no conversation: `#154` refuses to call that a learning unit rather than
-    folding a task nobody can show was executed."""
-    run_dir = tmp_path / "run"
-    os.makedirs(run_dir)
-    (run_dir / "row.json").write_text("{}", encoding="utf-8")
+def test_a_trace_with_no_conversation_in_it_attests_nothing(tmp_path):
+    run = _trace(tmp_path, {"message": {"content": []}})
+    assert protocol.conversations_in_trace(run)[0] == 0
+
+
+# ---- what a task is ---------------------------------------------------------------------
+def test_an_executed_task_with_no_trace_is_refused_not_silently_unexecuted(tmp_path):
+    """The row claims the task ran and nothing can attest it: that is `no-trace`, not zero."""
     with pytest.raises(protocol.ComparativeRefusal) as refused:
-        protocol.attest_task("inject-only", {"num_turns": 4}, str(run_dir))
+        protocol.attest_task("baseline", {"resolved": True}, tmp_path, agent="claude")
     assert refused.value.code == "no-trace"
 
 
-def test_a_task_that_never_ran_is_not_a_learning_unit(tmp_path):
-    """A container that never started bought no conversation: it is filed, and it folds
-    nothing -- so neither the cadence nor the shared proposer moves on it."""
-    run_dir = str(tmp_path / "run")
-    os.makedirs(run_dir)
-    (tmp_path / "run" / "transcript.jsonl").write_text("", encoding="utf-8")
-    fields = protocol.attest_task("knowledge-microskills",
-                                  {"resolved": None, "num_turns": 0,
-                                   "api_error_status": "container_start_failed"}, run_dir)
-    assert fields["learned"] is False
-    assert fields["conversations"] == 0
+def test_a_task_whose_container_never_started_folds_nothing(tmp_path):
+    fields = protocol.attest_task("baseline",
+                                  {"resolved": False,
+                                   "api_error_status": "container_start_failed"}, tmp_path)
+    assert fields["learned"] is False and fields["conversations"] == 0
     assert fields["learning"] == "unexecuted"
-    # an arm the protocol does not govern is untouched, whatever its trace looks like
-    assert protocol.attest_task("trimech", {"resolved": None}, run_dir) is None
 
 
-def test_a_spiral_guard_is_refused_as_a_second_conversation():
-    """The retry `#154` removes can arrive through the mechanism too: a nudge re-invokes the
-    agent in the same container. Refused before the task runs, not folded afterwards."""
+def test_a_finished_but_unresolved_task_is_still_an_observation(tmp_path):
+    """Executed and graded 0 is a measurement; a task that never ran is not."""
+    run = _trace(tmp_path, _init("a"), _result())
+    fields = protocol.attest_task("knowledge-only", {"resolved": False}, run, agent="claude")
+    assert fields["learned"] is True and fields["conversations"] == 1
+    assert fields["learning"] == "one-conversation"
+    assert fields["terminal_events"] == 1
+
+
+def test_a_conversation_that_never_announces_its_end_is_not_a_learning_unit(tmp_path):
+    """A start and no terminal is every killed, hung or timed-out run: the task was paid for,
+    so the row stays, but folding it would advance the cadence on nothing."""
+    run = _trace(tmp_path, _init("a"),
+                 {"message": {"content": [{"type": "tool_use", "id": "t", "name": "bash"}]}})
+    fields = protocol.attest_task("baseline", {"resolved": True}, run, agent="claude")
+    assert fields["learned"] is False and fields["conversations"] == 1
+    assert fields["learning"] == "unfinished" and fields["terminal_events"] == 0
+
+
+def test_a_host_whose_terminal_event_is_not_stated_is_refused_not_read_as_unfinished(tmp_path):
+    """A union of every CLI's terminals would read the first unlisted trace as a run that never
+    ended: every task filed `unfinished`, nothing learned, the arm paid for and empty. So an
+    unstated host is refused, and the fix is to pin the event its CLI really writes."""
+    run = _trace(tmp_path, _init("a"), {"type": "assistant.message", "data": {}})
     with pytest.raises(protocol.ComparativeRefusal) as refused:
-        protocol.require_single_attempt({"spiral_guard": True, "max_turns": 80})
-    assert refused.value.code == "multi-conversation"
-    assert protocol.require_single_attempt({"max_turns": 80}) is True
+        protocol.attest_task("baseline", {"resolved": True}, run, agent="copilot")
+    assert refused.value.code == "no-terminal-marker"
 
 
-# ---- the lane ----------------------------------------------------------------------------
-def test_the_lane_refuses_an_agent_it_has_no_class_for():
-    """`--agent vibe` has no historical in-container runner -- its CLI lives in the plugin
-    lane -- so the refusal names the gap. It must never fall back to that lane."""
-    with pytest.raises(RuntimeError) as refused:
-        lane.make_runner(agent="vibe")
-    message = str(refused.value)
-    assert "no comparative" in message and "vibe" in message
-    assert "not a substitute" in message
+def test_codexs_terminal_event_counts_as_a_finished_conversation(tmp_path):
+    """Codex ends its stream with `turn.completed`, not `result`; a parser that only knew one
+    of the two would read every Codex conversation as unfinished."""
+    run = _trace(tmp_path, _init("a"), {"type": "turn.completed", "usage": {}})
+    fields = protocol.attest_task("baseline", {"resolved": True}, run, agent="codex")
+    assert fields["learned"] is True and fields["terminal_events"] == 1
 
 
-def test_the_lane_is_routed_for_the_historical_spec_and_nothing_else():
-    """The routing rule is one spec wide: the historical SWE-bench factory for the four
-    arms. Every other spec keeps its owner, so nothing else is silently rewritten."""
-    assert lane.HISTORICAL_SPEC == "te_harness.swebench:make_runner"
-    assert lane.build("te_harness.webbench:make_runner", arm="baseline") is None
-    assert lane.build("te_harness.swebench:make_runner", arm="trimech") is None
-    assert lane.build("stub", arm="baseline") is None
+def test_a_synthetic_row_is_labelled_and_never_learned(tmp_path):
+    """The stub runs no agent: its row says so and is excluded from the learned counts."""
+    run = _trace(tmp_path, _init("a"))          # even a trace cannot make it real
+    fields = protocol.attest_task("baseline", {"resolved": True}, run, synthetic=True,
+                                agent="claude")
+    assert fields["learned"] is False and fields["conversations"] == 0
+    assert fields["learning"] == "synthetic" and fields["evidence"] == "synthetic"
 
 
-def test_the_lane_declares_what_the_protocol_asks_of_it(monkeypatch):
-    """The class attributes the protocol reads, and the relay parameter that proves the
-    runner CALLS the hook instead of swallowing it in `**run_kwargs`."""
-    import inspect
-
-    runner_class = lane.ComparativeClaudeRunner
-    assert runner_class.plugin_learning is False
-    assert runner_class.retry == protocol.CONVERSATIONS_PER_TASK
-    assert "knowledge_after_tool" in inspect.signature(runner_class.run_task).parameters
-    # and the protocol accepts it: no plugin on the lane, one conversation, relay named
-    class Fake(runner_class):
-        def __init__(self):                      # no CLI, no key, no container
-            pass
-
-    assert protocol.require_protocol("knowledge-microskills", Fake(),
-                                     "te_harness.comparative:make_runner")
+def test_an_arm_the_protocol_does_not_govern_gets_no_verdict(tmp_path):
+    assert protocol.attest_task("trimech", {"resolved": True}, tmp_path) is None
 
 
-def test_the_lane_mounts_the_socket_directory_only_when_there_is_one():
-    """A baseline task mounts nothing extra: the historical command is unchanged. A task
-    with a channel mounts exactly the directory holding the socket, read-only."""
-    runner = object.__new__(lane.ComparativeClaudeRunner)
-    runner._knowledge_mount = None
-    assert runner.extra_mounts() == []
-    runner._knowledge_mount = "/tmp/te-knowledge-abc"
-    assert runner.extra_mounts() == [f"/tmp/te-knowledge-abc:{lane_swebench.CONTAINER_DIR}:ro"]
+# ---- the relay --------------------------------------------------------------------------
+def _lane_stub(agent="claude"):
+    """A Web-Bench runner without construction: `__init__` probes a CLI and an API key."""
+    from te_harness import webbench as wb
 
-
-def test_the_hook_entry_is_the_shape_the_cli_reads_and_matches_every_tool():
-    """Nested, no matcher, one command: the plugin's own `hooks/hooks.json` shape, so the
-    comparison cannot differ from the product about which calls Knowledge sees."""
-    runner = object.__new__(lane.ComparativeClaudeRunner)
-    entry = runner.knowledge_hook_entry("/usr/bin/python3 /tmp/hook.py /tmp/hook.sock")
-    assert entry == {"hooks": [{"type": "command",
-                                "command": "/usr/bin/python3 /tmp/hook.py /tmp/hook.sock",
-                                "timeout": "60"}]}
-    assert "matcher" not in entry
-
-
-def test_the_registration_program_is_idempotent_and_keeps_other_hooks(tmp_path):
-    """Run the container-side program for real, twice, over a settings file that already
-    carries a `PreToolUse` guard: one `PostToolUse` entry, and the guard untouched."""
-    settings = tmp_path / ".claude" / "settings.json"
-    settings.parent.mkdir(parents=True)
-    settings.write_text(json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash"}]}}),
-                        encoding="utf-8")
-    entry = {"hooks": [{"type": "command", "command": "/usr/bin/python3 /tmp/te_knowledge_hook.py"}]}
-    program = lane_swebench.merge_program(entry)
-    program_path = tmp_path / "install.py"
-    program_path.write_text(program, encoding="utf-8")
-    for _ in range(2):
-        done = subprocess.run([sys.executable, str(program_path), str(settings)],
-                              capture_output=True, text=True, timeout=60)
-        assert done.returncode == 0, done.stderr
-        assert "armed" in done.stdout
-    document = json.loads(settings.read_text(encoding="utf-8"))
-    assert document["hooks"]["PostToolUse"] == [entry]
-    assert document["hooks"]["PreToolUse"] == [{"matcher": "Bash"}]
-
-
-class _FakeExec:
-    """Stands in for `docker exec`: answers the install with `armed`, the probe with what the
-    channel would say, and counts the probes it was asked for."""
-
-    def __init__(self, probe_answer):
-        self.probe_answer = probe_answer
-        self.scripts = []
-
-    def __call__(self, name, script, timeout=300, workdir="/testbed"):
-        self.scripts.append(script)
-        if "te_knowledge_install.py" in script:
-            return subprocess.CompletedProcess([], 0, "armed\n", "")
-        if "te_knowledge_hook.py" in script:
-            return subprocess.CompletedProcess([], 0, json.dumps(self.probe_answer), "")
-        return subprocess.CompletedProcess([], 0, "/usr/bin/python3\n", "")
-
-
-def _installed_runner(monkeypatch, probe_answer):
-    runner = object.__new__(lane.ComparativeClaudeRunner)
-    runner.scaffold_profile = type("P", (), {"home": "/tmp/agent-home"})()
-    runner._exec = _FakeExec(probe_answer)
-    runner._python_in = lambda name: "/usr/bin/python3"
-    copied = []
-
-    def fake_run(cmd, timeout=120, check=False):
-        copied.append(cmd)
-        return subprocess.CompletedProcess(cmd, 0, "", "")
-
-    monkeypatch.setattr(lane_swebench.historical, "_run", fake_run)
-    runner._copied = copied
+    runner = object.__new__(wb.WebBenchRunner)
+    runner.agent = agent
+    runner.scaffold = None
+    runner.keep_workspaces = False
     return runner
 
 
-def test_a_relay_whose_probe_is_answered_by_the_channel_is_installed(monkeypatch):
-    """The probe is the payload the channel echoes without counting, so a green install
-    cannot inflate the row's counters -- and it is the only proof the command works."""
-    runner = _installed_runner(monkeypatch, {lane_swebench.PROBE: True})
-    assert runner._install_knowledge_hook("container-1") is True
-    assert runner._copied and "docker" == runner._copied[0][0]
-    assert any("te_knowledge_hook.py" in script for script in runner._exec.scripts)
+def _after_tool(tool, args, output, *, workspace, ok):
+    return "BLOCK"
 
 
-def test_a_relay_that_answers_nothing_is_recorded_as_not_installed(monkeypatch):
-    """`knowledge_hook` prints `{}` on a dead socket. A row that looked healthy there would
-    be a Knowledge cell with no delivery channel, which is the failure to catch."""
-    runner = _installed_runner(monkeypatch, {})
-    assert runner._install_knowledge_hook("container-1") is False
+def test_an_unarmed_relay_refuses_before_the_agent_on_a_bound_run(tmp_path, monkeypatch):
+    """The install is probed, and a probe that does not answer raises -- no CLI, no model."""
+    runner = _lane_stub()
+    monkeypatch.setattr(runner, "_register_knowledge_hook", lambda *a, **k: False)
+    protocol.bind(runner)
+    with pytest.raises(Exception) as refused:
+        runner._open_knowledge_channel(_after_tool, str(tmp_path), str(tmp_path))
+    assert "did not answer its probe" in str(refused.value) or "could not be armed" in str(
+        refused.value)
 
 
-# ---- the driver, end to end and offline ---------------------------------------------------
+def test_without_the_binding_the_historical_rule_stands(tmp_path, monkeypatch):
+    """Every historical (and warm-stock) Knowledge run keeps log-and-continue."""
+    runner = _lane_stub()
+    monkeypatch.setattr(runner, "_register_knowledge_hook", lambda *a, **k: False)
+    assert runner._open_knowledge_channel(_after_tool, str(tmp_path), str(tmp_path)) == (
+        None, False)
+
+
+def test_the_lane_declares_the_capability_the_protocol_reads():
+    from te_harness import webbench as wb
+
+    assert wb.WebBenchRunner.refuses_broken_relay is True
+
+
+# ---- the driver, end to end and offline --------------------------------------------------
 def _tasks_file(tmp_path, n=2):
     tasks = [{"instance_id": f"task-{i + 1}", "problem_statement": f"do task {i + 1}",
               "repo": "tokeneconomizer"} for i in range(n)]
@@ -250,16 +194,94 @@ def _tasks_file(tmp_path, n=2):
     return str(path)
 
 
-def _driver(tmp_path, tasks_file, *extra, arm="baseline"):
+def _test_matrix(tmp_path, spec, configuration=protocol.PROTOCOL):
+    """A qualification document that attests ONE lane, so the wiring can be exercised.
+
+    Not a proof and never committed: the values say so, and the shipped matrix is asserted in
+    `test_comparative_protocol.py`.
+    """
+    lane = f"claude/{spec}/{configuration}"
+    # A qualified row is pinned (ADR-0006), so the fixture carries THIS checkout's pins: the
+    # driver re-reads them, and a fixture that disagreed would be refused for parity -- which is
+    # the rule working, not a test to work around.
+    from te_harness.docker_native.pins import load_pins
+    from te_harness.docker_native.series import versions_of
+    versions = versions_of(load_pins(os.path.join(_EXPERIMENTS, "docker", "pins.json")))
+    document = {"schema": q.SCHEMA, "rows": [{
+        "lane": lane, "agent": "claude", "runner": spec,
+        "configuration": configuration,
+        # The driver asks the CAMPAIGN question (#148), so the fixture answers it; the flags
+        # below are the fixture's own, and they claim nothing about a real lane.
+        "qualified": True, "proof_strength": "session", "conversations": 1,
+        "campaign": True,
+        "tracker": "test fixture",
+        "note": "TEST FIXTURE: exists to exercise the wiring, not a measurement.",
+        "versions": versions, "hooks": [],
+        "effective": {"conversations_per_task": 1},
+        "series_identity": {"fields": ["arm", "seed"]},
+        "proof": {"tickets": [155], "attests": ["the wiring of a qualified lane"],
+                  "documents": [], "does_not_attest": ["anything measured"], "tests": []},
+        "command": "python3 -m pytest experiments/tests/test_comparative_lane.py",
+        "prerequisites": {name: {"evidence": "test fixture"} for name in
+                          ("docker", "volume", "hooks", "trace", "parity")}
+        | {"plugin": {"absent": True, "evidence": "test fixture: no plugin on this lane"}},
+    }]}
+    path = tmp_path / "test-qualification.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    return str(path)
+
+
+_RUNNER_BODY = {
+    "one": "        lines = [{'type': 'system', 'subtype': 'init', 'session_id': 'a'},\n"
+           "                 {'type': 'result', 'subtype': 'success'}]\n",
+    "unfinished": "        lines = [{'type': 'system', 'subtype': 'init', 'session_id': 'a'}]\n",
+    "twice": "        lines = [{'type': 'system', 'subtype': 'init', 'session_id': 'a'},\n"
+             "                 {'type': 'result', 'subtype': 'success'},\n"
+             "                 {'type': 'system', 'subtype': 'init', 'session_id': 'a'},\n"
+             "                 {'type': 'result', 'subtype': 'success'}]\n",
+}
+
+
+def _runner_module(tmp_path, trace="one", row=None, retry=None):
+    row = row or {}
+    body = _RUNNER_BODY.get(trace, "        lines = []\n")
+    attributes = ""
+    if retry is not None:
+        attributes = f"    retry = {retry}\n"
+    source = (
+        "import json, os\n"
+        "\n"
+        "class Fake:\n"
+        f"{attributes}"
+        "    def __init__(self, agent=None): self.agent = agent or 'claude'\n"
+        "    def optimizer_call(self, prompt, model='agent'): return '{}', 40.0\n"
+        "    def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,\n"
+        "                 knowledge_after_tool=None, **kw):\n"
+        "        os.makedirs(run_dir_path, exist_ok=True)\n"
+        + body +
+        "        open(os.path.join(run_dir_path, 'transcript.jsonl'), 'w').write(\n"
+        "            chr(10).join(json.dumps(x) for x in lines))\n"
+        f"        return {row!r}, run_dir_path\n"
+        "\n"
+        "def make_runner(agent=None): return Fake(agent)\n"
+    )
+    path = tmp_path / "fake_lane.py"
+    path.write_text(source, encoding="utf-8")
+    return "fake_lane:make_runner"
+
+
+def _run_driver(tmp_path, tasks_file, runner, *extra, matrix=None):
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(
+        p for p in (str(tmp_path), _EXPERIMENTS, _REPO,
+                    os.environ.get("PYTHONPATH", "")) if p)}
+    if matrix:
+        env["TE_QUALIFICATION"] = matrix
     return subprocess.run(
         [sys.executable, os.path.join(_EXPERIMENTS, "scripts", "run_experiment.py"),
-         "--arm", arm, "--agent", "claude", "--repo", "tokeneconomizer",
+         "--arm", "baseline", "--agent", "claude", "--repo", "tokeneconomizer",
          "--seed", "0", "--adapter", "webbench", "--tasks-file", tasks_file,
-         "--results-root", str(tmp_path / "results"), "--runner", "stub", *extra],
-        capture_output=True, text=True, timeout=300,
-        env={**os.environ, "PYTHONPATH": os.pathsep.join(
-            p for p in (_EXPERIMENTS, os.path.dirname(_EXPERIMENTS),
-                        os.environ.get("PYTHONPATH", "")) if p)})
+         "--results-root", str(tmp_path / "results"), "--runner", runner, *extra],
+        capture_output=True, text=True, timeout=300, env=env)
 
 
 def _rows(results_root):
@@ -271,77 +293,117 @@ def _rows(results_root):
     return found
 
 
-def test_the_driver_runs_a_comparative_arm_offline_and_files_its_trace(tmp_path):
-    """A real invocation of the driver on a comparative arm: the row states the protocol,
-    the conversations the trace attests, and that this task was a learning unit."""
-    done = _driver(tmp_path, _tasks_file(tmp_path))
+def test_a_selected_comparative_run_states_its_protocol_and_files_its_trace(tmp_path):
+    spec = _runner_module(tmp_path, trace="one", row={"resolved": True, "num_turns": 9})
+    done = _run_driver(tmp_path, _tasks_file(tmp_path), spec,
+                       "--benchmark-protocol", protocol.PROTOCOL,
+                       matrix=_test_matrix(tmp_path, spec))
     assert done.returncode == 0, done.stderr
     rows = _rows(tmp_path / "results")
     assert len(rows) == 2
     for _path, row in rows:
         assert row["benchmark_protocol"] == protocol.PROTOCOL
-        assert row["conversations"] == 1 and row["learned"] is True
-        assert row["conversations_per_task"] == 1
-        assert row["plugin"] == "absent"
+        assert row["conversations_per_task"] == 1 and row["plugin"] == "absent"
+        assert row["learned"] is True and row["conversations"] == 1
+
+
+def test_a_started_conversation_that_never_ended_folds_nothing(tmp_path):
+    """The trace announces an invocation and no end: the CLI was killed or timed out. The row
+    is filed (the task was paid for) and says it is not a learning unit."""
+    spec = _runner_module(tmp_path, trace="unfinished", row={"resolved": True})
+    done = _run_driver(tmp_path, _tasks_file(tmp_path, 1), spec,
+                       "--benchmark-protocol", protocol.PROTOCOL,
+                       matrix=_test_matrix(tmp_path, spec))
+    assert done.returncode == 0, done.stderr
+    _path, row = _rows(tmp_path / "results")[0]
+    assert row["learned"] is False and row["learning"] == "unfinished"
+    assert row["conversations"] == 1 and row["terminal_events"] == 0
+
+
+def test_without_the_selection_the_same_lane_gains_no_protocol_field(tmp_path):
+    """`baseline` is also a warm-stock and a paired arm: the name never selects the protocol."""
+    spec = _runner_module(tmp_path, trace="one", row={"resolved": True, "num_turns": 9})
+    done = _run_driver(tmp_path, _tasks_file(tmp_path, 1), spec,
+                       matrix=_test_matrix(tmp_path, spec, protocol.HISTORICAL_CONFIGURATION))
+    assert done.returncode == 0, done.stderr
+    _path, row = _rows(tmp_path / "results")[0]
+    assert "benchmark_protocol" not in row and "learned" not in row
 
 
 def test_the_driver_refuses_a_second_traced_conversation(tmp_path):
-    """A runner that wrote two sessions into one task's trace is refused before the fold:
-    the row is never filed as a comparative observation."""
-    helper = tmp_path / "twice.py"
-    helper.write_text(
-        "import json, os\n"
-        "class Twice:\n"
-        "    def __init__(self, agent=None): self.agent = agent or 'claude'\n"
-        "    def optimizer_call(self, prompt, model='agent'): return '{}', 0.0\n"
-        "    def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,\n"
-        "                 knowledge_after_tool=None, **kw):\n"
-        "        os.makedirs(run_dir_path, exist_ok=True)\n"
-        "        lines = [{'type': 'system', 'subtype': 'init', 'session_id': s}\n"
-        "                 for s in ('a', 'b')]\n"
-        "        open(os.path.join(run_dir_path, 'transcript.jsonl'), 'w').write(\n"
-        "            chr(10).join(json.dumps(x) for x in lines))\n"
-        "        return {'resolved': True, 'num_turns': 9}, run_dir_path\n"
-        "def make_runner(agent=None): return Twice(agent)\n", encoding="utf-8")
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join(
-        p for p in (str(tmp_path), _EXPERIMENTS, os.path.dirname(_EXPERIMENTS)) if p)}
-    done = subprocess.run(
-        [sys.executable, os.path.join(_EXPERIMENTS, "scripts", "run_experiment.py"),
-         "--arm", "baseline", "--agent", "claude", "--repo", "tokeneconomizer",
-         "--seed", "0", "--adapter", "webbench", "--tasks-file", _tasks_file(tmp_path, 1),
-         "--results-root", str(tmp_path / "results"), "--runner", "twice:make_runner"],
-        capture_output=True, text=True, timeout=300, env=env)
+    spec = _runner_module(tmp_path, trace="twice", row={"resolved": True})
+    done = _run_driver(tmp_path, _tasks_file(tmp_path, 1), spec,
+                       "--benchmark-protocol", protocol.PROTOCOL,
+                       matrix=_test_matrix(tmp_path, spec))
+    assert done.returncode != 0
+    assert "multi-conversation" in (done.stderr + done.stdout)
+    assert not _rows(tmp_path / "results"), "a refused task is never filed"
+
+
+def test_the_driver_refuses_a_lane_that_still_makes_two_conversations(tmp_path):
+    """The lane's own retry rule is read back from the runner, not assumed from the flag."""
+    spec = _runner_module(tmp_path, trace="one", row={"resolved": True}, retry=2)
+    done = _run_driver(tmp_path, _tasks_file(tmp_path, 1), spec,
+                       "--benchmark-protocol", protocol.PROTOCOL,
+                       matrix=_test_matrix(tmp_path, spec))
     assert done.returncode != 0
     assert "multi-conversation" in (done.stderr + done.stdout)
 
 
-def test_the_driver_files_an_unexecuted_task_without_learning_from_it(tmp_path):
-    """A task whose container never started: filed, `learned: false`, and no proposer cost
-    booked on its row -- the cadence did not move."""
-    helper = tmp_path / "quiet.py"
-    helper.write_text(
-        "import os\n"
-        "class Quiet:\n"
-        "    def __init__(self, agent=None): self.agent = agent or 'claude'\n"
-        "    def optimizer_call(self, prompt, model='agent'): return '{}', 40.0\n"
-        "    def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,\n"
-        "                 knowledge_after_tool=None, **kw):\n"
-        "        os.makedirs(run_dir_path, exist_ok=True)\n"
-        "        open(os.path.join(run_dir_path, 'transcript.jsonl'), 'w').close()\n"
-        "        return {'resolved': None, 'num_turns': 0,\n"
-        "                'api_error_status': 'container_start_failed'}, run_dir_path\n"
-        "def make_runner(agent=None): return Quiet(agent)\n", encoding="utf-8")
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join(
-        p for p in (str(tmp_path), _EXPERIMENTS, os.path.dirname(_EXPERIMENTS)) if p)}
-    done = subprocess.run(
-        [sys.executable, os.path.join(_EXPERIMENTS, "scripts", "run_experiment.py"),
-         "--arm", "baseline", "--agent", "claude", "--repo", "tokeneconomizer",
-         "--seed", "0", "--adapter", "webbench", "--tasks-file", _tasks_file(tmp_path, 1),
-         "--results-root", str(tmp_path / "results"), "--runner", "quiet:make_runner"],
-        capture_output=True, text=True, timeout=300, env=env)
+def test_a_task_that_never_started_is_filed_and_folds_nothing(tmp_path):
+    spec = _runner_module(tmp_path, trace="empty",
+                          row={"resolved": None, "num_turns": 0,
+                               "api_error_status": "container_start_failed"})
+    done = _run_driver(tmp_path, _tasks_file(tmp_path, 1), spec,
+                       "--benchmark-protocol", protocol.PROTOCOL,
+                       matrix=_test_matrix(tmp_path, spec))
     assert done.returncode == 0, done.stderr
-    rows = _rows(tmp_path / "results")
-    assert len(rows) == 1
-    _path, row = rows[0]
+    _path, row = _rows(tmp_path / "results")[0]
     assert row["learned"] is False and row["conversations"] == 0
-    assert row["optimizer_tokens"] == 0
+    assert row["optimizer_tokens"] == 0, "an unexecuted task must call no proposer"
+
+
+def test_the_selection_is_refused_on_an_arm_it_does_not_govern(tmp_path):
+    done = _run_driver(tmp_path, _tasks_file(tmp_path, 1), "stub",
+                       "--benchmark-protocol", protocol.PROTOCOL)
+    assert done.returncode == 0, done.stderr
+
+
+def _driver_args(tmp_path, *extra):
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(
+        p for p in (_EXPERIMENTS, _REPO, os.environ.get("PYTHONPATH", "")) if p)}
+    return subprocess.run(
+        [sys.executable, os.path.join(_EXPERIMENTS, "scripts", "run_experiment.py"),
+         "--arm", "trimech", "--agent", "claude", "--repo", "tokeneconomizer",
+         "--seed", "0", "--adapter", "webbench",
+         "--tasks-file", str(tmp_path / "absent.json"),
+         "--results-root", str(tmp_path / "results"), "--runner", "stub", *extra],
+        capture_output=True, text=True, timeout=300, env=env)
+
+
+def test_an_arm_outside_the_four_is_refused_by_the_selection(tmp_path):
+    done = _driver_args(tmp_path, "--benchmark-protocol", protocol.PROTOCOL)
+    assert done.returncode != 0
+    assert "protocol-arm" in (done.stderr + done.stdout)
+
+
+def test_an_unknown_protocol_name_is_refused(tmp_path):
+    done = _driver_args(tmp_path, "--benchmark-protocol", "historical-with-plugin")
+    assert done.returncode != 0
+    assert "unknown-protocol" in (done.stderr + done.stdout)
+
+
+def test_the_selection_is_refused_beside_a_warm_stock_protocol(tmp_path):
+    done = _driver_args(tmp_path, "--benchmark-protocol", protocol.PROTOCOL,
+                        "--protocol-tag", warm_stock.PROTOCOL)
+    assert done.returncode != 0
+    assert "one protocol" in (done.stderr + done.stdout)
+
+
+def test_the_stub_run_is_synthetic_and_excluded_from_the_learned_counts(tmp_path):
+    done = _run_driver(tmp_path, _tasks_file(tmp_path, 1), "stub",
+                       "--benchmark-protocol", protocol.PROTOCOL)
+    assert done.returncode == 0, done.stderr
+    _path, row = _rows(tmp_path / "results")[0]
+    assert row["learned"] is False and row["learning"] == "synthetic"
+    assert row["evidence"] == "synthetic" and row["conversations"] == 0

@@ -57,9 +57,26 @@ et ne les recopie pas.
 - **Le benchmark comparatif suit le harnais historique sans plugin (#154)** : les quatre bras
   partagent `experiments/scripts/run_experiment.py`, `te_bench/facade.py` et
   `te_bench/knowledge_stage.py`, une conversation par tâche et sans retry, l'état isolé par série et
-  le relais Knowledge (`knowledge_after_tool` / socket). Le plugin n'est ni installé ni activé sur
-  cette voie ; ses preuves d'intégration restent séparées (#121/#152) et ne sont pas la mesure.
+  le relais Knowledge (`knowledge_after_tool`, socket unix ou port TCP de bouclage). Le plugin
+  n'est ni installé ni activé sur cette voie ; ses preuves d'intégration restent séparées
+  (#121/#152) et ne sont pas la mesure.
   `te_bench/comparative.py` porte ce protocole et le refuse sur une lane à deux apprenants.
+  Le protocole se **sélectionne explicitement** (`--benchmark-protocol historical-no-plugin`,
+  relayé par `BENCHMARK_PROTOCOL`) : le nom d'un bras ne suffit pas, car `baseline` et
+  `knowledge-only` sont aussi des cellules warm-stock et appariées, inchangées par défaut.
+  Deux voies le portent : Web-Bench (`te_harness.webbench:make_runner`), dont l'agent tourne sur
+  l'hôte à côté du pilote, et SWE-Bench (`te_harness.swebench:make_runner`), dont l'agent, le
+  dépôt et le grader officiel tournent dans le conteneur. Le relais Knowledge est le même dans
+  les deux cas (`te_bench/knowledge_channel.py`) et ne change que d'adresse : socket unix sur
+  l'hôte, port TCP de bouclage derrière l'alias d'hôte du runtime dans le conteneur, parce
+  qu'une socket unix montée dans un conteneur porte le chemin et non la socket (`{}` à chaque
+  appel). `experiments/scripts/knowledge_docker_probe.py` atteste ce relais de bout en bout sur
+  une vraie image, sans prouver que le CLI invoque le hook : cela relève d'un tour d'agent réel.
+  L'absence du plugin est un **prérequis attesté** de la matrice (#148), pas une exemption :
+  `claude/te_harness.webbench:make_runner/historical-no-plugin` et
+  `claude/te_harness.swebench:make_runner/historical-no-plugin` sont déclarées, non qualifiées,
+  `campaign: false`, donc un lancement est refusé tant qu'aucune exécution réelle ne les atteste.
+  La parité avec le plugin natif reste #156.
 - **Vocabulaire.** [`GLOSSARY.md`](../../GLOSSARY.md) fait foi. Les termes employés ici y sont
   définis ; deux citations utiles, verbatim :
   **Benchmark Series** — « *An ordered run of benchmark tasks for one project, agent and model,

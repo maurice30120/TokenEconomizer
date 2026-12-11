@@ -40,27 +40,43 @@ substitution must be rejected.
 
 [#154](https://github.com/maurice30120/TokenEconomizer/issues/154) decides the main comparison
 returns to the historical architecture of TokenEconomizer/Microsoft, and
-[#155](https://github.com/maurice30120/TokenEconomizer/issues/155) wires it. Three points of the
-text above are therefore **replaced**; the rest stands.
+[#155](https://github.com/maurice30120/TokenEconomizer/issues/155) wires it. The three points
+below say which passages of the text above are **replaced**; the rest stands, including every
+retry rule and every counting unit of a usage that does not select this protocol.
 
 1. **The comparison no longer runs the plugin on the agent's lane.** The benchmark orchestrates
    the mechanisms through `experiments/scripts/run_experiment.py`, `te_bench/facade.py` and
    `te_bench/knowledge_stage.py`: the Micro-skills prefix at the start of the conversation,
    Knowledge after a relevant tool call through the harness relay (`knowledge_after_tool`, the
-   unix socket of `te_bench/knowledge_channel.py`), and the product's own selection, capture,
-   contracts, admission and proposer underneath. The plugin is neither installed nor activated
-   in the agent's container. It follows that "the Docker integration" no longer names the
-   comparison: Docker isolates the agent, the repository and the evaluation, and nothing else
-   learns there.
-2. **The counting unit is now the same on both sides, and it is still stated.** A task executed
-   is a finished conversation is one learning unit. The four arms therefore run **one
-   conversation per task and without retry**, and a lane whose own retry rule makes two
-   conversations is refused for them (`te_bench/comparative.py`, code
+   relay of `te_bench/knowledge_channel.py`), and the product's own selection, capture,
+   contracts, admission and proposer underneath. That relay has one implementation and two
+   addresses, chosen by the lane: a unix socket where the agent shares the host's filesystem,
+   and a loopback TCP port behind the runtime's host alias where it runs in a task container --
+   a unix socket bind-mounted into a container carries the path and not the socket, and every
+   call comes back `{}`. In the container case the harness also copies the task's tree out and
+   attests that copy as the attempt's root, because Knowledge verifies a proof against real
+   bytes and `/testbed` is not a path the driver can open. The plugin is neither installed nor
+   activated in the agent's container. It follows that "the Docker integration" no longer names
+   the comparison: Docker isolates the agent, the repository and the evaluation, and nothing
+   else learns there. The protocol is **selected by name** (`--benchmark-protocol
+   historical-no-plugin`), never inferred from an arm name: `baseline` and `knowledge-only` are
+   also warm-stock and paired-run arms, and those keep the rules this revision does not touch.
+   The absence of the plugin is a **prerequisite of the lane, attested in the qualification
+   matrix with its evidence** -- not an exemption from #148, and not a qualification of its own.
+2. **The counting unit is now the same on both sides, and it is still stated.** For these four
+   arms a task executed is a finished conversation is one learning unit, so the sentence above
+   -- "one task may involve several conversations" -- describes the other historical uses and no
+   longer describes this one. The four arms therefore run **one conversation per task and
+   without retry**, and a lane whose own retry rule makes two conversations is refused for them
+   (`te_bench/comparative.py`, code
    `multi-conversation`) rather than silently lowered. Retry rules on every other arm and
-   every other lane are unchanged. The fifth paragraph above — a qualification "limited to a
-   lane that already has one native conversation per task, without changing its retry rules" —
+   every other lane are unchanged. The fourth paragraph above -- a qualification "limited to a
+   lane that already has one native conversation per task, without changing its retry rules" --
    described the first Docker step under #137; what replaces it is a protocol that refuses the
-   multi-conversation lane outright, not one that qualifies it later.
+   multi-conversation lane outright, not one that qualifies it later. The unit is checked
+   against the agent's own trace, not against a declared parameter: exactly one invocation, and
+   the terminal event that says that conversation ended. A start with no end is a killed or
+   timed-out conversation -- filed, and folded by nobody.
 3. **The plugin keeps its own proofs, separately.** The four-arm suite in
    `experiments/te_harness/docker_native/arms.py` is relabelled as what it measures
    (`KIND = "plugin-integration"`): the real plugin, installed and activated in a container,

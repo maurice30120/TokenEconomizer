@@ -172,8 +172,19 @@ LANE_ARGS=()
 if [[ "${DRYRUN:-0}" != "1" ]]; then
   LANE_ARGS=(--agent "$AGENT" --runner "$RUNNER")
 fi
+# The comparative protocol (#154/#155) is SELECTED, never inferred from an arm name, and a
+# launcher that runs one says so here. The planner then asks the matrix about the lane the run
+# will really use (`.../historical-no-plugin`) instead of the historical one, and the driver
+# receives the same statement. Unset: the historical usage, unchanged.
+PROTOCOL_ARGS=()
+LANE_CONFIGURATION="historical-host"
+if [[ -n "${BENCHMARK_PROTOCOL:-}" ]]; then
+  PROTOCOL_ARGS=(--benchmark-protocol "$BENCHMARK_PROTOCOL")
+  LANE_CONFIGURATION="$BENCHMARK_PROTOCOL"
+fi
 if ! PLAN_RAW="$("$PY" "$HERE/../sweep_plan.py" --domain "$DOMAIN" "${WORKLOAD_ARGS[@]}" \
-      "${ARM_ARGS[@]}" "${REPO_ARGS[@]}" --seeds $SEEDS --format cells "${LANE_ARGS[@]}")"; then
+      "${ARM_ARGS[@]}" "${REPO_ARGS[@]}" --seeds $SEEDS --format cells "${LANE_ARGS[@]}" \
+      "${PROTOCOL_ARGS[@]}")"; then
   echo "!! could not plan the sweep (see the error above)" >&2
   exit 2
 fi
@@ -303,7 +314,7 @@ for line in "${PLAN[@]}"; do
   if "$PY" "$HERE/../run_experiment.py" \
       --arm "$arm" --agent "$AGENT" --repo "$repo" --seed "$seed" --limit "$LIMIT" \
       --adapter "$DOMAIN" --tasks-file "$TASKS_FILE" "${WORKLOAD_ARGS[@]}" \
-      --results-root "$DEST" --runner "$RUNNER" \
+      --results-root "$DEST" --runner "$RUNNER" "${PROTOCOL_ARGS[@]}" \
       --model "$MODEL" --optimizer-model "$AGENT" --fresh "${RESTART_ARGS[@]}"; then
     RAN=$((RAN + 1))
   else
