@@ -82,6 +82,18 @@ def _plan():
             "digest_unchanged": True,
             "prompt_unchanged": True,
         },
+        # #157: what the execution costs, and what it covers. The four arms are written out
+        # here rather than imported, so this fixture can disagree with the registry (a test
+        # below pins the two together instead of letting one define the other).
+        "estimate": {"task_runs": 4, "usd": 12.0},
+        "scope": {
+            "arms": ["baseline", "inject-only", "knowledge-only", "knowledge-microskills"],
+            "seeds": [0],
+            "conversations_per_task": 1,
+            "order": [{"arm": arm, "repository": "example/project", "seed": 0}
+                      for arm in ("baseline", "inject-only", "knowledge-only",
+                                  "knowledge-microskills")],
+        },
     }
 
 
@@ -566,11 +578,13 @@ def test_the_readme_says_the_values_are_the_maintainers_to_decide():
     assert "la spec ne les fournit pas" in text
 
 
-def test_the_readme_says_the_launcher_does_not_consult_the_plan_yet():
-    """The seam is a later decision: wiring it here would have changed an existing gate."""
-    text = open(PAGE, encoding="utf-8").read().lower()
-    assert "le lanceur ne consulte pas encore ce plan" in text
-    assert "hors périmètre de ce ticket" in text
+def test_the_readme_says_which_entry_points_consult_the_plan():
+    """#157 wired the three of them: a page still saying "not yet" would be the stale claim."""
+    text = " ".join(open(PAGE, encoding="utf-8").read().split()).lower()
+    assert "le lanceur ne consulte pas encore ce plan" not in text
+    assert "consultent ce plan depuis #157" in text
+    for surface in ("run_experiment.load_runner", "sweep_plan.py", "main_sweep.sh"):
+        assert surface.lower() in text, surface
 
 
 def test_the_cli_defaults_to_the_committed_skeleton_and_exits_1():
@@ -578,3 +592,187 @@ def test_the_cli_defaults_to_the_committed_skeleton_and_exits_1():
     assert done.returncode == 1, (done.returncode, done.stdout, done.stderr)
     assert "refused" in done.stdout
     assert "plan.json" in done.stdout
+
+
+# --- #157: an estimate, an exploitable scope, and an execution that matches them ----------
+# A cap alone is not a plan (#157): it says what the run may not exceed, not what it costs or
+# what it covers. The three blocks below are the ones the ticket names -- the consumption
+# estimate, the pilot scope (frozen order, four arms, seed 0, one conversation per task with
+# no retry) -- and the conformance question the launchers ask before a cell exists.
+
+def test_a_plan_without_a_consumption_estimate_authorizes_nothing():
+    """A cap bounds a spend; an estimate states it. #157 requires both."""
+    for path in ("estimate.task_runs", "estimate.usd"):
+        verdict = c.assess(_drop(_plan(), path))
+        assert verdict.verdict == c.INCOMPLETE, path
+        assert path in _where(verdict), path
+
+
+def test_a_plan_without_an_exploitable_scope_authorizes_nothing():
+    for path in ("scope.arms", "scope.seeds", "scope.conversations_per_task", "scope.order"):
+        verdict = c.assess(_drop(_plan(), path))
+        assert verdict.verdict == c.INCOMPLETE, path
+        assert path in _where(verdict), path
+
+
+@pytest.mark.parametrize("estimate", [
+    {"task_runs": 0, "usd": 12.0},
+    {"task_runs": -3, "usd": 12.0},
+    {"task_runs": True, "usd": 12.0},
+    {"task_runs": "4", "usd": 12.0},
+    {"task_runs": 4, "usd": 0},
+    {"task_runs": 4, "usd": -1.0},
+    {"task_runs": 4, "usd": float("inf")},
+    {"task_runs": 4, "usd": float("nan")},
+])
+def test_an_estimate_that_is_zero_negative_boolean_or_nonfinite_is_refused(estimate):
+    verdict = c.assess(_put(_plan(), "estimate", estimate))
+    assert verdict.verdict == c.REFUSED
+    assert "bad-estimate" in _codes(verdict)
+
+
+def test_an_estimate_that_overflows_to_infinity_is_refused(tmp_path):
+    """The same JSON hazard the cap has: `1e309` is `inf`, and `inf` is not a budget."""
+    document = _plan()
+    document["estimate"]["usd"] = float("inf")
+    raw = json.dumps(document).replace('"usd": Infinity', '"usd": 1e309')
+    path = tmp_path / "plan.json"
+    path.write_text(raw, encoding="utf-8")
+    assert c.main([str(path)]) == 1
+
+
+def test_a_scope_that_is_not_the_four_arms_in_frozen_order_authorizes_nothing():
+    """`four-arms` is one preset, in comparison order: a plan covering three is another plan."""
+    for arms in (["baseline", "inject-only", "knowledge-only"],
+                 ["knowledge-only", "baseline", "inject-only", "knowledge-microskills"]):
+        verdict = c.assess(_put(_plan(), "scope.arms", arms))
+        assert verdict.verdict == c.REFUSED, arms
+        assert "scope-not-four-arms" in _codes(verdict), arms
+
+
+def test_a_scope_that_is_not_seed_zero_authorizes_nothing():
+    """One seed, the first one. Three seeds are the campaign, and #160 owns its values."""
+    for seeds in ([1], [0, 1, 2], [2]):
+        verdict = c.assess(_put(_plan(), "scope.seeds", seeds))
+        assert verdict.verdict == c.REFUSED, seeds
+        assert "scope-not-seed-zero" in _codes(verdict), seeds
+    # An EMPTY scope is a gap, not a refusal: nothing was decided, so nothing is contradicted.
+    verdict = c.assess(_put(_plan(), "scope.seeds", []))
+    assert verdict.verdict == c.INCOMPLETE
+    assert "scope.seeds" in _where(verdict)
+
+
+def test_a_scope_that_runs_more_than_one_conversation_per_task_is_refused():
+    """#154's comparative protocol: one task, one finished conversation, no retry."""
+    for value in (2, 0, -1, True, "1"):
+        verdict = c.assess(_put(_plan(), "scope.conversations_per_task", value))
+        assert verdict.verdict == c.REFUSED, value
+        assert "scope-not-one-conversation" in _codes(verdict), value
+
+
+def test_a_frozen_order_that_does_not_name_the_declared_cells_is_refused():
+    """The order is executable data: it must be the arms x the pilot x the seeds, in order."""
+    moves = (
+        # one arm missing
+        [{"arm": a, "repository": "example/project", "seed": 0}
+         for a in ("baseline", "inject-only", "knowledge-only")],
+        # another repository
+        [{"arm": "baseline", "repository": "other/project", "seed": 0}],
+        # another seed
+        [{"arm": "baseline", "repository": "example/project", "seed": 1}],
+        # an arm the plan does not declare
+        [{"arm": "spiral-only", "repository": "example/project", "seed": 0}],
+        # the right cells, in a different order
+        [{"arm": a, "repository": "example/project", "seed": 0}
+         for a in ("knowledge-microskills", "knowledge-only", "inject-only", "baseline")],
+    )
+    for order in moves:
+        verdict = c.assess(_put(_plan(), "scope.order", order))
+        assert verdict.verdict == c.REFUSED, order
+        assert "scope-order-mismatch" in _codes(verdict), order
+
+
+def test_the_frozen_four_arms_are_the_benchmark_registry_s_own():
+    """One vocabulary: the plan's scope cannot drift from the arms the driver runs."""
+    from te_bench import mechanism_arms
+
+    assert c.FOUR_ARMS == tuple(mechanism_arms.FOUR_ARMS)
+    assert c.CONVERSATIONS_PER_TASK == 1
+    assert tuple(c.PILOT_SEEDS) == (0,)
+
+
+# --- the execution must match the plan it was authorized by ------------------------------
+
+def test_an_execution_outside_the_validated_scope_is_refused(tmp_path):
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(_plan()), encoding="utf-8")
+    with pytest.raises(c.PlanRefused) as refused:
+        c.require(str(path), arms=["spiral-only"], seeds=[0],
+                  repository="example/project", conversations=1, plugin="0.0.1")
+    assert refused.value.code == "plan-scope-mismatch"
+    assert "spiral-only" in str(refused.value)
+
+
+@pytest.mark.parametrize("requested, code", [
+    ({"arms": ["baseline"], "repository": "other/project"}, "plan-scope-mismatch"),
+    ({"arms": ["baseline"], "seeds": [1]}, "plan-scope-mismatch"),
+    ({"arms": ["baseline"], "conversations": 2}, "plan-scope-mismatch"),
+    ({"arms": ["baseline"], "plugin": "9.9.9"}, "plan-scope-mismatch"),
+])
+def test_each_requested_fact_that_disagrees_with_the_plan_refuses_the_execution(
+        tmp_path, requested, code):
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(_plan()), encoding="utf-8")
+    request = dict(arms=[], seeds=[], repository="", conversations=None, plugin="0.0.1")
+    request.update(requested)
+    with pytest.raises(c.PlanRefused) as refused:
+        c.require(str(path), **request)
+    assert refused.value.code == code
+
+
+def test_the_scope_the_plan_names_is_what_an_execution_inside_it_gets(tmp_path):
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(_plan()), encoding="utf-8")
+    verdict = c.require(str(path), arms=["baseline", "knowledge-only"], seeds=[0],
+                        repository="example/project", conversations=1, plugin="0.0.1")
+    assert verdict.verdict == c.APPROVED
+
+
+def test_a_missing_or_unapproved_plan_stops_an_execution_before_it_starts(tmp_path):
+    """The launcher's question: may this cell run? No document, no answer, no run."""
+    with pytest.raises(c.PlanRefused) as missing:
+        c.require(str(tmp_path / "absent.json"))
+    assert missing.value.code == "plan-malformed"
+
+    skeleton = _put(_plan(), "pilot.repository", None)
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(skeleton), encoding="utf-8")
+    with pytest.raises(c.PlanRefused) as refused:
+        c.require(str(path))
+    assert refused.value.code == "plan-incomplete"
+
+    infinite = _plan()
+    infinite["cap"]["amount_usd"] = 12.0
+    path = tmp_path / "infinite.json"
+    path.write_text(json.dumps(infinite).replace('"amount_usd": 12.0',
+                                                  '"amount_usd": 1e309'), encoding="utf-8")
+    with pytest.raises(c.PlanRefused) as refused:
+        c.require(str(path))
+    assert refused.value.code == "plan-refused"
+
+
+def test_the_committed_skeleton_authorizes_no_execution_at_all():
+    """#160 owns the values; until they exist, the driver is refused by this document."""
+    with pytest.raises(c.PlanRefused) as refused:
+        c.require(PLAN)
+    assert refused.value.code.startswith("plan-")
+
+
+def test_the_command_line_refuses_a_scope_the_plan_does_not_cover(tmp_path):
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(_plan()), encoding="utf-8")
+    covered = c.main([str(path), "--arms", "baseline", "--seeds", "0",
+                      "--repository", "example/project", "--conversations", "1"])
+    assert covered == 0, covered
+    outside = c.main([str(path), "--arms", "spiral-only"])
+    assert outside == 1, outside

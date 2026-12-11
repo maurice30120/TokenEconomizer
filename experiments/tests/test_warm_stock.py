@@ -582,7 +582,12 @@ def _driver_with_env(results_root, tasks_file, probe_file, probe_dir, *extra):
     cmd = [sys.executable, "-c", bootstrap, "--arm", "knowledge-only", "--agent", "claude",
            "--repo", REPO, "--seed", "0", "--adapter", "webbench",
            "--tasks-file", tasks_file, "--results-root", str(results_root),
-           "--runner", "probe_runner:factory", *extra]
+           "--runner", "probe_runner:factory",
+           # A probe runner is an unqualified lane, and since #157 a CAMPAIGN also needs the
+           # pre-execution plan to authorize it. This probe is about the optimizer preflight,
+           # not about a campaign, so it declares itself a development run -- and its rows are
+           # marked as such.
+           "--development", *extra]
     return subprocess.run(cmd, capture_output=True, text=True, timeout=180, env=env)
 
 

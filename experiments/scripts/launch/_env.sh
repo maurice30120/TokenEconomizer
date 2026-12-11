@@ -264,6 +264,12 @@ te_check_openai_base_url() {
 #   --campaign      ask the campaign question, which also refuses a lane whose proof covers a
 #                   run and not a campaign (#136's workload, full parity and the budget are
 #                   separate gates)
+#   --development   ask the DEVELOPMENT question (#157) as well: a lane that is not qualified
+#                   is exercised, announced with the matrix's own reason, and its rows are
+#                   marked qualification=development and kept out of the official aggregates.
+#                   Exit 0 for a lane a development run may use, 2 for one nothing attests (a
+#                   synthetic runner, a lane with no row, an ambiguous lane, a missing
+#                   attestation, versions that moved). Never a qualification
 #
 # `runner` defaults to $RUNNER (the launcher's own), and the module reads $TE_QUALIFICATION
 # for another matrix document. Nothing here falls back to the host: Docker, the plugin, the
@@ -274,8 +280,9 @@ te_check_qualification() {
   local configuration="${4:-${LANE_CONFIGURATION:-historical-host}}"
   local here experiments repo py out status
   case "$mode" in
-    ""|--report-only|--campaign) ;;
-    *) echo "!! te_check_qualification: unknown mode '$mode' (--report-only|--campaign)" >&2
+    ""|--report-only|--campaign|--development) ;;
+    *) echo "!! te_check_qualification: unknown mode '$mode' " \
+            "(--report-only|--campaign|--development)" >&2
        return 2 ;;
   esac
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -284,9 +291,50 @@ te_check_qualification() {
   py="${PYTHON:-${PY:-python3}}"
   local args=(--agent "$agent" --runner "$runner" --configuration "$configuration")
   [[ "$mode" == --campaign ]] && args+=(--campaign)
+  [[ "$mode" == --development ]] && args+=(--development)
   [[ "$mode" != --report-only ]] && args=(--require "${args[@]}")
   out="$(PYTHONPATH="$experiments:$repo:${PYTHONPATH:-}" \
          "$py" -m te_bench.qualification "${args[@]}" 2>&1)"
+  status=$?
+  [[ -n "$out" ]] && printf '%s\n' "$out" >&2
+  [[ "$mode" == --report-only ]] && return 0
+  return "$status"
+}
+
+# te_check_campaign_plan <mode> [campaign_plan args...] — does the pre-execution plan (#151)
+# authorize this campaign (#157)?
+#
+#   --report-only   print the verdict and return 0: a DRYRUN spends nothing, and the operator
+#                   still sees whether the cells would be authorized
+#   --campaign      return the module's status (0 approved AND in scope, 1 authorizes nothing,
+#                   2 not a plan), so a missing, incomplete, inconsistent or refused document
+#                   stops the sweep before the first cell
+#   --development   not consulted: a development run is not a campaign, and no document
+#                   authorizes one. Announced, never silent
+#
+# The extra arguments are the campaign_plan CLI's own (`--arms a b --seeds 0 --repository r`),
+# so the launcher states the cells it is REALLY about and the module answers for those.
+te_check_campaign_plan() {
+  local mode="${1:-}"; shift || true
+  local here experiments repo py out status
+  case "$mode" in
+    ""|--report-only|--campaign|--development) ;;
+    *) echo "!! te_check_campaign_plan: unknown mode '$mode' " \
+            "(--report-only|--campaign|--development)" >&2
+       return 2 ;;
+  esac
+  if [[ "$mode" == --development ]]; then
+    echo "!! [development] the campaign plan is NOT consulted: a development run is not a" \
+         "campaign, and no document authorizes one" >&2
+    return 0
+  fi
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  experiments="$(cd "$here/../.." && pwd)"
+  repo="$(cd "$experiments/.." && pwd)"
+  py="${PYTHON:-${PY:-python3}}"
+  local args=("${CAMPAIGN_PLAN:-$repo/docs/benchmark/campaign-plan-151/plan.json}" "$@")
+  out="$(PYTHONPATH="$experiments:$repo:${PYTHONPATH:-}" \
+         "$py" -m te_harness.campaign_plan "${args[@]}" 2>&1)"
   status=$?
   [[ -n "$out" ]] && printf '%s\n' "$out" >&2
   [[ "$mode" == --report-only ]] && return 0

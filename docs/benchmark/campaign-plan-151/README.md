@@ -32,8 +32,8 @@ la spec ne les fournit pas. **Aucun appel modèle payant n'est autorisé par ce 
 
 Le [plan](plan.json) est le document à remplir et à valider avant la première exécution réelle.
 Le contrôleur `te_harness.campaign_plan` le lit et rend un verdict nommé.
-**Le lanceur ne consulte pas encore ce plan** ; le raccordement est la prochaine étape libre,
-**hors périmètre de ce ticket** (voir [Raccordement](#raccordement--hors-périmètre)).
+**Les trois points d'entrée consultent ce plan depuis #157** : le driver, les lanceurs et le
+planificateur l'appellent avant la première cellule (voir [Raccordement](#raccordement--fait-par-157)).
 
 ## Pourquoi ce paquet existe
 
@@ -106,7 +106,8 @@ est approuvé sur son contenu. Le verdict fait foi, pas la signature.
 Chaque ligne est une entrée de la table `FIELDS` du module : le champ, ce qu'il désigne, **la
 phrase de #151 dont il vient**, pourquoi il doit être figé **avant le premier appel réel**, et ce
 que le contrôleur rend quand il manque. Un champ nul, vide ou resté en brouillon produit le code
-indiqué, avec le verdict indiqué. **Une ligne sans phrase de #151 en regard n'a pas sa place ici** :
+indiqué, avec le verdict indiqué. **Une ligne sans phrase de #151 (ou de #157, pour l'estimation et le périmètre) en regard
+n'a pas sa place ici** :
 c'est la règle de ce paquet, et la raison pour laquelle il ne porte ni budget détaillé, ni
 amortissement, ni plan de collecte — #151 les confie à #133, #107 et #130.
 
@@ -133,6 +134,12 @@ amortissement, ni plan de collecte — #151 les confie à #133, #107 et #130.
 | `reference_control.description` | ce que le contrôle de référence maintient constant | Référence avant optimisation : « mesurer l'existant, digest et prompt inchangés, avant de sélectionner des variantes » | #151 mesure l'existant, digest et prompt inchangés, avant toute variante | `no-reference-control`, **`refused`** |
 | `reference_control.digest_unchanged` | le digest de référence est inchangé (`true`) | Référence avant optimisation : « digest et prompt inchangés » | si le digest bouge, on ne mesure plus la référence | `no-reference-control`, **`refused`** |
 | `reference_control.prompt_unchanged` | le prompt de référence est inchangé (`true`) | Référence avant optimisation : « digest et prompt inchangés » | si le prompt bouge, la référence devient une variante | `no-reference-control`, **`refused`** |
+| `estimate.task_runs` | le nombre de courses de tâche que l'exécution paie | #157 : « Exiger dans le plan une estimation de consommation et un périmètre exploitable » | un plafond dit ce que la dépense ne dépassera pas, jamais ce qu'elle coûte : sans estimation, rien ne se compare au plafond | `missing-estimate-task_runs`, `incomplete` |
+| `estimate.usd` | la consommation estimée, en USD | #157 : « une estimation de consommation » | le chiffre que le plafond borne ; un plafond seul ne remplace pas une estimation | `missing-estimate-usd`, `incomplete` |
+| `scope.arms` | les bras couverts, dans l'ordre figé | #157 : « quatre bras » ; #74 : les quatre bras de comparaison | un périmètre qui ne nomme pas les quatre bras, ou les nomme dans un autre ordre, décrit une autre mesure | `missing-scope-arms`, `incomplete` |
+| `scope.seeds` | les seeds couverts | #157 : « seed 0 » | le pilote est le premier seed ; trois seeds, c'est la campagne dont #160 porte les valeurs | `missing-scope-seeds`, `incomplete` |
+| `scope.conversations_per_task` | les conversations autorisées pour une tâche | #157 : « protocole d'une conversation par tâche sans retry » ; #154 | une seconde conversation est un retry, donc une autre unité d'apprentissage | `missing-scope-conversations_per_task`, `incomplete` |
+| `scope.order` | l'ordre d'exécution figé, une cellule `{arm, repository, seed}` par ligne | #157 : « ordre figé » | l'ordre est une donnée exécutable : un lanceur le compare, il ne le réinvente pas | `missing-scope-order`, `incomplete` |
 
 `observations.first_at` n'est pas requis : c'est la date de la première observation déjà
 existante, `null` quand il n'y en a aucune. Elle ne sert qu'à une chose, comparer : un seuil gelé
@@ -146,6 +153,11 @@ lecteur grep de la même façon, et trace à une phrase de #151 de la même mani
 | code | verdict | ce qui le déclenche | source #151 |
 |---|---|---|---|
 | `bad-cap` | `refused` | le plafond est enregistré mais n'est pas un nombre fini strictement positif | « le plafond de consommation » ; hors périmètre : « Dépense illimitée » |
+| `bad-estimate` | `refused` | l'estimation n'est pas un nombre de courses entier strictement positif, ou la consommation estimée n'est pas un nombre fini strictement positif | #157 : « une estimation de consommation » |
+| `scope-not-four-arms` | `refused` | `scope.arms` n'est pas exactement les quatre bras, dans l'ordre de comparaison | #157 : « quatre bras » ; #74 |
+| `scope-not-seed-zero` | `refused` | `scope.seeds` n'est pas exactement `[0]` | #157 : « seed 0 » |
+| `scope-not-one-conversation` | `refused` | `scope.conversations_per_task` n'est pas exactement `1` | #157 : « protocole d'une conversation par tâche sans retry » ; #154 |
+| `scope-order-mismatch` | `refused` | l'ordre figé n'exécute pas exactement les cellules que le périmètre déclare, dans cet ordre | #157 : « ordre figé » |
 | `threshold-without-method` | `inconsistent` | `analysis.resolution_margin` ou `analysis.avoided_work_gain` fixe un seuil sans `analysis.method` | Analyse prédéfinie : « les seuils **et** la méthode d'analyse », à proposer ensemble |
 | `threshold-recorded-after-observations` | `refused` | `analysis.frozen_at` n'est pas strictement antérieur à `observations.first_at`, ou n'est pas une date lisible, même avant toute observation | « Ne pas décider ces seuils après observation des résultats » |
 | `reference-control-changed` | `refused` | `digest_unchanged` ou `prompt_unchanged` n'est pas `true` | Référence avant optimisation : « digest et prompt inchangés » |
@@ -171,13 +183,39 @@ document n'autorise rien », exactement comme `incomplete` le ferait.
 Aucun fournisseur, aucun modèle, aucun dépôt et aucun seuil n'y sont écrits, pas même à titre
 d'exemple : un exemple recopié devient une valeur.
 
-## Raccordement — hors périmètre
+## Raccordement — fait par #157
 
-**Le lanceur ne consulte pas encore ce plan** ; le raccordement est la prochaine étape libre,
-**hors périmètre de ce ticket**. La couture existe déjà — `te_bench.qualification` refuse une voie non
-qualifiée à ses quatre points de passage — et la modifier maintenant aurait changé une garde
-existante sans décision. En attendant, ce contrôle tourne quand une personne le lance, et
-`approved` ici est un fait sur un document, pas une permission accordée par un lanceur.
+**Les trois points d'entrée consultent ce plan.** `run_experiment.load_runner` l'appelle avant
+de créer ou d'importer un runner, `sweep_plan.py` avant d'énumérer une cellule de campagne, et
+`main_sweep.sh` avant la première cellule : un plan absent, incomplet, incohérent ou refusé
+arrête l'exécution, et il l'arrête **avant** toute dépense. Le mode développement de #157 n'en
+dépend pas — il est annoncé, marqué et exclu des agrégats officiels, il n'est pas autorisé par
+ce document.
+
+Le verdict répond à « ce document est-il un plan ? ». `conforms()` répond à la seconde moitié
+de l'exigence de #157, « l'exécution correspond-elle au périmètre et aux versions réellement
+validés ? » : les bras, les seeds, le dépôt pilote, la règle de conversation et la version du
+plugin que l'appelant s'apprête à lancer sont comparés au périmètre et aux versions du
+document. Un sous-ensemble du périmètre est dedans — un lanceur peut ne faire tourner que deux
+des quatre bras — et un fait hors périmètre est un refus, pas un avertissement.
+
+```bash
+# le verdict seul
+PYTHONPATH=experiments:. python -m te_harness.campaign_plan
+
+# le verdict et la conformité d'une exécution précise
+PYTHONPATH=experiments:. python -m te_harness.campaign_plan \
+    --arms baseline inject-only knowledge-only knowledge-microskills \
+    --seeds 0 --repository example/project --conversations 1
+```
+
+Les codes de sortie ne changent pas (`0` approuvé et conforme, `1` n'autorise rien — verdict
+ou périmètre, `2` pas un plan), et le refus nomme sa raison : `plan-malformed`,
+`plan-incomplete`, `plan-inconsistent`, `plan-refused`, `plan-scope-mismatch`.
+
+**Un verdict de complétude n'est pas un accord humain.** `approved` dit que le document ne se
+contredit pas et que l'exécution demandée tient dans son périmètre ; l'accord et les valeurs du
+pilote restent ceux de #160.
 
 ## Vérifier
 

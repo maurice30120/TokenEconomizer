@@ -341,7 +341,11 @@ def _run_driver(tmp_path, tasks_file, runner, *extra, matrix=None):
         [sys.executable, os.path.join(_EXPERIMENTS, "scripts", "run_experiment.py"),
          "--arm", "baseline", "--agent", "claude", "--repo", "tokeneconomizer",
          "--seed", "0", "--adapter", "webbench", "--tasks-file", tasks_file,
-         "--results-root", str(tmp_path / "results"), "--runner", runner, *extra],
+         "--results-root", str(tmp_path / "results"), "--runner", runner, *extra,
+         # A fake runner is an UNQUALIFIED lane: since #157 a campaign also needs the
+         # pre-execution plan to authorize it, and these probes are about the protocol, not
+         # about a campaign. `--development` is the mode that says so, and it marks the rows.
+         "--development"],
         capture_output=True, text=True, timeout=300, env=env)
 
 
