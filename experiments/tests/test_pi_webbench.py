@@ -573,7 +573,7 @@ def test_a_refused_task_stops_the_series_with_a_diagnostic(tmp_path):
     bootstrap = ("import sys; from unittest.mock import patch; "
                  f"sys.path.insert(0, {os.path.join(experiments, 'scripts')!r}); "
                  "import run_experiment as driver; "
-                 "guard = patch.object(driver, 'require_qualified_lane'); "
+                 "guard = patch.object(driver, 'gate_qualified_lane'); "
                  "guard.start(); driver.main()")
     done = subprocess.run(
         [sys.executable, "-c", bootstrap,

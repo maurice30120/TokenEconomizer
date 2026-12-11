@@ -45,7 +45,9 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
 - Settings keep their earlier names as aliases (`inject`, `untool`, `spiral`, ...; see
   `tokeneconomizer/plugin/config.py`); write new code against the current names.
 - No run outputs in the repository: transcripts, rows, streams, figures rendered from runs and
-  tables derived from them stay out of git (`.gitignore`). The one exception is the paper's
+  tables derived from them stay out of git (`.gitignore`). The exception list is exhaustive and
+  has three entries: the paper's headline results, the two `docs/benchmark/` packages named
+  below, and the one qualification package named below. The first is the paper's
   headline results in `README.md` (the line under the badges, the Results section, and the
   teaser's closing results, which read `docs/assets/results_overview.py`'s `ROWS`; that script
   also draws `results_overview.*`, which the README no longer shows): quoted from the paper's
@@ -64,6 +66,17 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   outputs the maintainer asked for: the refusals pair lives in its own `docs/benchmark/` package
   with a README that says why it is in the tree and how to revert (delete the directory), and the
   fixture's provenance is in the README beside it.
+- The third exception is `docs/benchmark/qualification-159/qualification-run.json` and its
+  `report.json` — the one committed **qualification** pair, never a row, a transcript or a stream.
+  It is committed because #159's answer is a refusal whose content IS the data: the task ids the
+  preflight found absent, the 72 cells and 3 324 task-cells that were therefore not attempted, and
+  the figures published as `measured: false` with the producer each one lacks. Quoting that in
+  prose would be a summary nobody can check. Both files are generated, byte-stable and regenerable:
+  the [page beside them](docs/benchmark/qualification-159/README.md) carries the two commands, and
+  `experiments/tests/test_qualification_report.py` re-derives `report.json` from the committed
+  `qualification-run.json` and asserts the bytes are identical. Editing them by hand is the same
+  error as editing a generated table; delete the directory to revert the exception, and nothing
+  outside it reads them.
 - `docs/benchmark/vibe-20261206/manifest.json` is a documented exception of a different kind,
   and the only run-derived artifact this repository versions as **references and derived tables
   instead of content**. For each run's 42 rows and its attempts it records a relative path, a

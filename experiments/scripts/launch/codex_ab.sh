@@ -154,12 +154,8 @@ ON_FAIL="${ON_FAIL:-continue}"
 # would be the second answer this ticket forbids.
 CAMPAIGN_PLAN_ARGS=()
 [[ -n "${CAMPAIGN_PLAN:-}" ]] && CAMPAIGN_PLAN_ARGS=(--campaign-plan "$CAMPAIGN_PLAN")
-MODE="${MODE:-campaign}"
-case "$MODE" in
-  campaign)     DEVELOPMENT_ARGS=(); PLAN_MODE="--campaign" ;;
-  development)  DEVELOPMENT_ARGS=(--development); PLAN_MODE="--development" ;;
-  *) echo "!! MODE='$MODE' is not a launch mode (campaign|development)" >&2; exit 2 ;;
-esac
+# The mode is decided once, in `_env.sh`, and every gate below reads that answer.
+te_launch_mode
 
 # Probed 2026-09-09: `gpt-5.6-sol` is listed and ACCEPTED on /v1/responses by an OpenAI
 # key. Do not pin a `-codex` ALIAS (gpt-5.1-codex, ...): /v1/models lists them and
@@ -216,16 +212,9 @@ DEST="$RESULTS_ROOT/$(te_tree_name "$AGENT" "$DOMAIN" "$MODEL_TAG")"
 # is read off the cell set below (arms, repositories, seeds) rather than restated, so a lane
 # over two repositories cannot pass for a one-repository pilot.
 PLAN_SCOPE_ARGS=(--arms "${ARMS_TO_RUN[@]}" --seeds $SEEDS --repository $REPOS)
-# `--seeds`/`--repository` take a list; `--arms` takes the cell names. A DRYRUN prints the
-# verdict instead of dying on it: it spends nothing, and "visible before any campaign" means
-# visible, not silent. The stub is not a campaign either -- it makes no paid call to authorize.
-if [[ "$MODE" == development ]]; then
-  te_check_campaign_plan --development
-elif [[ "${DRYRUN:-0}" == "1" ]]; then
-  te_check_campaign_plan --report-only "${PLAN_SCOPE_ARGS[@]}"
-elif [[ "$RUNNER" != "stub" ]]; then
-  te_check_campaign_plan "$PLAN_MODE" "${PLAN_SCOPE_ARGS[@]}" || exit 2
-fi
+# `--seeds`/`--repository` take a list; `--arms` takes the cell names, and the plan gate is
+# `_env.sh`'s -- one copy, so this launcher and `main_sweep.sh` cannot answer differently.
+te_campaign_plan_gate "$PLAN_MODE" "${PLAN_SCOPE_ARGS[@]}"
 
 # DRYRUN=1 prints the cells and exits WITHOUT detaching -- before te_detach, so a dry run
 # cannot hand back the terminal and then bill a full A/B in the background.

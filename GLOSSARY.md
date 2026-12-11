@@ -31,6 +31,34 @@ A task is a learning unit only when the agent's own trace attests exactly one co
 Every task row then carries `learned` (whether it folded) and `learning`, one of `one-conversation` (the only learned value), `unfinished` (started, never ended), `unexecuted` (the container never started) or `synthetic` (the offline stub; it runs no agent and is excluded from the learned counts).
 _Avoid_: plugin-off benchmark, default comparison
 
+**Lane**:
+The `agent/runner/configuration` triple a benchmark row is filed under, and the unit the
+qualification matrix attests. Two rows of the historical harness are two lanes
+(`historical-host` is the harness as it has always run, `historical-no-plugin` is the
+comparative protocol of #154), so a lane's configuration is a NAME the run states, never a
+flag and never inferred from an arm name. A runner name alone is not a lane, and nothing is
+qualified at the level of an agent or a provider.
+_Avoid_: backend, provider (a lane is not a model vendor), benchmark mode
+
+**Campaign**:
+A run of the frozen selection in the strict mode: every cell of the selection, the lane
+attested for a campaign by the qualification matrix, and the pre-execution plan covering the
+cells it will run. A run is a campaign only when the evidence says so — every task image
+present locally, every cell executed, every task graded by the official grader, no
+development marking, several cycles with a delivery in a later one — and a document that
+cannot state each of those reports what blocked it instead. A campaign is never inferred from
+a launcher, a directory or a budget.
+_Avoid_: sweep (the thing that runs cells, not the thing that qualifies them), benchmark run
+
+**Development Run**:
+The explicit mode of #157: it exercises a lane the matrix has not qualified, announces the
+matrix's own reason before anything is built or imported, files its rows under
+`<arm>--development` with `qualification: "development"`, and is excluded from the official
+aggregate unless a reader asks for it by name. It is never a qualification and never a
+campaign, and it converts no other refusal: a synthetic runner, a lane nobody described, an
+ambiguous lane, a missing attestation or moved versions stay refused in both modes.
+_Avoid_: dry run (that one attempts nothing), test run, trial
+
 **Unreached Task**:
 A task of a sequential stream the evaluator never ran, because an earlier task failed every
 attempt. Its row exists (`resolved: false`, `resolved_p1`/`resolved_p2: null`, zero attempts,

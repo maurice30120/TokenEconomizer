@@ -38,7 +38,8 @@ from .mechanism_arms import FOUR_ARMS
 __all__ = [
     "PROTOCOL", "CONVERSATIONS_PER_TASK", "PLUGIN", "PLUGIN_LANE_PREFIX", "TRACE",
     "HISTORICAL_CONFIGURATION", "FOUR_ARMS",
-    "ComparativeRefusal", "protocol_fields", "require_selection", "require_protocol", "bind",
+    "ComparativeRefusal", "protocol_fields", "require_protocol_name", "require_selection",
+"require_protocol", "bind",
     "require_no_plugin_lane", "require_one_conversation", "require_relay",
     "require_single_attempt", "require_known_terminal", "conversations_in_trace",
     "trace_facts", "terminal_events", "attest_task", "export_trace",
@@ -114,12 +115,12 @@ def protocol_fields():
 
 
 # ---- selection ---------------------------------------------------------------------------
-def require_selection(arm, name):
-    """The selected protocol, or a refusal. `name` is the launch's own statement.
+def require_protocol_name(name):
+    """The protocol called `name`, or a refusal: this module states exactly one.
 
-    Two refusals, because a launch can be wrong in two ways: a protocol this module does not
-    state (`unknown-protocol`) and an arm the stated protocol does not govern
-    (`protocol-arm`). Neither falls back to a name match on `arm`.
+    The name lives here so a second caller -- the driver's `lane_configuration` -- cannot
+    accept a truthy string as a protocol. `PROTOCOL` is a lane identity in the qualification
+    matrix, so a near-miss spelling files a run under a lane that does not exist.
     """
     if str(name or "") != PROTOCOL:
         raise ComparativeRefusal(
@@ -128,6 +129,17 @@ def require_selection(arm, name):
             f"task, no plugin on the lane. A different protocol needs its own statement and its "
             f"own proof -- not a spelling this module silently accepts.",
             code="unknown-protocol")
+    return PROTOCOL
+
+
+def require_selection(arm, name):
+    """The selected protocol, or a refusal. `name` is the launch's own statement.
+
+    Two refusals, because a launch can be wrong in two ways: a protocol this module does not
+    state (`unknown-protocol`) and an arm the stated protocol does not govern
+    (`protocol-arm`). Neither falls back to a name match on `arm`.
+    """
+    require_protocol_name(name)
     if arm not in FOUR_ARMS:
         raise ComparativeRefusal(
             f"protocol-arm: {arm!r} is not one of the four arms the comparative benchmark "

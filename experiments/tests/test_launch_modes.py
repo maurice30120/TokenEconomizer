@@ -31,6 +31,7 @@ for _path in (EXPERIMENTS, REPO):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from te_bench import comparative as protocol       # noqa: E402
 from te_bench import qualification as q            # noqa: E402
 from te_harness import campaign_plan as plan       # noqa: E402
 
@@ -109,7 +110,7 @@ def _plan_document():
 
 def test_the_driver_refuses_an_unqualified_lane_as_a_campaign(capsys):
     with pytest.raises(SystemExit) as refused:
-        _driver().require_qualified_lane("claude", "te_harness.swebench:make_runner",
+        _driver().gate_qualified_lane("claude", "te_harness.swebench:make_runner",
                                          "historical-no-plugin")
     assert "unqualified-lane" in str(refused.value)
     assert "historical-no-plugin" in str(refused.value), "the native reason names the lane"
@@ -117,7 +118,7 @@ def test_the_driver_refuses_an_unqualified_lane_as_a_campaign(capsys):
 
 def test_the_driver_announces_a_development_run_and_returns_no_proof(capsys):
     """The lane is exercisable; nothing claims it is qualified, and nothing is substituted."""
-    row = _driver().require_qualified_lane("claude", "te_harness.swebench:make_runner",
+    row = _driver().gate_qualified_lane("claude", "te_harness.swebench:make_runner",
                                            "historical-no-plugin", development=True)
     assert row is None, "a development lane has no attested row, and no row is invented"
     announced = capsys.readouterr().err
@@ -128,7 +129,7 @@ def test_the_driver_announces_a_development_run_and_returns_no_proof(capsys):
 
 def test_the_synthetic_runner_stays_synthetic_in_development_mode(capsys):
     """`stub` is not a lane in either mode: development does not make it a benchmark."""
-    assert _driver().require_qualified_lane("pi", "stub", "historical-host",
+    assert _driver().gate_qualified_lane("pi", "stub", "historical-host",
                                             development=True) is None
     assert "SYNTHETIC" in capsys.readouterr().err
 
@@ -299,10 +300,12 @@ def test_every_entry_point_takes_its_mode_from_the_same_flag():
         assert '"--development"' in text, f"{name} takes no --development"
     assert "--development" in env_sh and "te_check_qualification" in env_sh
     assert "te_check_campaign_plan" in env_sh, "the shell half has no plan gate"
-    assert "--development" in sweep and "te_check_campaign_plan" in sweep
+    # The plan gate itself is shared (`te_campaign_plan_gate`); each launcher calls it.
+    assert "te_campaign_plan_gate" in env_sh, "the shell half has no plan gate"
+    assert "--development" in sweep and "te_campaign_plan_gate" in sweep
     codex = open(os.path.join(SCRIPTS, "launch", "codex_ab.sh"),
                  encoding="utf-8").read()
-    assert "--development" in codex and "te_check_campaign_plan" in codex, \
+    assert "--development" in codex and "te_campaign_plan_gate" in codex, \
         "the Codex launcher runs cells too: same three modes, same gate"
     for name, text in (("driver", driver), ("planner", planner), ("_env.sh", env_sh),
                        ("main_sweep.sh", sweep)):
@@ -616,23 +619,69 @@ def test_the_codex_launcher_asks_the_plan_with_the_cells_it_is_about(tmp_path):
     assert "is not the plan's pilot repository" in scoped.stderr
 
 
-def test_each_launcher_asks_the_plan_with_the_mode_it_hands_the_driver():
+def test_the_launch_mode_is_decided_once_for_every_launcher():
     """A gate asked one mode while the cells ran the other would be the second answer.
 
-    Both launchers answer `MODE` in ONE case arm, and the plan gate's mode and the driver's
-    `--development` come out of that arm -- so the pair cannot drift apart without this test
-    failing, and a launcher that ran development cells under a campaign gate (or under a
-    campaign preflight, see `test_the_routing_preflight_asks_the_mode_the_launcher_runs`)
-    cannot be written by moving one line.
+    The mode is answered in ONE case arm, in `_env.sh`, and the plan gate's mode, the
+    qualification relay's mode and the driver's `--development` all come out of that arm -- so
+    the pair cannot drift apart without this test failing, and a launcher that ran development
+    cells under a campaign gate cannot be written by moving one line.
+
+    The three copies this replaces (`main_sweep.sh`, `codex_ab.sh`, and the relay inside
+    `te_check_routing`) were three answers waiting to differ, which is what #157 forbids.
     """
+    launch = os.path.join(SCRIPTS, "launch")
+    source = open(os.path.join(launch, "_env.sh"), encoding="utf-8").read()
+    assert source.count('case "${MODE:-campaign}" in') == 1, \
+        "the mode is read in exactly one place"
+    assert "te_mode_arg" in source and "te_launch_mode" in source
+    # No launcher decides it a second time.
     for name in ("main_sweep.sh", "codex_ab.sh"):
-        lines = open(os.path.join(SCRIPTS, "launch", name), encoding="utf-8").read().splitlines()
-        start = next(index for index, line in enumerate(lines)
-                     if line.strip().startswith("development)"))
-        end = next(index for index in range(start, len(lines)) if ";;" in lines[index])
-        arm = " ".join(line.strip() for line in lines[start:end + 1])
-        assert "DEVELOPMENT_ARGS=(--development)" in arm, (name, arm)
-        assert 'PLAN_MODE="--development"' in arm, (name, arm)
+        text = open(os.path.join(launch, name), encoding="utf-8").read()
+        assert "te_launch_mode" in text, name
+        assert 'case "$MODE" in' not in text, name
+        assert "te_campaign_plan_gate" in text, name
+        assert "te_check_campaign_plan --report-only" not in text, name
+
+
+def test_the_shared_mode_block_answers_the_launchers_own_variables():
+    """Sourced for real, not grepped: the one block produces what the launchers read back."""
+    env = os.path.join(SCRIPTS, "launch", "_env.sh")
+    probe = ("set -uo pipefail; source {env}; te_launch_mode; "
+             "printf 'campaign:[%s][%s][%s]' \"$QUAL_MODE\" \"$PLAN_MODE\" \"${{DEVELOPMENT_ARGS[*]}}\"; "
+             "MODE=development; te_launch_mode; "
+             "printf ' development:[%s][%s][%s]' \"$QUAL_MODE\" \"$PLAN_MODE\" \"${{DEVELOPMENT_ARGS[*]}}\"; "
+             "MODE=nonsense; ( te_launch_mode ) 2>/dev/null; printf ' refused:%s' \"$?\"")
+    done = subprocess.run(["bash", "-c", probe.format(env=env)], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == ("campaign:[--campaign][--campaign][]"
+                          " development:[--development][--development][--development]"
+                          " refused:2"), done.stdout
+
+
+def test_the_driver_gate_is_named_for_what_it_does_in_both_modes():
+    """`require` cannot be the name of a function that returns None to PERMIT.
+
+    `gate_qualified_lane` refuses as a campaign (`SystemExit`) and permits as a development
+    run (`None`, announced) -- both outcomes are what a gate does. The old name claimed the
+    first outcome while implementing both.
+    """
+    driver = _driver()
+    assert hasattr(driver, "gate_qualified_lane")
+    assert not hasattr(driver, "require_qualified_lane"), \
+        "the name that claims a requirement while permitting is back"
+
+
+def test_the_lane_configuration_reads_the_protocol_as_a_name_not_a_flag():
+    """A truthy string is not a protocol: the lane it files would be one nobody wrote."""
+    driver = _driver()
+    assert driver.lane_configuration() == protocol.HISTORICAL_CONFIGURATION
+    assert driver.lane_configuration("") == protocol.HISTORICAL_CONFIGURATION
+    assert driver.lane_configuration(protocol.PROTOCOL) == protocol.PROTOCOL
+    with pytest.raises(protocol.ComparativeRefusal) as refused:
+        driver.lane_configuration("historical-no-plugin-but-typo")
+    assert refused.value.code == "unknown-protocol"
+    assert "not a protocol this module states" in str(refused.value)
 
 
 def test_a_refused_development_run_leaves_no_marker(tmp_path):

@@ -15,14 +15,21 @@ prevent. A reader can therefore ask any line "was this measured?" and get an ans
 
 Two rules the code enforces rather than documents:
 
+* **an absent tree is not a tree of zeros.** `measured` means *computed from an existing
+  artefact*. When the results root does not exist, nothing was inspected, so every figure
+  derived from it is `not_measured` -- the same fact the aggregate calls "the absence of a
+  run". An existing but empty tree *was* inspected, and its zero is a measurement.
 * **a development row is never campaign evidence.** `experiments/scripts/run_experiment.py`
   writes `row["qualification"]` only for a development run (it is that field's only writer),
   and #157 also drops `_development.json` beside the cell. Either marker excludes the cell
   from the official aggregate, and the exclusion is *counted and named* rather than dropped:
   an aggregate that quietly held four arms' worth of development rows would publish a
   combination nobody qualified (`aggregate.py` refuses the same thing on its side).
-* **an empty measurement is not a published one.** With no executed cell the official
-  aggregate is `insufficient_evidence`, not a report of zero effect.
+
+The one thing this report cannot measure over an absent tree is anything about a run, and the
+page beside it says so: `docs/benchmark/qualification-159/README.md` names the exact command
+that regenerates both published documents, and `test_the_committed_report_is_reproducible_
+from_the_committed_run_document` runs it.
 
 Where the figures come from, when a run exists: the driver writes one stream row per task to
 `<arm>/<cell>/_streams/*.jsonl`, and `te_bench.knowledge_stage.KnowledgeStage.row()` puts the
@@ -39,15 +46,23 @@ import json
 import os
 import sys
 
+from . import documents
+
 __all__ = [
-    "SCHEMA", "MARKER", "STREAMS", "ReportRefusal",
-    "measured", "not_measured", "cells_of", "read_rows", "read_streams",
-    "granularity", "saturation", "accounting", "official", "build", "render", "write", "main",
+    "SCHEMA", "MARKER", "STREAMS", "SECTIONS", "ReportRefusal",
+    "measured", "not_measured", "cells_of", "mark_of", "read_rows", "read_streams",
+    "granularity", "saturation", "accounting", "grading", "dimensions", "official",
+    "build", "render", "write", "main",
 ]
 
 SCHEMA = 1
 MARKER = "_development.json"
 STREAMS = "_streams"
+
+# Every section `_holes` walks. Declared once, so a new figure cannot be added to the document
+# without appearing in the collected list of holes (a test asserts the two agree).
+SECTIONS = ("saturation", "granularity", "accounting", "grading", "dimensions", "marking",
+            "execution")
 
 
 class ReportRefusal(RuntimeError):
@@ -81,14 +96,6 @@ def not_measured(reason, producer=""):
     return {"measured": False, "value": None, "reason": reason, "producer": producer}
 
 
-def _read(path, default=None):
-    try:
-        with open(path, encoding="utf-8") as handle:
-            return json.load(handle)
-    except (OSError, ValueError):
-        return default if default is not None else {}
-
-
 def _events(path):
     try:
         with open(path, encoding="utf-8") as handle:
@@ -110,6 +117,10 @@ def cells_of(results_root):
     The layout is the driver's: `<root>/<arm>/<repo>_s<seed>/<run dir>/row.json`, plus
     `_development.json` and `_streams/` beside the run dirs (#157). An entry whose name starts
     with `_` is infrastructure -- `aggregate.discover_arms` skips those for the same reason.
+
+    A present but unreadable row or marker raises `documents.DocumentRefusal`: an unreadable
+    file is not an absent one, and a report that read it as absent would publish a figure over
+    a file it never saw.
     """
     found = []
     root = str(results_root)
@@ -123,11 +134,10 @@ def cells_of(results_root):
             cell_dir = os.path.join(arm_dir, cell)
             if not os.path.isdir(cell_dir):
                 continue
-            marker_path = os.path.join(cell_dir, MARKER)
-            marker = _read(marker_path, None) if os.path.exists(marker_path) else None
+            marker = documents.read_optional(os.path.join(cell_dir, MARKER), None)
             rows = []
             for path in sorted(glob.glob(os.path.join(cell_dir, "*", "row.json"))):
-                row = _read(path, {})
+                row = documents.read(path)
                 if isinstance(row, dict):
                     rows.append(dict(row, _path=path))
             # Three markers, any one of which is enough: the row's own field, the cell's
@@ -278,7 +288,6 @@ def saturation(streams):
     replay = ("experiments/scripts/diagnose_knowledge_stock.py --calls <optimizer_calls.jsonl> "
               "--state <knowledge_state.json>, from a run where the proposer actually called "
               "a model")
-    shares = _knowledge_rows(streams)
     # The end-of-series stock validity is genuinely derivable when a stream exists, and it is
     # published under its own name because it is NOT the cycle-instant measure the ticket asks
     # for: it is what is left at the end, not what was dropped and still valid mid-cycle.
@@ -329,18 +338,23 @@ def saturation(streams):
     }
 
 
-def accounting(rows):
+def accounting(rows, absence=""):
     """Cost and usage, on the bases the repository keeps apart -- and what a scripted provider
     cannot say.
 
     `token_income`-style vendor cost is not derivable from a scripted provider: it issues no
     billed model, so `pricing.effective_tokens` would have to be handed a billed id nobody
     ever saw. The mechanism's own counters are derivable and are published as such.
+
+    `absence` is set when the results root does not exist: then `rows: 0` would be a figure
+    nobody computed, and the row count is a hole like the usage beside it.
     """
     if not rows:
-        missing = "no row was written, so no usage was recorded"
+        missing = absence or "no row was written, so no usage was recorded"
         return {
-            "rows": measured(0, "row.json files under the results root"),
+            "rows": (not_measured(missing, "an existing results tree holding row.json files")
+                     if absence else
+                     measured(0, "row.json files under the results root")),
             "usage": not_measured(missing, "a run that executed a task"),
             "cost": not_measured(missing, "a run that executed a task"),
             "model_resolution_or_vendor_cost": not_measured(
@@ -379,6 +393,97 @@ def accounting(rows):
     }
 
 
+def grading(run_document=None):
+    """What the runner's grading records say: graded, ungraded, and by which grader.
+
+    `te_harness.four_arm_qualification` reads each task's `row.json` after the driver wrote
+    it, and publishes the counts. This section republishes them; without a run document there
+    is nothing to republish, and a zero would be this report's invention.
+    """
+    summary = (run_document or {}).get("grading")
+    if not isinstance(summary, dict) or not summary:
+        missing = ("no run document was given, so no grading record reached this report; a "
+                   "task nobody graded is not an unresolved task")
+        return {name: not_measured(missing, "te_harness.four_arm_qualification --out")
+                for name in ("graded", "ungraded", "graded_by_official_grader", "resolved",
+                             "development_marked")}
+    basis = "the run document's per-task grading records, read from each task's row.json"
+    return {
+        "graded": measured(summary.get("graded"), basis),
+        "ungraded": measured(summary.get("ungraded"), basis),
+        "graded_by_official_grader": measured(summary.get("graded_by_official_grader"), basis),
+        "resolved": measured(summary.get("resolved"),
+                             basis + "; `resolved` is the grader's verdict, never a re-score"),
+        "development_marked": measured(summary.get("development_marked"), basis),
+    }
+
+
+def dimensions(rows, run_document=None, absence=""):
+    """The breakdowns spec #136 names -- per cycle, per repository, per language.
+
+    The ticket asks to measure "par cycle, dépôt et langage". Two of the three have no
+    breakdown in this report's older shape, which is why they are stated here as their own
+    lines instead of being left to the reader's imagination:
+
+    * **per repository** is measurable from the rows, joined to the frozen manifest's task ->
+      repo map, which the run document copies (`selection.by_repo`). Without rows it is a
+      hole, not a zero.
+    * **per language** has NO producer anywhere in this repository: neither the frozen
+      manifest nor a row carries the language of the repository it names, so a map invented
+      here would be this report's, not the workload's.
+    * **per cycle** is a hole this report cannot close by itself: the runner records the cycle
+      per task in its resume state (`state_root/<arm>/<cell>.json`), and no row or stream
+      field carries it, so nothing this report reads can be grouped by cycle.
+    """
+    run_document = run_document or {}
+    by_repo = (run_document.get("selection") or {}).get("by_repo") or {}
+    if by_repo:
+        selection = measured({repo: len(ids) for repo, ids in sorted(by_repo.items())},
+                             "the frozen manifest's task -> repo map, copied by the run "
+                             "document's `selection.by_repo`; a count of the SELECTION, not of "
+                             "a run")
+    else:
+        selection = not_measured(
+            "no run document was given, so the selection's per-repository task counts were not "
+            "read here; the counts live in the frozen manifest, not in this report",
+            "te_harness.four_arm_qualification --out (its `selection.by_repo`)")
+    repository_of = {instance: repo for repo, ids in by_repo.items() for instance in ids}
+    if not rows:
+        per_repo = not_measured(
+            absence or ("no row was written, so no per-repository figure exists: a count of "
+                        "the selection is not a measurement of the corpus"),
+            "one row per task, grouped by the run document's task -> repo map")
+    else:
+        grouped = {}
+        for row in rows:
+            instance = str(row.get("instance") or row.get("instance_id") or "")
+            repo = repository_of.get(instance) or "(unmapped)"
+            bucket = grouped.setdefault(repo, {"rows": 0, "resolved": 0})
+            bucket["rows"] += 1
+            bucket["resolved"] += 1 if row.get("resolved") is True else 0
+        for repo, ids in by_repo.items():
+            grouped.setdefault(repo, {"rows": 0, "resolved": 0}).setdefault("tasks", len(ids))
+        per_repo = measured(dict(sorted(grouped.items())),
+                            "row.json files grouped by the run document's task -> repo map")
+    return {
+        "selection_tasks": selection,
+        "per_repo": per_repo,
+        "per_cycle": not_measured(
+            "no row and no stream row names the cycle a task ran in, so nothing this report "
+            "reads can be grouped by cycle; the runner's own cycle figures are published in "
+            "the run document's per-cell `delivery` block",
+            "the per-task `cycle` of the runner's resume state "
+            "(<state_root>/<arm>/<cell>.json), joined to the rows by this report, or a "
+            "`cycle` field in the row"),
+        "per_language": not_measured(
+            "NO producer: neither the frozen manifest, nor a SWE-bench row, nor any module of "
+            "this repository states the language of the repository a task belongs to, so a "
+            "language breakdown here would be this report's invention",
+            "a repo -> language table committed beside the frozen manifest (none exists), "
+            "then the same per-repo grouping applied to it"),
+    }
+
+
 def official(cells, include_development=False):
     """The cells an official aggregate may hold -- or a refusal naming what it had to leave out.
 
@@ -399,21 +504,59 @@ def official(cells, include_development=False):
     return eligible, marked
 
 
+def _campaign(run_document, marked):
+    """The runner's qualification verdict, and every reason this report can add to it.
+
+    The runner decides it from evidence it holds (images present, cells executed, every task
+    graded by the official grader, no development marking, several cycles); the report states
+    that verdict rather than recomputing it, and withholds it when its own reading of the tree
+    contradicts the claim -- a development-marked cell under a `campaign_qualified: true` is
+    the one contradiction that matters, and it is resolved in the refusing direction.
+    """
+    if not run_document:
+        return False, [{"code": "no-run-document",
+                        "detail": ("this report was built without a run document, so no one "
+                                   "measured whether this campaign may be qualified: an "
+                                   "invocation without evidence is not a qualification")}]
+    reasons = [dict(reason) for reason in (run_document.get("campaign_reasons") or [])]
+    qualified = run_document.get("campaign_qualified") is True
+    if marked:
+        reasons.append({"code": "development-rows",
+                        "detail": (f"{len(marked)} cell(s) of this tree carry a development "
+                                   f"mark, so no official aggregate may hold them whatever the "
+                                   f"run document claims")})
+        qualified = False
+    return qualified, reasons
+
+
 def build(results_root="", run_document=None):
     """The report document: every section derived from files, nothing estimated."""
     run_document = run_document or {}
-    cells = cells_of(results_root)
+    root = str(results_root)
+    present = bool(root) and os.path.isdir(root)
+    cells = cells_of(root) if present else []
     rows = read_rows(cells)
     streams = read_streams(cells)
     eligible, marked = official(cells)
     totals = run_document.get("totals") or {}
     executed = sum(len(cell["rows"]) for cell in eligible)
+    absence = ("" if present else
+               "the results root this report was given does not exist, so no cell directory "
+               "and no row could be read: that is the absence of a run, not a run with no "
+               "effect")
+    qualified, campaign_reasons = _campaign(run_document, marked)
 
-    if not cells:
+    if not present:
+        aggregate = {
+            "verdict": "insufficient_evidence",
+            "reason": (absence + "; there is nothing to aggregate"),
+            "rows": not_measured(absence, "an existing results tree holding row.json files"),
+        }
+    elif not cells:
         aggregate = {
             "verdict": "insufficient_evidence",
             "reason": ("no cell directory exists under the results root, so there is nothing to "
-                       "aggregate; this is the absence of a run, not a run with no effect"),
+                       "aggregate; this is an empty tree, not a run with no effect"),
             "rows": measured(0, "row.json files under the results root"),
         }
     elif not eligible:
@@ -441,10 +584,12 @@ def build(results_root="", run_document=None):
         "spec": "https://github.com/maurice30120/TokenEconomizer/issues/136",
         "lane": run_document.get("lane") or "historical-no-plugin",
         "mode": run_document.get("mode") or "development",
-        "campaign_qualified": False,
+        "campaign_qualified": qualified,
+        "campaign_reasons": campaign_reasons,
         "verdict": (run_document.get("verdict") or
                     ("insufficient_evidence" if not executed else "executed")),
         "selection": run_document.get("selection") or {},
+        "results": {"present": present, "reason": absence},
         "execution": {
             "cells_in_run": measured(totals.get("cells"), "the run document's own totals")
             if totals else not_measured("no run document was given",
@@ -468,13 +613,18 @@ def build(results_root="", run_document=None):
                                         "te_harness.four_arm_qualification preflight"),
         },
         "marking": {
-            "development_cells": measured(len(marked), "cells carrying a development marker"),
+            "development_cells": (measured(len(marked), "cells carrying a development marker")
+                                  if present else
+                                  not_measured(absence,
+                                               "an existing results tree holding cells")),
             "excluded_from_official": [f"{cell['arm']}/{cell['cell']}" for cell in marked],
             "official_aggregate": aggregate,
         },
         "saturation": saturation(streams),
         "granularity": granularity(streams),
-        "accounting": accounting(rows),
+        "accounting": accounting(rows, absence=absence),
+        "grading": grading(run_document),
+        "dimensions": dimensions(rows, run_document, absence=absence),
         "limits": [
             "un fournisseur scripté ne mesure ni résolution d'un modèle ni coût fournisseur: "
             "this run measures the harness layer and nothing about a model's value",
@@ -482,6 +632,8 @@ def build(results_root="", run_document=None):
             "qualification=development and stays out of the official index",
             "a task whose image is absent locally is insufficient_evidence, never a task "
             "counted as attempted",
+            "an absent results root measures nothing: `measured` is only ever computed from "
+            "an existing artefact, so a zero here is an inspected zero or a named hole",
         ],
     }
     document["not_measured"] = _holes(document)
@@ -491,7 +643,7 @@ def build(results_root="", run_document=None):
 def _holes(document):
     """Every hole in the document, collected, so nobody has to grep for `measured: false`."""
     holes = []
-    for section in ("saturation", "granularity", "accounting", "execution"):
+    for section in SECTIONS:
         for name, item in (document.get(section) or {}).items():
             if isinstance(item, dict) and item.get("measured") is False:
                 holes.append({"section": section, "metric": name,
@@ -501,16 +653,11 @@ def _holes(document):
 
 def render(document):
     """Byte-stable JSON, so a committed rendering can be diff-checked."""
-    return json.dumps(document, indent=2, sort_keys=True) + "\n"
+    return documents.render(document)
 
 
 def write(path, document):
-    directory = os.path.dirname(str(path))
-    if directory:
-        os.makedirs(directory, exist_ok=True)
-    with open(str(path), "w", encoding="utf-8") as handle:
-        handle.write(render(document))
-    return path
+    return documents.write(path, document)
 
 
 def main(argv=None):
@@ -522,11 +669,14 @@ def main(argv=None):
     parser.add_argument("--include-development", action="store_true",
                         help="ask for the development rows in an official aggregate (refused)")
     args = parser.parse_args(argv)
-    run_document = _read(args.run, {}) if args.run else {}
-    document = build(args.results_root, run_document)
-    cells = cells_of(args.results_root)
     try:
+        run_document = documents.read(args.run) if args.run else {}
+        document = build(args.results_root, run_document)
+        cells = cells_of(args.results_root)
         official(cells, include_development=args.include_development)
+    except documents.DocumentRefusal as refusal:
+        print(str(refusal), file=sys.stderr)
+        return 2
     except ReportRefusal as refusal:
         print(str(refusal), file=sys.stderr)
         return 2

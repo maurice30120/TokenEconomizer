@@ -36,6 +36,7 @@ from te_harness.grading_audit import (
     default_inputs_dir,
     load_exports,
     parse_test_id,
+    read_exports,
     same_test,
     scored_tests,
 )
@@ -538,6 +539,32 @@ def test_the_two_archived_exports_are_attested_against_the_published_pins():
     for entry in exports["attested"]:
         assert entry["source"].startswith("princeton-nlp/SWE-bench"), entry
         assert re.fullmatch(r"[0-9a-f]{40}", entry["revision"]), entry
+
+
+def test_the_audit_reads_the_exports_through_the_one_exported_seam(monkeypatch):
+    """`attest_exports` was exported and had a test for its only caller.
+
+    Every reader -- `load_exports`, `attest_exports` and `audit_workload`'s default path --
+    now goes through `read_exports`, so the three cannot attest one thing and audit another.
+    Proved by replacing the seam: if the audit still reached a private helper, this raises no
+    call and the substitution never happens.
+    """
+    import te_harness.grading_audit as audit
+
+    seen = {}
+
+    def fake(inputs_dir=None, *, pins=None):
+        seen["inputs_dir"] = inputs_dir
+        return {}, {"inputs_dir": inputs_dir, "status": audit.ABSENT,
+                    "attested": [], "absent": list(audit.EXPORT_NAMES)}
+
+    monkeypatch.setattr(audit, "read_exports", fake)
+    report = audit.audit_workload(["django__django-7530"], inputs_dir="/nowhere")
+    assert seen["inputs_dir"] == "/nowhere", "audit_workload bypassed the exported seam"
+    assert report["exports"]["status"] == audit.ABSENT
+    # The two halves are the same seam's projections, not a second implementation.
+    assert audit.attest_exports("/nowhere")["status"] == audit.ABSENT
+    assert audit.load_exports("/nowhere") == {}
 
 
 # --------------------------------------------------------------------------------------
