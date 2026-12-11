@@ -16,6 +16,71 @@ PYTHONPATH=experiments:. python3 -m te_bench.qualification --manifest
 PYTHONPATH=experiments:. python3 -m te_bench.qualification --write docs/benchmark/qualification-137
 ```
 
+## The two launch modes (#153/#157)
+
+A launch is either a **campaign** or a **development run**, and nothing else. The mode is asked
+of `te_bench/qualification.py` -- the one place that decides -- so the driver, the planner and
+the launchers cannot answer differently, and neither mode is a fallback for the other.
+
+**Campaign (the default).** The lane must be qualified for a *campaign*, and the pre-execution
+plan `docs/benchmark/campaign-plan-151/plan.json` must authorize the cells about to run: a
+missing, incomplete, inconsistent or refused plan stops the execution before a runner is
+created or imported, and so does a cell outside the plan's `scope` or `versions`. Today no lane
+is campaign-qualified, so this command exits 2 with the matrix's own reason:
+
+```bash
+PYTHONPATH=experiments:. python3 experiments/scripts/run_experiment.py \
+  --arm baseline --agent claude --repo django/django --seed 0 --adapter swebench \
+  --tasks-file "$TOKENECONOMIZER_SWEBENCH_TASKS" --results-root "$RESULTS" \
+  --runner te_harness.swebench:make_runner
+```
+
+**Development (explicit).** `--development` exercises an unqualified combination -- including a
+historical runner chosen on purpose -- and announces it *before* anything is built: the lane,
+the matrix's own refusal code and reason, and the fact that the run is not a Docker
+qualification. Nothing falls back to the host and no runner is substituted. The same lane, in
+development mode:
+
+```bash
+PYTHONPATH=experiments:. python3 experiments/scripts/run_experiment.py \
+  --arm baseline --agent claude --repo django/django --seed 0 --adapter swebench \
+  --tasks-file "$TOKENECONOMIZER_SWEBENCH_TASKS" --results-root "$RESULTS" \
+  --runner te_harness.swebench:make_runner --development
+```
+
+`--development` converts only the "not qualified" refusals (`unqualified-lane`, `smoke-only`,
+`no-campaign`). A synthetic runner, a lane with no row in the matrix, an ambiguous lane, a
+missing attestation and versions that moved are refused in both modes: those are not modes,
+they are the absence of a lane.
+
+**The marking, and the exclusion.** A development run files its rows under
+`<arm>--development`, stamps `qualification: "development"` on every row and writes
+`_development.json` beside them (the lane, the code, the reason, `campaign_qualified: false`).
+`aggregate.py` keeps those arms out of the canonical index -- they are not campaign-qualified --
+and `--include-development` writes them into an index of their own, marked in the `qualification`
+column. A development result is therefore identifiable in the artefact and absent from every
+official aggregate, by structure rather than by a filter a report could forget.
+
+The launchers take the same mode, so a sweep cannot mix the two:
+
+```bash
+AGENT=claude MODEL=claude-sonnet-5 DOMAIN=swebench ARMS=baseline REPOS=symfony/symfony \
+  SEEDS=0 LIMIT=1 DETACH=0 RUNNER=te_harness.swebench:make_runner \
+  MODE=development bash scripts/launch/main_sweep.sh
+```
+
+`MODE=campaign` is the default and asks both gates (qualification, then the plan's scope);
+`MODE=development` announces the lane, skips the plan -- a development run is not a campaign --
+and passes `--development` to the planner and to every cell. `DRYRUN=1` prints both verdicts
+without dying on either: a dry run must stay usable without authorizing a campaign.
+
+Offline, free, and covering both modes against the scripted provider (no key, no model call):
+
+```bash
+PYTHONPATH=experiments:. python3 -m pytest experiments/tests/test_launch_modes.py \
+  experiments/tests/test_launch_modes_provider.py experiments/tests/test_campaign_plan.py -q
+```
+
 ## Comparative benchmark lane (#154/#155)
 
 The four comparative arms (`baseline`, `inject-only`, `knowledge-only`,
