@@ -286,13 +286,16 @@ def test_a_threshold_frozen_strictly_before_the_first_observation_is_approved():
     assert verdict.verdict == c.APPROVED, _codes(verdict)
 
 
-def test_a_freeze_that_is_not_a_readable_date_cannot_precede_the_evidence():
+def test_a_freeze_that_is_not_a_readable_date_is_refused_under_its_own_code():
+    """An unreadable date is not a date ordered wrongly: two violations, two codes."""
     document = _plan()
     _put(document, "analysis.frozen_at", "the day we agreed on it")
     _put(document, "observations.first_at", "2026-12-10")
     verdict = c.assess(document)
     assert verdict.verdict == c.REFUSED
-    assert "threshold-recorded-after-observations" in _codes(verdict)
+    assert "threshold-freeze-unreadable" in _codes(verdict)
+    assert "threshold-recorded-after-observations" not in _codes(verdict), \
+        "an unreadable date is not an ordering failure"
 
 
 def test_an_unreadable_freeze_is_refused_before_any_observation():
@@ -300,7 +303,37 @@ def test_an_unreadable_freeze_is_refused_before_any_observation():
     assert document["observations"]["first_at"] is None
     verdict = c.assess(document)
     assert verdict.verdict == c.REFUSED
+    assert "threshold-freeze-unreadable" in _codes(verdict)
+    assert "threshold-recorded-after-observations" not in _codes(verdict)
+
+
+def test_an_unreadable_observation_is_reported_as_unreadable_too():
+    """The other half of the comparison: a date nobody can read cannot bound a freeze."""
+    document = _put(_plan(), "observations.first_at", "when we first looked")
+    verdict = c.assess(document)
+    assert verdict.verdict == c.REFUSED
+    assert "threshold-freeze-unreadable" in _codes(verdict)
+    assert "threshold-recorded-after-observations" not in _codes(verdict)
+
+
+def test_a_readable_freeze_that_is_simply_too_late_keeps_the_ordering_code():
+    """Not collapsed into the unreadable one: the ordering violation keeps its own name."""
+    document = _plan()
+    _put(document, "analysis.frozen_at", "2026-12-12")
+    _put(document, "observations.first_at", "2026-12-10")
+    verdict = c.assess(document)
+    assert verdict.verdict == c.REFUSED
     assert "threshold-recorded-after-observations" in _codes(verdict)
+    assert "threshold-freeze-unreadable" not in _codes(verdict)
+
+
+def test_no_freeze_beside_observations_is_an_ordering_failure_not_an_unreadable_one():
+    document = _put(_plan(), "analysis.frozen_at", None)
+    _put(document, "observations.first_at", "2026-12-10")
+    verdict = c.assess(document)
+    assert verdict.verdict == c.REFUSED
+    assert "threshold-recorded-after-observations" in _codes(verdict)
+    assert "threshold-freeze-unreadable" not in _codes(verdict)
 
 
 def test_with_no_observation_yet_a_readable_freeze_is_allowed():
