@@ -206,9 +206,11 @@ périmètre est un refus, pas un avertissement.
 PYTHONPATH=experiments:. python -m te_harness.campaign_plan
 
 # le verdict et la conformité d'une exécution précise
+# (`--plugin` est l'état du plugin de la VOIE : `unset` = mesurer ce checkout,
+#  `absent` = la voie historique de #154, qui n'en installe aucun)
 PYTHONPATH=experiments:. python -m te_harness.campaign_plan \
     --arms baseline inject-only knowledge-only knowledge-microskills \
-    --seeds 0 --repository example/project --conversations 1
+    --seeds 0 --repository example/project --conversations 1 --plugin unset
 ```
 
 Les codes de sortie ne changent pas (`0` approuvé et conforme, `1` n'autorise rien — verdict

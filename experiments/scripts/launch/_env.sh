@@ -354,6 +354,42 @@ te_campaign_plan_gate() {
   fi
 }
 
+# te_lane_plugin [configuration] — the `versions.plugin` this launcher's LANE states (#157).
+#
+# The plan's versions are half of "l'exécution correspond-elle au périmètre et aux versions
+# réellement validés ?", so the gate has to state the lane's plugin condition the way it
+# already states its arms, seeds and repositories — otherwise `conforms()` skips it, and an
+# unasked fact reads as "no constraint". The statement is not a second table: it comes from
+# the module that states lanes (`te_bench.comparative.plugin_statement`), keyed on
+# `$LANE_CONFIGURATION` — the ONE variable a launcher already names its lane with, and the
+# same one `te_check_qualification` asks the matrix about. `historical-no-plugin` answers
+# `absent`, `historical-host` answers the plan's "measure this checkout" word.
+#
+# Prints the statement on stdout and nothing else. A lane the module does not state, a
+# statement it cannot make, or no python at all all come back non-zero: the gate then refuses
+# rather than passing an empty --plugin, because "unknown" and "no constraint" are two
+# different answers and only one of them is true.
+te_lane_plugin() {
+  local configuration="${1:-${LANE_CONFIGURATION:-historical-host}}"
+  local here experiments repo py out status
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  experiments="$(cd "$here/../.." && pwd)"
+  repo="$(cd "$experiments/.." && pwd)"
+  py="${PYTHON:-${PY:-python3}}"
+  out="$(PYTHONPATH="$experiments:$repo:${PYTHONPATH:-}" "$py" -c \
+    'import sys; from te_bench import comparative; print(comparative.plugin_statement(sys.argv[1]))' \
+    "$configuration" 2>&1)"
+  status=$?
+  if (( status != 0 )) || [[ -z "${out// /}" ]]; then
+    echo "!! the lane '$configuration' states no plugin condition, so the plan's" >&2
+    echo "!! versions.plugin cannot be compared against it. Refusing rather than leaving" >&2
+    echo "!! an unknown plugin state to read as no constraint (#157)." >&2
+    [[ -n "$out" ]] && printf '%s\n' "$out" >&2
+    return 2
+  fi
+  printf '%s\n' "$out"
+}
+
 # te_check_campaign_plan <mode> [campaign_plan args...] — does the pre-execution plan (#151)
 # authorize this campaign (#157)?
 #
@@ -366,7 +402,11 @@ te_campaign_plan_gate() {
 #                   authorizes one. Announced, never silent
 #
 # The extra arguments are the campaign_plan CLI's own (`--arms a b --seeds 0 --repository r`),
-# so the launcher states the cells it is REALLY about and the module answers for those.
+# so the launcher states the cells it is REALLY about and the module answers for those. The
+# `--plugin` is the LANE's own statement (`te_lane_plugin`), added HERE so no launcher can
+# forget it and none can spell it differently: unasked, the plan's versions are skipped. It is
+# added unconditionally -- this gate owns the question, and a caller passing a second
+# `--plugin` would be a second answer that argparse silently resolves by keeping the last.
 te_check_campaign_plan() {
   local mode="${1:-}"; shift || true
   local here experiments repo py out status
@@ -381,11 +421,17 @@ te_check_campaign_plan() {
          "campaign, and no document authorizes one" >&2
     return 0
   fi
+  # The lane's plugin condition, stated to the same CLI the driver and the planner call, so
+  # the plan's versions are compared and not left unasked (#157). A lane that cannot state it
+  # refuses here: this gate never answers a narrower question than the other two.
+  local plugin
+  plugin="$(te_lane_plugin)" || return 2
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   experiments="$(cd "$here/../.." && pwd)"
   repo="$(cd "$experiments/.." && pwd)"
   py="${PYTHON:-${PY:-python3}}"
-  local args=("${CAMPAIGN_PLAN:-$repo/docs/benchmark/campaign-plan-151/plan.json}" "$@")
+  local args=("${CAMPAIGN_PLAN:-$repo/docs/benchmark/campaign-plan-151/plan.json}" "$@" \
+              --plugin "$plugin")
   out="$(PYTHONPATH="$experiments:$repo:${PYTHONPATH:-}" \
          "$py" -m te_harness.campaign_plan "${args[@]}" 2>&1)"
   status=$?
