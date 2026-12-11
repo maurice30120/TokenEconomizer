@@ -16,6 +16,25 @@ Issues and specs for this repo live as GitHub issues on the fork `maurice30120/T
 
 Do not infer the repo from `git remote -v`: this clone has an `upstream` remote. Always pass `--repo maurice30120/TokenEconomizer`.
 
+## Spec labels
+
+A spec is an issue labelled `spec`. Every issue of its family — the spec itself and each of its tickets, open or closed — carries one label named `spec-<spec number>-<spec slug>`: the spec's own number, then a short kebab-case slug for its subject (`spec-120-stock-chaud`, `spec-137-docker`). The label names the spec on its own, so a single `--label` filter returns the whole family.
+
+- **Create the label with the spec**: `gh label create spec-<N>-<slug> --description "Spec #<N> — <subject>" --color <hex>`, and apply it to the spec issue in the same pass. Two or three words, kebab-case, taken from the subject; the slug never changes afterwards.
+- **Label every ticket**: `gh issue create --label spec-<N>-<slug> ...`. A ticket is never created without its spec label, and the spec issue never loses its own.
+- **One spec label per issue**: a spec that sits under another spec as a sub-issue keeps its own label, not its parent's; only the tickets carry the parent's label.
+- **Older shapes are retired**: a bare `spec-<N>` and `spec:<slug>` are not used again; if one reappears, rename it to `spec-<N>-<slug>` with `gh api --method PATCH repos/maurice30120/TokenEconomizer/labels/<old> -f new_name=spec-<N>-<slug>`.
+
+Check that every spec still wears its own label — the command prints the numbers of the specs that do not, so an empty list is a clean tracker:
+
+```sh
+gh issue list -R maurice30120/TokenEconomizer --state all --limit 300 --json number,labels \
+  --jq '[.[] | .number as $n | select(any(.labels[]; .name == "spec"))
+        | select([.labels[].name | select(startswith("spec-\($n)-"))] | length == 0) | $n]'
+```
+
+Tickets opened before this convention, on specs that were closed long ago, are left as they are: nothing relabels the historical backlog, and no backfill is expected.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
