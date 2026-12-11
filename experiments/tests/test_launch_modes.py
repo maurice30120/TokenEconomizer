@@ -20,6 +20,7 @@ lives in `experiments/docker/tests/test_launch_modes.py`.
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 
 import pytest
@@ -344,3 +345,37 @@ def test_a_development_mark_survives_even_in_an_ordinary_arm_directory(tmp_path)
         "the column must not be a filter on its own: the structural exclusion is the gate"
     assert {row["instance"] for row in rows if row["qualification"] == module.DEVELOPMENT} \
         == {"task-1"}
+
+
+def _check_plan(mode, *args, plan=None):
+    """`_env.sh::te_check_campaign_plan` in a shell, exactly as a launcher calls it."""
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join([EXPERIMENTS, REPO])
+    env["PY"] = sys.executable
+    if plan:
+        env["CAMPAIGN_PLAN"] = plan
+    return subprocess.run(
+        ["bash", "-c",
+         'set -uo pipefail; . "$1/experiments/scripts/launch/_env.sh"; shift; '
+         'te_check_campaign_plan "$@"', "_", REPO, mode, *args],
+        capture_output=True, text=True, timeout=300, env=env)
+
+
+def test_the_launcher_has_a_plan_gate_with_three_modes(tmp_path):
+    """The shell half: a DRYRUN prints, a campaign refuses, a development run says why not."""
+    refused = _check_plan("--campaign")
+    assert refused.returncode != 0, refused.stdout + refused.stderr
+    assert "plan-" in refused.stderr
+
+    reported = _check_plan("--report-only", "--arms", "baseline", "--seeds", "0")
+    assert reported.returncode == 0, reported.stderr
+    assert "authorizes nothing" in reported.stderr
+
+    development = _check_plan("--development")
+    assert development.returncode == 0
+    assert "NOT consulted" in development.stderr
+
+    approved = _check_plan("--campaign", "--arms", "baseline", "--seeds", "0",
+                           "--repository", "example/project", plan=_plan_file(tmp_path))
+    assert approved.returncode == 0, approved.stderr
+    assert "authorizes the execution it describes" in approved.stderr

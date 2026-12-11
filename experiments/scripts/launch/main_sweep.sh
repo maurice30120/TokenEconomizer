@@ -231,22 +231,13 @@ echo "[main_sweep] cells=${#PLAN[@]} seeds='$SEEDS' runner=$RUNNER skip_done=$SK
 # te_check_routing below (a real runner) and to the campaign gate after it.
 te_check_qualification "$AGENT" "${RUNNER:-stub}" --report-only
 
-# Credentials preflight (and the loud synthetic-run warning when RUNNER=stub).
-te_check_routing "$AGENT"
-
-# The campaign gate (#148): a lane can be qualified for a RUN and still not for a CAMPAIGN,
-# because #136's workload, the full parity of the Docker perimeter and the budget are
-# separate gates this launcher does not open. Asked here, where the money is -- a DRYRUN
-# reaches neither this line nor a cell.
-if [[ "${DRYRUN:-0}" != "1" && "$RUNNER" != "stub" ]]; then
-  te_check_qualification "$AGENT" "${RUNNER:-stub}" "$QUAL_MODE" || exit 2
-fi
-
 # The pre-execution plan (#151) as a condition of a campaign (#157): a missing, incomplete,
-# inconsistent or refused document stops the sweep HERE, before the first cell and before any
-# paid call -- and so does a document that does not cover the cells this sweep enumerates.
-# The scope is read off the plan itself (arms, repositories, seeds of the cells above) rather
-# than restated, so a sweep of six repositories cannot pass for a one-repository pilot.
+# inconsistent or refused document stops the sweep HERE, before the first cell, before any
+# paid call and before the credential preflight -- a document that authorizes nothing is a
+# cheaper answer than a missing key. So does a document that does not cover the cells this
+# sweep enumerates. The scope is read off the plan itself (arms, repositories, seeds of the
+# cells above) rather than restated, so a sweep of six repositories cannot pass for a
+# one-repository pilot.
 PLAN_SCOPE_ARGS=()
 if ((${#PLAN[@]})); then
   mapfile -t PLAN_ARMS  < <(printf '%s\n' "${PLAN[@]}" | cut -f1 | sort -u)
@@ -257,11 +248,24 @@ if ((${#PLAN[@]})); then
 fi
 # `--seeds`/`--repository` take a list; `--arms` takes the cell names. A DRYRUN prints the
 # verdict instead of dying on it: it spends nothing, and "visible before any campaign" means
-# visible, not silent.
-if [[ "${DRYRUN:-0}" == "1" ]]; then
+# visible, not silent. The stub is not a campaign either -- it makes no paid call to authorize.
+if [[ "$MODE" == development ]]; then
+  te_check_campaign_plan --development
+elif [[ "${DRYRUN:-0}" == "1" ]]; then
   te_check_campaign_plan --report-only "${PLAN_SCOPE_ARGS[@]}"
 elif [[ "$RUNNER" != "stub" ]]; then
   te_check_campaign_plan "$PLAN_MODE" "${PLAN_SCOPE_ARGS[@]}" || exit 2
+fi
+
+# Credentials preflight (and the loud synthetic-run warning when RUNNER=stub).
+te_check_routing "$AGENT"
+
+# The campaign gate (#148): a lane can be qualified for a RUN and still not for a CAMPAIGN,
+# because #136's workload, the full parity of the Docker perimeter and the budget are
+# separate gates this launcher does not open. Asked here, where the money is -- a DRYRUN
+# reaches neither this line nor a cell.
+if [[ "${DRYRUN:-0}" != "1" && "$RUNNER" != "stub" ]]; then
+  te_check_qualification "$AGENT" "${RUNNER:-stub}" "$QUAL_MODE" || exit 2
 fi
 
 # Copilot only: confirm the subscription actually serves this MODEL and that it accepts a
