@@ -1,5 +1,17 @@
 # Référence TE conservée pour la comparaison (#136)
 
+> **Lecture du 11 décembre 2026 (#155) — le titre seul, pas les mesures.** Ce titre dit ce que
+> la décision du 10 décembre a retenu : le scénario principal reprend **les 277 tâches TE**
+> existantes, et non les 232 du curriculum CL. Il ne dit pas que la référence est acquise : le
+> manifeste TE figé et sa qualification Docker sont publiés séparément
+> ([`te-workload-136`](../te-workload-136/README.md)), le contrôle négatif du grader échoue
+> toujours sur `django-7530`, et le stock v2 comme la campagne restent inachevés. L'ancien
+> en-tête de ce paquet nommait la référence CL comme scénario principal ; il est remplacé par
+> la décision TE ci-dessous. Les inventaires et les chiffres du corps de page restent des
+> preuves datées, sans valeur de critère actif ; les critères de qualification appartiennent à
+> [#136](https://github.com/maurice30120/TokenEconomizer/issues/136) et
+> [#158](https://github.com/maurice30120/TokenEconomizer/issues/158).
+
 **Suite du 10 décembre 2026 :** le [manifeste TE figé et la qualification Docker](../te-workload-136/README.md)
 sont publiés séparément. Le contrôle négatif du grader échoue sur `django-7530` ;
 le gel de sélection ne qualifie pas l’exécution. Le texte ci-dessous décrit

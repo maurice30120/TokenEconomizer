@@ -16,6 +16,88 @@ PYTHONPATH=experiments:. python3 -m te_bench.qualification --manifest
 PYTHONPATH=experiments:. python3 -m te_bench.qualification --write docs/benchmark/qualification-137
 ```
 
+## Comparative benchmark lane (#154/#155)
+
+The four comparative arms (`baseline`, `inject-only`, `knowledge-only`,
+`knowledge-microskills`) run on the historical harness. For those arms the driver routes
+`--runner te_harness.swebench:make_runner` to `te_harness.comparative`, which keeps the
+official image, the real CLI, the diff capture and the official grader and drops the plugin:
+no bundle, no `TE_KNOWLEDGE`, no plugin hook. Knowledge is delivered during the conversation
+by the driver's own hook (`te_bench/knowledge_stage.py`): `run_kwargs` hands it to the runner,
+which calls it after a relevant tool call, and `after_task` folds the finished task through
+`te_bench/knowledge_channel.py`'s socket, mounted into the task container; the probe and the
+channel counters on the row prove the registered command reached the channel, so a Knowledge
+cell with no channel is visible instead of reading as a cell that injected nothing. The
+proposer cadence (5 tasks, one shared proposer for the combined arm) and the native default
+(3) are unchanged, and no plugin build, install or activation is on this path.
+
+One task executed is one conversation. `te_bench/comparative.py` reads the task's
+`transcript.jsonl` **after** the run: a trace with two sessions is refused
+(`multi-conversation`), a task that never ran is filed with `learned: false` and folds
+nothing (so neither the cadence nor the proposer advances), and a row whose trace attests
+nothing is refused rather than counted. The declared attributes are what the gate checks
+before the first paid task; the trace is what the report is written from. The native
+qualification matrix does not gate these four arms -- it attests lanes that install the
+plugin, and this lane's proof is the absence of one, attested per row -- while the driver's
+`require_comparative_protocol` still refuses a governed runner that cannot relay Knowledge or
+that learns inside the container. An agent with no historical in-container runner
+(`--agent vibe` today) is refused by name, never routed to `te_harness.docker_native`.
+
+Offline, without Docker, a model call or a key:
+
+```bash
+PYTHONPATH=experiments:. python3 -m pytest experiments/tests/test_comparative_lane.py \
+  experiments/tests/test_comparative_protocol.py -q
+```
+
+The plugin's own integration proof (`te_harness/docker_native/arms.py`, `KIND =
+"plugin-integration"`) stays separate: it measures the real plugin installed in a container
+and is #121/#152's evidence, not the comparison.
+
+### Docker verification in an isolated environment
+
+The reference run for this wiring, with Docker and no network, an unprivileged user, no
+dataset archive mounted and no credential passed:
+
+```bash
+docker run --rm --network none --user 65534:65534 -v "$PWD:/repo:ro" -w /repo \
+  -e HOME=/tmp/te-home -e PYTHONPATH=/repo:/repo/experiments --entrypoint python \
+  te-148-offline-tests:latest -m pytest -ra -p no:cacheprovider --basetemp=/tmp/pytest
+```
+
+The baseline is `3644 passed, 52 skipped`: the 52 skips are the archive- and
+credential-backed lanes (paid campaigns, dataset-heavy graders) that this command does not
+mount, and they skip by name rather than failing. Do **not** run it as root: the unprivileged
+user is what exercises the permission refusals, and root turns one fixture into an
+environment failure. Restore the mount list for an archive-backed lane explicitly and read
+the skips it no longer produces. `warm_stock` tests are not to be repaired from whatever is
+in `~/te_data/` or `experiments/.native-runs/`: those trees are outside git, and a test that
+depends on them measures the workstation, not the protocol.
+
+Generated and attested reports keep their owner commands
+(`python3 -m te_bench.qualification --write ...`, `scripts/qualify_te_workload.py`); nothing
+here regenerates one, and the LF/CRLF fingerprints of existing reports stay as they are.
+
+### Docker inventory after the rewiring
+
+Kept as fixtures and evidence, not as a second comparative benchmark:
+
+- `experiments/docker/offline-tests/` — the `te-148-offline-tests` image above; used by the
+  offline suites.
+- `experiments/docker/pins.json`, `experiments/docker/scripts/`, `experiments/docker/tests/`
+  — the pins and launchers the native lanes and their proofs read.
+- `experiments/docker/provider_server.py` — the scripted OpenAI-compatible provider for
+  local, free end-to-end checks.
+- `experiments/docker/swebench-grader/`, `experiments/docker/webbench-eval/` — official
+  grading and evaluation fixtures, used by the historical harness and by the comparative lane.
+- `experiments/docker/vibe-native/`, `experiments/docker/vibe-swebench/` — **plugin-native
+  lane images**. They build and install the plugin, so they are obsolete for the comparative
+  arms (#154) and are retained only as #121/#152's integration fixtures. Nothing in the
+  comparative path mounts, builds or references them.
+
+No file is deleted here: the evidence those images carry is what #152 still needs, and
+removing it would be a separate, explicit decision with its own impact note.
+
 All execution checks below use Docker. The native gate fails if Docker, the install, volumes,
 hooks, traces or version parity are missing. It includes the free official Web-Bench evaluator
 control; official SWE-Bench grading requires the opt-in commands in the generated report.

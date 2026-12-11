@@ -4,6 +4,17 @@ Status: framing study, decision pending. This is ticket #81, under the benchmark
 the single specification #76. It records what the SWE-Bench lane can and cannot do today, then
 proposes. It authorises nothing: no code change, no paid call, no campaign.
 
+> **Replaced on 11 December 2026 (#155) — the status line only.** "Decision pending" described
+> 8 December, before the workload was chosen. The decision was taken on 10 December and is not
+> pending: the main scenario is **the 277 TE tasks**, in their existing order, instead of the
+> 232-task CL curriculum ([`swebench-cl-136`](swebench-cl-136/README.md)), with the TE manifest
+> and its Docker qualification published separately
+> ([`te-workload-136`](te-workload-136/README.md)). This does not mean the milestone is reached:
+> the grader's negative control still fails on `django-7530`, the v2 stock is not finished and
+> no campaign ran, which the body below still states. The rest of this study is dated evidence;
+> the active criteria belong to #136/#158 (qualification and grading), #133/#160/#161 (campaign)
+> and #154 (benchmark architecture).
+
 Web-Bench/Pi is the first milestone (#73, #74, #75). SWE-Bench stays in #29's objective as a
 second workload, evaluated on the same historical harness, with an agent that harness already
 has -- explicitly **not** with a new Pi SWE-Bench runner (#29, "Arbitrages transversaux",

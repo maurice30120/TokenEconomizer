@@ -36,9 +36,15 @@ et ne les recopie pas.
 
 ## Cadre
 
-- **#151 fait autorité sur le cadre commun**, les priorités et les critères de passage. Les volets
-  détaillés gardent leurs critères techniques ; tout passage contradictoire est signalé comme
-  remplacé, avec un lien vers la décision commune.
+- **Aucune autorité transversale unique depuis le 11 décembre 2026.** #151 est archivée ; chaque
+  sujet appartient à son propriétaire actuel : **#154** l'architecture du benchmark historique,
+  **#153** / **#157** les modes de lancement, **#136** / **#158** / **#159** la qualification,
+  **#133** / **#160** / **#161** la campagne, **#121** / **#152** l'intégration native du plugin,
+  **#122** le digest et **#120** le stock chaud. Un volet détaillé garde ses critères techniques ;
+  un passage contradictoire est signalé comme remplacé, avec un lien vers la décision qui le
+  remplace. Trois registres se lisent séparément : **exigence** (un critère d'une spec active),
+  **état observé** (ce qu'une mesure publiée constate) et **preuve historique** (ce qu'une page
+  datée a établi dans son cadre, sans valeur de critère actuel).
 - **#121**, **#122** et **#120** restent les volets détaillés — respectivement
   [Vibe, le port et le cadrage de la campagne](https://github.com/maurice30120/TokenEconomizer/issues/121),
   [la qualité du proposeur](https://github.com/maurice30120/TokenEconomizer/issues/122) et
@@ -48,6 +54,12 @@ et ne les recopie pas.
   la référence, ni les comparaisons de campagne ne peuvent être interprétées comme des résolutions.
 - **Pi reste une campagne séparée et différée** : #123, #134, #135, #145 et #147 sont hors du
   périmètre de ce cadre.
+- **Le benchmark comparatif suit le harnais historique sans plugin (#154)** : les quatre bras
+  partagent `experiments/scripts/run_experiment.py`, `te_bench/facade.py` et
+  `te_bench/knowledge_stage.py`, une conversation par tâche et sans retry, l'état isolé par série et
+  le relais Knowledge (`knowledge_after_tool` / socket). Le plugin n'est ni installé ni activé sur
+  cette voie ; ses preuves d'intégration restent séparées (#121/#152) et ne sont pas la mesure.
+  `te_bench/comparative.py` porte ce protocole et le refuse sur une lane à deux apprenants.
 - **Vocabulaire.** [`GLOSSARY.md`](../../GLOSSARY.md) fait foi. Les termes employés ici y sont
   définis ; deux citations utiles, verbatim :
   **Benchmark Series** — « *An ordered run of benchmark tasks for one project, agent and model,

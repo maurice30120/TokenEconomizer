@@ -1,9 +1,20 @@
-"""The standard four-arm comparison, run natively under Docker: four Series, four attestations.
+"""The plugin's four-arm integration proof, run natively under Docker: four Series, four attestations.
 
-Design D8 states the comparison and this module is the only place that drives it: the arms come
+**This is not the comparative benchmark.** `#154` (11 December 2026) returns the main
+comparison to the historical architecture: the benchmark orchestrates the mechanisms through
+`run_experiment.py` + `facade.py` + `knowledge_stage.py`, and the plugin is neither installed
+nor activated on the lane (`te_bench.comparative` is that protocol, and
+`te_bench.comparative.require_protocol` refuses THIS package's lanes for those four arms).
+What this module proves is the other side of the same coins: that the real plugin, installed and
+activated in a real container, learns natively, delivers its own blocks, and spends the cost the
+product reports. It is the integration proof `#121`/`#152` keep, and it is deliberately not the
+measurement: a lane with two learners (the plugin in the container, the facade outside) is not a
+comparison.
+
+Design D8 states that integration and this module is the only place that drives it: the arms come
 from the benchmark's ONE source of truth (`te_bench.mechanism_arms.FOUR_ARMS` / `LEARNING_ARMS`,
 re-exported here and never restated), each arm's native settings are DERIVED from that arm's own
-`EconomizerConfig` (`te_bench.arms.ARMS[name].cfg()`), and the four of them are compared on the
+`EconomizerConfig` (`te_bench.arms.ARMS[name].cfg()`), and the four of them are attested on the
 same free scenario (`TASKS`, one native conversation per task) with the same scripted provider
 (`experiments/docker/scripts/native_arms.py`).
 
@@ -61,7 +72,7 @@ from .pins import NativeRefusal
 from .series import PRODUCT_DEFAULT, Series
 
 __all__ = [
-    "FOUR_ARMS", "LEARNING_ARMS", "PROPOSE_EVERY", "PRODUCT_DEFAULT",
+    "FOUR_ARMS", "LEARNING_ARMS", "PROPOSE_EVERY", "PRODUCT_DEFAULT", "KIND",
     "SCENARIO", "TASKS", "TASK_COUNT", "DELIVERY", "SITES", "BASIS", "REMOTE",
     "ArmsRefusal", "ArmRun", "Report",
     "has_proposer", "native_config", "native_env", "cost_of", "require_attested",
@@ -71,6 +82,11 @@ __all__ = [
 
 TICKET = 142
 SCHEMA = 1
+
+# What this module is, in one machine-readable word: the plugin's own integration proof. The
+# comparative protocol's word is `te_bench.comparative.PROTOCOL`; two kinds of four-arm run, and
+# a report that mixed them would compare a lane with one learner against a lane with two.
+KIND = "plugin-integration"
 
 # ---- the one scenario, and the one provider that answers it -------------------------------
 # The four arms differ in their native configuration and in nothing else: same workload name,

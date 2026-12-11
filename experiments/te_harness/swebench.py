@@ -742,12 +742,24 @@ class ClaudeSwebenchRunner:
         except OSError as e:
             _log(f"could not record env_activation in run_config.json: {e}")
 
+    def extra_mounts(self):
+        """`-v` specs this lane needs beyond the agent binary. Empty for every historical arm.
+
+        The comparative lane (`te_harness.comparative`) mounts the directory holding the
+        harness's Knowledge socket, so the agent's `PostToolUse` hook reaches the driver's
+        hook from inside the task container. Nothing else mounts anything here, so every
+        historical run builds the same command it always did.
+        """
+        return []
+
     def _start(self, name, instance_id):
         _run(["docker", "rm", "-f", name])
         self._reap_exited(name)
         cmd = ["docker", "run", "-d", "--name", name, "--entrypoint", "bash",
                "-v", f"{self.claude}:/usr/local/bin/claude:ro",
                "-e", "HOME=/tmp/agent-home", "-w", "/testbed"] + _cpu_limit_args()
+        for spec in self.extra_mounts():
+            cmd += ["-v", spec]
         if self.scaffold is not None:
             for spec in self.scaffold.mounts(self.scaffold_profile):
                 cmd += ["-v", spec]

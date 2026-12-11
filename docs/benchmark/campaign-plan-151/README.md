@@ -6,6 +6,19 @@
 > humain du pilote appartiennent à [#160](https://github.com/maurice30120/TokenEconomizer/issues/160).
 > Un verdict `approved` vérifie les règles présentes dans ce module ; il ne remplace ni
 > l'accord humain ni les gates de campagne des specs actives.
+>
+> **Reprise du raccordement (#155).** Ce paquet décrit la campagne, pas la mesure : le
+> benchmark comparatif suit désormais le harnais historique sans plugin
+> ([#154](https://github.com/maurice30120/TokenEconomizer/issues/154)) — quatre bras sur
+> `experiments/scripts/run_experiment.py` + `te_bench/facade.py` +
+> `te_bench/knowledge_stage.py`, **une conversation par tâche, sans retry**, le protocole étant
+> porté par `te_bench/comparative.py` et attesté par la trace de la tâche. Aucun second
+> benchmark comparatif n'est maintenu : les scénarios chiffrés ci-dessous restent des valeurs
+> historiques datées, pas une autorisation de campagne. Reprise : lire les critères de
+> [#157](https://github.com/maurice30120/TokenEconomizer/issues/157) (lancement) et
+> [#160](https://github.com/maurice30120/TokenEconomizer/issues/160) (valeurs, accord humain),
+> puis remplir [plan.json](plan.json) ; ne pas reprendre l'ancienne liste de prochaines étapes
+> du handoff de la PR #162, qui précède la réorganisation du 11 décembre 2026.
 
 Statut : **squelette commité, aucune valeur décidée.** Ce paquet ne contient ni fournisseur, ni
 modèle, ni dépôt pilote, ni seuil : les valeurs sont à déterminer par le mainteneur, et

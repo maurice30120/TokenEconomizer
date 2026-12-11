@@ -171,10 +171,16 @@ class StubRunner:
 
     def _write_transcript(self, run_dir_path):
         path = os.path.join(run_dir_path, "transcript.jsonl")
+        # ONE synthetic conversation, in the CLI's own shape: `system`/`init` names the
+        # session and every later event repeats it. That is what
+        # `te_bench.comparative.conversations_in_trace` counts, so a stub row can be
+        # attested like a real one -- a synthetic trace with no session in it would attest
+        # nothing, and the comparative arms would refuse their own offline smoke run.
+        session = "stub-" + os.path.basename(os.path.normpath(run_dir_path))
+        lines = [{"type": "system", "subtype": "init", "session_id": session}]
         if self._codex:
             items = [{"type": "command_execution", "command": "python -m pytest -q"},
                      {"type": "command_execution", "command": "sed -n '1,40p' setup.py"}]
-            lines = []
             for i, item in enumerate(items):
                 it = {"id": f"i{i}", "status": "completed"}
                 it.update(item)
@@ -182,13 +188,14 @@ class StubRunner:
         else:
             calls = [("bash", {"command": "python -m pytest -q"}, "ok"),
                      ("read", {"file_path": "setup.py"}, "...")]
-            lines = []
             for i, (name, inp, res) in enumerate(calls):
                 tid = f"t{i}"
                 lines.append({"message": {"content": [
                     {"type": "tool_use", "id": tid, "name": name, "input": inp}]}})
                 lines.append({"message": {"content": [
                     {"type": "tool_result", "tool_use_id": tid, "content": res}]}})
+        for line in lines:
+            line.setdefault("session_id", session)
         with open(path, "w", encoding="utf-8") as fh:
             fh.write("\n".join(json.dumps(x) for x in lines))
 
@@ -257,7 +264,7 @@ def require_qualified_lane(agent, spec):
             f"experiments/qualification.json is where a row would have to be added.)")
 
 
-def load_runner(spec, agent, model=None, scaffold=None):
+def load_runner(spec, agent, model=None, scaffold=None, arm=None):
     """`spec` is 'stub' or 'module.path:factory' -> AgentRunner.
 
     The factory is offered the `--agent` label first and called zero-arg only if it does
@@ -273,8 +280,27 @@ def load_runner(spec, agent, model=None, scaffold=None):
 
     Before any of that, the lane is checked against the qualification matrix (#148): a lane
     with no attested row does not get a runner built at all.
+
+    `arm` is the arm this run is for, and it decides one thing: the comparative benchmark
+    (#154) runs on the historical harness WITHOUT the plugin, so its four arms are routed to
+    `te_harness.comparative` and gated by the protocol instead of by the matrix. The matrix
+    attests lanes that INSTALL the plugin; the comparative lane's proof is the ABSENCE of an
+    install, attested on its own rows (trace and channel counters), so asking it for an
+    install attestation would refuse the one lane the protocol allows -- while
+    `require_comparative_protocol` still refuses a governed runner that cannot relay
+    Knowledge or that learns inside the container. Every other arm is unchanged.
     """
-    require_qualified_lane(agent, spec)
+    from te_bench import comparative
+
+    governed = comparative.governs(arm) and spec != "stub"
+    if governed:
+        from te_harness import comparative as lane
+        routed = lane.build(spec, agent=agent, scaffold=scaffold, model=model, arm=arm)
+        if routed is not None:
+            os.environ.setdefault("TE_AGENT", agent or "")
+            return routed
+    else:
+        require_qualified_lane(agent, spec)
     if spec == "stub":
         if scaffold:
             # The stub runs no agent and installs nothing, so a "scaffold" row from it
@@ -324,18 +350,33 @@ def require_knowledge_channel(runner, spec):
     `load_runner` gives a scaffold it cannot install: refuse, before the first paid task. A
     runner delivers Knowledge by naming `knowledge_after_tool` in its `run_task` signature,
     which is the only proof that it calls the hook.
+
+    The rule itself lives in `te_bench.comparative` (#154/#155) so the comparative protocol has
+    one statement of it; this name stays the driver's chokepoint.
     """
+    from te_bench import comparative
+
     try:
-        params = inspect.signature(runner.run_task).parameters
-    except (AttributeError, TypeError, ValueError):
-        params = {}
-    if "knowledge_after_tool" not in params:
-        raise SystemExit(
-            f"runner {spec!r} does not accept a `knowledge_after_tool` parameter, but this "
-            f"arm activates Knowledge. A runner that took the hook in **run_kwargs and "
-            f"dropped it would file rows that look like a Knowledge cell with nothing "
-            f"injected. Add the parameter and call it after each executed tool call (see "
-            f"`te_bench.knowledge_stage`), or pick an arm without Knowledge.")
+        return comparative.require_relay(runner, spec)
+    except comparative.ComparativeRefusal as refused:
+        raise SystemExit(f"{refused.code}: {refused}")
+
+
+def require_comparative_protocol(arm, runner, spec):
+    """The comparative benchmark's protocol (#154/#155), or a `SystemExit` naming the refusal.
+
+    Asked once, before the first paid task, next to the other lane gates: the four arms run on
+    the historical harness with one conversation per task and no plugin on the lane, and a lane
+    that would break that is refused rather than run. Returns the fields every row of the run
+    then carries, or None for an arm this protocol does not govern (every other arm keeps
+    whatever it had).
+    """
+    from te_bench import comparative
+
+    try:
+        return comparative.require_protocol(arm, runner, spec)
+    except comparative.ComparativeRefusal as refused:
+        raise SystemExit(f"{refused.code}: {refused}")
 
 
 def load_adapter(name, tasks_file, repo=""):
@@ -708,11 +749,22 @@ def main():
               f"learning=frozen -> {arm_root}")
 
     adapter = load_adapter(args.adapter, args.tasks_file, args.repo)
-    runner = load_runner(args.runner, args.agent, args.model, arm.scaffold)
+    runner = load_runner(args.runner, args.agent, args.model, arm.scaffold,
+                         arm=args.arm)
     if config.knowledge.enabled:
         # Before the first paid task: a runner with no delivery channel would file this
         # arm's rows as a Knowledge cell that never injected anything.
         require_knowledge_channel(runner, args.runner)
+    # The comparative benchmark's own protocol (#154/#155), asked in the same place and for
+    # the same reason: the four arms are the historical harness, one conversation per task,
+    # and no plugin on the lane. Refused here, before any container or model call.
+    from te_bench import comparative
+
+    protocol_fields = require_comparative_protocol(args.arm, runner, args.runner)
+    if protocol_fields:
+        print(f"[protocol {protocol_fields['benchmark_protocol']}] {args.arm}: "
+              f"{protocol_fields['conversations_per_task']} conversation(s) per task, "
+              f"plugin {protocol_fields['plugin']}")
     tasks = load_tasks(args.tasks_file, args.repo, args.limit, args.workload,
                        task_range=args.task_range)
     if not tasks:
@@ -760,13 +812,34 @@ def main():
                             f"__{task.get('instance_id','inst')}"
                             f"__{args.arm}__s{args.seed}__{mode}")
                 run_dir = os.path.join(arm_root, run_name)
+                if protocol_fields:
+                    # Before the task: an arm whose run_kwargs carries a spiral guard would
+                    # nudge the agent into a SECOND conversation in the same container, which
+                    # is the retry #154 removes -- refused loudly rather than folded as one
+                    # learning unit.
+                    try:
+                        comparative.require_single_attempt(run_kwargs)
+                    except comparative.ComparativeRefusal as refused:
+                        raise SystemExit(f"{refused.code}: {refused}")
                 row, saved_dir = runner.run_task(
                     task, arm=args.arm, injected=injected, exclude_tools=exclude_tools,
                     run_dir_path=run_dir, **run_kwargs)
 
                 srow = {"resolved": row.get("resolved"), "num_turns": row.get("num_turns"),
                         "instance": task.get("instance_id", "")}
-                opt_tokens, reason = econ.after_task(task, row, saved_dir, srow)
+                # After the task, before the fold: what the trace says actually happened. A
+                # task that was not executed is not a learning unit (#154) -- it folds
+                # nothing, advances no cadence and calls no proposer, and it is still filed.
+                attestation = None
+                if protocol_fields:
+                    try:
+                        attestation = comparative.attest_task(args.arm, row, saved_dir)
+                    except comparative.ComparativeRefusal as refused:
+                        raise SystemExit(f"{refused.code}: {refused}")
+                if attestation is not None and not attestation["learned"]:
+                    opt_tokens, reason = 0, attestation["learning"]
+                else:
+                    opt_tokens, reason = econ.after_task(task, row, saved_dir, srow)
                 row.setdefault("seed", args.seed)
                 row.setdefault("run_dir", saved_dir)
                 if protocol_tag:
@@ -774,6 +847,15 @@ def main():
                     # the pair's baseline arm): these results are never aggregated or
                     # compared as if they came from the cold mode.
                     row["protocol"] = protocol_tag
+                if protocol_fields:
+                    # Which comparative protocol produced this row (#154/#155). It states
+                    # its own counting unit and the plugin's absence, so a report reads the
+                    # effective protocol off the row instead of assuming one.
+                    row.update(protocol_fields)
+                if attestation is not None:
+                    # What the trace attests: conversations started, and whether this task is
+                    # a learning unit at all. `learned: false` cannot be mistaken for a fold.
+                    row.update(attestation)
                 row["optimizer_tokens"] = row.get("optimizer_tokens", 0) + (opt_tokens or 0)
                 if config.knowledge.enabled:
                     # The parameters ACTUALLY used, in the artifact a reader and the
