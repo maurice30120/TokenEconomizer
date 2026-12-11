@@ -1,0 +1,2056 @@
+{
+ "schema": "digest-variants-report/1",
+ "page": "docs/benchmark/digest-variants-130/README.md",
+ "harness_schema": "digest-variants/1",
+ "paths": {
+  "script": "experiments/scripts/replay_digest_variants.py",
+  "fixture": "experiments/tests/fixtures/digest-variants-cycles.json",
+  "fixture_readme": "experiments/tests/fixtures/README.md",
+  "harness_tests": "experiments/tests/test_replay_digest_variants.py",
+  "pin_tests": "experiments/tests/test_digest_variants_report.py",
+  "manifest": "docs/benchmark/vibe-20261206/manifest.json"
+ },
+ "digests": {
+  "rule": "sha256 of the bytes with CRLF folded to LF: the bytes git stores, never the checkout's line endings (core.autocrlf=true makes those a property of how the file reached the disk); equals `git cat-file blob HEAD:<path>` and needs no git to verify",
+  "fixture": "a294f69a00be38eb365b868652f556857227e18826928949b6fca51b9a7a4a85",
+  "manifest": "2336390aed7b98b006b00693d054ccde3c955d54ddcae9a25135cee2a868643e"
+ },
+ "window": 8,
+ "budget": 16000,
+ "separate": [
+  "H",
+  "I"
+ ],
+ "source": {
+  "kind": "fixtures",
+  "synthetic": true,
+  "cycles": 5,
+  "sessions": 15
+ },
+ "inputs": {
+  "checked": 15,
+  "differing": 0
+ },
+ "control_differs_from_the_product": 0,
+ "material": {
+  "observations": 17,
+  "refs": 17,
+  "symbols": 16,
+  "extract_chars": 16485,
+  "chars": 16822
+ },
+ "totals": {
+  "A": {
+   "kept": {
+    "observations": 16,
+    "refs": 16,
+    "symbols": 15,
+    "extract_chars": 16411,
+    "chars": 16731
+   },
+   "lost": {
+    "observations": 1,
+    "refs": 1,
+    "symbols": 1,
+    "extract_chars": 74
+   },
+   "recovered": {
+    "observations": 0,
+    "refs": 0,
+    "symbols": 0,
+    "extract_chars": 0
+   },
+   "prompt_chars": 61416,
+   "digest_chars": 33283,
+   "sections": {
+    "instructions": 17295,
+    "sessions": 5638,
+    "excerpts": 36551,
+    "comments": 1382,
+    "signals": 550
+   }
+  },
+  "B": {
+   "kept": {
+    "observations": 16,
+    "refs": 16,
+    "symbols": 16,
+    "extract_chars": 525,
+    "chars": 846
+   },
+   "lost": {
+    "observations": 1,
+    "refs": 1,
+    "symbols": 0,
+    "extract_chars": 15960
+   },
+   "recovered": {
+    "observations": 1,
+    "refs": 1,
+    "symbols": 1,
+    "extract_chars": 74
+   },
+   "prompt_chars": 29214,
+   "digest_chars": 1513,
+   "sections": {
+    "instructions": 17295,
+    "sessions": 5638,
+    "excerpts": 4349,
+    "comments": 1382,
+    "signals": 550
+   }
+  },
+  "C": {
+   "kept": {
+    "observations": 16,
+    "refs": 16,
+    "symbols": 15,
+    "extract_chars": 16411,
+    "chars": 16731
+   },
+   "lost": {
+    "observations": 1,
+    "refs": 1,
+    "symbols": 1,
+    "extract_chars": 74
+   },
+   "recovered": {
+    "observations": 0,
+    "refs": 0,
+    "symbols": 0,
+    "extract_chars": 0
+   },
+   "prompt_chars": 61416,
+   "digest_chars": 33283,
+   "sections": {
+    "instructions": 17295,
+    "sessions": 5638,
+    "excerpts": 36551,
+    "comments": 1382,
+    "signals": 550
+   }
+  },
+  "D": {
+   "kept": {
+    "observations": 16,
+    "refs": 16,
+    "symbols": 15,
+    "extract_chars": 16411,
+    "chars": 16731
+   },
+   "lost": {
+    "observations": 1,
+    "refs": 1,
+    "symbols": 1,
+    "extract_chars": 74
+   },
+   "recovered": {
+    "observations": 0,
+    "refs": 0,
+    "symbols": 0,
+    "extract_chars": 0
+   },
+   "prompt_chars": 61416,
+   "digest_chars": 33283,
+   "sections": {
+    "instructions": 17295,
+    "sessions": 5638,
+    "excerpts": 36551,
+    "comments": 1382,
+    "signals": 550
+   }
+  },
+  "E": {
+   "kept": {
+    "observations": 16,
+    "refs": 16,
+    "symbols": 15,
+    "extract_chars": 16411,
+    "chars": 16731
+   },
+   "lost": {
+    "observations": 1,
+    "refs": 1,
+    "symbols": 1,
+    "extract_chars": 74
+   },
+   "recovered": {
+    "observations": 0,
+    "refs": 0,
+    "symbols": 0,
+    "extract_chars": 0
+   },
+   "prompt_chars": 61416,
+   "digest_chars": 33283,
+   "sections": {
+    "instructions": 17295,
+    "sessions": 5638,
+    "excerpts": 36551,
+    "comments": 1382,
+    "signals": 550
+   }
+  },
+  "F": {
+   "kept": {
+    "observations": 16,
+    "refs": 16,
+    "symbols": 16,
+    "extract_chars": 525,
+    "chars": 846
+   },
+   "lost": {
+    "observations": 1,
+    "refs": 1,
+    "symbols": 0,
+    "extract_chars": 15960
+   },
+   "recovered": {
+    "observations": 1,
+    "refs": 1,
+    "symbols": 1,
+    "extract_chars": 74
+   },
+   "prompt_chars": 29214,
+   "digest_chars": 1513,
+   "sections": {
+    "instructions": 17295,
+    "sessions": 5638,
+    "excerpts": 4349,
+    "comments": 1382,
+    "signals": 550
+   }
+  },
+  "G": {
+   "kept": {
+    "observations": 16,
+    "refs": 16,
+    "symbols": 15,
+    "extract_chars": 16411,
+    "chars": 16731
+   },
+   "lost": {
+    "observations": 1,
+    "refs": 1,
+    "symbols": 1,
+    "extract_chars": 74
+   },
+   "recovered": {
+    "observations": 0,
+    "refs": 0,
+    "symbols": 0,
+    "extract_chars": 0
+   },
+   "prompt_chars": 61416,
+   "digest_chars": 33283,
+   "sections": {
+    "instructions": 17295,
+    "sessions": 5638,
+    "excerpts": 36551,
+    "comments": 1382,
+    "signals": 550
+   }
+  }
+ },
+ "cycles": [
+  {
+   "cycle": 0,
+   "name": "cold-start",
+   "cold_start": true,
+   "window": 1,
+   "sessions": [
+    "s0/0"
+   ],
+   "material": {
+    "observations": 1,
+    "refs": 1,
+    "symbols": 1,
+    "extract_chars": 29,
+    "chars": 47
+   },
+   "window_dropped": {
+    "sessions": [],
+    "material": {
+     "observations": 0,
+     "refs": 0,
+     "symbols": 0,
+     "extract_chars": 0,
+     "chars": 0
+    }
+   },
+   "in_window": {
+    "observations": 1,
+    "refs": 1,
+    "symbols": 1,
+    "extract_chars": 29,
+    "chars": 47
+   },
+   "variants": {
+    "A": {
+     "kept": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 29,
+      "chars": 47
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 4368
+    },
+    "B": {
+     "kept": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 29,
+      "chars": 47
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 4368
+    },
+    "C": {
+     "kept": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 29,
+      "chars": 47
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 4368
+    },
+    "D": {
+     "kept": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 29,
+      "chars": 47
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 4368
+    },
+    "E": {
+     "kept": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 29,
+      "chars": 47
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 4368
+    },
+    "F": {
+     "kept": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 29,
+      "chars": 47
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 4368
+    },
+    "G": {
+     "kept": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 29,
+      "chars": 47
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 4368
+    }
+   }
+  },
+  {
+   "cycle": 1,
+   "name": "short-sessions",
+   "cold_start": false,
+   "window": 3,
+   "sessions": [
+    "s1/0",
+    "s2/0"
+   ],
+   "material": {
+    "observations": 3,
+    "refs": 3,
+    "symbols": 3,
+    "extract_chars": 93,
+    "chars": 199
+   },
+   "window_dropped": {
+    "sessions": [],
+    "material": {
+     "observations": 0,
+     "refs": 0,
+     "symbols": 0,
+     "extract_chars": 0,
+     "chars": 0
+    }
+   },
+   "in_window": {
+    "observations": 4,
+    "refs": 4,
+    "symbols": 4,
+    "extract_chars": 122,
+    "chars": 246
+   },
+   "variants": {
+    "A": {
+     "kept": {
+      "observations": 3,
+      "refs": 3,
+      "symbols": 3,
+      "extract_chars": 93,
+      "chars": 199
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 5416
+    },
+    "B": {
+     "kept": {
+      "observations": 3,
+      "refs": 3,
+      "symbols": 3,
+      "extract_chars": 93,
+      "chars": 199
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 5416
+    },
+    "C": {
+     "kept": {
+      "observations": 3,
+      "refs": 3,
+      "symbols": 3,
+      "extract_chars": 93,
+      "chars": 199
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 5416
+    },
+    "D": {
+     "kept": {
+      "observations": 3,
+      "refs": 3,
+      "symbols": 3,
+      "extract_chars": 93,
+      "chars": 199
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 5416
+    },
+    "E": {
+     "kept": {
+      "observations": 3,
+      "refs": 3,
+      "symbols": 3,
+      "extract_chars": 93,
+      "chars": 199
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 5416
+    },
+    "F": {
+     "kept": {
+      "observations": 3,
+      "refs": 3,
+      "symbols": 3,
+      "extract_chars": 93,
+      "chars": 199
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 5416
+    },
+    "G": {
+     "kept": {
+      "observations": 3,
+      "refs": 3,
+      "symbols": 3,
+      "extract_chars": 93,
+      "chars": 199
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 5416
+    }
+   }
+  },
+  {
+   "cycle": 2,
+   "name": "cap-saturated",
+   "cold_start": false,
+   "window": 5,
+   "sessions": [
+    "s3/0",
+    "s4/0"
+   ],
+   "material": {
+    "observations": 3,
+    "refs": 3,
+    "symbols": 2,
+    "extract_chars": 16108,
+    "chars": 16158
+   },
+   "window_dropped": {
+    "sessions": [],
+    "material": {
+     "observations": 0,
+     "refs": 0,
+     "symbols": 0,
+     "extract_chars": 0,
+     "chars": 0
+    }
+   },
+   "in_window": {
+    "observations": 6,
+    "refs": 6,
+    "symbols": 5,
+    "extract_chars": 16156,
+    "chars": 16313
+   },
+   "variants": {
+    "A": {
+     "kept": {
+      "observations": 2,
+      "refs": 2,
+      "symbols": 1,
+      "extract_chars": 16034,
+      "chars": 16067
+     },
+     "lost": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 74
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 22186
+    },
+    "B": {
+     "kept": {
+      "observations": 2,
+      "refs": 2,
+      "symbols": 2,
+      "extract_chars": 148,
+      "chars": 182
+     },
+     "lost": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 0,
+      "extract_chars": 15960
+     },
+     "recovered": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 74
+     },
+     "prompt_chars": 6085
+    },
+    "C": {
+     "kept": {
+      "observations": 2,
+      "refs": 2,
+      "symbols": 1,
+      "extract_chars": 16034,
+      "chars": 16067
+     },
+     "lost": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 74
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 22186
+    },
+    "D": {
+     "kept": {
+      "observations": 2,
+      "refs": 2,
+      "symbols": 1,
+      "extract_chars": 16034,
+      "chars": 16067
+     },
+     "lost": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 74
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 22186
+    },
+    "E": {
+     "kept": {
+      "observations": 2,
+      "refs": 2,
+      "symbols": 1,
+      "extract_chars": 16034,
+      "chars": 16067
+     },
+     "lost": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 74
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 22186
+    },
+    "F": {
+     "kept": {
+      "observations": 2,
+      "refs": 2,
+      "symbols": 2,
+      "extract_chars": 148,
+      "chars": 182
+     },
+     "lost": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 0,
+      "extract_chars": 15960
+     },
+     "recovered": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 74
+     },
+     "prompt_chars": 6085
+    },
+    "G": {
+     "kept": {
+      "observations": 2,
+      "refs": 2,
+      "symbols": 1,
+      "extract_chars": 16034,
+      "chars": 16067
+     },
+     "lost": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 74
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 22186
+    }
+   }
+  },
+  {
+   "cycle": 3,
+   "name": "nothing-dropped",
+   "cold_start": false,
+   "window": 6,
+   "sessions": [
+    "s5/0"
+   ],
+   "material": {
+    "observations": 1,
+    "refs": 1,
+    "symbols": 1,
+    "extract_chars": 41,
+    "chars": 60
+   },
+   "window_dropped": {
+    "sessions": [],
+    "material": {
+     "observations": 0,
+     "refs": 0,
+     "symbols": 0,
+     "extract_chars": 0,
+     "chars": 0
+    }
+   },
+   "in_window": {
+    "observations": 7,
+    "refs": 7,
+    "symbols": 6,
+    "extract_chars": 16197,
+    "chars": 16373
+   },
+   "variants": {
+    "A": {
+     "kept": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 41,
+      "chars": 60
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 22400
+    },
+    "B": {
+     "kept": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 41,
+      "chars": 60
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 6299
+    },
+    "C": {
+     "kept": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 41,
+      "chars": 60
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 22400
+    },
+    "D": {
+     "kept": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 41,
+      "chars": 60
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 22400
+    },
+    "E": {
+     "kept": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 41,
+      "chars": 60
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 22400
+    },
+    "F": {
+     "kept": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 41,
+      "chars": 60
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 6299
+    },
+    "G": {
+     "kept": {
+      "observations": 1,
+      "refs": 1,
+      "symbols": 1,
+      "extract_chars": 41,
+      "chars": 60
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 22400
+    }
+   }
+  },
+  {
+   "cycle": 4,
+   "name": "window-overflow",
+   "cold_start": false,
+   "window": 8,
+   "sessions": [
+    "w0/0",
+    "w1/0",
+    "w2/0",
+    "w3/0",
+    "w4/0",
+    "w5/0",
+    "w6/0",
+    "w7/0",
+    "late/0"
+   ],
+   "material": {
+    "observations": 9,
+    "refs": 9,
+    "symbols": 9,
+    "extract_chars": 214,
+    "chars": 358
+   },
+   "window_dropped": {
+    "sessions": [
+     "s0",
+     "s1",
+     "s2",
+     "s3",
+     "s4",
+     "s5",
+     "late"
+    ],
+    "material": {
+     "observations": 8,
+     "refs": 8,
+     "symbols": 7,
+     "extract_chars": 16227,
+     "chars": 16427
+    }
+   },
+   "in_window": {
+    "observations": 8,
+    "refs": 8,
+    "symbols": 8,
+    "extract_chars": 184,
+    "chars": 304
+   },
+   "variants": {
+    "A": {
+     "kept": {
+      "observations": 9,
+      "refs": 9,
+      "symbols": 9,
+      "extract_chars": 214,
+      "chars": 358
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 7046
+    },
+    "B": {
+     "kept": {
+      "observations": 9,
+      "refs": 9,
+      "symbols": 9,
+      "extract_chars": 214,
+      "chars": 358
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 7046
+    },
+    "C": {
+     "kept": {
+      "observations": 9,
+      "refs": 9,
+      "symbols": 9,
+      "extract_chars": 214,
+      "chars": 358
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 7046
+    },
+    "D": {
+     "kept": {
+      "observations": 9,
+      "refs": 9,
+      "symbols": 9,
+      "extract_chars": 214,
+      "chars": 358
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 7046
+    },
+    "E": {
+     "kept": {
+      "observations": 9,
+      "refs": 9,
+      "symbols": 9,
+      "extract_chars": 214,
+      "chars": 358
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 7046
+    },
+    "F": {
+     "kept": {
+      "observations": 9,
+      "refs": 9,
+      "symbols": 9,
+      "extract_chars": 214,
+      "chars": 358
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 7046
+    },
+    "G": {
+     "kept": {
+      "observations": 9,
+      "refs": 9,
+      "symbols": 9,
+      "extract_chars": 214,
+      "chars": 358
+     },
+     "lost": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "recovered": {
+      "observations": 0,
+      "refs": 0,
+      "symbols": 0,
+      "extract_chars": 0
+     },
+     "prompt_chars": 7046
+    }
+   }
+  }
+ ],
+ "cold_start": {
+  "cycles": 1,
+  "variants": {
+   "A": {
+    "kept": {
+     "observations": 1,
+     "refs": 1,
+     "symbols": 1,
+     "extract_chars": 29,
+     "chars": 47
+    },
+    "prompt_chars": 4368
+   },
+   "B": {
+    "kept": {
+     "observations": 1,
+     "refs": 1,
+     "symbols": 1,
+     "extract_chars": 29,
+     "chars": 47
+    },
+    "prompt_chars": 4368
+   },
+   "C": {
+    "kept": {
+     "observations": 1,
+     "refs": 1,
+     "symbols": 1,
+     "extract_chars": 29,
+     "chars": 47
+    },
+    "prompt_chars": 4368
+   },
+   "D": {
+    "kept": {
+     "observations": 1,
+     "refs": 1,
+     "symbols": 1,
+     "extract_chars": 29,
+     "chars": 47
+    },
+    "prompt_chars": 4368
+   },
+   "E": {
+    "kept": {
+     "observations": 1,
+     "refs": 1,
+     "symbols": 1,
+     "extract_chars": 29,
+     "chars": 47
+    },
+    "prompt_chars": 4368
+   },
+   "F": {
+    "kept": {
+     "observations": 1,
+     "refs": 1,
+     "symbols": 1,
+     "extract_chars": 29,
+     "chars": 47
+    },
+    "prompt_chars": 4368
+   },
+   "G": {
+    "kept": {
+     "observations": 1,
+     "refs": 1,
+     "symbols": 1,
+     "extract_chars": 29,
+     "chars": 47
+    },
+    "prompt_chars": 4368
+   }
+  }
+ },
+ "later": {
+  "cycles": 4,
+  "variants": {
+   "A": {
+    "kept": {
+     "observations": 15,
+     "refs": 15,
+     "symbols": 14,
+     "extract_chars": 16382,
+     "chars": 16684
+    },
+    "prompt_chars": 57048
+   },
+   "B": {
+    "kept": {
+     "observations": 15,
+     "refs": 15,
+     "symbols": 15,
+     "extract_chars": 496,
+     "chars": 799
+    },
+    "prompt_chars": 24846
+   },
+   "C": {
+    "kept": {
+     "observations": 15,
+     "refs": 15,
+     "symbols": 14,
+     "extract_chars": 16382,
+     "chars": 16684
+    },
+    "prompt_chars": 57048
+   },
+   "D": {
+    "kept": {
+     "observations": 15,
+     "refs": 15,
+     "symbols": 14,
+     "extract_chars": 16382,
+     "chars": 16684
+    },
+    "prompt_chars": 57048
+   },
+   "E": {
+    "kept": {
+     "observations": 15,
+     "refs": 15,
+     "symbols": 14,
+     "extract_chars": 16382,
+     "chars": 16684
+    },
+    "prompt_chars": 57048
+   },
+   "F": {
+    "kept": {
+     "observations": 15,
+     "refs": 15,
+     "symbols": 15,
+     "extract_chars": 496,
+     "chars": 799
+    },
+    "prompt_chars": 24846
+   },
+   "G": {
+    "kept": {
+     "observations": 15,
+     "refs": 15,
+     "symbols": 14,
+     "extract_chars": 16382,
+     "chars": 16684
+    },
+    "prompt_chars": 57048
+   }
+  }
+ },
+ "recurrence_marginal": {
+  "delta": "F - G",
+  "per_cycle": [
+   {
+    "cycle": 0,
+    "cold_start": true,
+    "kept": {
+     "observations": 0,
+     "refs": 0,
+     "symbols": 0,
+     "extract_chars": 0
+    },
+    "same_refs": true,
+    "prompt_chars": 0
+   },
+   {
+    "cycle": 1,
+    "cold_start": false,
+    "kept": {
+     "observations": 0,
+     "refs": 0,
+     "symbols": 0,
+     "extract_chars": 0
+    },
+    "same_refs": true,
+    "prompt_chars": 0
+   },
+   {
+    "cycle": 2,
+    "cold_start": false,
+    "kept": {
+     "observations": 0,
+     "refs": 0,
+     "symbols": 1,
+     "extract_chars": -15886
+    },
+    "same_refs": false,
+    "prompt_chars": -16101
+   },
+   {
+    "cycle": 3,
+    "cold_start": false,
+    "kept": {
+     "observations": 0,
+     "refs": 0,
+     "symbols": 0,
+     "extract_chars": 0
+    },
+    "same_refs": true,
+    "prompt_chars": -16101
+   },
+   {
+    "cycle": 4,
+    "cold_start": false,
+    "kept": {
+     "observations": 0,
+     "refs": 0,
+     "symbols": 0,
+     "extract_chars": 0
+    },
+    "same_refs": true,
+    "prompt_chars": 0
+   }
+  ],
+  "total": {
+   "observations": 0,
+   "refs": 0,
+   "symbols": 1,
+   "extract_chars": -15886,
+   "prompt_chars": -32202
+  },
+  "cycles_differing": 1
+ },
+ "guard": {
+  "A": {
+   "cycles": 5,
+   "dropped_refs": 2,
+   "dropped_refs_resolving": 0,
+   "symbols_checked": 29,
+   "resolved_more_than_the_digest_would": 0,
+   "stale_kept": 0,
+   "roots_present": 5,
+   "violations": [],
+   "dropped_refs_valid": 2,
+   "dropped_refs_unverifiable": 0,
+   "dropped_refs_valid_fraction": 1.0,
+   "dropped_validity": [
+    {
+     "cycle": 0,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 1,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 2,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    },
+    {
+     "cycle": 3,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 4,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    }
+   ]
+  },
+  "B": {
+   "cycles": 5,
+   "dropped_refs": 2,
+   "dropped_refs_resolving": 0,
+   "symbols_checked": 30,
+   "resolved_more_than_the_digest_would": 0,
+   "stale_kept": 0,
+   "roots_present": 5,
+   "violations": [],
+   "dropped_refs_valid": 2,
+   "dropped_refs_unverifiable": 0,
+   "dropped_refs_valid_fraction": 1.0,
+   "dropped_validity": [
+    {
+     "cycle": 0,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 1,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 2,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    },
+    {
+     "cycle": 3,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 4,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    }
+   ]
+  },
+  "C": {
+   "cycles": 5,
+   "dropped_refs": 2,
+   "dropped_refs_resolving": 0,
+   "symbols_checked": 29,
+   "resolved_more_than_the_digest_would": 0,
+   "stale_kept": 0,
+   "roots_present": 5,
+   "violations": [],
+   "dropped_refs_valid": 2,
+   "dropped_refs_unverifiable": 0,
+   "dropped_refs_valid_fraction": 1.0,
+   "dropped_validity": [
+    {
+     "cycle": 0,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 1,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 2,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    },
+    {
+     "cycle": 3,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 4,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    }
+   ]
+  },
+  "D": {
+   "cycles": 5,
+   "dropped_refs": 2,
+   "dropped_refs_resolving": 0,
+   "symbols_checked": 29,
+   "resolved_more_than_the_digest_would": 0,
+   "stale_kept": 0,
+   "roots_present": 5,
+   "violations": [],
+   "dropped_refs_valid": 2,
+   "dropped_refs_unverifiable": 0,
+   "dropped_refs_valid_fraction": 1.0,
+   "dropped_validity": [
+    {
+     "cycle": 0,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 1,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 2,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    },
+    {
+     "cycle": 3,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 4,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    }
+   ]
+  },
+  "E": {
+   "cycles": 5,
+   "dropped_refs": 2,
+   "dropped_refs_resolving": 0,
+   "symbols_checked": 29,
+   "resolved_more_than_the_digest_would": 0,
+   "stale_kept": 0,
+   "roots_present": 5,
+   "violations": [],
+   "dropped_refs_valid": 2,
+   "dropped_refs_unverifiable": 0,
+   "dropped_refs_valid_fraction": 1.0,
+   "dropped_validity": [
+    {
+     "cycle": 0,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 1,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 2,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    },
+    {
+     "cycle": 3,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 4,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    }
+   ]
+  },
+  "F": {
+   "cycles": 5,
+   "dropped_refs": 2,
+   "dropped_refs_resolving": 0,
+   "symbols_checked": 30,
+   "resolved_more_than_the_digest_would": 0,
+   "stale_kept": 0,
+   "roots_present": 5,
+   "violations": [],
+   "dropped_refs_valid": 2,
+   "dropped_refs_unverifiable": 0,
+   "dropped_refs_valid_fraction": 1.0,
+   "dropped_validity": [
+    {
+     "cycle": 0,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 1,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 2,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    },
+    {
+     "cycle": 3,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 4,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    }
+   ]
+  },
+  "G": {
+   "cycles": 5,
+   "dropped_refs": 2,
+   "dropped_refs_resolving": 0,
+   "symbols_checked": 29,
+   "resolved_more_than_the_digest_would": 0,
+   "stale_kept": 0,
+   "roots_present": 5,
+   "violations": [],
+   "dropped_refs_valid": 2,
+   "dropped_refs_unverifiable": 0,
+   "dropped_refs_valid_fraction": 1.0,
+   "dropped_validity": [
+    {
+     "cycle": 0,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 1,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 2,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    },
+    {
+     "cycle": 3,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 4,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    }
+   ]
+  }
+ },
+ "slimming": {
+  "cycles": [
+   {
+    "cycle": 0,
+    "cold_start": true,
+    "prompt_chars": 4368,
+    "sections": {
+     "instructions": 3459,
+     "sessions": 374,
+     "excerpts": 286,
+     "comments": 139,
+     "signals": 110
+    },
+    "indent_chars": 75,
+    "comments_not_rendered": 4368,
+    "saved_by_dropping_comments": 0
+   },
+   {
+    "cycle": 1,
+    "cold_start": false,
+    "prompt_chars": 5416,
+    "sections": {
+     "instructions": 3459,
+     "sessions": 801,
+     "excerpts": 678,
+     "comments": 368,
+     "signals": 110
+    },
+    "indent_chars": 262,
+    "comments_not_rendered": 5187,
+    "saved_by_dropping_comments": 229
+   },
+   {
+    "cycle": 2,
+    "cold_start": false,
+    "prompt_chars": 22186,
+    "sections": {
+     "instructions": 3459,
+     "sessions": 1220,
+     "excerpts": 17029,
+     "comments": 368,
+     "signals": 110
+    },
+    "indent_chars": 400,
+    "comments_not_rendered": 21957,
+    "saved_by_dropping_comments": 229
+   },
+   {
+    "cycle": 3,
+    "cold_start": false,
+    "prompt_chars": 22400,
+    "sections": {
+     "instructions": 3459,
+     "sessions": 1421,
+     "excerpts": 17042,
+     "comments": 368,
+     "signals": 110
+    },
+    "indent_chars": 447,
+    "comments_not_rendered": 22171,
+    "saved_by_dropping_comments": 229
+   },
+   {
+    "cycle": 4,
+    "cold_start": false,
+    "prompt_chars": 7046,
+    "sections": {
+     "instructions": 3459,
+     "sessions": 1822,
+     "excerpts": 1516,
+     "comments": 139,
+     "signals": 110
+    },
+    "indent_chars": 558,
+    "comments_not_rendered": 7046,
+    "saved_by_dropping_comments": 0
+   }
+  ],
+  "total": {
+   "prompt_chars": 61416,
+   "comments_not_rendered": 60729,
+   "saved_by_dropping_comments": 687,
+   "indent_chars": 1742,
+   "sections": {
+    "instructions": 17295,
+    "sessions": 5638,
+    "excerpts": 36551,
+    "comments": 1382,
+    "signals": 550
+   }
+  }
+ },
+ "symbolic_split": {
+  "status": "blocked",
+  "total": {
+   "dropped_units": 1,
+   "dropped_complete_units": 1,
+   "dropped_extract_chars": 74,
+   "dropped_declarations": 1,
+   "recoverable_extract_chars": null,
+   "recoverable_extract_chars_reason": "a complete read is one file proof with no per-declaration map, and `Digest.evidence` has no contract for citing a sub-range of it, so a split by symbol needs a product change before it can be measured as a variant (#130's open question)"
+  }
+ },
+ "prompt_volume": {
+  "states": "the product's own render of the digest this variant keeps",
+  "excludes": "the admitted Knowledge catalogue, empty here because no proposer runs",
+  "catalogue_entries": 0,
+  "read_as": "characters of prompt the digest costs, never tokens and never a saving"
+ },
+ "examples": [
+  {
+   "cycle": 2,
+   "variant": "B",
+   "before": [
+    {
+     "path": "src/late.py",
+     "refs": [
+      "s3/0.0"
+     ],
+     "chars": 91,
+     "partial": false
+    },
+    {
+     "path": "src/big.py",
+     "refs": [
+      "s4/0.0"
+     ],
+     "chars": 15976,
+     "partial": false
+    }
+   ],
+   "after": [
+    {
+     "path": "src/late.py",
+     "refs": [
+      "s3/0.0"
+     ],
+     "chars": 91,
+     "partial": false
+    },
+    {
+     "path": "src/late.py",
+     "refs": [
+      "s4/0.1"
+     ],
+     "chars": 91,
+     "partial": false
+    }
+   ]
+  },
+  {
+   "cycle": 2,
+   "variant": "F",
+   "before": [
+    {
+     "path": "src/late.py",
+     "refs": [
+      "s3/0.0"
+     ],
+     "chars": 91,
+     "partial": false
+    },
+    {
+     "path": "src/big.py",
+     "refs": [
+      "s4/0.0"
+     ],
+     "chars": 15976,
+     "partial": false
+    }
+   ],
+   "after": [
+    {
+     "path": "src/late.py",
+     "refs": [
+      "s3/0.0"
+     ],
+     "chars": 91,
+     "partial": false
+    },
+    {
+     "path": "src/late.py",
+     "refs": [
+      "s4/0.1"
+     ],
+     "chars": 91,
+     "partial": false
+    }
+   ]
+  }
+ ],
+ "tokens": null,
+ "tokens_reason": "no model call: the fold runs no proposer, so no token count was measured anywhere in this replay",
+ "cost_usd_per_variant": null,
+ "cost_usd_per_variant_reason": "no paid run per variant exists; the page publishes the measured characters (extraits retenus, prompt rendu) and no dollar",
+ "absence": {
+  "manifest": "docs/benchmark/vibe-20261206/manifest.json",
+  "command": "python experiments/scripts/replay_digest_variants.py --manifest docs/benchmark/vibe-20261206/manifest.json --out /tmp/replay-130-corpus",
+  "exit_code": 1,
+  "presence": {
+   "attempts": 28,
+   "transcripts_present": 0,
+   "transcripts_missing": 28,
+   "roots_present": 0,
+   "roots_missing": 28
+  },
+  "cycles": [],
+  "totals": {},
+  "message": "the attested traces are not on this machine, so no variant saw an input: the counters are absent, not zero",
+  "remedy": "run once with TE_KEEP_WORKSPACES=1 so the attempt roots and their transcripts survive the run (see #129 and #137)",
+  "a_g_figures": null,
+  "a_g_figures_reason": "28 of 28 attested transcripts and 28 of 28 attempt roots are missing: nothing was folded, so no A-G counter exists to publish"
+ },
+ "collection": {
+  "status": "proposal_only",
+  "authorises": null,
+  "authorises_reason": "a proposal in a report authorises nothing: the plan must be approved, the lane qualified (#136) and the budget estimated before any call",
+  "series": 2,
+  "tasks": 84,
+  "repos": [
+   "django",
+   "sphinx"
+  ],
+  "proposer_ticks": 17,
+  "cost_usd_floor": null,
+  "cost_usd_floor_reason": "the only attested unit price is a mono-file calculator task; a TE task reads a multi-file repository, so the floor is estimated in the page and never measured here"
+ }
+}

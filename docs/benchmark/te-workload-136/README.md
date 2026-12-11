@@ -12,7 +12,16 @@ documente les snapshots de données et les écarts historiques.
 **Le workload est figé ; son exécution n’est pas qualifiée.** Le contrôle négatif
 du grader échoue dès la première tâche, `django__django-7530`. Aucune exclusion,
 correction des listes de tests, modification produit ou modification du score
-officiel n’est introduite pour contourner ce constat.
+officiel n’est introduite pour contourner ce constat. Ce rapport no-go officiel
+reste la référence publiée, conservée telle quelle. Un profil de grading
+**dérivé localement** a été arbitré par le mainteneur le 10 décembre 2026 et cette
+décision est consignée dans [l'ADR-0007](../../adr/0007-derived-grading-profile-for-one-instance.md) :
+il corrige les deux listes scorées de cette
+seule tâche et fait passer les deux contrôles no-agent, sans changer le code, le
+`test_patch`, les images ni le grader officiel (voir
+[la section dédiée](#dérivation-locale-du-grading-autorisée-le-10-décembre-2026)).
+Ce profil est publié séparément et ses résultats ne sont pas comparables à
+l'officiel ; **la qualification d'exécution de TE reste refusée.**
 
 ## Résultats Docker
 
@@ -229,3 +238,226 @@ Cette référence conserve digest et prompt inchangés et commence par un dépô
 pilote complet, quatre bras et seed 0. Les rejeux hors ligne, l'arbitrage des
 variantes et les expériences viennent ensuite ; #130 ne bloque pas cette
 référence inchangée. #136 reste ouverte ; aucune campagne n'est autorisée ici.
+
+## Dérivation locale du grading (arbitrée le 10 décembre 2026)
+
+Le mainteneur a explicitement autorisé la dérivation locale des seules listes scorées
+de `django__django-7530` (réfs #136/#151), et l'arbitrage que #151 exige est consigné
+dans [`docs/adr/0007`](../../adr/0007-derived-grading-profile-for-one-instance.md) :
+ce qui est décidé, ce qui ne change pas, les limites de comparabilité et la
+reproduction y sont écrites une fois, et cette page ne les redit pas. En résumé :
+`FAIL_TO_PASS` reçoit le test que le `test_patch` épinglé fait échouer, et
+l'ancien test, qui passe déjà, rejoint `PASS_TO_PASS`. Le manifeste officiel,
+les snapshots épinglés, le code du grader et le no-go publié restent inchangés.
+
+La reclassification est exacte et se limite à cette ligne :
+`test_makemigrations_consistency_checks_respect_routers`, que le `test_patch`
+épinglé fait échouer (**régression** réelle), entre dans `FAIL_TO_PASS` ;
+`test_squashmigrations_initial_attribute`, qui passait déjà sans correction,
+rejoint `PASS_TO_PASS`. La sélection reste les 277 tâches TE dans le même ordre,
+avec les mêmes seeds 0/1/2 et les mêmes quatre bras ; le code, le `test_patch`,
+les images et le code de scoring SWE-bench 3.0.0 officiel ne changent pas.
+
+Deux artefacts séparés :
+
+- [`manifest-derived-v1.json`](manifest-derived-v1.json) : manifeste public
+  produit par le CLI de dérivation (empreintes, identifiants de tests,
+  provenance) ;
+- [`grading-control-derived-v1.json`](grading-control-derived-v1.json) :
+  contrôles no-agent frais en Docker sur ce profil dérivé, avec les SHA-256 des
+  artefacts, sans aucune solution.
+
+| Mesure | Résultat |
+| --- | --- |
+| Suite pytest réelle du dépôt sous Docker | 50 tests réussis ; aucun test de tâche |
+| Contrôle négatif dérivé, conteneur frais sans fix | 63 tests exécutés, 1 ERROR, `resolved=false` |
+| Contrôle positif dérivé, patch de référence | 63 tests exécutés, `OK`, `resolved=true` |
+| Sortie du checker | code 0 |
+| `eval.sh` produit vs original | octet pour octet identique |
+
+Aucun appel modèle payant, aucun provider factice, aucun modèle n'intervient.
+Aucune qualification de bras natifs ni de cycles n'est inférée de ces
+contrôles, et ces résultats locaux ne sont pas comparables à l'officiel : aucun
+score « corrigé-officiel » n'est revendiqué.
+
+### Reproduire la dérivation
+
+La table de grading est **privée** (clés de réponse) et ne va jamais dans git ;
+seul le manifeste public est publiable. Le CLI refuse d'écraser une sortie
+existante : utiliser un répertoire **neuf et vide** sous `experiments/.native-runs/`,
+par exemple `te136-derived-repro` (choisir un autre nom s'il existe déjà), jamais
+les répertoires déjà archivés ni le manifeste suivi. Les deux exports épinglés
+sont montés en lecture seule à `/inputs`, la sortie privée à `/private-output`.
+
+```sh
+rtk mkdir -p experiments/.native-runs/te136-derived-repro
+
+rtk docker run --rm \
+  --mount "type=bind,source=$PWD,target=/workspace" \
+  --mount "type=bind,source=$PWD/experiments/.native-runs/te136-inputs,target=/inputs,readonly" \
+  --mount "type=bind,source=$PWD/experiments/.native-runs/te136-derived-repro,target=/private-output" \
+  sha256:95ea1db978b16d4c47559997e976d7f5a1d7452d76254bf35b9e48a8cd41b6b4 \
+  python experiments/scripts/derive_te_grading.py \
+  --verified /inputs/te-cl-verified.json \
+  --full /inputs/te-historical-full.json \
+  --out-grading /private-output/grading.json \
+  --out-manifest /private-output/manifest.json
+```
+
+Le manifeste public généré peut être comparé au manifeste suivi ; le grading
+reste privé. L'hôte ne fait qu'orchestrer Docker, sans provider ni modèle :
+
+```sh
+rtk python3 experiments/scripts/check_te_grading_control.py \
+  --grading experiments/.native-runs/te136-derived-repro/grading.json \
+  --grading-manifest experiments/.native-runs/te136-derived-repro/manifest.json \
+  --instance django__django-7530 \
+  --out experiments/.native-runs/te136-derived-repro/controls \
+  --grader-image sha256:95ea1db978b16d4c47559997e976d7f5a1d7452d76254bf35b9e48a8cd41b6b4
+```
+
+Le contrôle lie les deux fichiers avant tout conteneur : identité du profil,
+digest des lignes de grading, empreinte de sélection et hash des champs de
+grading de la tâche demandée. Le profil corrige une seule ligne mais couvre les
+277 tâches, donc les contrôles des autres tâches incluses restent liables.
+Sans `--grading-manifest`, la même commande rejoue les contrôles officiels
+d'origine avec la table de grading publiée ; les deux preuves restent séparées.
+Aucun score issu de ces artefacts n'est comparable à l'officiel, et la
+[spec mère #151](https://github.com/maurice30120/TokenEconomizer/issues/151)
+reste l'autorité : l'ordre de la suite et la qualification d'exécution ne sont
+pas modifiés par cette dérivation.
+
+## Calibration
+
+Mesures du **10 décembre 2026**, hors Docker, hors réseau, sans appel modèle payant.
+Elles **ne qualifient pas le workload** et ne remplacent aucun des documents de cette
+page : le grading **officiel** reste refusé — c'est le profil dérivé, décrit plus haut, qui
+passe ses contrôles — `django__django-7530` reste l'instance bloquante du grading officiel,
+et l'audit ne modifie aucune liste, aucun ordre ni aucun JSON.
+
+L'audit est [`experiments/te_harness/grading_audit.py`](../../../experiments/te_harness/grading_audit.py)
+(bibliothèque standard seule, aucun import de `swebench`). Il normalise les deux formes
+officielles d'identifiants (unittest `nom (module.Classe)` et nœud pytest
+`chemin/test_x.py::nom`, paramètres `[..]` compris), attribue chaque ligne modifiée du
+`test_patch` au test qui la contient dans l'image postérieure, puis rend un verdict par
+tâche : `coherent`, `metadata_inconsistent` ou `insufficient_evidence`. Une liste absente
+donne `insufficient_evidence`, jamais zéro violation.
+
+Mesure sur les **277 tâches TE**, dans l'ordre du manifeste, avec les deux exports épinglés
+(`te-cl-verified.json`, `te-historical-full.json`, tous deux hors git) : en leur absence
+l'audit rend `insufficient_evidence` pour chaque tâche.
+
+| Verdict | Tâches |
+| --- | --- |
+| `coherent` | 251 |
+| `metadata_inconsistent` | 16 |
+| `insufficient_evidence` | 10 |
+
+| Invariant | Portée | Tâches signalées |
+| --- | --- | --- |
+| `unscored_test_patch_test`, gate | un test que le `test_patch` **modifie** n'est dans aucune des deux listes scorées | 16 |
+| `unscored_test_patch_test`, signal | idem, mais le patch ne fait qu'**ajouter** ce test (`defined`) | 11 |
+| `unscored_test_patch_test`, union | | 27 (9,7 %) |
+| `fail_to_pass_also_passes_to_pass` | intersection non vide des deux listes | 0 |
+| `empty_fail_to_pass` | `FAIL_TO_PASS` déclaré mais vide | 0 |
+| `fail_to_pass_passes_at_base` | gate, exige des statuts observés | non évalué sur 277/277 : le workload n'a aucun log ; violation sur `django__django-7530` avec les statuts du contrôle archivé |
+
+Ce que la calibration a changé dans l'outil, et pourquoi :
+
+- **`unscored_test_patch_test` est démotionné de gate à signal pour la seule forme
+  `defined`.** Un `test_patch` qui ajoute un test voisin que le jeu de données ne score pas
+  est ordinaire (les listes scorées font foi) : 11 des 27 tâches signalées ne sont que
+  cela. Un test **modifié** que rien ne score est autre chose — c'est `django__django-7530`,
+  où le test porteur du correctif échoue et où le grader ne le regarde jamais. Les deux
+  formes restent mesurées et publiées ; seule la première refuse.
+- **Découper les identifiants sur `" ("` fabrique 162 faux positifs** : cette seule règle
+  signale 189 tâches sur 277 (68 %) là où l'audit en signale 27 (9,7 %). Les deux formes
+  doivent être normalisées avant d'être comparées.
+- **Supprimer les suffixes de paramétrisation invente des intersections** :
+  `test_x[uint8]` et `test_x[float]` sont deux identifiants que le grader cherche
+  séparément. Comparées sans leurs paramètres, les listes se recoupent sur 28 tâches ;
+  avec, sur 0.
+- **Comparer les modules par leur dernier segment fusionne deux fichiers** :
+  `inline_formsets.tests` et `model_formsets.tests` deviennent un seul module. Les chemins
+  sont donc comparés par suffixes.
+- 10 tâches n'ont **aucun test attribuable** depuis leur `test_patch` (tables de
+  paramétrisation, fichiers de configuration, docstrings) : l'invariant n'y est pas
+  évalué, il n'y est pas satisfait.
+- 23 tâches portent 325 entrées de listes qui ne sont pas des identifiants de test mais des
+  docstrings ; elles sont comptées comme non appariables, jamais comme violations.
+
+Reproduction, avec les deux exports en place :
+
+```sh
+python - <<'PY'
+import json, sys
+sys.path.insert(0, "experiments")
+from te_harness.grading_audit import audit_workload
+ids = [i for g in json.load(open("experiments/workloads/swebench.json"))["groups"].values() for i in g]
+report = audit_workload(ids)
+print(report["verdicts"], report["not_assessed_invariants"])
+PY
+```
+
+## Verdict nommé du contrôle
+
+**10 décembre 2026, hors Docker, hors réseau, sans appel modèle payant.** Cette section
+s'ajoute au reste de la page sans en modifier une affirmation : le grading **officiel**
+reste refusé, le profil **dérivé** passe ses contrôles, et le workload reste figé sans être
+qualifié.
+
+Le contrôle négatif/positif ne répond plus par le seul booléen `controls_passed`, qui ne
+disait ni **quel profil** il jugeait, ni pourquoi il refusait. Il rend un verdict nommé et
+ses raisons, décidés hors Docker par
+[`experiments/te_harness/grading_control.py`](../../../experiments/te_harness/grading_control.py)
+(bibliothèque standard seule, aucun `swebench` importé) :
+
+| Verdict | Ce qu'il établit |
+| --- | --- |
+| `controlled` | l'arbre non modifié n'est pas résolu, le patch de référence l'est, et aucun invariant de `grading_audit` n'est violé, sur le profil réellement lié |
+| `metadata_inconsistent` | les listes scorées en vigueur ne peuvent pas exprimer le test discriminant de l'instance (`grading_audit` est délégué, jamais réimplémenté) |
+| `positive_control_failed` | le patch de référence n'atteint pas `resolved=true` sur des métadonnées cohérentes |
+| `harness_failed` | le run n'a produit aucune carte de statuts exploitable (log muet, ou patch non appliqué) |
+
+La priorité, explicite et testée, va du plus pauvre en preuve au plus riche :
+`harness_failed`, puis `metadata_inconsistent` (une liste qui ne peut pas exprimer
+l'instance est terminale, et un `gold` manqué l'est *à cause d'elle*), puis
+`positive_control_failed`, puis `controlled`. Une donnée absente n'est jamais un succès, et
+un invariant que l'audit ne peut pas évaluer refuse en le nommant plutôt que de le compter
+comme satisfait.
+
+Le verdict porte sur la ligne que les conteneurs ont **réellement reçue**, et il dit
+laquelle : `control.audit` porte le verdict de `grading_audit` sur cette ligne, et
+`grading_manifest_bound`, `grading_profile_id`, `selection_sha256`,
+`parent_selection_sha256` et `grading_rows_sha256` nomment le profil. C'est le lien entre
+les deux modules : `grading_audit` **nomme** la violation
+(`unscored_test_patch_test`, `fail_to_pass_passes_at_base`), `derive_te_grading` la
+**corrige** dans un profil dérivé, et le contrôle dit lequel des deux il a jugé.
+`control.json` gagne `verdict`, `reasons` (code, moitié, détail) et `halves`, conserve
+`controls_passed` avec exactement son ancien sens, et conserve toute clé déjà présente dans
+le fichier de destination — les deux contrôles publiés sont annotés à la main après le run.
+Le code de sortie ne change pas : **0** pour `controlled`, **1** sinon.
+
+### Les deux verdicts, sur les preuves déjà publiées
+
+Rendus hors Docker sur les `reports` des deux documents de cette page, sans nouvelle
+exécution conteneur :
+
+| Profil jugé | Verdict | Raisons |
+| --- | --- | --- |
+| officiel — [`grading-control.json`](grading-control.json) | `metadata_inconsistent` | `unscored_test_patch_test` (le test que le `test_patch` modifie n'est dans aucune liste), `fail_to_pass_passes_at_base` (le seul `FAIL_TO_PASS` passe sans correctif), `negative_control_resolved` |
+| dérivé — [`grading-control-derived-v1.json`](grading-control-derived-v1.json) | `controlled` | aucune |
+
+Le premier verdict est l'anomalie officielle, expliquée. Le second dit que **sur le profil
+dérivé** — et seulement sur lui — l'arbre non modifié ne résout plus et le patch de
+référence résout : c'est la correction autorisée, pas la qualification du workload. Aucune
+liste officielle n'est modifiée, aucun ordre, aucun seed, aucun bras.
+
+### Ce que cette section ne prouve pas
+
+- Aucune exécution conteneur n'est ajoutée ici : les deux verdicts sont rendus sur les
+  rapports déjà publiés, et la clé `verdict` n'est donc pas encore écrite dans un
+  `control.json` publié. Un re-run l'ajoutera, en conservant toutes les clés présentes.
+- `controlled` sur le profil dérivé ne qualifie ni les quatre bras natifs sur TE, ni la
+  persistance, ni la reprise, ni plusieurs cycles, ni la campagne Vibe #133. Le grading
+  **officiel** reste refusé et `django__django-7530` en reste l'instance bloquante.

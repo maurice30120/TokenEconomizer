@@ -520,6 +520,8 @@ prefix, for the Docker suite), plus #143's `TE_SWEBENCH_PULL`, `TE_SWEBENCH_PLAT
 
 ## The Web-Bench control, in Docker (#146): the historical lane, containerised
 
+> **Superseded framing (#136).** SWE-Bench-CL is the secondary documentary comparison; the principal campaign workload is the 277 TE tasks of [docs/benchmark/te-workload-136/README.md](../docs/benchmark/te-workload-136/README.md).
+
 Web-Bench stays what it has always been here: a **historical, technical control**. It says whether
 a mechanism runs at all against a real browser benchmark, and nothing about value on the
 operation — that is the SWE-Bench-CL measurement and it is a different lane. What #146 changes is
@@ -603,6 +605,8 @@ On this machine (macOS, Docker 29.5.2, the pinned `tokeneconomizer-vibe-native` 
   the scripted agent answered with no files — and that is reported as it happened, not repaired.
 
 ### What it does not prove
+
+> **Superseded framing (#136).** SWE-Bench-CL is the secondary documentary comparison; the principal campaign workload is the 277 TE tasks of [docs/benchmark/te-workload-136/README.md](../docs/benchmark/te-workload-136/README.md).
 
 - **Not a Web-Bench score.** The free proof answers from a scripted provider and a one-file
   workspace; the real evaluator run above graded a task the agent deliberately left unanswered.
@@ -1417,6 +1421,14 @@ re-open it with such a corpus.**
 ```bash
 cd experiments && python -m pytest tests/test_replay_comment_budget.py -q
 ```
+
+## The digest selection variants A–G (ticket #130) — offline replay, and no attested corpus
+
+The A–G comparison on identical inputs, the refusal guard, H and I, the named absence of
+the corpus and a costed collection that authorises nothing are in
+[`docs/benchmark/digest-variants-130/README.md`](../docs/benchmark/digest-variants-130/README.md) ;
+the script is `scripts/replay_digest_variants.py` and it needs no Docker, no network and no
+model.
 
 ## Results
 

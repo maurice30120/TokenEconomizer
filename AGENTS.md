@@ -7,7 +7,8 @@ Commit and publish TokenEconomizer changes only to the `maurice30120/TokenEconom
 ### Issue tracker
 
 Issues and specs are GitHub issues on `maurice30120/TokenEconomizer` (the fork), never `microsoft/TokenEconomizer`.
-The issue body is the spec. See `docs/agents/issue-tracker.md`.
+The issue body is the spec. A spec and every one of its tickets carry one label `spec-{N}-{slug}`
+(`spec-120-stock-chaud`, `spec-137-docker`). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

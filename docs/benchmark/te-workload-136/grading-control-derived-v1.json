@@ -1,0 +1,222 @@
+{
+  "instance_id": "django__django-7530",
+  "official_image_id": "sha256:843450ff83f444aa4626d05cffc0c912b79eb26045f2f625a4f2dd2b58d627f4",
+  "official_repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-7530@sha256:843450ff83f444aa4626d05cffc0c912b79eb26045f2f625a4f2dd2b58d627f4"
+  ],
+  "grader_image": "sha256:95ea1db978b16d4c47559997e976d7f5a1d7452d76254bf35b9e48a8cd41b6b4",
+  "paid_model_calls": 0,
+  "grading_manifest_bound": true,
+  "grading_profile_id": "te277-django7530-grading-v1",
+  "selection_sha256": "5253383784f54d98c7bb45fe6a53616c6cec67975ccd57449a6a8886a0367672",
+  "parent_selection_sha256": "59811aca4a2d012aee3fbba5a0c4c279112d18cb04323ecd24866ea4cc7bbb21",
+  "grading_rows_sha256": "1af473800f3e968d7f8ad6dbb37add1de8318e967e2b10cc360011ff523f68fc",
+  "controls_passed": true,
+  "reports": {
+    "no-fix": {
+      "patch_is_None": false,
+      "patch_exists": true,
+      "patch_successfully_applied": true,
+      "resolved": false,
+      "tests_status": {
+        "FAIL_TO_PASS": {
+          "success": [],
+          "failure": [
+            "test_makemigrations_consistency_checks_respect_routers (migrations.test_commands.MakeMigrationsTests)"
+          ]
+        },
+        "PASS_TO_PASS": {
+          "success": [
+            "test_squashmigrations_invalid_start (migrations.test_commands.SquashMigrationsTests)",
+            "test_squashmigrations_optimizes (migrations.test_commands.SquashMigrationsTests)",
+            "test_squashmigrations_squashes (migrations.test_commands.SquashMigrationsTests)",
+            "test_squashmigrations_valid_start (migrations.test_commands.SquashMigrationsTests)",
+            "test_files_content (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigration_merge_dry_run (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigration_merge_dry_run_verbosity_3 (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_auto_now_add_interactive (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_check (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_conflict_exit (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_default_merge_name (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_disabled_migrations_for_app (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_dry_run (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_dry_run_verbosity_3 (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_empty_connections (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_empty_migration (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_empty_no_app_specified (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_exit (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_handle_merge (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_inconsistent_history (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_interactive_accept (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_interactive_by_default (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_interactive_reject (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_merge_dont_output_dependency_operations (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_merge_no_conflict (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_migration_path_output (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_migration_path_output_valueerror (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_migrations_announce (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_migrations_modules_path_not_exist (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_no_app_sys_exit (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_no_apps_initial (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_no_changes (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_no_changes_no_apps (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_no_common_ancestor (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_non_interactive_no_field_rename (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_non_interactive_no_model_rename (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_non_interactive_not_null_addition (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_non_interactive_not_null_alteration (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_order (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_unspecified_app_with_conflict_merge (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_unspecified_app_with_conflict_no_merge (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_with_custom_name (migrations.test_commands.MakeMigrationsTests)",
+            "test_migrate (migrations.test_commands.MigrateTests)",
+            "test_migrate_conflict_exit (migrations.test_commands.MigrateTests)",
+            "test_migrate_fake_initial (migrations.test_commands.MigrateTests)",
+            "test_migrate_fake_split_initial (migrations.test_commands.MigrateTests)",
+            "test_migrate_inconsistent_history (migrations.test_commands.MigrateTests)",
+            "test_migrate_initial_false (migrations.test_commands.MigrateTests)",
+            "test_migrate_record_replaced (migrations.test_commands.MigrateTests)",
+            "test_migrate_record_squashed (migrations.test_commands.MigrateTests)",
+            "test_migrate_with_system_checks (migrations.test_commands.MigrateTests)",
+            "test_regression_22823_unmigrated_fk_to_migrated_model (migrations.test_commands.MigrateTests)",
+            "test_showmigrations_list (migrations.test_commands.MigrateTests)",
+            "test_showmigrations_plan (migrations.test_commands.MigrateTests)",
+            "test_showmigrations_plan_no_migrations (migrations.test_commands.MigrateTests)",
+            "test_showmigrations_plan_squashed (migrations.test_commands.MigrateTests)",
+            "test_sqlmigrate_backwards (migrations.test_commands.MigrateTests)",
+            "test_sqlmigrate_for_non_atomic_migration (migrations.test_commands.MigrateTests)",
+            "test_sqlmigrate_forwards (migrations.test_commands.MigrateTests)",
+            "test_squashmigrations_initial_attribute (migrations.test_commands.SquashMigrationsTests)"
+          ],
+          "failure": []
+        },
+        "FAIL_TO_FAIL": {
+          "success": [],
+          "failure": []
+        },
+        "PASS_TO_FAIL": {
+          "success": [],
+          "failure": []
+        }
+      }
+    },
+    "gold": {
+      "patch_is_None": false,
+      "patch_exists": true,
+      "patch_successfully_applied": true,
+      "resolved": true,
+      "tests_status": {
+        "FAIL_TO_PASS": {
+          "success": [
+            "test_makemigrations_consistency_checks_respect_routers (migrations.test_commands.MakeMigrationsTests)"
+          ],
+          "failure": []
+        },
+        "PASS_TO_PASS": {
+          "success": [
+            "test_squashmigrations_invalid_start (migrations.test_commands.SquashMigrationsTests)",
+            "test_squashmigrations_optimizes (migrations.test_commands.SquashMigrationsTests)",
+            "test_squashmigrations_squashes (migrations.test_commands.SquashMigrationsTests)",
+            "test_squashmigrations_valid_start (migrations.test_commands.SquashMigrationsTests)",
+            "test_files_content (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigration_merge_dry_run (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigration_merge_dry_run_verbosity_3 (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_auto_now_add_interactive (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_check (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_conflict_exit (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_default_merge_name (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_disabled_migrations_for_app (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_dry_run (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_dry_run_verbosity_3 (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_empty_connections (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_empty_migration (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_empty_no_app_specified (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_exit (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_handle_merge (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_inconsistent_history (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_interactive_accept (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_interactive_by_default (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_interactive_reject (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_merge_dont_output_dependency_operations (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_merge_no_conflict (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_migration_path_output (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_migration_path_output_valueerror (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_migrations_announce (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_migrations_modules_path_not_exist (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_no_app_sys_exit (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_no_apps_initial (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_no_changes (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_no_changes_no_apps (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_no_common_ancestor (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_non_interactive_no_field_rename (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_non_interactive_no_model_rename (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_non_interactive_not_null_addition (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_non_interactive_not_null_alteration (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_order (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_unspecified_app_with_conflict_merge (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_unspecified_app_with_conflict_no_merge (migrations.test_commands.MakeMigrationsTests)",
+            "test_makemigrations_with_custom_name (migrations.test_commands.MakeMigrationsTests)",
+            "test_migrate (migrations.test_commands.MigrateTests)",
+            "test_migrate_conflict_exit (migrations.test_commands.MigrateTests)",
+            "test_migrate_fake_initial (migrations.test_commands.MigrateTests)",
+            "test_migrate_fake_split_initial (migrations.test_commands.MigrateTests)",
+            "test_migrate_inconsistent_history (migrations.test_commands.MigrateTests)",
+            "test_migrate_initial_false (migrations.test_commands.MigrateTests)",
+            "test_migrate_record_replaced (migrations.test_commands.MigrateTests)",
+            "test_migrate_record_squashed (migrations.test_commands.MigrateTests)",
+            "test_migrate_with_system_checks (migrations.test_commands.MigrateTests)",
+            "test_regression_22823_unmigrated_fk_to_migrated_model (migrations.test_commands.MigrateTests)",
+            "test_showmigrations_list (migrations.test_commands.MigrateTests)",
+            "test_showmigrations_plan (migrations.test_commands.MigrateTests)",
+            "test_showmigrations_plan_no_migrations (migrations.test_commands.MigrateTests)",
+            "test_showmigrations_plan_squashed (migrations.test_commands.MigrateTests)",
+            "test_sqlmigrate_backwards (migrations.test_commands.MigrateTests)",
+            "test_sqlmigrate_for_non_atomic_migration (migrations.test_commands.MigrateTests)",
+            "test_sqlmigrate_forwards (migrations.test_commands.MigrateTests)",
+            "test_squashmigrations_initial_attribute (migrations.test_commands.SquashMigrationsTests)"
+          ],
+          "failure": []
+        },
+        "FAIL_TO_FAIL": {
+          "success": [],
+          "failure": []
+        },
+        "PASS_TO_FAIL": {
+          "success": [],
+          "failure": []
+        }
+      }
+    }
+  },
+  "schema_version": 1,
+  "date": "2026-12-10",
+  "scope": "Independent no-agent Docker controls using explicitly derived grading metadata; official SWE-bench 3.0.0 scoring code unchanged",
+  "execution_qualified": false,
+  "grading_metadata_origin": "local_derived_grading_protocol",
+  "official_control_reference": "grading-control.json",
+  "observations": {
+    "no-fix": {
+      "tests_executed": 63,
+      "run_summary": "FAILED (errors=1)",
+      "resolved": false
+    },
+    "gold": {
+      "tests_executed": 63,
+      "run_summary": "OK",
+      "resolved": true
+    }
+  },
+  "task_controls_executed": 2,
+  "native_agent_tasks_executed": 0,
+  "original_official_eval_script_unchanged": true,
+  "raw_artifacts_root": "experiments/.native-runs/te136-derived-v1/controls",
+  "artifact_sha256": {
+    "reports.json": "3d5a03499590fb3dbd8c0018af9480125cb90102461a30c6a8e19df83685f3eb",
+    "gold.log": "709b9e052b7027a64d5fe71fdb3b7b2331b75f32afda48f65dc6d4f3e0be0ccb",
+    "probe.diff": "47012b2cb1c5ff64d7e854410f82fb823e46cf7fa23106c5323951b102bc5877",
+    "eval.sh": "23b01edb72d4a3ca62d91bd2161584bd7b194b314466b900878aabd6c1d50518",
+    "control.json": "3043fc653706272b854a2c0164ffe07334b0496c8d018e1721b5e9ac9528d8f6",
+    "no-fix.log": "6b107f67535ef8165486554ecb4c0e6f73dff6ca0ffe01f93d0b898b2d23b0bb",
+    "gold.diff": "0db3b098b00197f8cd6165912e2d60150ae4213338e605188990c00bb52a4029"
+  }
+}
