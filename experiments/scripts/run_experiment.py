@@ -383,11 +383,12 @@ def require_campaign_plan(arm, seed=None, repository="", protocol=None, developm
               file=sys.stderr)
         return None
     conversations = comparative.CONVERSATIONS_PER_TASK if protocol else None
-    # The PLUGIN state of the lane this cell is about (#157), never this checkout's manifest:
-    # #154's comparative lane runs "sans exiger le plugin", so its plan states
-    # `versions.plugin: "absent"` and no file has a say in it. Every other lane builds the
-    # plugin this checkout packages, and `PLUGIN_UNSET` is how a caller says so.
-    plugin = comparative.PLUGIN if protocol else campaign_plan.PLUGIN_UNSET
+    # The PLUGIN state of the LANE this cell is about (#157), asked of the one module that
+    # states lanes: #154's comparative lane runs "sans exiger le plugin", so a plan says
+    # `versions.plugin: "absent"` for it and no file has a say; every other lane builds the
+    # plugin this checkout packages. The launchers' shell gate asks the same function about
+    # the same lane, so the two surfaces cannot give the plan two different questions.
+    plugin = comparative.plugin_statement(lane_configuration(protocol))
     try:
         return campaign_plan.require(
             plan_path or campaign_plan.PLAN_PATH,

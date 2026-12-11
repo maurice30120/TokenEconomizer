@@ -422,13 +422,20 @@ def test_a_development_mark_survives_even_in_an_ordinary_arm_directory(tmp_path)
         == {"task-1"}
 
 
-def _check_plan(mode, *args, plan=None):
-    """`_env.sh::te_check_campaign_plan` in a shell, exactly as a launcher calls it."""
+def _check_plan(mode, *args, plan=None, **env_extra):
+    """`_env.sh::te_check_campaign_plan` in a shell, exactly as a launcher calls it.
+
+    `env_extra` is the launcher's own environment: the lane a launcher names
+    (`LANE_CONFIGURATION`) is a shell variable of the same process, so a test that moves it is
+    about that one thing.
+    """
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join([EXPERIMENTS, REPO])
     env["PY"] = sys.executable
     if plan:
         env["CAMPAIGN_PLAN"] = plan
+    env.pop("LANE_CONFIGURATION", None)
+    env.update(env_extra)
     return subprocess.run(
         ["bash", "-c",
          'set -uo pipefail; . "$1/experiments/scripts/launch/_env.sh"; shift; '
@@ -478,6 +485,82 @@ def test_the_launcher_plan_gate_takes_the_whole_sweep_scope(tmp_path):
                       "--repository", "example/project", "other/project", plan=plan)
     assert dry.returncode == 0, dry.stderr
     assert "other/project" in dry.stderr, "a dry run prints the refusal it would die on"
+
+
+def test_the_shell_gate_asks_the_plan_about_the_plugin_version_of_the_lane(tmp_path):
+    """#157: "les lanceurs, le driver et le planificateur appliquent des règles cohérentes".
+
+    `versions.plugin` is part of the question -- it is the versions half of "l'exécution
+    correspond-elle au périmètre et aux versions réellement validés ?" -- and a gate that
+    states no plugin condition makes `conforms()` skip it. A plan written for another plugin
+    version was then AUTHORIZED by the launcher and refused by the driver's first cell: two
+    answers to one question, which is the failure this ticket exists to prevent. The shell
+    relays the LANE's statement (one rule, in `te_bench.comparative`), so the refusal here is
+    the driver's own sentence, not a second one.
+    """
+    checkout = plan.plugin_version()
+    assert protocol.plugin_statement(protocol.HISTORICAL_CONFIGURATION) == plan.PLUGIN_UNSET
+    assert protocol.plugin_statement(protocol.PROTOCOL) == plan.NO_PLUGIN
+
+    agreeing = _plan_file(tmp_path / "agreeing", **{"versions.plugin": checkout})
+    approved = _check_plan("--campaign", "--arms", "baseline", "--seeds", "0",
+                           "--repository", "example/project", plan=agreeing)
+    assert approved.returncode == 0, approved.stderr
+    assert "authorizes the execution it describes" in approved.stderr
+
+    other = _plan_file(tmp_path / "other", **{"versions.plugin": "9.9.9"})
+    refused = _check_plan("--campaign", "--arms", "baseline", "--seeds", "0",
+                          "--repository", "example/project", plan=other)
+    assert refused.returncode == 1, refused.stderr
+    assert f"versions.plugin is '9.9.9' and this checkout builds {checkout!r}" \
+        in refused.stderr, "the shell gate must give the driver's reason, not one of its own"
+    assert "authorizes nothing" in refused.stderr
+    with pytest.raises(SystemExit) as by_the_driver:
+        _driver().require_campaign_plan(arm="baseline", seed=0, repository="example/project",
+                                        plan_path=other)
+    assert "plan-scope-mismatch" in str(by_the_driver.value)
+    assert f"versions.plugin is '9.9.9' and this checkout builds {checkout!r}" \
+        in str(by_the_driver.value), "one sentence, two surfaces"
+
+
+def test_the_shell_gate_conforms_a_lane_that_has_no_plugin(tmp_path):
+    """#154's lane installs none, so its plan says `absent` -- and the gate asks about IT.
+
+    `historical-no-plugin` is a lane, not this checkout: a plan naming a version is refused
+    with the lane's own reason, exactly as the driver refuses it. The reverse of the test
+    above, because a gate hard-wired to the manifest would pass one and fail the other.
+    """
+    absent = _plan_file(tmp_path / "absent", **{"versions.plugin": plan.NO_PLUGIN})
+    approved = _check_plan("--campaign", "--arms", "baseline", "--seeds", "0",
+                           "--repository", "example/project", plan=absent,
+                           LANE_CONFIGURATION=protocol.PROTOCOL)
+    assert approved.returncode == 0, approved.stderr
+    assert "authorizes the execution it describes" in approved.stderr
+
+    named = _plan_file(tmp_path / "named")
+    refused = _check_plan("--campaign", "--arms", "baseline", "--seeds", "0",
+                          "--repository", "example/project", plan=named,
+                          LANE_CONFIGURATION=protocol.PROTOCOL)
+    assert refused.returncode == 1, refused.stderr
+    assert "has no plugin" in refused.stderr, "the refusal is about the LANE, not a version"
+    assert "authorizes nothing" in refused.stderr
+
+
+def test_the_shell_gate_refuses_a_lane_whose_plugin_state_nobody_states(tmp_path):
+    """An unknown plugin state is a refusal, never "no constraint".
+
+    A lane this module cannot name has no `versions.plugin` to compare, and passing an empty
+    statement would read as "nothing was asked" -- the same absent-versus-unreadable
+    distinction the plan itself makes about a value nobody wrote. The gate refuses, and it
+    refuses before the document's answer can be called an approval.
+    """
+    described = _plan_file(tmp_path)
+    done = _check_plan("--campaign", "--arms", "baseline", "--seeds", "0",
+                       "--repository", "example/project", plan=described,
+                       LANE_CONFIGURATION="historical-host-but-typo")
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "plugin" in done.stderr, done.stderr
+    assert "authorizes" not in done.stderr, done.stderr
 
 
 CODEX = os.path.join(SCRIPTS, "launch", "codex_ab.sh")

@@ -38,7 +38,8 @@ from .mechanism_arms import FOUR_ARMS
 __all__ = [
     "PROTOCOL", "CONVERSATIONS_PER_TASK", "PLUGIN", "PLUGIN_LANE_PREFIX", "TRACE",
     "HISTORICAL_CONFIGURATION", "FOUR_ARMS",
-    "ComparativeRefusal", "protocol_fields", "require_protocol_name", "require_selection",
+    "ComparativeRefusal", "protocol_fields", "plugin_statement", "require_protocol_name",
+    "require_selection",
 "require_protocol", "bind",
     "require_no_plugin_lane", "require_one_conversation", "require_relay",
     "require_single_attempt", "require_known_terminal", "conversations_in_trace",
@@ -112,6 +113,38 @@ def protocol_fields():
     return {"benchmark_protocol": PROTOCOL,
             "conversations_per_task": CONVERSATIONS_PER_TASK,
             "plugin": PLUGIN}
+
+
+def plugin_statement(configuration=None):
+    """The `versions.plugin` the lane filed under `configuration` states (#157).
+
+    The driver's cell, the planner's sweep and the launchers' plan gate ask THIS function, so
+    one plan cannot be authorized on one surface and refused on the next. It exists because a
+    gate that stated nothing left `conforms()` skipping the plan's versions: a document
+    written for another plugin version was approved by the launcher and refused by the first
+    cell -- two answers to the one question #157 requires the three entry points to share.
+
+    `historical-no-plugin` installs no plugin, so its statement is `PLUGIN` ("absent") and no
+    file has a say in it. `historical-host` builds the plugin this checkout packages, which
+    this module cannot read for a lane it only names: its statement is the plan module's
+    "measure the manifest" word, imported there so that word is spelled once. Any other
+    configuration is a refusal -- a lane whose plugin condition nobody stated must not be read
+    as "no constraint", the same distinction the plan makes between absent and unwritten.
+    """
+    from te_harness import campaign_plan
+
+    name = str(configuration or HISTORICAL_CONFIGURATION)
+    if name == PROTOCOL:
+        return PLUGIN
+    if name == HISTORICAL_CONFIGURATION:
+        return campaign_plan.PLUGIN_UNSET
+    raise ComparativeRefusal(
+        f"unknown-configuration: {name!r} is not a lane this module states. It states "
+        f"{PROTOCOL!r}, which runs with no plugin on it, and {HISTORICAL_CONFIGURATION!r}, "
+        f"which builds the plugin this checkout packages. A lane whose plugin condition "
+        f"nobody states cannot be asked about a plan's versions.plugin, and an unknown "
+        f"state is not the same answer as 'no constraint'.",
+        code="unknown-configuration")
 
 
 # ---- selection ---------------------------------------------------------------------------
