@@ -244,7 +244,7 @@ class StubRunner:
 DEVELOPMENT = "development"
 
 
-def require_qualified_lane(agent, spec, configuration, development=False):
+def gate_qualified_lane(agent, spec, configuration, development=False):
     """Refuse a lane the qualification matrix does not attest (#148, `benchmark.md` §4.5).
 
     This is the driver's chokepoint: every launcher and every lane goes through `load_runner`,
@@ -309,10 +309,18 @@ def lane_configuration(protocol=None):
     `historical-no-plugin` (#154/#155) and `historical-host` are two lanes with two rows, so
     the selection decides which one is asked about. One helper, because the gate and the
     durable marker of a development run must not be able to disagree.
+
+    The protocol is a NAME, not a flag: an unnamed protocol is the historical host lane, the
+    comparative protocol selects its own lane, and any other spelling is refused by the module
+    that states the protocol (`comparative.require_protocol_name`) rather than accepted
+    because it is truthy. A truthiness test here would file a run under a lane nobody wrote,
+    or worse under the historical host row while the driver ran the comparative protocol.
     """
     from te_bench import comparative
 
-    return comparative.PROTOCOL if protocol else comparative.HISTORICAL_CONFIGURATION
+    if protocol is None or protocol == "":
+        return comparative.HISTORICAL_CONFIGURATION
+    return comparative.require_protocol_name(protocol)
 
 
 def write_development_marker(arm_root, arm, repo, seed, agent, runner, protocol=None):
@@ -418,7 +426,7 @@ def load_runner(spec, agent, model=None, scaffold=None, arm=None, protocol=None,
     run, and nothing here is exempt from the matrix.
     """
     configuration = lane_configuration(protocol)
-    require_qualified_lane(agent, spec, configuration, development=development)
+    gate_qualified_lane(agent, spec, configuration, development=development)
     if spec == "stub":
         if scaffold:
             # The stub runs no agent and installs nothing, so a "scaffold" row from it
@@ -500,7 +508,7 @@ def require_comparative_protocol(arm, protocol, runner, spec):
     task before the agent's CLI starts.
 
     Whether the lane may be launched at all is NOT answered here: that is
-    `require_qualified_lane` (#148), and it has already refused this lane if it had to.
+    `gate_qualified_lane` (#148), and it has already refused this lane if it had to.
     """
     from te_bench import comparative
 

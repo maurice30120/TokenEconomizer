@@ -73,6 +73,7 @@ __all__ = [
     "default_inputs_dir",
     "describe",
     "load_exports",
+    "read_exports",
     "parse_test_id",
     "same_test",
     "same_scored_test",
@@ -524,13 +525,26 @@ def default_inputs_dir():
     return os.path.join(root, "te136-inputs") if root else DEFAULT_INPUTS_DIR
 
 
-def attest_exports(inputs_dir=None, *, pins=None):
-    """Which pinned exports this directory holds, and which source each one attests.
+def read_exports(inputs_dir=None, *, pins=None):
+    """`(rows, attestation)` for the pinned exports this directory holds -- the ONE seam.
+
+    Every reader of the exports goes through here: `load_exports` is this function's rows,
+    `attest_exports` is its attestation, and `audit_workload` reads both. Three public names
+    over one implementation, so a caller cannot attest one thing and audit another.
 
     `pins` replaces the published pin table -- for a re-pin, or for a test that attests its
     own fixtures through the same seam; the default is the only shipped pin.
     """
-    return _read_pinned(inputs_dir or default_inputs_dir(), pins)[1]
+    return _read_pinned(inputs_dir or default_inputs_dir(), pins)
+
+
+def attest_exports(inputs_dir=None, *, pins=None):
+    """Which pinned exports this directory holds, and which source each one attests.
+
+    The attestation half of `read_exports`: what a caller asks when the question is "is this
+    checkout's data the data the pins name?", without needing the rows to answer it.
+    """
+    return read_exports(inputs_dir, pins=pins)[1]
 
 
 def load_exports(inputs_dir=None, *, pins=None):
@@ -542,7 +556,7 @@ def load_exports(inputs_dir=None, *, pins=None):
     none of its rows are used. An absent file contributes nothing -- the tasks that needed
     it are reported `insufficient_evidence`, never as coherent.
     """
-    return _read_pinned(inputs_dir or default_inputs_dir(), pins)[0]
+    return read_exports(inputs_dir, pins=pins)[0]
 
 
 def _read_pinned(inputs_dir, pins):
@@ -605,7 +619,7 @@ def audit_workload(instance_ids, rows=None, *, statuses=None, inputs_dir=None, p
     """
     exports = None
     if rows is None:
-        rows, exports = _read_pinned(inputs_dir or default_inputs_dir(), pins)
+        rows, exports = read_exports(inputs_dir, pins=pins)
     index = _index(rows)
     verdicts = {COHERENT: 0, METADATA_INCONSISTENT: 0, INSUFFICIENT_EVIDENCE: 0}
     inconsistent, signalled, missing = [], [], []

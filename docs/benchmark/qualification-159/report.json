@@ -3,7 +3,7 @@
     "cost": {
       "measured": false,
       "producer": "a run that executed a task",
-      "reason": "no row was written, so no usage was recorded",
+      "reason": "the results root this report was given does not exist, so no cell directory and no row could be read: that is the absence of a run, not a run with no effect",
       "value": null
     },
     "model_resolution_or_vendor_cost": {
@@ -13,18 +13,65 @@
       "value": null
     },
     "rows": {
-      "basis": "row.json files under the results root",
-      "measured": true,
-      "value": 0
+      "measured": false,
+      "producer": "an existing results tree holding row.json files",
+      "reason": "the results root this report was given does not exist, so no cell directory and no row could be read: that is the absence of a run, not a run with no effect",
+      "value": null
     },
     "usage": {
       "measured": false,
       "producer": "a run that executed a task",
-      "reason": "no row was written, so no usage was recorded",
+      "reason": "the results root this report was given does not exist, so no cell directory and no row could be read: that is the absence of a run, not a run with no effect",
       "value": null
     }
   },
   "campaign_qualified": false,
+  "campaign_reasons": [
+    {
+      "code": "images-absent",
+      "detail": "276 task image(s) are not present locally (django__django-10097, django__django-10554, django__django-10880, django__django-10914, django__django-10973, django__django-10999, \u2026 (+270 more)); `docker run` would pull them, so no cell holding one of them was attempted"
+    },
+    {
+      "code": "cells-not-executed",
+      "detail": "72 of 72 cell(s) are not executed (baseline/django_s0, inject-only/django_s0, knowledge-only/django_s0, knowledge-microskills/django_s0, baseline/matplotlib_s0, inject-only/matplotlib_s0, \u2026 (+66 more))"
+    },
+    {
+      "code": "grading",
+      "detail": "0 executed task(s) were read for a grading verdict and 0 carry none: grading is what the ticket asks the official grader for, and a task nobody graded is unresolved, not resolved"
+    }
+  ],
+  "dimensions": {
+    "per_cycle": {
+      "measured": false,
+      "producer": "the per-task `cycle` of the runner's resume state (<state_root>/<arm>/<cell>.json), joined to the rows by this report, or a `cycle` field in the row",
+      "reason": "no row and no stream row names the cycle a task ran in, so nothing this report reads can be grouped by cycle; the runner's own cycle figures are published in the run document's per-cell `delivery` block",
+      "value": null
+    },
+    "per_language": {
+      "measured": false,
+      "producer": "a repo -> language table committed beside the frozen manifest (none exists), then the same per-repo grouping applied to it",
+      "reason": "NO producer: neither the frozen manifest, nor a SWE-bench row, nor any module of this repository states the language of the repository a task belongs to, so a language breakdown here would be this report's invention",
+      "value": null
+    },
+    "per_repo": {
+      "measured": false,
+      "producer": "one row per task, grouped by the run document's task -> repo map",
+      "reason": "the results root this report was given does not exist, so no cell directory and no row could be read: that is the absence of a run, not a run with no effect",
+      "value": null
+    },
+    "selection_tasks": {
+      "basis": "the frozen manifest's task -> repo map, copied by the run document's `selection.by_repo`; a count of the SELECTION, not of a run",
+      "measured": true,
+      "value": {
+        "django/django": 40,
+        "matplotlib/matplotlib": 34,
+        "pydata/xarray": 39,
+        "scikit-learn/scikit-learn": 60,
+        "sphinx-doc/sphinx": 44,
+        "sympy/sympy": 60
+      }
+    }
+  },
   "execution": {
     "cells_executed": {
       "basis": "the run document",
@@ -55,6 +102,33 @@
       "basis": "the image preflight, per instance id",
       "measured": true,
       "value": 276
+    }
+  },
+  "grading": {
+    "development_marked": {
+      "basis": "the run document's per-task grading records, read from each task's row.json",
+      "measured": true,
+      "value": 0
+    },
+    "graded": {
+      "basis": "the run document's per-task grading records, read from each task's row.json",
+      "measured": true,
+      "value": 0
+    },
+    "graded_by_official_grader": {
+      "basis": "the run document's per-task grading records, read from each task's row.json",
+      "measured": true,
+      "value": 0
+    },
+    "resolved": {
+      "basis": "the run document's per-task grading records, read from each task's row.json; `resolved` is the grader's verdict, never a re-score",
+      "measured": true,
+      "value": 0
+    },
+    "ungraded": {
+      "basis": "the run document's per-task grading records, read from each task's row.json",
+      "measured": true,
+      "value": 0
     }
   },
   "granularity": {
@@ -113,26 +187,29 @@
   "limits": [
     "un fournisseur script\u00e9 ne mesure ni r\u00e9solution d'un mod\u00e8le ni co\u00fbt fournisseur: this run measures the harness layer and nothing about a model's value",
     "a development run is not a Docker qualification: every row is marked qualification=development and stays out of the official index",
-    "a task whose image is absent locally is insufficient_evidence, never a task counted as attempted"
+    "a task whose image is absent locally is insufficient_evidence, never a task counted as attempted",
+    "an absent results root measures nothing: `measured` is only ever computed from an existing artefact, so a zero here is an inspected zero or a named hole"
   ],
   "marking": {
     "development_cells": {
-      "basis": "cells carrying a development marker",
-      "measured": true,
-      "value": 0
+      "measured": false,
+      "producer": "an existing results tree holding cells",
+      "reason": "the results root this report was given does not exist, so no cell directory and no row could be read: that is the absence of a run, not a run with no effect",
+      "value": null
     },
     "excluded_from_official": [],
     "official_aggregate": {
-      "reason": "no cell directory exists under the results root, so there is nothing to aggregate; this is the absence of a run, not a run with no effect",
+      "reason": "the results root this report was given does not exist, so no cell directory and no row could be read: that is the absence of a run, not a run with no effect; there is nothing to aggregate",
       "rows": {
-        "basis": "row.json files under the results root",
-        "measured": true,
-        "value": 0
+        "measured": false,
+        "producer": "an existing results tree holding row.json files",
+        "reason": "the results root this report was given does not exist, so no cell directory and no row could be read: that is the absence of a run, not a run with no effect",
+        "value": null
       },
       "verdict": "insufficient_evidence"
     }
   },
-  "mode": "development",
+  "mode": "campaign",
   "not_measured": [
     {
       "metric": "code_volume_before_after_retention",
@@ -225,15 +302,21 @@
       "section": "granularity"
     },
     {
+      "metric": "rows",
+      "producer": "an existing results tree holding row.json files",
+      "reason": "the results root this report was given does not exist, so no cell directory and no row could be read: that is the absence of a run, not a run with no effect",
+      "section": "accounting"
+    },
+    {
       "metric": "usage",
       "producer": "a run that executed a task",
-      "reason": "no row was written, so no usage was recorded",
+      "reason": "the results root this report was given does not exist, so no cell directory and no row could be read: that is the absence of a run, not a run with no effect",
       "section": "accounting"
     },
     {
       "metric": "cost",
       "producer": "a run that executed a task",
-      "reason": "no row was written, so no usage was recorded",
+      "reason": "the results root this report was given does not exist, so no cell directory and no row could be read: that is the absence of a run, not a run with no effect",
       "section": "accounting"
     },
     {
@@ -241,8 +324,36 @@
       "producer": "a paid run on a real provider with its billed model id",
       "reason": "un fournisseur script\u00e9 ne mesure ni r\u00e9solution d'un mod\u00e8le ni co\u00fbt fournisseur (spec #136); a scripted provider issues no billed model, so a vendor cost computed from it would be this report's invention",
       "section": "accounting"
+    },
+    {
+      "metric": "per_repo",
+      "producer": "one row per task, grouped by the run document's task -> repo map",
+      "reason": "the results root this report was given does not exist, so no cell directory and no row could be read: that is the absence of a run, not a run with no effect",
+      "section": "dimensions"
+    },
+    {
+      "metric": "per_cycle",
+      "producer": "the per-task `cycle` of the runner's resume state (<state_root>/<arm>/<cell>.json), joined to the rows by this report, or a `cycle` field in the row",
+      "reason": "no row and no stream row names the cycle a task ran in, so nothing this report reads can be grouped by cycle; the runner's own cycle figures are published in the run document's per-cell `delivery` block",
+      "section": "dimensions"
+    },
+    {
+      "metric": "per_language",
+      "producer": "a repo -> language table committed beside the frozen manifest (none exists), then the same per-repo grouping applied to it",
+      "reason": "NO producer: neither the frozen manifest, nor a SWE-bench row, nor any module of this repository states the language of the repository a task belongs to, so a language breakdown here would be this report's invention",
+      "section": "dimensions"
+    },
+    {
+      "metric": "development_cells",
+      "producer": "an existing results tree holding cells",
+      "reason": "the results root this report was given does not exist, so no cell directory and no row could be read: that is the absence of a run, not a run with no effect",
+      "section": "marking"
     }
   ],
+  "results": {
+    "present": false,
+    "reason": "the results root this report was given does not exist, so no cell directory and no row could be read: that is the absence of a run, not a run with no effect"
+  },
   "saturation": {
     "basis": "spec #136, decision of 8 December 2026",
     "budget_cap_chars": {
@@ -301,6 +412,297 @@
       "knowledge-only",
       "knowledge-microskills"
     ],
+    "by_repo": {
+      "django/django": [
+        "django__django-7530",
+        "django__django-10097",
+        "django__django-10554",
+        "django__django-10880",
+        "django__django-10914",
+        "django__django-10973",
+        "django__django-10999",
+        "django__django-11066",
+        "django__django-11087",
+        "django__django-11095",
+        "django__django-11099",
+        "django__django-11119",
+        "django__django-11133",
+        "django__django-11138",
+        "django__django-11149",
+        "django__django-11163",
+        "django__django-11179",
+        "django__django-11206",
+        "django__django-11211",
+        "django__django-11239",
+        "django__django-11265",
+        "django__django-11276",
+        "django__django-11292",
+        "django__django-11299",
+        "django__django-11333",
+        "django__django-11400",
+        "django__django-11433",
+        "django__django-11451",
+        "django__django-11477",
+        "django__django-11490",
+        "django__django-11532",
+        "django__django-11551",
+        "django__django-11555",
+        "django__django-11603",
+        "django__django-11728",
+        "django__django-11734",
+        "django__django-11740",
+        "django__django-11749",
+        "django__django-11790",
+        "django__django-11820"
+      ],
+      "matplotlib/matplotlib": [
+        "matplotlib__matplotlib-13989",
+        "matplotlib__matplotlib-14623",
+        "matplotlib__matplotlib-20488",
+        "matplotlib__matplotlib-20676",
+        "matplotlib__matplotlib-20826",
+        "matplotlib__matplotlib-20859",
+        "matplotlib__matplotlib-21568",
+        "matplotlib__matplotlib-22719",
+        "matplotlib__matplotlib-22865",
+        "matplotlib__matplotlib-22871",
+        "matplotlib__matplotlib-23299",
+        "matplotlib__matplotlib-23314",
+        "matplotlib__matplotlib-23412",
+        "matplotlib__matplotlib-23476",
+        "matplotlib__matplotlib-24026",
+        "matplotlib__matplotlib-24149",
+        "matplotlib__matplotlib-24177",
+        "matplotlib__matplotlib-24570",
+        "matplotlib__matplotlib-24627",
+        "matplotlib__matplotlib-24637",
+        "matplotlib__matplotlib-24870",
+        "matplotlib__matplotlib-24970",
+        "matplotlib__matplotlib-25122",
+        "matplotlib__matplotlib-25287",
+        "matplotlib__matplotlib-25311",
+        "matplotlib__matplotlib-25332",
+        "matplotlib__matplotlib-25479",
+        "matplotlib__matplotlib-25775",
+        "matplotlib__matplotlib-25960",
+        "matplotlib__matplotlib-26113",
+        "matplotlib__matplotlib-26208",
+        "matplotlib__matplotlib-26291",
+        "matplotlib__matplotlib-26342",
+        "matplotlib__matplotlib-26466"
+      ],
+      "pydata/xarray": [
+        "pydata__xarray-4879",
+        "pydata__xarray-6386",
+        "pydata__xarray-6394",
+        "pydata__xarray-6400",
+        "pydata__xarray-6461",
+        "pydata__xarray-6548",
+        "pydata__xarray-6598",
+        "pydata__xarray-6599",
+        "pydata__xarray-6601",
+        "pydata__xarray-6721",
+        "pydata__xarray-6744",
+        "pydata__xarray-6798",
+        "pydata__xarray-6804",
+        "pydata__xarray-6823",
+        "pydata__xarray-6857",
+        "pydata__xarray-6882",
+        "pydata__xarray-6889",
+        "pydata__xarray-6938",
+        "pydata__xarray-6971",
+        "pydata__xarray-6992",
+        "pydata__xarray-6999",
+        "pydata__xarray-7003",
+        "pydata__xarray-7019",
+        "pydata__xarray-7052",
+        "pydata__xarray-7089",
+        "pydata__xarray-7101",
+        "pydata__xarray-7105",
+        "pydata__xarray-7112",
+        "pydata__xarray-7120",
+        "pydata__xarray-7147",
+        "pydata__xarray-7150",
+        "pydata__xarray-7203",
+        "pydata__xarray-7229",
+        "pydata__xarray-7233",
+        "pydata__xarray-7347",
+        "pydata__xarray-7391",
+        "pydata__xarray-7393",
+        "pydata__xarray-7400",
+        "pydata__xarray-7444"
+      ],
+      "scikit-learn/scikit-learn": [
+        "scikit-learn__scikit-learn-9288",
+        "scikit-learn__scikit-learn-10297",
+        "scikit-learn__scikit-learn-10844",
+        "scikit-learn__scikit-learn-10908",
+        "scikit-learn__scikit-learn-11310",
+        "scikit-learn__scikit-learn-11578",
+        "scikit-learn__scikit-learn-12585",
+        "scikit-learn__scikit-learn-12682",
+        "scikit-learn__scikit-learn-12973",
+        "scikit-learn__scikit-learn-13124",
+        "scikit-learn__scikit-learn-13135",
+        "scikit-learn__scikit-learn-13142",
+        "scikit-learn__scikit-learn-13328",
+        "scikit-learn__scikit-learn-13439",
+        "scikit-learn__scikit-learn-13496",
+        "scikit-learn__scikit-learn-13779",
+        "scikit-learn__scikit-learn-14053",
+        "scikit-learn__scikit-learn-14087",
+        "scikit-learn__scikit-learn-14141",
+        "scikit-learn__scikit-learn-14496",
+        "scikit-learn__scikit-learn-14629",
+        "scikit-learn__scikit-learn-14894",
+        "scikit-learn__scikit-learn-14983",
+        "scikit-learn__scikit-learn-15100",
+        "scikit-learn__scikit-learn-25102",
+        "scikit-learn__scikit-learn-25232",
+        "scikit-learn__scikit-learn-25747",
+        "scikit-learn__scikit-learn-25931",
+        "scikit-learn__scikit-learn-25973",
+        "scikit-learn__scikit-learn-26194",
+        "scikit-learn__scikit-learn-26323",
+        "scikit-learn__scikit-learn-3840",
+        "scikit-learn__scikit-learn-7760",
+        "scikit-learn__scikit-learn-9274",
+        "scikit-learn__scikit-learn-10459",
+        "scikit-learn__scikit-learn-10577",
+        "scikit-learn__scikit-learn-10803",
+        "scikit-learn__scikit-learn-11496",
+        "scikit-learn__scikit-learn-11585",
+        "scikit-learn__scikit-learn-11596",
+        "scikit-learn__scikit-learn-12421",
+        "scikit-learn__scikit-learn-12758",
+        "scikit-learn__scikit-learn-12827",
+        "scikit-learn__scikit-learn-12989",
+        "scikit-learn__scikit-learn-13010",
+        "scikit-learn__scikit-learn-13046",
+        "scikit-learn__scikit-learn-13363",
+        "scikit-learn__scikit-learn-13467",
+        "scikit-learn__scikit-learn-13618",
+        "scikit-learn__scikit-learn-13628",
+        "scikit-learn__scikit-learn-13864",
+        "scikit-learn__scikit-learn-13910",
+        "scikit-learn__scikit-learn-14237",
+        "scikit-learn__scikit-learn-14464",
+        "scikit-learn__scikit-learn-14544",
+        "scikit-learn__scikit-learn-14704",
+        "scikit-learn__scikit-learn-14806",
+        "scikit-learn__scikit-learn-14999",
+        "scikit-learn__scikit-learn-23099",
+        "scikit-learn__scikit-learn-25744"
+      ],
+      "sphinx-doc/sphinx": [
+        "sphinx-doc__sphinx-7440",
+        "sphinx-doc__sphinx-7454",
+        "sphinx-doc__sphinx-7462",
+        "sphinx-doc__sphinx-7590",
+        "sphinx-doc__sphinx-7748",
+        "sphinx-doc__sphinx-7757",
+        "sphinx-doc__sphinx-7889",
+        "sphinx-doc__sphinx-7910",
+        "sphinx-doc__sphinx-7985",
+        "sphinx-doc__sphinx-8035",
+        "sphinx-doc__sphinx-8056",
+        "sphinx-doc__sphinx-8120",
+        "sphinx-doc__sphinx-8265",
+        "sphinx-doc__sphinx-8269",
+        "sphinx-doc__sphinx-8459",
+        "sphinx-doc__sphinx-8475",
+        "sphinx-doc__sphinx-8548",
+        "sphinx-doc__sphinx-8551",
+        "sphinx-doc__sphinx-8593",
+        "sphinx-doc__sphinx-8595",
+        "sphinx-doc__sphinx-8621",
+        "sphinx-doc__sphinx-8638",
+        "sphinx-doc__sphinx-8721",
+        "sphinx-doc__sphinx-9229",
+        "sphinx-doc__sphinx-9230",
+        "sphinx-doc__sphinx-9258",
+        "sphinx-doc__sphinx-9281",
+        "sphinx-doc__sphinx-9320",
+        "sphinx-doc__sphinx-9367",
+        "sphinx-doc__sphinx-9461",
+        "sphinx-doc__sphinx-9591",
+        "sphinx-doc__sphinx-9602",
+        "sphinx-doc__sphinx-9658",
+        "sphinx-doc__sphinx-9673",
+        "sphinx-doc__sphinx-9698",
+        "sphinx-doc__sphinx-9711",
+        "sphinx-doc__sphinx-10323",
+        "sphinx-doc__sphinx-10435",
+        "sphinx-doc__sphinx-10449",
+        "sphinx-doc__sphinx-10466",
+        "sphinx-doc__sphinx-10614",
+        "sphinx-doc__sphinx-10673",
+        "sphinx-doc__sphinx-11445",
+        "sphinx-doc__sphinx-11510"
+      ],
+      "sympy/sympy": [
+        "sympy__sympy-11618",
+        "sympy__sympy-12096",
+        "sympy__sympy-12419",
+        "sympy__sympy-12481",
+        "sympy__sympy-12489",
+        "sympy__sympy-13031",
+        "sympy__sympy-13091",
+        "sympy__sympy-13372",
+        "sympy__sympy-13480",
+        "sympy__sympy-13551",
+        "sympy__sympy-13615",
+        "sympy__sympy-13647",
+        "sympy__sympy-13757",
+        "sympy__sympy-13798",
+        "sympy__sympy-13852",
+        "sympy__sympy-13877",
+        "sympy__sympy-13878",
+        "sympy__sympy-13974",
+        "sympy__sympy-14248",
+        "sympy__sympy-14531",
+        "sympy__sympy-14711",
+        "sympy__sympy-14976",
+        "sympy__sympy-15017",
+        "sympy__sympy-15345",
+        "sympy__sympy-15349",
+        "sympy__sympy-15599",
+        "sympy__sympy-15809",
+        "sympy__sympy-15875",
+        "sympy__sympy-15976",
+        "sympy__sympy-16450",
+        "sympy__sympy-16597",
+        "sympy__sympy-16766",
+        "sympy__sympy-16792",
+        "sympy__sympy-16886",
+        "sympy__sympy-17139",
+        "sympy__sympy-17318",
+        "sympy__sympy-17630",
+        "sympy__sympy-17655",
+        "sympy__sympy-18189",
+        "sympy__sympy-18763",
+        "sympy__sympy-11862",
+        "sympy__sympy-11989",
+        "sympy__sympy-13259",
+        "sympy__sympy-13265",
+        "sympy__sympy-13301",
+        "sympy__sympy-13988",
+        "sympy__sympy-14308",
+        "sympy__sympy-15225",
+        "sympy__sympy-15304",
+        "sympy__sympy-15555",
+        "sympy__sympy-15586",
+        "sympy__sympy-16781",
+        "sympy__sympy-17194",
+        "sympy__sympy-17313",
+        "sympy__sympy-17340",
+        "sympy__sympy-17394",
+        "sympy__sympy-18199",
+        "sympy__sympy-18256",
+        "sympy__sympy-18477",
+        "sympy__sympy-19201"
+      ]
+    },
     "cells": 72,
     "manifest": "docs/benchmark/te-workload-136/manifest.json",
     "order": [

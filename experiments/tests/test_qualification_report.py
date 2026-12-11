@@ -11,6 +11,7 @@ import pytest
 
 from te_harness import four_arm_qualification as qualification
 from te_harness import qualification_report as report
+from te_harness.documents import DocumentRefusal
 
 TRACE = "transcript.jsonl"
 
@@ -109,9 +110,13 @@ def test_every_figure_is_either_measured_or_a_named_hole(tmp_path):
     """No bare number, no bare null: `measured` is always present, and a hole names a producer."""
     _cell(tmp_path, "baseline--development", "django_s0",
           rows=[{"instance": "django__django-7530", "qualification": "development"}])
-    document = report.build(str(tmp_path))
+    document = report.build(str(tmp_path), {"grading": {"graded": 1, "ungraded": 0,
+                                                        "graded_by_official_grader": 1,
+                                                        "resolved": 0,
+                                                        "development_marked": 1}})
     seen = 0
-    for section in ("saturation", "granularity", "accounting", "execution"):
+    holes = set()
+    for section in report.SECTIONS:
         for name, item in document[section].items():
             if not isinstance(item, dict) or "measured" not in item:
                 continue
@@ -122,14 +127,14 @@ def test_every_figure_is_either_measured_or_a_named_hole(tmp_path):
             else:
                 assert item["value"] is None, name
                 assert item["reason"], name
-    assert seen >= 15
-    # And the collected list of holes agrees with the sections it came from.
-    holes = document["not_measured"]
-    assert holes and all(hole["reason"] for hole in holes)
-    assert {hole["metric"] for hole in holes} <= {
-        name for section in ("saturation", "granularity", "accounting", "execution")
-        for name, item in document[section].items()
-        if isinstance(item, dict) and item.get("measured") is False}
+                holes.add(name)
+    assert seen >= 20
+    # And the collected list of holes is exactly the sections' own holes: every section this
+    # document publishes is walked by `_holes`, so a new figure cannot hide beside them.
+    collected = document["not_measured"]
+    assert collected and all(hole["reason"] for hole in collected)
+    assert {hole["metric"] for hole in collected} == holes
+    assert {hole["section"] for hole in collected} <= set(report.SECTIONS)
 
 
 # --- granularity -----------------------------------------------------------------------------
@@ -238,6 +243,163 @@ def test_no_row_means_no_usage_rather_than_a_zero(tmp_path):
     assert accounting["rows"]["value"] == 0
     assert accounting["usage"]["measured"] is False
     assert accounting["usage"]["value"] is None
+
+
+# --- an absent tree is not a tree of zeros ----------------------------------------------------
+
+def test_an_absent_results_root_measures_nothing_rather_than_zero(tmp_path):
+    """#159: `measured` means computed from an existing artefact, everywhere in the report.
+
+    The results root this document was built over does not exist. That is the same fact the
+    aggregate calls "the absence of a run", so a row count over it cannot be a measurement of
+    zero in one section and an absence in the next.
+    """
+    absent = str(tmp_path / "never-written")
+    document = report.build(absent)
+    assert document["results"]["present"] is False
+    assert document["accounting"]["rows"]["measured"] is False
+    assert document["accounting"]["rows"]["value"] is None
+    assert "does not exist" in document["accounting"]["rows"]["reason"]
+    assert document["marking"]["development_cells"]["measured"] is False
+    assert document["marking"]["official_aggregate"]["rows"]["measured"] is False
+    assert "absence of a run" in document["marking"]["official_aggregate"]["reason"]
+    # And the holes list names them, so nobody has to grep for `measured: false`.
+    holes = {(hole["section"], hole["metric"]) for hole in document["not_measured"]}
+    assert ("accounting", "rows") in holes
+    assert ("marking", "official_aggregate") not in holes      # the aggregate is a verdict
+
+
+def test_an_existing_empty_results_root_is_inspected_and_measured_as_zero(tmp_path):
+    """The other side of the rule: an empty tree WAS inspected, so its zero is a measurement."""
+    document = report.build(str(tmp_path))
+    assert document["results"]["present"] is True
+    assert document["accounting"]["rows"] == {"measured": True, "value": 0,
+                                              "basis": document["accounting"]["rows"]["basis"]}
+    assert document["marking"]["development_cells"]["measured"] is True
+    assert document["marking"]["development_cells"]["value"] == 0
+
+
+def test_an_unreadable_row_is_refused_rather_than_read_as_an_absent_one(tmp_path):
+    """An unreadable file is not an absent one (`pinned_exports` refuses the same way)."""
+    cell_dir = _cell(tmp_path, "baseline", "django_s0", development=False,
+                     rows=[{"instance": "django__django-7530", "resolved": True}])
+    row = os.path.join(cell_dir, sorted(os.listdir(cell_dir))[0], "row.json")
+    with open(row, "w", encoding="utf-8") as handle:
+        handle.write('{"instance": "django__django-7530", "resol')      # truncated write
+    with pytest.raises(DocumentRefusal) as raised:
+        report.cells_of(str(tmp_path))
+    assert raised.value.code in ("malformed-document", "unreadable-document")
+    with pytest.raises(DocumentRefusal):
+        report.build(str(tmp_path))
+
+
+# --- the two dimensions spec #136 names and the report did not have ---------------------------
+
+def test_per_repository_and_per_language_are_published_dimensions(tmp_path):
+    """#136 asks to measure "par cycle, dépôt et langage": each is a line, never a silence."""
+    document = report.build(str(tmp_path))
+    dimensions = document["dimensions"]
+    assert dimensions["per_repo"]["measured"] is False
+    assert "repo" in dimensions["per_repo"]["producer"]
+    assert dimensions["per_language"]["measured"] is False
+    assert "NO producer" in dimensions["per_language"]["reason"]
+    assert "language" in dimensions["per_language"]["producer"]
+    assert dimensions["per_cycle"]["measured"] is False
+    assert dimensions["per_cycle"]["producer"]
+    holes = {(hole["section"], hole["metric"]) for hole in document["not_measured"]}
+    assert ("dimensions", "per_repo") in holes
+    assert ("dimensions", "per_language") in holes
+    assert ("dimensions", "per_cycle") in holes
+
+
+def test_per_repository_figures_are_measured_from_rows_and_the_frozen_task_to_repo_map(tmp_path):
+    _cell(tmp_path, "baseline", "django_s0", development=False,
+          rows=[{"instance": "django__django-7530", "resolved": True},
+                {"instance": "django__django-10097", "resolved": False}])
+    _cell(tmp_path, "baseline", "sympy_s0", development=False,
+          rows=[{"instance": "sympy__sympy-11618", "resolved": True}])
+    run_document = {"selection": {"by_repo": {"django/django": ["django__django-7530",
+                                                               "django__django-10097"],
+                                              "sympy/sympy": ["sympy__sympy-11618"]}}}
+    dimensions = report.build(str(tmp_path), run_document)["dimensions"]
+    assert dimensions["per_repo"]["measured"] is True
+    assert dimensions["per_repo"]["value"] == {
+        "django/django": {"rows": 2, "resolved": 1, "tasks": 2},
+        "sympy/sympy": {"rows": 1, "resolved": 1, "tasks": 1}}
+    # The selection counts are a measurement of the FROZEN document, not of a run.
+    assert dimensions["selection_tasks"]["value"] == {"django/django": 2, "sympy/sympy": 1}
+    # Language has no producer in this repository, whatever the rows say.
+    assert dimensions["per_language"]["measured"] is False
+
+
+# --- grading, and the verdict the run document carries ----------------------------------------
+
+def test_the_grading_figures_come_from_the_run_document_or_are_a_named_hole(tmp_path):
+    empty = report.build(str(tmp_path))
+    assert empty["grading"]["graded"]["measured"] is False
+    assert "run document" in empty["grading"]["graded"]["reason"]
+    document = report.build(str(tmp_path), {"grading": {"tasks_read": 2, "graded": 2,
+                                                        "ungraded": 0,
+                                                        "graded_by_official_grader": 2,
+                                                        "stated_only": 0, "resolved": 1,
+                                                        "development_marked": 0}})
+    assert document["grading"]["graded"] == {"measured": True, "value": 2,
+                                             "basis": document["grading"]["graded"]["basis"]}
+    assert document["grading"]["resolved"]["value"] == 1
+    assert document["grading"]["graded_by_official_grader"]["value"] == 2
+
+
+def test_the_report_carries_the_run_documents_campaign_verdict_and_its_reasons(tmp_path):
+    """A qualification is decided by the runner's evidence; the report states it, never guesses."""
+    document = report.build(str(tmp_path), {
+        "campaign_qualified": False,
+        "campaign_reasons": [{"code": "images-absent", "detail": "276 task image(s) …"}]})
+    assert document["campaign_qualified"] is False
+    assert [reason["code"] for reason in document["campaign_reasons"]] == ["images-absent"]
+
+    qualified = report.build(str(tmp_path), {"campaign_qualified": True,
+                                             "campaign_reasons": []})
+    assert qualified["campaign_qualified"] is True, \
+        "the report is capable of publishing a qualified campaign"
+    assert qualified["campaign_reasons"] == []
+
+
+def test_a_development_marked_cell_withholds_the_qualification_the_run_claimed(tmp_path):
+    """Two documents that can disagree are made to agree here, in the refusing direction."""
+    _cell(tmp_path, "baseline--development", "django_s0",
+          rows=[{"instance": "django__django-7530", "resolved": True,
+                 "qualification": "development"}])
+    document = report.build(str(tmp_path), {"campaign_qualified": True,
+                                            "campaign_reasons": []})
+    assert document["campaign_qualified"] is False
+    assert "development-rows" in [reason["code"] for reason in document["campaign_reasons"]]
+
+
+def test_a_report_built_without_a_run_document_is_not_qualified_and_says_why(tmp_path):
+    document = report.build(str(tmp_path))
+    assert document["campaign_qualified"] is False
+    assert [reason["code"] for reason in document["campaign_reasons"]] == ["no-run-document"]
+
+
+# --- the committed documents must regenerate from the committed inputs ------------------------
+
+_COMMITTED = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))), "docs", "benchmark", "qualification-159")
+
+
+def test_the_committed_report_is_reproducible_from_the_committed_run_document(tmp_path):
+    """#159: a published figure a reader cannot regenerate is a figure they have to trust."""
+    run_path = os.path.join(_COMMITTED, "qualification-run.json")
+    report_path = os.path.join(_COMMITTED, "report.json")
+    if not (os.path.exists(run_path) and os.path.exists(report_path)):   # pragma: no cover
+        pytest.skip("the #159 package is not in this checkout")
+    run_document = report.documents.read(run_path)
+    genuine = report.documents.read(report_path)
+    absent = str(tmp_path / "no-tree-here")
+    regenerated = report.build(absent, run_document)
+    assert report.render(regenerated) == report.render(genuine)
+    assert genuine["campaign_qualified"] is False
+    assert genuine["campaign_reasons"], "a refusal with no reason is not a finding"
 
 
 # --- the synthetic cell, end to end ----------------------------------------------------------

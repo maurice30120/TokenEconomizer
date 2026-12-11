@@ -577,7 +577,7 @@ def _driver_with_env(results_root, tasks_file, probe_file, probe_dir, *extra):
     bootstrap = ("import sys; from unittest.mock import patch; "
                  f"sys.path.insert(0, {os.path.dirname(DRIVER)!r}); "
                  "import run_experiment as driver; "
-                 "guard = patch.object(driver, 'require_qualified_lane'); "
+                 "guard = patch.object(driver, 'gate_qualified_lane'); "
                  "guard.start(); driver.main()")
     cmd = [sys.executable, "-c", bootstrap, "--arm", "knowledge-only", "--agent", "claude",
            "--repo", REPO, "--seed", "0", "--adapter", "webbench",
