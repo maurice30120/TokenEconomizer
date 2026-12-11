@@ -119,6 +119,11 @@ ON_FAIL="${ON_FAIL:-continue}"
 # rows marked qualification=development under <arm>--development, and excluded from the
 # official index. It is NOT a Docker qualification, it opens no campaign, and it relaxes no
 # prerequisite, no isolation rule and no budget.
+# The plan document is named ONCE, and both halves read it: the launcher's gate, and every
+# driver call it makes. A launcher that checked one document and launched against another
+# would be the second answer this ticket forbids.
+CAMPAIGN_PLAN_ARGS=()
+[[ -n "${CAMPAIGN_PLAN:-}" ]] && CAMPAIGN_PLAN_ARGS=(--campaign-plan "$CAMPAIGN_PLAN")
 MODE="${MODE:-campaign}"
 case "$MODE" in
   campaign)     DEVELOPMENT_ARGS=(); QUAL_MODE="--campaign"; PLAN_MODE="--campaign" ;;
@@ -353,7 +358,7 @@ for line in "${PLAN[@]}"; do
       --arm "$arm" --agent "$AGENT" --repo "$repo" --seed "$seed" --limit "$LIMIT" \
       --adapter "$DOMAIN" --tasks-file "$TASKS_FILE" "${WORKLOAD_ARGS[@]}" \
       --results-root "$DEST" --runner "$RUNNER" "${PROTOCOL_ARGS[@]}" \
-      "${DEVELOPMENT_ARGS[@]}" \
+      "${DEVELOPMENT_ARGS[@]}" "${CAMPAIGN_PLAN_ARGS[@]}" \
       --model "$MODEL" --optimizer-model "$AGENT" --fresh "${RESTART_ARGS[@]}"; then
     RAN=$((RAN + 1))
   else

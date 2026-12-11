@@ -329,6 +329,7 @@ def write_development_marker(arm_root, arm, repo, seed, agent, runner, protocol=
     """
     from te_bench import qualification
 
+    matrix_path = os.environ.get(qualification.MATRIX_ENV) or qualification.MATRIX_PATH
     decision = qualification.decide(agent=agent, runner=runner,
                                     configuration=lane_configuration(protocol),
                                     campaign=True, development=True)
@@ -338,7 +339,7 @@ def write_development_marker(arm_root, arm, repo, seed, agent, runner, protocol=
         "lane": decision.lane,
         "code": decision.code,
         "detail": decision.detail,
-        "matrix": os.path.basename(qualification.MATRIX_PATH),
+        "matrix": os.path.basename(matrix_path),
         "arm": arm, "repo": repo, "seed": seed,
         "note": ("a development run is not a Docker qualification and not a campaign row: it "
                  "is excluded from the official index (aggregate.py) unless asked for"),

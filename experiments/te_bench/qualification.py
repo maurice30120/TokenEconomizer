@@ -380,9 +380,9 @@ class Matrix:
         """
         lane = lane if isinstance(lane, Lane) else Lane.parse(lane)
 
-        def refuse(message, code, key, convertible=False):
+        def refuse(message, code, key):
             raise QualificationRefusal(message, code=code, lane=key,
-                                       development=development and convertible)
+                                       development=development and code in DEVELOPMENT_CODES)
 
         if lane.synthetic:
             refuse(
@@ -412,12 +412,11 @@ class Matrix:
                 refuse(
                     f"smoke-only: lane {row.lane!r} is proven by a smoke run "
                     f"({row.conversations} conversation(s) per task) and a campaign is a "
-                    f"bigger claim than the proof. {row.note}", "smoke-only", row.lane,
-                    convertible=True)
+                    f"bigger claim than the proof. {row.note}", "smoke-only", row.lane)
             refuse(
                 f"unqualified-lane: lane {row.lane!r} has no proof in the Docker perimeter"
                 + (f" (tracker {row.tracker})" if row.tracker else "")
-                + f". {row.note}", "unqualified-lane", row.lane, convertible=True)
+                + f". {row.note}", "unqualified-lane", row.lane)
         missing = row.missing()
         if missing:
             name = next(iter(missing))
@@ -438,7 +437,7 @@ class Matrix:
                 f"no-campaign: lane {row.lane!r} is qualified for a RUN, not for a campaign. "
                 f"The #136 workload, full parity of the Docker perimeter and the budget are "
                 f"separate gates (#148 does not open them), and a row flips `campaign` only "
-                f"with its own proof", "no-campaign", row.lane, convertible=True)
+                f"with its own proof", "no-campaign", row.lane)
         return row
 
     def decide(self, lane, campaign=False, pins="unset", development=False):

@@ -500,6 +500,20 @@ def test_a_smoke_proven_lane_is_development_exercisable_and_still_refused_as_a_c
     assert loose.development is True and loose.code == "smoke-only" and not loose
 
 
+def test_only_the_not_qualified_refusals_are_converted_by_development():
+    """The list IS the contract: widening it would turn a missing lane into a mode.
+
+    `synthetic-runner` says no agent runs, `no-qualification` says nobody described the lane,
+    `ambiguous-lane` says two rows claim it and `no-parity` says the versions moved. A
+    development run can exercise none of those -- it changes WHICH question is answered, never
+    whether the checks run.
+    """
+    assert q.DEVELOPMENT_CODES == ("smoke-only", "unqualified-lane", "no-campaign")
+    for code in ("synthetic-runner", "no-qualification", "ambiguous-lane", "no-parity",
+                 "bad-matrix", "no-docker", "unregistered-hooks"):
+        assert code not in q.DEVELOPMENT_CODES, code
+
+
 @pytest.mark.parametrize("lane, code", [
     # No row at all: a development run cannot attest a lane nobody described.
     ("noise/te_harness.swebench:make_runner/historical-no-plugin", "no-qualification"),

@@ -252,22 +252,25 @@ def test_every_entry_point_takes_its_mode_from_the_same_flag():
     planner = open(os.path.join(SCRIPTS, "sweep_plan.py"), encoding="utf-8").read()
     env_sh = open(os.path.join(SCRIPTS, "launch", "_env.sh"), encoding="utf-8").read()
     sweep = open(os.path.join(SCRIPTS, "launch", "main_sweep.sh"), encoding="utf-8").read()
-    assert '"--development"' in driver, driver[:0]
-    assert '"--development"' in planner
+    for name, text in (("driver", driver), ("planner", planner)):
+        assert '"--development"' in text, f"{name} takes no --development"
     assert "--development" in env_sh and "te_check_qualification" in env_sh
-    assert "--development" in sweep
-    for text in (driver, planner, env_sh, sweep):
-        assert "te_bench.qualification" in text or "te_bench/qualification" in text
-        assert "campaign_plan" in text
+    assert "te_check_campaign_plan" in env_sh, "the shell half has no plan gate"
+    assert "--development" in sweep and "te_check_campaign_plan" in sweep
+    for name, text in (("driver", driver), ("planner", planner), ("_env.sh", env_sh),
+                       ("main_sweep.sh", sweep)):
+        assert "te_bench.qualification" in text or "te_bench/qualification" in text, name
+        assert "campaign_plan" in text, name
 
 
-def test_the_driver_and_the_planner_mark_development_results_in_the_same_directory():
-    """The mark is the same string everywhere, or a report cannot filter on it."""
-    driver = open(os.path.join(SCRIPTS, "run_experiment.py"), encoding="utf-8").read()
-    aggregate = open(os.path.join(SCRIPTS, "aggregate.py"), encoding="utf-8").read()
-    mark = "development"
-    assert 'DEVELOPMENT = "development"' in driver
-    assert 'DEVELOPMENT = "development"' in aggregate
+def test_the_driver_and_the_index_share_one_spelling_of_the_mark():
+    """The mark is the same value everywhere, or a report cannot filter on it."""
+    driver, aggregate = _driver(), _aggregate()
+    assert driver.DEVELOPMENT == aggregate.DEVELOPMENT == "development"
+    assert aggregate.is_development_arm("baseline--development")
+    assert aggregate.is_development_arm("baseline--warm-stock-v1--development")
+    assert not aggregate.is_development_arm("baseline")
+    assert not aggregate.is_development_arm("baseline--warm-stock-v1")
 
 
 # ---- the marking, and the exclusion it buys ---------------------------------------------

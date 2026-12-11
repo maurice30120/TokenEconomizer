@@ -651,10 +651,15 @@ def test_a_scope_that_is_not_the_four_arms_in_frozen_order_authorizes_nothing():
 
 
 def test_a_scope_that_is_not_seed_zero_authorizes_nothing():
-    for seeds in ([1], [0, 1, 2], []):
+    """One seed, the first one. Three seeds are the campaign, and #160 owns its values."""
+    for seeds in ([1], [0, 1, 2], [2]):
         verdict = c.assess(_put(_plan(), "scope.seeds", seeds))
-        assert verdict.verdict in (c.REFUSED, c.INCOMPLETE), seeds
-        assert ("scope-not-seed-zero" in _codes(verdict)) if seeds else True
+        assert verdict.verdict == c.REFUSED, seeds
+        assert "scope-not-seed-zero" in _codes(verdict), seeds
+    # An EMPTY scope is a gap, not a refusal: nothing was decided, so nothing is contradicted.
+    verdict = c.assess(_put(_plan(), "scope.seeds", []))
+    assert verdict.verdict == c.INCOMPLETE
+    assert "scope.seeds" in _where(verdict)
 
 
 def test_a_scope_that_runs_more_than_one_conversation_per_task_is_refused():
