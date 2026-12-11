@@ -16,8 +16,8 @@ the execution this document describes spend money?** Four verdicts, never a bool
 * `inconsistent` -- the document contradicts itself: a threshold with no analysis method, which
   cannot be frozen because it cannot be interpreted;
 * `refused` -- the document makes a claim the campaign may not run on: a threshold recorded
-  after observations exist, no reference control, no cap (or a zero or negative one), a resume
-  condition that names no version;
+  after observations exist, a freeze date nobody can read, no reference control, no cap (or a
+  zero or negative one), a resume condition that names no version;
 * `approved` -- every required field is filled in, every rule holds, and the plan authorizes
   the execution it describes, within its own cap.
 
@@ -554,27 +554,46 @@ def _threshold_without_method(document, findings):
             f"thresholds, the avoided-work gain and the method together, before the real calls")
 
 
+def _freeze_unreadable(document, findings):
+    """A date nobody can read is not a date ordered wrongly, and it gets its own code.
+
+    Two different violations used to share one name, which made a report unable to say which
+    one it had found: an unreadable date cannot be *shown* to precede anything, while
+    `threshold-recorded-after-observations` says a readable freeze came too late. The first is
+    about the document's form, the second about its ordering, so each keeps a name a reader can
+    look up -- and neither is reported as the other.
+
+    Only the two dates in the document are read -- nothing here asks a clock.
+    """
+    frozen = read(document, "analysis.frozen_at")
+    if not vacancy(frozen) and _instant(_text(frozen)) is None:
+        return (f"analysis.frozen_at {frozen!r} is not an ISO-8601 date, so the freeze cannot "
+                f"be verified before an execution")
+    observed = read(document, "observations.first_at")
+    if not vacancy(observed) and _instant(_text(observed)) is None:
+        return (f"observations.first_at {observed!r} is not an ISO-8601 date, so no freeze can "
+                f"be shown to precede it")
+    return None
+
+
 def _frozen_after_evidence(document, findings):
     """The freeze must precede the evidence it is supposed to be blind to.
 
-    Only the two dates in the document are compared -- nothing here reads a clock. A freeze that
-    cannot be read as a date cannot be shown to precede anything either, so it is refused the
-    same way: "we froze it at some point" is the claim the spec forbids.
+    The ORDERING violation, and only it: a readable freeze at or after the first observation,
+    or no freeze at all beside observations that exist. An unreadable date belongs to
+    `_freeze_unreadable` -- a document with an unreadable freeze is refused there, and this
+    rule stays silent rather than reporting a comparison it could not make.
     """
     frozen = read(document, "analysis.frozen_at")
-    when = None
-    if not vacancy(frozen):
-        when = _instant(_text(frozen))
-        if when is None:
-            return (f"analysis.frozen_at {frozen!r} is not an ISO-8601 date, so the freeze "
-                    "cannot be verified before an execution")
+    when = None if vacancy(frozen) else _instant(_text(frozen))
+    if not vacancy(frozen) and when is None:
+        return None                       # unreadable: `_freeze_unreadable` says so, by name
     observed = read(document, "observations.first_at")
     if vacancy(observed):
         return None                       # a readable freeze needs no comparison yet
     evidence = _instant(_text(observed))
     if evidence is None:
-        return (f"observations.first_at {observed!r} is not an ISO-8601 date, so no freeze can "
-                f"be shown to precede it")
+        return None                       # ditto: an unreadable observation has its own code
     if vacancy(frozen):
         return ("observations already exist and analysis.frozen_at records no freeze: #151 "
                 "forbids deciding a threshold after observing the results")
@@ -621,6 +640,7 @@ CHECKS = (
           _scope_not_one_conversation),
     Check("scope-order-mismatch", REFUSED, "scope.order", _scope_order_mismatch),
     Check("threshold-without-method", INCONSISTENT, "analysis.method", _threshold_without_method),
+    Check("threshold-freeze-unreadable", REFUSED, "analysis.frozen_at", _freeze_unreadable),
     Check("threshold-recorded-after-observations", REFUSED, "analysis.frozen_at",
           _frozen_after_evidence),
     Check("reference-control-changed", REFUSED, "reference_control", _reference_control_changed),

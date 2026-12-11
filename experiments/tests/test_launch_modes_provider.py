@@ -374,7 +374,9 @@ def test_the_plan_cases_the_ticket_names_all_authorize_nothing(tmp_path):
     unreadable["analysis"]["frozen_at"] = "date invalide"
     done = _run_plan(tmp_path, json.dumps(unreadable), "unreadable.json")
     assert done.returncode == 1, done.stdout + done.stderr
-    assert "threshold-recorded-after-observations" in done.stdout + done.stderr
+    assert "threshold-freeze-unreadable" in done.stdout + done.stderr
+    assert "threshold-recorded-after-observations" not in done.stdout + done.stderr, \
+        "an unreadable date is reported under its own code, not as an ordering failure"
 
     # (3) the plan of #151 as it was: complete but with neither an estimate nor a scope.
     bare = _plan_document(campaign_plan.plugin_version())

@@ -85,7 +85,7 @@ reste une décision du mainteneur.
 | `approved` | tous les champs requis sont remplis, toutes les règles tiennent | **oui**, dans le plafond du plan |
 | `incomplete` | un champ requis est absent, nul, vide, ou tient encore un marqueur de brouillon | non — n'autorise rien |
 | `inconsistent` | le document se contredit : un seuil sans méthode d'analyse | non — n'autorise rien |
-| `refused` | le document porte une prétention sur laquelle la campagne ne peut pas partir : plafond absent ou nul, aucun contrôle de référence, reprise non nommée, seuil enregistré après des observations | non — n'autorise rien |
+| `refused` | le document porte une prétention sur laquelle la campagne ne peut pas partir : plafond absent ou nul, aucun contrôle de référence, reprise non nommée, seuil enregistré après des observations, date de gel illisible | non — n'autorise rien |
 
 L'ordre de priorité est `refused` > `inconsistent` > `incomplete`. Un refus n'est jamais
 requalifié en « simple manque » parce qu'un autre champ manque aussi : combler les autres champs
@@ -159,7 +159,8 @@ lecteur grep de la même façon, et trace à une phrase de #151 de la même mani
 | `scope-not-one-conversation` | `refused` | `scope.conversations_per_task` n'est pas exactement `1` | #157 : « protocole d'une conversation par tâche sans retry » ; #154 |
 | `scope-order-mismatch` | `refused` | l'ordre figé n'exécute pas exactement les cellules que le périmètre déclare, dans cet ordre | #157 : « ordre figé » |
 | `threshold-without-method` | `inconsistent` | `analysis.resolution_margin` ou `analysis.avoided_work_gain` fixe un seuil sans `analysis.method` | Analyse prédéfinie : « les seuils **et** la méthode d'analyse », à proposer ensemble |
-| `threshold-recorded-after-observations` | `refused` | `analysis.frozen_at` n'est pas strictement antérieur à `observations.first_at`, ou n'est pas une date lisible, même avant toute observation | « Ne pas décider ces seuils après observation des résultats » |
+| `threshold-freeze-unreadable` | `refused` | `analysis.frozen_at` — ou `observations.first_at` — n'est pas une date ISO-8601 lisible : le gel ne peut être démontré antérieur à quoi que ce soit | « Ne pas décider ces seuils après observation des résultats » ; « puis les figer après validation » |
+| `threshold-recorded-after-observations` | `refused` | `analysis.frozen_at` est lisible mais n'est pas strictement antérieur à `observations.first_at`, ou aucun gel n'est enregistré alors que des observations existent | « Ne pas décider ces seuils après observation des résultats » |
 | `reference-control-changed` | `refused` | `digest_unchanged` ou `prompt_unchanged` n'est pas `true` | Référence avant optimisation : « digest et prompt inchangés » |
 | `resume-without-versions` | `refused` | la condition de reprise ne cite aucune des versions enregistrées (elles-mêmes, à l'identique) | « Reprise explicitement nommée et refusée en cas d'incompatibilité » |
 

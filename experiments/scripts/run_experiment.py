@@ -922,14 +922,6 @@ def main():
             print("[restart] the series starts from task 0 with empty state; the old "
                   "trials stay on disk, outside the compared trajectory")
 
-    if args.development:
-        # Beside the rows, before the first one exists: what authorized this cell (#157).
-        # After --restart archived the old root, so the marker describes THIS run.
-        marker = write_development_marker(arm_root, args.arm, args.repo or repo_tag, args.seed,
-                                          args.agent, args.runner, protocol=protocol)
-        print(f"!! [development] marked -> {marker} (qualification={DEVELOPMENT}, not "
-              f"campaign-qualified)", file=sys.stderr)
-
     if warm:
         # The stock gate fires BEFORE any runner is built (a paid preflight must not run
         # for a measurement that will not happen): a zero, invalid or unrelated stock
@@ -989,6 +981,17 @@ def main():
                             repo=args.repo, seed=args.seed, seed_tree=args.seed_tree)
 
     stream_path = os.path.join(streams_dir, f"{repo_tag}__{mode}__stream.jsonl")
+    if args.development:
+        # Here, and not a line earlier: what authorized this cell (#157) is written only
+        # once the cell is ADMITTED -- the qualification gate, the plan gate, the Knowledge
+        # channel, the comparative protocol and the task list have all passed. A run that
+        # was refused in development mode therefore leaves no marker claiming it happened;
+        # the announcement on stderr is the refusal's own record, and the marker is the
+        # execution's.
+        marker = write_development_marker(arm_root, args.arm, args.repo or repo_tag, args.seed,
+                                          args.agent, args.runner, protocol=protocol)
+        print(f"!! [development] marked -> {marker} (qualification={DEVELOPMENT}, not "
+              f"campaign-qualified)", file=sys.stderr)
     n_resolved = 0
     try:
         with open(stream_path, "w", encoding="utf-8") as stream:
