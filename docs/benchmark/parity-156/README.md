@@ -30,7 +30,7 @@ never a harness-side approximation.
 | **Cadence** — 5 finished conversations per tick on the benchmark, 3 as the product default | `mechanism_arms.PROPOSE_EVERY` / `KNOWLEDGE`, and ADR-0006's revision | **declared divergence, not a parity claim** |
 | **Captures** — what the two paths store from a tool call | harness side only (`attest_attempt`, ADR-0005) | **partial** |
 | **Isolated state and resume** | `docker_native.series` (container lanes) | **not compared** |
-| **Native lifecycle** — `fold_session` + hook over the same inputs | — | **not compared** |
+| **Native lifecycle** — `fold_session` + `hook.run` over the same transcript, the same proposer answer and the same tool call | `test_plugin_lifecycle_parity.py` (4 tests: same admitted contract, same delivered text, a naming-nothing call, two isolated state roots) | asserted |
 
 ## The three "no delivery" cases
 
@@ -47,15 +47,36 @@ now three distinct facts:
 A refused launch is a fourth case and lives elsewhere: a runner that does not name the relay is
 refused before the first task (`te_bench/comparative.py`, code `no-knowledge-relay`).
 
+## The native lifecycle, compared
+
+`test_plugin_lifecycle_parity.py` runs both lifecycles on one transcript
+(`bench_series.write_task_transcript`), one proposer answer and one tool call, offline:
+
+- the fact each side admits carries the **same claim, the same proofs and the same provenance**,
+  and that proof verifies in the tree the read happened in;
+- after that read, the block the plugin answers (`hookSpecificOutput.additionalContext`) is the
+  **same text** the arm hands back through `knowledge_after_tool`;
+- a call that names nothing is asked once, counted, and answered with nothing on both sides;
+- two plugin state roots that see the same checkout share nothing: the second delivers nothing
+  and never creates a stock.
+
+The plugin's settings are its own (`<TOKENECONOMIZER_HOME>/config.json`, flat JSON --
+`knowledge`, `microskills`, `microskills_propose_every`), and each test reads them back before
+comparing, so "both learned nothing" cannot pass as parity.
+
 ## Explicit gaps
 
-1. **The native lifecycle is not driven in the comparison.** The parity tests compare the
-   product's *components* over a snapshot of harness state. Nothing yet runs the plugin's own
-   `fold_session` + `hook.run` over the same transcript and the same proposer answer. A probe
-   (`/private/tmp/te-spec154/probe_plugin_lifecycle.py`) established that this is drivable
-   offline — `LiveContext.build` + `fold_session` + `hook.run` work with `claude_call` canned,
-   a session record and the benchmark's own transcript — but the fixture is not written, so the
-   end-to-end claim is not made.
+1. **The stored id is not comparable, by construction.** Admission mints a fresh uuid4 per
+   admission (`knowledge.distiller._admit_knowledge`), so the proposed id is kept by neither
+   side; the comparable identity is the claim and its contract, which is what is compared.
+2. **The cadence is not comparable as a number.** The plugin counts finished sessions (default
+   3), the arm counts tasks (5), and ADR-0006 keeps the two apart on purpose. Each side is set
+   to reach exactly one tick on the stream compared, and what is compared is that tick's
+   product, never its position.
+3. **The attempt counter has no plugin counterpart.** `knowledge_after_tool_calls` is a harness
+   row field; the plugin returns before touching the session when a call names nothing, so it
+   persists no equivalent. The count is taken at the seam both sides share, the product's own
+   mention detection.
 2. **Captures are compared on one side.** The harness attests an attempt tree (ADR-0005); the
    plugin's capture path is exercised by its own tests, not against the harness's on the same
    bytes.
@@ -70,6 +91,10 @@ refused before the first task (`te_bench/comparative.py`, code `no-knowledge-rel
 
 ## Status
 
-#156 is **not complete**: the criteria above are asserted or declared, but a parity claim
-between the two full paths still needs gap 1. Nothing here changes the product, and no call was
-paid for.
+#156's criteria are now met on the facts the two paths can share: selection and admission,
+contract, effective delivery, the three "no delivery" cases, costs, isolated state and the
+native lifecycle are asserted; cadence is a declared divergence, and the three limits above are
+stated rather than papered over. The transport still differs by design -- the historical block
+travels through each CLI's own hook and the harness relay, the plugin answers in-process -- and
+that is the one difference no test here could close. Nothing here changes the product, and no
+call was paid for.
