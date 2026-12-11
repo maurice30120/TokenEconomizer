@@ -1,0 +1,151 @@
+{
+  "instance": "django__django-7530",
+  "repo": "django/django",
+  "model": "fake",
+  "agent": "vibe",
+  "arm": "baseline",
+  "graded": true,
+  "resolved": true,
+  "attested": true,
+  "initial_code": {
+    "instance": "django__django-7530",
+    "base_commit": "f8fab6f90233c7114d642dfe01a4e6d4cb14ee7d",
+    "head": "08b782086fecd4a72cb9a49a23c7d0264c80f5fc",
+    "ancestor": true,
+    "files_in_diff": 0,
+    "content_moved": 0,
+    "clean": true,
+    "dirty": [],
+    "image": "te-vibe-swebench/sweb.eval.x86_64.django_1776_django-7530:9893e4c241d4",
+    "root": "/testbed",
+    "measured": "`git rev-parse HEAD`, `git merge-base --is-ancestor f8fab6f90233c7114d642dfe01a4e6d4cb14ee7d HEAD`, `git diff --numstat` and `git status --porcelain` inside the container, before the CLI ran"
+  },
+  "cli_version": "vibe 3.2.1",
+  "lane_stamp": {
+    "cli_python": "3.12.12",
+    "cli_python_executable": "/opt/te/bin/python3",
+    "lane": "swebench-native",
+    "mistral_vibe_pinned": "3.2.1",
+    "plugin_dir": "/vibe/plugins/tokeneconomizer",
+    "testbed": "/testbed",
+    "ticket": 143
+  },
+  "images": {
+    "official": "swebench/sweb.eval.x86_64.django_1776_django-7530:latest",
+    "derived": "te-vibe-swebench/sweb.eval.x86_64.django_1776_django-7530:9893e4c241d4",
+    "derived_id": "sha256:5ba38ac67e26d81de8de7158a36264520839793fe06977a4886f03d8f276a35d"
+  },
+  "plugin_config": {
+    "enabled": true,
+    "microskills": {
+      "state": "off",
+      "microskills": "off",
+      "microskills_max_facts": 4,
+      "microskills_max_tokens": 150,
+      "microskills_propose_every": 3
+    },
+    "toolprune": {
+      "state": "on",
+      "toolprune": "auto",
+      "toolprune_evidence": 10,
+      "toolprune_min_sessions": 2,
+      "toolprune_sessions": 5,
+      "toolprune_quiet_minutes": 60,
+      "toolprune_protect": []
+    },
+    "loopguard": {
+      "state": "on",
+      "loopguard": "nudge",
+      "loopguard_aggr": "default",
+      "loopguard_nudges": 1,
+      "thresholds": {
+        "min_turns": 20,
+        "edit_churn": 4,
+        "distinct_edit_files": 3,
+        "error_outputs": 6,
+        "stagnation": 0.2,
+        "envelope_margin": 1.25,
+        "envelope_pct": 90,
+        "envelope_min_samples": 5,
+        "judge_confidence": 0.7,
+        "backstop_mult": 2.5,
+        "gate_min_turns": 18,
+        "gate_error_outputs": 8
+      },
+      "pinned": []
+    },
+    "history": {
+      "state": "off",
+      "history_import": false,
+      "history_max_sessions": 200,
+      "history_days": 365,
+      "history_dirs": []
+    },
+    "droid": {
+      "state": "off",
+      "droid_sidecall": false
+    },
+    "other": {
+      "knowledge": false,
+      "knowledge_max_cards": 4,
+      "knowledge_max_tokens": 300,
+      "mode": "auto",
+      "tool_roles": [],
+      "repomap": "off",
+      "repomap_tokens": 2048,
+      "repomap_python": "",
+      "repomap_timeout": 8,
+      "paid_model": "",
+      "claude_paid_model": "",
+      "codex_paid_model": "",
+      "copilot_paid_model": "",
+      "pi_paid_model": "",
+      "opencode_paid_model": "",
+      "cursor_paid_model": "",
+      "grok_paid_model": "",
+      "hermes_paid_model": "",
+      "droid_paid_model": "",
+      "vibe_paid_model": "",
+      "claude_paid_effort": "",
+      "codex_paid_effort": "",
+      "local_model": "off",
+      "local_roles": [
+        "judge"
+      ],
+      "local_judge_confidence": 0.9,
+      "pi_extensions": [],
+      "pi_cli": "",
+      "hermes_cli": "",
+      "vibe_sidecall": false,
+      "shadow": false,
+      "vocabulary": "auto"
+    },
+    "warnings": []
+  },
+  "provider": {
+    "kind": "scripted",
+    "network": "te-ango-s0-20261210T071025Z-01",
+    "api_base": "http://provider:8000/v1",
+    "script_sha256": "be098286af24b14a672273f2109440057398313fd885d4d5d17a04b9f195e72b",
+    "script_bytes": 9092,
+    "answer_key": false,
+    "paid_measurement": false,
+    "usage_source": "the provider's requests.jsonl and the CLI's own export.json",
+    "requests": 3
+  },
+  "scope": "One scripted native baseline conversation only; resolved is an official grader false positive, not model success",
+  "tasks": 1,
+  "finished_conversations": 1,
+  "proposer_cycles": 0,
+  "raw_artifacts_root": "experiments/.native-runs/te136-django-baseline",
+  "native_hooks_fired": true,
+  "fold_completed": true,
+  "saved": true,
+  "exported": true,
+  "artifact_sha256": {
+    "result.json": "4e73caa1a2c7e6541d6183fb8bb6439e7ff9117769f5187ff50423891cad0662",
+    "run_config.json": "90a25c5963ebdecaae7120c2cf08414f1aa7cae2ce91000e1c7da6fb94250bc8",
+    "model_patch.diff": "aa8370d1d1767b60259f5557375f33ff88937f049a8d781b1886166ba9bbdc5e",
+    "eval.log": "435ade7cb8ee1c64e4d55dc2f1c006c278eaf1bad097672b6569c7d1f57bee96"
+  }
+}

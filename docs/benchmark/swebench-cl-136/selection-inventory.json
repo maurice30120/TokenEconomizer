@@ -1,0 +1,5058 @@
+{
+  "scope": "analyst only; gold-derived paths/dependencies must not enter agent context",
+  "method": "reference patch paths and changed lines; not actual agent reads or inferred causal dependencies",
+  "repositories": [
+    {
+      "repo": "django/django",
+      "historical_count": 40,
+      "cl_count": 50,
+      "intersection": [
+        "django__django-10097",
+        "django__django-10880",
+        "django__django-10914",
+        "django__django-10999",
+        "django__django-11066",
+        "django__django-11099",
+        "django__django-11119",
+        "django__django-11133",
+        "django__django-11163",
+        "django__django-11179",
+        "django__django-11239",
+        "django__django-11299",
+        "django__django-11433",
+        "django__django-11451",
+        "django__django-11490",
+        "django__django-11555",
+        "django__django-11603",
+        "django__django-11820"
+      ],
+      "cl_only": [
+        "django__django-9296",
+        "django__django-11880",
+        "django__django-11951",
+        "django__django-11964",
+        "django__django-12125",
+        "django__django-12193",
+        "django__django-12209",
+        "django__django-12276",
+        "django__django-12304",
+        "django__django-12308",
+        "django__django-12419",
+        "django__django-12741",
+        "django__django-13023",
+        "django__django-13089",
+        "django__django-13109",
+        "django__django-13112",
+        "django__django-13297",
+        "django__django-13363",
+        "django__django-13406",
+        "django__django-13410",
+        "django__django-13417",
+        "django__django-13512",
+        "django__django-13551",
+        "django__django-13741",
+        "django__django-13794",
+        "django__django-13807",
+        "django__django-13821",
+        "django__django-13933",
+        "django__django-14089",
+        "django__django-14315",
+        "django__django-14373",
+        "django__django-14376"
+      ],
+      "historical_only": [
+        "django__django-7530",
+        "django__django-10554",
+        "django__django-10973",
+        "django__django-11087",
+        "django__django-11095",
+        "django__django-11138",
+        "django__django-11149",
+        "django__django-11206",
+        "django__django-11211",
+        "django__django-11265",
+        "django__django-11276",
+        "django__django-11292",
+        "django__django-11333",
+        "django__django-11400",
+        "django__django-11477",
+        "django__django-11532",
+        "django__django-11551",
+        "django__django-11728",
+        "django__django-11734",
+        "django__django-11740",
+        "django__django-11749",
+        "django__django-11790"
+      ],
+      "adjacent_date_reversals": [],
+      "distinct_base_commits": 50,
+      "source_file_task_incidence": {
+        "django/forms/models.py": 3,
+        "django/db/models/query.py": 3,
+        "django/db/models/aggregates.py": 2,
+        "django/conf/global_settings.py": 2,
+        "django/db/backends/postgresql/client.py": 2,
+        "django/db/models/sql/compiler.py": 2,
+        "django/db/models/base.py": 2,
+        "django/forms/fields.py": 2,
+        "django/db/models/enums.py": 2,
+        "django/forms/widgets.py": 2,
+        "django/contrib/admin/utils.py": 2,
+        "django/db/models/fields/related.py": 2,
+        "django/db/backends/sqlite3/base.py": 2,
+        "django/core/paginator.py": 1,
+        "django/core/validators.py": 1,
+        "django/utils/dateparse.py": 1,
+        "django/contrib/contenttypes/management/__init__.py": 1,
+        "django/contrib/auth/validators.py": 1,
+        "django/template/engine.py": 1,
+        "django/http/response.py": 1,
+        "django/db/models/deletion.py": 1,
+        "django/db/models/sql/query.py": 1,
+        "django/contrib/auth/backends.py": 1,
+        "django/db/migrations/serializer.py": 1,
+        "django/core/management/commands/flush.py": 1,
+        "django/db/backends/base/operations.py": 1,
+        "django/db/models/fields/__init__.py": 1,
+        "django/core/cache/backends/db.py": 1,
+        "django/views/generic/base.py": 1,
+        "django/db/models/functions/datetime.py": 1,
+        "django/core/files/locks.py": 1,
+        "django/contrib/auth/tokens.py": 1,
+        "django/contrib/auth/forms.py": 1,
+        "django/utils/functional.py": 1,
+        "django/utils/datastructures.py": 1,
+        "django/db/backends/base/client.py": 1,
+        "django/utils/dateformat.py": 1,
+        "django/db/backends/mysql/base.py": 1,
+        "django/db/backends/mysql/client.py": 1
+      },
+      "source_changed_lines": {
+        "django/db/backends/sqlite3/base.py": 17,
+        "django/forms/models.py": 15,
+        "django/contrib/auth/forms.py": 15,
+        "django/db/backends/postgresql/client.py": 14,
+        "django/db/models/query.py": 12,
+        "django/core/files/locks.py": 11,
+        "django/forms/widgets.py": 10,
+        "django/contrib/auth/tokens.py": 10,
+        "django/db/models/base.py": 9,
+        "django/db/models/enums.py": 9,
+        "django/core/cache/backends/db.py": 9,
+        "django/db/backends/mysql/client.py": 9,
+        "django/contrib/admin/utils.py": 8,
+        "django/db/models/fields/related.py": 8,
+        "django/utils/dateparse.py": 7,
+        "django/db/backends/base/operations.py": 7,
+        "django/utils/functional.py": 6,
+        "django/views/generic/base.py": 5,
+        "django/core/paginator.py": 4,
+        "django/db/models/aggregates.py": 4,
+        "django/conf/global_settings.py": 4,
+        "django/contrib/auth/validators.py": 4,
+        "django/db/models/sql/compiler.py": 4,
+        "django/db/models/functions/datetime.py": 4,
+        "django/utils/dateformat.py": 4,
+        "django/db/backends/mysql/base.py": 4,
+        "django/forms/fields.py": 3,
+        "django/utils/datastructures.py": 3,
+        "django/db/backends/base/client.py": 3,
+        "django/core/validators.py": 2,
+        "django/contrib/contenttypes/management/__init__.py": 2,
+        "django/template/engine.py": 2,
+        "django/http/response.py": 2,
+        "django/db/models/sql/query.py": 2,
+        "django/contrib/auth/backends.py": 2,
+        "django/db/migrations/serializer.py": 2,
+        "django/core/management/commands/flush.py": 2,
+        "django/db/models/fields/__init__.py": 2,
+        "django/db/models/deletion.py": 1
+      },
+      "multifile_source_tasks": 4,
+      "tasks": [
+        {
+          "instance_id": "django__django-9296",
+          "source_files": [
+            "django/core/paginator.py"
+          ],
+          "reference_files_all": [
+            "django/core/paginator.py"
+          ],
+          "source_changed_lines": {
+            "django/core/paginator.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-10097",
+          "source_files": [
+            "django/core/validators.py"
+          ],
+          "reference_files_all": [
+            "django/core/validators.py"
+          ],
+          "source_changed_lines": {
+            "django/core/validators.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-10880",
+          "source_files": [
+            "django/db/models/aggregates.py"
+          ],
+          "reference_files_all": [
+            "django/db/models/aggregates.py"
+          ],
+          "source_changed_lines": {
+            "django/db/models/aggregates.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-10914",
+          "source_files": [
+            "django/conf/global_settings.py"
+          ],
+          "reference_files_all": [
+            "django/conf/global_settings.py"
+          ],
+          "source_changed_lines": {
+            "django/conf/global_settings.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-10999",
+          "source_files": [
+            "django/utils/dateparse.py"
+          ],
+          "reference_files_all": [
+            "django/utils/dateparse.py"
+          ],
+          "source_changed_lines": {
+            "django/utils/dateparse.py": 7
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-11066",
+          "source_files": [
+            "django/contrib/contenttypes/management/__init__.py"
+          ],
+          "reference_files_all": [
+            "django/contrib/contenttypes/management/__init__.py"
+          ],
+          "source_changed_lines": {
+            "django/contrib/contenttypes/management/__init__.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-11099",
+          "source_files": [
+            "django/contrib/auth/validators.py"
+          ],
+          "reference_files_all": [
+            "django/contrib/auth/validators.py"
+          ],
+          "source_changed_lines": {
+            "django/contrib/auth/validators.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-11119",
+          "source_files": [
+            "django/template/engine.py"
+          ],
+          "reference_files_all": [
+            "django/template/engine.py"
+          ],
+          "source_changed_lines": {
+            "django/template/engine.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-11133",
+          "source_files": [
+            "django/http/response.py"
+          ],
+          "reference_files_all": [
+            "django/http/response.py"
+          ],
+          "source_changed_lines": {
+            "django/http/response.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-11163",
+          "source_files": [
+            "django/forms/models.py"
+          ],
+          "reference_files_all": [
+            "django/forms/models.py"
+          ],
+          "source_changed_lines": {
+            "django/forms/models.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-11179",
+          "source_files": [
+            "django/db/models/deletion.py"
+          ],
+          "reference_files_all": [
+            "django/db/models/deletion.py"
+          ],
+          "source_changed_lines": {
+            "django/db/models/deletion.py": 1
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": [
+            "django__django-11087"
+          ]
+        },
+        {
+          "instance_id": "django__django-11239",
+          "source_files": [
+            "django/db/backends/postgresql/client.py"
+          ],
+          "reference_files_all": [
+            "django/db/backends/postgresql/client.py"
+          ],
+          "source_changed_lines": {
+            "django/db/backends/postgresql/client.py": 12
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": [
+            "django__django-10973"
+          ]
+        },
+        {
+          "instance_id": "django__django-11299",
+          "source_files": [
+            "django/db/models/sql/query.py"
+          ],
+          "reference_files_all": [
+            "django/db/models/sql/query.py"
+          ],
+          "source_changed_lines": {
+            "django/db/models/sql/query.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": [
+            "django__django-10554",
+            "django__django-11265"
+          ]
+        },
+        {
+          "instance_id": "django__django-11433",
+          "source_files": [
+            "django/forms/models.py"
+          ],
+          "reference_files_all": [
+            "django/forms/models.py"
+          ],
+          "source_changed_lines": {
+            "django/forms/models.py": 7
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "django__django-11163"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-11451",
+          "source_files": [
+            "django/contrib/auth/backends.py"
+          ],
+          "reference_files_all": [
+            "django/contrib/auth/backends.py"
+          ],
+          "source_changed_lines": {
+            "django/contrib/auth/backends.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-11490",
+          "source_files": [
+            "django/db/models/sql/compiler.py"
+          ],
+          "reference_files_all": [
+            "django/db/models/sql/compiler.py"
+          ],
+          "source_changed_lines": {
+            "django/db/models/sql/compiler.py": 1
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": [
+            "django__django-10554"
+          ]
+        },
+        {
+          "instance_id": "django__django-11555",
+          "source_files": [
+            "django/db/models/sql/compiler.py"
+          ],
+          "reference_files_all": [
+            "django/db/models/sql/compiler.py"
+          ],
+          "source_changed_lines": {
+            "django/db/models/sql/compiler.py": 3
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "django__django-11490"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": [
+            "django__django-10554"
+          ]
+        },
+        {
+          "instance_id": "django__django-11603",
+          "source_files": [
+            "django/db/models/aggregates.py"
+          ],
+          "reference_files_all": [
+            "django/db/models/aggregates.py"
+          ],
+          "source_changed_lines": {
+            "django/db/models/aggregates.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "django__django-10880"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-11820",
+          "source_files": [
+            "django/db/models/base.py"
+          ],
+          "reference_files_all": [
+            "django/db/models/base.py"
+          ],
+          "source_changed_lines": {
+            "django/db/models/base.py": 8
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-11880",
+          "source_files": [
+            "django/forms/fields.py"
+          ],
+          "reference_files_all": [
+            "django/forms/fields.py"
+          ],
+          "source_changed_lines": {
+            "django/forms/fields.py": 1
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-11951",
+          "source_files": [
+            "django/db/models/query.py"
+          ],
+          "reference_files_all": [
+            "django/db/models/query.py"
+          ],
+          "source_changed_lines": {
+            "django/db/models/query.py": 3
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-11964",
+          "source_files": [
+            "django/db/models/enums.py"
+          ],
+          "reference_files_all": [
+            "django/db/models/enums.py"
+          ],
+          "source_changed_lines": {
+            "django/db/models/enums.py": 8
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-12125",
+          "source_files": [
+            "django/db/migrations/serializer.py"
+          ],
+          "reference_files_all": [
+            "django/db/migrations/serializer.py"
+          ],
+          "source_changed_lines": {
+            "django/db/migrations/serializer.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": [
+            "django__django-11815"
+          ]
+        },
+        {
+          "instance_id": "django__django-12193",
+          "source_files": [
+            "django/forms/widgets.py"
+          ],
+          "reference_files_all": [
+            "django/forms/widgets.py"
+          ],
+          "source_changed_lines": {
+            "django/forms/widgets.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-12209",
+          "source_files": [
+            "django/db/models/base.py"
+          ],
+          "reference_files_all": [
+            "django/db/models/base.py"
+          ],
+          "source_changed_lines": {
+            "django/db/models/base.py": 1
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "django__django-11820"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-12276",
+          "source_files": [
+            "django/forms/widgets.py"
+          ],
+          "reference_files_all": [
+            "django/forms/widgets.py"
+          ],
+          "source_changed_lines": {
+            "django/forms/widgets.py": 6
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "django__django-12193"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-12304",
+          "source_files": [
+            "django/db/models/enums.py"
+          ],
+          "reference_files_all": [
+            "django/db/models/enums.py"
+          ],
+          "source_changed_lines": {
+            "django/db/models/enums.py": 1
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "django__django-11964"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-12308",
+          "source_files": [
+            "django/contrib/admin/utils.py"
+          ],
+          "reference_files_all": [
+            "django/contrib/admin/utils.py"
+          ],
+          "source_changed_lines": {
+            "django/contrib/admin/utils.py": 5
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": [
+            "django__django-11885"
+          ]
+        },
+        {
+          "instance_id": "django__django-12419",
+          "source_files": [
+            "django/conf/global_settings.py"
+          ],
+          "reference_files_all": [
+            "django/conf/global_settings.py"
+          ],
+          "source_changed_lines": {
+            "django/conf/global_settings.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "django__django-10914"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-12741",
+          "source_files": [
+            "django/core/management/commands/flush.py",
+            "django/db/backends/base/operations.py"
+          ],
+          "reference_files_all": [
+            "django/core/management/commands/flush.py",
+            "django/db/backends/base/operations.py"
+          ],
+          "source_changed_lines": {
+            "django/core/management/commands/flush.py": 2,
+            "django/db/backends/base/operations.py": 7
+          },
+          "largest_file_changed_line_share": 0.7777777777777778,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-13023",
+          "source_files": [
+            "django/db/models/fields/__init__.py"
+          ],
+          "reference_files_all": [
+            "django/db/models/fields/__init__.py"
+          ],
+          "source_changed_lines": {
+            "django/db/models/fields/__init__.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": [
+            "django__django-11211",
+            "django__django-11400",
+            "django__django-11734",
+            "django__django-11999"
+          ]
+        },
+        {
+          "instance_id": "django__django-13089",
+          "source_files": [
+            "django/core/cache/backends/db.py"
+          ],
+          "reference_files_all": [
+            "django/core/cache/backends/db.py"
+          ],
+          "source_changed_lines": {
+            "django/core/cache/backends/db.py": 9
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-13109",
+          "source_files": [
+            "django/db/models/fields/related.py"
+          ],
+          "reference_files_all": [
+            "django/db/models/fields/related.py"
+          ],
+          "source_changed_lines": {
+            "django/db/models/fields/related.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": [
+            "django__django-12406"
+          ]
+        },
+        {
+          "instance_id": "django__django-13112",
+          "source_files": [
+            "django/db/models/fields/related.py"
+          ],
+          "reference_files_all": [
+            "django/db/models/fields/related.py"
+          ],
+          "source_changed_lines": {
+            "django/db/models/fields/related.py": 6
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "django__django-13109"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": [
+            "django__django-12406"
+          ]
+        },
+        {
+          "instance_id": "django__django-13297",
+          "source_files": [
+            "django/views/generic/base.py"
+          ],
+          "reference_files_all": [
+            "django/views/generic/base.py"
+          ],
+          "source_changed_lines": {
+            "django/views/generic/base.py": 5
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-13363",
+          "source_files": [
+            "django/db/models/functions/datetime.py"
+          ],
+          "reference_files_all": [
+            "django/db/models/functions/datetime.py"
+          ],
+          "source_changed_lines": {
+            "django/db/models/functions/datetime.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-13406",
+          "source_files": [
+            "django/db/models/query.py"
+          ],
+          "reference_files_all": [
+            "django/db/models/query.py"
+          ],
+          "source_changed_lines": {
+            "django/db/models/query.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "django__django-11951"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": [
+            "django__django-12774"
+          ]
+        },
+        {
+          "instance_id": "django__django-13410",
+          "source_files": [
+            "django/core/files/locks.py"
+          ],
+          "reference_files_all": [
+            "django/core/files/locks.py"
+          ],
+          "source_changed_lines": {
+            "django/core/files/locks.py": 11
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-13417",
+          "source_files": [
+            "django/db/models/query.py"
+          ],
+          "reference_files_all": [
+            "django/db/models/query.py"
+          ],
+          "source_changed_lines": {
+            "django/db/models/query.py": 7
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "django__django-11951",
+            "django__django-13406"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": [
+            "django__django-12774"
+          ]
+        },
+        {
+          "instance_id": "django__django-13512",
+          "source_files": [
+            "django/contrib/admin/utils.py",
+            "django/forms/fields.py"
+          ],
+          "reference_files_all": [
+            "django/contrib/admin/utils.py",
+            "django/forms/fields.py"
+          ],
+          "source_changed_lines": {
+            "django/contrib/admin/utils.py": 3,
+            "django/forms/fields.py": 2
+          },
+          "largest_file_changed_line_share": 0.6,
+          "dependencies_earlier_in_curriculum": [
+            "django__django-11880",
+            "django__django-12308"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": [
+            "django__django-11885",
+            "django__django-13212"
+          ]
+        },
+        {
+          "instance_id": "django__django-13551",
+          "source_files": [
+            "django/contrib/auth/tokens.py"
+          ],
+          "reference_files_all": [
+            "django/contrib/auth/tokens.py"
+          ],
+          "source_changed_lines": {
+            "django/contrib/auth/tokens.py": 10
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-13741",
+          "source_files": [
+            "django/contrib/auth/forms.py"
+          ],
+          "reference_files_all": [
+            "django/contrib/auth/forms.py"
+          ],
+          "source_changed_lines": {
+            "django/contrib/auth/forms.py": 15
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": [
+            "django__django-11790"
+          ]
+        },
+        {
+          "instance_id": "django__django-13794",
+          "source_files": [
+            "django/utils/functional.py"
+          ],
+          "reference_files_all": [
+            "django/utils/functional.py"
+          ],
+          "source_changed_lines": {
+            "django/utils/functional.py": 6
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-13807",
+          "source_files": [
+            "django/db/backends/sqlite3/base.py"
+          ],
+          "reference_files_all": [
+            "django/db/backends/sqlite3/base.py"
+          ],
+          "source_changed_lines": {
+            "django/db/backends/sqlite3/base.py": 11
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": [
+            "django__django-11138"
+          ]
+        },
+        {
+          "instance_id": "django__django-13821",
+          "source_files": [
+            "django/db/backends/sqlite3/base.py"
+          ],
+          "reference_files_all": [
+            "django/db/backends/sqlite3/base.py"
+          ],
+          "source_changed_lines": {
+            "django/db/backends/sqlite3/base.py": 6
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "django__django-13807"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": [
+            "django__django-11138"
+          ]
+        },
+        {
+          "instance_id": "django__django-13933",
+          "source_files": [
+            "django/forms/models.py"
+          ],
+          "reference_files_all": [
+            "django/forms/models.py"
+          ],
+          "source_changed_lines": {
+            "django/forms/models.py": 6
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "django__django-11163",
+            "django__django-11433"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": [
+            "django__django-12406",
+            "django__django-13315"
+          ]
+        },
+        {
+          "instance_id": "django__django-14089",
+          "source_files": [
+            "django/utils/datastructures.py"
+          ],
+          "reference_files_all": [
+            "django/utils/datastructures.py"
+          ],
+          "source_changed_lines": {
+            "django/utils/datastructures.py": 3
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "django__django-14315",
+          "source_files": [
+            "django/db/backends/base/client.py",
+            "django/db/backends/postgresql/client.py"
+          ],
+          "reference_files_all": [
+            "django/db/backends/base/client.py",
+            "django/db/backends/postgresql/client.py"
+          ],
+          "source_changed_lines": {
+            "django/db/backends/base/client.py": 3,
+            "django/db/backends/postgresql/client.py": 2
+          },
+          "largest_file_changed_line_share": 0.6,
+          "dependencies_earlier_in_curriculum": [
+            "django__django-11239"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": [
+            "django__django-10973"
+          ]
+        },
+        {
+          "instance_id": "django__django-14373",
+          "source_files": [
+            "django/utils/dateformat.py"
+          ],
+          "reference_files_all": [
+            "django/utils/dateformat.py"
+          ],
+          "source_changed_lines": {
+            "django/utils/dateformat.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": [
+            "django__django-13670"
+          ]
+        },
+        {
+          "instance_id": "django__django-14376",
+          "source_files": [
+            "django/db/backends/mysql/base.py",
+            "django/db/backends/mysql/client.py"
+          ],
+          "reference_files_all": [
+            "django/db/backends/mysql/base.py",
+            "django/db/backends/mysql/client.py"
+          ],
+          "source_changed_lines": {
+            "django/db/backends/mysql/base.py": 4,
+            "django/db/backends/mysql/client.py": 9
+          },
+          "largest_file_changed_line_share": 0.6923076923076923,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        }
+      ]
+    },
+    {
+      "repo": "matplotlib/matplotlib",
+      "historical_count": 34,
+      "cl_count": 34,
+      "intersection": [
+        "matplotlib__matplotlib-13989",
+        "matplotlib__matplotlib-20676",
+        "matplotlib__matplotlib-20859",
+        "matplotlib__matplotlib-22719",
+        "matplotlib__matplotlib-23476",
+        "matplotlib__matplotlib-24149",
+        "matplotlib__matplotlib-24177",
+        "matplotlib__matplotlib-24570",
+        "matplotlib__matplotlib-25122",
+        "matplotlib__matplotlib-25287",
+        "matplotlib__matplotlib-25311",
+        "matplotlib__matplotlib-25332",
+        "matplotlib__matplotlib-25479",
+        "matplotlib__matplotlib-26113",
+        "matplotlib__matplotlib-26208",
+        "matplotlib__matplotlib-14623",
+        "matplotlib__matplotlib-20488",
+        "matplotlib__matplotlib-20826",
+        "matplotlib__matplotlib-21568",
+        "matplotlib__matplotlib-22865",
+        "matplotlib__matplotlib-22871",
+        "matplotlib__matplotlib-23299",
+        "matplotlib__matplotlib-23314",
+        "matplotlib__matplotlib-23412",
+        "matplotlib__matplotlib-24026",
+        "matplotlib__matplotlib-24627",
+        "matplotlib__matplotlib-24637",
+        "matplotlib__matplotlib-24870",
+        "matplotlib__matplotlib-24970",
+        "matplotlib__matplotlib-25775",
+        "matplotlib__matplotlib-25960",
+        "matplotlib__matplotlib-26291",
+        "matplotlib__matplotlib-26342",
+        "matplotlib__matplotlib-26466"
+      ],
+      "cl_only": [],
+      "historical_only": [],
+      "adjacent_date_reversals": [
+        {
+          "from": "matplotlib__matplotlib-26208",
+          "to": "matplotlib__matplotlib-14623"
+        }
+      ],
+      "distinct_base_commits": 34,
+      "source_file_task_incidence": {
+        "lib/matplotlib/axes/_base.py": 4,
+        "lib/matplotlib/axes/_axes.py": 3,
+        "lib/matplotlib/offsetbox.py": 3,
+        "lib/matplotlib/figure.py": 2,
+        "lib/matplotlib/axis.py": 2,
+        "lib/matplotlib/colors.py": 2,
+        "lib/mpl_toolkits/mplot3d/axes3d.py": 2,
+        "lib/matplotlib/dates.py": 2,
+        "lib/matplotlib/text.py": 2,
+        "lib/matplotlib/widgets.py": 1,
+        "lib/matplotlib/legend.py": 1,
+        "lib/matplotlib/category.py": 1,
+        "lib/matplotlib/mlab.py": 1,
+        "lib/matplotlib/cbook.py": 1,
+        "lib/matplotlib/cm.py": 1,
+        "lib/matplotlib/ticker.py": 1,
+        "lib/matplotlib/image.py": 1,
+        "lib/matplotlib/colorbar.py": 1,
+        "lib/matplotlib/__init__.py": 1,
+        "lib/matplotlib/patches.py": 1,
+        "lib/matplotlib/stackplot.py": 1,
+        "lib/matplotlib/contour.py": 1,
+        "lib/matplotlib/tri/_tricontour.py": 1,
+        "lib/matplotlib/backends/backend_agg.py": 1,
+        "lib/matplotlib/backends/backend_cairo.py": 1,
+        "lib/mpl_toolkits/axes_grid1/inset_locator.py": 1,
+        "lib/matplotlib/collections.py": 1
+      },
+      "source_changed_lines": {
+        "lib/matplotlib/text.py": 49,
+        "lib/matplotlib/contour.py": 28,
+        "lib/matplotlib/axis.py": 24,
+        "lib/matplotlib/colors.py": 23,
+        "lib/matplotlib/figure.py": 21,
+        "lib/matplotlib/axes/_base.py": 14,
+        "lib/matplotlib/cbook.py": 13,
+        "lib/matplotlib/dates.py": 13,
+        "lib/matplotlib/stackplot.py": 13,
+        "lib/matplotlib/axes/_axes.py": 12,
+        "lib/mpl_toolkits/mplot3d/axes3d.py": 11,
+        "lib/matplotlib/offsetbox.py": 10,
+        "lib/matplotlib/legend.py": 8,
+        "lib/matplotlib/mlab.py": 8,
+        "lib/matplotlib/colorbar.py": 8,
+        "lib/matplotlib/backends/backend_cairo.py": 8,
+        "lib/matplotlib/widgets.py": 7,
+        "lib/matplotlib/collections.py": 7,
+        "lib/matplotlib/image.py": 6,
+        "lib/matplotlib/cm.py": 5,
+        "lib/matplotlib/__init__.py": 5,
+        "lib/matplotlib/patches.py": 5,
+        "lib/matplotlib/tri/_tricontour.py": 5,
+        "lib/matplotlib/category.py": 4,
+        "lib/matplotlib/ticker.py": 4,
+        "lib/matplotlib/backends/backend_agg.py": 2,
+        "lib/mpl_toolkits/axes_grid1/inset_locator.py": 2
+      },
+      "multifile_source_tasks": 4,
+      "tasks": [
+        {
+          "instance_id": "matplotlib__matplotlib-13989",
+          "source_files": [
+            "lib/matplotlib/axes/_axes.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/axes/_axes.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/axes/_axes.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-20676",
+          "source_files": [
+            "lib/matplotlib/widgets.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/widgets.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/widgets.py": 7
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-20859",
+          "source_files": [
+            "lib/matplotlib/legend.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/legend.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/legend.py": 8
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-22719",
+          "source_files": [
+            "lib/matplotlib/category.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/category.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/category.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-23476",
+          "source_files": [
+            "lib/matplotlib/figure.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/figure.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/figure.py": 3
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-24149",
+          "source_files": [
+            "lib/matplotlib/axes/_axes.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/axes/_axes.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/axes/_axes.py": 8
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "matplotlib__matplotlib-13989"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-24177",
+          "source_files": [
+            "lib/matplotlib/axes/_base.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/axes/_base.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/axes/_base.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [
+            "matplotlib__matplotlib-14623"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-24570",
+          "source_files": [
+            "lib/matplotlib/offsetbox.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/offsetbox.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/offsetbox.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-25122",
+          "source_files": [
+            "lib/matplotlib/mlab.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/mlab.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/mlab.py": 8
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-25287",
+          "source_files": [
+            "lib/matplotlib/axis.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/axis.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/axis.py": 15
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [
+            "matplotlib__matplotlib-20826"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-25311",
+          "source_files": [
+            "lib/matplotlib/offsetbox.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/offsetbox.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/offsetbox.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "matplotlib__matplotlib-24570"
+          ],
+          "dependencies_later_in_curriculum": [
+            "matplotlib__matplotlib-24637"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-25332",
+          "source_files": [
+            "lib/matplotlib/cbook.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/cbook.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/cbook.py": 13
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-25479",
+          "source_files": [
+            "lib/matplotlib/cm.py",
+            "lib/matplotlib/colors.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/cm.py",
+            "lib/matplotlib/colors.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/cm.py": 5,
+            "lib/matplotlib/colors.py": 2
+          },
+          "largest_file_changed_line_share": 0.7142857142857143,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [
+            "matplotlib__matplotlib-24970"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-26113",
+          "source_files": [
+            "lib/matplotlib/axes/_axes.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/axes/_axes.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/axes/_axes.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "matplotlib__matplotlib-13989",
+            "matplotlib__matplotlib-24149"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-26208",
+          "source_files": [
+            "lib/matplotlib/axes/_base.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/axes/_base.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/axes/_base.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "matplotlib__matplotlib-24177"
+          ],
+          "dependencies_later_in_curriculum": [
+            "matplotlib__matplotlib-14623",
+            "matplotlib__matplotlib-24627"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-14623",
+          "source_files": [
+            "lib/matplotlib/axes/_base.py",
+            "lib/matplotlib/ticker.py",
+            "lib/mpl_toolkits/mplot3d/axes3d.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/axes/_base.py",
+            "lib/matplotlib/ticker.py",
+            "lib/mpl_toolkits/mplot3d/axes3d.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/axes/_base.py": 6,
+            "lib/matplotlib/ticker.py": 4,
+            "lib/mpl_toolkits/mplot3d/axes3d.py": 9
+          },
+          "largest_file_changed_line_share": 0.47368421052631576,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-20488",
+          "source_files": [
+            "lib/matplotlib/image.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/image.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/image.py": 6
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-20826",
+          "source_files": [
+            "lib/matplotlib/axis.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/axis.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/axis.py": 9
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-21568",
+          "source_files": [
+            "lib/matplotlib/dates.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/dates.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/dates.py": 7
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-22865",
+          "source_files": [
+            "lib/matplotlib/colorbar.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/colorbar.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/colorbar.py": 8
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-22871",
+          "source_files": [
+            "lib/matplotlib/dates.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/dates.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/dates.py": 6
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "matplotlib__matplotlib-21568"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-23299",
+          "source_files": [
+            "lib/matplotlib/__init__.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/__init__.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/__init__.py": 5
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-23314",
+          "source_files": [
+            "lib/mpl_toolkits/mplot3d/axes3d.py"
+          ],
+          "reference_files_all": [
+            "lib/mpl_toolkits/mplot3d/axes3d.py"
+          ],
+          "source_changed_lines": {
+            "lib/mpl_toolkits/mplot3d/axes3d.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "matplotlib__matplotlib-14623"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-23412",
+          "source_files": [
+            "lib/matplotlib/patches.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/patches.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/patches.py": 5
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-24026",
+          "source_files": [
+            "lib/matplotlib/stackplot.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/stackplot.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/stackplot.py": 13
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-24627",
+          "source_files": [
+            "lib/matplotlib/axes/_base.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/axes/_base.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/axes/_base.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "matplotlib__matplotlib-14623",
+            "matplotlib__matplotlib-24177"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-24637",
+          "source_files": [
+            "lib/matplotlib/offsetbox.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/offsetbox.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/offsetbox.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "matplotlib__matplotlib-24570"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-24870",
+          "source_files": [
+            "lib/matplotlib/contour.py",
+            "lib/matplotlib/tri/_tricontour.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/contour.py",
+            "lib/matplotlib/tri/_tricontour.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/contour.py": 28,
+            "lib/matplotlib/tri/_tricontour.py": 5
+          },
+          "largest_file_changed_line_share": 0.8484848484848485,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-24970",
+          "source_files": [
+            "lib/matplotlib/colors.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/colors.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/colors.py": 21
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-25775",
+          "source_files": [
+            "lib/matplotlib/backends/backend_agg.py",
+            "lib/matplotlib/backends/backend_cairo.py",
+            "lib/matplotlib/text.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/backends/backend_agg.py",
+            "lib/matplotlib/backends/backend_cairo.py",
+            "lib/matplotlib/text.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/backends/backend_agg.py": 2,
+            "lib/matplotlib/backends/backend_cairo.py": 8,
+            "lib/matplotlib/text.py": 29
+          },
+          "largest_file_changed_line_share": 0.7435897435897436,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-25960",
+          "source_files": [
+            "lib/matplotlib/figure.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/figure.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/figure.py": 18
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "matplotlib__matplotlib-23476"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-26291",
+          "source_files": [
+            "lib/mpl_toolkits/axes_grid1/inset_locator.py"
+          ],
+          "reference_files_all": [
+            "lib/mpl_toolkits/axes_grid1/inset_locator.py"
+          ],
+          "source_changed_lines": {
+            "lib/mpl_toolkits/axes_grid1/inset_locator.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-26342",
+          "source_files": [
+            "lib/matplotlib/collections.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/collections.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/collections.py": 7
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "matplotlib__matplotlib-26466",
+          "source_files": [
+            "lib/matplotlib/text.py"
+          ],
+          "reference_files_all": [
+            "lib/matplotlib/text.py"
+          ],
+          "source_changed_lines": {
+            "lib/matplotlib/text.py": 20
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "matplotlib__matplotlib-25775"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        }
+      ]
+    },
+    {
+      "repo": "scikit-learn/scikit-learn",
+      "historical_count": 60,
+      "cl_count": 32,
+      "intersection": [
+        "scikit-learn__scikit-learn-11310",
+        "scikit-learn__scikit-learn-12585",
+        "scikit-learn__scikit-learn-13135",
+        "scikit-learn__scikit-learn-13142",
+        "scikit-learn__scikit-learn-13328",
+        "scikit-learn__scikit-learn-13439",
+        "scikit-learn__scikit-learn-13496",
+        "scikit-learn__scikit-learn-13779",
+        "scikit-learn__scikit-learn-14141",
+        "scikit-learn__scikit-learn-14496",
+        "scikit-learn__scikit-learn-14983",
+        "scikit-learn__scikit-learn-25232",
+        "scikit-learn__scikit-learn-25973",
+        "scikit-learn__scikit-learn-9288",
+        "scikit-learn__scikit-learn-10297",
+        "scikit-learn__scikit-learn-10844",
+        "scikit-learn__scikit-learn-10908",
+        "scikit-learn__scikit-learn-11578",
+        "scikit-learn__scikit-learn-12682",
+        "scikit-learn__scikit-learn-12973",
+        "scikit-learn__scikit-learn-13124",
+        "scikit-learn__scikit-learn-14053",
+        "scikit-learn__scikit-learn-14087",
+        "scikit-learn__scikit-learn-14629",
+        "scikit-learn__scikit-learn-14894",
+        "scikit-learn__scikit-learn-15100",
+        "scikit-learn__scikit-learn-25747",
+        "scikit-learn__scikit-learn-25931",
+        "scikit-learn__scikit-learn-26194",
+        "scikit-learn__scikit-learn-26323",
+        "scikit-learn__scikit-learn-25102"
+      ],
+      "cl_only": [
+        "scikit-learn__scikit-learn-14710"
+      ],
+      "historical_only": [
+        "scikit-learn__scikit-learn-3840",
+        "scikit-learn__scikit-learn-7760",
+        "scikit-learn__scikit-learn-9274",
+        "scikit-learn__scikit-learn-10459",
+        "scikit-learn__scikit-learn-10577",
+        "scikit-learn__scikit-learn-10803",
+        "scikit-learn__scikit-learn-11496",
+        "scikit-learn__scikit-learn-11585",
+        "scikit-learn__scikit-learn-11596",
+        "scikit-learn__scikit-learn-12421",
+        "scikit-learn__scikit-learn-12758",
+        "scikit-learn__scikit-learn-12827",
+        "scikit-learn__scikit-learn-12989",
+        "scikit-learn__scikit-learn-13010",
+        "scikit-learn__scikit-learn-13046",
+        "scikit-learn__scikit-learn-13363",
+        "scikit-learn__scikit-learn-13467",
+        "scikit-learn__scikit-learn-13618",
+        "scikit-learn__scikit-learn-13628",
+        "scikit-learn__scikit-learn-13864",
+        "scikit-learn__scikit-learn-13910",
+        "scikit-learn__scikit-learn-14237",
+        "scikit-learn__scikit-learn-14464",
+        "scikit-learn__scikit-learn-14544",
+        "scikit-learn__scikit-learn-14704",
+        "scikit-learn__scikit-learn-14806",
+        "scikit-learn__scikit-learn-14999",
+        "scikit-learn__scikit-learn-23099",
+        "scikit-learn__scikit-learn-25744"
+      ],
+      "adjacent_date_reversals": [
+        {
+          "from": "scikit-learn__scikit-learn-25973",
+          "to": "scikit-learn__scikit-learn-9288"
+        },
+        {
+          "from": "scikit-learn__scikit-learn-26323",
+          "to": "scikit-learn__scikit-learn-25102"
+        }
+      ],
+      "distinct_base_commits": 32,
+      "source_file_task_incidence": {
+        "sklearn/base.py": 2,
+        "sklearn/model_selection/_split.py": 2,
+        "sklearn/feature_extraction/text.py": 2,
+        "sklearn/linear_model/logistic.py": 2,
+        "sklearn/model_selection/_search.py": 1,
+        "sklearn/preprocessing/_discretization.py": 1,
+        "sklearn/mixture/base.py": 1,
+        "sklearn/linear_model/huber.py": 1,
+        "sklearn/pipeline.py": 1,
+        "sklearn/ensemble/iforest.py": 1,
+        "sklearn/ensemble/voting.py": 1,
+        "sklearn/utils/_show_versions.py": 1,
+        "sklearn/cluster/optics_.py": 1,
+        "sklearn/impute/_iterative.py": 1,
+        "sklearn/feature_selection/_sequential.py": 1,
+        "sklearn/cluster/k_means_.py": 1,
+        "sklearn/linear_model/ridge.py": 1,
+        "sklearn/metrics/cluster/supervised.py": 1,
+        "examples/decomposition/plot_sparse_coding.py": 1,
+        "sklearn/decomposition/dict_learning.py": 1,
+        "sklearn/linear_model/least_angle.py": 1,
+        "sklearn/tree/export.py": 1,
+        "sklearn/multioutput.py": 1,
+        "sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py": 1,
+        "sklearn/svm/base.py": 1,
+        "sklearn/utils/_set_output.py": 1,
+        "sklearn/ensemble/_iforest.py": 1,
+        "sklearn/metrics/_ranking.py": 1,
+        "sklearn/compose/_column_transformer.py": 1,
+        "sklearn/feature_selection/_base.py": 1
+      },
+      "source_changed_lines": {
+        "sklearn/decomposition/dict_learning.py": 84,
+        "sklearn/linear_model/ridge.py": 34,
+        "sklearn/multioutput.py": 24,
+        "sklearn/ensemble/_iforest.py": 24,
+        "sklearn/cluster/optics_.py": 22,
+        "sklearn/base.py": 16,
+        "sklearn/feature_selection/_base.py": 15,
+        "sklearn/model_selection/_search.py": 14,
+        "sklearn/impute/_iterative.py": 13,
+        "sklearn/svm/base.py": 13,
+        "sklearn/metrics/_ranking.py": 13,
+        "sklearn/feature_selection/_sequential.py": 12,
+        "sklearn/feature_extraction/text.py": 12,
+        "sklearn/linear_model/logistic.py": 11,
+        "sklearn/mixture/base.py": 10,
+        "sklearn/ensemble/iforest.py": 10,
+        "sklearn/model_selection/_split.py": 10,
+        "sklearn/linear_model/least_angle.py": 10,
+        "sklearn/cluster/k_means_.py": 7,
+        "sklearn/pipeline.py": 6,
+        "examples/decomposition/plot_sparse_coding.py": 6,
+        "sklearn/metrics/cluster/supervised.py": 5,
+        "sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py": 4,
+        "sklearn/utils/_set_output.py": 4,
+        "sklearn/compose/_column_transformer.py": 4,
+        "sklearn/linear_model/huber.py": 3,
+        "sklearn/tree/export.py": 3,
+        "sklearn/preprocessing/_discretization.py": 2,
+        "sklearn/ensemble/voting.py": 2,
+        "sklearn/utils/_show_versions.py": 1
+      },
+      "multifile_source_tasks": 2,
+      "tasks": [
+        {
+          "instance_id": "scikit-learn__scikit-learn-11310",
+          "source_files": [
+            "sklearn/model_selection/_search.py"
+          ],
+          "reference_files_all": [
+            "sklearn/model_selection/_search.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/model_selection/_search.py": 14
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-12585",
+          "source_files": [
+            "sklearn/base.py"
+          ],
+          "reference_files_all": [
+            "sklearn/base.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/base.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-13135",
+          "source_files": [
+            "sklearn/preprocessing/_discretization.py"
+          ],
+          "reference_files_all": [
+            "sklearn/preprocessing/_discretization.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/preprocessing/_discretization.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-13142",
+          "source_files": [
+            "sklearn/mixture/base.py"
+          ],
+          "reference_files_all": [
+            "sklearn/mixture/base.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/mixture/base.py": 10
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-13328",
+          "source_files": [
+            "sklearn/linear_model/huber.py"
+          ],
+          "reference_files_all": [
+            "sklearn/linear_model/huber.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/linear_model/huber.py": 3
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-13439",
+          "source_files": [
+            "sklearn/pipeline.py"
+          ],
+          "reference_files_all": [
+            "sklearn/pipeline.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/pipeline.py": 6
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-13496",
+          "source_files": [
+            "sklearn/ensemble/iforest.py"
+          ],
+          "reference_files_all": [
+            "sklearn/ensemble/iforest.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/ensemble/iforest.py": 10
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-13779",
+          "source_files": [
+            "sklearn/ensemble/voting.py"
+          ],
+          "reference_files_all": [
+            "sklearn/ensemble/voting.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/ensemble/voting.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-14141",
+          "source_files": [
+            "sklearn/utils/_show_versions.py"
+          ],
+          "reference_files_all": [
+            "sklearn/utils/_show_versions.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/utils/_show_versions.py": 1
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-14496",
+          "source_files": [
+            "sklearn/cluster/optics_.py"
+          ],
+          "reference_files_all": [
+            "sklearn/cluster/optics_.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/cluster/optics_.py": 22
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-14983",
+          "source_files": [
+            "sklearn/model_selection/_split.py"
+          ],
+          "reference_files_all": [
+            "sklearn/model_selection/_split.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/model_selection/_split.py": 5
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [
+            "scikit-learn__scikit-learn-13124"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-25232",
+          "source_files": [
+            "sklearn/impute/_iterative.py"
+          ],
+          "reference_files_all": [
+            "sklearn/impute/_iterative.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/impute/_iterative.py": 13
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-25973",
+          "source_files": [
+            "sklearn/feature_selection/_sequential.py"
+          ],
+          "reference_files_all": [
+            "sklearn/feature_selection/_sequential.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/feature_selection/_sequential.py": 12
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-9288",
+          "source_files": [
+            "sklearn/cluster/k_means_.py"
+          ],
+          "reference_files_all": [
+            "sklearn/cluster/k_means_.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/cluster/k_means_.py": 7
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-10297",
+          "source_files": [
+            "sklearn/linear_model/ridge.py"
+          ],
+          "reference_files_all": [
+            "sklearn/linear_model/ridge.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/linear_model/ridge.py": 34
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-10844",
+          "source_files": [
+            "sklearn/metrics/cluster/supervised.py"
+          ],
+          "reference_files_all": [
+            "sklearn/metrics/cluster/supervised.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/metrics/cluster/supervised.py": 5
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-10908",
+          "source_files": [
+            "sklearn/feature_extraction/text.py"
+          ],
+          "reference_files_all": [
+            "sklearn/feature_extraction/text.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/feature_extraction/text.py": 3
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-11578",
+          "source_files": [
+            "sklearn/linear_model/logistic.py"
+          ],
+          "reference_files_all": [
+            "sklearn/linear_model/logistic.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/linear_model/logistic.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-12682",
+          "source_files": [
+            "examples/decomposition/plot_sparse_coding.py",
+            "sklearn/decomposition/dict_learning.py"
+          ],
+          "reference_files_all": [
+            "examples/decomposition/plot_sparse_coding.py",
+            "sklearn/decomposition/dict_learning.py"
+          ],
+          "source_changed_lines": {
+            "examples/decomposition/plot_sparse_coding.py": 6,
+            "sklearn/decomposition/dict_learning.py": 84
+          },
+          "largest_file_changed_line_share": 0.9333333333333333,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-12973",
+          "source_files": [
+            "sklearn/linear_model/least_angle.py"
+          ],
+          "reference_files_all": [
+            "sklearn/linear_model/least_angle.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/linear_model/least_angle.py": 10
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-13124",
+          "source_files": [
+            "sklearn/model_selection/_split.py"
+          ],
+          "reference_files_all": [
+            "sklearn/model_selection/_split.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/model_selection/_split.py": 5
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-14053",
+          "source_files": [
+            "sklearn/tree/export.py"
+          ],
+          "reference_files_all": [
+            "sklearn/tree/export.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/tree/export.py": 3
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-14087",
+          "source_files": [
+            "sklearn/linear_model/logistic.py"
+          ],
+          "reference_files_all": [
+            "sklearn/linear_model/logistic.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/linear_model/logistic.py": 9
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "scikit-learn__scikit-learn-11578"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-14629",
+          "source_files": [
+            "sklearn/multioutput.py"
+          ],
+          "reference_files_all": [
+            "sklearn/multioutput.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/multioutput.py": 24
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-14710",
+          "source_files": [
+            "sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py"
+          ],
+          "reference_files_all": [
+            "sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-14894",
+          "source_files": [
+            "sklearn/svm/base.py"
+          ],
+          "reference_files_all": [
+            "sklearn/svm/base.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/svm/base.py": 13
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-15100",
+          "source_files": [
+            "sklearn/feature_extraction/text.py"
+          ],
+          "reference_files_all": [
+            "sklearn/feature_extraction/text.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/feature_extraction/text.py": 9
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "scikit-learn__scikit-learn-10908"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-25747",
+          "source_files": [
+            "sklearn/utils/_set_output.py"
+          ],
+          "reference_files_all": [
+            "sklearn/utils/_set_output.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/utils/_set_output.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-25931",
+          "source_files": [
+            "sklearn/ensemble/_iforest.py"
+          ],
+          "reference_files_all": [
+            "sklearn/ensemble/_iforest.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/ensemble/_iforest.py": 24
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-26194",
+          "source_files": [
+            "sklearn/metrics/_ranking.py"
+          ],
+          "reference_files_all": [
+            "sklearn/metrics/_ranking.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/metrics/_ranking.py": 13
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-26323",
+          "source_files": [
+            "sklearn/compose/_column_transformer.py"
+          ],
+          "reference_files_all": [
+            "sklearn/compose/_column_transformer.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/compose/_column_transformer.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "scikit-learn__scikit-learn-25102",
+          "source_files": [
+            "sklearn/base.py",
+            "sklearn/feature_selection/_base.py"
+          ],
+          "reference_files_all": [
+            "sklearn/base.py",
+            "sklearn/feature_selection/_base.py"
+          ],
+          "source_changed_lines": {
+            "sklearn/base.py": 14,
+            "sklearn/feature_selection/_base.py": 15
+          },
+          "largest_file_changed_line_share": 0.5172413793103449,
+          "dependencies_earlier_in_curriculum": [
+            "scikit-learn__scikit-learn-12585"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        }
+      ]
+    },
+    {
+      "repo": "sphinx-doc/sphinx",
+      "historical_count": 44,
+      "cl_count": 44,
+      "intersection": [
+        "sphinx-doc__sphinx-7440",
+        "sphinx-doc__sphinx-7454",
+        "sphinx-doc__sphinx-7462",
+        "sphinx-doc__sphinx-7889",
+        "sphinx-doc__sphinx-7910",
+        "sphinx-doc__sphinx-8269",
+        "sphinx-doc__sphinx-8459",
+        "sphinx-doc__sphinx-8475",
+        "sphinx-doc__sphinx-8595",
+        "sphinx-doc__sphinx-8621",
+        "sphinx-doc__sphinx-8721",
+        "sphinx-doc__sphinx-9230",
+        "sphinx-doc__sphinx-9258",
+        "sphinx-doc__sphinx-9281",
+        "sphinx-doc__sphinx-9320",
+        "sphinx-doc__sphinx-9367",
+        "sphinx-doc__sphinx-9591",
+        "sphinx-doc__sphinx-9698",
+        "sphinx-doc__sphinx-9711",
+        "sphinx-doc__sphinx-10323",
+        "sphinx-doc__sphinx-10435",
+        "sphinx-doc__sphinx-10449",
+        "sphinx-doc__sphinx-7748",
+        "sphinx-doc__sphinx-7757",
+        "sphinx-doc__sphinx-7985",
+        "sphinx-doc__sphinx-8035",
+        "sphinx-doc__sphinx-8056",
+        "sphinx-doc__sphinx-8120",
+        "sphinx-doc__sphinx-8265",
+        "sphinx-doc__sphinx-8551",
+        "sphinx-doc__sphinx-8593",
+        "sphinx-doc__sphinx-8638",
+        "sphinx-doc__sphinx-9602",
+        "sphinx-doc__sphinx-9658",
+        "sphinx-doc__sphinx-9673",
+        "sphinx-doc__sphinx-10466",
+        "sphinx-doc__sphinx-10614",
+        "sphinx-doc__sphinx-10673",
+        "sphinx-doc__sphinx-11445",
+        "sphinx-doc__sphinx-8548",
+        "sphinx-doc__sphinx-9229",
+        "sphinx-doc__sphinx-9461",
+        "sphinx-doc__sphinx-11510",
+        "sphinx-doc__sphinx-7590"
+      ],
+      "cl_only": [],
+      "historical_only": [],
+      "adjacent_date_reversals": [
+        {
+          "from": "sphinx-doc__sphinx-10449",
+          "to": "sphinx-doc__sphinx-7748"
+        },
+        {
+          "from": "sphinx-doc__sphinx-11445",
+          "to": "sphinx-doc__sphinx-8548"
+        },
+        {
+          "from": "sphinx-doc__sphinx-11510",
+          "to": "sphinx-doc__sphinx-7590"
+        }
+      ],
+      "distinct_base_commits": 44,
+      "source_file_task_incidence": {
+        "sphinx/domains/python.py": 9,
+        "sphinx/ext/autodoc/__init__.py": 7,
+        "sphinx/pycode/ast.py": 3,
+        "sphinx/builders/linkcheck.py": 3,
+        "sphinx/ext/autodoc/typehints.py": 3,
+        "sphinx/util/inspect.py": 3,
+        "sphinx/ext/autodoc/mock.py": 2,
+        "sphinx/util/docfields.py": 2,
+        "sphinx/ext/autodoc/importer.py": 2,
+        "sphinx/directives/other.py": 2,
+        "sphinx/domains/std.py": 1,
+        "sphinx/ext/napoleon/__init__.py": 1,
+        "sphinx/builders/html/transforms.py": 1,
+        "sphinx/ext/viewcode.py": 1,
+        "sphinx/cmd/quickstart.py": 1,
+        "sphinx/extension.py": 1,
+        "sphinx/directives/code.py": 1,
+        "sphinx/writers/latex.py": 1,
+        "sphinx/ext/napoleon/docstring.py": 1,
+        "sphinx/application.py": 1,
+        "sphinx/locale/__init__.py": 1,
+        "sphinx/builders/gettext.py": 1,
+        "sphinx/ext/inheritance_diagram.py": 1,
+        "sphinx/environment/adapters/toctree.py": 1,
+        "sphinx/environment/collectors/toctree.py": 1,
+        "sphinx/util/rst.py": 1,
+        "sphinx/domains/c.py": 1,
+        "sphinx/domains/cpp.py": 1,
+        "sphinx/util/cfamily.py": 1
+      },
+      "source_changed_lines": {
+        "sphinx/ext/autodoc/__init__.py": 242,
+        "sphinx/domains/cpp.py": 80,
+        "sphinx/ext/autodoc/importer.py": 54,
+        "sphinx/domains/python.py": 53,
+        "sphinx/util/inspect.py": 45,
+        "sphinx/directives/other.py": 44,
+        "sphinx/pycode/ast.py": 31,
+        "sphinx/builders/linkcheck.py": 22,
+        "sphinx/ext/autodoc/typehints.py": 18,
+        "sphinx/extension.py": 15,
+        "sphinx/util/rst.py": 14,
+        "sphinx/util/cfamily.py": 14,
+        "sphinx/ext/napoleon/docstring.py": 13,
+        "sphinx/environment/adapters/toctree.py": 13,
+        "sphinx/domains/c.py": 13,
+        "sphinx/ext/inheritance_diagram.py": 11,
+        "sphinx/ext/autodoc/mock.py": 8,
+        "sphinx/cmd/quickstart.py": 8,
+        "sphinx/application.py": 7,
+        "sphinx/writers/latex.py": 6,
+        "sphinx/environment/collectors/toctree.py": 5,
+        "sphinx/domains/std.py": 4,
+        "sphinx/ext/viewcode.py": 4,
+        "sphinx/directives/code.py": 4,
+        "sphinx/ext/napoleon/__init__.py": 3,
+        "sphinx/util/docfields.py": 3,
+        "sphinx/builders/gettext.py": 3,
+        "sphinx/builders/html/transforms.py": 2,
+        "sphinx/locale/__init__.py": 2
+      },
+      "multifile_source_tasks": 8,
+      "tasks": [
+        {
+          "instance_id": "sphinx-doc__sphinx-7440",
+          "source_files": [
+            "sphinx/domains/std.py"
+          ],
+          "reference_files_all": [
+            "sphinx/domains/std.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/domains/std.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-7454",
+          "source_files": [
+            "sphinx/domains/python.py"
+          ],
+          "reference_files_all": [
+            "sphinx/domains/python.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/domains/python.py": 7
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-7462",
+          "source_files": [
+            "sphinx/domains/python.py",
+            "sphinx/pycode/ast.py"
+          ],
+          "reference_files_all": [
+            "sphinx/domains/python.py",
+            "sphinx/pycode/ast.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/domains/python.py": 15,
+            "sphinx/pycode/ast.py": 5
+          },
+          "largest_file_changed_line_share": 0.75,
+          "dependencies_earlier_in_curriculum": [
+            "sphinx-doc__sphinx-7454"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-7889",
+          "source_files": [
+            "sphinx/ext/autodoc/mock.py"
+          ],
+          "reference_files_all": [
+            "sphinx/ext/autodoc/mock.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/ext/autodoc/mock.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-7910",
+          "source_files": [
+            "sphinx/ext/napoleon/__init__.py"
+          ],
+          "reference_files_all": [
+            "sphinx/ext/napoleon/__init__.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/ext/napoleon/__init__.py": 3
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-8269",
+          "source_files": [
+            "sphinx/builders/linkcheck.py"
+          ],
+          "reference_files_all": [
+            "sphinx/builders/linkcheck.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/builders/linkcheck.py": 1
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [
+            "sphinx-doc__sphinx-7985"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-8459",
+          "source_files": [
+            "sphinx/ext/autodoc/typehints.py"
+          ],
+          "reference_files_all": [
+            "sphinx/ext/autodoc/typehints.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/ext/autodoc/typehints.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-8475",
+          "source_files": [
+            "sphinx/builders/linkcheck.py"
+          ],
+          "reference_files_all": [
+            "sphinx/builders/linkcheck.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/builders/linkcheck.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "sphinx-doc__sphinx-8269"
+          ],
+          "dependencies_later_in_curriculum": [
+            "sphinx-doc__sphinx-7985"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-8595",
+          "source_files": [
+            "sphinx/ext/autodoc/__init__.py"
+          ],
+          "reference_files_all": [
+            "sphinx/ext/autodoc/__init__.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/ext/autodoc/__init__.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [
+            "sphinx-doc__sphinx-7748",
+            "sphinx-doc__sphinx-8035",
+            "sphinx-doc__sphinx-8548",
+            "sphinx-doc__sphinx-8593"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-8621",
+          "source_files": [
+            "sphinx/builders/html/transforms.py"
+          ],
+          "reference_files_all": [
+            "sphinx/builders/html/transforms.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/builders/html/transforms.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-8721",
+          "source_files": [
+            "sphinx/ext/viewcode.py"
+          ],
+          "reference_files_all": [
+            "sphinx/ext/viewcode.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/ext/viewcode.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-9230",
+          "source_files": [
+            "sphinx/util/docfields.py"
+          ],
+          "reference_files_all": [
+            "sphinx/util/docfields.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/util/docfields.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [
+            "sphinx-doc__sphinx-8551"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-9258",
+          "source_files": [
+            "sphinx/domains/python.py"
+          ],
+          "reference_files_all": [
+            "sphinx/domains/python.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/domains/python.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "sphinx-doc__sphinx-7454",
+            "sphinx-doc__sphinx-7462"
+          ],
+          "dependencies_later_in_curriculum": [
+            "sphinx-doc__sphinx-8551",
+            "sphinx-doc__sphinx-8638"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-9281",
+          "source_files": [
+            "sphinx/util/inspect.py"
+          ],
+          "reference_files_all": [
+            "sphinx/util/inspect.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/util/inspect.py": 7
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [
+            "sphinx-doc__sphinx-7757"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-9320",
+          "source_files": [
+            "sphinx/cmd/quickstart.py"
+          ],
+          "reference_files_all": [
+            "sphinx/cmd/quickstart.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/cmd/quickstart.py": 8
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-9367",
+          "source_files": [
+            "sphinx/pycode/ast.py"
+          ],
+          "reference_files_all": [
+            "sphinx/pycode/ast.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/pycode/ast.py": 8
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "sphinx-doc__sphinx-7462"
+          ],
+          "dependencies_later_in_curriculum": [
+            "sphinx-doc__sphinx-8265"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-9591",
+          "source_files": [
+            "sphinx/domains/python.py"
+          ],
+          "reference_files_all": [
+            "sphinx/domains/python.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/domains/python.py": 3
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "sphinx-doc__sphinx-7454",
+            "sphinx-doc__sphinx-7462",
+            "sphinx-doc__sphinx-9258"
+          ],
+          "dependencies_later_in_curriculum": [
+            "sphinx-doc__sphinx-8551",
+            "sphinx-doc__sphinx-8638",
+            "sphinx-doc__sphinx-9461"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-9698",
+          "source_files": [
+            "sphinx/domains/python.py"
+          ],
+          "reference_files_all": [
+            "sphinx/domains/python.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/domains/python.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "sphinx-doc__sphinx-7454",
+            "sphinx-doc__sphinx-7462",
+            "sphinx-doc__sphinx-9258",
+            "sphinx-doc__sphinx-9591"
+          ],
+          "dependencies_later_in_curriculum": [
+            "sphinx-doc__sphinx-8551",
+            "sphinx-doc__sphinx-8638",
+            "sphinx-doc__sphinx-9461",
+            "sphinx-doc__sphinx-9602"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-9711",
+          "source_files": [
+            "sphinx/extension.py"
+          ],
+          "reference_files_all": [
+            "sphinx/extension.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/extension.py": 15
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-10323",
+          "source_files": [
+            "sphinx/directives/code.py"
+          ],
+          "reference_files_all": [
+            "sphinx/directives/code.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/directives/code.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-10435",
+          "source_files": [
+            "sphinx/writers/latex.py"
+          ],
+          "reference_files_all": [
+            "sphinx/writers/latex.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/writers/latex.py": 6
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-10449",
+          "source_files": [
+            "sphinx/ext/autodoc/typehints.py"
+          ],
+          "reference_files_all": [
+            "sphinx/ext/autodoc/typehints.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/ext/autodoc/typehints.py": 12
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "sphinx-doc__sphinx-8459"
+          ],
+          "dependencies_later_in_curriculum": [
+            "sphinx-doc__sphinx-9673"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-7748",
+          "source_files": [
+            "sphinx/ext/autodoc/__init__.py"
+          ],
+          "reference_files_all": [
+            "sphinx/ext/autodoc/__init__.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/ext/autodoc/__init__.py": 90
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-7757",
+          "source_files": [
+            "sphinx/util/inspect.py"
+          ],
+          "reference_files_all": [
+            "sphinx/util/inspect.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/util/inspect.py": 25
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-7985",
+          "source_files": [
+            "sphinx/builders/linkcheck.py"
+          ],
+          "reference_files_all": [
+            "sphinx/builders/linkcheck.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/builders/linkcheck.py": 17
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-8035",
+          "source_files": [
+            "sphinx/ext/autodoc/__init__.py"
+          ],
+          "reference_files_all": [
+            "sphinx/ext/autodoc/__init__.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/ext/autodoc/__init__.py": 46
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "sphinx-doc__sphinx-7748"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-8056",
+          "source_files": [
+            "sphinx/ext/napoleon/docstring.py"
+          ],
+          "reference_files_all": [
+            "sphinx/ext/napoleon/docstring.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/ext/napoleon/docstring.py": 13
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-8120",
+          "source_files": [
+            "sphinx/application.py",
+            "sphinx/locale/__init__.py"
+          ],
+          "reference_files_all": [
+            "sphinx/application.py",
+            "sphinx/locale/__init__.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/application.py": 7,
+            "sphinx/locale/__init__.py": 2
+          },
+          "largest_file_changed_line_share": 0.7777777777777778,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-8265",
+          "source_files": [
+            "sphinx/pycode/ast.py"
+          ],
+          "reference_files_all": [
+            "sphinx/pycode/ast.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/pycode/ast.py": 18
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "sphinx-doc__sphinx-7462"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-8551",
+          "source_files": [
+            "sphinx/domains/python.py",
+            "sphinx/util/docfields.py"
+          ],
+          "reference_files_all": [
+            "sphinx/domains/python.py",
+            "sphinx/util/docfields.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/domains/python.py": 2,
+            "sphinx/util/docfields.py": 1
+          },
+          "largest_file_changed_line_share": 0.6666666666666666,
+          "dependencies_earlier_in_curriculum": [
+            "sphinx-doc__sphinx-7454",
+            "sphinx-doc__sphinx-7462"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-8593",
+          "source_files": [
+            "sphinx/ext/autodoc/__init__.py",
+            "sphinx/ext/autodoc/importer.py"
+          ],
+          "reference_files_all": [
+            "sphinx/ext/autodoc/__init__.py",
+            "sphinx/ext/autodoc/importer.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/ext/autodoc/__init__.py": 54,
+            "sphinx/ext/autodoc/importer.py": 6
+          },
+          "largest_file_changed_line_share": 0.9,
+          "dependencies_earlier_in_curriculum": [
+            "sphinx-doc__sphinx-7748",
+            "sphinx-doc__sphinx-8035"
+          ],
+          "dependencies_later_in_curriculum": [
+            "sphinx-doc__sphinx-8548"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-8638",
+          "source_files": [
+            "sphinx/domains/python.py"
+          ],
+          "reference_files_all": [
+            "sphinx/domains/python.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/domains/python.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "sphinx-doc__sphinx-7454",
+            "sphinx-doc__sphinx-7462",
+            "sphinx-doc__sphinx-8551"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-9602",
+          "source_files": [
+            "sphinx/domains/python.py"
+          ],
+          "reference_files_all": [
+            "sphinx/domains/python.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/domains/python.py": 12
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "sphinx-doc__sphinx-7454",
+            "sphinx-doc__sphinx-7462",
+            "sphinx-doc__sphinx-8551",
+            "sphinx-doc__sphinx-8638",
+            "sphinx-doc__sphinx-9258",
+            "sphinx-doc__sphinx-9591"
+          ],
+          "dependencies_later_in_curriculum": [
+            "sphinx-doc__sphinx-9461"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-9658",
+          "source_files": [
+            "sphinx/ext/autodoc/mock.py"
+          ],
+          "reference_files_all": [
+            "sphinx/ext/autodoc/mock.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/ext/autodoc/mock.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "sphinx-doc__sphinx-7889"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-9673",
+          "source_files": [
+            "sphinx/ext/autodoc/typehints.py"
+          ],
+          "reference_files_all": [
+            "sphinx/ext/autodoc/typehints.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/ext/autodoc/typehints.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "sphinx-doc__sphinx-8459"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-10466",
+          "source_files": [
+            "sphinx/builders/gettext.py"
+          ],
+          "reference_files_all": [
+            "sphinx/builders/gettext.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/builders/gettext.py": 3
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-10614",
+          "source_files": [
+            "sphinx/ext/inheritance_diagram.py"
+          ],
+          "reference_files_all": [
+            "sphinx/ext/inheritance_diagram.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/ext/inheritance_diagram.py": 11
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-10673",
+          "source_files": [
+            "sphinx/directives/other.py",
+            "sphinx/environment/adapters/toctree.py",
+            "sphinx/environment/collectors/toctree.py"
+          ],
+          "reference_files_all": [
+            "sphinx/directives/other.py",
+            "sphinx/environment/adapters/toctree.py",
+            "sphinx/environment/collectors/toctree.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/directives/other.py": 8,
+            "sphinx/environment/adapters/toctree.py": 13,
+            "sphinx/environment/collectors/toctree.py": 5
+          },
+          "largest_file_changed_line_share": 0.5,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-11445",
+          "source_files": [
+            "sphinx/util/rst.py"
+          ],
+          "reference_files_all": [
+            "sphinx/util/rst.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/util/rst.py": 14
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-8548",
+          "source_files": [
+            "sphinx/ext/autodoc/__init__.py",
+            "sphinx/ext/autodoc/importer.py"
+          ],
+          "reference_files_all": [
+            "sphinx/ext/autodoc/__init__.py",
+            "sphinx/ext/autodoc/importer.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/ext/autodoc/__init__.py": 2,
+            "sphinx/ext/autodoc/importer.py": 48
+          },
+          "largest_file_changed_line_share": 0.96,
+          "dependencies_earlier_in_curriculum": [
+            "sphinx-doc__sphinx-7748",
+            "sphinx-doc__sphinx-8035"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-9229",
+          "source_files": [
+            "sphinx/ext/autodoc/__init__.py"
+          ],
+          "reference_files_all": [
+            "sphinx/ext/autodoc/__init__.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/ext/autodoc/__init__.py": 17
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "sphinx-doc__sphinx-7748",
+            "sphinx-doc__sphinx-8035",
+            "sphinx-doc__sphinx-8548",
+            "sphinx-doc__sphinx-8593",
+            "sphinx-doc__sphinx-8595"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-9461",
+          "source_files": [
+            "sphinx/domains/python.py",
+            "sphinx/ext/autodoc/__init__.py",
+            "sphinx/util/inspect.py"
+          ],
+          "reference_files_all": [
+            "sphinx/domains/python.py",
+            "sphinx/ext/autodoc/__init__.py",
+            "sphinx/util/inspect.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/domains/python.py": 8,
+            "sphinx/ext/autodoc/__init__.py": 31,
+            "sphinx/util/inspect.py": 13
+          },
+          "largest_file_changed_line_share": 0.5961538461538461,
+          "dependencies_earlier_in_curriculum": [
+            "sphinx-doc__sphinx-7454",
+            "sphinx-doc__sphinx-7462",
+            "sphinx-doc__sphinx-7748",
+            "sphinx-doc__sphinx-7757",
+            "sphinx-doc__sphinx-8035",
+            "sphinx-doc__sphinx-8548",
+            "sphinx-doc__sphinx-8551",
+            "sphinx-doc__sphinx-8593",
+            "sphinx-doc__sphinx-8595",
+            "sphinx-doc__sphinx-8638",
+            "sphinx-doc__sphinx-9229",
+            "sphinx-doc__sphinx-9258",
+            "sphinx-doc__sphinx-9281"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-11510",
+          "source_files": [
+            "sphinx/directives/other.py"
+          ],
+          "reference_files_all": [
+            "sphinx/directives/other.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/directives/other.py": 36
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "sphinx-doc__sphinx-10673"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sphinx-doc__sphinx-7590",
+          "source_files": [
+            "sphinx/domains/c.py",
+            "sphinx/domains/cpp.py",
+            "sphinx/util/cfamily.py"
+          ],
+          "reference_files_all": [
+            "sphinx/domains/c.py",
+            "sphinx/domains/cpp.py",
+            "sphinx/util/cfamily.py"
+          ],
+          "source_changed_lines": {
+            "sphinx/domains/c.py": 13,
+            "sphinx/domains/cpp.py": 80,
+            "sphinx/util/cfamily.py": 14
+          },
+          "largest_file_changed_line_share": 0.7476635514018691,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        }
+      ]
+    },
+    {
+      "repo": "sympy/sympy",
+      "historical_count": 60,
+      "cl_count": 50,
+      "intersection": [
+        "sympy__sympy-12096",
+        "sympy__sympy-12481",
+        "sympy__sympy-13372",
+        "sympy__sympy-13480",
+        "sympy__sympy-14711",
+        "sympy__sympy-15017",
+        "sympy__sympy-15345",
+        "sympy__sympy-15809",
+        "sympy__sympy-15875",
+        "sympy__sympy-16450",
+        "sympy__sympy-16766",
+        "sympy__sympy-16886",
+        "sympy__sympy-17139",
+        "sympy__sympy-17655",
+        "sympy__sympy-18189",
+        "sympy__sympy-18763",
+        "sympy__sympy-11618",
+        "sympy__sympy-12419",
+        "sympy__sympy-13031",
+        "sympy__sympy-13091",
+        "sympy__sympy-13551",
+        "sympy__sympy-13615",
+        "sympy__sympy-13647",
+        "sympy__sympy-13757",
+        "sympy__sympy-13798",
+        "sympy__sympy-13877",
+        "sympy__sympy-13974",
+        "sympy__sympy-14531",
+        "sympy__sympy-14976",
+        "sympy__sympy-15349",
+        "sympy__sympy-15599",
+        "sympy__sympy-15976",
+        "sympy__sympy-16792",
+        "sympy__sympy-17318"
+      ],
+      "cl_only": [
+        "sympy__sympy-19495",
+        "sympy__sympy-19637",
+        "sympy__sympy-19954",
+        "sympy__sympy-20916",
+        "sympy__sympy-21847",
+        "sympy__sympy-22714",
+        "sympy__sympy-23534",
+        "sympy__sympy-24539",
+        "sympy__sympy-24562",
+        "sympy__sympy-18211",
+        "sympy__sympy-18698",
+        "sympy__sympy-19040",
+        "sympy__sympy-19346",
+        "sympy__sympy-19783",
+        "sympy__sympy-20154",
+        "sympy__sympy-20428"
+      ],
+      "historical_only": [
+        "sympy__sympy-12489",
+        "sympy__sympy-13852",
+        "sympy__sympy-13878",
+        "sympy__sympy-14248",
+        "sympy__sympy-16597",
+        "sympy__sympy-17630",
+        "sympy__sympy-11862",
+        "sympy__sympy-11989",
+        "sympy__sympy-13259",
+        "sympy__sympy-13265",
+        "sympy__sympy-13301",
+        "sympy__sympy-13988",
+        "sympy__sympy-14308",
+        "sympy__sympy-15225",
+        "sympy__sympy-15304",
+        "sympy__sympy-15555",
+        "sympy__sympy-15586",
+        "sympy__sympy-16781",
+        "sympy__sympy-17194",
+        "sympy__sympy-17313",
+        "sympy__sympy-17340",
+        "sympy__sympy-17394",
+        "sympy__sympy-18199",
+        "sympy__sympy-18256",
+        "sympy__sympy-18477",
+        "sympy__sympy-19201"
+      ],
+      "adjacent_date_reversals": [
+        {
+          "from": "sympy__sympy-24562",
+          "to": "sympy__sympy-11618"
+        }
+      ],
+      "distinct_base_commits": 50,
+      "source_file_task_incidence": {
+        "sympy/geometry/point.py": 3,
+        "sympy/polys/polytools.py": 3,
+        "sympy/physics/vector/vector.py": 2,
+        "sympy/printing/pycode.py": 2,
+        "sympy/printing/latex.py": 2,
+        "sympy/polys/monomials.py": 2,
+        "sympy/polys/rings.py": 2,
+        "sympy/core/numbers.py": 2,
+        "sympy/polys/domains/expressiondomain.py": 2,
+        "sympy/core/function.py": 1,
+        "sympy/combinatorics/permutations.py": 1,
+        "sympy/core/evalf.py": 1,
+        "sympy/functions/elementary/hyperbolic.py": 1,
+        "sympy/tensor/array/dense_ndim_array.py": 1,
+        "sympy/printing/mathematica.py": 1,
+        "sympy/functions/elementary/miscellaneous.py": 1,
+        "sympy/core/add.py": 1,
+        "sympy/simplify/simplify.py": 1,
+        "sympy/crypto/crypto.py": 1,
+        "sympy/simplify/fu.py": 1,
+        "sympy/solvers/diophantine.py": 1,
+        "sympy/sets/conditionset.py": 1,
+        "sympy/core/sympify.py": 1,
+        "sympy/combinatorics/perm_groups.py": 1,
+        "sympy/printing/conventions.py": 1,
+        "sympy/core/symbol.py": 1,
+        "sympy/matrices/expressions/matexpr.py": 1,
+        "sympy/matrices/sparse.py": 1,
+        "sympy/core/basic.py": 1,
+        "sympy/core/exprtools.py": 1,
+        "sympy/geometry/entity.py": 1,
+        "sympy/physics/optics/medium.py": 1,
+        "sympy/physics/vector/dyadic.py": 1,
+        "sympy/physics/vector/frame.py": 1,
+        "sympy/polys/agca/modules.py": 1,
+        "sympy/polys/domains/domain.py": 1,
+        "sympy/polys/domains/pythonrational.py": 1,
+        "sympy/polys/domains/quotientring.py": 1,
+        "sympy/polys/fields.py": 1,
+        "sympy/polys/polyclasses.py": 1,
+        "sympy/polys/rootoftools.py": 1,
+        "sympy/tensor/array/ndim_array.py": 1,
+        "sympy/utilities/enumerative.py": 1,
+        "sympy/concrete/products.py": 1,
+        "sympy/sets/sets.py": 1,
+        "sympy/matrices/common.py": 1,
+        "sympy/matrices/matrices.py": 1,
+        "sympy/utilities/randtest.py": 1,
+        "sympy/physics/quantum/tensorproduct.py": 1,
+        "sympy/printing/str.py": 1,
+        "sympy/algebras/quaternion.py": 1,
+        "sympy/core/mod.py": 1,
+        "sympy/printing/mathml.py": 1,
+        "sympy/utilities/codegen.py": 1,
+        "sympy/simplify/radsimp.py": 1,
+        "sympy/simplify/sqrtdenest.py": 1,
+        "sympy/core/relational.py": 1,
+        "sympy/polys/factortools.py": 1,
+        "sympy/printing/repr.py": 1,
+        "sympy/physics/quantum/dagger.py": 1,
+        "sympy/physics/quantum/operator.py": 1,
+        "sympy/utilities/iterables.py": 1
+      },
+      "source_changed_lines": {
+        "sympy/physics/quantum/tensorproduct.py": 45,
+        "sympy/core/numbers.py": 38,
+        "sympy/printing/str.py": 38,
+        "sympy/printing/mathml.py": 33,
+        "sympy/polys/polyclasses.py": 28,
+        "sympy/matrices/matrices.py": 26,
+        "sympy/printing/latex.py": 25,
+        "sympy/utilities/iterables.py": 23,
+        "sympy/geometry/point.py": 20,
+        "sympy/sets/conditionset.py": 19,
+        "sympy/polys/polytools.py": 18,
+        "sympy/core/mod.py": 18,
+        "sympy/utilities/codegen.py": 16,
+        "sympy/polys/rings.py": 13,
+        "sympy/printing/pycode.py": 12,
+        "sympy/matrices/sparse.py": 12,
+        "sympy/sets/sets.py": 12,
+        "sympy/physics/quantum/dagger.py": 11,
+        "sympy/matrices/expressions/matexpr.py": 10,
+        "sympy/printing/repr.py": 10,
+        "sympy/combinatorics/perm_groups.py": 9,
+        "sympy/core/relational.py": 9,
+        "sympy/combinatorics/permutations.py": 8,
+        "sympy/utilities/randtest.py": 8,
+        "sympy/polys/monomials.py": 6,
+        "sympy/core/basic.py": 6,
+        "sympy/simplify/radsimp.py": 6,
+        "sympy/printing/mathematica.py": 5,
+        "sympy/core/evalf.py": 4,
+        "sympy/physics/vector/vector.py": 4,
+        "sympy/core/sympify.py": 4,
+        "sympy/printing/conventions.py": 4,
+        "sympy/core/exprtools.py": 4,
+        "sympy/physics/optics/medium.py": 4,
+        "sympy/polys/domains/expressiondomain.py": 4,
+        "sympy/polys/fields.py": 4,
+        "sympy/concrete/products.py": 4,
+        "sympy/simplify/sqrtdenest.py": 3,
+        "sympy/core/function.py": 2,
+        "sympy/functions/elementary/hyperbolic.py": 2,
+        "sympy/tensor/array/dense_ndim_array.py": 2,
+        "sympy/functions/elementary/miscellaneous.py": 2,
+        "sympy/core/add.py": 2,
+        "sympy/simplify/simplify.py": 2,
+        "sympy/crypto/crypto.py": 2,
+        "sympy/simplify/fu.py": 2,
+        "sympy/solvers/diophantine.py": 2,
+        "sympy/core/symbol.py": 2,
+        "sympy/geometry/entity.py": 2,
+        "sympy/physics/vector/dyadic.py": 2,
+        "sympy/physics/vector/frame.py": 2,
+        "sympy/polys/agca/modules.py": 2,
+        "sympy/polys/domains/domain.py": 2,
+        "sympy/polys/domains/pythonrational.py": 2,
+        "sympy/polys/domains/quotientring.py": 2,
+        "sympy/polys/rootoftools.py": 2,
+        "sympy/tensor/array/ndim_array.py": 2,
+        "sympy/utilities/enumerative.py": 2,
+        "sympy/matrices/common.py": 2,
+        "sympy/algebras/quaternion.py": 2,
+        "sympy/polys/factortools.py": 2,
+        "sympy/physics/quantum/operator.py": 2
+      },
+      "multifile_source_tasks": 4,
+      "tasks": [
+        {
+          "instance_id": "sympy__sympy-12096",
+          "source_files": [
+            "sympy/core/function.py"
+          ],
+          "reference_files_all": [
+            "sympy/core/function.py"
+          ],
+          "source_changed_lines": {
+            "sympy/core/function.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-12481",
+          "source_files": [
+            "sympy/combinatorics/permutations.py"
+          ],
+          "reference_files_all": [
+            "sympy/combinatorics/permutations.py"
+          ],
+          "source_changed_lines": {
+            "sympy/combinatorics/permutations.py": 8
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-13372",
+          "source_files": [
+            "sympy/core/evalf.py"
+          ],
+          "reference_files_all": [
+            "sympy/core/evalf.py"
+          ],
+          "source_changed_lines": {
+            "sympy/core/evalf.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-13480",
+          "source_files": [
+            "sympy/functions/elementary/hyperbolic.py"
+          ],
+          "reference_files_all": [
+            "sympy/functions/elementary/hyperbolic.py"
+          ],
+          "source_changed_lines": {
+            "sympy/functions/elementary/hyperbolic.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-14711",
+          "source_files": [
+            "sympy/physics/vector/vector.py"
+          ],
+          "reference_files_all": [
+            "sympy/physics/vector/vector.py"
+          ],
+          "source_changed_lines": {
+            "sympy/physics/vector/vector.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [
+            "sympy__sympy-13091"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-15017",
+          "source_files": [
+            "sympy/tensor/array/dense_ndim_array.py"
+          ],
+          "reference_files_all": [
+            "sympy/tensor/array/dense_ndim_array.py"
+          ],
+          "source_changed_lines": {
+            "sympy/tensor/array/dense_ndim_array.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-15345",
+          "source_files": [
+            "sympy/printing/mathematica.py"
+          ],
+          "reference_files_all": [
+            "sympy/printing/mathematica.py"
+          ],
+          "source_changed_lines": {
+            "sympy/printing/mathematica.py": 5
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-15809",
+          "source_files": [
+            "sympy/functions/elementary/miscellaneous.py"
+          ],
+          "reference_files_all": [
+            "sympy/functions/elementary/miscellaneous.py"
+          ],
+          "source_changed_lines": {
+            "sympy/functions/elementary/miscellaneous.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-15875",
+          "source_files": [
+            "sympy/core/add.py"
+          ],
+          "reference_files_all": [
+            "sympy/core/add.py"
+          ],
+          "source_changed_lines": {
+            "sympy/core/add.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-16450",
+          "source_files": [
+            "sympy/simplify/simplify.py"
+          ],
+          "reference_files_all": [
+            "sympy/simplify/simplify.py"
+          ],
+          "source_changed_lines": {
+            "sympy/simplify/simplify.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-16766",
+          "source_files": [
+            "sympy/printing/pycode.py"
+          ],
+          "reference_files_all": [
+            "sympy/printing/pycode.py"
+          ],
+          "source_changed_lines": {
+            "sympy/printing/pycode.py": 5
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [
+            "sympy__sympy-14976"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-16886",
+          "source_files": [
+            "sympy/crypto/crypto.py"
+          ],
+          "reference_files_all": [
+            "sympy/crypto/crypto.py"
+          ],
+          "source_changed_lines": {
+            "sympy/crypto/crypto.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-17139",
+          "source_files": [
+            "sympy/simplify/fu.py"
+          ],
+          "reference_files_all": [
+            "sympy/simplify/fu.py"
+          ],
+          "source_changed_lines": {
+            "sympy/simplify/fu.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-17655",
+          "source_files": [
+            "sympy/geometry/point.py"
+          ],
+          "reference_files_all": [
+            "sympy/geometry/point.py"
+          ],
+          "source_changed_lines": {
+            "sympy/geometry/point.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [
+            "sympy__sympy-11618"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-18189",
+          "source_files": [
+            "sympy/solvers/diophantine.py"
+          ],
+          "reference_files_all": [
+            "sympy/solvers/diophantine.py"
+          ],
+          "source_changed_lines": {
+            "sympy/solvers/diophantine.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-18763",
+          "source_files": [
+            "sympy/printing/latex.py"
+          ],
+          "reference_files_all": [
+            "sympy/printing/latex.py"
+          ],
+          "source_changed_lines": {
+            "sympy/printing/latex.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [
+            "sympy__sympy-13798"
+          ],
+          "dependencies_outside_curriculum": [
+            "sympy__sympy-14248"
+          ]
+        },
+        {
+          "instance_id": "sympy__sympy-19495",
+          "source_files": [
+            "sympy/sets/conditionset.py"
+          ],
+          "reference_files_all": [
+            "sympy/sets/conditionset.py"
+          ],
+          "source_changed_lines": {
+            "sympy/sets/conditionset.py": 19
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-19637",
+          "source_files": [
+            "sympy/core/sympify.py"
+          ],
+          "reference_files_all": [
+            "sympy/core/sympify.py"
+          ],
+          "source_changed_lines": {
+            "sympy/core/sympify.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-19954",
+          "source_files": [
+            "sympy/combinatorics/perm_groups.py"
+          ],
+          "reference_files_all": [
+            "sympy/combinatorics/perm_groups.py"
+          ],
+          "source_changed_lines": {
+            "sympy/combinatorics/perm_groups.py": 9
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-20916",
+          "source_files": [
+            "sympy/printing/conventions.py"
+          ],
+          "reference_files_all": [
+            "sympy/printing/conventions.py"
+          ],
+          "source_changed_lines": {
+            "sympy/printing/conventions.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-21847",
+          "source_files": [
+            "sympy/polys/monomials.py"
+          ],
+          "reference_files_all": [
+            "sympy/polys/monomials.py"
+          ],
+          "source_changed_lines": {
+            "sympy/polys/monomials.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [
+            "sympy__sympy-13091"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-22714",
+          "source_files": [
+            "sympy/geometry/point.py"
+          ],
+          "reference_files_all": [
+            "sympy/geometry/point.py"
+          ],
+          "source_changed_lines": {
+            "sympy/geometry/point.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "sympy__sympy-17655"
+          ],
+          "dependencies_later_in_curriculum": [
+            "sympy__sympy-11618"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-23534",
+          "source_files": [
+            "sympy/core/symbol.py"
+          ],
+          "reference_files_all": [
+            "sympy/core/symbol.py"
+          ],
+          "source_changed_lines": {
+            "sympy/core/symbol.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-24539",
+          "source_files": [
+            "sympy/polys/rings.py"
+          ],
+          "reference_files_all": [
+            "sympy/polys/rings.py"
+          ],
+          "source_changed_lines": {
+            "sympy/polys/rings.py": 9
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [
+            "sympy__sympy-13091"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-24562",
+          "source_files": [
+            "sympy/core/numbers.py"
+          ],
+          "reference_files_all": [
+            "sympy/core/numbers.py"
+          ],
+          "source_changed_lines": {
+            "sympy/core/numbers.py": 8
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [
+            "sympy__sympy-13091"
+          ],
+          "dependencies_outside_curriculum": [
+            "sympy__sympy-20801"
+          ]
+        },
+        {
+          "instance_id": "sympy__sympy-11618",
+          "source_files": [
+            "sympy/geometry/point.py"
+          ],
+          "reference_files_all": [
+            "sympy/geometry/point.py"
+          ],
+          "source_changed_lines": {
+            "sympy/geometry/point.py": 14
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-12419",
+          "source_files": [
+            "sympy/matrices/expressions/matexpr.py"
+          ],
+          "reference_files_all": [
+            "sympy/matrices/expressions/matexpr.py"
+          ],
+          "source_changed_lines": {
+            "sympy/matrices/expressions/matexpr.py": 10
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-13031",
+          "source_files": [
+            "sympy/matrices/sparse.py"
+          ],
+          "reference_files_all": [
+            "sympy/matrices/sparse.py"
+          ],
+          "source_changed_lines": {
+            "sympy/matrices/sparse.py": 12
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-13091",
+          "source_files": [
+            "sympy/core/basic.py",
+            "sympy/core/exprtools.py",
+            "sympy/core/numbers.py",
+            "sympy/geometry/entity.py",
+            "sympy/physics/optics/medium.py",
+            "sympy/physics/vector/dyadic.py",
+            "sympy/physics/vector/frame.py",
+            "sympy/physics/vector/vector.py",
+            "sympy/polys/agca/modules.py",
+            "sympy/polys/domains/domain.py",
+            "sympy/polys/domains/expressiondomain.py",
+            "sympy/polys/domains/pythonrational.py",
+            "sympy/polys/domains/quotientring.py",
+            "sympy/polys/fields.py",
+            "sympy/polys/monomials.py",
+            "sympy/polys/polyclasses.py",
+            "sympy/polys/polytools.py",
+            "sympy/polys/rings.py",
+            "sympy/polys/rootoftools.py",
+            "sympy/tensor/array/ndim_array.py",
+            "sympy/utilities/enumerative.py"
+          ],
+          "reference_files_all": [
+            "sympy/core/basic.py",
+            "sympy/core/exprtools.py",
+            "sympy/core/numbers.py",
+            "sympy/geometry/entity.py",
+            "sympy/physics/optics/medium.py",
+            "sympy/physics/vector/dyadic.py",
+            "sympy/physics/vector/frame.py",
+            "sympy/physics/vector/vector.py",
+            "sympy/polys/agca/modules.py",
+            "sympy/polys/domains/domain.py",
+            "sympy/polys/domains/expressiondomain.py",
+            "sympy/polys/domains/pythonrational.py",
+            "sympy/polys/domains/quotientring.py",
+            "sympy/polys/fields.py",
+            "sympy/polys/monomials.py",
+            "sympy/polys/polyclasses.py",
+            "sympy/polys/polytools.py",
+            "sympy/polys/rings.py",
+            "sympy/polys/rootoftools.py",
+            "sympy/tensor/array/ndim_array.py",
+            "sympy/utilities/enumerative.py"
+          ],
+          "source_changed_lines": {
+            "sympy/core/basic.py": 6,
+            "sympy/core/exprtools.py": 4,
+            "sympy/core/numbers.py": 30,
+            "sympy/geometry/entity.py": 2,
+            "sympy/physics/optics/medium.py": 4,
+            "sympy/physics/vector/dyadic.py": 2,
+            "sympy/physics/vector/frame.py": 2,
+            "sympy/physics/vector/vector.py": 2,
+            "sympy/polys/agca/modules.py": 2,
+            "sympy/polys/domains/domain.py": 2,
+            "sympy/polys/domains/expressiondomain.py": 2,
+            "sympy/polys/domains/pythonrational.py": 2,
+            "sympy/polys/domains/quotientring.py": 2,
+            "sympy/polys/fields.py": 4,
+            "sympy/polys/monomials.py": 2,
+            "sympy/polys/polyclasses.py": 28,
+            "sympy/polys/polytools.py": 6,
+            "sympy/polys/rings.py": 4,
+            "sympy/polys/rootoftools.py": 2,
+            "sympy/tensor/array/ndim_array.py": 2,
+            "sympy/utilities/enumerative.py": 2
+          },
+          "largest_file_changed_line_share": 0.26785714285714285,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-13551",
+          "source_files": [
+            "sympy/concrete/products.py"
+          ],
+          "reference_files_all": [
+            "sympy/concrete/products.py"
+          ],
+          "source_changed_lines": {
+            "sympy/concrete/products.py": 4
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-13615",
+          "source_files": [
+            "sympy/sets/sets.py"
+          ],
+          "reference_files_all": [
+            "sympy/sets/sets.py"
+          ],
+          "source_changed_lines": {
+            "sympy/sets/sets.py": 12
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-13647",
+          "source_files": [
+            "sympy/matrices/common.py"
+          ],
+          "reference_files_all": [
+            "sympy/matrices/common.py"
+          ],
+          "source_changed_lines": {
+            "sympy/matrices/common.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-13757",
+          "source_files": [
+            "sympy/polys/polytools.py"
+          ],
+          "reference_files_all": [
+            "sympy/polys/polytools.py"
+          ],
+          "source_changed_lines": {
+            "sympy/polys/polytools.py": 1
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "sympy__sympy-13091"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-13798",
+          "source_files": [
+            "sympy/printing/latex.py"
+          ],
+          "reference_files_all": [
+            "sympy/printing/latex.py"
+          ],
+          "source_changed_lines": {
+            "sympy/printing/latex.py": 23
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-13877",
+          "source_files": [
+            "sympy/matrices/matrices.py",
+            "sympy/utilities/randtest.py"
+          ],
+          "reference_files_all": [
+            "sympy/matrices/matrices.py",
+            "sympy/utilities/randtest.py"
+          ],
+          "source_changed_lines": {
+            "sympy/matrices/matrices.py": 26,
+            "sympy/utilities/randtest.py": 8
+          },
+          "largest_file_changed_line_share": 0.7647058823529411,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-13974",
+          "source_files": [
+            "sympy/physics/quantum/tensorproduct.py"
+          ],
+          "reference_files_all": [
+            "sympy/physics/quantum/tensorproduct.py"
+          ],
+          "source_changed_lines": {
+            "sympy/physics/quantum/tensorproduct.py": 45
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-14531",
+          "source_files": [
+            "sympy/printing/str.py"
+          ],
+          "reference_files_all": [
+            "sympy/printing/str.py"
+          ],
+          "source_changed_lines": {
+            "sympy/printing/str.py": 38
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": [
+            "sympy__sympy-14248"
+          ]
+        },
+        {
+          "instance_id": "sympy__sympy-14976",
+          "source_files": [
+            "sympy/printing/pycode.py"
+          ],
+          "reference_files_all": [
+            "sympy/printing/pycode.py"
+          ],
+          "source_changed_lines": {
+            "sympy/printing/pycode.py": 7
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-15349",
+          "source_files": [
+            "sympy/algebras/quaternion.py"
+          ],
+          "reference_files_all": [
+            "sympy/algebras/quaternion.py"
+          ],
+          "source_changed_lines": {
+            "sympy/algebras/quaternion.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-15599",
+          "source_files": [
+            "sympy/core/mod.py"
+          ],
+          "reference_files_all": [
+            "sympy/core/mod.py"
+          ],
+          "source_changed_lines": {
+            "sympy/core/mod.py": 18
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-15976",
+          "source_files": [
+            "sympy/printing/mathml.py"
+          ],
+          "reference_files_all": [
+            "sympy/printing/mathml.py"
+          ],
+          "source_changed_lines": {
+            "sympy/printing/mathml.py": 33
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-16792",
+          "source_files": [
+            "sympy/utilities/codegen.py"
+          ],
+          "reference_files_all": [
+            "sympy/utilities/codegen.py"
+          ],
+          "source_changed_lines": {
+            "sympy/utilities/codegen.py": 16
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-17318",
+          "source_files": [
+            "sympy/simplify/radsimp.py",
+            "sympy/simplify/sqrtdenest.py"
+          ],
+          "reference_files_all": [
+            "sympy/simplify/radsimp.py",
+            "sympy/simplify/sqrtdenest.py"
+          ],
+          "source_changed_lines": {
+            "sympy/simplify/radsimp.py": 6,
+            "sympy/simplify/sqrtdenest.py": 3
+          },
+          "largest_file_changed_line_share": 0.6666666666666666,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-18211",
+          "source_files": [
+            "sympy/core/relational.py"
+          ],
+          "reference_files_all": [
+            "sympy/core/relational.py"
+          ],
+          "source_changed_lines": {
+            "sympy/core/relational.py": 9
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-18698",
+          "source_files": [
+            "sympy/polys/polytools.py"
+          ],
+          "reference_files_all": [
+            "sympy/polys/polytools.py"
+          ],
+          "source_changed_lines": {
+            "sympy/polys/polytools.py": 11
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "sympy__sympy-13091",
+            "sympy__sympy-13757"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-19040",
+          "source_files": [
+            "sympy/polys/factortools.py"
+          ],
+          "reference_files_all": [
+            "sympy/polys/factortools.py"
+          ],
+          "source_changed_lines": {
+            "sympy/polys/factortools.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-19346",
+          "source_files": [
+            "sympy/printing/repr.py"
+          ],
+          "reference_files_all": [
+            "sympy/printing/repr.py"
+          ],
+          "source_changed_lines": {
+            "sympy/printing/repr.py": 10
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-19783",
+          "source_files": [
+            "sympy/physics/quantum/dagger.py",
+            "sympy/physics/quantum/operator.py"
+          ],
+          "reference_files_all": [
+            "sympy/physics/quantum/dagger.py",
+            "sympy/physics/quantum/operator.py"
+          ],
+          "source_changed_lines": {
+            "sympy/physics/quantum/dagger.py": 11,
+            "sympy/physics/quantum/operator.py": 2
+          },
+          "largest_file_changed_line_share": 0.8461538461538461,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-20154",
+          "source_files": [
+            "sympy/utilities/iterables.py"
+          ],
+          "reference_files_all": [
+            "sympy/utilities/iterables.py"
+          ],
+          "source_changed_lines": {
+            "sympy/utilities/iterables.py": 23
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "sympy__sympy-20428",
+          "source_files": [
+            "sympy/polys/domains/expressiondomain.py"
+          ],
+          "reference_files_all": [
+            "sympy/polys/domains/expressiondomain.py"
+          ],
+          "source_changed_lines": {
+            "sympy/polys/domains/expressiondomain.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "sympy__sympy-13091"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        }
+      ]
+    },
+    {
+      "repo": "pydata/xarray",
+      "historical_count": 39,
+      "cl_count": 22,
+      "intersection": [
+        "pydata__xarray-6461",
+        "pydata__xarray-6599",
+        "pydata__xarray-6721",
+        "pydata__xarray-6744",
+        "pydata__xarray-6938",
+        "pydata__xarray-7229",
+        "pydata__xarray-7233",
+        "pydata__xarray-7393",
+        "pydata__xarray-6992"
+      ],
+      "cl_only": [
+        "pydata__xarray-4075",
+        "pydata__xarray-4094",
+        "pydata__xarray-4356",
+        "pydata__xarray-4629",
+        "pydata__xarray-2905",
+        "pydata__xarray-3095",
+        "pydata__xarray-3151",
+        "pydata__xarray-3305",
+        "pydata__xarray-3677",
+        "pydata__xarray-4687",
+        "pydata__xarray-4695",
+        "pydata__xarray-4966",
+        "pydata__xarray-3993"
+      ],
+      "historical_only": [
+        "pydata__xarray-4879",
+        "pydata__xarray-6386",
+        "pydata__xarray-6394",
+        "pydata__xarray-6400",
+        "pydata__xarray-6548",
+        "pydata__xarray-6598",
+        "pydata__xarray-6601",
+        "pydata__xarray-6798",
+        "pydata__xarray-6804",
+        "pydata__xarray-6823",
+        "pydata__xarray-6857",
+        "pydata__xarray-6882",
+        "pydata__xarray-6889",
+        "pydata__xarray-6971",
+        "pydata__xarray-6999",
+        "pydata__xarray-7003",
+        "pydata__xarray-7019",
+        "pydata__xarray-7052",
+        "pydata__xarray-7089",
+        "pydata__xarray-7101",
+        "pydata__xarray-7105",
+        "pydata__xarray-7112",
+        "pydata__xarray-7120",
+        "pydata__xarray-7147",
+        "pydata__xarray-7150",
+        "pydata__xarray-7203",
+        "pydata__xarray-7347",
+        "pydata__xarray-7391",
+        "pydata__xarray-7400",
+        "pydata__xarray-7444"
+      ],
+      "adjacent_date_reversals": [
+        {
+          "from": "pydata__xarray-6461",
+          "to": "pydata__xarray-2905"
+        },
+        {
+          "from": "pydata__xarray-7393",
+          "to": "pydata__xarray-3993"
+        }
+      ],
+      "distinct_base_commits": 22,
+      "source_file_task_incidence": {
+        "xarray/core/dataset.py": 5,
+        "xarray/core/computation.py": 4,
+        "xarray/core/variable.py": 4,
+        "xarray/core/dataarray.py": 3,
+        "xarray/core/indexing.py": 2,
+        "xarray/core/rolling.py": 2,
+        "xarray/core/weighted.py": 1,
+        "xarray/core/nanops.py": 1,
+        "xarray/core/merge.py": 1,
+        "xarray/core/combine.py": 1,
+        "xarray/coding/variables.py": 1,
+        "xarray/core/common.py": 1,
+        "xarray/core/indexes.py": 1
+      },
+      "source_changed_lines": {
+        "xarray/core/dataset.py": 139,
+        "xarray/core/variable.py": 52,
+        "xarray/core/computation.py": 51,
+        "xarray/core/indexing.py": 46,
+        "xarray/core/dataarray.py": 39,
+        "xarray/core/rolling.py": 22,
+        "xarray/core/combine.py": 15,
+        "xarray/core/weighted.py": 9,
+        "xarray/coding/variables.py": 8,
+        "xarray/core/nanops.py": 6,
+        "xarray/core/indexes.py": 5,
+        "xarray/core/merge.py": 2,
+        "xarray/core/common.py": 2
+      },
+      "multifile_source_tasks": 5,
+      "tasks": [
+        {
+          "instance_id": "pydata__xarray-4075",
+          "source_files": [
+            "xarray/core/weighted.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/weighted.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/weighted.py": 9
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-4094",
+          "source_files": [
+            "xarray/core/dataarray.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/dataarray.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/dataarray.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [
+            "pydata__xarray-3993"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-4356",
+          "source_files": [
+            "xarray/core/nanops.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/nanops.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/nanops.py": 6
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-4629",
+          "source_files": [
+            "xarray/core/merge.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/merge.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/merge.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-6461",
+          "source_files": [
+            "xarray/core/computation.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/computation.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/computation.py": 3
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [
+            "pydata__xarray-4687"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-2905",
+          "source_files": [
+            "xarray/core/variable.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/variable.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/variable.py": 3
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-3095",
+          "source_files": [
+            "xarray/core/indexing.py",
+            "xarray/core/variable.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/indexing.py",
+            "xarray/core/variable.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/indexing.py": 40,
+            "xarray/core/variable.py": 9
+          },
+          "largest_file_changed_line_share": 0.8163265306122449,
+          "dependencies_earlier_in_curriculum": [
+            "pydata__xarray-2905"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-3151",
+          "source_files": [
+            "xarray/core/combine.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/combine.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/combine.py": 15
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-3305",
+          "source_files": [
+            "xarray/core/dataset.py",
+            "xarray/core/variable.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/dataset.py",
+            "xarray/core/variable.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/dataset.py": 5,
+            "xarray/core/variable.py": 17
+          },
+          "largest_file_changed_line_share": 0.7727272727272727,
+          "dependencies_earlier_in_curriculum": [
+            "pydata__xarray-2905",
+            "pydata__xarray-3095"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-3677",
+          "source_files": [
+            "xarray/core/dataset.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/dataset.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/dataset.py": 1
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "pydata__xarray-3305"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-4687",
+          "source_files": [
+            "xarray/core/computation.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/computation.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/computation.py": 13
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-4695",
+          "source_files": [
+            "xarray/core/dataarray.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/dataarray.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/dataarray.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "pydata__xarray-4094"
+          ],
+          "dependencies_later_in_curriculum": [
+            "pydata__xarray-3993"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-4966",
+          "source_files": [
+            "xarray/coding/variables.py"
+          ],
+          "reference_files_all": [
+            "xarray/coding/variables.py"
+          ],
+          "source_changed_lines": {
+            "xarray/coding/variables.py": 8
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-6599",
+          "source_files": [
+            "xarray/core/computation.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/computation.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/computation.py": 6
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "pydata__xarray-4687",
+            "pydata__xarray-6461"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-6721",
+          "source_files": [
+            "xarray/core/common.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/common.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/common.py": 2
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-6744",
+          "source_files": [
+            "xarray/core/rolling.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/rolling.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/rolling.py": 17
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-6938",
+          "source_files": [
+            "xarray/core/dataset.py",
+            "xarray/core/variable.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/dataset.py",
+            "xarray/core/variable.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/dataset.py": 1,
+            "xarray/core/variable.py": 23
+          },
+          "largest_file_changed_line_share": 0.9583333333333334,
+          "dependencies_earlier_in_curriculum": [
+            "pydata__xarray-2905",
+            "pydata__xarray-3095",
+            "pydata__xarray-3305",
+            "pydata__xarray-3677"
+          ],
+          "dependencies_later_in_curriculum": [
+            "pydata__xarray-3993"
+          ],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-7229",
+          "source_files": [
+            "xarray/core/computation.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/computation.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/computation.py": 29
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "pydata__xarray-4687",
+            "pydata__xarray-6461",
+            "pydata__xarray-6599"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-7233",
+          "source_files": [
+            "xarray/core/rolling.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/rolling.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/rolling.py": 5
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "pydata__xarray-6744"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-7393",
+          "source_files": [
+            "xarray/core/indexing.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/indexing.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/indexing.py": 6
+          },
+          "largest_file_changed_line_share": 1.0,
+          "dependencies_earlier_in_curriculum": [
+            "pydata__xarray-3095"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-3993",
+          "source_files": [
+            "xarray/core/dataarray.py",
+            "xarray/core/dataset.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/dataarray.py",
+            "xarray/core/dataset.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/dataarray.py": 35,
+            "xarray/core/dataset.py": 14
+          },
+          "largest_file_changed_line_share": 0.7142857142857143,
+          "dependencies_earlier_in_curriculum": [
+            "pydata__xarray-3305",
+            "pydata__xarray-3677"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        },
+        {
+          "instance_id": "pydata__xarray-6992",
+          "source_files": [
+            "xarray/core/dataset.py",
+            "xarray/core/indexes.py"
+          ],
+          "reference_files_all": [
+            "xarray/core/dataset.py",
+            "xarray/core/indexes.py"
+          ],
+          "source_changed_lines": {
+            "xarray/core/dataset.py": 118,
+            "xarray/core/indexes.py": 5
+          },
+          "largest_file_changed_line_share": 0.959349593495935,
+          "dependencies_earlier_in_curriculum": [
+            "pydata__xarray-3305",
+            "pydata__xarray-3677",
+            "pydata__xarray-3993",
+            "pydata__xarray-6938"
+          ],
+          "dependencies_later_in_curriculum": [],
+          "dependencies_outside_curriculum": []
+        }
+      ]
+    }
+  ]
+}
