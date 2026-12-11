@@ -1,0 +1,605 @@
+{
+  "accounting": {
+    "cost": {
+      "measured": false,
+      "producer": "a run that executed a task",
+      "reason": "no row was written, so no usage was recorded",
+      "value": null
+    },
+    "model_resolution_or_vendor_cost": {
+      "measured": false,
+      "producer": "a paid run on a real provider with its billed model id",
+      "reason": "un fournisseur script\u00e9 ne mesure ni r\u00e9solution d'un mod\u00e8le ni co\u00fbt fournisseur (spec #136); a scripted provider issues no billed model, so a vendor cost computed from it would be this report's invention",
+      "value": null
+    },
+    "rows": {
+      "basis": "row.json files under the results root",
+      "measured": true,
+      "value": 0
+    },
+    "usage": {
+      "measured": false,
+      "producer": "a run that executed a task",
+      "reason": "no row was written, so no usage was recorded",
+      "value": null
+    }
+  },
+  "campaign_qualified": false,
+  "execution": {
+    "cells_executed": {
+      "basis": "the run document",
+      "measured": true,
+      "value": 0
+    },
+    "cells_in_run": {
+      "basis": "the run document's own totals",
+      "measured": true,
+      "value": 72
+    },
+    "cells_insufficient_evidence": {
+      "basis": "the run document",
+      "measured": true,
+      "value": 72
+    },
+    "task_cells_executed": {
+      "basis": "the run document",
+      "measured": true,
+      "value": 0
+    },
+    "task_cells_total": {
+      "basis": "tasks x arms x seeds",
+      "measured": true,
+      "value": 3324
+    },
+    "tasks_without_local_image": {
+      "basis": "the image preflight, per instance id",
+      "measured": true,
+      "value": 276
+    }
+  },
+  "granularity": {
+    "admitted": {
+      "measured": false,
+      "producer": "a stream row from a cell that folded",
+      "reason": "no task of this run finished a fold, so no stream row carries `knowledge.ledger`; with no executed cell there is no proposal to count",
+      "value": null
+    },
+    "basis": "te_bench.knowledge_stage.KnowledgeStage.row() -> knowledge.ledger.per_task",
+    "delivered_cards": {
+      "measured": false,
+      "producer": "a stream row from a cell that folded",
+      "reason": "no task of this run finished a fold, so no stream row carries `knowledge.ledger`; with no executed cell there is no proposal to count",
+      "value": null
+    },
+    "file_vs_symbol": {
+      "measured": false,
+      "producer": "a per-cycle field naming each Fact's proof kind",
+      "reason": "the ledger counts proposals, admissions and refusals, and carries no field that says whether a proof was a file or a symbol; the proof kind lives on the Fact (tokeneconomizer/knowledge/proof.py) and is never persisted per cycle",
+      "value": null
+    },
+    "injected_tokens": {
+      "measured": false,
+      "producer": "a stream row from a cell that folded",
+      "reason": "no task of this run finished a fold, so no stream row carries `knowledge.ledger`; with no executed cell there is no proposal to count",
+      "value": null
+    },
+    "proposals": {
+      "measured": false,
+      "producer": "a stream row from a cell that folded",
+      "reason": "no task of this run finished a fold, so no stream row carries `knowledge.ledger`; with no executed cell there is no proposal to count",
+      "value": null
+    },
+    "refused_by_reason": {
+      "measured": false,
+      "producer": "a stream row from a cell that folded",
+      "reason": "no task of this run finished a fold, so no stream row carries `knowledge.ledger`; with no executed cell there is no proposal to count",
+      "value": null
+    },
+    "still_valid_at_cycle_instant": {
+      "measured": false,
+      "producer": "experiments/scripts/replay_digest_variants.py on a replay corpus",
+      "reason": "proofs are verified at admission and again before every delivery, but the ledger keeps no per-cycle validity verdict; the per-cycle audit is replay_digest_variants' guard table over a replay corpus",
+      "value": null
+    },
+    "whole_vs_partial_reads": {
+      "measured": false,
+      "producer": "an explicit symbol list on `_entry`",
+      "reason": "`digest._entry` emits no symbol list for a complete read, unlike `_fragment` (#136's open question), so a whole read cannot be told from a partial one by anything the run persists",
+      "value": null
+    }
+  },
+  "issue": "https://github.com/maurice30120/TokenEconomizer/issues/159",
+  "lane": "historical-no-plugin",
+  "limits": [
+    "un fournisseur script\u00e9 ne mesure ni r\u00e9solution d'un mod\u00e8le ni co\u00fbt fournisseur: this run measures the harness layer and nothing about a model's value",
+    "a development run is not a Docker qualification: every row is marked qualification=development and stays out of the official index",
+    "a task whose image is absent locally is insufficient_evidence, never a task counted as attempted"
+  ],
+  "marking": {
+    "development_cells": {
+      "basis": "cells carrying a development marker",
+      "measured": true,
+      "value": 0
+    },
+    "excluded_from_official": [],
+    "official_aggregate": {
+      "reason": "no cell directory exists under the results root, so there is nothing to aggregate; this is the absence of a run, not a run with no effect",
+      "rows": {
+        "basis": "row.json files under the results root",
+        "measured": true,
+        "value": 0
+      },
+      "verdict": "insufficient_evidence"
+    }
+  },
+  "mode": "development",
+  "not_measured": [
+    {
+      "metric": "code_volume_before_after_retention",
+      "producer": "experiments/scripts/diagnose_knowledge_stock.py --calls <optimizer_calls.jsonl> --state <knowledge_state.json>, from a run where the proposer actually called a model",
+      "reason": "no proposer cycle ran in this run, so no session had a volume to measure before or after retention; the producer's per-tick `before_retention`/`after_retention` blocks live in diagnose_knowledge_stock._tick_rows and need a recorded proposer log",
+      "section": "saturation"
+    },
+    {
+      "metric": "saturated_sessions_count_and_proportion",
+      "producer": "replay_vibe_digest.measures() plus a session denominator the harness states",
+      "reason": "the count has a producer (replay_vibe_digest.measures() -> sessions_over_budget / sessions_truncated) but the PROPORTION has none anywhere in the repository, and a denominator invented here would be this report's, not the harness's",
+      "section": "saturation"
+    },
+    {
+      "metric": "discarded_observations_and_symbols",
+      "producer": "experiments/scripts/diagnose_knowledge_stock.py --calls <optimizer_calls.jsonl> --state <knowledge_state.json>, from a run where the proposer actually called a model",
+      "reason": "discarded_observations / discarded_refs / discarded_comment_chars exist in replay_vibe_digest.measures() and need the same replay corpus; no discarded symbol is counted by any producer today",
+      "section": "saturation"
+    },
+    {
+      "metric": "discarded_evidence_still_valid",
+      "producer": "experiments/scripts/replay_digest_variants.py on a replay corpus",
+      "reason": "the per-cycle 'is the dropped proof still valid in this cycle's tree' audit exists only as replay_digest_variants' guard table over a replay corpus; this run has no cycle to audit",
+      "section": "saturation"
+    },
+    {
+      "metric": "per_file_concentration_and_largest_file_share",
+      "producer": "a new measurement in diagnose_knowledge_stock (none exists)",
+      "reason": "NO producer: no module in this repository computes per-file volume concentration or the largest file's share of a session, which is the gap docs/benchmark/digest-variants-130/README.md:394 names",
+      "section": "saturation"
+    },
+    {
+      "metric": "budget_saturation_vs_prompt_after_dedup",
+      "producer": "experiments/scripts/diagnose_knowledge_stock.py --calls <optimizer_calls.jsonl> --state <knowledge_state.json>, from a run where the proposer actually called a model",
+      "reason": "the two halves are instrumented differently and neither ran: budget saturation comes from replay_vibe_digest.measures(), while the prompt actually sent after deduplication is diagnose_knowledge_stock's per-tick `prompt_chars`",
+      "section": "saturation"
+    },
+    {
+      "metric": "stock_validity_at_end_of_series",
+      "producer": "a stream row carrying knowledge.facts",
+      "reason": "no proposer cycle ran in this run, so no session had a volume to measure before or after retention",
+      "section": "saturation"
+    },
+    {
+      "metric": "proposals",
+      "producer": "a stream row from a cell that folded",
+      "reason": "no task of this run finished a fold, so no stream row carries `knowledge.ledger`; with no executed cell there is no proposal to count",
+      "section": "granularity"
+    },
+    {
+      "metric": "admitted",
+      "producer": "a stream row from a cell that folded",
+      "reason": "no task of this run finished a fold, so no stream row carries `knowledge.ledger`; with no executed cell there is no proposal to count",
+      "section": "granularity"
+    },
+    {
+      "metric": "refused_by_reason",
+      "producer": "a stream row from a cell that folded",
+      "reason": "no task of this run finished a fold, so no stream row carries `knowledge.ledger`; with no executed cell there is no proposal to count",
+      "section": "granularity"
+    },
+    {
+      "metric": "delivered_cards",
+      "producer": "a stream row from a cell that folded",
+      "reason": "no task of this run finished a fold, so no stream row carries `knowledge.ledger`; with no executed cell there is no proposal to count",
+      "section": "granularity"
+    },
+    {
+      "metric": "injected_tokens",
+      "producer": "a stream row from a cell that folded",
+      "reason": "no task of this run finished a fold, so no stream row carries `knowledge.ledger`; with no executed cell there is no proposal to count",
+      "section": "granularity"
+    },
+    {
+      "metric": "file_vs_symbol",
+      "producer": "a per-cycle field naming each Fact's proof kind",
+      "reason": "the ledger counts proposals, admissions and refusals, and carries no field that says whether a proof was a file or a symbol; the proof kind lives on the Fact (tokeneconomizer/knowledge/proof.py) and is never persisted per cycle",
+      "section": "granularity"
+    },
+    {
+      "metric": "whole_vs_partial_reads",
+      "producer": "an explicit symbol list on `_entry`",
+      "reason": "`digest._entry` emits no symbol list for a complete read, unlike `_fragment` (#136's open question), so a whole read cannot be told from a partial one by anything the run persists",
+      "section": "granularity"
+    },
+    {
+      "metric": "still_valid_at_cycle_instant",
+      "producer": "experiments/scripts/replay_digest_variants.py on a replay corpus",
+      "reason": "proofs are verified at admission and again before every delivery, but the ledger keeps no per-cycle validity verdict; the per-cycle audit is replay_digest_variants' guard table over a replay corpus",
+      "section": "granularity"
+    },
+    {
+      "metric": "usage",
+      "producer": "a run that executed a task",
+      "reason": "no row was written, so no usage was recorded",
+      "section": "accounting"
+    },
+    {
+      "metric": "cost",
+      "producer": "a run that executed a task",
+      "reason": "no row was written, so no usage was recorded",
+      "section": "accounting"
+    },
+    {
+      "metric": "model_resolution_or_vendor_cost",
+      "producer": "a paid run on a real provider with its billed model id",
+      "reason": "un fournisseur script\u00e9 ne mesure ni r\u00e9solution d'un mod\u00e8le ni co\u00fbt fournisseur (spec #136); a scripted provider issues no billed model, so a vendor cost computed from it would be this report's invention",
+      "section": "accounting"
+    }
+  ],
+  "saturation": {
+    "basis": "spec #136, decision of 8 December 2026",
+    "budget_cap_chars": {
+      "basis": "tokeneconomizer/knowledge/digest.py::BUDGET, a product constant and not a measurement of this run",
+      "measured": true,
+      "value": 16000
+    },
+    "budget_saturation_vs_prompt_after_dedup": {
+      "measured": false,
+      "producer": "experiments/scripts/diagnose_knowledge_stock.py --calls <optimizer_calls.jsonl> --state <knowledge_state.json>, from a run where the proposer actually called a model",
+      "reason": "the two halves are instrumented differently and neither ran: budget saturation comes from replay_vibe_digest.measures(), while the prompt actually sent after deduplication is diagnose_knowledge_stock's per-tick `prompt_chars`",
+      "value": null
+    },
+    "code_volume_before_after_retention": {
+      "measured": false,
+      "producer": "experiments/scripts/diagnose_knowledge_stock.py --calls <optimizer_calls.jsonl> --state <knowledge_state.json>, from a run where the proposer actually called a model",
+      "reason": "no proposer cycle ran in this run, so no session had a volume to measure before or after retention; the producer's per-tick `before_retention`/`after_retention` blocks live in diagnose_knowledge_stock._tick_rows and need a recorded proposer log",
+      "value": null
+    },
+    "discarded_evidence_still_valid": {
+      "measured": false,
+      "producer": "experiments/scripts/replay_digest_variants.py on a replay corpus",
+      "reason": "the per-cycle 'is the dropped proof still valid in this cycle's tree' audit exists only as replay_digest_variants' guard table over a replay corpus; this run has no cycle to audit",
+      "value": null
+    },
+    "discarded_observations_and_symbols": {
+      "measured": false,
+      "producer": "experiments/scripts/diagnose_knowledge_stock.py --calls <optimizer_calls.jsonl> --state <knowledge_state.json>, from a run where the proposer actually called a model",
+      "reason": "discarded_observations / discarded_refs / discarded_comment_chars exist in replay_vibe_digest.measures() and need the same replay corpus; no discarded symbol is counted by any producer today",
+      "value": null
+    },
+    "per_file_concentration_and_largest_file_share": {
+      "measured": false,
+      "producer": "a new measurement in diagnose_knowledge_stock (none exists)",
+      "reason": "NO producer: no module in this repository computes per-file volume concentration or the largest file's share of a session, which is the gap docs/benchmark/digest-variants-130/README.md:394 names",
+      "value": null
+    },
+    "saturated_sessions_count_and_proportion": {
+      "measured": false,
+      "producer": "replay_vibe_digest.measures() plus a session denominator the harness states",
+      "reason": "the count has a producer (replay_vibe_digest.measures() -> sessions_over_budget / sessions_truncated) but the PROPORTION has none anywhere in the repository, and a denominator invented here would be this report's, not the harness's",
+      "value": null
+    },
+    "stock_validity_at_end_of_series": {
+      "measured": false,
+      "producer": "a stream row carrying knowledge.facts",
+      "reason": "no proposer cycle ran in this run, so no session had a volume to measure before or after retention",
+      "value": null
+    }
+  },
+  "schema": 1,
+  "selection": {
+    "arms": [
+      "baseline",
+      "inject-only",
+      "knowledge-only",
+      "knowledge-microskills"
+    ],
+    "cells": 72,
+    "manifest": "docs/benchmark/te-workload-136/manifest.json",
+    "order": [
+      "django__django-7530",
+      "django__django-10097",
+      "django__django-10554",
+      "django__django-10880",
+      "django__django-10914",
+      "django__django-10973",
+      "django__django-10999",
+      "django__django-11066",
+      "django__django-11087",
+      "django__django-11095",
+      "django__django-11099",
+      "django__django-11119",
+      "django__django-11133",
+      "django__django-11138",
+      "django__django-11149",
+      "django__django-11163",
+      "django__django-11179",
+      "django__django-11206",
+      "django__django-11211",
+      "django__django-11239",
+      "django__django-11265",
+      "django__django-11276",
+      "django__django-11292",
+      "django__django-11299",
+      "django__django-11333",
+      "django__django-11400",
+      "django__django-11433",
+      "django__django-11451",
+      "django__django-11477",
+      "django__django-11490",
+      "django__django-11532",
+      "django__django-11551",
+      "django__django-11555",
+      "django__django-11603",
+      "django__django-11728",
+      "django__django-11734",
+      "django__django-11740",
+      "django__django-11749",
+      "django__django-11790",
+      "django__django-11820",
+      "matplotlib__matplotlib-13989",
+      "matplotlib__matplotlib-14623",
+      "matplotlib__matplotlib-20488",
+      "matplotlib__matplotlib-20676",
+      "matplotlib__matplotlib-20826",
+      "matplotlib__matplotlib-20859",
+      "matplotlib__matplotlib-21568",
+      "matplotlib__matplotlib-22719",
+      "matplotlib__matplotlib-22865",
+      "matplotlib__matplotlib-22871",
+      "matplotlib__matplotlib-23299",
+      "matplotlib__matplotlib-23314",
+      "matplotlib__matplotlib-23412",
+      "matplotlib__matplotlib-23476",
+      "matplotlib__matplotlib-24026",
+      "matplotlib__matplotlib-24149",
+      "matplotlib__matplotlib-24177",
+      "matplotlib__matplotlib-24570",
+      "matplotlib__matplotlib-24627",
+      "matplotlib__matplotlib-24637",
+      "matplotlib__matplotlib-24870",
+      "matplotlib__matplotlib-24970",
+      "matplotlib__matplotlib-25122",
+      "matplotlib__matplotlib-25287",
+      "matplotlib__matplotlib-25311",
+      "matplotlib__matplotlib-25332",
+      "matplotlib__matplotlib-25479",
+      "matplotlib__matplotlib-25775",
+      "matplotlib__matplotlib-25960",
+      "matplotlib__matplotlib-26113",
+      "matplotlib__matplotlib-26208",
+      "matplotlib__matplotlib-26291",
+      "matplotlib__matplotlib-26342",
+      "matplotlib__matplotlib-26466",
+      "scikit-learn__scikit-learn-9288",
+      "scikit-learn__scikit-learn-10297",
+      "scikit-learn__scikit-learn-10844",
+      "scikit-learn__scikit-learn-10908",
+      "scikit-learn__scikit-learn-11310",
+      "scikit-learn__scikit-learn-11578",
+      "scikit-learn__scikit-learn-12585",
+      "scikit-learn__scikit-learn-12682",
+      "scikit-learn__scikit-learn-12973",
+      "scikit-learn__scikit-learn-13124",
+      "scikit-learn__scikit-learn-13135",
+      "scikit-learn__scikit-learn-13142",
+      "scikit-learn__scikit-learn-13328",
+      "scikit-learn__scikit-learn-13439",
+      "scikit-learn__scikit-learn-13496",
+      "scikit-learn__scikit-learn-13779",
+      "scikit-learn__scikit-learn-14053",
+      "scikit-learn__scikit-learn-14087",
+      "scikit-learn__scikit-learn-14141",
+      "scikit-learn__scikit-learn-14496",
+      "scikit-learn__scikit-learn-14629",
+      "scikit-learn__scikit-learn-14894",
+      "scikit-learn__scikit-learn-14983",
+      "scikit-learn__scikit-learn-15100",
+      "scikit-learn__scikit-learn-25102",
+      "scikit-learn__scikit-learn-25232",
+      "scikit-learn__scikit-learn-25747",
+      "scikit-learn__scikit-learn-25931",
+      "scikit-learn__scikit-learn-25973",
+      "scikit-learn__scikit-learn-26194",
+      "scikit-learn__scikit-learn-26323",
+      "scikit-learn__scikit-learn-3840",
+      "scikit-learn__scikit-learn-7760",
+      "scikit-learn__scikit-learn-9274",
+      "scikit-learn__scikit-learn-10459",
+      "scikit-learn__scikit-learn-10577",
+      "scikit-learn__scikit-learn-10803",
+      "scikit-learn__scikit-learn-11496",
+      "scikit-learn__scikit-learn-11585",
+      "scikit-learn__scikit-learn-11596",
+      "scikit-learn__scikit-learn-12421",
+      "scikit-learn__scikit-learn-12758",
+      "scikit-learn__scikit-learn-12827",
+      "scikit-learn__scikit-learn-12989",
+      "scikit-learn__scikit-learn-13010",
+      "scikit-learn__scikit-learn-13046",
+      "scikit-learn__scikit-learn-13363",
+      "scikit-learn__scikit-learn-13467",
+      "scikit-learn__scikit-learn-13618",
+      "scikit-learn__scikit-learn-13628",
+      "scikit-learn__scikit-learn-13864",
+      "scikit-learn__scikit-learn-13910",
+      "scikit-learn__scikit-learn-14237",
+      "scikit-learn__scikit-learn-14464",
+      "scikit-learn__scikit-learn-14544",
+      "scikit-learn__scikit-learn-14704",
+      "scikit-learn__scikit-learn-14806",
+      "scikit-learn__scikit-learn-14999",
+      "scikit-learn__scikit-learn-23099",
+      "scikit-learn__scikit-learn-25744",
+      "sphinx-doc__sphinx-7440",
+      "sphinx-doc__sphinx-7454",
+      "sphinx-doc__sphinx-7462",
+      "sphinx-doc__sphinx-7590",
+      "sphinx-doc__sphinx-7748",
+      "sphinx-doc__sphinx-7757",
+      "sphinx-doc__sphinx-7889",
+      "sphinx-doc__sphinx-7910",
+      "sphinx-doc__sphinx-7985",
+      "sphinx-doc__sphinx-8035",
+      "sphinx-doc__sphinx-8056",
+      "sphinx-doc__sphinx-8120",
+      "sphinx-doc__sphinx-8265",
+      "sphinx-doc__sphinx-8269",
+      "sphinx-doc__sphinx-8459",
+      "sphinx-doc__sphinx-8475",
+      "sphinx-doc__sphinx-8548",
+      "sphinx-doc__sphinx-8551",
+      "sphinx-doc__sphinx-8593",
+      "sphinx-doc__sphinx-8595",
+      "sphinx-doc__sphinx-8621",
+      "sphinx-doc__sphinx-8638",
+      "sphinx-doc__sphinx-8721",
+      "sphinx-doc__sphinx-9229",
+      "sphinx-doc__sphinx-9230",
+      "sphinx-doc__sphinx-9258",
+      "sphinx-doc__sphinx-9281",
+      "sphinx-doc__sphinx-9320",
+      "sphinx-doc__sphinx-9367",
+      "sphinx-doc__sphinx-9461",
+      "sphinx-doc__sphinx-9591",
+      "sphinx-doc__sphinx-9602",
+      "sphinx-doc__sphinx-9658",
+      "sphinx-doc__sphinx-9673",
+      "sphinx-doc__sphinx-9698",
+      "sphinx-doc__sphinx-9711",
+      "sphinx-doc__sphinx-10323",
+      "sphinx-doc__sphinx-10435",
+      "sphinx-doc__sphinx-10449",
+      "sphinx-doc__sphinx-10466",
+      "sphinx-doc__sphinx-10614",
+      "sphinx-doc__sphinx-10673",
+      "sphinx-doc__sphinx-11445",
+      "sphinx-doc__sphinx-11510",
+      "sympy__sympy-11618",
+      "sympy__sympy-12096",
+      "sympy__sympy-12419",
+      "sympy__sympy-12481",
+      "sympy__sympy-12489",
+      "sympy__sympy-13031",
+      "sympy__sympy-13091",
+      "sympy__sympy-13372",
+      "sympy__sympy-13480",
+      "sympy__sympy-13551",
+      "sympy__sympy-13615",
+      "sympy__sympy-13647",
+      "sympy__sympy-13757",
+      "sympy__sympy-13798",
+      "sympy__sympy-13852",
+      "sympy__sympy-13877",
+      "sympy__sympy-13878",
+      "sympy__sympy-13974",
+      "sympy__sympy-14248",
+      "sympy__sympy-14531",
+      "sympy__sympy-14711",
+      "sympy__sympy-14976",
+      "sympy__sympy-15017",
+      "sympy__sympy-15345",
+      "sympy__sympy-15349",
+      "sympy__sympy-15599",
+      "sympy__sympy-15809",
+      "sympy__sympy-15875",
+      "sympy__sympy-15976",
+      "sympy__sympy-16450",
+      "sympy__sympy-16597",
+      "sympy__sympy-16766",
+      "sympy__sympy-16792",
+      "sympy__sympy-16886",
+      "sympy__sympy-17139",
+      "sympy__sympy-17318",
+      "sympy__sympy-17630",
+      "sympy__sympy-17655",
+      "sympy__sympy-18189",
+      "sympy__sympy-18763",
+      "sympy__sympy-11862",
+      "sympy__sympy-11989",
+      "sympy__sympy-13259",
+      "sympy__sympy-13265",
+      "sympy__sympy-13301",
+      "sympy__sympy-13988",
+      "sympy__sympy-14308",
+      "sympy__sympy-15225",
+      "sympy__sympy-15304",
+      "sympy__sympy-15555",
+      "sympy__sympy-15586",
+      "sympy__sympy-16781",
+      "sympy__sympy-17194",
+      "sympy__sympy-17313",
+      "sympy__sympy-17340",
+      "sympy__sympy-17394",
+      "sympy__sympy-18199",
+      "sympy__sympy-18256",
+      "sympy__sympy-18477",
+      "sympy__sympy-19201",
+      "pydata__xarray-4879",
+      "pydata__xarray-6386",
+      "pydata__xarray-6394",
+      "pydata__xarray-6400",
+      "pydata__xarray-6461",
+      "pydata__xarray-6548",
+      "pydata__xarray-6598",
+      "pydata__xarray-6599",
+      "pydata__xarray-6601",
+      "pydata__xarray-6721",
+      "pydata__xarray-6744",
+      "pydata__xarray-6798",
+      "pydata__xarray-6804",
+      "pydata__xarray-6823",
+      "pydata__xarray-6857",
+      "pydata__xarray-6882",
+      "pydata__xarray-6889",
+      "pydata__xarray-6938",
+      "pydata__xarray-6971",
+      "pydata__xarray-6992",
+      "pydata__xarray-6999",
+      "pydata__xarray-7003",
+      "pydata__xarray-7019",
+      "pydata__xarray-7052",
+      "pydata__xarray-7089",
+      "pydata__xarray-7101",
+      "pydata__xarray-7105",
+      "pydata__xarray-7112",
+      "pydata__xarray-7120",
+      "pydata__xarray-7147",
+      "pydata__xarray-7150",
+      "pydata__xarray-7203",
+      "pydata__xarray-7229",
+      "pydata__xarray-7233",
+      "pydata__xarray-7347",
+      "pydata__xarray-7391",
+      "pydata__xarray-7393",
+      "pydata__xarray-7400",
+      "pydata__xarray-7444"
+    ],
+    "repos": [
+      "django/django",
+      "matplotlib/matplotlib",
+      "scikit-learn/scikit-learn",
+      "sphinx-doc/sphinx",
+      "sympy/sympy",
+      "pydata/xarray"
+    ],
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "task_cells": 3324,
+    "total_tasks": 277,
+    "workload": "experiments/workloads/swebench.json"
+  },
+  "spec": "https://github.com/maurice30120/TokenEconomizer/issues/136",
+  "ticket": 159,
+  "verdict": "insufficient_evidence"
+}
