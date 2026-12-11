@@ -85,7 +85,7 @@ reste une décision du mainteneur.
 | `approved` | tous les champs requis sont remplis, toutes les règles tiennent | **oui**, dans le plafond du plan |
 | `incomplete` | un champ requis est absent, nul, vide, ou tient encore un marqueur de brouillon | non — n'autorise rien |
 | `inconsistent` | le document se contredit : un seuil sans méthode d'analyse | non — n'autorise rien |
-| `refused` | le document porte une prétention sur laquelle la campagne ne peut pas partir : plafond absent ou nul, aucun contrôle de référence, reprise non nommée, seuil enregistré après des observations | non — n'autorise rien |
+| `refused` | le document porte une prétention sur laquelle la campagne ne peut pas partir : plafond absent ou nul, aucun contrôle de référence, reprise non nommée, seuil enregistré après des observations, date de gel illisible | non — n'autorise rien |
 
 L'ordre de priorité est `refused` > `inconsistent` > `incomplete`. Un refus n'est jamais
 requalifié en « simple manque » parce qu'un autre champ manque aussi : combler les autres champs
@@ -117,7 +117,7 @@ amortissement, ni plan de collecte — #151 les confie à #133, #107 et #130.
 | `pilot.repository` | le dépôt pilote complet, `owner/name` | « désignant le dépôt pilote » ; « commencer par le dépôt pilote complet » | c'est lui qui qualifie la consommation et le fonctionnement réels ; le choisir après les résultats revient à choisir un résultat | `missing-pilot-repository`, `incomplete` |
 | `effective.provider` | le fournisseur qui répond réellement | « le fournisseur et le modèle effectifs » | un coût fournisseur ne se déduit pas d'un provider scripté ; le nom doit précéder la dépense | `missing-effective-provider`, `incomplete` |
 | `effective.model` | le modèle effectif | « le fournisseur et le modèle effectifs » | deux modèles, deux campagnes : le nom ne se change pas en cours de route | `missing-effective-model`, `incomplete` |
-| `versions.plugin` | la version du plugin TokenEconomizer | « leurs versions » ; Docker et traçabilité : « plugin, CLI, modèle, fournisseur, SHA, images … attestés » | une mesure vaut pour une version ; sans elle, aucune reprise n'est comparable | `missing-versions-plugin`, `incomplete` |
+| `versions.plugin` | la version du plugin TokenEconomizer, ou `absent` sur une voie qui n'en installe aucun (#154) | « leurs versions » ; Docker et traçabilité : « plugin, CLI, modèle, fournisseur, SHA, images … attestés » | une mesure vaut pour une version ; sans elle, aucune reprise n'est comparable | `missing-versions-plugin`, `incomplete` |
 | `versions.cli` | la version de l'agent (CLI) | « leurs versions » ; Docker et traçabilité : « plugin, CLI, modèle, fournisseur, SHA, images … attestés » | même raison : l'agent est une variable de l'expérience, pas un décor | `missing-versions-cli`, `incomplete` |
 | `versions.model` | la révision du modèle | « leurs versions » ; Docker et traçabilité : « plugin, CLI, modèle … attestés » | un identifiant de modèle n'est pas une révision ; la reprise compare des révisions | `missing-versions-model`, `incomplete` |
 | `versions.provider_revision` | la révision côté fournisseur | « leurs versions » ; « le fournisseur peut servir un autre état sous le même nom » est la raison de la révision | le fournisseur peut servir un autre état sous le même nom | `missing-versions-provider_revision`, `incomplete` |
@@ -159,7 +159,8 @@ lecteur grep de la même façon, et trace à une phrase de #151 de la même mani
 | `scope-not-one-conversation` | `refused` | `scope.conversations_per_task` n'est pas exactement `1` | #157 : « protocole d'une conversation par tâche sans retry » ; #154 |
 | `scope-order-mismatch` | `refused` | l'ordre figé n'exécute pas exactement les cellules que le périmètre déclare, dans cet ordre | #157 : « ordre figé » |
 | `threshold-without-method` | `inconsistent` | `analysis.resolution_margin` ou `analysis.avoided_work_gain` fixe un seuil sans `analysis.method` | Analyse prédéfinie : « les seuils **et** la méthode d'analyse », à proposer ensemble |
-| `threshold-recorded-after-observations` | `refused` | `analysis.frozen_at` n'est pas strictement antérieur à `observations.first_at`, ou n'est pas une date lisible, même avant toute observation | « Ne pas décider ces seuils après observation des résultats » |
+| `threshold-freeze-unreadable` | `refused` | `analysis.frozen_at` — ou `observations.first_at` — n'est pas une date ISO-8601 lisible : le gel ne peut être démontré antérieur à quoi que ce soit | « Ne pas décider ces seuils après observation des résultats » ; « puis les figer après validation » |
+| `threshold-recorded-after-observations` | `refused` | `analysis.frozen_at` est lisible mais n'est pas strictement antérieur à `observations.first_at`, ou aucun gel n'est enregistré alors que des observations existent | « Ne pas décider ces seuils après observation des résultats » |
 | `reference-control-changed` | `refused` | `digest_unchanged` ou `prompt_unchanged` n'est pas `true` | Référence avant optimisation : « digest et prompt inchangés » |
 | `resume-without-versions` | `refused` | la condition de reprise ne cite aucune des versions enregistrées (elles-mêmes, à l'identique) | « Reprise explicitement nommée et refusée en cas d'incompatibilité » |
 
@@ -194,10 +195,11 @@ ce document.
 
 Le verdict répond à « ce document est-il un plan ? ». `conforms()` répond à la seconde moitié
 de l'exigence de #157, « l'exécution correspond-elle au périmètre et aux versions réellement
-validés ? » : les bras, les seeds, le dépôt pilote, la règle de conversation et la version du
-plugin que l'appelant s'apprête à lancer sont comparés au périmètre et aux versions du
-document. Un sous-ensemble du périmètre est dedans — un lanceur peut ne faire tourner que deux
-des quatre bras — et un fait hors périmètre est un refus, pas un avertissement.
+validés ? » : les bras, les seeds, le dépôt pilote, la règle de conversation et l'état du
+plugin de la voie visée — une version, ou `absent` sur la voie historique de #154 — sont
+comparés au périmètre et aux versions du document. Un sous-ensemble du périmètre est
+dedans — un lanceur peut ne faire tourner que deux des quatre bras — et un fait hors
+périmètre est un refus, pas un avertissement.
 
 ```bash
 # le verdict seul

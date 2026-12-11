@@ -16,8 +16,8 @@ the execution this document describes spend money?** Four verdicts, never a bool
 * `inconsistent` -- the document contradicts itself: a threshold with no analysis method, which
   cannot be frozen because it cannot be interpreted;
 * `refused` -- the document makes a claim the campaign may not run on: a threshold recorded
-  after observations exist, no reference control, no cap (or a zero or negative one), a resume
-  condition that names no version;
+  after observations exist, a freeze date nobody can read, no reference control, no cap (or a
+  zero or negative one), a resume condition that names no version;
 * `approved` -- every required field is filled in, every rule holds, and the plan authorizes
   the execution it describes, within its own cap.
 
@@ -55,14 +55,15 @@ reasons go to stdout), 2 for a document that cannot be read as a plan at all.
 inconsistent or refused plan stops an execution before a runner is created or imported -- and
 before a paid call. The verdict answers "is this document a plan?"; `conforms()` answers the
 second half of #157's requirement, "is it the plan of THIS execution?", comparing the arms,
-seeds, pilot repository, conversation rule and plugin version the caller is about to run with
-the scope and versions the document validated. `approved` here is still a fact about a
-document, not a permission a launcher grants itself: a completeness verdict is not human
+seeds, pilot repository, conversation rule and the plugin state of the lane the caller is about
+to run with the scope and versions the document validated. `approved` here is still a fact about
+a document, not a permission a launcher grants itself: a completeness verdict is not human
 approval, which is why the scope must match too.
 
 What this module deliberately does **not** do: it does not launch anything, it does not write a
-document, and it never decides that a development run needs a campaign plan -- `/development`
-(#157) is announced, marked and excluded instead of being authorized by this document.
+document, and it never decides that a development run needs a campaign plan -- the driver's
+`--development`, or the launchers' `MODE=development`, is announced, marked and excluded
+instead of being authorized by this document.
 """
 import argparse
 import datetime
@@ -76,8 +77,9 @@ __all__ = [
     "TICKET", "SCHEMA", "PLAN_PATH", "FOUR_ARMS", "CONVERSATIONS_PER_TASK", "PILOT_SEEDS",
     "INCOMPLETE", "INCONSISTENT", "APPROVED", "REFUSED", "VERDICTS", "PRECEDENCE",
     "AUTHORIZING", "MISSING", "Field", "Check", "Finding", "Verdict", "MalformedPlan",
-    "PlanRefused", "FIELDS", "CHECKS", "grouped", "read", "vacancy", "assess", "verdict_of",
-    "load", "plugin_version", "conforms", "require", "render", "main",
+    "PlanRefused", "FIELDS", "CHECKS", "NO_PLUGIN", "PLUGIN_UNSET", "grouped", "read",
+    "vacancy", "assess", "verdict_of", "load", "plugin_version", "conforms", "require",
+    "render", "main",
 ]
 
 TICKET = 151
@@ -110,6 +112,16 @@ FOUR_ARMS = ("baseline", "inject-only", "knowledge-only", "knowledge-microskills
 CONVERSATIONS_PER_TASK = 1
 # The pilot runs the first seed. A plan that covers three seeds is a campaign, not a pilot.
 PILOT_SEEDS = (0,)
+
+# What a lane states about a plugin it does not have (#154's historical lane, "sans exiger le
+# plugin"). A plan says the same word in `versions.plugin`, so this module and
+# `te_bench/comparative.py` spell it once each and a test holds the two together: a plan forced
+# to name a version could not describe a lane that installs none, and the lane is not the
+# document's to change. `PLUGIN_UNSET` is not a state of a lane but the absence of a statement
+# about one: the caller has not said what the lane has, so the plugin THIS checkout builds is
+# measured instead -- the only case in which a manifest is opened at all.
+NO_PLUGIN = "absent"
+PLUGIN_UNSET = "unset"
 
 # What counts as "still a placeholder". A closed list, so a plan cannot be approved by writing
 # a word the checker happens to like: these are markers of a draft, and a threshold typed as
@@ -379,7 +391,8 @@ FIELDS = (
     Field("estimate.usd", "the estimated consumption, in USD"),
     # The scope is executable data, not prose: it names the arms in comparison order, the one
     # seed of the pilot, the conversation rule of #154's protocol, and the frozen order the
-    # launchers walk. `/campaign` publishes them, `/development` does not need them.
+    # launchers walk. A campaign publishes them; a development run (the driver's
+    # `--development`, the launchers' `MODE=development`) needs none of them.
     Field("scope.arms", "the arms the plan covers, in frozen order"),
     Field("scope.seeds", "the seeds the plan covers"),
     Field("scope.conversations_per_task", "the conversations one task is allowed"),
@@ -554,27 +567,46 @@ def _threshold_without_method(document, findings):
             f"thresholds, the avoided-work gain and the method together, before the real calls")
 
 
+def _freeze_unreadable(document, findings):
+    """A date nobody can read is not a date ordered wrongly, and it gets its own code.
+
+    Two different violations used to share one name, which made a report unable to say which
+    one it had found: an unreadable date cannot be *shown* to precede anything, while
+    `threshold-recorded-after-observations` says a readable freeze came too late. The first is
+    about the document's form, the second about its ordering, so each keeps a name a reader can
+    look up -- and neither is reported as the other.
+
+    Only the two dates in the document are read -- nothing here asks a clock.
+    """
+    frozen = read(document, "analysis.frozen_at")
+    if not vacancy(frozen) and _instant(_text(frozen)) is None:
+        return (f"analysis.frozen_at {frozen!r} is not an ISO-8601 date, so the freeze cannot "
+                f"be verified before an execution")
+    observed = read(document, "observations.first_at")
+    if not vacancy(observed) and _instant(_text(observed)) is None:
+        return (f"observations.first_at {observed!r} is not an ISO-8601 date, so no freeze can "
+                f"be shown to precede it")
+    return None
+
+
 def _frozen_after_evidence(document, findings):
     """The freeze must precede the evidence it is supposed to be blind to.
 
-    Only the two dates in the document are compared -- nothing here reads a clock. A freeze that
-    cannot be read as a date cannot be shown to precede anything either, so it is refused the
-    same way: "we froze it at some point" is the claim the spec forbids.
+    The ORDERING violation, and only it: a readable freeze at or after the first observation,
+    or no freeze at all beside observations that exist. An unreadable date belongs to
+    `_freeze_unreadable` -- a document with an unreadable freeze is refused there, and this
+    rule stays silent rather than reporting a comparison it could not make.
     """
     frozen = read(document, "analysis.frozen_at")
-    when = None
-    if not vacancy(frozen):
-        when = _instant(_text(frozen))
-        if when is None:
-            return (f"analysis.frozen_at {frozen!r} is not an ISO-8601 date, so the freeze "
-                    "cannot be verified before an execution")
+    when = None if vacancy(frozen) else _instant(_text(frozen))
+    if not vacancy(frozen) and when is None:
+        return None                       # unreadable: `_freeze_unreadable` says so, by name
     observed = read(document, "observations.first_at")
     if vacancy(observed):
         return None                       # a readable freeze needs no comparison yet
     evidence = _instant(_text(observed))
     if evidence is None:
-        return (f"observations.first_at {observed!r} is not an ISO-8601 date, so no freeze can "
-                f"be shown to precede it")
+        return None                       # ditto: an unreadable observation has its own code
     if vacancy(frozen):
         return ("observations already exist and analysis.frozen_at records no freeze: #151 "
                 "forbids deciding a threshold after observing the results")
@@ -621,6 +653,7 @@ CHECKS = (
           _scope_not_one_conversation),
     Check("scope-order-mismatch", REFUSED, "scope.order", _scope_order_mismatch),
     Check("threshold-without-method", INCONSISTENT, "analysis.method", _threshold_without_method),
+    Check("threshold-freeze-unreadable", REFUSED, "analysis.frozen_at", _freeze_unreadable),
     Check("threshold-recorded-after-observations", REFUSED, "analysis.frozen_at",
           _frozen_after_evidence),
     Check("reference-control-changed", REFUSED, "reference_control", _reference_control_changed),
@@ -691,7 +724,34 @@ def plugin_version(root=_REPO):
         return ""
 
 
-def conforms(document, arms=(), seeds=(), repository="", conversations=None, plugin="unset"):
+def _lane_plugin_state(plugin):
+    """The plugin state a lane states, or "" when its version cannot be named.
+
+    Only `PLUGIN_UNSET` opens a file, and it means "the lane this checkout builds". A version
+    and `NO_PLUGIN` are statements about the lane itself, so no manifest can contradict them
+    and none is read: #154's lane has no plugin for `plugin/vibe/plugin.json` to be right or
+    wrong about, and a checkout whose manifest cannot be read must not refuse it.
+    """
+    return plugin_version() if plugin == PLUGIN_UNSET else str(plugin)
+
+
+def _requested_repositories(repository):
+    """The repositories a caller asks about, as a tuple: one name, or several.
+
+    One spelling is not enough because the two callers know different things: the driver holds
+    one cell, whose repository it states as a string, and `main_sweep.sh` holds the plan's whole
+    cell set, whose repositories it states as a list. Anything a caller states is a claim about
+    where the execution runs, so a blank entry claims nothing and is not a repository.
+    """
+    if not repository:
+        return ()
+    if isinstance(repository, str):
+        return (repository,) if repository.strip() else ()
+    return tuple(str(name) for name in repository if str(name).strip())
+
+
+def conforms(document, arms=(), seeds=(), repository="", conversations=None,
+             plugin=PLUGIN_UNSET):
     """The reasons the execution asked for is NOT the one this plan validates. Empty when it is.
 
     A verdict answers "is this document a plan?"; this answers "is it the plan of THIS
@@ -699,8 +759,15 @@ def conforms(document, arms=(), seeds=(), repository="", conversations=None, plu
     the versions actually validated. A subset is inside the scope (a launcher may run two of the
     four arms); a fact outside it is a refusal, not a warning.
 
-    `plugin="unset"` measures the plugin version of this checkout; pass a value to state it
-    (a test, or a caller that already read the manifest).
+    `repository` is one name or a list of them, and the document names one pilot: the driver
+    states its cell's repository and a launcher states every repository its sweep enumerates,
+    so the second spelling is not a special case -- it is several answers to the same question.
+
+    `plugin` is the LANE's state, not this checkout's: `NO_PLUGIN` for a lane that installs
+    no plugin (#154 spells it the same way), a version for one that does, and
+    `PLUGIN_UNSET` -- the default -- for the lane that builds this checkout's plugin, the one
+    case in which a manifest is read at all. `""` states nothing, so nothing is compared
+    (the CLI's default: it is not a launcher and asks no lane a question).
     """
     reasons = []
     planned_arms = list(_scope_arms(document) or ())
@@ -714,27 +781,33 @@ def conforms(document, arms=(), seeds=(), repository="", conversations=None, plu
             reasons.append(f"seed {seed!r} is not in the plan's scope "
                            f"({', '.join(map(str, planned_seeds)) or 'no seed declared'})")
     pilot = read(document, "pilot.repository")
-    if repository and (not is_set(pilot) or str(repository) != _text(pilot)):
-        reasons.append(f"repository {repository!r} is not the plan's pilot repository "
-                       f"({_text(pilot) if is_set(pilot) else 'none declared'})")
+    for name in _requested_repositories(repository):
+        if not is_set(pilot) or name != _text(pilot):
+            reasons.append(f"repository {name!r} is not the plan's pilot repository "
+                           f"({_text(pilot) if is_set(pilot) else 'none declared'})")
     planned_conversations = read(document, "scope.conversations_per_task")
     if conversations is not None and conversations != planned_conversations:
         reasons.append(f"{conversations!r} conversation(s) per task is not the plan's "
                        f"{planned_conversations!r}")
     if plugin not in ("", None):
-        live = plugin_version() if plugin == "unset" else str(plugin)
+        live = _lane_plugin_state(plugin)
         planned_plugin = read(document, "versions.plugin")
         if not live:
             reasons.append("this checkout cannot say which plugin version it builds, so the "
                            "plan's versions.plugin cannot be checked against it")
         elif is_set(planned_plugin) and _text(planned_plugin) != live:
-            reasons.append(f"versions.plugin is {_text(planned_plugin)!r} and this checkout "
-                           f"builds {live!r}")
+            if live == NO_PLUGIN:
+                reasons.append(f"versions.plugin is {_text(planned_plugin)!r} and this lane "
+                               f"has no plugin at all ({NO_PLUGIN!r}): #154's historical "
+                               f"lane runs the harness as it always has, without one")
+            else:
+                reasons.append(f"versions.plugin is {_text(planned_plugin)!r} and this "
+                               f"checkout builds {live!r}")
     return tuple(reasons)
 
 
 def require(path=PLAN_PATH, arms=(), seeds=(), repository="", conversations=None,
-            plugin="unset"):
+            plugin=PLUGIN_UNSET):
     """The `Verdict`, or `PlanRefused`: the execution it describes may not start.
 
     The one chokepoint the driver, the launchers and the planner call, so "may I spend?" is
@@ -791,8 +864,9 @@ def _parse(argv):
                              "scope, or nothing is authorized (a launcher's own lint)")
     parser.add_argument("--seeds", nargs="*", type=int, default=None,
                         help="the seeds the execution would run")
-    parser.add_argument("--repository", default="",
-                        help="the repository the execution would run (the plan's pilot)")
+    parser.add_argument("--repository", nargs="*", default=None,
+                        help="the repository (or repositories) the execution would run; every "
+                             "one of them must be the plan's pilot")
     parser.add_argument("--conversations", type=int, default=None,
                         help="the conversations per task the execution allows")
     parser.add_argument("--plugin", default="",
@@ -813,7 +887,7 @@ def main(argv=None):
     if verdict.verdict not in AUTHORIZING:
         return 1
     mismatches = conforms(document, arms=args.arms or (), seeds=args.seeds or (),
-                          repository=args.repository, conversations=args.conversations,
+                          repository=args.repository or "", conversations=args.conversations,
                           plugin=args.plugin)
     if mismatches:
         for reason in mismatches:

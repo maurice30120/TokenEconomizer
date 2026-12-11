@@ -359,7 +359,7 @@ def require_campaign_plan(arm, seed=None, repository="", protocol=None, developm
     launchers and the planner, and it is asked BEFORE a runner exists: a missing, incomplete,
     inconsistent or refused plan stops the run while it still costs nothing. `approved` alone
     is not enough -- the arms, the seed, the pilot repository, the conversation rule and the
-    plugin version this cell is about must be inside the scope and the versions the document
+    plugin state THIS CELL's lane has must be inside the scope and the versions the document
     validated, because a completeness verdict is not an approval of THIS execution.
 
     A development run does not consult it: this document authorizes a campaign, and a
@@ -375,11 +375,16 @@ def require_campaign_plan(arm, seed=None, repository="", protocol=None, developm
               file=sys.stderr)
         return None
     conversations = comparative.CONVERSATIONS_PER_TASK if protocol else None
+    # The PLUGIN state of the lane this cell is about (#157), never this checkout's manifest:
+    # #154's comparative lane runs "sans exiger le plugin", so its plan states
+    # `versions.plugin: "absent"` and no file has a say in it. Every other lane builds the
+    # plugin this checkout packages, and `PLUGIN_UNSET` is how a caller says so.
+    plugin = comparative.PLUGIN if protocol else campaign_plan.PLUGIN_UNSET
     try:
         return campaign_plan.require(
             plan_path or campaign_plan.PLAN_PATH,
             arms=(arm,) if arm else (), seeds=(seed,) if seed is not None else (),
-            repository=repository or "", conversations=conversations)
+            repository=repository or "", conversations=conversations, plugin=plugin)
     except campaign_plan.PlanRefused as refused:
         raise SystemExit(
             f"{refused.code}: {refused}\n"
@@ -922,14 +927,6 @@ def main():
             print("[restart] the series starts from task 0 with empty state; the old "
                   "trials stay on disk, outside the compared trajectory")
 
-    if args.development:
-        # Beside the rows, before the first one exists: what authorized this cell (#157).
-        # After --restart archived the old root, so the marker describes THIS run.
-        marker = write_development_marker(arm_root, args.arm, args.repo or repo_tag, args.seed,
-                                          args.agent, args.runner, protocol=protocol)
-        print(f"!! [development] marked -> {marker} (qualification={DEVELOPMENT}, not "
-              f"campaign-qualified)", file=sys.stderr)
-
     if warm:
         # The stock gate fires BEFORE any runner is built (a paid preflight must not run
         # for a measurement that will not happen): a zero, invalid or unrelated stock
@@ -989,6 +986,17 @@ def main():
                             repo=args.repo, seed=args.seed, seed_tree=args.seed_tree)
 
     stream_path = os.path.join(streams_dir, f"{repo_tag}__{mode}__stream.jsonl")
+    if args.development:
+        # Here, and not a line earlier: what authorized this cell (#157) is written only
+        # once the cell is ADMITTED -- the qualification gate, the plan gate, the Knowledge
+        # channel, the comparative protocol and the task list have all passed. A run that
+        # was refused in development mode therefore leaves no marker claiming it happened;
+        # the announcement on stderr is the refusal's own record, and the marker is the
+        # execution's.
+        marker = write_development_marker(arm_root, args.arm, args.repo or repo_tag, args.seed,
+                                          args.agent, args.runner, protocol=protocol)
+        print(f"!! [development] marked -> {marker} (qualification={DEVELOPMENT}, not "
+              f"campaign-qualified)", file=sys.stderr)
     n_resolved = 0
     try:
         with open(stream_path, "w", encoding="utf-8") as stream:

@@ -281,7 +281,8 @@ def test_development_mode_runs_the_lane_against_the_scripted_provider_and_marks_
         lines = [line for line in stream.read().splitlines() if line]
     header = lines[0].split(",")
     column = header.index("qualification")
-    assert [line.split(",")[column] for line in lines[1:]] ==         ["development"] * len(lines[1:]), lines
+    assert [line.split(",")[column] for line in lines[1:]] \
+        == ["development"] * len(lines[1:]), lines
 
 
 def test_the_driver_the_planner_and_the_launcher_refuse_the_same_campaign(tmp_path):
@@ -374,7 +375,9 @@ def test_the_plan_cases_the_ticket_names_all_authorize_nothing(tmp_path):
     unreadable["analysis"]["frozen_at"] = "date invalide"
     done = _run_plan(tmp_path, json.dumps(unreadable), "unreadable.json")
     assert done.returncode == 1, done.stdout + done.stderr
-    assert "threshold-recorded-after-observations" in done.stdout + done.stderr
+    assert "threshold-freeze-unreadable" in done.stdout + done.stderr
+    assert "threshold-recorded-after-observations" not in done.stdout + done.stderr, \
+        "an unreadable date is reported under its own code, not as an ordering failure"
 
     # (3) the plan of #151 as it was: complete but with neither an estimate nor a scope.
     bare = _plan_document(campaign_plan.plugin_version())
