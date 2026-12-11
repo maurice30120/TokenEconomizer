@@ -2,8 +2,9 @@
 """Derive one explicitly authorized local grading protocol for #136. No model, no Docker.
 
 The pinned official row for `django__django-7530` scores a test that already passes and
-omits the test the pinned `test_patch` makes fail. A maintainer explicitly authorized
-deriving the scored lists of that single row (this chat, refs #136/#151); the official
+omits the test the pinned `test_patch` makes fail. A maintainer explicitly authorized deriving
+the scored lists of that single row, and the arbitration is recorded in
+`docs/adr/0007-derived-grading-profile-for-one-instance.md` (refs #136/#151); the official
 snapshots, the original manifest and the SWE-bench scoring code stay untouched.
 
 The emitted grading mapping holds answer keys (gold patch, problem statement). Write it
@@ -263,7 +264,8 @@ def derive_manifest(source, grading, original_target):
                       'and new scored lists are in `changes`.'),
         'authorization': {
             'approved_by': 'maintainer',
-            'approved_in': 'this chat (implementation session for #136)',
+            'approved_in': ('docs/adr/0007-derived-grading-profile-for-one-instance.md '
+                            '(arbitration accepted 2026-12-10)'),
             'approved_on': AUTHORIZED_ON,
             'issue_refs': ['#136', '#151'],
             'scope': ('one instance, scored lists only; same test_patch, same eval-script '

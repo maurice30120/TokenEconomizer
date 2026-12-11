@@ -14,8 +14,9 @@ du grader échoue dès la première tâche, `django__django-7530`. Aucune exclus
 correction des listes de tests, modification produit ou modification du score
 officiel n’est introduite pour contourner ce constat. Ce rapport no-go officiel
 reste la référence publiée, conservée telle quelle. Un profil de grading
-**dérivé localement** a été autorisé explicitement par le mainteneur dans cette
-conversation du 10 décembre 2026 : il corrige les deux listes scorées de cette
+**dérivé localement** a été arbitré par le mainteneur le 10 décembre 2026 et cette
+décision est consignée dans [l'ADR-0007](../../adr/0007-derived-grading-profile-for-one-instance.md) :
+il corrige les deux listes scorées de cette
 seule tâche et fait passer les deux contrôles no-agent, sans changer le code, le
 `test_patch`, les images ni le grader officiel (voir
 [la section dédiée](#dérivation-locale-du-grading-autorisée-le-10-décembre-2026)).
@@ -238,10 +239,13 @@ pilote complet, quatre bras et seed 0. Les rejeux hors ligne, l'arbitrage des
 variantes et les expériences viennent ensuite ; #130 ne bloque pas cette
 référence inchangée. #136 reste ouverte ; aucune campagne n'est autorisée ici.
 
-## Dérivation locale du grading (autorisée le 10 décembre 2026)
+## Dérivation locale du grading (arbitrée le 10 décembre 2026)
 
-Le mainteneur a explicitement autorisé, dans cette conversation, la dérivation
-locale des seules listes scorées de `django__django-7530` (réfs #136/#151) :
+Le mainteneur a explicitement autorisé la dérivation locale des seules listes scorées
+de `django__django-7530` (réfs #136/#151), et l'arbitrage que #151 exige est consigné
+dans [`docs/adr/0007`](../../adr/0007-derived-grading-profile-for-one-instance.md) :
+ce qui est décidé, ce qui ne change pas, les limites de comparabilité et la
+reproduction y sont écrites une fois, et cette page ne les redit pas. En résumé :
 `FAIL_TO_PASS` reçoit le test que le `test_patch` épinglé fait échouer, et
 l'ancien test, qui passe déjà, rejoint `PASS_TO_PASS`. Le manifeste officiel,
 les snapshots épinglés, le code du grader et le no-go publié restent inchangés.

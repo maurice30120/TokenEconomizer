@@ -22,11 +22,18 @@ from pathlib import Path
 import subprocess
 import sys
 
+# `experiments/` holds this benchmark's packages (`te_bench`, `te_harness`, `scripts`) and the
+# repository root holds `tokeneconomizer`; both are needed, and both are roots, never modules.
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]),
                 str(Path(__file__).resolve().parents[2])]
 
 from te_bench.workloads import swebench_image_tag
-from scripts.derive_te_grading import verify_grading_binding
+# The module meant is `experiments/scripts/derive_te_grading.py`, the derivation CLI. The dotted
+# name says so: BOTH `experiments/scripts/` and this repository's own `scripts/` answer to the
+# top-level name `scripts`, so a bare `import scripts.derive_te_grading` resolved only because
+# Python merged the two directories into one implicit namespace package -- the file that won was
+# decided by which root came first on the path, not by anything written here.
+from experiments.scripts.derive_te_grading import verify_grading_binding
 from te_harness.grading_control import (control_document, controls_passed, decide,  # noqa: E402
                                         exit_code, report_statuses, run_summary)
 

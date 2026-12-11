@@ -218,13 +218,13 @@ def _measured():
     return document, totals, cycles
 
 
-def test_the_page_is_present_with_the_six_tables_it_quotes():
+def test_the_page_is_present_with_the_seven_tables_it_quotes():
     # A pin over an absent or half-written page is a pin over nothing: the tables the page
     # promises are named here, so deleting one is a failure rather than a quieter pin.
     text = _page()
     for needles in (("variante", "charge du plafond"), ("cycle", "variante", "charge (car.)"),
                     ("période", "variantes"), ("refs écartés", "violations"),
-                    ("mesure (H)",), ("mesure (I)",)):
+                    ("sessions déposées par la fenêtre",), ("mesure (H)",), ("mesure (I)",)):
         _table(text, *needles)
     assert text.count("(#130)") >= 1, "the page no longer names the ticket it answers"
     assert "16 000" in text and "8 sessions" in text, "the window and the cap are not restated"
@@ -308,19 +308,22 @@ def test_the_recurrence_marginal_is_the_one_the_harness_measured():
     rows = _table(_page(), "cycle 0", "cycle 1", "total")
     by_label = {row[0]: row for row in rows}
     same = by_label["refs retenus identiques (F = G)"]
+    # One column per cycle, then the total: the page and the fold agree on how many there are.
+    total_column = 1 + len(marginal["per_cycle"])
+    assert len(same) == total_column + 1, "the page's marginal table has the wrong number of cycles"
     for index, cycle in enumerate(marginal["per_cycle"]):
         assert (same[1 + index].strip("*") == "oui") == cycle["same_refs"], cycle["cycle"]
-    assert same[5].startswith("1")
+    assert same[total_column].startswith(str(marginal["cycles_differing"]))
     for label, field in (("Δ observations", "observations"), ("Δ refs", "refs"),
                          ("Δ symboles", "symbols"), ("Δ extraits (car.)", "extract_chars")):
         row = by_label[label]
         for index, cycle in enumerate(marginal["per_cycle"]):
             assert _number(row[1 + index]) == cycle["kept"][field], (label, cycle["cycle"])
-        assert _number(row[5]) == marginal["total"][field]
+        assert _number(row[total_column]) == marginal["total"][field]
     row = by_label["Δ prompt (car.)"]
     for index, cycle in enumerate(marginal["per_cycle"]):
         assert _number(row[1 + index]) == cycle["prompt_chars"]
-    assert _number(row[5]) == marginal["total"]["prompt_chars"]
+    assert _number(row[total_column]) == marginal["total"]["prompt_chars"]
     assert marginal["cycles_differing"] == 1, "the page says one cycle out of four"
 
 
@@ -341,10 +344,42 @@ def test_the_refusal_guard_the_page_publishes_is_the_one_the_harness_measured():
     # The line of the page that states the SUM of the seven variants, so a reader cannot take it
     # for a per-variant figure: the test checks both readings.
     text = _page()
-    assert sum(document["guard"][n]["dropped_refs"] for n in VARIANTS) == 7
-    assert sum(document["guard"][n]["symbols_checked"] for n in VARIANTS) == 93
-    assert "7 dropped refs, 93 symbols asked" in text
+    assert sum(document["guard"][n]["dropped_refs"] for n in VARIANTS) == 14
+    assert sum(document["guard"][n]["symbols_checked"] for n in VARIANTS) == 205
+    assert "14 dropped refs, 205 symbols asked" in text
     assert "somme des sept variantes" in text
+
+
+def test_the_window_eviction_the_page_publishes_is_the_one_the_harness_measured():
+    # #130 is about digest SELECTION, and the eight-session window is the half of it no variant
+    # touches. A page that says the window is never reached measures only retention, so the fixture
+    # forces an overflow and this pins what the page prints about it: which sessions the window
+    # dropped, what they carried, and what it still holds.
+    document = _fold()
+    overflowing = [cycle for cycle in document["cycles"]
+                   if cycle["window_dropped"]["sessions"]]
+    assert overflowing, "no cycle of the fixture overflows the window: the page's case is gone"
+    rows = {row[0]: row for row in _table(_page(), "sessions déposées par la fenêtre")}
+    for cycle in document["cycles"]:
+        if cycle["window_dropped"]["sessions"]:
+            continue
+        assert str(cycle["cycle"]) not in rows, (
+            f"the page gives cycle {cycle['cycle']} an eviction row, and the fold dropped nothing")
+    for cycle in overflowing:
+        row = rows[str(cycle["cycle"])]
+        dropped = cycle["window_dropped"]
+        assert str(len(dropped["sessions"])) in row[1]
+        for name in dropped["sessions"]:
+            assert f"`{name}`" in row[1], f"the page does not name the session {name} the window dropped"
+        carried = [part.strip() for part in row[2].split("/")]
+        assert len(carried) == 5, f"expected five counters in {row[2]!r}"
+        assert [_number(part) for part in carried] == [
+            dropped["material"][field] for field in
+            ("observations", "refs", "symbols", "extract_chars", "chars")]
+        held = [part.strip() for part in row[3].split("/")]
+        assert len(held) == 2, f"expected two counters in {row[3]!r}"
+        assert [_number(part) for part in held] == [
+            cycle["in_window"]["observations"], cycle["in_window"]["chars"]]
 
 
 def test_H_and_I_are_reported_apart_and_never_as_eighth_and_ninth_rows():
@@ -525,3 +560,34 @@ def test_every_counter_report_json_could_not_measure_is_null_with_its_reason():
     text = _page()
     assert "28 of 28" in text
     assert "cycles: []" in text
+
+
+def test_the_committed_report_is_what_one_invocation_writes(tmp_path):
+    # The point of the whole writer: `report.json` beside the page is a COMMAND's output, not a
+    # document assembled by hand from two runs. Regenerating it here and comparing the bytes is
+    # what keeps it one: a field the writer stops emitting, a key order that drifts, a timestamp
+    # that creeps in, or an absence block gathered by a second invocation all fail on the next run.
+    # The comparison folds CRLF (this clone's `core.autocrlf=true`); the bytes git stores are LF.
+    out = tmp_path / "published"
+    variants.main(["--publish", str(out),
+                   "--fixtures", _require(_FIXTURE, "the declared fixture"),
+                   "--manifest", _require(_MANIFEST, "the attested manifest")])
+    written = (out / "report.json").read_bytes().replace(b"\r\n", b"\n")
+    committed = open(_REPORT, "rb").read().replace(b"\r\n", b"\n")
+    assert written == committed, (
+        "the committed report.json is not what the harness publishes: regenerate it with\n"
+        "  python experiments/scripts/replay_digest_variants.py --publish "
+        "docs/benchmark/digest-variants-130 --fixtures "
+        "experiments/tests/fixtures/digest-variants-cycles.json --manifest "
+        "docs/benchmark/vibe-20261206/manifest.json")
+
+
+def test_publish_refuses_to_invent_the_absence_it_did_not_gather(tmp_path):
+    # The absence block is a measurement of the attested corpus, so it is gathered by the same
+    # invocation. A publish run that was not given the manifest has no presence counters, and it
+    # exits rather than publishing an absence nobody looked at.
+    with pytest.raises(SystemExit) as exit_info:
+        variants.main(["--publish", str(tmp_path / "published"),
+                       "--fixtures", _require(_FIXTURE, "the declared fixture")])
+    assert "absence" in str(exit_info.value)
+    assert not (tmp_path / "published" / "report.json").exists()

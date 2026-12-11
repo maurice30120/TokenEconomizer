@@ -487,6 +487,56 @@ def test_the_readme_names_the_four_verdicts_and_says_a_gap_authorizes_nothing():
     assert "aucun appel modèle payant" in text.lower()
 
 
+def test_the_page_names_the_spec_sentence_the_package_answers():
+    """#151 asks for "un plan chiffré"; this package is that deliverable, not an engine.
+
+    The quote is a known-good literal from the issue body, so a page that paraphrased it into a
+    softer promise would fail here. The sentence it belongs to is the one the frame repeats
+    ("Livrable préalable à toute exécution réelle").
+    """
+    text = " ".join(open(PAGE, encoding="utf-8").read().split())
+    assert "Livrable préalable à toute exécution réelle" in text
+    assert ("un plan chiffré désignant le dépôt pilote, le fournisseur et le modèle effectifs, "
+            "leurs versions, les paramètres de génération et de tentative, les seuils et la "
+            "méthode d'analyse, le plafond de consommation et les conditions d'arrêt/reprise"
+            ) in text
+    assert "Aucun nouveau moteur ni infrastructure de test propre à cette issue" in text
+
+
+def _rows(text, header_needle):
+    """The rows of the one table whose header carries `header_needle`, as cell lists."""
+    lines = text.splitlines()
+    for index, line in enumerate(lines):
+        if line.startswith("|") and header_needle in line:
+            header = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            rows, cursor = [], index + 2
+            while cursor < len(lines) and lines[cursor].startswith("|"):
+                rows.append([cell.strip() for cell in lines[cursor].strip().strip("|").split("|")])
+                cursor += 1
+            return header, rows
+    raise AssertionError(f"no table whose header carries {header_needle!r}")
+
+
+def test_every_field_and_rule_the_package_keeps_names_the_spec_sentence_it_traces_to():
+    """The rule this page states: a line without a #151 sentence in the next column does not stay.
+
+    Trimming is only credible if what remains says where it came from, so both tables are read
+    cell by cell: the field/rule name has to be there, and so does its source.
+    """
+    text = open(PAGE, encoding="utf-8").read()
+    header, rows = _rows(text, "pourquoi le figer avant le premier appel")
+    source = header.index("source #151")
+    assert [row[0].strip("`") for row in rows] == [field.path for field in c.FIELDS]
+    for row in rows:
+        assert row[source].strip() and row[source].strip() != "—", row[0]
+        assert "«" in row[source], f"{row[0]} names no #151 sentence"
+    header, rows = _rows(text, "ce qui le déclenche")
+    source = header.index("source #151")
+    assert [row[0].strip("`") for row in rows] == [check.code for check in c.CHECKS]
+    for row in rows:
+        assert "«" in row[source], f"{row[0]} names no #151 sentence"
+
+
 def test_the_readme_says_the_values_are_the_maintainers_to_decide():
     text = open(PAGE, encoding="utf-8").read()
     assert "à déterminer par le mainteneur" in text

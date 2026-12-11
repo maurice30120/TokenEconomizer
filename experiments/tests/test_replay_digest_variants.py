@@ -80,13 +80,18 @@ def _reply(mid, text):
             "message": {"id": mid, "content": [{"type": "text", "text": text}]}}
 
 
-def _session(tmp_path, name, steps, message="read the files", root=None):
+def _session(tmp_path, name, steps, message="read the files", root=None, at=None):
     """A Claude-style transcript: one prompt, then the given steps in order. A step is
     `("read", rel, content)`, `("reads", [(rel, content), ...])` for one parallel series, or
     `("comment", text)` for a reply the digest attaches as a Knowledge Comment. `root` is the
-    checkout the reads are written into, `tmp_path` the directory holding the transcript."""
+    checkout the reads are written into, `tmp_path` the directory holding the transcript, and
+    `at` the ISO time the prompt was emitted -- the ONE thing that decides where a session
+    lands in the eight-session window, which is why a case about the window has to set it."""
     root = tmp_path if root is None else root
-    events = [{"type": "user", "message": {"content": message}}]
+    prompt = {"type": "user", "message": {"content": message}}
+    if at is not None:
+        prompt["timestamp"] = at
+    events = [prompt]
     for n, step in enumerate(steps):
         if step[0] == "read":
             events += _read_call(f"r{n}", _write(root, step[1], step[2]), step[2])
@@ -198,8 +203,10 @@ def _corpus(tmp_path, cycles, root=None):
         run_dir = tmp_path / name
         run_dir.mkdir(parents=True, exist_ok=True)
         attempts = []
-        for iid, steps in sessions:
-            transcript = _session(run_dir, f"{iid}.jsonl", steps, root=root)
+        for entry in sessions:
+            iid, steps = entry[0], entry[1]
+            at = entry[2] if len(entry) > 2 else None
+            transcript = _session(run_dir, f"{iid}.jsonl", steps, root=root, at=at)
             attempts.append({"id": iid, "index": len(attempts), "root": root,
                              "transcript": os.path.basename(transcript)})
         lines.append({"task": name, "run_dir": str(run_dir), "attempts": attempts,
@@ -439,3 +446,44 @@ def test_the_prompt_volume_says_what_it_leaves_out(tmp_path):
     assert document["prompt_volume"]["catalogue_entries"] == 0
     assert "catalogue" in document["prompt_volume"]["excludes"]
     assert "tokens" in document["prompt_volume"]["read_as"]
+
+
+def test_a_window_that_overflows_says_what_it_dropped_and_what_it_still_holds(tmp_path):
+    # #130's other selection, the one no variant touches: `Digest.absorb` keeps the eight newest
+    # sessions by the emission time of their newest real user message. A corpus whose window
+    # overflows is the only place that shows, and this one shows the two things a table of totals
+    # would hide: what left, and the fact that the session which left need not be the one folded
+    # first -- a session dated older than the rest leaves on arrival, however late it was folded.
+    sessions = [(f"s{n}", [("read", f"src/f{n}.py", f"# {n}\n" * 8)], f"2026-12-10T09:0{n}:00Z")
+                for n in range(8)]
+    sessions.append(("late", [("read", "src/late.py", "# late\n" * 8)],
+                     "2026-12-10T08:59:00Z"))
+    lines = _corpus(tmp_path, [("nine", sessions)])
+    fold = variants.fold_cycles(lines, "A")
+    cycle = fold["cycles"][0]
+    assert cycle["window"] == 8, "the fixture did not overflow the window"
+    assert cycle["window_dropped"]["sessions"] == ["late"], (
+        "the window dropped the wrong session: it keeps the newest by message time, and a session "
+        "folded last with older messages is the one that goes")
+    dropped = cycle["window_dropped"]["material"]
+    assert dropped["observations"] == 1 and dropped["extract_chars"] > 0
+    # `kept` is retention's answer over all nine sessions; `in_window` is what the prompt could
+    # cite, and the two differ by exactly what the window dropped.
+    assert cycle["kept"]["observations"] == cycle["in_window"]["observations"] + 1
+    assert cycle["kept"]["chars"] == cycle["in_window"]["chars"] + dropped["chars"]
+
+
+def test_the_committed_fixture_overflows_the_window_and_names_what_it_drops(tmp_path):
+    # The published case: a fixture cycle long enough to force an eviction, so the page measures
+    # the window instead of stating that it is never reached.
+    document = variants.load_fixtures(_FIXTURES)
+    assert "a cycle whose sessions overflow the eight-session window" in document["cases"]
+    lines = variants.materialise(document, tmp_path / "corpus")
+    fold = variants.fold_cycles(lines, "A")
+    overflowing = [cycle for cycle in fold["cycles"] if cycle["window_dropped"]["sessions"]]
+    assert overflowing, "no cycle of the committed fixture drops a session"
+    cycle = overflowing[-1]
+    assert cycle["window"] == 8
+    assert len(cycle["sessions"]) >= 9, "the overflowing cycle must fold at least nine sessions"
+    assert cycle["window_dropped"]["material"]["observations"] > 0
+    assert cycle["in_window"]["observations"] < cycle["kept"]["observations"]

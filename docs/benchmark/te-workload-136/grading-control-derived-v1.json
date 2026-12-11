@@ -8,7 +8,7 @@
   "paid_model_calls": 0,
   "grading_manifest_bound": true,
   "grading_profile_id": "te277-django7530-grading-v1",
-  "selection_sha256": "561f1b3c6b2c63ed336d965f4e192aabd77f9e635da4be03a35f2c61ab34d585",
+  "selection_sha256": "5253383784f54d98c7bb45fe6a53616c6cec67975ccd57449a6a8886a0367672",
   "parent_selection_sha256": "59811aca4a2d012aee3fbba5a0c4c279112d18cb04323ecd24866ea4cc7bbb21",
   "grading_rows_sha256": "1af473800f3e968d7f8ad6dbb37add1de8318e967e2b10cc360011ff523f68fc",
   "controls_passed": true,

@@ -13,8 +13,8 @@ the execution this document describes spend money?** Four verdicts, never a bool
 
 * `incomplete` -- a required field is absent, null, empty or still holding a placeholder. The
   document describes an intention, not a plan; it authorizes nothing;
-* `inconsistent` -- the document contradicts itself: a threshold with no analysis method, or a
-  plan that declares itself approved while this check does not;
+* `inconsistent` -- the document contradicts itself: a threshold with no analysis method, which
+  cannot be frozen because it cannot be interpreted;
 * `refused` -- the document makes a claim the campaign may not run on: a threshold recorded
   after observations exist, no reference control, no cap (or a zero or negative one), a resume
   condition that names no version;

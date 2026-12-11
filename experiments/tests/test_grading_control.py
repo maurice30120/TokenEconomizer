@@ -34,7 +34,11 @@ from te_harness.grading_control import (
     report_statuses,
     run_summary,
 )
-from te_harness.grading_audit import COHERENT, METADATA_INCONSISTENT as AUDIT_INCONSISTENT
+from te_harness.grading_audit import (COHERENT, EMPTY_FAIL_TO_PASS,
+                                      FAIL_TO_PASS_ALSO_PASSES_TO_PASS,
+                                      METADATA_INCONSISTENT as AUDIT_INCONSISTENT,
+                                      SCORED_LISTS, UNSCORED_TEST_PATCH_TEST, audit_row)
+from te_harness.grading_control import _audit_reason
 
 # experiments/ is the tests' repo root (see conftest.py).
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -492,3 +496,62 @@ def test_a_bound_profile_that_still_resolves_at_base_is_named_by_its_profile():
     assert control.verdict == METADATA_INCONSISTENT
     assert published["grading_profile_id"] in control.reasons[0].detail
     assert [reason.code for reason in control.reasons] == ["negative_control_resolved"]
+
+
+# --------------------------------------------------------------------------------------
+# every reason says something a reader can check
+# --------------------------------------------------------------------------------------
+# Two ways to reach the audit's vocabulary: a row the audit refuses, and a row it cannot
+# assess. Both go through the public `audit_row`, so the codes below are the audit's own
+# and not a list this test keeps in parallel.
+_AUDIT_ROWS = {
+    "an empty FAIL_TO_PASS": {"instance_id": "example__example-2", "repo": "example/example",
+                              "test_patch": "", "FAIL_TO_PASS": "[]",
+                              "PASS_TO_PASS": '["test_still_passing (tests.test_mod.Tests)"]'},
+    "one test in both lists": _row(PASS_TO_PASS='["test_the_fix (tests.test_mod.Tests)"]'),
+    "a test patch nothing scores": _row(
+        test_patch="diff --git a/tests/test_mod.py b/tests/test_mod.py\n"
+                   "--- a/tests/test_mod.py\n"
+                   "+++ b/tests/test_mod.py\n"
+                   "@@ -9,3 +9,4 @@ def test_untouched():\n"
+                   "     def test_added_sibling():\n"
+                   "+        assert True\n"),
+    "no scored lists at all": {"instance_id": "example__example-3", "repo": "example/example"},
+}
+
+
+def test_every_code_the_audit_can_hand_the_control_is_rendered_with_a_detail():
+    """A named verdict whose reasons are bare names is half a verdict.
+
+    The audit's refusals and gaps arrive as codes, and the control has to turn each into a
+    detail a reader can check. The four names below are the audit's own; each is rendered
+    through the control and must come back with something non-empty.
+    """
+    seen = {}
+    for label, row in _AUDIT_ROWS.items():
+        verdict = audit_row(row)
+        for code in (*verdict.violations, *verdict.not_assessed):
+            seen.setdefault(code, []).append(label)
+    for code in (EMPTY_FAIL_TO_PASS, FAIL_TO_PASS_ALSO_PASSES_TO_PASS, UNSCORED_TEST_PATCH_TEST,
+                 SCORED_LISTS):
+        assert code in seen, f"no case above reaches {code}"
+        verdict = audit_row(_AUDIT_ROWS[seen[code][0]])
+        detail = _audit_reason(code, verdict).detail
+        assert detail.strip(), f"{code} reached the control with an empty detail"
+
+
+def test_a_code_no_detail_was_written_for_still_states_what_it_is():
+    """The fallback is the guarantee: a code added to the audit tomorrow is not silently blank."""
+    reason = _audit_reason("an_invariant_added_tomorrow", audit_row(_row()))
+    assert reason.detail.strip()
+    assert "an_invariant_added_tomorrow" in reason.detail
+
+
+def test_an_empty_fail_to_pass_reaches_the_verdict_with_a_detail_beside_it():
+    """The measured defect: `empty_fail_to_pass` fell through to `detail=""`."""
+    control = decide(_AUDIT_ROWS["an empty FAIL_TO_PASS"], _reports(), _statuses())
+    # That row declares no test patch either, so the audit also reports the gap it cannot fill;
+    # the point is the refused invariant, not the number of reasons.
+    reported = {reason.code: reason.detail for reason in control.reasons}
+    assert EMPTY_FAIL_TO_PASS in reported
+    assert reported[EMPTY_FAIL_TO_PASS].strip(), "the reason states its name and nothing else"
