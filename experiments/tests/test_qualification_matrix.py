@@ -78,6 +78,14 @@ def _row_agent(document, agent):
     raise AssertionError(f"the matrix has no row for {agent!r}")
 
 
+def _row(document, lane):
+    """The row of one lane, by key -- never by index, so a reordered document still reads."""
+    for row in document["rows"]:
+        if row.get("lane") == lane:
+            return row
+    raise AssertionError(f"the matrix has no row for {lane!r}")
+
+
 # ---- what a row has to state ------------------------------------------------------------
 def test_every_row_states_the_six_prerequisites_and_the_six_attestations():
     """A row that claims a proof has to carry every fact of it.
@@ -444,3 +452,137 @@ def test_reading_the_matrix_changes_no_protocol_and_no_profile():
     assert LiveConfig.microskills_propose_every == 3
     assert mechanism_arms.FOUR_ARMS == ("baseline", "inject-only", "knowledge-only",
                                         "knowledge-microskills")
+
+
+# ---- the development mode (#157): one decision point, two questions ----------------------
+# A development run exercises a combination nobody has qualified yet. It is NOT a
+# qualification, so the verdict it gets stays falsy and carries the marker that says which
+# run it authorizes -- and the refusals that are about the lane being unusable (a synthetic
+# runner, no row at all, two rows, a missing attestation, a version that moved) are not
+# converted, because a development run cannot fix any of them.
+UNQUALIFIED_LANE = "claude/te_harness.swebench:make_runner/historical-no-plugin"
+SMOKE_LANE = "vibe/te_harness.docker_native.webbench/webbench-single-conversation"
+RUN_QUALIFIED_LANE = "vibe/te_harness.docker_native/native-session"
+
+
+def test_development_mode_exercises_an_unqualified_lane_and_says_it_is_not_qualified():
+    """The lane is exercisable, and the verdict still refuses to call it qualified."""
+    decision = q.decide(*UNQUALIFIED_LANE.split("/"), campaign=True, development=True)
+    assert decision.development is True, "a development run has to carry its own marker"
+    assert decision.qualified is False and not decision
+    assert decision.code == "unqualified-lane"
+
+
+def test_the_same_lane_is_refused_as_a_campaign_with_its_native_reason():
+    """Strict stays the default: without the marker, the pool is the matrix's own code."""
+    decision = q.decide(*UNQUALIFIED_LANE.split("/"), campaign=True)
+    assert decision.development is False
+    assert not decision and decision.code == "unqualified-lane"
+    with pytest.raises(q.QualificationRefusal) as refused:
+        q.require_qualified(*UNQUALIFIED_LANE.split("/"), campaign=True)
+    assert refused.value.code == "unqualified-lane"
+    assert refused.value.development is False
+
+
+def test_a_run_qualified_lane_that_is_not_campaign_qualified_is_development_exercisable():
+    """`no-campaign` is the refusal the historical driver hits today, and #153's premise."""
+    strict = q.decide(*RUN_QUALIFIED_LANE.split("/"), campaign=True)
+    assert strict.code == "no-campaign" and not strict
+    loose = q.decide(*RUN_QUALIFIED_LANE.split("/"), campaign=True, development=True)
+    assert loose.development is True and loose.code == "no-campaign" and not loose
+
+
+def test_a_smoke_proven_lane_is_development_exercisable_and_still_refused_as_a_campaign():
+    """A weaker proof is not a stronger lane: development converts it, a campaign does not."""
+    strict = q.decide(*SMOKE_LANE.split("/"), campaign=True)
+    assert strict.code == "smoke-only" and not strict
+    loose = q.decide(*SMOKE_LANE.split("/"), campaign=True, development=True)
+    assert loose.development is True and loose.code == "smoke-only" and not loose
+
+
+def test_only_the_not_qualified_refusals_are_converted_by_development():
+    """The list IS the contract: widening it would turn a missing lane into a mode.
+
+    `synthetic-runner` says no agent runs, `no-qualification` says nobody described the lane,
+    `ambiguous-lane` says two rows claim it and `no-parity` says the versions moved. A
+    development run can exercise none of those -- it changes WHICH question is answered, never
+    whether the checks run.
+    """
+    assert q.DEVELOPMENT_CODES == ("smoke-only", "unqualified-lane", "no-campaign")
+    for code in ("synthetic-runner", "no-qualification", "ambiguous-lane", "no-parity",
+                 "bad-matrix", "no-docker", "unregistered-hooks"):
+        assert code not in q.DEVELOPMENT_CODES, code
+
+
+@pytest.mark.parametrize("lane, code", [
+    # No row at all: a development run cannot attest a lane nobody described.
+    ("noise/te_harness.swebench:make_runner/historical-no-plugin", "no-qualification"),
+    # The synthetic runner runs no agent: there is nothing to develop against.
+    ("pi/stub/historical-host", "synthetic-runner"),
+])
+def test_development_mode_does_not_rescue_a_lane_the_matrix_cannot_describe(lane, code):
+    decision = q.decide(*lane.split("/"), campaign=True, development=True)
+    assert decision.development is False, "development converts a missing qualification only"
+    assert not decision and decision.code == code
+
+
+def test_development_mode_does_not_rescue_a_missing_attestation(tmp_path):
+    """An unattested row is not an unqualified lane: the facts are missing, not the proof."""
+    matrix = _mutated(tmp_path,
+                      lambda document: _row(document, RUN_QUALIFIED_LANE).update(hooks=[]))
+    decision = matrix.decide(RUN_QUALIFIED_LANE, campaign=True, development=True)
+    assert decision.development is False
+    assert decision.code == "unregistered-hooks", decision.detail
+
+
+def test_development_mode_does_not_rescue_versions_that_moved(tmp_path):
+    """A development run exercises the lane the matrix describes, not another one."""
+    def drift(document):
+        _row(document, RUN_QUALIFIED_LANE)["versions"] = {"pins_fingerprint": "moved"}
+    matrix = _mutated(tmp_path, drift)
+    decision = matrix.decide(RUN_QUALIFIED_LANE, campaign=True, development=True)
+    assert decision.development is False and decision.code == "no-parity"
+
+
+def test_development_mode_does_not_pick_between_two_matching_rows(tmp_path):
+    """Two rows is still an ambiguity: a development run names its lane like any other."""
+    marker = "historical-no-plugin"
+
+    def duplicate(document):
+        twin = json.loads(json.dumps(_row(document, f"claude/te_harness.swebench:make_runner/"
+                                                   f"{marker}")))
+        twin["configuration"] = "historical-no-plugin-copy"
+        twin["lane"] = q.Lane(twin["agent"], twin["runner"], twin["configuration"]).key
+        document["rows"].append(twin)
+    matrix = _mutated(tmp_path, duplicate)
+    decision = matrix.decide(q.Lane("claude", "te_harness.swebench:make_runner", ""),
+                             development=True)
+    assert decision.development is False and decision.code == "ambiguous-lane"
+
+
+def test_the_module_command_line_announces_development_and_exits_zero():
+    """The launcher's third mode: exit 0, and the announcement carries the native reason."""
+    argv = [sys.executable, "-m", "te_bench.qualification", "--development", "--require",
+            "--agent", "claude", "--runner", "te_harness.swebench:make_runner",
+            "--configuration", "historical-no-plugin"]
+    done = subprocess.run(argv, cwd=EXPERIMENTS, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, (done.returncode, done.stdout, done.stderr)
+    loud = done.stdout + done.stderr
+    assert "development" in loud.lower()
+    assert "unqualified-lane" in loud, "the announcement has to carry the native reason"
+    assert "not qualified" in loud.lower()
+
+    strict = [part for part in argv if part != "--development"]
+    refused = subprocess.run(strict, cwd=EXPERIMENTS, capture_output=True, text=True,
+                             timeout=120)
+    assert refused.returncode == 2, (refused.returncode, refused.stdout, refused.stderr)
+
+
+def test_the_module_command_line_refuses_development_for_a_lane_with_no_row():
+    """`--development` answers one question; it does not turn the CLI into a wildcard."""
+    done = subprocess.run([sys.executable, "-m", "te_bench.qualification", "--development",
+                           "--require", "--agent", "noise",
+                           "--runner", "te_harness.swebench:make_runner"],
+                          cwd=EXPERIMENTS, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 2, (done.returncode, done.stdout, done.stderr)
+    assert "no-qualification" in (done.stdout + done.stderr)

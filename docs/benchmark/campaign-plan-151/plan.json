@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "_status": "incomplete",
-  "_note": "Squelette du plan préalable à toute exécution réelle (#151). Tous les champs requis sont présents et vides : aucune valeur de ce fichier n'est une décision. Les valeurs sont à déterminer par le mainteneur ; la spec #151 ne les fournit pas. Vérifier avec : PYTHONPATH=experiments:. python -m te_harness.campaign_plan docs/benchmark/campaign-plan-151/plan.json",
+  "_note": "Squelette du plan préalable à toute exécution réelle (#151). Tous les champs requis sont présents et vides : aucune valeur de ce fichier n'est une décision. Les valeurs sont à déterminer par le mainteneur ; la spec #151 ne les fournit pas, et l'estimation et le périmètre (#157) sont des décisions de #160. Vérifier avec : PYTHONPATH=experiments:. python -m te_harness.campaign_plan docs/benchmark/campaign-plan-151/plan.json",
   "pilot": {
     "repository": null
   },
@@ -28,6 +28,16 @@
   },
   "observations": {
     "first_at": null
+  },
+  "estimate": {
+    "task_runs": null,
+    "usd": null
+  },
+  "scope": {
+    "arms": [],
+    "seeds": [],
+    "conversations_per_task": null,
+    "order": []
   },
   "cap": {
     "amount_usd": null
