@@ -41,8 +41,8 @@ __all__ = [
     "ComparativeRefusal", "protocol_fields", "require_selection", "require_protocol", "bind",
     "require_no_plugin_lane", "require_one_conversation", "require_relay",
     "require_single_attempt", "require_known_terminal", "conversations_in_trace",
-    "trace_facts", "terminal_events", "attest_task",
-    "TERMINAL_EVENTS",
+    "trace_facts", "terminal_events", "attest_task", "export_trace",
+    "TERMINAL_EVENTS", "EXPORT_TRACE", "EXPORT_TRACES", "VIBE_OUTCOMES",
 ]
 
 # The protocol's name, as a launch states it. Deliberately not the `protocol` row key: that one
@@ -68,6 +68,23 @@ PLUGIN_LANE_PREFIX = "te_harness.docker_native"
 
 # The trace a lane writes per task and this module reads.
 TRACE = "transcript.jsonl"
+
+# An agent whose CLI states how a run ended in a per-invocation export, instead of writing a
+# Claude-shaped `result` line: the harness copies the CLI's own record beside the task's trace,
+# one line per invocation. Read verbatim -- the harness never appends a line of its own, so a
+# run that was killed leaves no line and attests nothing.
+EXPORT_TRACE = "vibe-exports.jsonl"
+
+# Vibe's closed end-of-run taxonomy (`vibe/app_server/run_export.py`, `RunOutcome`, 3.2.1):
+# every headless run ends in exactly one of these, written to the `--output-dir`'s export.json.
+# It is the terminal this lane has, and it is the CLI's statement, not this module's.
+VIBE_OUTCOMES = (
+    "finished", "usage_error", "config_error", "infrastructure_failure", "turn_limit",
+    "token_limit", "price_limit", "deadline", "terminated", "length", "refusal", "aborted",
+)
+
+# Which artifact carries an agent's per-task evidence, when it is not the trace above.
+EXPORT_TRACES = {"vibe": EXPORT_TRACE}
 
 
 class ComparativeRefusal(RuntimeError):
@@ -326,6 +343,7 @@ def _events(path):
 TERMINAL_EVENTS = {
     "claude": ("result",),
     "codex": ("turn.completed",),
+    "vibe": VIBE_OUTCOMES,
 }
 
 
@@ -349,6 +367,16 @@ def conversations_in_trace(run_dir, agent="claude"):
     return count, path
 
 
+def export_trace(agent):
+    """The per-invocation export this agent's CLI writes, or None when it writes a `result` line.
+
+    An agent is named here only when its CLI states its own end in an artifact of its own; the
+    alternative -- teaching the harness to append a `result` line to a trace whose CLI never
+    emits one -- would make the trace say something the CLI did not.
+    """
+    return EXPORT_TRACES.get(str(agent or ""))
+
+
 def trace_facts(run_dir, agent="claude"):
     """`(conversations, terminals, path)`: what the task's own trace proves.
 
@@ -364,7 +392,26 @@ def trace_facts(run_dir, agent="claude"):
     import os
 
     events = terminal_events(agent) or ()
-    path = os.path.join(str(run_dir), TRACE)
+    export = export_trace(agent)
+    path = os.path.join(str(run_dir), export or TRACE)
+    if export:
+        # One line is one invocation the CLI itself recorded when it ended, with the `outcome`
+        # its closed taxonomy gives. Two lines stay two conversations even when they share a
+        # session id (a resumed session): the invocation count is what the protocol bounds.
+        begins = terminals = 0
+        sessions = []
+        try:
+            for event in _events(path):
+                if event.get("outcome") not in events:
+                    continue
+                begins += 1
+                terminals += 1
+                sid = event.get("session_id")
+                if sid and sid not in sessions:
+                    sessions.append(sid)
+        except OSError:
+            return 0, 0, path
+        return (begins or len(sessions)), terminals, path
     sessions, begins, terminals = [], 0, 0
     try:
         for event in _events(path):

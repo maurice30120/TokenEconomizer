@@ -232,6 +232,27 @@ def test_the_shipped_matrix_states_the_comparative_lane_and_does_not_qualify_it(
     assert decision.code in ("unqualified-lane", "smoke-only", "no-campaign")
 
 
+def test_the_shipped_matrix_states_the_vibe_comparative_lane_and_qualifies_it_for_a_run_only():
+    """The comparative lane exists on more than one transport, and each states its own evidence.
+
+    Vibe writes no `result` line, so its row must name the export its CLI does write; a row
+    that borrowed Claude's terminal would be a claim about a trace this lane never produces.
+    Attested by a five-task host run, it is qualified for a RUN and refused for a campaign."""
+    matrix = q.load()
+    lane = f"vibe/te_harness.webbench:make_runner/{protocol.PROTOCOL}"
+    row = matrix.row(lane)
+    assert row is not None, f"{lane} must be stated, not omitted"
+    assert row.qualified is True, "the five-task proof is what qualifies this row"
+    assert row.campaign is False, "five tasks on one seed is not a campaign"
+    assert row.prerequisites["plugin"]["absent"] is True
+    assert protocol.EXPORT_TRACE in row.prerequisites["trace"]["evidence"]
+    assert matrix.decide(lane=lane, campaign=False).code in ("", "qualified")
+    decision = q.decide(agent="vibe", runner="te_harness.webbench:make_runner",
+                        configuration=protocol.PROTOCOL, campaign=True)
+    assert decision.qualified is False
+    assert decision.code == "no-campaign"
+
+
 def test_the_driver_asks_the_matrix_for_the_lane_it_routes(monkeypatch):
     """The configuration is the ROUTE's answer: two lanes, two rows, never a wildcard."""
     driver = _driver()

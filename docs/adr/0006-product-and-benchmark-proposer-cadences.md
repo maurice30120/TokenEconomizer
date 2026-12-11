@@ -76,7 +76,11 @@ retry rule and every counting unit of a usage that does not select this protocol
    multi-conversation lane outright, not one that qualifies it later. The unit is checked
    against the agent's own trace, not against a declared parameter: exactly one invocation, and
    the terminal event that says that conversation ended. A start with no end is a killed or
-   timed-out conversation -- filed, and folded by nobody.
+   timed-out conversation -- filed, and folded by nobody. Which terminal that is comes from the
+   host: `result` for Claude, `turn.completed` for Codex, and for Vibe the `outcome` of the
+   `export.json` a headless run leaves (its closed `RunOutcome` taxonomy), copied verbatim
+   beside the trace. An agent whose terminal the harness cannot name is refused at launch
+   rather than read as a run that never finishes.
 3. **The plugin keeps its own proofs, separately.** The four-arm suite in
    `experiments/te_harness/docker_native/arms.py` is relabelled as what it measures
    (`KIND = "plugin-integration"`): the real plugin, installed and activated in a container,

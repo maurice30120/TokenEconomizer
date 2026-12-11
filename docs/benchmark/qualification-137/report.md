@@ -19,8 +19,9 @@ Read this **before** any campaign. A lane absent from the table below is refused
 | `vibe/te_harness.docker_native.webbench/webbench-single-conversation` | **NO** (smoke) | #146 | 1 | **no** | `bash experiments/scripts/launch/docker_native_smoke.sh -k webbench` |
 | `vibe/te_harness.docker_native/native-session` | YES (session) | #140, #141, #142 | 1 | **no** | `TE_DOCKER_NATIVE=1 bash experiments/scripts/launch/docker_native_smoke.sh -k "native or series or arms"` |
 | `vibe/te_harness.webbench:make_runner/historical-host` | **NO** (none) | none | 1 | **no** | `python3 -m te_bench.qualification --require --agent vibe --runner te_harness.webbench:make_runner` |
+| `vibe/te_harness.webbench:make_runner/historical-no-plugin` | YES (session) | #155 | 1 | **no** | `python3 -m te_bench.qualification --require --agent vibe --runner te_harness.webbench:make_runner --configuration historical-no-plugin` |
 
-Qualified for a run: 3 lane(s). Explicitly unqualified: 8 lane(s). No lane is qualified for a **campaign**: #136's workload, full parity of the Docker perimeter and the budget are separate gates (#148 opens none of them).
+Qualified for a run: 4 lane(s). Explicitly unqualified: 8 lane(s). No lane is qualified for a **campaign**: #136's workload, full parity of the Docker perimeter and the budget are separate gates (#148 opens none of them).
 
 ## `claude/te_harness.swebench:make_runner/historical-host`
 
@@ -231,6 +232,29 @@ Qualified for a run: 3 lane(s). Explicitly unqualified: 8 lane(s). No lane is qu
   - documents: `experiments/README.md (The Web-Bench control, in Docker, #146)`
 - **note**: UNQUALIFIED. The historical Web-Bench Vibe lane, which ran the CLI and the plugin on the HOST; #146 moved that lane into containers and its smoke proof is the row above, not this one. The host lane is kept apart on purpose: a containerised lane and a host lane are different configurations, and one never stands in for the other.
 - **exact command**: `python3 -m te_bench.qualification --require --agent vibe --runner te_harness.webbench:make_runner`
+
+## `vibe/te_harness.webbench:make_runner/historical-no-plugin`
+
+- **verdict**: qualified for a run (session proof, 1 conversation(s) per task, campaign: no)
+- **agent / runner / configuration**: `vibe` / `te_harness.webbench:make_runner` / `historical-no-plugin`
+- **versions**: {"base_image": "python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016", "mistral_vibe": "3.2.1", "pins_fingerprint": "9893e4c241d492977877c8d46e18f81cae6b162df1840b9ed87dca846f75430e", "plugin_build": "scripts/build_plugin.py --vibe", "python": "3.12"}
+- **registered hooks**: none -- the plugin is not installed on this lane (#154), so it registers nothing
+- **effective configuration**: `{"agent_transport": "vibe-cli (--output streaming, --output-dir)", "api_pricing": "tokeneconomizer/api_pricing.py MISTRAL_RATES; dollars are API estimates, never vendor charges", "benchmark_cadence_tasks": 5, "conversations_per_task": 1, "evaluator_mode": "development: a 5-task subset of the 20-task stream grades at a 2s Playwright timeout, stricter than a full stream", "model": "deepseek-v4-1-flash-1017", "observed_cost_usd_api_estimate": 0.0723, "plugin": "absent", "retry": 1, "tasks_run": 5}`
+- **Series identity**: fields workload, agent, model, arm, seed, versions, configuration; homes `knowledge-only/react_s0/knowledge_state` / `isolated per task under the task's run directory (VIBE_HOME and HOME both isolated)`; resume refused as `series-diverged`
+- **docker**: the Web-Bench evaluator is the official one, run in its own container (experiments/docker/webbench-eval); the Vibe CLI runs on the host in this lane
+- **plugin**: **absent** (no install): no bundle build, no TE_KNOWLEDGE, no plugin hook on this configuration: te_bench/comparative.py refuses a plugin-native lane by module, and nothing on the path installs one
+- **volume**: each attempt gets its own host tree (ws-attempt<N>), attested to the Knowledge stage before the agent runs, so a capture is verified against the bytes the agent read
+- **hooks**: the driver registers its own PostToolUse relay in the isolated Vibe config and probes the registered command before the series starts; the plugin registers nothing here
+- **trace**: vibe-exports.jsonl beside transcript.jsonl, read after each task: one line per CLI invocation, copied from the export.json Vibe writes when the run ends, and its `outcome` (closed RunOutcome taxonomy) is the terminal that makes the conversation finished. A killed run leaves no line.
+- **parity**: one conversation per task on both sides (ADR-0006 revision); the component parity is #156's measurement, not a claim of this row
+- **proof**: #155
+  - attests: five Web-Bench tasks (react task-1..task-5, seed 0) ran on the host through Vibe CLI 3.2.1 with the plugin absent, and each attested exactly one CLI invocation, one terminal event and learned: true; the terminal is Vibe's own statement, not the harness's: every task's export.json carried outcome `finished` (exit 0) and the harness copied it verbatim into vibe-exports.jsonl; the Knowledge relay was armed and used: 11, 20, 19, 20 and 18 after-tool calls across the five tasks, so a delivery of zero would have been visible; the official Web-Bench evaluator graded all five tasks resolved=true on one attempt each, at the protocol's one-conversation retry of 1
+  - does **not** attest: no campaign: `campaign` stays false, and the driver asks the matrix for a campaign, so a launch still needs either a campaign-qualified row with its own proof or a reviewed gate; no full-stream grading: five tasks of a twenty-task stream puts the evaluator in development mode (2s Playwright timeout), so these grades are stricter than a full stream's; no parity with the native plugin, and no multi-seed measurement: #156 owns both; no value claim: one arm (knowledge-only), one project, one seed, five tasks
+  - documents: `experiments/README.md (The comparative benchmark lane, #154/#155)`, `docs/adr/0006-product-and-benchmark-proposer-cadences.md (Revision of 11 December 2026)`
+  - where it is asserted: `experiments/tests/test_comparative_protocol.py`, `experiments/tests/test_comparative_lane.py`
+- **tracker**: #155
+- **note**: ATTESTED 11 December 2026 by one bounded run, artifacts outside the repository (/private/tmp/te-spec154/proof-results): Web-Bench project `react`, tasks task-1..task-5, seed 0, TE_WEBBENCH_RETRY=1 so the protocol's one conversation per task is the lane's own retry rule. Every task attested one CLI invocation and one terminal event (learned: true, learning: one-conversation), Vibe's export.json reported outcome `finished` and exit 0 in all five, the Knowledge relay delivered 11/20/19/20/18 after-tool calls, and the official evaluator graded all five resolved=true on one attempt each (API estimate $0.0723 total). The lane is HOST: the Vibe CLI runs on the host as it always has and only the evaluator is containerised. `campaign` stays false -- a campaign is a bigger claim than five tasks on one seed, and #156's parity is still its own measurement. Its `versions` are this checkout's pins, the ones the proof was made against; the lane's own runtime facts -- Vibe 3.2.1 on the host -- are in `effective`.
+- **exact command**: `python3 -m te_bench.qualification --require --agent vibe --runner te_harness.webbench:make_runner --configuration historical-no-plugin`
 
 ## What this matrix does not claim
 

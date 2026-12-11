@@ -131,6 +131,67 @@ def test_codexs_terminal_event_counts_as_a_finished_conversation(tmp_path):
     assert fields["learned"] is True and fields["terminal_events"] == 1
 
 
+# ---- Vibe: the export its own CLI writes when a headless run ends -------------------------
+def _vibe_export(tmp_path, *lines):
+    (tmp_path / protocol.EXPORT_TRACE).write_text(
+        "\n".join(json.dumps(line) for line in lines), encoding="utf-8")
+    return tmp_path
+
+
+def test_vibes_export_outcome_is_the_terminal_this_lane_has(tmp_path):
+    """Vibe's converted trace has no `result` line, because Vibe writes none. What it does
+    write is export.json, whose `outcome` is a closed taxonomy: that statement ends the run."""
+    run = _vibe_export(tmp_path, {"session_id": "s1", "outcome": "finished", "exit_code": 0})
+    fields = protocol.attest_task("knowledge-only", {"resolved": True}, run, agent="vibe")
+    assert fields["learned"] is True and fields["conversations"] == 1
+    assert fields["learning"] == "one-conversation" and fields["terminal_events"] == 1
+
+
+def test_a_vibe_export_without_a_stated_outcome_attests_nothing(tmp_path):
+    """An export this module cannot read as an end is not an end, and never a free pass."""
+    run = _vibe_export(tmp_path, {"session_id": "s1", "stop_reason": "?"})
+    assert protocol.conversations_in_trace(run, agent="vibe")[0] == 0
+    with pytest.raises(protocol.ComparativeRefusal) as refused:
+        protocol.attest_task("baseline", {"resolved": True}, run, agent="vibe")
+    assert refused.value.code == "no-trace"
+
+
+def test_two_vibe_invocations_are_two_conversations(tmp_path):
+    """A resumed session repeats its id: the invocation is the unit, as on every other host."""
+    run = _vibe_export(tmp_path, {"session_id": "same", "outcome": "finished"},
+                       {"session_id": "same", "outcome": "finished"})
+    assert protocol.conversations_in_trace(run, agent="vibe")[0] == 2
+    with pytest.raises(protocol.ComparativeRefusal) as refused:
+        protocol.attest_task("baseline", {"resolved": True}, run, agent="vibe")
+    assert refused.value.code == "multi-conversation"
+
+
+def test_a_vibe_run_that_was_killed_leaves_no_line_and_attests_nothing(tmp_path):
+    """The harness reads export.json after the process ended; a run it had to kill leaves
+    none, and that absence is the evidence -- not a terminal."""
+    run = _vibe_export(tmp_path)
+    assert protocol.trace_facts(run, agent="vibe")[:2] == (0, 0)
+    with pytest.raises(protocol.ComparativeRefusal) as refused:
+        protocol.attest_task("baseline", {"resolved": True}, run, agent="vibe")
+    assert refused.value.code == "no-trace"
+
+
+def test_the_vibe_record_copies_the_cli_and_invents_no_outcome(tmp_path):
+    """The line beside the trace is what Vibe wrote, and only that: an export carrying no
+    outcome stays without one, and the config snapshot it also carries is not copied."""
+    from te_harness import webbench
+
+    runner = object.__new__(webbench.VibeWebBenchRunner)
+    runner._record_export(str(tmp_path), {"session_id": "s1", "outcome": "finished",
+                                          "config": {"api_key": "redacted"},
+                                          "usage": {"input_tokens": 1}})
+    runner._record_export(str(tmp_path), {"session_id": "s2", "stop_reason": "max"})
+    lines = [json.loads(line) for line in
+             (tmp_path / protocol.EXPORT_TRACE).read_text(encoding="utf-8").splitlines()]
+    assert lines == [{"session_id": "s1", "outcome": "finished"},
+                     {"session_id": "s2", "stop_reason": "max"}]
+
+
 def test_a_synthetic_row_is_labelled_and_never_learned(tmp_path):
     """The stub runs no agent: its row says so and is excluded from the learned counts."""
     run = _trace(tmp_path, _init("a"))          # even a trace cannot make it real

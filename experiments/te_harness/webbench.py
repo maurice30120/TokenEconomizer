@@ -81,6 +81,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from te_bench import baselines as scaffolds_pkg
+from te_bench import comparative
 from te_bench.knowledge_channel import KnowledgeChannel, KnowledgeChannelNotArmed
 from tokeneconomizer import pricing
 from te_bench.nudge_guard import NudgeGuard
@@ -3057,6 +3058,22 @@ class VibeWebBenchRunner(WebBenchRunner):
             + ["web_search", "web_fetch", "task", "run_subagent"]))
         path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
 
+    def _record_export(self, run_dir_path, data):
+        """Copy the CLI's own end-of-run record beside the task's trace: one line per invocation.
+
+        Vibe writes no `result` line into the trace it exports, so the comparative protocol's
+        terminal for this lane is the `outcome` Vibe itself states in `export.json` (its closed
+        `RunOutcome` taxonomy). The line is copied from that file, never synthesised: a run the
+        harness had to kill leaves no export, so it attests no finished conversation.
+        """
+        keys = ("session_id", "outcome", "exit_code", "stop_reason", "steps",
+                "started_at", "ended_at")
+        line = {k: data.get(k) for k in keys if k in data}
+        os.makedirs(run_dir_path, exist_ok=True)
+        with open(os.path.join(run_dir_path, comparative.EXPORT_TRACE), "a",
+                  encoding="utf-8") as fh:
+            fh.write(json.dumps(line, ensure_ascii=False) + "\n")
+
     def _segment(self, workspace, prompt, transcript_fh, exclude_tools, max_turns, guard):
         home = self.agent_home(os.path.dirname(workspace))
         self.prepare_agent_home(home)
@@ -3083,6 +3100,9 @@ class VibeWebBenchRunner(WebBenchRunner):
             raise RuntimeError(f"Vibe exported no readable trajectory: {output}")
         transcript_fh.write(Path(converted).read_text(encoding="utf-8"))
         transcript_fh.flush()
+        # The invocation ended, and Vibe said how: file that beside the trace, so the task can
+        # be attested as one conversation with a terminal rather than a start with no end.
+        self._record_export(os.path.dirname(workspace), export)
         return result
 
     def _segment_usage(self, result):

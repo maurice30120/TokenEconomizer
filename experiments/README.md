@@ -47,13 +47,17 @@ What the selection adds (`te_bench/comparative.py`):
   double learning #154 removes. In the matrix, `plugin: {"absent": true, "evidence": ...}` is
   a prerequisite like any other -- not an exemption -- and a row that claims both an absent
   plugin and registered plugin hooks is refused as contradictory.
-- **the trace decides, not the declaration.** After each task the driver reads
-  `transcript.jsonl`: one CLI invocation (`system`/`init`) is one conversation; two invocations
+- **the trace decides, not the declaration.** After each task the driver reads the trace the
+  lane writes -- `transcript.jsonl`, or for Vibe the export lines kept beside it: one CLI
+  invocation (`system`/`init`) is one conversation; two invocations
   are refused (`multi-conversation`) even when the CLI reused one session id; a conversation
   that announces its start and never its end was killed or timed out, so it is filed
-  `learning: "unfinished"` and folds nothing; the end is the terminal event that CLI writes,
-  stated per host (`result` for Claude, `turn.completed` for Codex) -- an agent with no
-  stated terminal is refused at launch (`no-terminal-marker`) rather than read as never
+  `learning: "unfinished"` and folds nothing; the end is what that CLI writes when a
+  conversation ends, stated per host (`result` for Claude, `turn.completed` for Codex, and for
+  Vibe the `outcome` of the `export.json` a headless run leaves -- its closed `RunOutcome`
+  taxonomy, copied verbatim beside the trace as `vibe-exports.jsonl`, never a marker the
+  harness invents) -- an agent with no stated terminal is refused at launch
+  (`no-terminal-marker`) rather than read as never
   finishing; an executed task with no trace is refused (`no-trace`) rather than silently
   filed as unexecuted; a finished but unresolved task still counts as an observation; a
   task whose container never started is filed `learned: false` and folds nothing, so
