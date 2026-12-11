@@ -22,6 +22,13 @@ command that reproduces it. Three rules make the document worth reading:
   `no-parity`) rather than a generic error, because the vocabulary is shared with
   `te_harness.docker_native` -- not restated in a second one.
 
+**Two questions, one decider (#157).** `development=True` does not add a second system and
+does not skip a check: it changes what a refusal *means* for the refusals that only say the
+lane is not qualified (`DEVELOPMENT_CODES`: `smoke-only`, `unqualified-lane`, `no-campaign`).
+Those come back as a `Decision` that authorizes a DEVELOPMENT run -- falsy, because it is not
+a qualification -- and every other check refuses exactly as it does for a campaign. A
+development run exercises a lane; it never repairs one.
+
 What this module deliberately does **not** do: it does not run a container, it does not
 import the Docker package at import time (design D1: `te_bench` is the benchmark core and
 `te_harness` is the harness that imports it), and it never falls back to the host. The
@@ -32,6 +39,9 @@ container-level half of each prerequisite is the Docker lane's own refusal (`ima
     python -m te_bench.qualification --report                  # the same, as a page
     python -m te_bench.qualification --require --agent pi \\
         --runner te_harness.swebench:make_runner               # exit 2, naming the refusal
+    python -m te_bench.qualification --development --require --agent claude \\
+        --runner te_harness.swebench:make_runner \\
+        --configuration historical-no-plugin                    # exit 0, announced (#157)
     python -m te_bench.qualification --write docs/benchmark/qualification-137
 
 The launchers use the last form of `--require`; the two renderings are committed under
@@ -45,6 +55,7 @@ import sys
 __all__ = [
     "SCHEMA", "TICKET", "SEPARATOR", "PREREQUISITES", "PREREQUISITE_CODES",
     "ATTESTATION_CODES", "PROOF_STRENGTHS", "MATRIX_PATH", "MATRIX_ENV", "SYNTHETIC",
+    "DEVELOPMENT_CODES",
     "QualificationRefusal", "Lane", "Row", "Decision", "Matrix",
     "load", "decide", "require_qualified", "render", "main",
 ]
@@ -89,6 +100,14 @@ ATTESTATION_CODES = {
 # lane with no Docker proof at all.
 PROOF_STRENGTHS = ("campaign", "session", "smoke", "none")
 
+# The refusals a DEVELOPMENT run (#157) converts into a marked verdict, and the only ones.
+# They all say "this lane is not qualified" -- the fact a development run exists to exercise
+# without pretending otherwise. Every other refusal is about the lane being unusable rather
+# than unattested (a synthetic runner runs no agent, a missing row is not a lane, a version
+# that moved is not the lane the row attests), so a development run converts none of them:
+# it changes WHICH question is answered, never whether the checks run.
+DEVELOPMENT_CODES = ("smoke-only", "unqualified-lane", "no-campaign")
+
 # The runner that runs no agent at all: the driver's StubRunner writes plausible rows with a
 # fixed resolve pattern and says so at launch. It is not a lane, so the matrix does not
 # pretend to have a row for it -- the driver announces it and skips the guard.
@@ -106,18 +125,27 @@ class QualificationRefusal(RuntimeError):
     import the Docker package at import time (design D1), and the harness imports `te_bench`.
     The two classes carry the same `code` and `as_dict()`, and `preflight()` re-raises the
     lane's own refusal under its own code, so a caller reads one vocabulary either way.
+
+    `development` is #157's marker and nothing else: it is True only when the caller asked
+    for a DEVELOPMENT run and this refusal is one a development run may proceed under
+    (`DEVELOPMENT_CODES`). The refusal is still a refusal -- the raising form never turns
+    into a permission -- but it now says which question was answered, so `Matrix.decide`
+    can hand back a verdict that authorizes a development run without ever reading as a
+    qualification.
     """
 
     code = "unqualified"
 
-    def __init__(self, message, code=None, lane=""):
+    def __init__(self, message, code=None, lane="", development=False):
         super().__init__(message)
         if code:
             self.code = code
         self.lane = lane
+        self.development = bool(development)
 
     def as_dict(self):
-        return {"code": self.code, "lane": self.lane, "message": str(self)}
+        return {"code": self.code, "lane": self.lane, "message": str(self),
+                "development": self.development}
 
 
 def _slug(text):
@@ -250,13 +278,21 @@ class Row:
 
 
 class Decision:
-    """The verdict for one lane: qualified or not, with the refusal if not. Never raises."""
+    """The verdict for one lane: qualified or not, with the refusal if not. Never raises.
 
-    def __init__(self, lane, row=None, code="", detail=""):
+    `development` is #157's marker, and it is deliberately NOT a second kind of `qualified`:
+    a decision that carries it authorizes a development run and nothing else, so `qualified`
+    stays False and `bool(decision)` stays False. A report, a manifest or a launcher that
+    reads only the truthiness can therefore never mistake a development run for a
+    qualification, and one that wants the development answer has to say so by name.
+    """
+
+    def __init__(self, lane, row=None, code="", detail="", development=False):
         self.lane = lane
         self.row = row
         self.code = code
         self.detail = detail
+        self.development = bool(development)
 
     @property
     def qualified(self):
@@ -268,6 +304,7 @@ class Decision:
     def as_dict(self):
         return dict(Lane.parse(self.lane).as_dict(),
                     qualified=self.qualified, code=self.code, detail=self.detail,
+                    development=self.development,
                     proof_strength=(self.row.proof_strength if self.row else "none"),
                     campaign=bool(self.row.campaign) if self.row else False,
                     conversations=(self.row.conversations if self.row else 0))
@@ -331,73 +368,85 @@ class Matrix:
                 .matches(lane)]
 
     # -- the verdict -----------------------------------------------------------------------
-    def require(self, lane, campaign=False, pins="unset"):
-        """The row, or a `QualificationRefusal` naming why not. The only place that decides."""
+    def require(self, lane, campaign=False, pins="unset", development=False):
+        """The row, or a `QualificationRefusal` naming why not. The only place that decides.
+
+        `development` (#157) asks the same question with one difference: a refusal that only
+        says the lane is not qualified for this run (`DEVELOPMENT_CODES`) is raised carrying
+        `development=True`, so `decide` can report "a development run may proceed, and it is
+        not a qualification". Every other refusal is raised exactly as before -- the checks
+        all still run, and in the same order, because a development run exercises a lane, it
+        does not repair one.
+        """
         lane = lane if isinstance(lane, Lane) else Lane.parse(lane)
+
+        def refuse(message, code, key):
+            raise QualificationRefusal(message, code=code, lane=key,
+                                       development=development and code in DEVELOPMENT_CODES)
+
         if lane.synthetic:
-            raise QualificationRefusal(
+            refuse(
                 f"synthetic-runner: {SYNTHETIC!r} runs no agent, grades nothing and writes "
                 f"rows that look plausible; it is not a lane, so no row can attest it and "
                 f"nothing here authorizes it. It is the driver's wiring harness, announced "
-                f"as SYNTHETIC at launch", code="synthetic-runner", lane=lane.key)
+                f"as SYNTHETIC at launch", "synthetic-runner", lane.key)
         found = self.find(lane)
         if not found:
-            raise QualificationRefusal(
+            refuse(
                 f"no-qualification: no row in {os.path.basename(self.path) or 'the matrix'} "
                 f"attests lane {lane.key!r}. A lane absent from the matrix is not allowed: it "
                 f"is refused until its own proof exists (a row states versions, hooks, "
                 f"configuration, Series identity, the native proof and the Docker command).",
-                code="no-qualification", lane=lane.key)
+                "no-qualification", lane.key)
         if len(found) > 1:
-            raise QualificationRefusal(
+            refuse(
                 f"ambiguous-lane: {len(found)} rows match {lane.key!r} "
                 f"({', '.join(row.lane for row in found)}); name the configuration as well",
-                code="ambiguous-lane", lane=lane.key)
+                "ambiguous-lane", lane.key)
         row = found[0]
         # The verdict comes first: a lane with no proof is refused for that, not for one of
         # the facts it never claimed. A row that DOES claim a proof is then held to all of
         # them -- that is the order that lets a missing fact never read as a permission.
         if not row.qualified:
             if campaign and row.proof_strength == "smoke":
-                raise QualificationRefusal(
+                refuse(
                     f"smoke-only: lane {row.lane!r} is proven by a smoke run "
                     f"({row.conversations} conversation(s) per task) and a campaign is a "
-                    f"bigger claim than the proof. {row.note}", code="smoke-only",
-                    lane=row.lane)
-            raise QualificationRefusal(
+                    f"bigger claim than the proof. {row.note}", "smoke-only", row.lane)
+            refuse(
                 f"unqualified-lane: lane {row.lane!r} has no proof in the Docker perimeter"
                 + (f" (tracker {row.tracker})" if row.tracker else "")
-                + f". {row.note}", code="unqualified-lane", lane=row.lane)
+                + f". {row.note}", "unqualified-lane", row.lane)
         missing = row.missing()
         if missing:
             name = next(iter(missing))
-            raise QualificationRefusal(
+            refuse(
                 f"{missing[name]}: lane {row.lane!r} attests no {name} "
                 f"({row.prerequisites.get(name)}); this row is not attested, so it is not "
                 f"qualified -- a missing fact is a refusal, not a default",
-                code=missing[name], lane=row.lane)
+                missing[name], row.lane)
         drift = self._parity(row, pins)
         if drift:
-            raise QualificationRefusal(
+            refuse(
                 f"no-parity: lane {row.lane!r} was attested on versions that have moved "
                 f"({json.dumps(drift, sort_keys=True)}). Re-attest the row on the pins this "
-                f"checkout now builds, or run the versions the row names", code="no-parity",
-                lane=row.lane)
+                f"checkout now builds, or run the versions the row names", "no-parity",
+                row.lane)
         if campaign and not row.campaign:
-            raise QualificationRefusal(
+            refuse(
                 f"no-campaign: lane {row.lane!r} is qualified for a RUN, not for a campaign. "
                 f"The #136 workload, full parity of the Docker perimeter and the budget are "
                 f"separate gates (#148 does not open them), and a row flips `campaign` only "
-                f"with its own proof", code="no-campaign", lane=row.lane)
+                f"with its own proof", "no-campaign", row.lane)
         return row
 
-    def decide(self, lane, campaign=False, pins="unset"):
+    def decide(self, lane, campaign=False, pins="unset", development=False):
         lane = lane if isinstance(lane, Lane) else Lane.parse(lane)
         try:
-            row = self.require(lane, campaign=campaign, pins=pins)
+            row = self.require(lane, campaign=campaign, pins=pins, development=development)
         except QualificationRefusal as refusal:
             return Decision(lane.key, row=self.row(lane.key), code=refusal.code,
-                            detail=str(refusal))
+                            detail=str(refusal), development=refusal.development)
         return Decision(lane.key, row=row, code="", detail="qualified")
 
     def _parity(self, row, pins="unset"):
@@ -643,17 +692,18 @@ def load(path=None):
     return Matrix(document, path=path)
 
 
-def decide(agent="", runner="", configuration="", campaign=False, matrix=None, pins="unset"):
+def decide(agent="", runner="", configuration="", campaign=False, matrix=None, pins="unset",
+           development=False):
     """The verdict for one lane. Never raises; `require_qualified` is the raising form."""
     return (matrix or load()).decide(Lane(agent, runner, configuration), campaign=campaign,
-                                     pins=pins)
+                                     pins=pins, development=development)
 
 
 def require_qualified(agent="", runner="", configuration="", campaign=False, matrix=None,
-                      pins="unset"):
+                      pins="unset", development=False):
     """The row, or a `QualificationRefusal`. The raising form every chokepoint calls."""
     return (matrix or load()).require(Lane(agent, runner, configuration), campaign=campaign,
-                                      pins=pins)
+                                      pins=pins, development=development)
 
 
 # ---- the command line the launchers call --------------------------------------------------
@@ -669,6 +719,13 @@ def _parse(argv=None):
     parser.add_argument("--configuration", default="", help="the lane's configuration")
     parser.add_argument("--campaign", action="store_true",
                         help="ask the campaign question, which is stricter than a single run")
+    parser.add_argument("--development", action="store_true",
+                        help="ask the DEVELOPMENT question (#157) as well: a lane that is not "
+                             "qualified for a run may still be exercised, and the verdict "
+                             "says so (exit 0, announced). It converts only the 'not "
+                             "qualified' refusals -- a synthetic runner, a lane with no row, "
+                             "an ambiguous lane, a missing attestation and versions that "
+                             "moved stay refused. A development run is not a qualification")
     parser.add_argument("--require", action="store_true",
                         help="exit 2 with the named refusal when the lane is not qualified")
     parser.add_argument("--preflight", action="store_true",
@@ -694,19 +751,48 @@ def main(argv=None):
                         stream.write(render(document))
             return 0
         lane = Lane(args.agent, args.runner, args.configuration)
+        if args.preflight and args.development:
+            # `--preflight` re-measures the live prerequisites OF AN ATTESTED ROW; a
+            # development run is the one that has no attestation to re-measure. Asking both
+            # would either skip the measurement or claim it happened.
+            raise QualificationRefusal(
+                "bad-matrix: --preflight re-measures the live prerequisites of an attested "
+                "row and --development is for a lane that has none; run them separately",
+                code="bad-matrix", lane=lane.key)
         if args.preflight:
             row = matrix.preflight(lane)
             decision = matrix.decide(lane, campaign=args.campaign)
         else:
-            decision = matrix.decide(lane, campaign=args.campaign)
+            decision = matrix.decide(lane, campaign=args.campaign,
+                                     development=args.development)
             row = decision.row
         if decision.qualified:
             print(f"[qualification] {lane.key}: {decision.row.proof_strength} proof, "
                   f"{decision.row.conversations} conversation(s) per task, campaign: "
                   f"{'yes' if decision.row.campaign else 'no'}")
             return 0
+        if decision.development:
+            # The announcement #157 asks for, BEFORE any execution and carrying the matrix's
+            # own reason: what is missing, that it is still missing, and what the run it
+            # authorizes is worth (nothing, as a campaign).
+            print(f"!! [development] {lane.key} is NOT qualified: {decision.detail}",
+                  file=sys.stderr)
+            print(f"!! [development] proceeding because development mode was selected "
+                  f"explicitly; the rows are marked qualification=development and stay out "
+                  f"of the official aggregates. A development run is not a Docker "
+                  f"qualification.", file=sys.stderr)
+            return 0
         if args.require:
-            raise QualificationRefusal(decision.detail, code=decision.code, lane=lane.key)
+            # The remedy travels with the refusal, and only when it has not been used: a
+            # lane absent from the matrix, an ambiguous lane, a missing attestation or a
+            # version that moved are not exercisable in development either, and saying so
+            # would be the second answer this module exists to avoid.
+            hint = ("" if args.development else
+                    "\n(to exercise THIS lane without inviting it into a campaign, pass "
+                    "--development: the run is announced, its rows are marked "
+                    "qualification=development and they stay out of the official aggregates)")
+            raise QualificationRefusal(decision.detail + hint, code=decision.code,
+                                       lane=lane.key)
         print(f"[qualification] {lane.key}: {decision.code} -- {decision.detail}")
         return 0
     except QualificationRefusal as refusal:

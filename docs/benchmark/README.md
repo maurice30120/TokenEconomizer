@@ -77,6 +77,17 @@ et ne les recopie pas.
   `claude/te_harness.swebench:make_runner/historical-no-plugin` sont déclarées, non qualifiées,
   `campaign: false`, donc un lancement est refusé tant qu'aucune exécution réelle ne les atteste.
   La parité avec le plugin natif reste #156.
+- **Deux modes de lancement, un seul décideur (#157).** Une exécution est soit une
+  **campagne**, soit un **essai de développement**, et le mode est demandé à
+  `te_bench/qualification.py` — le point de décision unique — donc le pilote, le planificateur et
+  les lanceurs ne peuvent pas répondre différemment. Une campagne est stricte par défaut : la voie
+  doit être qualifiée pour une campagne **et** le [plan préalable](campaign-plan-151/README.md)
+  doit autoriser les cellules visées. Un essai de développement est **explicite**
+  (`--development`, ou `MODE=development` pour un lancement) : l'absence de qualification est
+  annoncée **avant** l'exécution avec son motif, aucune bascule silencieuse vers l'hôte n'a lieu,
+  aucun runner n'est substitué, et le résultat est marqué `qualification: development`, rangé sous
+  `<bras>--development` et exclu de l'index officiel. Un essai de développement n'est pas une
+  qualification Docker.
 - **Vocabulaire.** [`GLOSSARY.md`](../../GLOSSARY.md) fait foi. Les termes employés ici y sont
   définis ; deux citations utiles, verbatim :
   **Benchmark Series** — « *An ordered run of benchmark tasks for one project, agent and model,
@@ -86,6 +97,49 @@ et ne les recopie pas.
   figure two arms are comparable on.* »
   Les noms des quatre bras ne sont pas du vocabulaire mais des données : leur orthographe et leur
   ordre viennent de `docs/benchmark/te-workload-136/manifest.json` → `arms`.
+
+## Les deux modes, avec une commande chacun (#157)
+
+**Campagne — le défaut, strict.** Le mode est `campaign` tant qu'on ne demande pas l'autre. La
+voie doit être qualifiée pour une campagne, et le plan préalable doit couvrir les cellules : un
+plan absent, incomplet, incohérent ou refusé arrête l'exécution **avant** la création ou l'import
+d'un runner, donc avant tout appel modèle. Aucune voie n'est qualifiée pour une campagne
+aujourd'hui : la commande ci-dessous sort en `2` avec le motif natif de la matrice.
+
+```bash
+PYTHONPATH=experiments:. python3 experiments/scripts/run_experiment.py \
+  --arm baseline --agent claude --repo django/django --seed 0 --adapter swebench \
+  --tasks-file "$TOKENECONOMIZER_SWEBENCH_TASKS" --results-root "$RESULTS" \
+  --runner te_harness.swebench:make_runner
+```
+
+**Développement — explicite.** `--development` exerce une combinaison non qualifiée, y compris un
+runner historique choisi exprès. L'avertissement précède l'exécution : la voie, le code et le
+motif de la matrice, et le fait que l'essai n'est pas une qualification Docker. Aucun repli sur
+l'hôte, aucune substitution de runner. Les résultats vont sous `<bras>--development`, chaque ligne
+porte `qualification: "development"`, et `aggregate.py` les tient hors de l'index officiel
+(`--include-development` les écrit à part, marqués).
+
+```bash
+PYTHONPATH=experiments:. python3 experiments/scripts/run_experiment.py \
+  --arm baseline --agent claude --repo django/django --seed 0 --adapter swebench \
+  --tasks-file "$TOKENECONOMIZER_SWEBENCH_TASKS" --results-root "$RESULTS" \
+  --runner te_harness.swebench:make_runner --development
+```
+
+Un lancement complet prend le même mode (`MODE=campaign` par défaut, `MODE=development` pour
+l'essai), et `DRYRUN=1` affiche les deux verdicts sans autoriser de campagne. Le balayage
+ci-dessous est un essai de développement, jamais une mesure publiable :
+
+```bash
+AGENT=claude MODEL=claude-sonnet-5 DOMAIN=swebench ARMS=baseline REPOS=django/django \
+  SEEDS=0 LIMIT=1 DETACH=0 RUNNER=te_harness.swebench:make_runner \
+  MODE=development bash experiments/scripts/launch/main_sweep.sh
+```
+
+`--development` ne convertit que les refus « non qualifié » (`unqualified-lane`, `smoke-only`,
+`no-campaign`). Un runner synthétique, une voie absente de la matrice, une voie ambiguë, une
+attestation manquante ou des versions qui ont bougé restent refusés dans les deux modes.
 
 ## Référence de la campagne
 

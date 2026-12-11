@@ -287,8 +287,11 @@ def test_the_driver_gates_every_nonsynthetic_runner_through_the_matrix(monkeypat
 
 def test_the_driver_gates_the_four_arms_the_same_way(monkeypatch):
     driver = _driver()
+    # `development=False` since #157: the driver offers the mode to the gate, and the gate
+    # answers the campaign question either way -- the four arms are not exempt from it.
     monkeypatch.setattr(driver, "require_qualified_lane",
-                        lambda agent, spec, configuration: (_ for _ in ()).throw(
+                        lambda agent, spec, configuration, development=False: (
+                            _ for _ in ()).throw(
                             SystemExit("unqualified-lane: four arms are not exempt")))
     for arm in protocol.FOUR_ARMS:
         with pytest.raises(SystemExit) as refused:
