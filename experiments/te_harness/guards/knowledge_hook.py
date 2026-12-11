@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """PostToolUse hook: relay one executed tool call to the driver's Knowledge hook.
 
-The agent runs on the HOST in this lane (see `te_harness.webbench`), but its Knowledge does
-not live in the agent's process: it lives in the driver, which is the same process that folds
-each finished task and holds the conversation's allowance. So the hook does not compute
-anything -- it carries the call to the driver's hook and prints back what that hook answered.
+The agent runs in its own process -- on the host in the Web-Bench lane, inside the task
+container in the SWE-bench one -- but its Knowledge does not live in the agent's process: it
+lives in the driver, which is the same process that folds each finished task and holds the
+conversation's allowance. So the hook does not compute anything -- it carries the call to the
+driver's hook and prints back what that hook answered.
 
-Stdin is the CLI's own PostToolUse payload, verbatim. argv[1] is the driver's socket. Stdout
-is the answer, already in THIS agent's shape (the driver formats it, through the plugin's own
-host adapter), so the CLI appends it after the tool's result exactly as the plugin's live hook
-would.
+Stdin is the CLI's own PostToolUse payload, verbatim. argv[1] is the driver's endpoint:
+`unix:<path>` on a lane that shares the host's filesystem, `tcp:<host>:<port>` in a container
+that reaches the driver through the runtime's host alias. Stdout is the answer, already in
+THIS agent's shape (the driver formats it, through the plugin's own host adapter), so the CLI
+appends it after the tool's result exactly as the plugin's live hook would.
 
 EVERYTHING THAT CAN GO WRONG ANSWERS `{}` AND EXITS 0. A hook that errors is worse than no
 hook: the CLI reports the failure while the agent keeps going, so the run looks wired and is
@@ -30,13 +32,29 @@ TIMEOUT_S = 2.0
 EMPTY = "{}"
 
 
-def _request(payload, path):
+def _endpoint(target):
+    """(family, address) for the channel an install wrote into the hook command.
+
+    `unix:<path>` and `tcp:<host>:<port>` are what `KnowledgeChannel.hook_command` writes; a
+    bare path is the form every earlier install used, and it is still a unix socket, so a
+    settings file written yesterday keeps working after this script changes.
+    """
+    if target.startswith("unix:"):
+        return socket.AF_UNIX, target[len("unix:"):]
+    if target.startswith("tcp:"):
+        host, _, port = target[len("tcp:"):].rpartition(":")
+        return socket.AF_INET, (host, int(port))
+    return socket.AF_UNIX, target
+
+
+def _request(payload, target):
     """Ask the driver's channel about this call. Returns its raw answer, or `EMPTY`."""
     try:
-        conn = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        family, address = _endpoint(target)
+        conn = socket.socket(family, socket.SOCK_STREAM)
         conn.settimeout(TIMEOUT_S)
         try:
-            conn.connect(path)
+            conn.connect(address)
             conn.sendall((json.dumps(payload) + "\n").encode("utf-8"))
             return _reply(conn)
         finally:

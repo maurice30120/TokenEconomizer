@@ -98,7 +98,11 @@ def test_every_row_states_the_six_prerequisites_and_the_six_attestations():
         assert set(row.prerequisites) == set(q.PREREQUISITES), row.lane
         for name in q.PREREQUISITES:
             assert row.prerequisites[name].get("evidence"), (row.lane, name)
-        assert row.versions and row.hooks and row.effective and row.series_identity
+        assert row.versions and row.effective and row.series_identity
+        # A lane with no install registers no plugin hook, and `missing()` already says the
+        # empty list is the attestation there (#154). This line states the same rule: stricter
+        # than the code would refuse the comparative lane for a hook nobody could register.
+        assert row.hooks or row.prerequisites["plugin"].get("absent") is True, row.lane
         assert row.proof.get("tickets") and row.proof.get("attests"), row.lane
         assert row.command, row.lane
 
@@ -155,7 +159,11 @@ def test_the_cadence_a_row_attests_is_the_benchmark_cadence_not_the_product_defa
             "the benchmark cadence and the product default must stay distinguishable"
 
 
-def test_the_series_identity_rule_a_row_attests_is_the_one_the_code_enforces():
+def test_the_series_identity_rule_a_row_attests_is_the_one_its_perimeter_enforces():
+    """The identity fields and the resume rule are the same on every lane; the HOMES are the
+    perimeter's. A container lane mounts `/state` and `/vibe`; a host lane runs in its own run
+    directory, and a row that stated the container's paths for it would name a mount that does
+    not exist -- so the check follows the runner's module, which is structural."""
     from te_harness.docker_native.series import IDENTITY_FIELDS
 
     for row in q.load().rows:
@@ -163,8 +171,13 @@ def test_the_series_identity_rule_a_row_attests_is_the_one_the_code_enforces():
         if not identity:
             continue
         assert tuple(identity["fields"]) == tuple(IDENTITY_FIELDS), row.lane
-        assert identity["state_home"] == "/state" and identity["vibe_home"] == "/vibe", row.lane
         assert identity["resume_refusal"] == "series-diverged", row.lane
+        assert identity["state_home"] and identity["vibe_home"], row.lane
+        if row.runner.startswith("te_harness.docker_native"):
+            assert identity["state_home"] == "/state", row.lane
+            assert identity["vibe_home"] == "/vibe", row.lane
+        else:
+            assert identity["state_home"] != "/state", row.lane
 
 
 def test_every_row_names_a_command_that_exists_and_is_in_the_page():

@@ -153,3 +153,12 @@ whose new tokens are mostly announced by their statements. Neither property is o
 Recommended on 2026-12-08 from the tables above; **maintainer confirmation pending**. Ticket #114
 stays blocked until it is recorded, because it consolidates on "la coupure arbitrée" and this note
 is a proposal, not the arbitration itself.
+
+> **Replaced on 11 December 2026 (#155) — the status sentence only.** The measurements and the
+> recommendation above are dated evidence of 2026-12-08 and are kept as written; they are not a
+> criterion of an active spec. What this page no longer states is #114's state: "stays blocked"
+> described the 8 December arrangement, and the blocked/unblocked status of #114 belongs to
+> #114 (digest ownership: [#122](https://github.com/maurice30120/TokenEconomizer/issues/122)),
+> not to a proposal page. Read the passage as: *the arbitration this recommendation needs was
+> not recorded here*. Whether the cut was arbitrated, and with what effect, is to be read from
+> #114 and #122 — not inferred from this note, and not from the absence of a follow-up here.

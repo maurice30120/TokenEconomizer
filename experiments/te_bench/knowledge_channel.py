@@ -16,8 +16,9 @@ loose script the CLI executes, and it prints back whatever the channel answered.
   * the row's counters are the channel's: a hook that never fires cannot look like one that
     fired and delivered nothing.
 
-The socket is the only seam between the two processes, and both sides treat a broken one as
-"nothing this call brought" -- never as an error the agent has to survive.
+That seam is one address -- a unix socket, or a loopback TCP port when the agent runs in a
+container and cannot see the host's filesystem (`DOCKER_HOST_ALIAS`) -- and both sides treat a
+broken one as "nothing this call brought", never as an error the agent has to survive.
 """
 import json
 import os
@@ -36,6 +37,30 @@ from tokeneconomizer.plugin.hosts import HOSTS
 # prove its hook reaches this process without bending the row's counters.
 PROBE = "__te_knowledge_probe__"
 
+# The name a task container resolves to this host, for a lane whose agent runs in Docker
+# (`te_harness.swebench`). It is the runtime's own alias, not a rewritten address: on Docker
+# Desktop and colima it forwards to the host's loopback, so the channel below can stay bound
+# to 127.0.0.1 and never listen on a routable interface.
+DOCKER_HOST_ALIAS = "host.docker.internal"
+
+
+class KnowledgeChannelNotArmed(RuntimeError):
+    """A task whose Knowledge relay could not be armed, refused before it is paid for.
+
+    Not a transport error and not a row flag: it means the lane asked to deliver Knowledge
+    and cannot, so under the comparative protocol (#154/#155) the task must not run. Raised
+    by a runner that declares `refuses_broken_relay`.
+    """
+
+    @classmethod
+    def for_task(cls, agent, where="inside its container"):
+        """The refusal both lanes raise, so one sentence owns it."""
+        return cls(
+            f"{agent}: the Knowledge relay for this task could not be armed {where}, so this "
+            f"arm would deliver nothing while the task was paid for. Refused before the "
+            f"agent's CLI starts: under the comparative protocol a broken channel is a "
+            f"refusal, not a row with nothing injected (#154/#155).")
+
 
 class KnowledgeChannel:
     """One task's Knowledge hook: a socket, the driver's hook, and what it answered.
@@ -43,9 +68,15 @@ class KnowledgeChannel:
     `after_tool` is handed straight through to the plugin's call shape
     (`after_tool(tool, args, output, *, workspace, ok)`), so the caller decides what Knowledge
     is; this class only transports the call and counts what came back.
+
+    `tcp` picks the transport, and the choice is the LANE's, not a preference: a host lane
+    shares the filesystem with the agent and gets a unix socket under a private directory,
+    while a container lane shares no filesystem with the driver and gets a loopback TCP port.
+    A unix socket bind-mounted into a container looks present and answers nothing (macOS
+    virtiofs does not forward it), which is the failure this parameter exists to prevent.
     """
 
-    def __init__(self, after_tool, agent, path=None):
+    def __init__(self, after_tool, agent, path=None, tcp=False, script=None, mounts=None):
         # Both must hold: the plugin needs an adapter to read this agent's payload and answer
         # in its shape, and Knowledge must have a delivery channel the plugin verifies. Codex
         # has the first and not the second, so an arm on it is refused here as it is at the
@@ -57,7 +88,21 @@ class KnowledgeChannel:
                 f"each agent's own, so a host with no adapter cannot deliver it")
         self.after_tool = after_tool
         self.host = HOSTS[agent]()
+        self.tcp = bool(tcp)
+        # The hook script AS THE AGENT'S PROCESS SEES IT. Empty means this module's own file,
+        # which is right for a host lane; a container lane copies the script in and names the
+        # path it copied to, because the driver's repository path does not exist in there.
+        # `hook_command` and `probe` both read it, so the command that is probed is
+        # byte-identical to the command that was written into the settings file.
+        self.script = script
+        # Where the agent's tree lives on THIS host, keyed by the path it has there. A host
+        # lane needs none (the agent and the driver share a filesystem); a container lane must
+        # have one, because the path a container reports (`/testbed`) is not a path this
+        # process can read, and Knowledge's whole contract is verified against real bytes.
+        self.mounts = {os.path.normpath(k): os.path.normpath(v)
+                       for k, v in (mounts or {}).items()}
         self.path = path or default_path()
+        self.port = None
         self.calls = 0          # hook payloads answered, whatever they named
         self.chars = 0          # characters of Knowledge this task was given
         self._lock = threading.Lock()
@@ -65,18 +110,54 @@ class KnowledgeChannel:
         self._thread = None
         self._stop = threading.Event()
 
+    # ---- the entry each agent's settings file takes -----------------------------------------
+    # One owner for the shape, beside the answer shape (`HOSTS`) it belongs with: a lane that
+    # re-spelled it -- nested vs flat, `PostToolUse` vs `postToolUse`, string vs numeric
+    # timeout -- would register a hook the CLI never fires while the probe still passed.
+    HOOK_KEYS = {"claude": "PostToolUse", "copilot": "postToolUse"}
+
+    @classmethod
+    def hook_key(cls, agent):
+        """The event name THIS agent spells. Unknown hosts take Claude's, which is the shape
+        `KNOWLEDGE_HOSTS` documents for the rest."""
+        return cls.HOOK_KEYS.get(agent, "PostToolUse")
+
+    @staticmethod
+    def hook_entry(agent, command):
+        """The `PostToolUse` entry this agent's settings file takes.
+
+        No matcher either way: Knowledge fires on Read, Grep and Edit, and the answer-key
+        guard's `matcher: "Bash"` is a different question. Copilot's entry is FLAT and its
+        `timeout` is a NUMBER -- given a string this CLI rejects the whole settings document
+        (`hooks.postToolUse[0].timeout: timeout must be a number`), so the file loads, nothing
+        is armed, and the counters read like a hook that never fired (measured on Copilot CLI
+        1.0.119, `experiments/scripts/knowledge_copilot_probe.py`).
+        """
+        if agent == "copilot":
+            return {"type": "command", "command": command, "timeout": 60}
+        return {"hooks": [{"type": "command", "command": command, "timeout": "60"}]}
+
     # ---- the process boundary ---------------------------------------------------------------
     def start(self):
-        """Bind the socket and start answering. Idempotent."""
+        """Bind the endpoint and start answering. Idempotent."""
         if self._thread is not None:
             return self
-        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
-        try:
-            os.unlink(self.path)
-        except OSError:
-            pass
-        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        srv.bind(self.path)
+        if self.tcp:
+            # LOOPBACK, never `0.0.0.0`: the runtime's host alias forwards to the host's own
+            # loopback, so a wider bind would put a Knowledge socket on every interface the
+            # machine has and buy nothing.
+            srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            srv.bind(("127.0.0.1", 0))
+            self.port = srv.getsockname()[1]
+        else:
+            os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+            try:
+                os.unlink(self.path)
+            except OSError:
+                pass
+            srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            srv.bind(self.path)
         srv.listen(16)
         # A short accept timeout, so `stop` does not wait out a blocking accept. The hook
         # itself waits at most `knowledge_hook.TIMEOUT_S`, so nothing can be left hanging.
@@ -100,10 +181,11 @@ class KnowledgeChannel:
                 srv.close()
             except OSError:
                 pass
-        try:
-            os.unlink(self.path)
-        except OSError:
-            pass
+        if not self.tcp:
+            try:
+                os.unlink(self.path)
+            except OSError:
+                pass
 
     def __enter__(self):
         return self.start()
@@ -112,7 +194,33 @@ class KnowledgeChannel:
         self.stop()
         return False
 
-    def probe(self, python=None):
+    @property
+    def target(self):
+        """The address this channel is bound to, as the hook script takes it."""
+        if self.tcp:
+            if self.port is None:
+                raise RuntimeError("the channel is not started yet: no port was bound")
+            return f"tcp:127.0.0.1:{self.port}"
+        return f"unix:{self.path}"
+
+    def container_target(self, host=DOCKER_HOST_ALIAS):
+        """The same channel, as an agent INSIDE a container has to name it.
+
+        Not `target`: this channel is bound to the host's loopback, and a container reaching
+        it has to resolve the host first, which is what the runtime's alias is for. Kept a
+        separate method so no caller can accidentally hand a container `127.0.0.1` -- that is
+        a different process's loopback, and the hook would answer `{}` forever.
+        """
+        if not self.tcp:
+            raise RuntimeError(
+                "a unix socket is not reachable from a task container: the bind mount "
+                "carries the path, not the socket, and every call answers {}. Construct the "
+                "channel with tcp=True for a container lane")
+        if self.port is None:
+            raise RuntimeError("the channel is not started yet: no port was bound")
+        return f"tcp:{host}:{self.port}"
+
+    def probe(self, python=None, target=None, run=None):
         """Prove the command this lane registered reaches this channel.
 
         Writing the settings file proves nothing: a file the CLI never reads looks exactly
@@ -123,30 +231,40 @@ class KnowledgeChannel:
         What this does NOT prove is that
         the CLI invokes the hook at all: the file, the key and the entry shape carry that,
         and they are per agent (see `webbench.knowledge_hook_entry`).
+
+        `run(argv, payload)` replaces the local subprocess, for a lane whose hook can only be
+        executed where the agent is (`te_harness.swebench` runs it through `docker exec`).
+        The ANSWER RULE stays here, in one place: whatever executes the command, healthy means
+        exit 0 and exactly the probe echo -- never "the install reported success".
         """
+        argv = shlex.split(self.hook_command(python or sys.executable, target))
+        payload = json.dumps({PROBE: True})
+        if run is not None:
+            try:
+                returncode, stdout = run(argv, payload)
+            except Exception:                                   # noqa: BLE001
+                return False
+            return returncode == 0 and _is_probe_answer(stdout)
         try:
-            done = subprocess.run(shlex.split(self.hook_command(python or sys.executable)),
-                                  input=json.dumps({PROBE: True}), capture_output=True,
+            done = subprocess.run(argv, input=payload, capture_output=True,
                                   text=True, timeout=30)
         except (OSError, subprocess.SubprocessError):
             return False
-        if done.returncode != 0:
-            return False
-        try:
-            return json.loads(done.stdout or "") == {PROBE: True}
-        except ValueError:
-            return False
+        return done.returncode == 0 and _is_probe_answer(done.stdout)
 
-    def hook_command(self, python):
+    def hook_command(self, python, target=None):
         """The command line the agent's settings file registers.
 
         An ABSOLUTE script path, not a module spelling: the CLI runs the hook with the
         agent's workspace as cwd and nothing puts this repository on `sys.path` there, so
         `-m te_harness.guards.knowledge_hook` would die with ImportError on every call.
         """
-        from te_harness.guards import knowledge_hook
+        script = self.script
+        if not script:
+            from te_harness.guards import knowledge_hook
+            script = knowledge_hook.__file__
         return " ".join(shlex.quote(part) for part in
-                        (python, knowledge_hook.__file__, self.path))
+                        (python, script, target or self.target))
 
     # ---- one call --------------------------------------------------------------------------
     def answer(self, payload):
@@ -160,6 +278,12 @@ class KnowledgeChannel:
             # can tell "the hook reached the channel" from "the hook ran and got nothing" --
             # the script answers `{}` on a dead socket, which would otherwise pass as healthy.
             return {PROBE: True}
+        # Before anything reads a path out of it: a container reports `/testbed`, which is a
+        # path THIS process cannot open. Left untranslated, the stage resolves no root and
+        # answers `{}` on every call while the counters climb -- the exact shape of "armed and
+        # delivering nothing". Only the path-bearing fields are rewritten: a file's content is
+        # never rewritten, and the answer never travels back with a host path in it.
+        payload = self.localise(payload)
         tool, args, output, code = self.host.tool_call(payload)
         # The tree the CALL ITSELF reports, and nothing else: a host adapter's fallback (the
         # driver's own cwd) is not a statement about the attempt, and passing it as one would
@@ -186,6 +310,43 @@ class KnowledgeChannel:
                 return {}
             self.chars += len(block)
         return self.host.context("PostToolUse", block)
+
+    # ---- the path the agent used, in the tree this process can read -------------------------
+    # The fields a `PostToolUse` payload carries a PATH in. Deliberately a name list, not a
+    # recursive rewrite: `tool_response` carries the file's CONTENT, and rewriting a path that
+    # happens to appear inside it would change the bytes Knowledge is asked to verify.
+    PATH_KEYS = ("cwd", "file_path", "path", "notebook_path", "glob", "pattern")
+
+    def localise(self, payload):
+        """`payload` with every path the AGENT named rewritten into this host's tree.
+
+        A container lane copies the task's tree out (`te_harness.swebench`) and attests that
+        copy as the attempt's root, so `/testbed/x` here has to be read as `<copy>/x`. An
+        unmapped path is left exactly as it was: the stage then refuses the call, which is the
+        honest outcome -- it must never resolve a path that means something else on this host.
+        """
+        if not self.mounts or not isinstance(payload, dict):
+            return payload
+        out = dict(payload)
+        for key in self.PATH_KEYS:
+            if isinstance(out.get(key), str):
+                out[key] = self._host_path(out[key])
+        for key in ("tool_input", "toolArgs"):
+            # The CLI's own argument object: a dict of named arguments, per host adapter.
+            if isinstance(out.get(key), dict):
+                out[key] = {name: (self._host_path(value)
+                                   if name in self.PATH_KEYS and isinstance(value, str)
+                                   else value)
+                            for name, value in out[key].items()}
+        return out
+
+    def _host_path(self, value):
+        """`value` under this host's copy of the tree it names, or `value` unchanged."""
+        path = os.path.normpath(value)
+        for guest, host in self.mounts.items():
+            if path == guest or path.startswith(guest + os.sep):
+                return host + path[len(guest):]
+        return value
 
     # ---- internals -------------------------------------------------------------------------
     def _serve(self):
@@ -219,6 +380,14 @@ class KnowledgeChannel:
                 break
             buf += chunk
         return buf.decode("utf-8", "replace").strip()
+
+
+def _is_probe_answer(stdout):
+    """Whether a hook's stdout is the channel's own echo. Anything else is "not armed"."""
+    try:
+        return json.loads(stdout or "") == {PROBE: True}
+    except ValueError:
+        return False
 
 
 def default_path():

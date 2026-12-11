@@ -24,6 +24,13 @@ series; it does not promise that the provider served the same model state or sam
 is a pairing key, never evidence of a deterministic draw.
 _Avoid_: trial, run number, replicate (as a claim of reproducibility)
 
+**Comparative Benchmark Protocol**:
+The protocol of the main comparison, selected by name (`historical-no-plugin`) and never inferred from an arm name: the historical harness, one conversation per task, and no TokenEconomizer plugin installed or activated on the agent's lane.
+It states its own counting unit and the plugin's **absence**; that absence is a prerequisite attested in the qualification matrix with its evidence, not an exemption from it, and no row is qualified for it until a real run proves one.
+A task is a learning unit only when the agent's own trace attests exactly one conversation **and** that conversation's terminal event; a trace that shows a start and no end is a conversation that never finished, so it is filed but folds nothing. The terminal event is stated per host, because each CLI writes its own; a host this repository cannot state is refused before the first task rather than read as never finishing.
+Every task row then carries `learned` (whether it folded) and `learning`, one of `one-conversation` (the only learned value), `unfinished` (started, never ended), `unexecuted` (the container never started) or `synthetic` (the offline stub; it runs no agent and is excluded from the learned counts).
+_Avoid_: plugin-off benchmark, default comparison
+
 **Unreached Task**:
 A task of a sequential stream the evaluator never ran, because an earlier task failed every
 attempt. Its row exists (`resolved: false`, `resolved_p1`/`resolved_p2: null`, zero attempts,

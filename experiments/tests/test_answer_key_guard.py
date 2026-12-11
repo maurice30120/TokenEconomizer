@@ -219,7 +219,8 @@ def test_the_merge_program_appends_once_and_keeps_what_was_there(tmp_path):
     entry = {"matcher": "Bash", "hooks": [{"type": "command",
                                            "command": "/usr/bin/python3 /x/net_guard.py"}]}
     prog = tmp_path / "merge.py"
-    prog.write_text(swebench.ClaudeSwebenchRunner._net_guard_merge_program(entry))
+    prog.write_text(swebench.ClaudeSwebenchRunner._hook_merge_program(
+        entry, "PreToolUse", "net_guard"))
     for _ in range(2):
         out = subprocess.run([sys.executable, str(prog), str(path)], capture_output=True,
                              text=True, check=True).stdout

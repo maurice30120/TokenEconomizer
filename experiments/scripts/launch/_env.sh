@@ -244,7 +244,7 @@ te_check_openai_base_url() {
   exit 2
 }
 
-# te_check_qualification <agent> [runner] [--report-only|--campaign] — ask the matrix (#148).
+# te_check_qualification <agent> [runner] [--report-only|--campaign] [configuration]
 #
 # The shell's half of `te_bench/qualification.py`, which owns the verdict and the vocabulary:
 # a lane is `agent/runner/configuration`, and a lane with no attested row is REFUSED
@@ -253,6 +253,10 @@ te_check_openai_base_url() {
 # (`no-campaign`). This function never decides anything itself -- it runs the module and
 # passes its exit status, 2, on. That is the point: two launchers and a driver that each
 # carried their own list would disagree at the worst possible moment.
+#
+# `configuration` defaults to `historical-host` (the harness as it has always run).
+# `historical-no-plugin` is the comparative protocol (#154/#155), a DIFFERENT lane: a launcher
+# that runs one must say so here, exactly as it passes `--benchmark-protocol` to the driver.
 #
 #   --report-only   print the verdict and return 0: a DRYRUN costs nothing and enumerates
 #                   cells, so it must not be refused -- but the operator sees the verdict
@@ -267,6 +271,7 @@ te_check_openai_base_url() {
 # container has to check are re-measured by `--preflight` at launch time.
 te_check_qualification() {
   local agent="${1:-}" runner="${2:-${RUNNER:-stub}}" mode="${3:-}"
+  local configuration="${4:-${LANE_CONFIGURATION:-historical-host}}"
   local here experiments repo py out status
   case "$mode" in
     ""|--report-only|--campaign) ;;
@@ -277,7 +282,7 @@ te_check_qualification() {
   experiments="$(cd "$here/../.." && pwd)"
   repo="$(cd "$experiments/.." && pwd)"
   py="${PYTHON:-${PY:-python3}}"
-  local args=(--agent "$agent" --runner "$runner")
+  local args=(--agent "$agent" --runner "$runner" --configuration "$configuration")
   [[ "$mode" == --campaign ]] && args+=(--campaign)
   [[ "$mode" != --report-only ]] && args=(--require "${args[@]}")
   out="$(PYTHONPATH="$experiments:$repo:${PYTHONPATH:-}" \

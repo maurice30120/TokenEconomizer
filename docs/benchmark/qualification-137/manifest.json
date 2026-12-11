@@ -17,7 +17,8 @@
   "qualified": [
     "vibe/te_harness.docker_native.sequence/swebench-cl-sequence",
     "vibe/te_harness.docker_native.swebench/swebench-single-task",
-    "vibe/te_harness.docker_native/native-session"
+    "vibe/te_harness.docker_native/native-session",
+    "vibe/te_harness.webbench:make_runner/historical-no-plugin"
   ],
   "rows": [
     {
@@ -55,6 +56,126 @@
       "runner": "te_harness.swebench:make_runner",
       "series_identity": {},
       "tracker": "",
+      "versions": {}
+    },
+    {
+      "agent": "claude",
+      "campaign": false,
+      "command": "python3 -m te_bench.qualification --require --agent claude --runner te_harness.swebench:make_runner --configuration historical-no-plugin",
+      "configuration": "historical-no-plugin",
+      "conversations": 1,
+      "effective": {
+        "benchmark_cadence_tasks": 5,
+        "conversations_per_task": 1,
+        "plugin": "absent"
+      },
+      "hooks": [],
+      "lane": "claude/te_harness.swebench:make_runner/historical-no-plugin",
+      "note": "UNQUALIFIED, and stated so it cannot read as an omission. This is the comparative benchmark's CONTAINER lane (#154/#155): the historical SWE-bench harness, the real CLI in the task container, the official grader, the plugin absent rather than installed and silenced. Knowledge reaches the driver over a loopback TCP port behind the runtime's host alias (a unix socket bind-mounted into a container answers {} on every call), and the task's tree is copied out and attested as the attempt's root so a proof can be verified against it. What exists today is the wiring, its offline tests and an end-to-end relay probe on a real SWE-bench image (experiments/scripts/knowledge_docker_probe.py); no real CLI run has been made on this configuration, so nothing here is attested and a launch is refused (unqualified-lane). #156 owns the parity measurement that would produce the proof.",
+      "prerequisites": {
+        "docker": {
+          "evidence": "the agent, the repository and the official grader all run in the task container; the driver stays on the host"
+        },
+        "hooks": {
+          "evidence": "the driver copies its own PostToolUse relay into the container, registers it in the file this CLI reads and probes the registered command from inside the container; the plugin registers nothing here"
+        },
+        "parity": {
+          "evidence": "one conversation per task on both sides (ADR-0006 revision); the component parity is #156's measurement, not a claim of this row"
+        },
+        "plugin": {
+          "absent": true,
+          "evidence": "no bundle build, no TE_KNOWLEDGE, no plugin hook on this configuration: te_bench/comparative.py refuses a plugin-native lane by module, and nothing on the path installs one"
+        },
+        "trace": {
+          "evidence": "transcript.jsonl per task, read after the run: one system/init marker per CLI invocation AND the terminal event that CLI writes (result for Claude, turn.completed for Codex) are what count as one finished conversation; a host whose terminal event is not stated is refused before the first task"
+        },
+        "volume": {
+          "evidence": "the task container is the isolation boundary; the harness copies /testbed out before the agent runs and attests that copy as the attempt's root, so a proof is verified against the bytes the agent read rather than against the container path"
+        }
+      },
+      "proof": {
+        "attests": [],
+        "documents": [
+          "experiments/README.md (The comparative benchmark lane, #154/#155)",
+          "docs/adr/0006-product-and-benchmark-proposer-cadences.md (Revision of 11 December 2026)"
+        ],
+        "does_not_attest": [
+          "no real CLI run on this configuration: the protocol, the container relay and the trace attestation are covered by offline tests, and a mocked test proves no delivery",
+          "the relay probe (experiments/scripts/knowledge_docker_probe.py) proves the registered hook reaches the driver from inside a container; it does NOT prove that the CLI invokes the hook, which needs a live agent turn",
+          "no parity between the historical harness and the native plugin: that is #156",
+          "no campaign: no workload, full-parity or budget gate is opened by this row"
+        ],
+        "tests": [
+          "experiments/tests/test_comparative_protocol.py",
+          "experiments/tests/test_comparative_lane.py",
+          "experiments/tests/test_knowledge_docker_lane.py"
+        ],
+        "tickets": []
+      },
+      "proof_strength": "none",
+      "qualified": false,
+      "runner": "te_harness.swebench:make_runner",
+      "series_identity": {},
+      "tracker": "#155",
+      "versions": {}
+    },
+    {
+      "agent": "claude",
+      "campaign": false,
+      "command": "python3 -m te_bench.qualification --require --agent claude --runner te_harness.webbench:make_runner --configuration historical-no-plugin",
+      "configuration": "historical-no-plugin",
+      "conversations": 1,
+      "effective": {
+        "benchmark_cadence_tasks": 5,
+        "conversations_per_task": 1,
+        "plugin": "absent"
+      },
+      "hooks": [],
+      "lane": "claude/te_harness.webbench:make_runner/historical-no-plugin",
+      "note": "UNQUALIFIED, and stated so it cannot read as an omission. This is the comparative benchmark's lane (#154/#155) on a DIFFERENT configuration from `historical-host`: the same Web-Bench harness, but selected with --benchmark-protocol historical-no-plugin, one conversation per task, and the plugin absent rather than installed and silenced. What exists today is the wiring and its offline tests; no real CLI run has been made on this configuration, so its prerequisites are described but nothing is attested, and a launch is refused (unqualified-lane). #156 owns the parity measurement that would produce the proof this row needs.",
+      "prerequisites": {
+        "docker": {
+          "evidence": "the Web-Bench evaluator is the official one, run in its own container (experiments/docker/webbench-eval); the agent's CLI runs on the host in this lane, as it always has"
+        },
+        "hooks": {
+          "evidence": "the driver registers its own PostToolUse relay in the agent's settings file and probes the registered command; the plugin registers nothing here"
+        },
+        "parity": {
+          "evidence": "one conversation per task on both sides (ADR-0006 revision); the component parity is #156's measurement, not a claim of this row"
+        },
+        "plugin": {
+          "absent": true,
+          "evidence": "no bundle build, no TE_KNOWLEDGE, no plugin hook on this configuration: te_bench/comparative.py refuses a plugin-native lane by module, and nothing on the path installs one"
+        },
+        "trace": {
+          "evidence": "transcript.jsonl per task, read after the run: one system/init marker per CLI invocation AND its terminal event (result for Claude, turn.completed for Codex) are what count as one finished conversation"
+        },
+        "volume": {
+          "evidence": "each attempt gets its own host tree (ws-attempt<N>), attested to the Knowledge stage before the agent runs, so a capture is verified against the bytes the agent read"
+        }
+      },
+      "proof": {
+        "attests": [],
+        "documents": [
+          "experiments/README.md (The comparative benchmark lane, #154/#155)",
+          "docs/adr/0006-product-and-benchmark-proposer-cadences.md (Revision of 11 December 2026)"
+        ],
+        "does_not_attest": [
+          "no real CLI run on this configuration: the protocol, the relay refusal and the trace attestation are covered by offline tests only, and a mocked test proves no delivery",
+          "no parity between the historical harness and the native plugin: that is #156, and it is not opened here",
+          "no campaign: no workload, full-parity or budget gate is opened by this row"
+        ],
+        "tests": [
+          "experiments/tests/test_comparative_protocol.py",
+          "experiments/tests/test_comparative_lane.py"
+        ],
+        "tickets": []
+      },
+      "proof_strength": "none",
+      "qualified": false,
+      "runner": "te_harness.webbench:make_runner",
+      "series_identity": {},
+      "tracker": "#155",
       "versions": {}
     },
     {
@@ -666,12 +787,109 @@
       "series_identity": {},
       "tracker": "",
       "versions": {}
+    },
+    {
+      "agent": "vibe",
+      "campaign": false,
+      "command": "python3 -m te_bench.qualification --require --agent vibe --runner te_harness.webbench:make_runner --configuration historical-no-plugin",
+      "configuration": "historical-no-plugin",
+      "conversations": 1,
+      "effective": {
+        "agent_transport": "vibe-cli (--output streaming, --output-dir)",
+        "api_pricing": "tokeneconomizer/api_pricing.py MISTRAL_RATES; dollars are API estimates, never vendor charges",
+        "benchmark_cadence_tasks": 5,
+        "conversations_per_task": 1,
+        "evaluator_mode": "development: a 5-task subset of the 20-task stream grades at a 2s Playwright timeout, stricter than a full stream",
+        "model": "deepseek-v4-1-flash-1017",
+        "observed_cost_usd_api_estimate": 0.0723,
+        "plugin": "absent",
+        "retry": 1,
+        "tasks_run": 5
+      },
+      "hooks": [],
+      "lane": "vibe/te_harness.webbench:make_runner/historical-no-plugin",
+      "note": "ATTESTED 11 December 2026 by one bounded run, artifacts outside the repository (/private/tmp/te-spec154/proof-results): Web-Bench project `react`, tasks task-1..task-5, seed 0, TE_WEBBENCH_RETRY=1 so the protocol's one conversation per task is the lane's own retry rule. Every task attested one CLI invocation and one terminal event (learned: true, learning: one-conversation), Vibe's export.json reported outcome `finished` and exit 0 in all five, the Knowledge relay delivered 11/20/19/20/18 after-tool calls, and the official evaluator graded all five resolved=true on one attempt each (API estimate $0.0723 total). The lane is HOST: the Vibe CLI runs on the host as it always has and only the evaluator is containerised. `campaign` stays false -- a campaign is a bigger claim than five tasks on one seed, and #156's parity is still its own measurement. Its `versions` are this checkout's pins, the ones the proof was made against; the lane's own runtime facts -- Vibe 3.2.1 on the host -- are in `effective`.",
+      "prerequisites": {
+        "docker": {
+          "evidence": "the Web-Bench evaluator is the official one, run in its own container (experiments/docker/webbench-eval); the Vibe CLI runs on the host in this lane"
+        },
+        "hooks": {
+          "evidence": "the driver registers its own PostToolUse relay in the isolated Vibe config and probes the registered command before the series starts; the plugin registers nothing here"
+        },
+        "parity": {
+          "evidence": "one conversation per task on both sides (ADR-0006 revision); the component parity is #156's measurement, not a claim of this row"
+        },
+        "plugin": {
+          "absent": true,
+          "evidence": "no bundle build, no TE_KNOWLEDGE, no plugin hook on this configuration: te_bench/comparative.py refuses a plugin-native lane by module, and nothing on the path installs one"
+        },
+        "trace": {
+          "evidence": "vibe-exports.jsonl beside transcript.jsonl, read after each task: one line per CLI invocation, copied from the export.json Vibe writes when the run ends, and its `outcome` (closed RunOutcome taxonomy) is the terminal that makes the conversation finished. A killed run leaves no line."
+        },
+        "volume": {
+          "evidence": "each attempt gets its own host tree (ws-attempt<N>), attested to the Knowledge stage before the agent runs, so a capture is verified against the bytes the agent read"
+        }
+      },
+      "proof": {
+        "attests": [
+          "five Web-Bench tasks (react task-1..task-5, seed 0) ran on the host through Vibe CLI 3.2.1 with the plugin absent, and each attested exactly one CLI invocation, one terminal event and learned: true",
+          "the terminal is Vibe's own statement, not the harness's: every task's export.json carried outcome `finished` (exit 0) and the harness copied it verbatim into vibe-exports.jsonl",
+          "the Knowledge relay was armed and used: 11, 20, 19, 20 and 18 after-tool calls across the five tasks, so a delivery of zero would have been visible",
+          "the official Web-Bench evaluator graded all five tasks resolved=true on one attempt each, at the protocol's one-conversation retry of 1"
+        ],
+        "documents": [
+          "experiments/README.md (The comparative benchmark lane, #154/#155)",
+          "docs/adr/0006-product-and-benchmark-proposer-cadences.md (Revision of 11 December 2026)"
+        ],
+        "does_not_attest": [
+          "no campaign: `campaign` stays false, and the driver asks the matrix for a campaign, so a launch still needs either a campaign-qualified row with its own proof or a reviewed gate",
+          "no full-stream grading: five tasks of a twenty-task stream puts the evaluator in development mode (2s Playwright timeout), so these grades are stricter than a full stream's",
+          "no parity with the native plugin, and no multi-seed measurement: #156 owns both",
+          "no value claim: one arm (knowledge-only), one project, one seed, five tasks"
+        ],
+        "tests": [
+          "experiments/tests/test_comparative_protocol.py",
+          "experiments/tests/test_comparative_lane.py"
+        ],
+        "tickets": [
+          155
+        ]
+      },
+      "proof_strength": "session",
+      "qualified": true,
+      "runner": "te_harness.webbench:make_runner",
+      "series_identity": {
+        "fields": [
+          "workload",
+          "agent",
+          "model",
+          "arm",
+          "seed",
+          "versions",
+          "configuration"
+        ],
+        "resume": "explicit only: --resume <run_id>",
+        "resume_refusal": "series-diverged",
+        "run_id": "<arm>-<repo-slug>-s<seed>-<UTC stamp>",
+        "state_home": "knowledge-only/react_s0/knowledge_state",
+        "vibe_home": "isolated per task under the task's run directory (VIBE_HOME and HOME both isolated)"
+      },
+      "tracker": "#155",
+      "versions": {
+        "base_image": "python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+        "mistral_vibe": "3.2.1",
+        "pins_fingerprint": "9893e4c241d492977877c8d46e18f81cae6b162df1840b9ed87dca846f75430e",
+        "plugin_build": "scripts/build_plugin.py --vibe",
+        "python": "3.12"
+      }
     }
   ],
   "schema": 1,
   "ticket": 148,
   "unqualified": [
     "claude/te_harness.swebench:make_runner/historical-host",
+    "claude/te_harness.swebench:make_runner/historical-no-plugin",
+    "claude/te_harness.webbench:make_runner/historical-no-plugin",
     "codex/te_harness.swebench:make_runner/historical-host",
     "copilot/te_harness.swebench:make_runner/historical-host",
     "pi/te_harness.swebench:make_runner/historical-host",

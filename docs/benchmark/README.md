@@ -36,9 +36,15 @@ et ne les recopie pas.
 
 ## Cadre
 
-- **#151 fait autorité sur le cadre commun**, les priorités et les critères de passage. Les volets
-  détaillés gardent leurs critères techniques ; tout passage contradictoire est signalé comme
-  remplacé, avec un lien vers la décision commune.
+- **Aucune autorité transversale unique depuis le 11 décembre 2026.** #151 est archivée ; chaque
+  sujet appartient à son propriétaire actuel : **#154** l'architecture du benchmark historique,
+  **#153** / **#157** les modes de lancement, **#136** / **#158** / **#159** la qualification,
+  **#133** / **#160** / **#161** la campagne, **#121** / **#152** l'intégration native du plugin,
+  **#122** le digest et **#120** le stock chaud. Un volet détaillé garde ses critères techniques ;
+  un passage contradictoire est signalé comme remplacé, avec un lien vers la décision qui le
+  remplace. Trois registres se lisent séparément : **exigence** (un critère d'une spec active),
+  **état observé** (ce qu'une mesure publiée constate) et **preuve historique** (ce qu'une page
+  datée a établi dans son cadre, sans valeur de critère actuel).
 - **#121**, **#122** et **#120** restent les volets détaillés — respectivement
   [Vibe, le port et le cadrage de la campagne](https://github.com/maurice30120/TokenEconomizer/issues/121),
   [la qualité du proposeur](https://github.com/maurice30120/TokenEconomizer/issues/122) et
@@ -48,6 +54,29 @@ et ne les recopie pas.
   la référence, ni les comparaisons de campagne ne peuvent être interprétées comme des résolutions.
 - **Pi reste une campagne séparée et différée** : #123, #134, #135, #145 et #147 sont hors du
   périmètre de ce cadre.
+- **Le benchmark comparatif suit le harnais historique sans plugin (#154)** : les quatre bras
+  partagent `experiments/scripts/run_experiment.py`, `te_bench/facade.py` et
+  `te_bench/knowledge_stage.py`, une conversation par tâche et sans retry, l'état isolé par série et
+  le relais Knowledge (`knowledge_after_tool`, socket unix ou port TCP de bouclage). Le plugin
+  n'est ni installé ni activé sur cette voie ; ses preuves d'intégration restent séparées
+  (#121/#152) et ne sont pas la mesure.
+  `te_bench/comparative.py` porte ce protocole et le refuse sur une lane à deux apprenants.
+  Le protocole se **sélectionne explicitement** (`--benchmark-protocol historical-no-plugin`,
+  relayé par `BENCHMARK_PROTOCOL`) : le nom d'un bras ne suffit pas, car `baseline` et
+  `knowledge-only` sont aussi des cellules warm-stock et appariées, inchangées par défaut.
+  Deux voies le portent : Web-Bench (`te_harness.webbench:make_runner`), dont l'agent tourne sur
+  l'hôte à côté du pilote, et SWE-Bench (`te_harness.swebench:make_runner`), dont l'agent, le
+  dépôt et le grader officiel tournent dans le conteneur. Le relais Knowledge est le même dans
+  les deux cas (`te_bench/knowledge_channel.py`) et ne change que d'adresse : socket unix sur
+  l'hôte, port TCP de bouclage derrière l'alias d'hôte du runtime dans le conteneur, parce
+  qu'une socket unix montée dans un conteneur porte le chemin et non la socket (`{}` à chaque
+  appel). `experiments/scripts/knowledge_docker_probe.py` atteste ce relais de bout en bout sur
+  une vraie image, sans prouver que le CLI invoque le hook : cela relève d'un tour d'agent réel.
+  L'absence du plugin est un **prérequis attesté** de la matrice (#148), pas une exemption :
+  `claude/te_harness.webbench:make_runner/historical-no-plugin` et
+  `claude/te_harness.swebench:make_runner/historical-no-plugin` sont déclarées, non qualifiées,
+  `campaign: false`, donc un lancement est refusé tant qu'aucune exécution réelle ne les atteste.
+  La parité avec le plugin natif reste #156.
 - **Vocabulaire.** [`GLOSSARY.md`](../../GLOSSARY.md) fait foi. Les termes employés ici y sont
   définis ; deux citations utiles, verbatim :
   **Benchmark Series** — « *An ordered run of benchmark tasks for one project, agent and model,
@@ -184,7 +213,8 @@ dernières colonnes se lisent ensemble.
 | [`swebench-cl-136/cl-selection-report.md`](swebench-cl-136/cl-selection-report.md) et [`cl-candidate-manifest.json`](swebench-cl-136/cl-candidate-manifest.json) | L'analyse CL secondaire : 232 tâches, leur ordre officiel, l'intersection de 170 | Un corpus principal, ni la qualification des transitions dans l'ordre TE |
 | [`swebench-cl-136/selection-inventory.json`](swebench-cl-136/selection-inventory.json) et [`base-stability-audit.json`](swebench-cl-136/base-stability-audit.json) | L'inventaire des six dépôts et l'audit de stabilité des transitions **dans l'ordre CL** | Une stabilité dans l'ordre TE, ni un appariement des cellules historiques |
 | [`swebench-cl-source-notes.md`](swebench-cl-source-notes.md) | L'audit des sources primaires épinglées : dépôt, révision, version, nombre de séquences et de tâches | Une sélection, ni une exécution : c'est une note de provenance |
-| [`qualification-137/report.md`](qualification-137/report.md) et [`manifest.json`](qualification-137/manifest.json) | La matrice des voies Docker : neuf lanes, trois qualifiées pour un run, zéro pour une campagne ; chaque ligne dit ce qu'elle n'atteste pas | Le workload #136, la parité complète, le budget et les voies multi-conversations. **Page générée** depuis `experiments/qualification.json` : on édite la ligne, pas la page |
+| [`qualification-137/report.md`](qualification-137/report.md) et [`manifest.json`](qualification-137/manifest.json) | La matrice des voies de benchmark : douze lanes, quatre qualifiées pour un run, zéro pour une campagne ; chaque ligne dit ce qu'elle n'atteste pas | Le workload #136, la parité complète, le budget et les voies multi-conversations. **Page générée** depuis `experiments/qualification.json` : on édite la ligne, pas la page |
+| [`parity-156/README.md`](parity-156/README.md) | La parité #156 : sélection et admission, contrat livré, prompts, coûts, les trois cas de non-livraison — absence légitime, canal muet, coût inconnu — et le cycle natif (`fold_session` + `hook.run`) comparé sur la même transcription, la même réponse de proposeur et le même appel ; chaque ligne nomme le test qui l'établit | Ce qui ne peut pas être comparé, dit dans la page : l'id stocké (uuid4 par admission), la cadence comme nombre (sessions contre tâches, divergence assumée par l'ADR-0006), le compteur de tentatives côté plugin, et le transport. Aucun changement produit, aucun appel payant |
 | [`qualification-137/validation.md`](qualification-137/validation.md) | Le rejeu du 10 décembre : suite hors ligne dans un conteneur en lecture seule et sans réseau (3 431 réussis, 52 ignorés) | Un grading officiel, ni le budget |
 | [`swebench-cl-sequence.md`](swebench-cl-sequence.md) | Une série native sur sept instances `psf/requests`, chacune dans son image officielle, état persistant entre les tâches | Le workload de valeur : sept tâches donnent **un** cycle de proposeur, et la page ne fige pas les 277 |
 | [`swebench-native-qualification.md`](swebench-native-qualification.md) | Le raccordement de la voie native sur une tâche SWE-Bench (`psf__requests-2317`), provider scripté, `resolved: false` | Une résolution modèle, ni une tâche des 277 : la preuve Vibe générique n'est pas une preuve SWE-Bench |

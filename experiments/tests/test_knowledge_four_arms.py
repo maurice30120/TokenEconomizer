@@ -169,15 +169,14 @@ def test_the_launcher_resolves_the_four_arm_preset():
     assert SP.resolve_arms("webbench", ["baseline"]) == ["baseline"]
 
 
-def test_a_knowledge_arm_is_refused_on_the_lane_that_cannot_deliver_it():
-    """`te_harness.swebench` delivers no hook, so planning a Knowledge cell there would
-    enumerate runs the driver refuses -- or worse, rows with nothing injected."""
-    with pytest.raises(SystemExit, match="knowledge-only"):
-        SP.resolve_arms("swebench", ["knowledge-only"])
-    with pytest.raises(SystemExit, match="four-arms"):
-        SP.resolve_arms("swebench", ["four-arms"])
-    # the lane that does deliver them plans all four
-    assert SP.resolve_arms("webbench", list(FOUR)) == list(FOUR)
+def test_a_knowledge_arm_can_be_planned_on_both_lanes():
+    """`te_harness.swebench` relays the hook out of the container (#154/#155), so planning a
+    Knowledge cell there no longer enumerates runs the driver refuses. Whether the lane MAY run
+    is the qualification matrix's answer, and an agent with no Knowledge host adapter is
+    refused by the driver itself, before the first paid task."""
+    assert SP.resolve_arms("swebench", ["knowledge-only"]) == ["knowledge-only"]
+    assert SP.resolve_arms("swebench", ["four-arms"]) == list(FOUR)
+    assert SP.resolve_arms("webbench", ["four-arms"]) == list(FOUR)
 
 
 def test_the_combined_arm_proposes_once_for_both_kinds(tmp_path):
