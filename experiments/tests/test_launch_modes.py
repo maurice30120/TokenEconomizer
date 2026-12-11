@@ -379,3 +379,36 @@ def test_the_launcher_has_a_plan_gate_with_three_modes(tmp_path):
                            "--repository", "example/project", plan=_plan_file(tmp_path))
     assert approved.returncode == 0, approved.stderr
     assert "authorizes the execution it describes" in approved.stderr
+
+
+def test_a_refused_development_run_leaves_no_marker(tmp_path):
+    """A marker says a cell EXECUTED. A refusal is announced, never filed as a run.
+
+    Reproduced against the real driver: `--development` admits a lane the matrix DESCRIBES
+    and does not attest; it does not admit one nobody described. That refusal happens before
+    the marker is written, so nothing under the results root may claim a development run.
+    """
+    tasks = tmp_path / "tasks.json"
+    tasks.write_text(json.dumps([{"instance_id": "task-1", "problem_statement": "do it",
+                                 "repo": "tokeneconomizer"}]), encoding="utf-8")
+    results = tmp_path / "results"
+    env = {k: v for k, v in os.environ.items() if k != q.MATRIX_ENV}
+    env["PYTHONPATH"] = os.pathsep.join([EXPERIMENTS, REPO])
+    done = subprocess.run(
+        [sys.executable, os.path.join(SCRIPTS, "run_experiment.py"),
+         "--arm", "baseline", "--agent", "claude", "--repo", "tokeneconomizer", "--seed", "0",
+         "--adapter", "webbench", "--tasks-file", str(tasks),
+         "--results-root", str(results), "--runner", "nobody_described_this:factory",
+         "--development"],
+        capture_output=True, text=True, timeout=300, cwd=EXPERIMENTS, env=env)
+    assert done.returncode != 0, done.stdout + done.stderr
+    assert "no-qualification" in done.stderr
+    markers = []
+    for base, _dirs, files in os.walk(str(results)):
+        markers += [os.path.join(base, name) for name in files if name == "_development.json"]
+    assert markers == [], f"a refused development run left a marker: {markers}"
+
+    # The other half, so this cannot pass by never writing one at all: an ADMITTED
+    # development run does write it (proved end-to-end in test_launch_modes_provider.py).
+    assert not os.path.exists(str(results)), \
+        "a refused run must not even create its results root"
