@@ -3,7 +3,7 @@
 Rejeu hors ligne du **10 décembre 2026**, branche `ticket/130-variant-harness`. Aucun appel modèle,
 aucun réseau, aucun Docker. Le rejeu est
 [`experiments/scripts/replay_digest_variants.py`](../../../experiments/scripts/replay_digest_variants.py) ;
-ses chiffres sont dans [`report.json`](report.json), ses 18 tests dans
+ses chiffres sont dans [`report.json`](report.json), ses 21 tests dans
 [`experiments/tests/test_replay_digest_variants.py`](../../../experiments/tests/test_replay_digest_variants.py)
 et la page est épinglée à sa sortie par
 [`experiments/tests/test_digest_variants_report.py`](../../../experiments/tests/test_digest_variants_report.py).
@@ -26,19 +26,13 @@ et la page est épinglée à sa sortie par
 > (« considered, and not implemented », « None in the code ») et ne sont mesurées ici qu'hors ligne,
 > sans conséquence produit. La décision d'adopter ou non une variante est #131.
 
-> **Écart signalé, comme le demande le cadre commun : ce rejeu tourne sur l'hôte, pas en conteneur.**
-> Le passage remplacé est la décision du 9 décembre consignée dans [#130](https://github.com/maurice30120/TokenEconomizer/issues/130)
-> — « Tout nouveau rejeu ou test est exécuté sous Docker après #137 » — que le cadre commun
-> ([`../README.md`](../README.md#cadre)) reprend sous la forme « tout passage contradictoire est
-> signalé comme remplacé, avec un lien vers la décision commune » ; la décision commune est celle du
-> 8 décembre 2026 sur la priorité Docker (#137, ligne « Priorité Docker » du tableau des décisions de
-> [`../README.md`](../README.md#décisions)). **Pourquoi cet écart** : #137 demande Docker pour toute
-> exécution qui lance quelque chose à attester, et ce rejeu ne lance rien — il lit une fixture
-> déclarée et les primitives pures du produit, sans réseau, sans appel modèle, sans dépôt de code à
-> attester et sans état à reprendre. Ce que l'écart coûte est nommé et non dissimulé : **le critère 1
-> de #130** (un rapport qui atteste son exécution Docker) **n'est pas satisfait**, et il le restera
-> tant que ce rejeu n'aura pas de lancement en conteneur — un travail qu'aucune ligne de cette page
-> n'autorise à sauter.
+> **Limite de la mesure historique : le rejeu du 10 décembre a tourné sur l'hôte.**
+> Ce résultat n'atteste aucune exécution Docker et n'autorise aucune exception. Les specs actives
+> [#130](https://github.com/maurice30120/TokenEconomizer/issues/130) et
+> [#122](https://github.com/maurice30120/TokenEconomizer/issues/122) exigent Docker pour les nouvelles
+> validations expérimentales. Les vérifications de correction tournent désormais sous Docker,
+> mais le **critère 1 de #130 reste non satisfait** : aucune comparaison sur cycles attestés du
+> corpus réel n'est publiée ici.
 
 ## Ce que le rejeu compare, et où il se branche
 
@@ -244,15 +238,21 @@ rétention a écarté est `out-of-digest` pour elle (`Digest.evidence` est l'arb
 et chaque couple `(ref, symbole)` qu'elle résout est un couple que le **matériel consolidé complet**
 résout aussi.
 
-| variante | refs écartés | dont encore résolubles | symboles interrogés | résout plus que le matériel complet | preuves périmées retenues | violations |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| A | 2 | 0 | 29 | 0 | 0 | 0 |
-| B | 2 | 0 | 30 | 0 | 0 | 0 |
-| C | 2 | 0 | 29 | 0 | 0 | 0 |
-| D | 2 | 0 | 29 | 0 | 0 | 0 |
-| E | 2 | 0 | 29 | 0 | 0 | 0 |
-| F | 2 | 0 | 30 | 0 | 0 | 0 |
-| G | 2 | 0 | 29 | 0 | 0 | 0 |
+| variante | refs écartés | dont encore résolubles | symboles interrogés | résout plus que le matériel complet | preuves périmées retenues | violations | refs écartés encore valides |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 2 | 0 | 29 | 0 | 0 | 0 | 2 |
+| B | 2 | 0 | 30 | 0 | 0 | 0 | 2 |
+| C | 2 | 0 | 29 | 0 | 0 | 0 | 2 |
+| D | 2 | 0 | 29 | 0 | 0 | 0 | 2 |
+| E | 2 | 0 | 29 | 0 | 0 | 0 | 2 |
+| F | 2 | 0 | 30 | 0 | 0 | 0 | 2 |
+| G | 2 | 0 | 29 | 0 | 0 | 0 | 2 |
+
+Les **2 refs écartés sont encore valides sur 2 vérifiables (100 %)** sous chaque variante :
+une au cycle 2 après rétention, une au cycle 4 après éviction de fenêtre. Aucun ne peut être cité
+par le digest qui l'a écarté. La validité du code est mesurée séparément de sa présence dans le
+prompt et ne prouve pas l'utilité de l'observation. `guard.dropped_validity` conserve les comptes
+par cycle ; une racine absente rend la fraction **N/A**, avec son motif, jamais zéro.
 
 Les sept sommes publiées par la ligne de commande — « 14 dropped refs, 205 symbols asked » — sont
 la **somme des sept variantes** (7 × 2 refs, 5 × 29 + 2 × 30 symboles), pas une mesure par
@@ -383,15 +383,15 @@ n'ayant besoin que de traces gardées, pas de quatre bras.
 
 | critère | verdict | preuve, ou absence nommée |
 | --- | --- | --- |
-| 1. Le rapport atteste son exécution Docker et les cycles/cadences du corpus ; aucune reconstruction ne présente un cycle historique par tâche comme un cycle natif par conversation | **non satisfait** | **Aucun Docker** : le rejeu tourne sur l'hôte, sans conteneur, et l'écart est signalé en tête de page comme remplaçant la décision du 9 décembre ([#130](https://github.com/maurice30120/TokenEconomizer/issues/130), « Tout nouveau rejeu ou test est exécuté sous Docker après #137 »). **Aucun cycle attesté** : `cycles: []`. La seconde moitié est tenue par l'absence : il n'y a aucun cycle à présenter, donc aucune reconstruction à confondre |
+| 1. Le rapport atteste son exécution Docker et les cycles/cadences du corpus ; aucune reconstruction ne présente un cycle historique par tâche comme un cycle natif par conversation | **non satisfait** | **Aucune attestation Docker du résultat historique** : le rejeu original a tourné sur l'hôte ; ce constat ne remplace pas l'exigence Docker des specs actives. Les corrections sont vérifiées sous Docker. **Aucun cycle attesté** : `cycles: []`. La seconde moitié est tenue par l'absence : il n'y a aucun cycle à présenter, donc aucune reconstruction à confondre |
 | 2. Aucun appel modèle ; primitives natives du digest et du fold, sans modifier le module digest | satisfait | `runner=None`, `model="replay"`, aucun import réseau ni Docker ; `_retain`, `Digest`, `Digest.evidence`, `session_unit`, `_entry`, `_proposal_prompt`, `verify_proof`, `symbol_proofs_in` appelés et non copiés ; `tokeneconomizer/` inchangé sur la branche |
 | 3. A–G sur les mêmes entrées, fenêtre et plafond identiques, sélection seulement en cas de dépassement | satisfait sur ces cinq cycles | 15 sessions vérifiées, 0 divergente ; contrôle identique au produit sur 0 cycle près ; fenêtre 8 et plafond 16 000 par session ; les cycles 0, 1 et **4** ne perdent rien à la rétention, et le cycle 4 fait déborder la **fenêtre**, identique sous les sept variantes ([mesure](#quand-la-fenêtre-déborde-lautre-sélection)) |
 | 4. Par variante et par cycle : observations, refs et symboles retenus, perdus et récupérés, volume d'extraits et volume de prompt **réellement rendu** | satisfait, avec la réserve du volume | tableaux ci-dessus, 35 lignes ; le volume est le rendu **du digest**, pas un prompt de tick payant (voir les limites) |
 | 5. Bilan démarrage à froid / cycles ultérieurs et comparaison F contre G | satisfait sur ces cinq cycles | sections dédiées ; 1 cycle sur 5 où F et G retiennent des refs différentes |
-| 6. Les cas limites de la spec couverts par des fixtures de sessions courtes | satisfait | sept cas déclarés dans la fixture (démarrage à froid, sessions courtes, cycle sans perte, session qui sature le plafond, groupe joint par une Knowledge Comment, cycle à deux sessions, cycle dont les sessions font déborder la fenêtre) ; 18 tests |
+| 6. Les cas limites de la spec couverts par des fixtures de sessions courtes | satisfait | sept cas déclarés dans la fixture (démarrage à froid, sessions courtes, cycle sans perte, session qui sature le plafond, groupe joint par une Knowledge Comment, cycle à deux sessions, cycle dont les sessions font déborder la fenêtre) ; 21 tests |
 | 7. Aucune variante ne rend citable une preuve écartée ou périmée, vérifié par des tests | satisfait sur ce corpus | tableau du garde : 0 ref écarté résoluble, 0 résolution au-delà du matériel complet, 0 périmée ; `test_no_variant_makes_a_dropped_ref_citable`, `test_no_variant_resolves_a_symbol_the_digest_would_not`, `test_a_stale_proof_stays_unadmittable_under_every_variant` |
 | 8. Le rapport se termine par une recommandation motivée et le coût de calcul et de stockage de chaque variante | **non satisfait** | **aucune recommandation** : elle demanderait un corpus représentatif, et la décision appartient à #131 ; les coûts sont donnés en caractères (stockage = extraits, calcul = prompt rendu) et **aucun dollar par variante n'existe**, faute de run payant |
-| surveillance de la saturation du digest (décision du 8 décembre) | **partiellement satisfait** | mesurés : volume avant/après rétention par cycle, plafond et session saturée (cycle 2), preuves écartées encore valides à l'instant du cycle (0). **non mesurés** : nombre et part de sessions saturées, répartition des caractères entre code, chemins, refs et commentaires, concentration par fichier et part du plus gros fichier — l'instrument en est `experiments/scripts/diagnose_knowledge_stock.py` (#111), et cette page ne les invente pas |
+| surveillance de la saturation du digest (décision du 8 décembre) | **partiellement satisfait** | mesurés : volume avant/après rétention par cycle, plafond et session saturée (cycle 2), preuves écartées encore valides dans le checkout du cycle (2 sur 2 sous chaque variante, soit 100 %). **non mesurés** : nombre et part de sessions saturées, répartition des caractères entre code, chemins, refs et commentaires, concentration par fichier et part du plus gros fichier — l'instrument en est `experiments/scripts/diagnose_knowledge_stock.py` (#111), et cette page ne les invente pas |
 | question ouverte : granularité des preuves | nommée, non tranchée | `_entry` n'émet pas de liste de symboles pour une lecture complète ; c'est exactement ce qui bloque I (`recoverable_extract_chars: null`). La mesure par cycle, dépôt et langage que la question demande relève de #136 |
 
 ## Limites de lecture

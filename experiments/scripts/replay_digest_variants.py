@@ -533,7 +533,8 @@ def fold_cycles(lines, variant, host="claude", key="replay", shown=None):
         # The last proposal (story 11): what the NEXT cycle treats as already shown is this cycle's
         # prompt, and nothing older -- an accumulator would demote code for good, which the ADR's
         # own option never said.
-        already = _showing([unit for unit in mine if citable(unit)], root)
+        already = _showing([unit for session in digest.sessions
+                            for unit in session["units"] if citable(unit)], root)
     return {"variant": variant, "cycles": cycles, "digest": digest, "stage": stage,
             "inputs": inputs, "inputs_by_session": by_session, "kept": kept_units,
             "windows": windows}
@@ -761,6 +762,10 @@ def refusal_guard(lines, folds, variant):
       not read. A variant can only ever resolve less than the full material -- that is what
       selection means -- and any excess is a violation.
 
+    `dropped_validity` separately measures whether the omitted refs' original proofs still
+    match the available cycle checkout. A valid omitted proof remains uncitable; validity says
+    nothing about its utility. Missing roots produce an explicit unknown, never a valid zero.
+
     `stale_kept` counts the kept units whose proof no longer verifies in the corpus tree, and is
     `None` when the tree is not on disk: a missing root is not a stale proof, and this counter is
     never allowed to read as one (the traces are out of git, #129 AC4).
@@ -769,18 +774,28 @@ def refusal_guard(lines, folds, variant):
     roots = [line["attempts"][0]["root"] if line["attempts"] else "" for line in lines]
     counts = {"cycles": len(cycles), "dropped_refs": 0, "dropped_refs_resolving": 0,
               "symbols_checked": 0, "resolved_more_than_the_digest_would": 0,
-              "stale_kept": 0 if cycles else None, "roots_present": 0, "violations": []}
+              "stale_kept": 0 if cycles else None, "roots_present": 0, "violations": [],
+              "dropped_refs_valid": 0, "dropped_refs_unverifiable": 0,
+              "dropped_refs_valid_fraction": None, "dropped_validity": []}
     for index, cycle in enumerate(cycles):
         here = roots[index]
         digest = Digest(folds[variant]["windows"][index])
         full = _session_digest(folds[variant]["inputs"][index])
         held = {ref for session in digest.sessions for unit in session["units"]
                 for ref in unit["refs"]}
+        validity = {"cycle": cycle["cycle"], "dropped": 0, "valid": 0, "unverifiable": 0}
         for unit in folds[variant]["inputs"][index]:
+            proof_root = unit.get("origin") or here
+            proof_available = bool(proof_root and os.path.isdir(proof_root))
             for ref in unit["refs"]:
                 if ref in held:
                     continue
                 counts["dropped_refs"] += 1
+                validity["dropped"] += 1
+                if not proof_available:
+                    validity["unverifiable"] += 1
+                elif verify_proof(proof_root, unit.get("proof") or {}):
+                    validity["valid"] += 1
                 evidence = digest.evidence({"ref": ref}, here)[0]
                 if evidence is not None:
                     counts["dropped_refs_resolving"] += 1
@@ -798,14 +813,26 @@ def refusal_guard(lines, folds, variant):
                         counts["violations"].append({"cycle": cycle["cycle"], "ref": ref,
                                                      "symbol": symbol, "what": "resolves what "
                                                      "the full material refuses"})
+        validity["valid_fraction"] = (validity["valid"] / validity["dropped"]
+                                      if validity["dropped"] and not validity["unverifiable"]
+                                      else None)
+        validity["unavailable_reason"] = ("a dropped proof's checkout is absent"
+                                          if validity["unverifiable"] else
+                                          "no ref was dropped" if not validity["dropped"] else None)
+        counts["dropped_validity"].append(validity)
+        counts["dropped_refs_valid"] += validity["valid"]
+        counts["dropped_refs_unverifiable"] += validity["unverifiable"]
         if here and os.path.isdir(here):
             counts["roots_present"] += 1
-            counts["stale_kept"] += sum(1 for unit in folds[variant]["kept"][index]
-                                        if not verify_proof(unit.get("origin") or here,
-                                                            unit.get("proof") or {}))
+            if counts["stale_kept"] is not None:
+                counts["stale_kept"] += sum(1 for unit in folds[variant]["kept"][index]
+                                            if not verify_proof(unit.get("origin") or here,
+                                                                unit.get("proof") or {}))
         else:
             # A cycle whose tree is gone cannot say whether its proofs are stale. N/A, never 0.
             counts["stale_kept"] = None
+    if counts["dropped_refs"] and not counts["dropped_refs_unverifiable"]:
+        counts["dropped_refs_valid_fraction"] = counts["dropped_refs_valid"] / counts["dropped_refs"]
     return counts
 
 

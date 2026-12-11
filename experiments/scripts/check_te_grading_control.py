@@ -11,12 +11,13 @@ The run concludes with one named verdict from `te_harness.grading_control` -- `c
 `metadata_inconsistent`, `positive_control_failed` or `harness_failed` -- decided on the row
 the containers were ACTUALLY given, with the reasons that produced it, so a refusal says
 which profile was judged and WHY. `controls_passed` keeps its old meaning beside it, and
-every key `control.json` already had is carried over, because both published artefacts are
-annotated after the run.
+each run writes fresh artifact hashes. A nonempty output directory is refused before
+any container starts, so archived evidence is never overwritten by a replay.
 
-Exit 0 only for `controlled`; 1 otherwise, the one refusal code this lane has always used.
+Exit 0 only for `controlled`; 1 for a refused control, 2 for invalid command inputs.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -91,12 +92,20 @@ def instance_row(path, instance_id):
     return next((row for row in rows if row.get('instance_id') == instance_id), {})
 
 
-def previous_document(path):
-    """The control.json already there, whose hand-added keys this run must not drop."""
-    try:
-        return json.loads(Path(path).read_text())
-    except FileNotFoundError:
-        return None
+def prepare_output(path):
+    """Keep archived evidence intact; a pre-created empty output directory is supported."""
+    path.mkdir(parents=True, exist_ok=True)
+    if any(path.iterdir()):
+        raise ValueError(f'--out must be empty: {path}; choose a fresh directory for this control')
+    return path
+
+
+def artifact_evidence(out):
+    """Hashes of this run's files, excluding the control document that will contain them."""
+    names = ('eval.sh', 'gold.diff', 'probe.diff', 'no-fix.log', 'gold.log', 'reports.json')
+    return {'raw_artifacts_root': str(out),
+            'artifact_sha256': {name: hashlib.sha256((out / name).read_bytes()).hexdigest()
+                                for name in names}}
 
 
 def main():
@@ -111,7 +120,10 @@ def main():
     binding = bind_grading(args.grading, args.grading_manifest, args.instance) \
         if args.grading_manifest else None
     out = Path(args.out).resolve()
-    out.mkdir(parents=True, exist_ok=True)
+    try:
+        prepare_output(out)
+    except ValueError as exc:
+        ap.error(str(exc))
     grading = Path(args.grading).resolve()
     mounts = ['-v', f'{grading}:/input/grading.json:ro', '-v', f'{out}:/control']
     grader = ['docker', 'run', '--rm', *mounts, args.grader_image, 'python', '-c']
@@ -139,7 +151,8 @@ def main():
                      binding=binding)
     summary = run_summary(args.instance, image_id, image.get('RepoDigests'),
                           args.grader_image, reports, binding=binding)
-    document = control_document(previous_document(out / 'control.json'), summary, control)
+    summary.update(artifact_evidence(out))
+    document = control_document(None, summary, control)
     (out / 'control.json').write_text(json.dumps(document, indent=2) + '\n')
     print(json.dumps({k: document[k] for k in ('instance_id', 'grading_manifest_bound',
                                                'grading_profile_id', 'controls_passed',

@@ -487,3 +487,58 @@ def test_the_committed_fixture_overflows_the_window_and_names_what_it_drops(tmp_
     assert len(cycle["sessions"]) >= 9, "the overflowing cycle must fold at least nine sessions"
     assert cycle["window_dropped"]["material"]["observations"] > 0
     assert cycle["in_window"]["observations"] < cycle["kept"]["observations"]
+
+
+def test_novelty_remembers_the_entire_previous_prompt(tmp_path):
+    old = "x" * 15_900
+    lines = _corpus(tmp_path, [
+        ("cold", [("s0", [("read", "src/old.py", old)])]),
+        ("middle", [("s1", [("read", "src/middle.py", "middle")])]),
+        ("saturated", [("s2", [("read", "src/old.py", old),
+                                 ("read", "src/new.py", "y" * 900)])]),
+    ])
+    fold = variants.fold_cycles(lines, "E")
+    assert "src/old.py" in fold["cycles"][1]["prompt"]
+    # The latest proposal already carried old.py, though the middle cycle did not read it.
+    # When the next session overflows, the genuinely new observation gets the budget first.
+    assert _names(fold["kept"][2]) == ["src/new.py"]
+
+
+def test_a_valid_dropped_proof_is_measured_but_not_citable(tmp_path):
+    lines = _corpus(tmp_path, [("cold", [("s0", [
+        ("read", "src/big.py", "x" * 15_900),
+        ("read", "src/small.py", "y" * 900),
+    ])])])
+    folds = variants.compare(lines)["folds"]
+    guard = variants.refusal_guard(lines, folds, "A")
+    assert guard["dropped_refs"] == 1
+    assert guard["dropped_refs_resolving"] == 0
+    assert guard["dropped_refs_valid"] == 1
+    assert guard["dropped_refs_valid_fraction"] == 1.0
+    assert guard["dropped_validity"][0]["valid"] == 1
+    _write(tmp_path, "src/small.py", "changed after the read")
+    guard = variants.refusal_guard(lines, folds, "A")
+    assert guard["dropped_refs_valid"] == 0
+    assert guard["dropped_refs_valid_fraction"] == 0.0
+
+
+def test_a_missing_checkout_does_not_make_dropped_proofs_invalid(tmp_path):
+    root = tmp_path / "checkout"
+    lines = _corpus(tmp_path / "traces", [("cold", [("s0", [
+        ("read", "src/big.py", "x" * 15_900),
+        ("read", "src/small.py", "y" * 900),
+    ])])], root=root)
+    lines += _corpus(tmp_path / "more-traces", [("warm", [("s1", [
+        ("read", "src/big.py", "x" * 15_900),
+        ("read", "src/small.py", "y" * 900),
+    ])])], root=tmp_path / "available")
+    folds = variants.compare(lines)["folds"]
+    root.rename(tmp_path / "unavailable")
+    guard = variants.refusal_guard(lines, folds, "A")
+    assert guard["dropped_refs"] == 2
+    assert guard["dropped_refs_unverifiable"] == 1
+    assert guard["dropped_refs_valid"] == 1
+    assert guard["stale_kept"] is None
+    assert guard["dropped_refs_valid_fraction"] is None
+    assert guard["dropped_validity"][0]["valid_fraction"] is None
+    assert guard["dropped_validity"][0]["unavailable_reason"]

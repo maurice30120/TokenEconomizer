@@ -60,6 +60,7 @@ document, not a permission granted by a launcher.
 import argparse
 import datetime
 import json
+import math
 import os
 import re
 import sys
@@ -373,8 +374,8 @@ def _cap_not_positive(document, findings):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return (f"cap.amount_usd must be a number of US dollars, not "
                 f"{type(value).__name__} {value!r}")
-    if value <= 0:
-        return f"cap.amount_usd must be strictly positive, not {value!r}"
+    if value <= 0 or (isinstance(value, float) and not math.isfinite(value)):
+        return f"cap.amount_usd must be finite and strictly positive, not {value!r}"
     return None
 
 
@@ -396,21 +397,23 @@ def _frozen_after_evidence(document, findings):
     cannot be read as a date cannot be shown to precede anything either, so it is refused the
     same way: "we froze it at some point" is the claim the spec forbids.
     """
+    frozen = read(document, "analysis.frozen_at")
+    when = None
+    if not vacancy(frozen):
+        when = _instant(_text(frozen))
+        if when is None:
+            return (f"analysis.frozen_at {frozen!r} is not an ISO-8601 date, so the freeze "
+                    "cannot be verified before an execution")
     observed = read(document, "observations.first_at")
     if vacancy(observed):
-        return None                       # no observation yet: there is nothing to precede
+        return None                       # a readable freeze needs no comparison yet
     evidence = _instant(_text(observed))
     if evidence is None:
         return (f"observations.first_at {observed!r} is not an ISO-8601 date, so no freeze can "
                 f"be shown to precede it")
-    frozen = read(document, "analysis.frozen_at")
     if vacancy(frozen):
         return ("observations already exist and analysis.frozen_at records no freeze: #151 "
                 "forbids deciding a threshold after observing the results")
-    when = _instant(_text(frozen))
-    if when is None:
-        return (f"analysis.frozen_at {frozen!r} is not an ISO-8601 date, so the freeze cannot be "
-                f"shown to precede the observations of {observed}")
     if when >= evidence:
         return (f"thresholds were frozen at {_text(frozen)} while observations already exist "
                 f"from {_text(observed)}: the freeze must precede the evidence")

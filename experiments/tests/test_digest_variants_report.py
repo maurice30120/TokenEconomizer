@@ -339,6 +339,9 @@ def test_the_refusal_guard_the_page_publishes_is_the_one_the_harness_measured():
         assert _number(row[4]) == measured["resolved_more_than_the_digest_would"] == 0
         assert _number(row[5]) == measured["stale_kept"] == 0
         assert _number(row[6]) == len(measured["violations"]) == 0
+        assert _number(row[7]) == measured["dropped_refs_valid"] == 2
+        assert measured["dropped_refs_valid_fraction"] == 1.0
+        assert measured["dropped_refs_unverifiable"] == 0
         # The guard is a measurement only where the corpus tree is on disk: say so per variant.
         assert measured["roots_present"] == measured["cycles"]
     # The line of the page that states the SUM of the seven variants, so a reader cannot take it

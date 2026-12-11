@@ -213,6 +213,21 @@ def test_a_cap_that_is_zero_negative_or_not_a_number_is_refused(cap):
     assert "bad-cap" in _codes(verdict)
 
 
+@pytest.mark.parametrize("cap", [float("inf"), float("-inf"), float("nan")])
+def test_a_nonfinite_cap_cannot_authorize_spending(cap):
+    verdict = c.assess(_put(_plan(), "cap.amount_usd", cap))
+    assert verdict.verdict == c.REFUSED
+    assert "bad-cap" in _codes(verdict)
+
+
+def test_a_json_number_that_overflows_to_infinity_is_refused(tmp_path):
+    document = _plan()
+    raw = json.dumps(document).replace('"amount_usd": 12.0', '"amount_usd": 1e309')
+    path = tmp_path / "plan.json"
+    path.write_text(raw, encoding="utf-8")
+    assert c.main([str(path)]) == 1
+
+
 @pytest.mark.parametrize("threshold", ["analysis.resolution_margin",
                                        "analysis.avoided_work_gain"])
 def test_a_threshold_with_no_stated_analysis_method_is_inconsistent(threshold):
@@ -268,7 +283,15 @@ def test_a_freeze_that_is_not_a_readable_date_cannot_precede_the_evidence():
     assert "threshold-recorded-after-observations" in _codes(verdict)
 
 
-def test_with_no_observation_yet_the_freeze_rule_does_not_fire():
+def test_an_unreadable_freeze_is_refused_before_any_observation():
+    document = _put(_plan(), "analysis.frozen_at", "date invalide")
+    assert document["observations"]["first_at"] is None
+    verdict = c.assess(document)
+    assert verdict.verdict == c.REFUSED
+    assert "threshold-recorded-after-observations" in _codes(verdict)
+
+
+def test_with_no_observation_yet_a_readable_freeze_is_allowed():
     document = _put(_plan(), "observations.first_at", None)
     assert "threshold-recorded-after-observations" not in _codes(c.assess(document))
 

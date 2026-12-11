@@ -303,8 +303,8 @@ def run_summary(instance_id, official_image_id, official_repo_digests, grader_im
 
     The five `grading_*`/`selection_*` keys are the derived binding, and they are always
     present: `grading_manifest_bound` false is the official profile, stated rather than
-    implied, because a reader has to be able to tell which lists were judged. Everything
-    else on the published documents is annotation, and `control_document` keeps it.
+    implied, because a reader has to be able to tell which lists were judged. Non-run
+    annotations may be kept by `control_document`; artifact identities come from this run.
     """
     binding = binding or {}
     return {"instance_id": instance_id,
@@ -338,17 +338,17 @@ def controls_passed(reports):
 
 
 # The keys this module decides. A previous document's values for them are stale by
-# definition once a new run concludes; every OTHER key is somebody's annotation.
-_CONCLUDED = ("verdict", "reasons", "halves")
+# definition once a new run concludes. Artifact identities belong to the run too:
+# copying a previous hash would attribute new evidence to old bytes.
+_CONCLUDED = ("verdict", "reasons", "halves", "raw_artifacts_root", "artifact_sha256")
 
 
 def control_document(previous, summary, control):
     """The `control.json` to write: this run's keys, its verdict, and what was already there.
 
-    `previous` is the document at the destination, if any. Everything this module does not
-    conclude is carried over verbatim -- the published control is hand-annotated with
-    `scope`, `raw_artifacts_root` and `artifact_sha256` that no run computes, and a re-run
-    that silently dropped them would leave the published evidence unattributable.
+    Non-run annotations such as `scope` may be retained from `previous`. Artifact roots
+    and hashes are retained only when this run supplies them in `summary`: a previous
+    document cannot identify the bytes produced by a new run.
     """
     document = dict(summary or {})
     document["verdict"] = control.verdict

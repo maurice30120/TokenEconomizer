@@ -1,5 +1,12 @@
 # Plan préalable à toute exécution réelle — squelette et contrôleur (#151)
 
+> **Reprise du 11 décembre 2026.** #151 est archivée. Le branchement de ce contrôleur et
+> l'extension du plan (estimation et périmètre détaillé) restent suivis dans
+> [#157](https://github.com/maurice30120/TokenEconomizer/issues/157) ; les valeurs et l'accord
+> humain du pilote appartiennent à [#160](https://github.com/maurice30120/TokenEconomizer/issues/160).
+> Un verdict `approved` vérifie les règles présentes dans ce module ; il ne remplace ni
+> l'accord humain ni les gates de campagne des specs actives.
+
 Statut : **squelette commité, aucune valeur décidée.** Ce paquet ne contient ni fournisseur, ni
 modèle, ni dépôt pilote, ni seuil : les valeurs sont à déterminer par le mainteneur, et
 la spec ne les fournit pas. **Aucun appel modèle payant n'est autorisé par ce paquet.**
@@ -119,9 +126,9 @@ lecteur grep de la même façon, et trace à une phrase de #151 de la même mani
 
 | code | verdict | ce qui le déclenche | source #151 |
 |---|---|---|---|
-| `bad-cap` | `refused` | le plafond est enregistré mais n'est pas un nombre, ou n'est pas strictement positif | « le plafond de consommation » ; hors périmètre : « Dépense illimitée » |
+| `bad-cap` | `refused` | le plafond est enregistré mais n'est pas un nombre fini strictement positif | « le plafond de consommation » ; hors périmètre : « Dépense illimitée » |
 | `threshold-without-method` | `inconsistent` | `analysis.resolution_margin` ou `analysis.avoided_work_gain` fixe un seuil sans `analysis.method` | Analyse prédéfinie : « les seuils **et** la méthode d'analyse », à proposer ensemble |
-| `threshold-recorded-after-observations` | `refused` | `analysis.frozen_at` n'est pas strictement antérieur à `observations.first_at`, ou n'est pas une date lisible alors que des observations existent | « Ne pas décider ces seuils après observation des résultats » |
+| `threshold-recorded-after-observations` | `refused` | `analysis.frozen_at` n'est pas strictement antérieur à `observations.first_at`, ou n'est pas une date lisible, même avant toute observation | « Ne pas décider ces seuils après observation des résultats » |
 | `reference-control-changed` | `refused` | `digest_unchanged` ou `prompt_unchanged` n'est pas `true` | Référence avant optimisation : « digest et prompt inchangés » |
 | `resume-without-versions` | `refused` | la condition de reprise ne cite aucune des versions enregistrées (elles-mêmes, à l'identique) | « Reprise explicitement nommée et refusée en cas d'incompatibilité » |
 

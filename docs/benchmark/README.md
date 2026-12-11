@@ -1,5 +1,19 @@
 # Campagne Vibe — point de pilotage (#151)
 
+> **Cadre historique du 10 décembre, archivé le 11 décembre 2026.**
+> [#151](https://github.com/maurice30120/TokenEconomizer/issues/151) n'est plus une spec active.
+> Les sections ci-dessous conservent les décisions et preuves de ce chantier ; elles ne
+> remplacent pas les critères actuels des issues. Le benchmark comparatif suit désormais le
+> harnais historique sans plugin [#154](https://github.com/maurice30120/TokenEconomizer/issues/154),
+> avec les modes de lancement [#153](https://github.com/maurice30120/TokenEconomizer/issues/153),
+> la qualification [#136](https://github.com/maurice30120/TokenEconomizer/issues/136) et la campagne
+> [#133](https://github.com/maurice30120/TokenEconomizer/issues/133). Les tests du plugin natif
+> restent séparés dans [#121](https://github.com/maurice30120/TokenEconomizer/issues/121) ;
+> digest, stock chaud et Pi relèvent respectivement de
+> [#122](https://github.com/maurice30120/TokenEconomizer/issues/122),
+> [#120](https://github.com/maurice30120/TokenEconomizer/issues/120) et
+> [#123](https://github.com/maurice30120/TokenEconomizer/issues/123).
+
 Décision et contrôles du **10 décembre 2026**. Aucun appel modèle payant.
 
 > **Sélection figée ≠ exécution qualifiée.** Le manifeste des 277 tâches TE est gelé, mais #136

@@ -1448,7 +1448,52 @@
    "resolved_more_than_the_digest_would": 0,
    "stale_kept": 0,
    "roots_present": 5,
-   "violations": []
+   "violations": [],
+   "dropped_refs_valid": 2,
+   "dropped_refs_unverifiable": 0,
+   "dropped_refs_valid_fraction": 1.0,
+   "dropped_validity": [
+    {
+     "cycle": 0,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 1,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 2,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    },
+    {
+     "cycle": 3,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 4,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    }
+   ]
   },
   "B": {
    "cycles": 5,
@@ -1458,7 +1503,52 @@
    "resolved_more_than_the_digest_would": 0,
    "stale_kept": 0,
    "roots_present": 5,
-   "violations": []
+   "violations": [],
+   "dropped_refs_valid": 2,
+   "dropped_refs_unverifiable": 0,
+   "dropped_refs_valid_fraction": 1.0,
+   "dropped_validity": [
+    {
+     "cycle": 0,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 1,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 2,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    },
+    {
+     "cycle": 3,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 4,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    }
+   ]
   },
   "C": {
    "cycles": 5,
@@ -1468,7 +1558,52 @@
    "resolved_more_than_the_digest_would": 0,
    "stale_kept": 0,
    "roots_present": 5,
-   "violations": []
+   "violations": [],
+   "dropped_refs_valid": 2,
+   "dropped_refs_unverifiable": 0,
+   "dropped_refs_valid_fraction": 1.0,
+   "dropped_validity": [
+    {
+     "cycle": 0,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 1,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 2,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    },
+    {
+     "cycle": 3,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 4,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    }
+   ]
   },
   "D": {
    "cycles": 5,
@@ -1478,7 +1613,52 @@
    "resolved_more_than_the_digest_would": 0,
    "stale_kept": 0,
    "roots_present": 5,
-   "violations": []
+   "violations": [],
+   "dropped_refs_valid": 2,
+   "dropped_refs_unverifiable": 0,
+   "dropped_refs_valid_fraction": 1.0,
+   "dropped_validity": [
+    {
+     "cycle": 0,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 1,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 2,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    },
+    {
+     "cycle": 3,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 4,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    }
+   ]
   },
   "E": {
    "cycles": 5,
@@ -1488,7 +1668,52 @@
    "resolved_more_than_the_digest_would": 0,
    "stale_kept": 0,
    "roots_present": 5,
-   "violations": []
+   "violations": [],
+   "dropped_refs_valid": 2,
+   "dropped_refs_unverifiable": 0,
+   "dropped_refs_valid_fraction": 1.0,
+   "dropped_validity": [
+    {
+     "cycle": 0,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 1,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 2,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    },
+    {
+     "cycle": 3,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 4,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    }
+   ]
   },
   "F": {
    "cycles": 5,
@@ -1498,7 +1723,52 @@
    "resolved_more_than_the_digest_would": 0,
    "stale_kept": 0,
    "roots_present": 5,
-   "violations": []
+   "violations": [],
+   "dropped_refs_valid": 2,
+   "dropped_refs_unverifiable": 0,
+   "dropped_refs_valid_fraction": 1.0,
+   "dropped_validity": [
+    {
+     "cycle": 0,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 1,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 2,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    },
+    {
+     "cycle": 3,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 4,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    }
+   ]
   },
   "G": {
    "cycles": 5,
@@ -1508,7 +1778,52 @@
    "resolved_more_than_the_digest_would": 0,
    "stale_kept": 0,
    "roots_present": 5,
-   "violations": []
+   "violations": [],
+   "dropped_refs_valid": 2,
+   "dropped_refs_unverifiable": 0,
+   "dropped_refs_valid_fraction": 1.0,
+   "dropped_validity": [
+    {
+     "cycle": 0,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 1,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 2,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    },
+    {
+     "cycle": 3,
+     "dropped": 0,
+     "valid": 0,
+     "unverifiable": 0,
+     "valid_fraction": null,
+     "unavailable_reason": "no ref was dropped"
+    },
+    {
+     "cycle": 4,
+     "dropped": 1,
+     "valid": 1,
+     "unverifiable": 0,
+     "valid_fraction": 1.0,
+     "unavailable_reason": null
+    }
+   ]
   }
  },
  "slimming": {

@@ -18,6 +18,8 @@ this checkout does not hold them.
 """
 import json
 import os
+import subprocess
+import sys
 
 import pytest
 
@@ -279,7 +281,7 @@ def test_the_archived_django_7530_control_is_metadata_inconsistent_with_both_rea
     assert set(codes) >= {"unscored_test_patch_test", "fail_to_pass_passes_at_base"}
     assert codes == ["unscored_test_patch_test", "fail_to_pass_passes_at_base",
                      "negative_control_resolved"]
-    assert control.reasons[0].detail == UNSCORED_TEST
+    assert control.reasons[0].detail == UNSCORED_TEST + " (decorated)"
     assert control.reasons[1].detail == FAIL_TO_PASS_AT_BASE
     assert control.reasons[2].half == "no-fix"
 
@@ -319,14 +321,8 @@ def test_the_legacy_boolean_still_means_exactly_what_it_meant():
 
 @pytest.mark.parametrize("path", [_PUBLISHED, _PUBLISHED_DERIVED],
                          ids=["official", "derived"])
-def test_a_rerun_keeps_every_published_key_byte_for_byte(path):
-    """Both published controls are annotated after the run; a re-run must drop nothing.
-
-    The official document carries ten keys, three of which (`scope`,
-    `raw_artifacts_root`, `artifact_sha256`) no run computes; the derived one carries 24,
-    twelve of them the run's own and five of those the profile binding. Rebuilding each
-    from its own run data has to reproduce every one of them, value for value.
-    """
+def test_reassessing_a_control_keeps_annotations_but_not_old_artifact_identities(path):
+    """A new decision may keep annotations; only its own run can supply artifact hashes."""
     with open(path, encoding="utf-8") as handle:
         published = json.load(handle)
     bound = published.get("grading_manifest_bound") is True
@@ -341,14 +337,61 @@ def test_a_rerun_keeps_every_published_key_byte_for_byte(path):
                           reports, binding=binding)
     document = control_document(published, summary, control)
 
-    assert set(published) <= set(document)
-    for key in published:
+    assert "artifact_sha256" not in document
+    assert "raw_artifacts_root" not in document
+    for key in published.keys() - {"artifact_sha256", "raw_artifacts_root"}:
         assert json.dumps(document[key], sort_keys=True) == json.dumps(published[key],
                                                                        sort_keys=True), key
     # Which profile was judged is always stated, on the official document too.
     assert set(_BINDING_KEYS) <= set(document)
     assert document["grading_manifest_bound"] is bound
     assert document["verdict"] == (CONTROLLED if bound else METADATA_INCONSISTENT)
+
+
+def test_a_control_refuses_used_output_before_starting_any_container(tmp_path):
+    """A replay cannot overwrite the logs an existing control's hashes identify."""
+    out = tmp_path / "archived-control"
+    out.mkdir()
+    evidence = {"control.json": b'{"artifact_sha256":{"gold.log":"old-hash"}}\n',
+                "gold.log": b"the previous control's log\n"}
+    for name, content in evidence.items():
+        (out / name).write_bytes(content)
+    script = os.path.join(_REPO, "scripts", "check_te_grading_control.py")
+    completed = subprocess.run(
+        [sys.executable, script, "--grading", "not-read.json", "--instance", "example__example-1",
+         "--out", str(out), "--grader-image", "not-started"],
+        capture_output=True, text=True)
+    assert completed.returncode == 2
+    assert "--out must be empty" in completed.stderr
+    assert {path.name: path.read_bytes() for path in out.iterdir()} == evidence
+
+
+def test_a_control_accepts_a_precreated_empty_directory(tmp_path):
+    from experiments.scripts.check_te_grading_control import prepare_output
+
+    out = tmp_path / "control"
+    out.mkdir()
+    assert prepare_output(out) == out
+    assert list(out.iterdir()) == []
+
+
+def test_new_artifact_hashes_replace_old_proof_when_logs_change(tmp_path):
+    from experiments.scripts.check_te_grading_control import artifact_evidence
+
+    names = ('eval.sh', 'gold.diff', 'probe.diff', 'no-fix.log', 'gold.log', 'reports.json')
+    for name in names:
+        (tmp_path / name).write_bytes(("old " + name).encode())
+    previous = artifact_evidence(tmp_path)
+    (tmp_path / "gold.log").write_bytes(b"new control's log")
+    current = artifact_evidence(tmp_path)
+    assert current["artifact_sha256"]["gold.log"] != previous["artifact_sha256"]["gold.log"]
+    assert "control.json" not in current["artifact_sha256"]  # no self-referential digest
+    summary = run_summary("example__example-1", None, None, None, _reports())
+    summary.update(current)
+    control = decide(_row(), _reports(), _statuses())
+    document = control_document(previous, summary, control)
+    assert document["artifact_sha256"] == current["artifact_sha256"]
+    assert document["raw_artifacts_root"] == str(tmp_path)
 
 
 def test_a_document_is_built_from_nothing_when_the_destination_is_empty():
@@ -428,6 +471,8 @@ def test_the_published_official_profile_is_metadata_inconsistent_unnamed_as_it_i
     assert [reason.code for reason in control.reasons] == [
         "unscored_test_patch_test", "fail_to_pass_passes_at_base", "negative_control_resolved"]
     assert "official" in control.reasons[2].detail
+    # This fixture is committed: the decorated-test contract is checked even without archives.
+    assert control.reasons[0].detail == UNSCORED_TEST + " (decorated)"
 
 
 def test_the_published_derived_profile_is_controlled():
