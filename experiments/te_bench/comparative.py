@@ -38,7 +38,9 @@ from .mechanism_arms import FOUR_ARMS
 __all__ = [
     "PROTOCOL", "CONVERSATIONS_PER_TASK", "PLUGIN", "PLUGIN_LANE_PREFIX", "TRACE",
     "HISTORICAL_CONFIGURATION", "FOUR_ARMS",
-    "ComparativeRefusal", "protocol_fields", "require_selection", "require_protocol", "bind",
+    "ComparativeRefusal", "protocol_fields", "plugin_statement", "require_protocol_name",
+    "require_selection",
+"require_protocol", "bind",
     "require_no_plugin_lane", "require_one_conversation", "require_relay",
     "require_single_attempt", "require_known_terminal", "conversations_in_trace",
     "trace_facts", "terminal_events", "attest_task", "export_trace",
@@ -113,13 +115,45 @@ def protocol_fields():
             "plugin": PLUGIN}
 
 
-# ---- selection ---------------------------------------------------------------------------
-def require_selection(arm, name):
-    """The selected protocol, or a refusal. `name` is the launch's own statement.
+def plugin_statement(configuration=None):
+    """The `versions.plugin` the lane filed under `configuration` states (#157).
 
-    Two refusals, because a launch can be wrong in two ways: a protocol this module does not
-    state (`unknown-protocol`) and an arm the stated protocol does not govern
-    (`protocol-arm`). Neither falls back to a name match on `arm`.
+    The driver's cell, the planner's sweep and the launchers' plan gate ask THIS function, so
+    one plan cannot be authorized on one surface and refused on the next. It exists because a
+    gate that stated nothing left `conforms()` skipping the plan's versions: a document
+    written for another plugin version was approved by the launcher and refused by the first
+    cell -- two answers to the one question #157 requires the three entry points to share.
+
+    `historical-no-plugin` installs no plugin, so its statement is `PLUGIN` ("absent") and no
+    file has a say in it. `historical-host` builds the plugin this checkout packages, which
+    this module cannot read for a lane it only names: its statement is the plan module's
+    "measure the manifest" word, imported there so that word is spelled once. Any other
+    configuration is a refusal -- a lane whose plugin condition nobody stated must not be read
+    as "no constraint", the same distinction the plan makes between absent and unwritten.
+    """
+    from te_harness import campaign_plan
+
+    name = str(configuration or HISTORICAL_CONFIGURATION)
+    if name == PROTOCOL:
+        return PLUGIN
+    if name == HISTORICAL_CONFIGURATION:
+        return campaign_plan.PLUGIN_UNSET
+    raise ComparativeRefusal(
+        f"unknown-configuration: {name!r} is not a lane this module states. It states "
+        f"{PROTOCOL!r}, which runs with no plugin on it, and {HISTORICAL_CONFIGURATION!r}, "
+        f"which builds the plugin this checkout packages. A lane whose plugin condition "
+        f"nobody states cannot be asked about a plan's versions.plugin, and an unknown "
+        f"state is not the same answer as 'no constraint'.",
+        code="unknown-configuration")
+
+
+# ---- selection ---------------------------------------------------------------------------
+def require_protocol_name(name):
+    """The protocol called `name`, or a refusal: this module states exactly one.
+
+    The name lives here so a second caller -- the driver's `lane_configuration` -- cannot
+    accept a truthy string as a protocol. `PROTOCOL` is a lane identity in the qualification
+    matrix, so a near-miss spelling files a run under a lane that does not exist.
     """
     if str(name or "") != PROTOCOL:
         raise ComparativeRefusal(
@@ -128,6 +162,17 @@ def require_selection(arm, name):
             f"task, no plugin on the lane. A different protocol needs its own statement and its "
             f"own proof -- not a spelling this module silently accepts.",
             code="unknown-protocol")
+    return PROTOCOL
+
+
+def require_selection(arm, name):
+    """The selected protocol, or a refusal. `name` is the launch's own statement.
+
+    Two refusals, because a launch can be wrong in two ways: a protocol this module does not
+    state (`unknown-protocol`) and an arm the stated protocol does not govern
+    (`protocol-arm`). Neither falls back to a name match on `arm`.
+    """
+    require_protocol_name(name)
     if arm not in FOUR_ARMS:
         raise ComparativeRefusal(
             f"protocol-arm: {arm!r} is not one of the four arms the comparative benchmark "

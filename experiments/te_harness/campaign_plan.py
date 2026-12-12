@@ -766,8 +766,11 @@ def conforms(document, arms=(), seeds=(), repository="", conversations=None,
     `plugin` is the LANE's state, not this checkout's: `NO_PLUGIN` for a lane that installs
     no plugin (#154 spells it the same way), a version for one that does, and
     `PLUGIN_UNSET` -- the default -- for the lane that builds this checkout's plugin, the one
-    case in which a manifest is read at all. `""` states nothing, so nothing is compared
-    (the CLI's default: it is not a launcher and asks no lane a question).
+    case in which a manifest is read at all. `""` states nothing, so nothing is compared: the
+    CLI's default, for a reader asking the verdict alone. Every launcher states its lane
+    instead (`_env.sh::te_lane_plugin` relays `comparative.plugin_statement`), because an
+    unasked version is not a satisfied one -- and the driver and the planner ask the same
+    function, so the three entry points cannot put two questions to one document.
     """
     reasons = []
     planned_arms = list(_scope_arms(document) or ())

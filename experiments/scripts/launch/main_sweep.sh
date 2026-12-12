@@ -124,13 +124,8 @@ ON_FAIL="${ON_FAIL:-continue}"
 # would be the second answer this ticket forbids.
 CAMPAIGN_PLAN_ARGS=()
 [[ -n "${CAMPAIGN_PLAN:-}" ]] && CAMPAIGN_PLAN_ARGS=(--campaign-plan "$CAMPAIGN_PLAN")
-MODE="${MODE:-campaign}"
-case "$MODE" in
-  campaign)     DEVELOPMENT_ARGS=(); QUAL_MODE="--campaign"; PLAN_MODE="--campaign" ;;
-  development)  DEVELOPMENT_ARGS=(--development); QUAL_MODE="--development"
-                PLAN_MODE="--development" ;;
-  *) echo "!! MODE='$MODE' is not a launch mode (campaign|development)" >&2; exit 2 ;;
-esac
+# The mode is decided once, in `_env.sh`, and every gate below reads that answer.
+te_launch_mode
 
 case "$DOMAIN" in
   swebench) TASKS_FILE="${TASKS_FILE:-${TOKENECONOMIZER_SWEBENCH_TASKS:-}}" ;;
@@ -246,16 +241,9 @@ if ((${#PLAN[@]})); then
   PLAN_SCOPE_ARGS=(--arms "${PLAN_ARMS[@]}" --seeds "${PLAN_SEEDS[@]}"
                    --repository "${PLAN_REPOS[@]}")
 fi
-# `--seeds`/`--repository` take a list; `--arms` takes the cell names. A DRYRUN prints the
-# verdict instead of dying on it: it spends nothing, and "visible before any campaign" means
-# visible, not silent. The stub is not a campaign either -- it makes no paid call to authorize.
-if [[ "$MODE" == development ]]; then
-  te_check_campaign_plan --development
-elif [[ "${DRYRUN:-0}" == "1" ]]; then
-  te_check_campaign_plan --report-only "${PLAN_SCOPE_ARGS[@]}"
-elif [[ "$RUNNER" != "stub" ]]; then
-  te_check_campaign_plan "$PLAN_MODE" "${PLAN_SCOPE_ARGS[@]}" || exit 2
-fi
+# `--seeds`/`--repository` take a list; `--arms` takes the cell names, and the plan gate is
+# `_env.sh`'s -- one copy, so this launcher and `codex_ab.sh` cannot answer differently.
+te_campaign_plan_gate "$PLAN_MODE" "${PLAN_SCOPE_ARGS[@]}"
 
 # Credentials preflight (and the loud synthetic-run warning when RUNNER=stub).
 te_check_routing "$AGENT"

@@ -18,12 +18,19 @@ import sys
 import urllib.error
 import urllib.request
 
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / 'experiments'), str(ROOT)]
+
+# The two pinned exports are attested by the library that reads them for the calibration, so
+# their digests (and the dataset revisions they came from) have exactly one home:
+# `te_harness/pinned_exports.py`. One-way: `te_harness` never imports from `scripts/`.
+from te_harness.pinned_exports import (FULL_ROWS_SHA, PINNED_EXPORTS,  # noqa: E402
+                                       VERIFIED_ROWS_SHA, canonical_sha256)
+
 CL_REV = "74a38a90baace25635f3827ee2f98caff24b3768"
 CL_SHA = "91bc39a769b6218419bd44308650e5d2c846ecd3e6f7a6c086f74a37b6db90f7"
-HF_REV = "c104f840cc67f8b6eec6f759ebc8b2693d585d4a"
-VERIFIED_ROWS_SHA = "e1b70254514c107a92a37514ee94faae646baed60f97bd535097bb910d042df5"
-FULL_REV = "e48e2bd1e9fecd5bbd641e9414ac59da9f2e69f6"
-FULL_ROWS_SHA = "aee12e480114895142b1697d94d3aec0feeb3510516965231c79f8bf57ca01ff"
+HF_REV = PINNED_EXPORTS["te-cl-verified.json"]["revision"]
+FULL_REV = PINNED_EXPORTS["te-historical-full.json"]["revision"]
 
 
 def sha(data):
@@ -89,13 +96,11 @@ def main():
         raise SystemExit('Curriculum bytes differ from pinned source')
     curriculum = json.loads(raw)
     verified_rows = json.loads(args.verified.read_text())
-    canonical = json.dumps(verified_rows, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
-    if sha(canonical) != VERIFIED_ROWS_SHA:
+    if canonical_sha256(verified_rows) != VERIFIED_ROWS_SHA:
         raise SystemExit('Verified rows differ from pinned Parquet export')
     verified = {r['instance_id']: r for r in verified_rows}
     full_rows = json.loads(args.full.read_text())
-    canonical = json.dumps(full_rows, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
-    if sha(canonical) != FULL_ROWS_SHA:
+    if canonical_sha256(full_rows) != FULL_ROWS_SHA:
         raise SystemExit('Full SWE-bench rows differ from pinned Parquet export')
     full = {r['instance_id']: r for r in full_rows}
     historical = json.loads(args.historical.read_text())

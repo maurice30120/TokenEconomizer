@@ -95,12 +95,18 @@ et ne les recopie pas.
   **Valid Series / Total Known Spend** — « *The two cost bases a report keeps apart. The Valid
   Series sums the reached, graded, usage-complete rows of the compared trajectory, and is the only
   figure two arms are comparable on.* »
+  Les trois termes que ce chantier a rendus de premier ordre — **Lane**, **Campaign** et
+  **Development Run** — y sont définis depuis le 11 décembre 2026, et c'est là qu'ils font foi :
+  la section suivante donne leurs **commandes**, elle ne les redéfinit pas.
   Les noms des quatre bras ne sont pas du vocabulaire mais des données : leur orthographe et leur
   ordre viennent de `docs/benchmark/te-workload-136/manifest.json` → `arms`.
 
 ## Les deux modes, avec une commande chacun (#157)
 
-**Campagne — le défaut, strict.** Le mode est `campaign` tant qu'on ne demande pas l'autre. La
+Les modes eux-mêmes sont [`GLOSSARY.md`](../../GLOSSARY.md) → **Campaign** et **Development
+Run** ; cette section ne donne que les commandes et ce qu'elles garantissent ici.
+
+**`campaign` — le défaut, strict.** Le mode est `campaign` tant qu'on ne demande pas l'autre. La
 voie doit être qualifiée pour une campagne, et le plan préalable doit couvrir les cellules : un
 plan absent, incomplet, incohérent ou refusé arrête l'exécution **avant** la création ou l'import
 d'un runner, donc avant tout appel modèle. Aucune voie n'est qualifiée pour une campagne
@@ -113,7 +119,7 @@ PYTHONPATH=experiments:. python3 experiments/scripts/run_experiment.py \
   --runner te_harness.swebench:make_runner
 ```
 
-**Développement — explicite.** `--development` exerce une combinaison non qualifiée, y compris un
+**`development` — explicite.** `--development` exerce une combinaison non qualifiée, y compris un
 runner historique choisi exprès. L'avertissement précède l'exécution : la voie, le code et le
 motif de la matrice, et le fait que l'essai n'est pas une qualification Docker. Aucun repli sur
 l'hôte, aucune substitution de runner. Les résultats vont sous `<bras>--development`, chaque ligne
@@ -128,7 +134,8 @@ PYTHONPATH=experiments:. python3 experiments/scripts/run_experiment.py \
 ```
 
 Un lancement complet prend le même mode (`MODE=campaign` par défaut, `MODE=development` pour
-l'essai), et `DRYRUN=1` affiche les deux verdicts sans autoriser de campagne. Le balayage
+l'essai) et le décide une seule fois, dans `experiments/scripts/launch/_env.sh` ; `DRYRUN=1`
+affiche les deux verdicts sans autoriser de campagne. Le balayage
 ci-dessous est un essai de développement, jamais une mesure publiable :
 
 ```bash

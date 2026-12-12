@@ -16,12 +16,13 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'experiments'), str(ROOT)]
 
-from scripts.inventory_swebench_cl import VERIFIED_ROWS_SHA, FULL_ROWS_SHA  # noqa: E402
+# One home for the two pinned digests, in the library that reads the same exports for the
+# calibration audit; `te_harness` never imports from `scripts/`. `digest` is that module's
+# canonical serialisation under the name this script's callers already import.
+from te_harness.pinned_exports import (FULL_ROWS_SHA, VERIFIED_ROWS_SHA,  # noqa: E402
+                                       canonical_sha256)
 
-
-def digest(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'),
-                                     ensure_ascii=False).encode()).hexdigest()
+digest = canonical_sha256
 
 
 def load_rows(path, expected):
