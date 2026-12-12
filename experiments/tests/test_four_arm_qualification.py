@@ -780,3 +780,130 @@ def test_the_document_says_the_mode_it_actually_ran_in(tmp_path):
                                    execute=lambda cell, pending: None, probe=Recorder(),
                                    echo=False)
     assert development["mode"] == "development"
+
+
+# --- the short technical sequence, and images attested one task at a time -------------------
+
+def test_a_window_is_the_repo_s_first_consecutive_tasks_and_nothing_after_them(tmp_path):
+    """#159's arbitration: a short sequence, consecutive, from one repo -- not a sample."""
+    tasks = [("django__django-7530", "django/django"),
+             ("django__django-10097", "django/django"),
+             ("django__django-10554", "django/django"),
+             ("django__django-10880", "django/django")]
+    manifest, workload = _documents(tasks, seeds=[0])
+    selection = qualification.load_selection(_write(tmp_path / "m.json", manifest),
+                                            _write(tmp_path / "w.json", workload))
+    seen = []
+
+    def executor(cell, pending):
+        seen.append(list(pending))
+        cell_root = tmp_path / "results" / cell.arm / f"{cell.repo_tag}_s{cell.seed}"
+        for instance in pending:
+            _graded_task(cell_root, instance, arm=cell.arm)
+
+    document = qualification.run(
+        selection, str(tmp_path / "state"), str(tmp_path / "results"),
+        arms=["baseline"], seeds=[0], window=2, cycles=2, execute=executor,
+        probe=Recorder(present=[qualification.image_for(instance) for instance, _ in tasks]),
+        echo=False)
+    assert seen == [["django__django-7530"], ["django__django-10097"]]
+    state = qualification.RunState.load(
+        os.path.join(str(tmp_path / "state"), "baseline", "django_s0.json"))
+    assert state.document["task_order"] == ["django__django-7530", "django__django-10097"]
+    assert document["window"] == 2 and document["scope"] == "technical-short"
+    assert document["totals"]["task_cells"] == 2
+
+
+def test_a_task_whose_image_is_absent_stays_pending_while_its_neighbours_run(tmp_path):
+    """Progressive attestation: one absent image must not refuse the whole cell's work."""
+    tasks = [("django__django-7530", "django/django"),
+             ("django__django-10097", "django/django")]
+    manifest, workload = _documents(tasks, seeds=[0])
+    selection = qualification.load_selection(_write(tmp_path / "m.json", manifest),
+                                            _write(tmp_path / "w.json", workload))
+    held = qualification.image_for("django__django-7530")
+    calls = []
+
+    def executor(cell, pending):
+        calls.append(list(pending))
+        cell_root = tmp_path / "results" / cell.arm / f"{cell.repo_tag}_s{cell.seed}"
+        for instance in pending:
+            _graded_task(cell_root, instance, arm=cell.arm)
+
+    document = qualification.run(
+        selection, str(tmp_path / "state"), str(tmp_path / "results"),
+        arms=["baseline"], seeds=[0], execute=executor,
+        probe=Recorder(present=[held]), echo=False)
+    assert calls == [["django__django-7530"]]
+    cell = document["cells"][0]
+    assert cell["verdict"] == "insufficient_evidence"
+    assert cell["missing_images"] == ["django__django-10097"]
+    assert "1 of 2 image(s) are not present locally" in cell["reason"]
+    state = qualification.RunState.load(
+        os.path.join(str(tmp_path / "state"), "baseline", "django_s0.json"))
+    absent = state.task("django__django-10097")
+    assert absent["state"] == "pending" and absent["reason"] == "insufficient_evidence"
+    # The task that ran is graded and executed; the absent one is the only hole.
+    assert state.task("django__django-7530")["state"] == "executed"
+    assert document["totals"]["task_cells_executed"] == 0
+
+
+def _qualified_cells(repos=("django/django",), seeds=(0,)):
+    return [{"key": f"{arm}/{repo.split('/')[-1]}_s{seed}", "arm": arm, "repo": repo,
+             "seed": seed, "verdict": "executed",
+             "grading": {"t": {"graded": True, "by": "official", "resolved": True}},
+             "delivery": {"later_tasks": 1, "later_delivered": 1}}
+            for seed in seeds for repo in repos for arm in qualification.ARMS]
+
+
+def test_a_short_window_of_one_repo_can_be_technically_qualified(tmp_path):
+    """The two verdicts are separate: the machinery passes, the campaign does not."""
+    tasks = [("django__django-7530", "django/django"),
+             ("django__django-10097", "django/django"),
+             ("django__django-10554", "django/django"),
+             ("django__django-10880", "django/django"),
+             ("django__django-11088", "django/django")]
+    manifest, workload = _documents(tasks, seeds=[0])
+    selection = qualification.load_selection(_write(tmp_path / "m.json", manifest),
+                                            _write(tmp_path / "w.json", workload))
+
+    def executor(cell, pending):
+        cell_root = tmp_path / "results" / cell.arm / f"{cell.repo_tag}_s{cell.seed}"
+        for index, instance in enumerate(pending):
+            _graded_task(cell_root, instance, arm=cell.arm,
+                         cards_injected=1 if index else 0,
+                         knowledge_injected_chars=90 if index else 0)
+
+    document = qualification.run(
+        selection, str(tmp_path / "state"), str(tmp_path / "results"), seeds=[0],
+        window=4, cycles=2, execute=executor,
+        probe=Recorder(present=[qualification.image_for(instance) for instance, _ in tasks]),
+        echo=False)
+    assert document["technical_qualified"] is True, document["technical_reasons"]
+    assert document["technical_reasons"] == []
+    assert document["campaign_qualified"] is False
+    assert [reason["code"] for reason in document["campaign_reasons"]] == ["short-window"]
+
+
+def test_the_campaign_claim_and_the_technical_one_are_answered_separately():
+    """A run that is not a short window cannot be called a technical qualification."""
+    qualified, reasons = qualification.technical_qualification(
+        _qualified_cells(), window=0, cycles=2, missing=())
+    assert qualified is False
+    assert [reason["code"] for reason in reasons] == ["no-window"]
+
+    qualified, reasons = qualification.technical_qualification(
+        _qualified_cells(seeds=(0, 1)), window=10, cycles=2, missing=())
+    assert qualified is False
+    assert [reason["code"] for reason in reasons] == ["several-seeds"]
+
+    qualified, reasons = qualification.technical_qualification(
+        _qualified_cells(repos=("django/django", "sympy/sympy")), window=10, cycles=2,
+        missing=())
+    assert qualified is False
+    assert "not-one-repo" in [reason["code"] for reason in reasons]
+
+    qualified, reasons = qualification.technical_qualification(
+        _qualified_cells(), window=10, cycles=1, missing=())
+    assert qualified is False
+    assert [reason["code"] for reason in reasons] == ["single-cycle"]

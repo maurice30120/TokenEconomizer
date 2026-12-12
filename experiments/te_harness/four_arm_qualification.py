@@ -61,7 +61,7 @@ __all__ = [
     "load_selection", "require_agreement", "image_preflight", "cells",
     "account_conversations", "require_code_reset", "driver_command", "run",
     "read_grading", "cycle_windows", "delivery_counts", "grading_summary", "campaign_verdict",
-    "cell_verdict", "render", "write", "main",
+    "technical_qualification", "cell_verdict", "render", "write", "main",
 ]
 
 SCHEMA = 1
@@ -846,6 +846,15 @@ def cell_verdict(state, expected, accounting, delivery=None):
             "detail": (f"{delivery['later_tasks']} task(s) sit in a later cycle and none shows "
                        f"a card delivered: the later-delivery path #159 asks for was not "
                        f"exercised, and a cycle that delivered nothing is not evidence of one")})
+    for instance in expected:
+        entry = state.task(instance)
+        if entry.get("state") not in TERMINAL_TASK_STATES and entry.get("reason"):
+            # Pending *with a recorded reason* is a fact, not a hole: the image was absent and
+            # nothing was spent, so a later invocation may still prepare it and resume. It is
+            # still not an executed task, and the cell cannot pass with it in the list.
+            found.append({"instance_id": instance,
+                          "code": entry.get("reason") or "unattempted",
+                          "detail": entry.get("detail") or ""})
     unique, codes = [], set()
     for refusal in sorted(found, key=lambda item: (str(item.get("code")),
                                                    str(item.get("instance_id")))):
@@ -855,7 +864,8 @@ def cell_verdict(state, expected, accounting, delivery=None):
         codes.add(key)
         unique.append(refusal)
     unexplained = [instance for instance in expected
-                   if state.task(instance).get("state") not in TERMINAL_TASK_STATES]
+                   if state.task(instance).get("state") not in TERMINAL_TASK_STATES
+                   and not state.task(instance).get("reason")]
     if unexplained:
         # Neither finished nor refused: the state cannot say what happened to these, and a
         # cell that cannot say is not a cell that succeeded.
@@ -881,7 +891,74 @@ def grading_summary(documents_):
     }
 
 
-def campaign_verdict(documents_, missing=(), development=False, cycles=1, campaign_cells=None):
+def technical_qualification(documents_, window=0, cycles=1, missing=()):
+    """Whether this run qualifies the *machinery* on a short consecutive sequence (#159).
+
+    The arbitration of 11 December 2026 separates two claims. A technical qualification is one
+    repo, four arms, seed 0, several cycles over a consecutive prefix of that repo's frozen
+    order, every task graded from its own row. The 277-task campaign is the other claim, and
+    `campaign_verdict` owns it. Answering them in one function would let a ten-task run wear
+    the campaign's name, which is exactly the confusion the arbitration forbids.
+    """
+    reasons = []
+
+    def refuse(code, detail):
+        reasons.append({"code": code, "detail": detail})
+
+    repos = sorted({cell.get("repo") for cell in documents_})
+    arms = {cell.get("arm") for cell in documents_}
+    seeds = {cell.get("seed") for cell in documents_}
+    if not window:
+        refuse("no-window",
+               "a technical qualification is a short consecutive sequence of one repo's tasks "
+               "(`--tasks N`); the 277-task selection is the campaign, not this")
+    if len(repos) != 1:
+        refuse("not-one-repo",
+               f"this run covers {len(repos)} repo(s) ({_named(repos)}); the short "
+               f"qualification asks for one, whose prefix is consecutive by construction")
+    if set(arms) != set(ARMS):
+        refuse("not-four-arms",
+               f"this run covers {len(arms)} arm(s) ({_named(sorted(arms))}); #159 asks for "
+               f"the four arms `te_bench.mechanism_arms.FOUR_ARMS` names")
+    if len(seeds) != 1:
+        refuse("several-seeds",
+               f"this run covers {len(seeds)} seed(s); the short qualification is one seed, "
+               f"and the three-seed sweep belongs to the campaign")
+    if int(cycles) < 2:
+        refuse("single-cycle",
+               f"the run made {int(cycles)} cycle(s); a later cycle is the only place a "
+               f"delivery can be measured")
+    if missing:
+        refuse("images-absent",
+               f"{len(missing)} task image(s) are not present locally ({_named(list(missing))}); "
+               f"they were not attempted, so the sequence is not complete")
+    refused = [cell for cell in documents_ if cell.get("verdict") != "executed"]
+    if refused:
+        refuse("cells-not-executed",
+               f"{len(refused)} of {len(documents_)} cell(s) are not executed "
+               f"({_named([cell.get('key', '') for cell in refused])})")
+    summary = grading_summary(documents_)
+    if not summary["tasks_read"] or summary["ungraded"]:
+        refuse("grading",
+               f"{summary['tasks_read']} executed task(s) were read for a grading verdict and "
+               f"{summary['ungraded']} carry none: a task nobody graded is unresolved, not "
+               f"resolved")
+    if summary["graded_by_official_grader"] != summary["graded"]:
+        refuse("graded-by-official-grader",
+               f"{summary['graded'] - summary['graded_by_official_grader']} of "
+               f"{summary['graded']} graded task(s) carry a stated verdict rather than the "
+               f"official grader's eval report")
+    delivered = sum(int((cell.get("delivery") or {}).get("later_delivered") or 0)
+                    for cell in documents_)
+    if not delivered:
+        refuse("later-delivery",
+               "no task of a later cycle shows a card delivered: the later-delivery path was "
+               "not exercised, and a cycle that delivered nothing is not evidence of one")
+    return (not reasons), reasons
+
+
+def campaign_verdict(documents_, missing=(), development=False, cycles=1, campaign_cells=None,
+                     window=0):
     """Whether this run may be called a qualified campaign, and why not when it may not.
 
     This is the whole of the "no-go" (#159): it is a list of the evidence that is absent, so
@@ -894,6 +971,11 @@ def campaign_verdict(documents_, missing=(), development=False, cycles=1, campai
     def refuse(code, detail):
         reasons.append({"code": code, "detail": detail})
 
+    if window:
+        refuse("short-window",
+               f"this run covers the first {int(window)} task(s) of each selected repo: a "
+               f"qualified campaign is the whole frozen selection, and #159's short sequence "
+               f"is a technical qualification reported under `technical_qualified`")
     if development:
         refuse("development-mode",
                "the run was made in #157's development mode, which exercises a lane and does "
@@ -938,12 +1020,19 @@ def campaign_verdict(documents_, missing=(), development=False, cycles=1, campai
 def run(selection, state_root, results_root, tasks_file=None, execute=None, probe=None,
         arms=None, seeds=None, repos=None, limit=0, agent="claude",
         runner="te_harness.swebench:make_runner", model="agent", echo=True,
-        development=False, cycles=1, read_row=None):
+        development=False, cycles=1, read_row=None, window=0):
     """Plan the campaign, preflight it, then resume every cell as far as it can go.
 
     Returns the run document. Nothing in it is estimated: a cell is `executed` only when the
     selection's every task in it is `executed`, graded from its own row, and a cell that
     cannot be attempted carries the instance ids that stopped it.
+
+    `window` narrows each selected repo to its first N tasks **in the frozen order** -- the
+    short consecutive sequence #159's arbitration asks for (one repo, four arms, seed 0).
+    Images are admitted one task at a time: a task whose image is absent stays `pending` with
+    its reason recorded, and its neighbours run. That is the difference between "prepare and
+    attest progressively" and "refuse the whole cell because one image is missing"; the cell
+    still cannot report `executed` while one of its tasks was never attempted.
     """
     chosen = cells(selection, arms=arms, repos=repos, seeds=seeds)
     if limit:
@@ -964,8 +1053,18 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
         """
         return results_cell_dir(results_root, cell)
 
+    def expected_tasks(cell):
+        """The cell's tasks: the repo's frozen order, cut to the short window when asked.
+
+        Cutting a prefix keeps the sequence consecutive, which is what makes several cycles
+        comparable to the campaign's: the manifest's order is the only order in which a task
+        can sit "later" than another.
+        """
+        tasks = selection.tasks_of(cell.repo)
+        return tasks[:int(window)] if window else tasks
+
     for cell in chosen:
-        expected = selection.tasks_of(cell.repo)
+        expected = expected_tasks(cell)
         state = RunState.load(os.path.join(state_root, cell.arm,
                                            f"{cell.repo_tag}_s{cell.seed}.json"))
         state.document.setdefault("arm", cell.arm)
@@ -997,17 +1096,28 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
             preflight = image_preflight(selection, probe=probe, instances=pending)
             preflights[cell.key] = preflight.as_document()
             if preflight.missing:
-                for instance in pending:
-                    state.record(instance, "pending", reason="insufficient_evidence")
-                state.document["verdict"] = "insufficient_evidence"
+                # Progressive attestation: a task whose image is absent spends nothing and is
+                # recorded as such, so a later invocation can prepare that image and resume it.
+                # Its neighbours in the same cell are still attempted -- the cell, not the
+                # task, is the unit that may not report `executed` with a hole in it.
+                for instance in preflight.missing_ids:
+                    state.record(instance, "pending", reason="insufficient_evidence",
+                                 detail=("the task image is not present locally; `docker run` "
+                                         "would pull it, so nothing was attempted"))
                 state.save()
-                cell_document.update(
-                    verdict="insufficient_evidence",
-                    reason=_missing_reason(preflight),
-                    missing_images=preflight.missing_ids)
-                continue
-            for index, window in enumerate(cycle_windows(expected, cycles)):
-                work = [instance for instance in window if instance in set(pending)]
+                cell_document["missing_images"] = list(preflight.missing_ids)
+                if len(preflight.missing) == len(pending):
+                    state.document["verdict"] = "insufficient_evidence"
+                    state.save()
+                    cell_document.update(
+                        verdict="insufficient_evidence",
+                        reason=_missing_reason(preflight))
+                    continue
+                pending = [instance for instance in pending
+                           if instance not in set(preflight.missing_ids)]
+                cell_document["reason"] = _missing_reason(preflight)
+            for index, window_ in enumerate(cycle_windows(expected, cycles)):
+                work = [instance for instance in window_ if instance in set(pending)]
                 if not work:
                     continue
                 executor(cell, work)
@@ -1056,7 +1166,8 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
                                  reason=str(refusal), code=refusal.code,
                                  missing_images=refusal.missing)
     return _document(selection, planned, preflights, state_root, results_root,
-                     tasks_file, execute is None, development=development, cycles=cycles)
+                     tasks_file, execute is None, development=development, cycles=cycles,
+                     window=window)
 
 
 def _missing_reason(preflight):
@@ -1091,14 +1202,23 @@ def results_cell_dir(results_root, cell):
 
 
 def _document(selection, documents_, preflights, state_root, results_root, tasks_file,
-              real, development=False, cycles=1):
+              real, development=False, cycles=1, window=0):
     executed = [cell for cell in documents_ if cell.get("verdict") == "executed"]
     refused = [cell for cell in documents_ if cell.get("verdict") != "executed"]
     missing = sorted({instance for document in refused
                       for instance in (document.get("missing_images") or [])})
     campaign_cells = (len(selection.repos) * len(selection.arms) * len(selection.seeds))
     qualified, reasons = campaign_verdict(documents_, missing, development, cycles,
-                                          campaign_cells=campaign_cells)
+                                          campaign_cells=campaign_cells, window=window)
+    technical, technical_reasons = technical_qualification(documents_, window=window,
+                                                           cycles=cycles, missing=missing)
+    # The tasks THIS run asked about: the campaign's 277, or the short window's prefix. The
+    # preflight is per task, so its `required` must count the tasks of the run, never the
+    # reference selection -- reading 277 there while ten ran would be a wrong denominator.
+    scoped = []
+    for repo in sorted({cell.get("repo") for cell in documents_}):
+        tasks = selection.tasks_of(repo)
+        scoped.extend(tasks[:int(window)] if window else tasks)
     # The scope of THIS run, counted from the cells it planned: 72 cells over the six repos is
     # the campaign's 3324 task-cells, and a narrower run reports its own smaller number rather
     # than the campaign's.
@@ -1108,9 +1228,13 @@ def _document(selection, documents_, preflights, state_root, results_root, tasks
         "ticket": 159,
         "lane": comparative.PROTOCOL,
         "mode": "development" if development else "campaign",
+        "scope": "campaign" if not window else "technical-short",
+        "window": int(window),
         "cycles": int(cycles),
         "campaign_qualified": qualified,
         "campaign_reasons": reasons,
+        "technical_qualified": technical,
+        "technical_reasons": technical_reasons,
         "selection": selection.as_document(),
         "state_root": _display(state_root),
         "results_root": _display(results_root),
@@ -1124,8 +1248,8 @@ def _document(selection, documents_, preflights, state_root, results_root, tasks
             "probe": (next(iter(preflights.values()), {}) or {}).get("probe", ""),
             "docker": (next(iter(preflights.values()), {}) or {}).get("docker", ""),
             "cells_preflighted": len(preflights),
-            "required": len(selection.order),
-            "present": len(set(selection.order) - set(missing)),
+            "required": len(scoped),
+            "present": len(set(scoped) - set(missing)),
             "missing": len(set(missing)),
         },
         "grading": grading_summary(documents_),
@@ -1139,10 +1263,12 @@ def _document(selection, documents_, preflights, state_root, results_root, tasks
         },
         "verdict": "executed" if not refused else "insufficient_evidence",
         "missing_instance_ids": missing,
-        "note": ("a run is a qualification only when `campaign_qualified` is true; it is "
-                 "false today and `campaign_reasons` names every missing piece of evidence. "
-                 "In development mode the driver marks every row qualification=development "
-                 "and the report keeps those rows out of the official aggregate"),
+        "note": ("`campaign_qualified` is the campaign's claim and `technical_qualified` the "
+                 "short sequence's; neither implies the other, and no run qualifies a lane by "
+                 "itself. `campaign_reasons` and `technical_reasons` name every missing piece "
+                 "of evidence. In development mode the driver marks every row "
+                 "qualification=development and the report keeps those rows out of the "
+                 "official aggregate"),
     }
 
 
@@ -1165,6 +1291,9 @@ def main(argv=None):
     parser.add_argument("--seed", action="append", type=int, default=None)
     parser.add_argument("--repo", action="append", default=None)
     parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument("--tasks", type=int, default=0,
+                        help="first N consecutive tasks of each selected repo, in the frozen "
+                             "order: the short technical sequence of #159, not the campaign")
     parser.add_argument("--agent", default="claude")
     parser.add_argument("--runner", default="te_harness.swebench:make_runner")
     parser.add_argument("--model", default="agent")
@@ -1193,7 +1322,7 @@ def main(argv=None):
                        arms=args.arm, seeds=args.seed, repos=args.repo,
                        limit=args.limit, agent=args.agent, runner=args.runner,
                        development=args.development, cycles=args.cycles,
-                       execute=lambda cell, pending: None)
+                       window=args.tasks, execute=lambda cell, pending: None)
         document["executor"] = "none (dry run: nothing was attempted)"
         document["dry_run"] = True
         write(out, document)
@@ -1204,7 +1333,7 @@ def main(argv=None):
     document = run(selection, args.state_root, args.results_root, tasks_file=args.tasks_file,
                    arms=args.arm, seeds=args.seed, repos=args.repo, limit=args.limit,
                    agent=args.agent, runner=args.runner, model=args.model,
-                   development=args.development, cycles=args.cycles)
+                   development=args.development, cycles=args.cycles, window=args.tasks)
     if args.out:
         write(args.out, document)
     print(render(document))
