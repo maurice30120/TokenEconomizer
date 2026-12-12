@@ -984,3 +984,22 @@ def _replace_second(default, second):
         calls["n"] += 1
         return (second if calls["n"] == 2 else default)(ws)
     return steps
+
+
+def test_a_call_no_attested_tree_answers_to_says_so_on_the_row(tmp_path):
+    """A call whose tree this host cannot open proves nothing, and must say that (#174).
+
+    Answering `{}` and nothing else is what let a measured arm report 78 hook calls, one
+    injectable entry and zero delivered characters with no reason anywhere on the row: silence
+    there reads exactly like "no Knowledge covers this call", which is a finding, not a fault.
+    """
+    from te_bench.arms import ARMS
+    from te_bench.knowledge_stage import KnowledgeStage
+
+    stage = KnowledgeStage(ARMS["knowledge-only"].cfg().knowledge, "django/django",
+                           str(tmp_path / "cell"), fresh=True, runner=None,
+                           optimizer_model="agent", agent="vibe")
+    assert stage.after_tool("bash", {"command": "cat nope.py"}, "", workspace="/nowhere",
+                            ok=True) == ""
+    assert "the call reports '/nowhere'" in stage.invalid
+    assert "not a directory" in stage.invalid
