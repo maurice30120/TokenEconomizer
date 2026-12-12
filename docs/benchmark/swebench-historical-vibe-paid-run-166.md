@@ -54,8 +54,35 @@ Spent on the whole exercise, including the passes Docker killed and the cells re
 
 The Knowledge arm delivered **nothing**: `knowledge_injected_chars` is 0 on all ten tasks,
 the series' state ends with `facts: {}`, `extractors: {}`, `opt_tokens: 0.0` and
-`last_propose: 10`. The proposer never called the model, so no card existed and none could
-be injected. The arm ran as a baseline with the relay attached.
+`last_propose: 10`. The arm ran as a baseline with the relay attached.
+
+**And the proposer never ran.** `last_propose` advanced to 10 while `opt_tokens` stayed at 0
+is the fingerprint: `distiller._maybe_propose` swallows the side call's exception, advances the
+tick, and returns. The call it swallowed was this lane's own transport bug (#170): the
+mechanisms run their proposer on the HOST, and `optimizer_call` handed it `self.vibe` — the
+**Linux** tree the task container needs, which this host cannot execute:
+
+```console
+$ /path/to/vibe-linux/bin/vibe --version
+zsh: exec format error
+```
+
+One binary cannot serve both sides. It is now resolved apart (`TE_VIBE_HOST_BIN`, else the host
+install), and a tick whose call dies records *why* on the row (`knowledge.proposer_failure`)
+instead of reading as a mechanism with nothing to say.
+
+The delivery seam itself was never the problem: it works off the call's TEXT, whatever the
+tool. On the real command this run issued (`cat django/core/validators.py | sed -n '1,120p'`),
+the matcher finds no mention with no Knowledge, and exactly one the moment a card covers that
+file:
+
+```console
+no Knowledge                    -> 0 mentions
+a card covering validators.py   -> 1 mention ('validators.py', 'django/core/validators.py', 2, 'file')
+```
+
+So a `cat` in a shell would have delivered; there was simply nothing to deliver, because
+nothing had ever been learned.
 
 The difference is therefore the trajectory variance of one agent on these tasks, and it is
 large enough to swallow any effect of this size:
@@ -65,11 +92,8 @@ large enough to swallow any effect of this size:
   `django__django-7530` in `knowledge-only` took **1 207 509 tokens / 39 turns** on the first
   pass and **607 603 tokens / 23 turns** on the second, with nothing delivered in either.
 
-Why nothing recurred: the proposer only sees **recurrent** new code (ADR-0003), and these ten
-Django issues touch different files (`validators.py`, `migrations/…`, `forms/…`). A mechanism
-built to hand back what a repository keeps asking for has nothing to say about ten unrelated
-issues. Measuring it needs a window where the same code returns — the SWE-Bench-CL
-curriculum, or a later cycle over the same repository.
+When the transport is fixed and a window does produce facts, the same page has to be rewritten:
+**this run measures the lane, not the mechanism**.
 
 ## What this is
 
