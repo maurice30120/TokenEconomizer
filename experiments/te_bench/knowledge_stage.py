@@ -692,6 +692,11 @@ class KnowledgeStage(Stage):
             # one shared call's cost is charged to `optimizer_tokens` (see the stream row's
             # `shared_proposer`, which carries the number and the per-kind counts).
             out["shared_proposer"] = {"charged_to": self.shared.charged_to}
+        # A tick whose side call raised says WHY: a proposer that never ran must not read as a
+        # mechanism with nothing to propose (issue #170).
+        failure = getattr(self.knowledge, "last_propose_failure", "")
+        if failure:
+            out["proposer_failure"] = failure
         if self.invalid:
             out["invalid"] = self.invalid
         if getattr(self, "skipped", None):

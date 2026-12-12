@@ -599,6 +599,9 @@ class Distiller(Forgetting):
         self.model = model
         self.opt_tokens = 0.0           # cumulative effective proposer cost
         self.last_propose = -1
+        # Why the last tick produced nothing, when it raised (issue #170): a side call
+        # that dies must not read as a mechanism with nothing to say.
+        self.last_propose_failure = ""
         self.extractors = {}            # name -> Extractor
         self.raw_window = []            # bounded recent [(cmd,out)] per task
         self.forgotten = {}             # id -> {claim, record}: never admitted again
@@ -671,8 +674,9 @@ class Distiller(Forgetting):
         # that keeps failing is tried every PROPOSE_EVERY sessions, not at every fold.
         try:
             raw, eff = self.runner(prompt, self.model)
-        except Exception:
+        except Exception as exc:
             self.last_propose = self.now
+            self.last_propose_failure = f"{type(exc).__name__}: {exc}"
             return
         # Charged as every paid side call is: the usage the runner recovered, else an estimate on
         # the same basis (prompt at 1x, reply at 5x), so a CLI that reports none is not free.
@@ -687,6 +691,9 @@ class Distiller(Forgetting):
             self._admit_extractor(spec)
         admitted = sum(self._admit(spec)[0] for spec in facts)
         self.last_propose = self.now
+        # The tick that produced this state did not raise: the recorded failure describes
+        # nothing any more.
+        self.last_propose_failure = ""
         return admitted
 
     def _admit_extractor(self, spec):
@@ -868,6 +875,10 @@ class Distiller(Forgetting):
             "forgotten": self.forgotten,
             "window": window,
             "raw_cmds": [[c for c, _ in cmds] for cmds in self.raw_window[-WINDOW:]]}
+        # Written only by a tick that raised: a state with no failed tick stays byte-identical
+        # to the one an install without Knowledge writes (guardrail suite compares them).
+        if self.last_propose_failure:
+            state["last_propose_failure"] = self.last_propose_failure
         state.update(self._state_extra())
         write_json_atomic(self._path(root, self.repo), state)
 
@@ -881,6 +892,7 @@ class Distiller(Forgetting):
         self.now = d.get("now", 0)
         self.opt_tokens = d.get("opt_tokens", 0.0)
         self.last_propose = d.get("last_propose", -1)
+        self.last_propose_failure = d.get("last_propose_failure", "")
         self.extractors = {k: Extractor(v) for k, v in d.get("extractors", {}).items()}
         self.facts = {k: cls.FACT_CLS.from_dict(v) for k, v in d.get("facts", {}).items()}
         self.window = list(d.get("window") or [])[-WINDOW:]

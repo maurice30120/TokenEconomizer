@@ -2967,3 +2967,34 @@ def test_an_attested_workspace_without_git_supplies_the_provenance_the_target_re
     assert stage.contract_valid(fact)
     (target / "solution.py").write_text("def solve():\n    return 2\n")
     assert not stage.contract_valid(fact)
+
+
+def test_a_proposer_side_call_that_raises_is_recorded_not_silent(tmp_path):
+    """A tick whose call died says why (issue #170).
+
+    The fold used to swallow the exception and advance `last_propose`, so a series could run a
+    whole window with a mechanism that never executed and report `facts: 0` as if it had
+    nothing to propose. The cost stays 0 -- no call was paid -- and the reason is kept, saved,
+    and restored with the state.
+    """
+    from tokeneconomizer.microskills import distiller
+
+    def boom(prompt, model="agent"):
+        raise RuntimeError("exec format error: /opt/vibe/bin/vibe")
+
+    d = distiller.Distiller("repo/x", runner=boom, model="m")
+    d._proposal_prompt = lambda: "propose something"      # not what this test is about
+    d.window = [{"iid": "t", "edited_files": []}]
+    d.last_propose = -1
+    previous, distiller.PROPOSE_EVERY = distiller.PROPOSE_EVERY, 1
+    try:
+        d._maybe_propose()
+    finally:
+        distiller.PROPOSE_EVERY = previous
+
+    assert d.opt_tokens == 0.0
+    assert "exec format error" in d.last_propose_failure
+
+    d.save(tmp_path)
+    reloaded = distiller.Distiller.load("repo/x", tmp_path, runner=boom, model="m")
+    assert "exec format error" in reloaded.last_propose_failure

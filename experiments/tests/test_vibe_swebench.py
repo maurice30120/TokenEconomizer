@@ -601,3 +601,28 @@ def test_a_host_that_can_run_its_cli_still_uses_the_cli_s_own_version(monkeypatc
     monkeypatch.setattr(lane.vibe, "require_install",
                         lambda: ("/nowhere/bin/vibe", "vibe 3.2.1"))
     assert lane.attested_cli() == ("/nowhere/bin/vibe", "vibe 3.2.1")
+
+
+def test_the_between_task_calls_get_a_cli_this_host_can_run(runner, monkeypatch, tmp_path):
+    """One binary cannot serve both sides of this lane (issue #170).
+
+    `VIBE_BIN` is the Linux tree the task container runs; the mechanisms call their proposer on
+    the HOST, where that tree raises `exec format error`. The host side is resolved apart, and a
+    missing one is refused by name instead of dying one swallowed tick at a time.
+    """
+    fake = tmp_path / "host-vibe"
+    fake.write_text("#!/bin/sh\necho vibe 3.2.3\n", encoding="utf-8")
+    fake.chmod(0o755)
+    monkeypatch.setenv(lane.HOST_BIN_ENV, str(fake))
+    binary, label = lane.host_cli()
+    assert binary == os.path.realpath(str(fake)) and "3.2.3" in label
+
+    monkeypatch.delenv(lane.HOST_BIN_ENV, raising=False)
+    monkeypatch.setattr(vibe, "require_install",
+                        lambda: (_ for _ in ()).throw(RuntimeError("no install here")))
+    assert lane.host_cli() == ("", "")
+
+    runner.optimizer_bin = ""
+    with pytest.raises(RuntimeError) as refused:
+        runner.optimizer_call("propose")
+    assert lane.HOST_BIN_ENV in str(refused.value)
