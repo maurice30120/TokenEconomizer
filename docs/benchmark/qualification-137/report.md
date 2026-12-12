@@ -18,10 +18,11 @@ Read this **before** any campaign. A lane absent from the table below is refused
 | `vibe/te_harness.docker_native.swebench/swebench-single-task` | YES (session) | #143 | 1 | **no** | `PYTHON=<python with swebench==3.0.0> TE_SWEBENCH_QUALIFY=1 TE_SWEBENCH_INSTANCE=psf__requests-2317 TE_SWEBENCH_REPO=<site-packages> TE_SWEBENCH_GRADING=<grading.json> TOKENECONOMIZER_SWEBENCH_TASKS=<tasks.json> bash experiments/scripts/launch/docker_native_smoke.sh -k swebench` |
 | `vibe/te_harness.docker_native.webbench/webbench-single-conversation` | **NO** (smoke) | #146 | 1 | **no** | `bash experiments/scripts/launch/docker_native_smoke.sh -k webbench` |
 | `vibe/te_harness.docker_native/native-session` | YES (session) | #140, #141, #142 | 1 | **no** | `TE_DOCKER_NATIVE=1 bash experiments/scripts/launch/docker_native_smoke.sh -k "native or series or arms"` |
+| `vibe/te_harness.vibe_swebench:make_runner/historical-no-plugin` | **NO** (none) | none | 1 | **no** | `python3 -m te_bench.qualification --require --agent vibe --runner te_harness.vibe_swebench:make_runner --configuration historical-no-plugin` |
 | `vibe/te_harness.webbench:make_runner/historical-host` | **NO** (none) | none | 1 | **no** | `python3 -m te_bench.qualification --require --agent vibe --runner te_harness.webbench:make_runner` |
 | `vibe/te_harness.webbench:make_runner/historical-no-plugin` | YES (session) | #155 | 1 | **no** | `python3 -m te_bench.qualification --require --agent vibe --runner te_harness.webbench:make_runner --configuration historical-no-plugin` |
 
-Qualified for a run: 4 lane(s). Explicitly unqualified: 8 lane(s). No lane is qualified for a **campaign**: #136's workload, full parity of the Docker perimeter and the budget are separate gates (#148 opens none of them).
+Qualified for a run: 4 lane(s). Explicitly unqualified: 9 lane(s). No lane is qualified for a **campaign**: #136's workload, full parity of the Docker perimeter and the budget are separate gates (#148 opens none of them).
 
 ## `claude/te_harness.swebench:make_runner/historical-host`
 
@@ -216,6 +217,26 @@ Qualified for a run: 4 lane(s). Explicitly unqualified: 8 lane(s). No lane is qu
   - where it is asserted: `experiments/docker/tests/test_native_session.py`, `experiments/docker/tests/test_series.py`, `experiments/docker/tests/test_arms.py`, `experiments/docker/tests/test_native_refusals.py`
 - **note**: The base proof of the perimeter: the real pinned Vibe CLI and the real plugin in python:3.12-slim, on a synthetic checkout, answered by a scripted provider on the run's own network. One Series, up to four arms, one conversation per session. It is a proof of the PATH, not of a benchmark: no task, no official image, no official grader, no paid call.
 - **exact command**: `TE_DOCKER_NATIVE=1 bash experiments/scripts/launch/docker_native_smoke.sh -k "native or series or arms"`
+
+## `vibe/te_harness.vibe_swebench:make_runner/historical-no-plugin`
+
+- **verdict**: UNQUALIFIED (none proof, 1 conversation(s) per task, campaign: no)
+- **agent / runner / configuration**: `vibe` / `te_harness.vibe_swebench:make_runner` / `historical-no-plugin`
+- **registered hooks**: none -- the plugin is not installed on this lane (#154), so it registers nothing
+- **effective configuration**: `{"benchmark_cadence_tasks": 5, "conversations_per_task": 1, "isolated_home": "one config.toml per task under the run directory, mounted at /tmp/vibe-home", "plugin": "absent", "transport": "vibe-cli (--output streaming, --output-dir)"}`
+- **docker**: the agent runs inside the task container, the instance's official image, one container per task; the harness mounts its CLI install tree read-only and the task's own home and export directory from the run directory
+- **plugin**: **absent** (no install): no bundle build and no plugin install: the home is one config.toml that disables every plugin, `require_no_plugin_install` refuses a home that carries one, and te_bench/comparative.py refuses a plugin-native lane by module
+- **volume**: the task container is the isolation boundary; the harness copies /testbed out and attests that copy as the attempt's root when an arm arms Knowledge
+- **hooks**: the benchmark registers its own pre_tool guard and post_tool relay in the isolated home's hooks.toml and probes the registered command inside the container; the plugin registers nothing here
+- **trace**: vibe-exports.jsonl per task, one line per invocation copied verbatim from the CLI's own export.json, whose `outcome` (Vibe's closed RunOutcome taxonomy) is the terminal this host states
+- **parity**: one conversation per task on both sides (ADR-0006 revision); the component parity is #156's measurement, not a claim of this row
+- **proof**: none
+  - does **not** attest: no Docker run: the factory, the refusals, the isolated home, the argv and the export arithmetic are covered by offline tests only, and the CLI is faked in them; no real CLI and no paid call: nothing here says what a Vibe task costs or whether it resolves; no parity between the historical harness and the native plugin: that is #156, and it is not opened here; no campaign: no workload, full-parity or budget gate is opened by this row
+  - documents: `experiments/te_harness/vibe_swebench.py (the lane's own statement)`, `experiments/README.md (The comparative benchmark lane, #154/#155)`
+  - where it is asserted: `experiments/tests/test_vibe_swebench.py`
+- **tracker**: #166
+- **note**: UNQUALIFIED, and stated so it cannot read as an omission. This is the historical SWE-bench lane on Vibe (#166, the free half): the real CLI inside the instance's official image, the official grader, the plugin ABSENT rather than installed and silenced, and no scaffold. What exists today is the wiring and its offline tests; no container has run it and no paid task has been taken on it, so nothing here is attested and a launch is refused (unqualified-lane). The other half of #166 -- a container session that produces the evidence this row needs -- is what would qualify it.
+- **exact command**: `python3 -m te_bench.qualification --require --agent vibe --runner te_harness.vibe_swebench:make_runner --configuration historical-no-plugin`
 
 ## `vibe/te_harness.webbench:make_runner/historical-host`
 
