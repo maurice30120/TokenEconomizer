@@ -200,9 +200,9 @@ class KnowledgeHook:
     def attests_attempts(self):
         return self.stage.attests_attempts()
 
-    def attest_attempt(self, *, attempt_id, index, root, transcript):
+    def attest_attempt(self, *, attempt_id, index, root, transcript, container_root=None):
         return self.stage.attest_attempt(attempt_id=attempt_id, index=index, root=root,
-                                         transcript=transcript)
+                                         transcript=transcript, container_root=container_root)
 
     def record_capture(self, payload):
         return self.stage.record_capture(payload)
@@ -298,13 +298,18 @@ class KnowledgeStage(Stage):
         """
         self.attests = True
 
-    def attest_attempt(self, *, attempt_id, index, root, transcript):
+    def attest_attempt(self, *, attempt_id, index, root, transcript, container_root=None):
         """Record the attempt the runner is about to run, and arm its capture store.
 
         Called BEFORE the agent runs. The capture directory is created here rather than on the
         first capture, so a store the wiring LOST (deleted, redirected, unmounted) can be told
         apart at the fold from an attempt that simply read nothing in part: only the second one
         is a normal absence of evidence.
+
+        `container_root` is the path the agent saw the tree at, when it did not run in `root`
+        itself -- a task container mounts the attested tree at a fixed path, and the CLI's
+        session metadata records that one. Declared by the runner, never read back from the
+        agent's own recording (ADR-0008).
         """
         self.attests = True
         capture_dir = None
@@ -312,7 +317,8 @@ class KnowledgeStage(Stage):
             capture_dir = _capture.session_dir(self.store, attempt_id)
             os.makedirs(capture_dir, exist_ok=True)
         return self.attempts.attest(attempt_id=attempt_id, index=index, root=root,
-                                    transcript=transcript, captures=capture_dir)
+                                    transcript=transcript, captures=capture_dir,
+                                    container_root=container_root)
 
     def record_capture(self, payload):
         """Pin what a `read` returned, at the instant it returned, in the active attempt.
@@ -497,22 +503,39 @@ class KnowledgeStage(Stage):
 
     @staticmethod
     def _validate_vibe_transcript(attempt):
-        """Refuse an invalid native recording before any attempt is absorbed."""
+        """Refuse an invalid native recording before any attempt is absorbed.
+
+        The recording is a native session directory -- `meta.json`, `CURRENT`, the journal --
+        that the CLI wrote itself (ticket #73: never a reconstruction). A runner that cannot
+        name the session when it attests the attempt, because the CLI mints the id and writes it
+        only at the end, attests the STORE the CLI writes into; the single session inside it is
+        the recording. Zero or two would make "this attempt's recording" a guess, so both are
+        refused rather than picked.
+
+        The origin the CLI records is the path the AGENT saw. A task container mounts the
+        attested tree at a fixed path, so such a runner declares `container_root` and both are
+        accepted: the host root, and the container path it hands the agent. The recording is
+        never rewritten to agree -- see ADR-0008.
+        """
         import json
         from tokeneconomizer.trace import vibe
 
         if not attempt.usable():
             raise RuntimeError(f"{attempt.id}: no usable Vibe attempt root: {attempt.root}")
-        transcript = attempt.transcript
-        if not transcript or not os.path.isdir(transcript):
-            raise RuntimeError(f"{attempt.id}: native-transcript-lost: {transcript}")
+        transcript = _native_session_dir(attempt.transcript)
+        if not transcript:
+            raise RuntimeError(f"{attempt.id}: native-transcript-lost: {attempt.transcript}")
         try:
             with open(os.path.join(transcript, "meta.json"), encoding="utf-8") as fh:
                 origin = json.load(fh)["origin_directory"]
         except (OSError, KeyError, TypeError, ValueError) as exc:
             raise RuntimeError(f"{attempt.id}: invalid Vibe session attribution: {transcript}") from exc
-        if not isinstance(origin, str) or not origin or os.path.realpath(origin) != attempt.root:
-            raise RuntimeError(f"{attempt.id}: Vibe session origin {origin!r} does not match {attempt.root}")
+        accepted = [attempt.root]
+        if getattr(attempt, "container_root", None):
+            accepted.append(attempt.container_root)
+        if not isinstance(origin, str) or not origin or os.path.realpath(origin) not in accepted:
+            raise RuntimeError(f"{attempt.id}: Vibe session origin {origin!r} does not match "
+                               f"{' or '.join(accepted)}")
         try:
             if not os.path.isfile(os.path.join(transcript, "CURRENT")):
                 raise ValueError("missing native session index")
@@ -699,3 +722,23 @@ def _real(path):
         return os.path.realpath(path) if isinstance(path, (str, os.PathLike)) and path else None
     except (OSError, TypeError, ValueError):
         return None
+
+
+def _native_session_dir(path):
+    """The one native Vibe session recorded at `path`, or '' when there is not exactly one.
+
+    `path` is either the session directory itself -- a host lane knows it before the run -- or
+    the store the CLI writes into, which is what a container lane can attest before the CLI has
+    minted the id. A store holding zero or two sessions is refused: "this attempt's recording"
+    would then be a guess, and a guess is what ticket #73 forbids.
+    """
+    if not path or not os.path.isdir(path):
+        return ""
+    if os.path.isfile(os.path.join(path, "meta.json")):
+        return path
+    try:
+        sessions = [entry.path for entry in os.scandir(path)
+                    if entry.is_dir() and os.path.isfile(os.path.join(entry.path, "meta.json"))]
+    except OSError:
+        return ""
+    return sessions[0] if len(sessions) == 1 else ""

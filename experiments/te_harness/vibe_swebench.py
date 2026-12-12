@@ -641,6 +641,26 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
     plugin_learning = False
     refuses_broken_relay = True
 
+    #: The CLI runs in the task container and records the path IT saw, `/testbed`, so this lane
+    #: declares it: the Knowledge fold accepts it beside the host root the attempt really ran in
+    #: (ADR-0008). Declared here, never read back from the CLI's metadata.
+    container_root = TESTBED
+
+    def attempt_transcript(self, run_dir_path):
+        """The CLI's OWN session store, not the Claude-shaped `transcript.jsonl`.
+
+        The fold reads a native Vibe session -- `meta.json`, `CURRENT`, the journal -- and ticket
+        #73 forbids reconstructing one. The CLI mints the session id and writes it only at the
+        end, so this lane cannot name the directory when it attests the attempt (that happens
+        BEFORE the segment): it attests the store, and the fold takes the single session inside
+        it. A store holding two is refused, never picked.
+
+        `transcript.jsonl` is still written beside it, converted from that journal: it is what
+        the trace readers of every other lane consume.
+        """
+        home, _export = self._paths(run_dir_path)
+        return os.path.join(home, "logs", "session", "unified")
+
     def __init__(self, agent=AGENT, model=None, grading_path=None, scaffold=None):
         self.agent = require_vibe_agent(agent)
         require_no_scaffold(scaffold)
@@ -904,11 +924,14 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
                                  self._container_hook(name, argv, payload)):
                 raise RuntimeError("the registered Vibe hook answered something other than "
                                    "the probe")
-            # AFTER the proof, so a lane that cannot deliver never attests an attempt.
+            # AFTER the proof, so a lane that cannot deliver never attests an attempt. The
+            # recording attested is the CLI's OWN session store, not the converted trace, and
+            # the container path is declared beside the host root (ADR-0008).
             attest = getattr(after_tool, "attest_attempt", None)
             if callable(attest) and root:
                 attest(attempt_id=f"{instance_id or name}#attempt1", index=1, root=root,
-                       transcript=os.path.join(run_dir_path, "transcript.jsonl"))
+                       transcript=self.attempt_transcript(run_dir_path),
+                       container_root=self.container_root)
             return channel, True
         except Exception as e:                                          # noqa: BLE001
             base._log(f"Knowledge hook install FAILED ({type(e).__name__}: {e}) "

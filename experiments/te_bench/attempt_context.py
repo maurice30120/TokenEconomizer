@@ -36,12 +36,18 @@ from tokeneconomizer.knowledge.provenance import Scope
 class Attempt:
     """One executed attempt: what it ran in, what it logged, and where its captures went."""
 
-    def __init__(self, index, attempt_id, root, transcript, captures=None):
+    def __init__(self, index, attempt_id, root, transcript, captures=None, container_root=None):
         self.index = index
         self.id = attempt_id
         self.root = os.path.realpath(root)
         self.transcript = transcript
         self.captures = captures
+        #: The path the AGENT saw this tree at, when it ran somewhere other than `root`: a task
+        #: container mounts the attested tree at a fixed path, and the CLI's own session
+        #: metadata records that one, not the host's. Declared by the runner -- never read back
+        #: from the agent's metadata -- so a recording can be proven to belong to this attempt
+        #: without rewriting the provenance the agent wrote. See ADR-0008.
+        self.container_root = os.path.realpath(container_root) if container_root else None
 
     def usable(self):
         """Whether the tree this attempt ran in is still there to be verified against.
@@ -61,7 +67,8 @@ class Attempt:
             transcript_ref = transcript.name if transcript is not None else ""
         return {"id": self.id, "index": self.index, "root": self.root,
                 "transcript": transcript_ref,
-                "captures": bool(self.captures)}
+                "captures": bool(self.captures),
+                **({"container_root": self.container_root} if self.container_root else {})}
 
 
 class AttemptContext:
@@ -73,9 +80,10 @@ class AttemptContext:
         self.attempts = []
 
     # ---- what the harness attests ----------------------------------------------------------
-    def attest(self, *, attempt_id, index, root, transcript, captures=None):
+    def attest(self, *, attempt_id, index, root, transcript, captures=None, container_root=None):
         """Record one attempt BEFORE it runs. Returns the `Attempt` it became."""
-        attempt = Attempt(index, attempt_id, root, transcript, captures)
+        attempt = Attempt(index, attempt_id, root, transcript, captures,
+                          container_root=container_root)
         self.attempts.append(attempt)
         return attempt
 

@@ -330,6 +330,23 @@ def test_the_project_env_reaches_docker_and_never_the_cli(runner):
     assert cmd.index("PATH=/opt/conda/envs/testbed/bin") < cmd.index("te-x")
 
 
+def test_the_fold_is_handed_the_native_session_store(runner, tmp_path):
+    """The Knowledge fold reads the CLI's own recording, never a reconstruction of it (#73).
+
+    The CLI mints the session id and writes it only at the end, so the lane cannot name the
+    session directory when it attests the attempt -- that happens BEFORE the segment. It attests
+    the store the CLI writes into, and the fold takes the single session inside it.
+    """
+    run = tmp_path / "run"
+    run.mkdir()
+    assert runner.container_root == lane.TESTBED == "/testbed"
+    assert runner.attempt_transcript(str(run)) == str(
+        run / "vibe-home" / "logs" / "session" / "unified")
+    # The converted trace the other lanes' readers consume is still written beside it.
+    assert base.ClaudeSwebenchRunner.attempt_transcript(runner, str(run)) == \
+        str(run / "transcript.jsonl")
+
+
 def test_the_relay_address_reaches_only_a_cli_that_has_one(runner):
     _cmd, _argv = runner._segment_command("te-x", "FIX IT", [], 5)
     assert lane.KNOWLEDGE_ENV not in _cmd

@@ -292,6 +292,80 @@ def test_knowledge_fold_reads_native_vibe_evidence_instead_of_the_converted_trac
     assert econ.knowledge.knowledge.digest.retained()
 
 
+def test_a_container_recorded_origin_is_accepted_when_the_runner_declares_it(tmp_path):
+    """A task container mounts the tree at a fixed path, and the CLI records THAT one.
+
+    The recording is not rewritten to agree with the host: the runner declares the container
+    root it handed the agent, and the fold accepts it beside the host root the attempt really
+    ran in (ADR-0008). The `origin` case above pins the other half: without the declaration,
+    the same recording is still refused.
+    """
+    from fixtures import unified_session
+    from tests.test_knowledge_vibe import OBSERVED, read_session
+    from te_bench.arms import ARMS
+    from te_bench.facade import Economizer
+
+    workspace = tmp_path / 'workspace'
+    workspace.mkdir()
+    (workspace / 'source.txt').write_text(OBSERVED)
+    native_path = tmp_path / 'native'
+    entries, effects = read_session(workspace)
+    unified_session(native_path, entries, effects, cwd='/testbed')
+    run = tmp_path / 'run'
+    run.mkdir()
+    (run / 'transcript.jsonl').write_text('')
+
+    def propose(*args):
+        return '{"facts":[]}', 0
+
+    econ = Economizer(ARMS['knowledge-only'].cfg(), agent='vibe', repo='calculator',
+                      results_root=str(tmp_path / 'series'), fresh=True, runner=propose)
+    task = {'instance_id': 'task-1'}
+    econ.injection_prefix(task)
+    hook = econ.run_kwargs(task)['knowledge_after_tool']
+    hook.attests_attempts()
+    hook.attest_attempt(attempt_id='task-1#attempt1', index=1, root=str(workspace),
+                        transcript=str(native_path), container_root='/testbed')
+    row = {'resolved': True}
+    econ.after_task(task, {}, str(run), row)
+    # The fold ran on the recording: it read the session and absorbed what it saw.
+    assert 'skipped' not in row['knowledge']
+    assert econ.knowledge.knowledge.digest.retained()
+
+
+def test_a_store_holding_two_sessions_is_refused_rather_than_picked(tmp_path):
+    """"This attempt's recording" must be one recording; two would make the fold a guess."""
+    from fixtures import unified_session
+    from tests.test_knowledge_vibe import OBSERVED, read_session
+    from te_bench.arms import ARMS
+    from te_bench.facade import Economizer
+
+    workspace = tmp_path / 'workspace'
+    workspace.mkdir()
+    (workspace / 'source.txt').write_text(OBSERVED)
+    store = tmp_path / 'native'
+    entries, effects = read_session(workspace)
+    unified_session(store / 'first', entries, effects, cwd=str(workspace))
+    unified_session(store / 'second', entries, effects, cwd=str(workspace))
+    run = tmp_path / 'run'
+    run.mkdir()
+    (run / 'transcript.jsonl').write_text('')
+
+    def propose(*args):
+        return '{"facts":[]}', 0
+
+    econ = Economizer(ARMS['knowledge-only'].cfg(), agent='vibe', repo='calculator',
+                      results_root=str(tmp_path / 'series'), fresh=True, runner=propose)
+    task = {'instance_id': 'task-1'}
+    econ.injection_prefix(task)
+    hook = econ.run_kwargs(task)['knowledge_after_tool']
+    hook.attests_attempts()
+    hook.attest_attempt(attempt_id='task-1#attempt1', index=1, root=str(workspace),
+                        transcript=str(store))
+    with pytest.raises(RuntimeError, match='native-transcript-lost'):
+        econ.after_task(task, {}, str(run), {'resolved': True})
+
+
 @pytest.mark.parametrize('fault, reason', [
     ('missing', 'native-transcript-lost'),
     ('index', 'unreadable Vibe session'),
