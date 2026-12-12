@@ -254,3 +254,21 @@ def test_a_knowledge_notice_names_the_files_and_the_tool():
         "after file_system.read_file")
     assert notice_text([], "read_file") == (
         "TokenEconomizer: injected Relevant Knowledge after read_file")
+
+
+def test_a_call_that_spells_its_input_tool_args_is_still_that_call():
+    """Vibe spells a call's result `tool_output` and, on the same payload, its input `toolArgs`.
+
+    The adapter read only `tool_input`, so such a call reached Knowledge with no arguments at
+    all: the mention detection it feeds then names no file, the hook answers on every call, and
+    the arm delivers nothing while its counters climb -- measured over 78 calls on one task
+    (#174). Both spellings are read here, as the channel already rewrites both.
+    """
+    host = hosts.Vibe()
+    payload = {"hook_event_name": "post_tool", "tool_name": "file_system.bash",
+               "toolArgs": {"command": "cat concat.py"},
+               "tool_response": {"command": "cat concat.py", "stdout": "x", "returncode": 0}}
+    name, args, _text, _code = host.tool_call(payload)
+    assert name == "file_system.bash" and args == {"command": "cat concat.py"}
+    # A payload that states its input the usual way is unchanged.
+    assert host.tool_call(dict(payload, tool_input={"command": "grep x"}))[1] == {"command": "grep x"}
