@@ -745,6 +745,21 @@ class ClaudeSwebenchRunner:
         except OSError as e:
             _log(f"could not record env_activation in run_config.json: {e}")
 
+    #: The path a task container mounts the attested tree at, when the agent runs there instead
+    #: of in the attested `root`. `None` for a lane whose agent runs on the host. The Knowledge
+    #: fold accepts either as a recording's origin (ADR-0008): the CLI writes the path IT saw,
+    #: and that provenance is never rewritten to match the host.
+    container_root = None
+
+    def attempt_transcript(self, run_dir_path):
+        """The native recording this attempt's agent writes, as the fold reads it.
+
+        The convention is `<run>/transcript.jsonl`, the aggregated trace the readers consume. A
+        lane whose agent records its OWN session format overrides this, so the fold is handed
+        the recording itself rather than a shape it would have to reconstruct (ticket #73).
+        """
+        return os.path.join(run_dir_path, "transcript.jsonl")
+
     def _start(self, name, instance_id):
         _run(["docker", "rm", "-f", name])
         self._reap_exited(name)
@@ -1109,8 +1124,9 @@ class ClaudeSwebenchRunner:
             # AFTER the proof, so a lane that cannot deliver never attests an attempt.
             attest = getattr(after_tool, "attest_attempt", None)
             if callable(attest) and root:
+                declared = {"container_root": self.container_root} if self.container_root else {}
                 attest(attempt_id=f"{instance_id or name}#attempt1", index=1, root=root,
-                       transcript=os.path.join(run_dir_path, "transcript.jsonl"))
+                       transcript=self.attempt_transcript(run_dir_path), **declared)
             return channel, True
         except Exception as e:                                          # noqa: BLE001
             _log(f"Knowledge hook install FAILED ({type(e).__name__}: {e}) "
