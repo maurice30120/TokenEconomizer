@@ -91,7 +91,8 @@ __all__ = [
     "EXPORT_KEYS", "UNRUNNABLE_OUTCOMES", "RELEASE_ENV", "guard_script", "guard_script_name",
     "VibeSwebenchRefusal", "require_vibe_agent", "require_no_scaffold",
     "require_no_plugin_install", "plugin_installs", "require_pinned_model",
-    "require_effort", "install_root", "container_platform", "require_container_install",
+    "require_effort", "host_cli", "HOST_BIN_ENV", "install_root", "container_platform",
+    "require_container_install",
     "paths", "install_home", "home_manifest", "hooks_written", "write_hooks", "exec_command",
     "disabled_tools", "release_requested", "missing_export_row", "require_ran", "export_line",
     "record_export",
@@ -129,6 +130,11 @@ GUARD_SCRIPT = "vibe_hook.py"
 
 # The host install this lane mounts read-only at its own absolute path.
 VIBE_ROOT_ENV = "TE_VIBE_ROOT"
+
+# A CLI THIS HOST can execute, for the between-task mechanism calls (proposer, judge, nudge
+# writer). The task container runs the Linux tree `VIBE_BIN` names; the mechanisms run here,
+# where that tree raises `exec format error`. One binary cannot serve both -- see `host_cli`.
+HOST_BIN_ENV = "TE_VIBE_HOST_BIN"
 
 # An operator-requested plugin install. Never set by this harness; refused by name, because a
 # lane that quietly installed one would be the plugin lane wearing the historical lane's name.
@@ -370,6 +376,28 @@ def attested_cli():
                 f"{', '.join(vibe.VERIFIED_VERSIONS)}; a tree whose own metadata cannot say "
                 f"which CLI it holds is not attestable", code="cli-version")
         return binary, label
+
+
+def host_cli():
+    """`(binary, version label)`: a CLI THIS HOST can execute, for the between-task calls.
+
+    One binary cannot serve both sides of this lane. The task container runs the Linux tree
+    `VIBE_BIN` names, and the mechanisms call their proposer / judge / nudge-writer on the
+    HOST, where that tree does not execute at all (`exec format error`). So the host side is
+    resolved apart: `TE_VIBE_HOST_BIN` when set, else whatever install `vibe.require_install`
+    finds for this host.
+
+    An empty pair means no side call can be made here. That is stated, not discovered one
+    swallowed tick at a time: `optimizer_call` refuses by name, and the fold records the
+    refusal on the row.
+    """
+    binary = (os.environ.get(HOST_BIN_ENV) or "").strip()
+    if binary:
+        return os.path.realpath(binary), base.cli_version(binary)
+    try:
+        return vibe.require_install()
+    except (RuntimeError, OSError):
+        return "", ""
 
 
 def install_root(binary, env=None):
@@ -679,6 +707,10 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
         self.effort = require_effort(os.environ.get("TE_EFFORT_LEVEL", "high"))
         self.vibe, self.cli_version = attested_cli()
         self.vibe_root = require_container_install(install_root(self.vibe))
+        # The mechanisms' side calls run HERE, on a binary this host can execute: the
+        # mounted tree raises `exec format error` on a non-Linux host, and a side call
+        # that dies is a mechanism that silently never ran (issue #170).
+        self.optimizer_bin, self.optimizer_cli_version = host_cli()
         # Resolved BEFORE the home is isolated (the CLI's own resolver answers it), and kept
         # only in memory: `resolve_api_key` never writes a credential to disk.
         self.api_key = vibe.resolve_api_key(self.vibe)
@@ -726,11 +758,17 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
         """
         import tempfile
 
+        if not self.optimizer_bin:
+            raise RuntimeError(
+                f"no host-executable CLI for the between-task calls: this lane runs "
+                f"{self.vibe} inside the task container, and the mechanisms call their "
+                f"proposer on the host, where that tree cannot execute. Set "
+                f"{HOST_BIN_ENV} to a CLI this host can run.")
         with tempfile.TemporaryDirectory(prefix="te-vibe-optimizer-") as root:
             home = os.path.join(root, "vibe-home")
             vibe.write_config(home, self.model)
             usage, _data = vibe.invoke(
-                prompt, binary=self.vibe, home=home, model=self.model, workspace=root,
+                prompt, binary=self.optimizer_bin, home=home, model=self.model, workspace=root,
                 output_dir=os.path.join(root, "export"), timeout=self.task_timeout,
                 max_turns=1, thinking=self.effort, no_tools=True,
                 env=dict(vibe.run_env(home), **{KEY_ENV: self.api_key}))
