@@ -405,3 +405,37 @@ def test_a_knowledge_task_keeps_the_revision_the_fold_must_verify(tmp_path):
     _stub()._discard_workspace(row, _channel(), str(kept))
     assert (kept / "app.ts").is_file(), "a Knowledge task keeps the tree its fold must read"
     assert row["knowledge_workspace"] == str(kept)
+
+
+def test_a_shell_call_whose_command_is_only_in_its_result_still_reaches_the_driver(tmp_path):
+    """A host whose only record of a shell command is the tool's own structured result would
+    make every such call nameless: the channel answers, the counters climb, and Knowledge is
+    handed a call that names nothing -- 78 calls and one injectable stock delivered zero
+    characters on a measured task (#174).
+
+    The command is offered as the call's input when the payload carries none. What the tool
+    returned keeps its own bytes: only the call's statement is filled in.
+    """
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    seen = []
+    shell = _channel(agent="vibe", seen=seen)
+    payload = {"hook_event_name": "post_tool", "cwd": str(checkout),
+               "tool_name": "file_system.bash", "tool_input": {},
+               "tool_response": {"command": "cat concat.py", "returncode": 0,
+                                 "stdout": "x", "stderr": ""}}
+    assert shell.answer(payload)
+    assert seen[0]["args"] == {"command": "cat concat.py"}
+
+
+def test_a_call_that_states_its_own_input_is_handed_over_untouched(tmp_path):
+    """The command a payload already names wins: nothing is filled in beside it."""
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    seen = []
+    shell = _channel(agent="vibe", seen=seen)
+    payload = {"hook_event_name": "post_tool", "cwd": str(checkout),
+               "tool_name": "file_system.bash", "tool_input": {"command": "grep -n x concat.py"},
+               "tool_response": {"command": "cat concat.py", "returncode": 0}}
+    shell.answer(payload)
+    assert seen[0]["args"] == {"command": "grep -n x concat.py"}

@@ -283,7 +283,7 @@ class KnowledgeChannel:
         # answers `{}` on every call while the counters climb -- the exact shape of "armed and
         # delivering nothing". Only the path-bearing fields are rewritten: a file's content is
         # never rewritten, and the answer never travels back with a host path in it.
-        payload = self.localise(payload)
+        payload = self.expose_command(self.localise(payload))
         tool, args, output, code = self.host.tool_call(payload)
         # The tree the CALL ITSELF reports, and nothing else: a host adapter's fallback (the
         # driver's own cwd) is not a statement about the attempt, and passing it as one would
@@ -316,6 +316,29 @@ class KnowledgeChannel:
     # recursive rewrite: `tool_response` carries the file's CONTENT, and rewriting a path that
     # happens to appear inside it would change the bytes Knowledge is asked to verify.
     PATH_KEYS = ("cwd", "file_path", "path", "notebook_path", "glob", "pattern")
+
+    def expose_command(self, payload):
+        """A shell call's command, offered as its input when the payload carries none.
+
+        Mention detection reads a call's text, and the tool's input is where a command lives on
+        the hosts that send one. A host that reports only its structured result would make every
+        shell call nameless: the channel answers on every call, the counters climb, and nothing
+        is ever delivered -- which is what a Knowledge arm measured on this lane did, over 78
+        calls and one injectable stock (`#174`). The command is the call's own statement of what
+        it touched; its output is left exactly as it came, never rewritten.
+        """
+        if not isinstance(payload, dict):
+            return payload
+        args = payload.get("tool_input")
+        if not isinstance(args, dict):
+            args = payload.get("toolArgs")
+        if isinstance(args, dict) and args:
+            return payload
+        response = payload.get("tool_response")
+        command = response.get("command") if isinstance(response, dict) else None
+        if not isinstance(command, str) or not command.strip():
+            return payload
+        return dict(payload, tool_input={"command": command})
 
     def localise(self, payload):
         """`payload` with every path the AGENT named rewritten into this host's tree.

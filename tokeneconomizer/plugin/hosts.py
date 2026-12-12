@@ -204,8 +204,15 @@ class Host:
         """(tool_name, args, result_text, exit_code_or_None) for a PostToolUse payload, or for
         a PostToolUseFailure one: Claude Code reports a call that failed -- a non-zero exit, a
         refused command, a file that is not there -- only there, with an `error` string
-        ("Exit code 2\nls: cannot access ...") and no `tool_response` (2.1.299)."""
-        args = p.get("tool_input") if isinstance(p.get("tool_input"), dict) else {}
+        ("Exit code 2\nls: cannot access ...") and no `tool_response` (2.1.299).
+
+        The input is named `tool_input` by most hosts and `toolArgs` by the one that also
+        spells its result `tool_output`; a call whose input this reads as empty names no file,
+        so both spellings are read here as `localise` already rewrites both."""
+        args = p.get("tool_input")
+        if not isinstance(args, dict):
+            args = p.get("toolArgs")
+        args = args if isinstance(args, dict) else {}
         resp = _failure_response(p) or p.get("tool_response")
         return str(p.get("tool_name") or ""), args, response_text(resp), _exit_code(resp)
 
