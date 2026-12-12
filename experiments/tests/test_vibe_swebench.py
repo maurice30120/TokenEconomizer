@@ -69,7 +69,8 @@ def _install(tmp_path, magic=b"\x7fELF"):
 def _clean_env(monkeypatch):
     """No ambient launch variable may decide what these tests assert."""
     for name in ("TE_AGENT", "TE_SCAFFOLD", "TE_VIBE_PLUGIN", "TE_VIBE_ROOT", "MODEL",
-                 "TE_EFFORT_LEVEL", "TE_OPTIMIZER_MODEL"):
+                 "TE_EFFORT_LEVEL", "TE_OPTIMIZER_MODEL", "TE_SWEBENCH_RELEASE_IMAGE",
+                 "TE_KEEP_CONTAINERS"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -364,6 +365,44 @@ def test_run_config_states_the_lane_its_mounts_and_vibes_own_tool_mask(runner, t
     assert cfg["vibe"]["cli"]["mount"] == f"{runner.vibe_root}:{runner.vibe_root}:ro"
     assert cfg["vibe"]["pricing"]["rates_per_million"] == \
         api_pricing.MISTRAL_RATES[MODEL]
+    # Keeping the image is the default; a run that releases it says so here.
+    assert cfg["image_release"]["release_after_task"] is False
+    assert cfg["image_release"]["env"] == lane.RELEASE_ENV
+
+
+def test_the_official_image_is_kept_unless_the_run_asks_for_it(runner, monkeypatch):
+    """Keeping every image is the default: it is what a resume needs, and it costs only disk."""
+    calls = []
+    monkeypatch.setattr(base, "_run", lambda argv, **kwargs: calls.append(argv))
+    monkeypatch.delenv(lane.RELEASE_ENV, raising=False)
+    runner._release_image({"instance_id": "psf__requests-2317"})
+    assert calls == [] and lane.release_requested() is False
+    assert lane.release_requested({"TE_SWEBENCH_RELEASE_IMAGE": "0"}) is False
+
+
+def test_releasing_the_image_removes_the_official_tag_and_never_raises(runner, monkeypatch):
+    """A paid sequence is ten ~4 GB images; releasing one after its task is how it fits."""
+    seen = []
+
+    def fake_run(argv, **kwargs):
+        seen.append(argv)
+        raise RuntimeError("daemon busy")       # a disk problem, not a result
+
+    monkeypatch.setattr(base, "_run", fake_run)
+    monkeypatch.setenv(lane.RELEASE_ENV, "1")
+    assert lane.release_requested() is True
+    # Swallowed: this runs in `run_task`'s finally, after the row exists.
+    runner._release_image({"instance_id": "psf__requests-2317"})
+    assert seen == [["docker", "rmi", base.image_for("psf__requests-2317")]]
+
+
+def test_a_kept_container_keeps_its_image(runner, monkeypatch):
+    calls = []
+    monkeypatch.setattr(base, "_run", lambda argv, **kwargs: calls.append(argv))
+    monkeypatch.setenv(lane.RELEASE_ENV, "1")
+    runner.keep = True
+    runner._release_image({"instance_id": "psf__requests-2317"})
+    assert calls == []
 
 
 # ---- accounting ---------------------------------------------------------------------------

@@ -56,7 +56,11 @@ never a vendor charge), and a run that left no export records UNKNOWN (null), ne
 **The lane is NOT qualified.** `experiments/qualification.json` states that in a row of its
 own (tracker #166), so a launch is refused `unqualified-lane` -- a code `--development`
 converts -- instead of slipping through as `no-qualification` or being dressed as a campaign.
-Nothing here has run in Docker: this half is the wiring, its offline tests, and the refusals.
+One container session HAS run it (#166's free proof): Vibe 3.2.1 inside the instance's own
+official image, one `file_system.bash` call, a real diff, and `get_eval_report`'s report over
+62 test ids. That session attempts no fix, so the `resolved: true` it produced is the pinned
+row's known defect (ADR-0007), not a fix -- and no paid task has been taken on the lane, so
+nothing here is attested.
 """
 import glob
 import hashlib
@@ -84,12 +88,13 @@ __all__ = [
     "AGENT", "LANE", "PROTOCOL_CONFIGURATION", "PLUGIN", "EFFORT_LEVELS", "KEY_ENV",
     "KNOWLEDGE_ENV", "VIBE_ROOT_ENV", "PLUGIN_ENV", "AGENT_HOME", "CONTAINER_HOME",
     "CONTAINER_EXPORT", "VIBE_HOME_DIR", "VIBE_EXPORT_DIR", "TESTBED", "GUARD_SCRIPT",
-    "EXPORT_KEYS", "UNRUNNABLE_OUTCOMES", "guard_script", "guard_script_name",
+    "EXPORT_KEYS", "UNRUNNABLE_OUTCOMES", "RELEASE_ENV", "guard_script", "guard_script_name",
     "VibeSwebenchRefusal", "require_vibe_agent", "require_no_scaffold",
     "require_no_plugin_install", "plugin_installs", "require_pinned_model",
     "require_effort", "install_root", "container_platform", "require_container_install",
     "paths", "install_home", "home_manifest", "hooks_written", "write_hooks", "exec_command",
-    "disabled_tools", "missing_export_row", "require_ran", "export_line", "record_export",
+    "disabled_tools", "release_requested", "missing_export_row", "require_ran", "export_line",
+    "record_export",
     "assistant_text", "make_runner", "VibeHistoricalSwebenchRunner",
 ]
 
@@ -128,6 +133,13 @@ VIBE_ROOT_ENV = "TE_VIBE_ROOT"
 # An operator-requested plugin install. Never set by this harness; refused by name, because a
 # lane that quietly installed one would be the plugin lane wearing the historical lane's name.
 PLUGIN_ENV = "TE_VIBE_PLUGIN"
+
+# Releasing the task's official image once its row exists. A paid sequence is ten official
+# images of ~4 GB each: keeping every one is nicer for a resume and impossible on a small
+# disk. Removing one AFTER its task changes nothing the row measures -- the task was graded
+# inside it -- so this is a disk setting, not a protocol one, and it is recorded in
+# `run_config.json` for a reader who wonders why the image is gone.
+RELEASE_ENV = "TE_SWEBENCH_RELEASE_IMAGE"
 
 # The container paths are FIXED, not derived from the host: `<run>/vibe-home` and
 # `<run>/vibe-export` are mounted here, so every artifact the CLI writes is evidence on the
@@ -527,6 +539,16 @@ def disabled_tools(argv):
     """
     return [argv[index + 1] for index, part in enumerate(argv)
             if part == "--disabled-tools" and index + 1 < len(argv)]
+
+
+def release_requested(environ=None):
+    """Whether the task's official image goes once its row exists (see `RELEASE_ENV`).
+
+    Read per task rather than cached at construction: the value is a property of the RUN, and
+    `run_config.json` states what it was for every task it shaped.
+    """
+    raw = ((environ if environ is not None else os.environ).get(RELEASE_ENV) or "")
+    return raw.strip().lower() in ("1", "true", "yes")
 
 
 # -- accounting ------------------------------------------------------------------------------
@@ -1116,8 +1138,35 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
                         "source": api_pricing.SOURCE, "verified_on": api_pricing.VERIFIED_ON,
                         "basis": "mistral_standard_api_reference"},
         }
+        cfg["image_release"] = {
+            "release_after_task": release_requested(),
+            "env": RELEASE_ENV,
+            "note": ("this instance's official image is removed once the task's row exists; "
+                     "the task is graded INSIDE that image, so releasing it changes what the "
+                     "host stores, not what the row measures"),
+        }
         with open(path, "w", encoding="utf-8") as stream:
             json.dump(cfg, stream, indent=2, default=str)
+
+    def _release_image(self, task):
+        """Remove the task's official image once its row exists. NEVER raises.
+
+        Same reasoning as the inherited `_stop`: this runs in `run_task`'s `finally`, after the
+        row is built, so anything it raises would take the STREAM down for a disk reason. A
+        leaked image costs disk, not results. A kept container (`TE_KEEP_CONTAINERS=1`) owns
+        its image, so nothing is removed then.
+        """
+        ident = (task or {}).get("instance_id") or ""
+        if not ident or not release_requested() or getattr(self, "keep", False):
+            return
+        image = base.image_for(ident)
+        try:
+            base._run(["docker", "rmi", image],
+                      timeout=int(os.environ.get("TE_DOCKER_STOP_TIMEOUT", "600")))
+            base._log(f"released the image of {ident} ({image})")
+        except Exception as e:
+            base._log(f"could not remove image {image} ({type(e).__name__}: {e}) -- leaving "
+                      "it; the task's row is unaffected")
 
     def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,
                  knowledge_after_tool=None, **run_kwargs):
@@ -1134,9 +1183,13 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
         self._home = {}
         self._last_export = {}
         self._container_cli = {}
-        row, out_dir = super().run_task(
-            task, arm=arm, injected=injected, exclude_tools=exclude_tools,
-            run_dir_path=run_dir_path, knowledge_after_tool=knowledge_after_tool, **run_kwargs)
+        try:
+            row, out_dir = super().run_task(
+                task, arm=arm, injected=injected, exclude_tools=exclude_tools,
+                run_dir_path=run_dir_path, knowledge_after_tool=knowledge_after_tool,
+                **run_kwargs)
+        finally:
+            self._release_image(task)
         home, export = self._paths(run_dir_path)
         # Re-read AFTER the task: the hooks file now carries whatever the arm armed, and the
         # home may have grown a session log. Measured, not remembered.
