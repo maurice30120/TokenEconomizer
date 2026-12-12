@@ -17,6 +17,10 @@ from tokeneconomizer import api_pricing
 PROTECTED_TOOLS = ("bash", "read_file", "write_file", "edit")
 ENDPOINT = "https://api.mistral.ai/v1"
 
+# The versions this benchmark is verified against. One tuple: the install check and the
+# mounted-tree attestation (#166) must accept exactly the same set.
+VERIFIED_VERSIONS = ("3.2.0", "3.2.1")
+
 
 def api_base(env=None):
     """The provider URL this lane writes into its isolated Vibe config.
@@ -63,8 +67,9 @@ def require_install():
     version = subprocess.run([binary, "--version"], capture_output=True, text=True,
                              timeout=30, stdin=subprocess.DEVNULL)
     label = (version.stdout or version.stderr or "").strip()
-    if not any(v in label.split() for v in ("3.2.0", "3.2.1")):
-        raise RuntimeError(f"Vibe benchmark is verified on 3.2.0/3.2.1; found {label!r}")
+    if not any(v in label.split() for v in VERIFIED_VERSIONS):
+        raise RuntimeError(f"Vibe benchmark is verified on {', '.join(VERIFIED_VERSIONS)}; "
+                           f"found {label!r}")
     return binary, label
 
 

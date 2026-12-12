@@ -481,3 +481,48 @@ def _driver():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+# --- the CLI attestation, when the host cannot execute the tree it mounts (#166) -----------
+
+def _linux_tree(root, version="3.2.1"):
+    """A mounted tree's shape: a launcher, an ELF interpreter, and the installed metadata."""
+    (root / "bin").mkdir(parents=True, exist_ok=True)
+    (root / "bin" / "vibe").write_text("#!/bin/sh\n", encoding="utf-8")
+    (root / "bin" / "python3").write_bytes(b"\x7fELF" + b"\0" * 12)
+    dist = root / "lib" / "python3.12" / "site-packages" / f"mistral_vibe-{version}.dist-info"
+    dist.mkdir(parents=True, exist_ok=True)
+    (dist / "METADATA").write_text(f"Metadata-Version: 2.1\nName: mistral-vibe\nVersion: {version}\n",
+                                   encoding="utf-8")
+    return root
+
+
+def test_a_linux_tree_is_attested_from_its_metadata_when_the_host_cannot_run_it(tmp_path,
+                                                                              monkeypatch):
+    root = _linux_tree(tmp_path / "vibe-linux")
+    monkeypatch.setenv("VIBE_BIN", str(root / "bin" / "vibe"))
+    monkeypatch.setattr(lane.vibe, "require_install",
+                        lambda: (_ for _ in ()).throw(OSError("exec format error")))
+    monkeypatch.setattr(lane, "host_is_linux", lambda: False)
+    binary, label = lane.attested_cli()
+    assert binary == str(root / "bin" / "vibe")
+    assert label == "vibe 3.2.1"
+
+
+def test_a_tree_recording_an_unverified_version_is_refused(tmp_path, monkeypatch):
+    root = _linux_tree(tmp_path / "vibe-linux", version="3.2.3")
+    monkeypatch.setenv("VIBE_BIN", str(root / "bin" / "vibe"))
+    monkeypatch.setattr(lane.vibe, "require_install",
+                        lambda: (_ for _ in ()).throw(OSError("exec format error")))
+    monkeypatch.setattr(lane, "host_is_linux", lambda: False)
+    with pytest.raises(lane.VibeSwebenchRefusal) as raised:
+        lane.attested_cli()
+    assert raised.value.code == "cli-version"
+
+
+def test_a_host_that_can_run_its_cli_still_uses_the_cli_s_own_version(monkeypatch):
+    """The metadata path is a fallback for one host shape, never the default."""
+    monkeypatch.setenv("VIBE_BIN", "/nowhere/bin/vibe")
+    monkeypatch.setattr(lane.vibe, "require_install",
+                        lambda: ("/nowhere/bin/vibe", "vibe 3.2.1"))
+    assert lane.attested_cli() == ("/nowhere/bin/vibe", "vibe 3.2.1")

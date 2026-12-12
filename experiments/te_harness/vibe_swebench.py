@@ -66,6 +66,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import time
 
 from tokeneconomizer import api_pricing, pricing
@@ -306,6 +307,57 @@ def container_platform(root):
     except OSError:
         return ""
     return _INTERPRETER_PLATFORMS.get(head, "")
+
+
+def host_is_linux():
+    """Whether THIS host can execute the Linux tree it mounts. Monkeypatched by the tests."""
+    return sys.platform == "linux"
+
+
+def install_version(root):
+    """The version the mounted tree RECORDS, read from its own installed metadata.
+
+    `vibe.require_install` answers the same question by executing the binary, and a macOS host
+    cannot execute the Linux tree it has to mount: the check would refuse a tree that is
+    exactly the one the container needs. The distribution's `METADATA` is the tree's own
+    statement about itself, not a value the caller supplies.
+    """
+    pattern = os.path.join(str(root), "lib", "python*", "site-packages",
+                           "mistral_vibe-*.dist-info", "METADATA")
+    for path in sorted(glob.glob(pattern)):
+        try:
+            with open(path, encoding="utf-8") as stream:
+                for line in stream:
+                    if line.startswith("Version:"):
+                        version = line.split(":", 1)[1].strip()
+                        return f"vibe {version}" if version else ""
+        except OSError:
+            continue
+    return ""
+
+
+def attested_cli():
+    """`(binary, version label)`: the host's CLI when it can run it, else the mounted tree's.
+
+    The normal path is the CLI's own `--version`, which is the strongest answer. The fallback
+    exists for one case, and only one: `VIBE_BIN` names a Linux tree while the host is not
+    Linux. There the binary cannot execute HERE but is the right one THERE, so the tree is
+    attested from its metadata instead of being refused for the host's platform.
+    """
+    try:
+        return vibe.require_install()
+    except (RuntimeError, OSError):
+        binary = os.environ.get("VIBE_BIN") or ""
+        root = install_root(binary) if binary else ""
+        if not root or host_is_linux() or container_platform(root) != "linux":
+            raise
+        label = install_version(root)
+        if not any(v in label.split() for v in vibe.VERIFIED_VERSIONS):
+            raise VibeSwebenchRefusal(
+                f"cli-version: {root} records {label or 'no version'}, and this lane runs "
+                f"{', '.join(vibe.VERIFIED_VERSIONS)}; a tree whose own metadata cannot say "
+                f"which CLI it holds is not attestable", code="cli-version")
+        return binary, label
 
 
 def install_root(binary, env=None):
@@ -577,7 +629,7 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
         # Thinking level is part of the cost basis, not a detail: it moves both the token
         # spend and the resolve rate, so it is set explicitly.
         self.effort = require_effort(os.environ.get("TE_EFFORT_LEVEL", "high"))
-        self.vibe, self.cli_version = vibe.require_install()
+        self.vibe, self.cli_version = attested_cli()
         self.vibe_root = require_container_install(install_root(self.vibe))
         # Resolved BEFORE the home is isolated (the CLI's own resolver answers it), and kept
         # only in memory: `resolve_api_key` never writes a credential to disk.
