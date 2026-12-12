@@ -848,7 +848,7 @@
       "conversations": 1,
       "campaign": false,
       "tracker": "#166",
-      "note": "UNQUALIFIED, and stated so it cannot read as an omission. This is the historical SWE-bench lane on Vibe (#166, the free half): the real CLI inside the instance's official image, the official grader, the plugin ABSENT rather than installed and silenced, and no scaffold. What exists today is the wiring and its offline tests; no container has run it and no paid task has been taken on it, so nothing here is attested and a launch is refused (unqualified-lane). The other half of #166 -- a container session that produces the evidence this row needs -- is what would qualify it.",
+      "note": "UNQUALIFIED, and stated so it cannot read as an omission. This is the historical SWE-bench lane on Vibe (#166, the free half): the real CLI inside the instance's official image, the official grader, the plugin ABSENT rather than installed and silenced, and no scaffold. Wiring is now proven in a container: Vibe 3.2.1 ran on django__django-7530, made one tool call, left a real diff, and the official grader applied and scored it (patch_successfully_applied: true). That session attempted no fix, and the resolved:true it produced is the pinned row's known defect -- it scores a test that already passes (ADR-0007) -- not a fix. No paid task has been taken on it, so nothing here is attested and a launch is refused (unqualified-lane). The other half of #166 -- a paid session that produces the evidence this row needs -- is what would qualify it.",
       "versions": {},
       "hooks": [],
       "effective": {

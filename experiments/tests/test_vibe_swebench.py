@@ -310,6 +310,25 @@ def test_the_credential_travels_by_name_and_the_home_is_isolated(runner, monkeyp
     assert "VIBE_CWD" not in env and "/operator" not in " ".join(cmd)
 
 
+def test_the_project_env_reaches_docker_and_never_the_cli(runner):
+    """An activated project env is DOCKER flags: after the name they become the CLI's argv.
+
+    The inherited lane places `_env_activation_args` among the docker flags; this lane used
+    to append them after the CLI's argv, so a container whose project env was activated
+    handed `vibe` `-e PATH=...` and the CLI exited on it ("unexpected argument '-e' found").
+    The task had already started, and the lane read the exit as `cli-refused`.
+    """
+    runner._env_activation = {"te-x": {"mode": "path-prepend",
+                                       "env": {"PATH": "/opt/conda/envs/testbed/bin"}}}
+    cmd, argv = runner._segment_command("te-x", "FIX IT", [], 5)
+    # The CLI's argv is the tail of the command, and nothing of docker's leaks into it.
+    assert cmd[-len(argv):] == list(argv)
+    assert "-e" not in cmd[-len(argv):] and "-w" not in cmd[-len(argv):]
+    # The activation is there, on docker's side of the container name.
+    assert cmd[cmd.index("PATH=/opt/conda/envs/testbed/bin") - 1] == "-e"
+    assert cmd.index("PATH=/opt/conda/envs/testbed/bin") < cmd.index("te-x")
+
+
 def test_the_relay_address_reaches_only_a_cli_that_has_one(runner):
     _cmd, _argv = runner._segment_command("te-x", "FIX IT", [], 5)
     assert lane.KNOWLEDGE_ENV not in _cmd

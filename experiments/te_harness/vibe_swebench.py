@@ -500,16 +500,22 @@ def write_hooks(home, *, python, container_home=CONTAINER_HOME, guard=True,
     return [kind for kind, _command in entries]
 
 
-def exec_command(name, argv, *, env=None, key_name=KEY_ENV):
+def exec_command(name, argv, *, env=None, key_name=KEY_ENV, extra=()):
     """`docker exec` for one CLI invocation. The credential travels BY NAME, never in argv.
 
     `docker exec -e VAR` with no `=value` reads the value from the docker CLIENT's
     environment, so the key never reaches the process table on a shared host -- the same rule
     the Claude, Copilot and Codex lanes follow.
+
+    `extra` is more DOCKER flags (the project env's `-e` pairs, see
+    `_activate_project_env`). It joins the other flags, before the container name: appended
+    after it, docker hands them to the CLI, which exits on the unknown option `-e` instead of
+    running -- `cli-refused`, on a task that had already started.
     """
     command = ["docker", "exec", "-i", "-w", TESTBED, "-e", key_name]
     for key, value in (env or {}).items():
         command += ["-e", f"{key}={value}"]
+    command += list(extra)
     return command + [name] + list(argv)
 
 
@@ -907,8 +913,9 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
                net_guard.LOG_ENV: self.NET_GUARD_LOG}
         if self._knowledge_target:
             env[KNOWLEDGE_ENV] = self._knowledge_target
-        command = exec_command(name, argv, env=env)
-        return command + self._env_activation_args(name), argv
+        command = exec_command(name, argv, env=env,
+                               extra=self._env_activation_args(name))
+        return command, argv
 
     def _segment(self, name, prompt, transcript_fh, exclude_tools, max_turns, guard,
                  mcp_config=None):
