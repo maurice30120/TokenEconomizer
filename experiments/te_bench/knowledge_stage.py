@@ -374,6 +374,12 @@ class KnowledgeStage(Stage):
             return ""
         root = attempt.root if attempt is not None else (_real(workspace) or self.workspace)
         if not root or not os.path.isdir(root):
+            # A call whose tree this host cannot open can name nothing it can prove. Answering
+            # `{}` and saying nothing else is what let an arm report 78 hook calls, one
+            # injectable entry and zero delivered characters with no reason on the row (#174):
+            # silence there is indistinguishable from "no Knowledge covers this call".
+            self.invalid = (f"the call reports {workspace!r}, which no attested tree answers to: "
+                            f"the root {root!r} is not a directory this process can read")
             return ""
         if attempt is not None:
             # One attempt is one conversation: its own Knowledge allowance, and the learned
