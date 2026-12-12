@@ -66,10 +66,10 @@ panne de la VM est périmé ; la mesure ci-dessus le remplace.
 
 | Module | Rôle |
 | --- | --- |
-| `experiments/te_harness/four_arm_qualification.py` | Le runner : ordre du manifeste, préflight d'images, comptage des conversations, état de reprise, lecture du grading, cycles et livraison ultérieure, commande du driver, verdict de campagne |
+| `experiments/te_harness/four_arm_qualification.py` | Le runner : ordre du manifeste, fenêtre courte et consécutive (`--tasks`), préflight d'images tâche par tâche, comptage des conversations, état de reprise, lecture du grading, cycles et livraison ultérieure, commande du driver, verdict de campagne et verdict technique distincts |
 | `experiments/te_harness/qualification_report.py` | Le rapport : saturation, granularité, comptabilité, grading, dimensions, chacun mesuré ou nommé non mesuré |
 | `experiments/te_harness/documents.py` | La lecture et l'écriture byte-stables des deux documents, en un seul endroit : un fichier illisible n'y est jamais un fichier absent |
-| `experiments/tests/test_four_arm_qualification.py` | 34 tests : préflight, conversations, terminalité, reprise, grading, cycles, verdict |
+| `experiments/tests/test_four_arm_qualification.py` | 38 tests : préflight, admission par tâche, conversations, terminalité, reprise, grading, cycles, fenêtre courte, verdicts |
 | `experiments/tests/test_qualification_report.py` | 26 tests : marquage, forme des chiffres, absence d'arbre, dimensions, grading, cellule de bout en bout, reproductibilité du document commité |
 
 Sept propriétés, chacune testée :
@@ -84,7 +84,11 @@ Sept propriétés, chacune testée :
    *pull* silencieusement en cas d'absence. Le préflight ne peut donc pas être un contrôle unique
    posé au début de la campagne : la reprise d'une cellule interroge de nouveau le démon sur
    exactement les tâches qu'elle s'apprête à confier au driver, et une image disparue entre deux
-   invocations devient un refus, jamais un tirage. Régression :
+   invocations devient un refus, jamais un tirage. **L'admission est par tâche, plus par
+   cellule** : une image absente laisse sa tâche `pending` avec son motif, et ses voisines de
+   cellule sont exécutées. La cellule ne peut toujours pas s'annoncer `executed` avec ce trou —
+   c'est la cellule qui porte le verdict, pas la tâche. Régression :
+   `test_a_task_whose_image_is_absent_stays_pending_while_its_neighbours_run`, avec
    `test_a_resumed_cell_whose_image_is_gone_is_refused_before_the_executor_runs`.
 3. **Une conversation par tâche, comptée depuis la trace.** `comparative.conversations_in_trace`
    compte les marqueurs `system`/`init` du CLI. Le comptage porte sur **toute la cellule**, pas sur
@@ -125,7 +129,11 @@ Sept propriétés, chacune testée :
    officiel, aucune ligne marquée développement, plusieurs cycles avec livraison ultérieure. Chaque
    précondition manquante devient une entrée de `campaign_reasons`. Le document est donc **capable
    de dire `true`** — `test_a_campaign_that_meets_every_precondition_can_be_qualified` le prouve — et
-   il dit `false` aujourd'hui avec ses trois motifs. Régressions :
+   il dit `false` aujourd'hui avec ses trois motifs. Une fenêtre courte (`--tasks n`) porte un
+   second verdict, `technical_qualified`, calculé sur ses propres conditions : un dépôt, quatre
+   bras, un seed, plusieurs cycles, toutes ses tâches gradées, livraison tardive observée. Les deux
+   ne se remplacent pas : `test_a_short_window_of_one_repo_can_be_technically_qualified` montre une
+   fenêtre techniquement qualifiée dont `campaign_reasons` vaut `["short-window"]`. Régressions :
    `test_todays_run_reaches_no_qualification_and_publishes_a_reason_per_blocker`,
    `test_a_development_run_is_never_a_qualification_even_when_everything_else_holds`.
 
@@ -247,6 +255,33 @@ PYTHONPATH=experiments:. python3 -m te_harness.qualification_report \
 PYTHONPATH=experiments:. python3 -m pytest experiments/tests/test_four_arm_qualification.py \
   experiments/tests/test_qualification_report.py -q
 ```
+
+### La qualification technique courte, et les images qu'elle demande
+
+L'arbitrage du 11 décembre 2026 sépare deux mesures. La qualification technique courte prend **un
+dépôt**, **quatre bras**, **un seed**, une **fenêtre consécutive** de dix tâches coupée dans l'ordre
+du manifeste (`--tasks 10`), et **deux cycles** : 40 conversations, pas 3324. Elle se prépare image
+par image — `docker image inspect` ne tire rien, donc une image absente laisse sa tâche `pending`
+avec son motif et ses voisines tournent :
+
+```bash
+PYTHONPATH=experiments:. python3 -m te_harness.four_arm_qualification \
+  --repo django/django --tasks 10 --seed 0 --cycles 2 --development \
+  --state-root /tmp/te159-short/state --results-root /tmp/te159-short/results \
+  --tasks-file /tmp/te159-short/tasks.json --out /tmp/te159-short/run.json
+```
+
+`--development` est le mode de #157 : la voie n'est pas qualifiée pour une campagne et chaque ligne
+porte `qualification=development`. C'est une identification, pas une revendication. Le verdict de la
+fenêtre est `technical_qualified`, distinct de `campaign_qualified`, qui reste faux
+(`campaign_reasons: ["short-window"]`).
+
+Les images s'attestent **progressivement**, pour les dix tâches de la fenêtre seulement : ni les
+277, ni un `docker pull` implicite. Si l'espace manque, libérer une image ciblée après sauvegarde de
+ce qu'elle a produit est une décision d'opérateur ; le runner ne nettoie rien, ne tire rien, ne
+reconstruit rien. La campagne complète (277 tâches × 4 bras × 3 seeds) reste une mesure séparée,
+sur une machine adaptée, après validation du budget : la fenêtre courte ne la remplace pas et ne la
+préjuge pas.
 
 Mesuré le 11 décembre 2026 : **60 passed** pour les deux fichiers ci-dessus, et **3 867 passed,
 55 skipped** pour la suite entière, exécutée hors ligne (`--network none`, utilisateur 65534) dans
