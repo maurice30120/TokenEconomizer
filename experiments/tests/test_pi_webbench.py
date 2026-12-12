@@ -579,7 +579,10 @@ def test_a_refused_task_stops_the_series_with_a_diagnostic(tmp_path):
         [sys.executable, "-c", bootstrap,
          "--arm", "baseline", "--agent", "pi", "--repo", "pydata/xarray", "--seed", "0",
          "--adapter", "swebench", "--tasks-file", str(tasks), "--results-root", str(results),
-         "--runner", "t71_refusing_runner:make_runner", "--fresh"],
+         "--runner", "t71_refusing_runner:make_runner", "--fresh",
+         # An unqualified probe lane: since #157 a campaign also needs the pre-execution plan,
+         # and this probe is about the later answer-key refusal, so it is a development run.
+         "--development"],
         cwd=experiments, capture_output=True, text=True, timeout=300,
         env=dict(os.environ, PYTHONPATH=str(tmp_path), TE_T71_ATTEMPTS=str(attempts)))
     assert done.returncode != 0, "a refused task must not exit 0"

@@ -80,30 +80,61 @@ FIELDS = [
     # The warm-stock mode's explicit protocol identity (ticket #106); empty on every
     # historical cold row.
     "protocol",
+    # A DEVELOPMENT row (#157) is not campaign-qualified, and the column says so. The
+    # structural half of the exclusion is `discover_arms`; this column is what lets a
+    # development index -- the one written with --include-development -- be read without
+    # taking a directory name apart.
+    "qualification",
 ]
+
+# The mark a development run (#157) carries, in its arm directory and in its rows. One
+# spelling, shared with `run_experiment.py`.
+DEVELOPMENT = "development"
 
 # USD per effective (fresh-input-equivalent) token, for a $5/1M-output-tier model. Adjust
 # for your billed model; it only scales the reported dollar figure, not the comparison.
 USD_PER_EFFECTIVE_TOKEN = 5.0 / 1_000_000
 
 
-def discover_arms(root):
+def is_development_arm(name):
+    """Whether an arm directory was produced by a development run (#157).
+
+    `run_experiment.py --development` files its cells under `<arm>--development`, so the mark
+    is structural: a development cell can never be mistaken for the campaign cell it exercises
+    a combination of. The test is the last `--` segment, because a tagged run stacks its
+    markers (`<arm>--warm-stock-v1--development`).
+    """
+    return str(name).split("--")[-1] == DEVELOPMENT
+
+
+def discover_arms(root, include_development=False):
     """The arms of a results tree.
 
     A name starting with `_` is infrastructure, never an arm: `_restarts` holds the old
     trials of a relaunched series (`run_experiment.py --restart`), kept on disk for
     diagnosis and deliberately OUTSIDE every compared trajectory. Its rows are real
     `row.json` files one level down, so without this it would be indexed as a sixth arm.
+
+    A development arm (#157) is not an arm of the OFFICIAL tree either, for the same reason:
+    its rows are real, they exercise a real runner, and they are not campaign-qualified, so
+    the index the comparisons read must not hold them. `--include-development` writes them,
+    marked by their `qualification` column, into an index of their own.
     """
-    arms = []
+    arms, development = [], []
     for name in sorted(os.listdir(root)):
         if name.startswith("_"):
             continue
         d = os.path.join(root, name)
         if os.path.isdir(d) and glob.glob(os.path.join(d, "**", "row.json"),
                                           recursive=True):
-            arms.append(name)
-    return arms
+            (development if is_development_arm(name) else arms).append(name)
+    if development and not include_development:
+        print(f"!! [development] {len(development)} development arm(s) under {root} are NOT "
+              f"in this index: {' '.join(development)}. They are not campaign-qualified; pass "
+              f"--include-development to write them, marked qualification={DEVELOPMENT}, into "
+              f"an index of their own (--out keeps it apart).")
+        return arms
+    return arms + development
 
 
 def cell_of(path, root, arm):
@@ -373,6 +404,7 @@ def _row_from(rj, d, arm, repo_cell, seed, source_path):
         "output_tokens_missing": d.get("output_tokens_missing", ""),
         "run_dir": rd, "source_path": source_path,
         "protocol": d.get("protocol", ""),
+        "qualification": d.get("qualification", ""),
         "_order": _run_order(rj),
         "_slot": _stream_slot(rj),
     }
@@ -662,6 +694,11 @@ def main():
                     help="print one machine-readable line describing that cell's compared "
                          "trajectory (rows, compared, superseded, stream_lines, problems) "
                          "and exit; main_sweep.sh reads it")
+    ap.add_argument("--include-development", action="store_true",
+                    help="also index the development arms (#157, <arm>--development) and the "
+                         "rows marked qualification=development. They are NOT campaign-"
+                         "qualified, so the canonical index excludes them by default; write "
+                         "them with --out to keep the development index apart")
     ap.add_argument("--stock", default=None,
                     help="the frozen stock (a learning cell root or its JSON) the warm rows "
                          "were run against; without it a delivered block's card id and the "
@@ -686,7 +723,7 @@ def main():
         ap.error("a results root is required (or --cell-state DIR)")
 
     root = os.path.abspath(args.root)
-    present = discover_arms(root)
+    present = discover_arms(root, include_development=args.include_development)
     if not present:
         ap.error(f"no arm dirs with row.json under {root}")
     arms = args.arms or present
@@ -711,6 +748,24 @@ def main():
                 "  silently discard those arms' rows. Either\n"
                 f"    aggregate the whole tree:  {os.path.basename(sys.argv[0])} {args.root}\n"
                 "    or write the subset apart: --out <dir>")
+
+    # `--include-development` widens what the index is WRITTEN from, and the canonical
+    # <root>/index is the index compare_arms.py reads. Those arms are marked precisely because
+    # their rows are not campaign-qualified (#157): an aggregate of record that held them
+    # would publish a combination nobody qualified, under a name that says nothing about it.
+    # Same rule as the subset above, same reason -- a development index needs its own --out.
+    if args.include_development and args.out is None:
+        development = [a for a in present if is_development_arm(a)]
+        if development:
+            ap.error(
+                "--include-development would write the DEVELOPMENT arms into the canonical "
+                "index.\n"
+                f"  index:   {os.path.join(root, 'index')}\n"
+                f"  NOT campaign-qualified: {' '.join(development)}\n"
+                "  Their rows are marked qualification=development so that the official\n"
+                "  aggregate cannot hold them, and the index is what compare_arms.py reads.\n"
+                "  Write the development index apart:\n"
+                "    --include-development --out <dir>")
 
     unknown = [a for a in arms if a not in present]
     if unknown:

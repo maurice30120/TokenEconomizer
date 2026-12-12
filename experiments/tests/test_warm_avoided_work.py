@@ -460,7 +460,10 @@ def test_the_pair_report_explains_a_turn_gap_by_batching_not_by_more_calls(tmp_p
 # ---------------------------------------------------------------------------------------
 # The historical path: a cold tree writes its two CSVs, byte for byte, and nothing else.
 # ---------------------------------------------------------------------------------------
-COLD_HEADER = """arm,repo,seed,instance,repo_full,mode,agent,resolved,resolved_p1,resolved_p2,webbench_attempts,is_error,aborted,num_turns,usage_incomplete,usage_incomplete_reason,output_tokens_missing,not_graded,not_graded_reason,unreached,stream_broken,tokens_total,input_tokens,output_tokens,cache_read_input_tokens,cache_creation_input_tokens,cost_usd,vendor_cost_missing,vendor_cost_missing_reason,api_estimated_cost_usd,api_estimated_overhead_usd,api_estimated_total_usd,api_estimate_basis,api_price_source,api_price_verified_on,effective_tokens,overhead_tokens,cost_effective_tokens,wall_clock_s,patch_bytes,model,effort,run_dir,source_path,protocol
+# `qualification` is #157's column and the last one: empty on every campaign row, and
+# `development` on a row a development run filed. It is a column of its own rather than a
+# filter, so an index that does include development rows says so in the data.
+COLD_HEADER = """arm,repo,seed,instance,repo_full,mode,agent,resolved,resolved_p1,resolved_p2,webbench_attempts,is_error,aborted,num_turns,usage_incomplete,usage_incomplete_reason,output_tokens_missing,not_graded,not_graded_reason,unreached,stream_broken,tokens_total,input_tokens,output_tokens,cache_read_input_tokens,cache_creation_input_tokens,cost_usd,vendor_cost_missing,vendor_cost_missing_reason,api_estimated_cost_usd,api_estimated_overhead_usd,api_estimated_total_usd,api_estimate_basis,api_price_source,api_price_verified_on,effective_tokens,overhead_tokens,cost_effective_tokens,wall_clock_s,patch_bytes,model,effort,run_dir,source_path,protocol,qualification
 """
 
 
@@ -501,7 +504,8 @@ def test_the_historical_report_is_unchanged_by_the_warm_counters(tmp_path, capsy
     # The columns are the historical ones, in the historical order, with `protocol` empty:
     # a cold run has no protocol identity, and no counter column was added to this file.
     assert written.splitlines()[0] == COLD_HEADER.splitlines()[0]
-    assert all(line.split(",")[-1] == "" for line in written.splitlines()[1:])
+    for column in (1, 2):                 # protocol, qualification: both empty on a cold row
+        assert all(line.split(",")[-column] == "" for line in written.splitlines()[1:])
     assert "avoided" not in printed.lower()
 
 

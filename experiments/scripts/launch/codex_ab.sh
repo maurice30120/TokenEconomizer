@@ -140,6 +140,27 @@ RUNNER="${RUNNER:-stub}"
 SKIP_DONE="${SKIP_DONE:-1}"
 RESTART="${RESTART:-1}"
 ON_FAIL="${ON_FAIL:-continue}"
+
+# The launch mode (#157). `campaign` is the default and the only mode a published result can
+# come from: the pre-execution plan must authorize exactly the cells this lane enumerates, or
+# the lane stops before its first one. `development` exercises a combination nobody has
+# qualified yet -- announced before the first cell, rows marked qualification=development
+# under <arm>--development, and excluded from the official index. It is NOT a Docker
+# qualification, it opens no campaign, and it relaxes no prerequisite, no isolation rule and
+# no budget. The same two modes as `main_sweep.sh`: a launcher that quietly ran a third would
+# be the fallback this ticket forbids.
+# The plan document is named ONCE, and both halves read it: the launcher's gate, and every
+# driver call it makes. A launcher that checked one document and launched against another
+# would be the second answer this ticket forbids.
+CAMPAIGN_PLAN_ARGS=()
+[[ -n "${CAMPAIGN_PLAN:-}" ]] && CAMPAIGN_PLAN_ARGS=(--campaign-plan "$CAMPAIGN_PLAN")
+MODE="${MODE:-campaign}"
+case "$MODE" in
+  campaign)     DEVELOPMENT_ARGS=(); PLAN_MODE="--campaign" ;;
+  development)  DEVELOPMENT_ARGS=(--development); PLAN_MODE="--development" ;;
+  *) echo "!! MODE='$MODE' is not a launch mode (campaign|development)" >&2; exit 2 ;;
+esac
+
 # Probed 2026-09-09: `gpt-5.6-sol` is listed and ACCEPTED on /v1/responses by an OpenAI
 # key. Do not pin a `-codex` ALIAS (gpt-5.1-codex, ...): /v1/models lists them and
 # /v1/responses 404s them, which is a per-task failure rather than a launch error.
@@ -188,6 +209,23 @@ RESULTS_ROOT="${TOKENECONOMIZER_RESULTS:-$REPO_ROOT/results}"
 # tree name -- otherwise two models' lanes share a tree and aggregate.py averages two bases.
 MODEL_TAG="$(te_model_tag "$MODEL")"
 DEST="$RESULTS_ROOT/$(te_tree_name "$AGENT" "$DOMAIN" "$MODEL_TAG")"
+
+# The pre-execution plan (#151) as a condition of a campaign (#157): a missing, incomplete,
+# inconsistent or refused document stops this lane HERE, before the first cell and before any
+# paid call. So does a document that does not cover the cells this lane enumerates. The scope
+# is read off the cell set below (arms, repositories, seeds) rather than restated, so a lane
+# over two repositories cannot pass for a one-repository pilot.
+PLAN_SCOPE_ARGS=(--arms "${ARMS_TO_RUN[@]}" --seeds $SEEDS --repository $REPOS)
+# `--seeds`/`--repository` take a list; `--arms` takes the cell names. A DRYRUN prints the
+# verdict instead of dying on it: it spends nothing, and "visible before any campaign" means
+# visible, not silent. The stub is not a campaign either -- it makes no paid call to authorize.
+if [[ "$MODE" == development ]]; then
+  te_check_campaign_plan --development
+elif [[ "${DRYRUN:-0}" == "1" ]]; then
+  te_check_campaign_plan --report-only "${PLAN_SCOPE_ARGS[@]}"
+elif [[ "$RUNNER" != "stub" ]]; then
+  te_check_campaign_plan "$PLAN_MODE" "${PLAN_SCOPE_ARGS[@]}" || exit 2
+fi
 
 # DRYRUN=1 prints the cells and exits WITHOUT detaching -- before te_detach, so a dry run
 # cannot hand back the terminal and then bill a full A/B in the background.
@@ -267,6 +305,7 @@ for seed in $SEEDS; do
           --arm "$arm" --agent "$AGENT" --repo "$repo" --seed "$seed" --limit "$LIMIT" \
           --adapter "$DOMAIN" --tasks-file "$TASKS_FILE" "${WORKLOAD_ARGS[@]}" \
           --results-root "$DEST" --runner "$RUNNER" \
+          "${DEVELOPMENT_ARGS[@]}" "${CAMPAIGN_PLAN_ARGS[@]}" \
           --model "$MODEL" --optimizer-model agent --max-turns 80 --fresh "${RESTART_ARGS[@]}"; then
         RAN=$((RAN + 1))
       else
