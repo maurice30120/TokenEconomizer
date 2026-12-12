@@ -218,3 +218,35 @@ def test_a_mention_in_a_later_session_delivers_the_full_relevant_knowledge(
     assert mention_call(enabled, repo, "deliver") == delivered
     assert mention_call(enabled, repo, "deliver") == {}
     assert mention_call(enabled, repo, "other-session") == delivered
+
+
+# ---- the store a container lane can attest is one session (#172) ------------------------------
+
+def test_a_store_holding_the_one_session_is_read_as_that_session(tmp_path):
+    """A task container mints the session id and writes it only at the end, so the attempt
+    attests the STORE the CLI writes into (#73). The reader takes the single session inside it,
+    in the one place every caller shares: handed the store, it used to look for `CURRENT` at the
+    store itself, find none, and fail closed -- the digest stayed empty over ten sessions while
+    the proposer was handed a blank manual (#172).
+    """
+    (tmp_path / "source.txt").write_text(OBSERVED)
+    entries, effects = read_session(tmp_path)
+    store = tmp_path / "unified"
+    session = unified_session(store / "only", entries, effects)
+    assert records(store, host="vibe") == records(session, host="vibe")
+    assert len(records(store, host="vibe")) == 3
+
+
+@pytest.mark.parametrize("sessions", [0, 2])
+def test_a_store_holding_no_session_or_two_proves_nothing(tmp_path, sessions):
+    """Zero or two sessions make "this attempt's recording" a guess, and a guess is what ticket
+    #73 forbids: the store is refused rather than picked, and the fold that cannot read it
+    learns nothing instead of learning askew.
+    """
+    (tmp_path / "source.txt").write_text(OBSERVED)
+    entries, effects = read_session(tmp_path)
+    store = tmp_path / "unified"
+    store.mkdir()
+    for index in range(sessions):
+        unified_session(store / f"session-{index}", entries, effects, sid=f"session-{index}")
+    assert records(store, host="vibe") == []

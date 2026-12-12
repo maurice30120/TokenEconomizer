@@ -128,7 +128,36 @@ def _projection(path, current, manifest):
     return messages
 
 
+def _recorded(path):
+    """Whether `path` is itself a session directory: it holds what these readers open."""
+    return (os.path.isfile(os.path.join(path, 'CURRENT'))
+            or os.path.isfile(os.path.join(path, 'messages.jsonl')))
+
+
+def _session_dir(path):
+    """The one session recorded at `path`: the directory itself, or the store holding it.
+
+    A caller that knows the session's id hands these readers the session directory. One that
+    cannot -- a task container mints the id and writes it only at the end, so the attempt
+    attests the STORE the CLI writes into -- hands the store. Both are answered here, in the
+    reader every caller shares, rather than by each caller resolving the store itself: a store
+    holding zero or two sessions is refused instead of guessed, because "this recording" would
+    otherwise be a guess (see `experiments/te_bench/knowledge_stage.py::_native_session_dir`).
+    """
+    if not os.path.isdir(path) or _recorded(path):
+        return path
+    try:
+        found = [entry.path for entry in os.scandir(path)
+                 if entry.is_dir() and _recorded(entry.path)]
+    except OSError:
+        return path
+    if len(found) != 1:
+        raise ValueError(f'{len(found)} sessions recorded under {path}')
+    return found[0]
+
+
 def messages(path):
+    path = _session_dir(path)
     legacy = os.path.join(path, 'messages.jsonl')
     if os.path.isfile(legacy):
         entries = []
@@ -202,6 +231,12 @@ def tool_effects(path, *, strict=False):
     have appended to a result's rendering. A legacy `messages.jsonl` session records no tool
     effects. Anything unreadable yields none by default, while a strict caller is given the
     underlying error instead, so a corrupt projection is not read as an empty one."""
+    try:
+        path = _session_dir(path)
+    except (OSError, ValueError):
+        if strict:
+            raise
+        return []
     if os.path.isfile(os.path.join(path, 'messages.jsonl')):
         if strict:
             raise ValueError("no native tool projection")
