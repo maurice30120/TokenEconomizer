@@ -7,8 +7,18 @@ import sys
 import knowledge_hook
 import net_guard
 
+#: `te_bench.knowledge_channel.PROBE`: the installer's own probe, not something a CLI sends.
+#: Relayed like a tool call so a lane can prove the command it REGISTERED reaches the driver
+#: -- the answer is the channel's echo, and a dead socket cannot produce it. Spelled here
+#: because this script is executed loose and cannot import the harness.
+PROBE = "__te_knowledge_probe__"
+
 
 def answer(payload):
+    if payload.get(PROBE):
+        path = os.environ.get("TE_VIBE_KNOWLEDGE_SOCKET")
+        if path:
+            return json.loads(knowledge_hook._request(payload, path))
     if payload.get("hook_event_name") == "pre_tool":
         blocked, reason = net_guard.decide(net_guard.hook_command(payload))
         if blocked:
