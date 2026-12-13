@@ -316,6 +316,9 @@ class KnowledgeChannel:
     # recursive rewrite: `tool_response` carries the file's CONTENT, and rewriting a path that
     # happens to appear inside it would change the bytes Knowledge is asked to verify.
     PATH_KEYS = ("cwd", "file_path", "path", "notebook_path", "glob", "pattern")
+    # The result objects whose own `path` field names the file the call returned, and whose
+    # `content` is the bytes Knowledge verifies: only the path is ever rewritten.
+    RESULT_KEYS = ("tool_output", "tool_response")
 
     def expose_command(self, payload):
         """A shell call's command, offered as its input when the payload carries none.
@@ -361,6 +364,16 @@ class KnowledgeChannel:
                                    if name in self.PATH_KEYS and isinstance(value, str)
                                    else value)
                             for name, value in out[key].items()}
+        for key in self.RESULT_KEYS:
+            # A RESULT may name the file it opened, beside the bytes it returned: a Vibe read's
+            # structured result carries `path` next to `content`, and the capture compares the
+            # two (`capture._vibe_read` refuses a payload whose argument and result name two
+            # different absolute files). Only that PATH field is rewritten -- the content is the
+            # bytes Knowledge verifies, and it is never touched.
+            if isinstance(out.get(key), dict) and isinstance(out[key].get("path"), str):
+                inner = dict(out[key])
+                inner["path"] = self._host_path(inner["path"])
+                out[key] = inner
         return out
 
     def _host_path(self, value):

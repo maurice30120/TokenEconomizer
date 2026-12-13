@@ -221,6 +221,23 @@ def test_a_container_path_is_read_as_this_hosts_copy():
     assert payload["cwd"] == "/testbed"          # the caller's dict is untouched
 
 
+def test_a_result_that_names_the_file_it_opened_has_that_path_rewritten_too():
+    """A Vibe read's structured result carries `path` BESIDE `content`, and the read-time
+    capture refuses a payload whose argument and result name two different absolute files --
+    so an unrewritten result path silently captures nothing on every container run (#191).
+    Only the path moves: the content is the bytes Knowledge verifies, and it is untouched."""
+    channel = _channel(tcp=True)
+    channel.mounts = {"/testbed": "/host/tree"}
+    content = "def beta(value):\n    return value\n"
+    payload = {"cwd": "/testbed", "tool_name": "file_system.read_file",
+               "tool_input": {"file_path": "/testbed/pkg/concat.py"},
+               "tool_output": {"path": "/testbed/pkg/concat.py", "content": content}}
+    local = channel.localise(payload)
+    assert local["tool_output"]["path"] == "/host/tree/pkg/concat.py"
+    assert local["tool_output"]["content"] == content
+    assert payload["tool_output"]["path"] == "/testbed/pkg/concat.py"
+
+
 def test_a_path_no_mount_covers_is_left_exactly_as_it_was():
     """The stage then refuses the call, which is the honest outcome -- it must never resolve a
     path that means something else on this host."""
