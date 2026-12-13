@@ -1,4 +1,13 @@
-"""File contracts over bytes captured by a complete, trustworthy observation."""
+"""File contracts over bytes one observation returned, and the symbols they establish.
+
+Two kinds of contract, and one rule: a proof is built from the bytes a read or a presented result
+returned, at the instant it returned them, and never from a file read later. A file proof names a
+path and a version; a symbol proof names one declaration of that version and the fingerprint of its
+own tokens, so a later change anywhere in the declaration invalidates it while a comment-only
+change does not. `crossed_symbols` is what the read-time capture computes: the declarations a
+window of those bytes crosses, the range each occupies and the proof of each -- the fold that
+consumes it never parses or reads anything.
+"""
 import hashlib
 from collections import Counter
 from pathlib import Path
@@ -223,32 +232,63 @@ def symbol_proofs_in(root, path, data, first_line, last_line):
     once in the file -- `read` in two containers being two names, `Store.read` twice being
     one -- is ambiguous and proves nothing.
     """
+    return {name: crossed["proof"] for name, crossed
+            in crossed_symbols(root, path, data, first_line, last_line)[0].items()}
+
+
+def crossed_symbols(root, path, data, first_line, last_line):
+    """The declarations a window of these lines crosses, with the range each occupies in these
+    bytes and the proof over its own tokens: `({name: {"offset", "lines", "proof"}}, reason)`.
+
+    `data` is the file as the read returned it. A declaration is CROSSED when these lines meet
+    its bytes at all, whether they covered it whole or stopped inside it: the capture taken at
+    the instant of the read is the only moment the bytes are the ones the model was shown, so it
+    is the only moment this can be established, and the fold later decides from the stored
+    ranges whether the windows of one version covered the declaration between them. Nothing here
+    reads the disk, and nothing later may re-derive what it states.
+
+    `reason` names why no declaration can be proved -- `unsupported-language`,
+    `unparsed-file`, `no-declaration`, `outside-declaration` (the window meets none),
+    `ambiguous-declaration` (every declaration it meets is a name the file repeats) or
+    `unreadable-file` (no proof can name these bytes) -- and is None when at least one can.
+    """
     language = LANGUAGES.get(Path(path).suffix.lower()) if isinstance(path, str) else None
     file = file_proof(root, path, data, complete=True)
-    if not language or not file:
-        return {}
+    if not file:
+        return {}, "unreadable-file"
+    if not language:
+        return {}, "unsupported-language"
     try:
         lines = data.decode("utf-8").split("\n")
         if not 1 <= first_line <= last_line <= len(lines):
-            return {}
+            return {}, "unreadable-file"
         start = sum(len(line.encode("utf-8")) + 1 for line in lines[:first_line - 1])
         end = start + len("\n".join(lines[first_line - 1:last_line]).encode("utf-8"))
-        root_node = _parse(data, language)
-        if root_node is None:
-            return {}
+        root_node, reason = _tree(data, language)
+        if reason is not None:
+            return {}, reason
         declared = _declarations(root_node, data)
+        if not declared:
+            return {}, "no-declaration"
         occurrences = Counter(name for _, name in declared)
-        out = {}
+        out, met = {}, 0
         for node, name in declared:
-            if occurrences[name] != 1 or node.start_byte >= end or node.end_byte <= start:
+            if node.start_byte >= end or node.end_byte <= start:
+                continue
+            met += 1
+            if occurrences[name] != 1:
                 continue
             try:
-                out[name] = _proof(file, language, name, _node_hash(data, node))
+                out[name] = {"offset": node.start_point.row + 1,
+                             "lines": node.end_point.row - node.start_point.row + 1,
+                             "proof": _proof(file, language, name, _node_hash(data, node))}
             except Exception:
                 continue
-        return out
+        if out:
+            return out, None
+        return {}, "ambiguous-declaration" if met else "outside-declaration"
     except Exception:
-        return {}
+        return {}, "unparsed-file"
 
 
 def declarations_of(path, data):
@@ -259,8 +299,7 @@ def declarations_of(path, data):
     grammar answers, exactly as it does for a proof, and nothing here reads the disk -- a
     declaration's text is the observed version's own. `symbol` is the qualified name the code
     designates it by, the identity a proof is stored and cited under; `offset` and `lines` are the
-    1-based window it occupies in the file. Like the matchers, this is a listing of what a version
-    DECLARES: `unsupported-language`, `unparsed-file` and `no-declaration` are the reasons a
+    1-based window it occupies in the file. This is a listing of what a version DECLARES: `unsupported-language`, `unparsed-file` and `no-declaration` are the reasons a
     symbolic presentation has no code to show for it.
     """
     language = LANGUAGES.get(Path(path).suffix.lower()) if isinstance(path, str) else None
@@ -304,7 +343,7 @@ def outermost(declarations):
             if not any(holds(other, entry) for other in declarations)]
 
 
-def _printed(text):
+def printed(text):
     """A presented text without the blank lines a printer puts around it.
 
     Leading and trailing blank lines are dropped -- a `sed -n '9,12p'` ends every line it prints
@@ -320,28 +359,33 @@ def _printed(text):
     return "\n".join(lines)
 
 
-def _current(root, path, data):
-    """The file a matcher reads over: its proof, the bytes of its current version and the
-    language its extension names -- or the named reason there is none.
+def window_of(text, data):
+    """The one window of `data` a presented text is: `((offset, lines, total_lines), None)`.
 
-    `data` is what the caller already holds, or None for the file at `root`; either way a matcher
-    answers for one version of one file, so both of them below start here.
+    `text` is what a tool put in front of the agent and `data` the bytes of the file a hint named,
+    as they stand at the instant the result was returned -- the only instant at which the two can
+    be compared at all. The block of whole lines the text carries (`printed`, so the blank edges a
+    printer adds are not part of the window) must occur in the file exactly ONCE: a numbered
+    print, a window of a version the file no longer holds or a line a printer wrapped occurs
+    nowhere and is `text-not-in-file`, and a block the file repeats designates no range at all and
+    is `ambiguous-declaration`. Either way nothing is located, and nothing is filled in.
     """
-    language = LANGUAGES.get(Path(path).suffix.lower()) if isinstance(path, str) else None
-    if not language:
-        return None, None, None, "unsupported-language"
-    root = Path(root)
-    if data is None:
-        try:
-            target = (root.resolve() / path).resolve()
-            target.relative_to(root.resolve())
-            data = target.read_bytes()
-        except (OSError, RuntimeError, TypeError, ValueError):
-            return None, None, None, "unreadable-file"
-    file = file_proof(root, path, data, complete=True)
-    if not file:
-        return None, None, None, "unreadable-file"
-    return file, data, language, None
+    if not isinstance(text, str) or not isinstance(data, bytes):
+        return None, "text-not-in-file"
+    try:
+        lines = data.decode("utf-8").split("\n")
+    except UnicodeDecodeError:
+        return None, "text-not-in-file"
+    block = printed(text).split("\n")
+    if not block or block == [""]:
+        return None, "text-not-in-file"
+    spans = _spans(lines, block)
+    if not spans:
+        return None, "text-not-in-file"
+    if len(spans) > 1:
+        return None, "ambiguous-declaration"
+    first, last = spans[0]
+    return (first + 1, last - first + 1, len(data.decode("utf-8").splitlines())), None
 
 
 def _tree(data, language):
@@ -357,165 +401,20 @@ def _tree(data, language):
     return (root_node, None) if root_node is not None else (None, "unparsed-file")
 
 
-def _unit(file, data, language, node, name, reads):
-    """The declaration one proof establishes, in the shape a captured window already has: the
-    file's version, the declaration's own source, its symbol proof under the qualified name the
-    code designates it by, and the 1-based windows a read of it returned."""
-    total = len(data.decode("utf-8", "replace").splitlines())
-    return {"version": file["sha256"], "content": _text(data, node),
-            "symbols": {name: _proof(file, language, name, _node_hash(data, node))},
-            "observed": {"reads": list(reads), "total_lines": total}}
-
-
 def _spans(lines, block):
     """Every place one presented block of lines occurs in the file, as 0-based `(first, last)`
     line ranges.
 
     The block is compared line by line, so only whole lines of this version of the file locate
-    it: a window a printer numbered, wrapped or cut matches nowhere, exactly as `_printed`'s
-    exact comparison refuses it for a whole declaration. The first line is compared alone before
-    the block is, so a large file costs one string comparison per row and not a slice.
+    it: a window a printer numbered, wrapped or cut matches nowhere (`window_of` turns that into
+    `text-not-in-file`). The first line is compared alone before the block is, so a large file
+    costs one string comparison per row and not a slice.
     """
     if not block:
         return []
     size = len(block)
     return [(row, row + size - 1) for row in range(len(lines) - size + 1)
             if lines[row] == block[0] and lines[row:row + size] == block]
-
-
-def _owner(declared, first, last):
-    """The index of the innermost declaration whose own lines contain this range, or None when
-    the range lies outside every declaration.
-
-    Innermost, because a method's body lies inside its class as well, and the declaration a
-    fragment certifies is the one whose every line it could cover: a class is assembled only from
-    pieces that cover the class's own lines, never from one method's.
-    """
-    covering = [(node.start_point.row, index) for index, (node, _name) in enumerate(declared)
-                if node.start_point.row <= first and last <= node.end_point.row]
-    return max(covering)[-1] if covering else None
-
-
-def match_declaration(root, path, text, data=None):
-    """The declaration one presented text IS in the file's current version, and why it is none:
-    `(declaration, None)` or `(None, reason)`.
-
-    `text` is the code the conversation actually put in front of the agent -- what a shell
-    printed, what another agent's viewer showed, what a read no reader recognised returned --
-    and `data` the bytes of `path` at `root`, read here when the caller does not already hold
-    them. Only an exact match of ONE whole declaration counts. Leading and trailing blank lines
-    are dropped (`_printed`) and nothing else is normalised, so an incomplete excerpt, a
-    line-number gutter, an older version of the declaration or a window that stops
-    mid-declaration matches nothing: the disk locates and verifies the declaration the
-    conversation presented, and never fills a gap in it.
-
-    Two declarations spelled identically are two identities and designate neither
-    (`ambiguous-declaration`) -- so is a declaration whose qualified name the file repeats,
-    which no proof could verify afterwards. The other reasons are `unsupported-language`,
-    `unreadable-file`, `unparsed-file`, `no-declaration` and `partial-declaration`, and the last
-    is no refusal: a text that is a PIECE of one declaration is what `match_fragments` assembles
-    from several.
-
-    The `declaration` is what the file establishes, in the shape a captured window already has:
-    the file's version, the declaration's own source, its symbol proof under the qualified name
-    the code designates it by, and the 1-based window it occupies.
-    """
-    file, data, language, reason = _current(root, path, data)
-    if reason is not None:
-        return None, reason
-    root_node, reason = _tree(data, language)
-    if reason is not None:
-        return None, reason
-    try:
-        declared = _declarations(root_node, data)
-        if not declared:
-            return None, "no-declaration"
-        wanted = _printed(text) if isinstance(text, str) else None
-        found = [(node, name) for node, name in declared if _text(data, node) == wanted]
-        if len(found) > 1:
-            return None, "ambiguous-declaration"
-        if not found:
-            return None, "partial-declaration"
-        node, name = found[0]
-        if sum(1 for _node, other in declared if other == name) != 1:
-            return None, "ambiguous-declaration"
-        first = node.start_point.row + 1
-        lines = node.end_point.row - node.start_point.row + 1
-        return _unit(file, data, language, node, name, [{"offset": first, "lines": lines}]), None
-    except Exception:
-        return None, "unparsed-file"
-
-
-def match_fragments(root, path, texts, data=None):
-    """The declarations these presented fragments assemble in the file's current version, and
-    the named reasons an assembly was refused: `([(declaration, used), ...], reasons)`, where
-    `used` are the indexes of the texts that contributed.
-
-    `texts` are the pieces the conversation put in front of the agent, in read order, and `data`
-    the bytes of `path` at `root`, read here when the caller does not already hold them. One
-    grammar answers for both this and `match_declaration`, and one rule: the disk locates and
-    verifies the code the conversation presented, and never supplies a line nobody read.
-
-    Each fragment is located as a block of whole lines of the file, so a piece of an older
-    version, a numbered print or a window a printer wrapped occurs nowhere and is
-    `fragment-elsewhere`. Every place a fragment occurs must lie inside ONE and the same
-    declaration (`ambiguous-declaration` otherwise, never a guess) -- a fragment that occurs
-    twice inside one declaration is that declaration -- so a piece that kept no `def`/`class`
-    line is still attributable, and a line two declarations share designates neither.
-
-    A declaration then assembles only when the fragments cover EVERY one of its lines: one
-    uncovered line (`uncovered-line`) and it is no observation at all. Fragments of one line
-    agree by construction, both being lines of this file, so an overlap is deduplicated rather
-    than arbitrated, and the declaration keeps its own source, its own symbol proof and the
-    range of every fragment that contributed. Two declarations spelled identically are two
-    identities and designate neither, exactly as for a whole one. The other reasons are
-    `unsupported-language`, `unreadable-file`, `unparsed-file` and `no-declaration`.
-    """
-    file, data, language, reason = _current(root, path, data)
-    if reason is not None:
-        return [], Counter({reason: 1})
-    root_node, reason = _tree(data, language)
-    if reason is not None:
-        return [], Counter({reason: 1})
-    reasons = Counter()
-    try:
-        declared = _declarations(root_node, data)
-        if not declared:
-            return [], Counter({"no-declaration": 1})
-        lines = data.decode("utf-8", "replace").split("\n")
-        owners = {}
-        for index, text in enumerate(texts):
-            block = _printed(text).split("\n") if isinstance(text, str) else []
-            spans = _spans(lines, block)
-            if not spans:
-                reasons["fragment-elsewhere"] += 1
-                continue
-            attributed = [_owner(declared, first, last) for first, last in spans]
-            if None in attributed or len(set(attributed)) != 1:
-                reasons["ambiguous-declaration"] += 1
-                continue
-            owners.setdefault(attributed[0], []).append((index, spans))
-        assembled = []
-        for owner in sorted(owners):
-            node, name = declared[owner]
-            covered, kept, used = set(), set(), []
-            for index, spans in owners[owner]:
-                for first, last in spans:
-                    covered.update(range(first, last + 1))
-                kept.add((spans[0][0] + 1, spans[0][1] - spans[0][0] + 1))
-                used.append(index)
-            if any(row not in covered
-                   for row in range(node.start_point.row, node.end_point.row + 1)):
-                reasons["uncovered-line"] += 1
-                continue
-            if sum(1 for _node, other in declared if other == name) != 1:
-                reasons["ambiguous-declaration"] += 1
-                continue
-            reads = [{"offset": first, "lines": count} for first, count in sorted(kept)]
-            assembled.append((_unit(file, data, language, node, name, reads), used))
-        return assembled, reasons
-    except Exception:
-        return [], Counter({"unparsed-file": 1})
 
 
 def verify_proof(root, proof):

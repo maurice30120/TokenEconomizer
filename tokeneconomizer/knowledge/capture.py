@@ -19,6 +19,17 @@ path, the result text, and a window function over the file's bytes. Everything a
 is the same code for every host, so a new host adapts a shape here instead of growing a second
 engine.
 
+A result no read shape answers for -- a shell's `stdout`, a viewer's `content`, any settled
+result that shows code without naming a file's text as a read -- is captured from the text it
+PRESENTED (`_PRESENTED`): the text is located in a hinted file as that file stands at the instant
+the result was returned, and the capture keeps the window it covers and, for every declaration
+that window crosses, the range it occupies and the proof over its own tokens. That instant is the
+only one at which the two can be compared: a fold that re-read the file afterwards would prove
+the file's later state, or nothing at all. A text that locates nowhere, in more than one file or in
+a file whose declarations cannot be proved is kept as its named reason instead, and the two lists
+-- the captures that are evidence, the refusals that are diagnostics -- are bounded apart so a
+session that printed a lot of nothing still keeps the window that located.
+
 Anything the hook cannot pin down -- a lossy result, a footer whose counts disagree, a window
 that is not there, text that is not the file's own bytes -- yields no match, and no proof.
 """
@@ -30,7 +41,7 @@ import re
 import shutil
 import time
 
-from .proof import file_proof, symbol_proofs_in
+from .proof import crossed_symbols, file_proof, printed, symbol_proofs_in, window_of
 from .provenance import Scope
 
 MAX_CAPTURE_BYTES = 8 * 1024 * 1024   # one captured file
@@ -49,6 +60,10 @@ _MISSING = object()
 # One read, as its host states it: the call it answers for, the file, the result text whose
 # fingerprint ties it to the transcript, and how to recover the window from the file's bytes.
 _Read = collections.namedtuple("_Read", "call_id path text window")
+
+# One result no reader has a shape for, as its host states it: the call it answers for, the text
+# it put in front of the model, and the path-like tokens that may name where that text came from.
+_Presented = collections.namedtuple("_Presented", "call_id text hints")
 
 # Pi appends one footer while content remains, and only then: `<body>\n\n[<footer>]`. The
 # trailing empty line of a newline-terminated file is a line, which is why a five-line file
@@ -216,32 +231,168 @@ def proven_body(capture, text, window=None):
     return text if tuple(window) == (offset, lines) else None
 
 
-def record(store, session_id, ctx, payload, scope=None, host="pi"):
-    """Keep the proofs and metadata this `read` yielded; the hook is where a failure is logged.
+def proven_window(capture, text):
+    """The window's own lines, when the transcript's text is the one this capture fingerprinted.
 
-    `host` names which host's read this payload is, and so which shape reads it (`_SHAPES`); the
+    What `proven_body` is to a read, for a result no reader has a shape for: the capture's fields
+    must be usable, the transcript's result text must be the one it fingerprinted, and the text
+    must still carry exactly the lines the capture located -- its blank edges dropped, as the hook
+    dropped them when it read them off the file. Nothing here opens the file: the version, the
+    ranges and the proofs were established at the instant of the read, and a later edit of the
+    file changes none of them.
+    """
+    if (not isinstance(capture, dict) or not isinstance(text, str)
+            or not isinstance(capture.get("path"), str)
+            or not isinstance(capture.get("version"), str)
+            or not isinstance(capture.get("result"), str)
+            or not isinstance(capture.get("symbols"), dict)
+            or not isinstance(capture.get("declarations"), dict)):
+        return None
+    offset, lines, total = capture.get("offset"), capture.get("lines"), capture.get("total_lines")
+    if (type(offset) is not int or type(lines) is not int or type(total) is not int
+            or result_fingerprint(text) != capture["result"]):
+        return None
+    every = printed(text).split("\n")
+    return every if len(every) == lines else None
+
+
+# ---- what a result put in front of the model, and where it may have come from ---------------
+
+# A path-like token in a call's text. It is a search hint and never a proof, and nothing here
+# parses a shell command: the scanner sees characters, so a quoted argument, a redirect and an
+# operator are just more text.
+_HINT = re.compile(r"[A-Za-z0-9_@+.\-/]+")
+HINTS = 32          # hints one tool result may name; the hook opens at most this many files
+_HINT_CHARS = 256   # longer than any path a repository holds
+
+
+def hints(*texts):
+    """The path-like tokens these texts carry, deduplicated and bounded, in the order they
+    appear.
+
+    A token must look like a path -- a separator or an extension -- to cost a filesystem
+    lookup, and the declaration's own text is what decides once a file is opened, so a token
+    that names nothing costs one failed lookup and proves nothing.
+    """
+    out = []
+    for text in texts:
+        if not isinstance(text, str):
+            continue
+        for token in _HINT.findall(text):
+            token = token.rstrip(".")
+            if (not 3 <= len(token) <= _HINT_CHARS or token.endswith("/")
+                    or ("/" not in token and "." not in token)):
+                continue
+            if token not in out:
+                out.append(token)
+            if len(out) >= HINTS:
+                return out
+    return out
+
+
+def input_texts(value, depth=0):
+    """Every string one call's input carries, bounded: the arguments a tool was given, whatever
+    shape they have. They are search hints like the output's, and they prove nothing."""
+    if depth > 4:
+        return []
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [text for key in list(value)[:32] for text in input_texts(value[key], depth + 1)]
+    if isinstance(value, (list, tuple)):
+        return [text for item in list(value)[:32] for text in input_texts(item, depth + 1)]
+    return []
+
+
+def named_paths(scope, hint):
+    """The paths one hint may name: itself when it is absolute, otherwise that relative path
+    under each root the caller attests."""
+    if os.path.isabs(hint):
+        return [hint]
+    return [os.path.join(root, hint) for root in scope.roots]
+
+
+def presented_text(data):
+    """The text a tool result put in front of the model, or None when it presented none.
+
+    Vibe's own results carry code under `content` (a file tool) or under `stdout` (a shell). Which
+    tool it was is never asked: a result of another shape, or one that shows no code at all, is
+    simply nothing to capture.
+    """
+    if not isinstance(data, dict):
+        return None
+    for key in ("content", "stdout"):
+        value = data.get(key)
+        if isinstance(value, str) and value.strip():
+            return value
+    return None
+
+
+def read_shape(data):
+    """Whether the host's own read reader answers for this result: it names a file and returns
+    its text.
+
+    Those results are the reader's, however it answered, and the presented-result lane never
+    revisits one: a window the reader refused stays refused, and only a capture taken when the
+    read returned proves such a read.
+    """
+    return (isinstance(data, dict) and isinstance(data.get("content"), str)
+            and isinstance(data.get("path"), str))
+
+
+def record(store, session_id, ctx, payload, scope=None, host="pi"):
+    """Keep the proofs and metadata this tool result yielded; the hook is where a failure is
+    logged.
+
+    `host` names which host's payload this is, and so which shape reads it (`_SHAPES`); the
     default is the reference host, whose extension is the only one that ever called this without
     naming itself. `scope` names the roots this session's reads may come from -- another checkout
     of the same logical repository, or the workspace a harness attests for one benchmark attempt
     -- and defaults to the session's own checkout alone (see `provenance.Scope`). A capture taken
     in another root records that root, because a partial read is proved against the checkout it
     was actually made in; a read attributed to no root is not captured at all.
+
+    A result no read shape above answers for is captured from the text it PRESENTED, when its
+    host has such a shape (`_PRESENTED`): the text is located in a hinted file as that file stands
+    at this instant, and the window and the declarations it crosses are kept -- never the text,
+    never a copy of the file. The cost is bounded: at most `HINTS` candidate files are looked at,
+    each read whole only up to `MAX_CAPTURE_BYTES`, and only the one file the text really locates
+    in is parsed. A result a read shape answers for is never captured this way, however that shape
+    answered.
     """
     shape = _SHAPES.get(host)
     read = shape(payload) if shape is not None else None
-    if read is None:
+    if read is not None:
+        _record_read(store, session_id, ctx, read, scope)
         return
+    shape = _PRESENTED.get(host)
+    shown = shape(payload) if shape is not None else None
+    if shown is not None:
+        _record_presented(store, session_id, ctx, shown, scope)
+
+
+def _bytes_of(target):
+    """The file's bytes, or None when it cannot be read or is past `MAX_CAPTURE_BYTES`."""
+    try:
+        if os.path.getsize(target) > MAX_CAPTURE_BYTES:
+            return None
+        with open(target, "rb") as stream:
+            data = stream.read(MAX_CAPTURE_BYTES + 1)
+    except OSError:
+        return None
+    return data if len(data) <= MAX_CAPTURE_BYTES else None
+
+
+def _record_read(store, session_id, ctx, read, scope):
+    """One read a host's own shape answered for: its window, its proofs, its metadata."""
     root = os.path.realpath(ctx.repo.root)
     target = os.path.realpath(os.path.join(root, read.path))
     scope = scope if scope is not None else Scope(root)
     origin = scope.origin(target)
     if origin is None or not os.path.isfile(target):
         return
-    if os.path.getsize(target) > MAX_CAPTURE_BYTES:
-        return
-    with open(target, "rb") as stream:
-        data = stream.read(MAX_CAPTURE_BYTES + 1)
-    if len(data) > MAX_CAPTURE_BYTES:
+    data = _bytes_of(target)
+    if data is None:
         return
     match = read.window(data)
     if match is None:
@@ -266,6 +417,93 @@ def record(store, session_id, ctx, payload, scope=None, host="pi"):
 def captures(host):
     """Whether this host's reads are captured at read time: the measured lanes `record` reads."""
     return host in CAPTURE_HOSTS
+
+
+def _vibe_presented(payload):
+    """One unified-harness Vibe result no read shape answers for: a shell's `stdout`, a viewer's
+    `content`, and whatever else the host settles with code in it.
+
+    The payload is the one `_vibe_read` reads, and this shape answers only where that one does
+    not: a result naming a file and returning its text is the read reader's, and a reader's
+    answer -- a refusal included -- is never revisited. The host must have settled the call as a
+    success, and a result that says it was truncated or timed out is no text to look for: the
+    fold names those from the transcript itself, which needs no capture.
+    """
+    response, args = payload.get("tool_response"), payload.get("tool_input")
+    if (payload.get("tool_status") != "success" or not isinstance(response, dict)
+            or not isinstance(args, dict) or read_shape(response)):
+        return None
+    call_id, text = payload.get("tool_call_id"), presented_text(response)
+    if (not isinstance(call_id, str) or not call_id or text is None or "\ufffd" in text
+            or response.get("was_truncated") is True or response.get("timed_out") is True):
+        return None
+    return _Presented(call_id, text, hints(text, *input_texts(args)))
+
+
+def _record_presented(store, session_id, ctx, shown, scope):
+    """Keep the window one presented text is in a file, and the declarations it crosses.
+
+    The text is located in the file as it stands at this instant -- the only instant at which the
+    two can be compared, since a later edit moves the lines -- and the proofs are computed then,
+    over the bytes that were read (`crossed_symbols`). Only metadata is kept: the file's version,
+    the window, the result's fingerprint, and for every declaration the window crosses its range
+    and its proof.
+
+    The cost is paid only when a result shows code. At most `HINTS` candidate paths are looked at,
+    each read whole only up to `MAX_CAPTURE_BYTES`, and Tree-sitter runs once, on the one file the
+    text really is a window of -- a result that names no file, or whose text is no file's own
+    lines now, costs a few `stat` calls and no parse at all.
+
+    A text that locates nowhere, in more than one file, outside every attested root, or in a file
+    whose declarations cannot be proved is kept as its named reason instead: the fold reports what
+    the instant of the read established, and never goes looking for the text itself.
+    """
+    root = os.path.realpath(ctx.repo.root)
+    scope = scope if scope is not None else Scope(root)
+    if not shown.hints:
+        _store_refusal(store, session_id, shown.call_id, shown.text, "no-path-hint")
+        return
+    located, seen, reason = [], set(), None
+    for hint in shown.hints:
+        for target in named_paths(scope, hint):
+            real = os.path.realpath(target)
+            if real in seen:
+                continue
+            seen.add(real)
+            origin = scope.origin(real)
+            if origin is None:
+                reason = reason or "unattested-path"
+                continue
+            if not os.path.isfile(real):
+                continue    # a hint naming no file: code is full of tokens that look like paths
+            data = _bytes_of(real)
+            if data is None:
+                reason = reason or "unreadable-file"
+                continue
+            window, missed = window_of(shown.text, data)
+            if missed is not None:
+                reason = reason or missed
+                continue
+            located.append((origin, os.path.relpath(real, origin), data, window))
+    if len(located) != 1:
+        _store_refusal(store, session_id, shown.call_id, shown.text,
+                       "ambiguous-declaration" if located else reason or "text-not-in-file")
+        return
+    origin, path, data, (first, lines, total) = located[0]
+    crossed, missed = crossed_symbols(origin, path, data, first, first + lines - 1)
+    file = file_proof(origin, path, data, complete=True) if missed is None else None
+    if not file:
+        _store_refusal(store, session_id, shown.call_id, shown.text, missed or "unreadable-file")
+        return
+    entry = {"tool_use_id": shown.call_id, "path": file["path"], "version": file["sha256"],
+             "offset": first, "lines": lines, "total_lines": total,
+             "result": result_fingerprint(shown.text),
+             "symbols": {name: crossed[name]["proof"] for name in crossed},
+             "declarations": {name: {"offset": crossed[name]["offset"],
+                                     "lines": crossed[name]["lines"]} for name in crossed}}
+    if origin != scope.primary:
+        entry["origin"] = origin
+    _store_capture(store, session_id, entry)
 
 
 def _pi_read(payload):
@@ -481,7 +719,10 @@ def _vibe_window(response, text, data):
 
 _SHAPES = {"pi": _pi_read, "vibe": _vibe_read, "claude": _claude_read,
            "copilot": _copilot_read}
-
+# The hosts whose results no read shape answers for are captured from the text they presented,
+# when their payload has a shape for it. A host missing here keeps what its own read reader
+# answers for and nothing else.
+_PRESENTED = {"vibe": _vibe_presented}
 
 
 def _count(value, floor):
@@ -499,22 +740,77 @@ def _store_capture(store, session_id, entry):
             return
         directory = session_dir(store, session_id)
         _expire(store)
-        index = _read_index(directory)
+        index, refused = _document(directory)
         # The same call may be delivered again (a hook replay): the first capture is the closest
         # to the read, so a later one never replaces it.
-        if any(c.get("tool_use_id") == entry["tool_use_id"] for c in index):
+        if any(c.get("tool_use_id") == entry["tool_use_id"] for c in index) \
+                or entry["tool_use_id"] in refused:
             return
         captures = [c for c in index if _valid(c)]
-        size = sum(len(json.dumps(c, sort_keys=True)) for c in captures)
+        size = (sum(len(json.dumps(c, sort_keys=True)) for c in captures)
+                + sum(len(json.dumps(r, sort_keys=True)) for r in refused.values()))
         if (len(captures) >= MAX_CAPTURES
                 or size + len(json.dumps(entry, sort_keys=True)) > MAX_SESSION_BYTES):
             return
-        store.write(_relative(store, directory, "index.json"),
-                    {"captures": list(index) + [entry]})
+        _write(store, directory, list(index) + [entry], refused)
+
+
+def _store_refusal(store, session_id, call_id, text, reason):
+    """Add the named reason one presented result proved nothing to the session's index.
+
+    A refusal is a diagnostic and a capture is evidence, so the two lists are bounded apart
+    (`MAX_CAPTURES` each): a session that printed a lot of text no file holds still keeps the one
+    window that located. The first statement about a call is kept, as for a capture.
+    """
+    with store.locked("knowledge_captures") as got:
+        if not got:
+            return
+        directory = session_dir(store, session_id)
+        _expire(store)
+        index, refused = _document(directory)
+        if call_id in refused or any(c.get("tool_use_id") == call_id for c in index) \
+                or len(refused) >= MAX_CAPTURES:
+            return
+        refused[call_id] = {"tool_use_id": call_id, "result": result_fingerprint(text),
+                            "reason": reason}
+        _write(store, directory, index, refused)
+
+
+def _write(store, directory, index, refused):
+    """Write one session's index: its captures and the reasons its presented results proved none."""
+    store.write(_relative(store, directory, "index.json"),
+                {"captures": list(index), "refusals": list(refused.values())})
 
 
 def _relative(store, directory, name):
     return os.path.join(os.path.relpath(directory, store.base), name)
+
+
+def _read_document(directory):
+    try:
+        with open(os.path.join(directory, "index.json"), encoding="utf-8") as stream:
+            document = json.load(stream)
+    except (OSError, ValueError):
+        return {}
+    return document if isinstance(document, dict) else {}
+
+
+def _document(directory):
+    """One session's index as `(captures, refusals)`: the entries the fold reads, and the named
+    reason each result that proved nothing was kept as, by the call that showed it."""
+    document = _read_document(directory)
+    index = document.get("captures")
+    refused = document.get("refusals")
+    return ([c for c in index if isinstance(c, dict)] if isinstance(index, list) else [],
+            {r["tool_use_id"]: r for r in refused
+             if isinstance(r, dict) and isinstance(r.get("tool_use_id"), str)
+             and isinstance(r.get("reason"), str)} if isinstance(refused, list) else {})
+
+
+def refusals(directory):
+    """The named reasons one session's presented results proved nothing, by the tool call that
+    showed them: what the fold reports instead of going looking for the text itself."""
+    return {call_id: entry["reason"] for call_id, entry in _document(directory)[1].items()}
 
 
 def _read_index(directory):
