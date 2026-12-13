@@ -53,7 +53,8 @@ MESSAGE_CAP = 2_000  # characters of a user message kept as its work sequence's 
 VERSION_CHARS = 12   # how much of a version the proposer is shown
 
 
-def session_unit(transcript, root, iid, host="claude", captures=None, scope=None):
+def session_unit(transcript, root, iid, host="claude", captures=None, scope=None,
+                 recovery=None):
     """One finished session as one digest unit, or None when it logged no real user message.
 
     `transcript` is what the agent logged and `root` the checkout the session runs in;
@@ -72,13 +73,17 @@ def session_unit(transcript, root, iid, host="claude", captures=None, scope=None
     of the session's newest datable message. Its refs keep the `session/sequence.rank` form
     (`s<iid>/<sequence>.<rank>`), with the rank counted inside the work sequence the read
     belongs to.
+
+    `recovery` is handed to `reads`, which is where the additive lane reports what it recovered
+    and refused; the caller that surfaces diagnostics passes a dict, every other caller passes
+    nothing and the lane records nothing.
     """
     events = records(transcript, host)
     prompts = sorted(_prompts(events, host), key=lambda prompt: prompt[0])
     if not prompts:
         return None
     found = reads(events, root, host=host, captures=captures,
-                  scope=scope if scope is not None else Scope(root))
+                  scope=scope if scope is not None else Scope(root), recovery=recovery)
     replies = sorted(_replies(events, host), key=lambda reply: reply[0])
     dated = [emitted for _position, emitted, _text in prompts if emitted is not None]
     session = {"id": f"{iid}/0", "session": iid, "emitted": max(dated, default=None),

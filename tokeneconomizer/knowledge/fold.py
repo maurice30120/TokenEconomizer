@@ -43,8 +43,11 @@ def fold_knowledge(ctx, adapter, transcript, session_id, runner_for=None, import
     stage.host = ctx.host.name
     before = stage.opt_tokens
     captures = capture.session_dir(ctx.store, session_id)
+    # What the additive lane recovered from the code this session's tools presented, and what it
+    # refused by name: a fold that attempted nothing leaves this empty and the row unchanged.
+    recovered = {}
     stage.update(trace_path or transcript, iid=session_id, observed_transcript=transcript,
-                 captures=captures, scope=scope)
+                 captures=captures, scope=scope, recovery=recovered)
     stage.save(ctx.mech_dir)
     # Kept on failure: a retried fold still needs them, and only a read-time capture is evidence.
     capture.discard(captures)
@@ -55,6 +58,10 @@ def fold_knowledge(ctx, adapter, transcript, session_id, runner_for=None, import
     # with `shared`, the shared row carries both kinds' counts instead.
     if stage.rejected is not None:
         row["rejected"] = dict(stage.rejected)
+    # Additive, and only when the lane attempted something: an install without it, and a session
+    # whose results the host's own reader answered, write exactly the row they wrote before.
+    if recovered:
+        row["recovered"] = recovered
     return row
 
 

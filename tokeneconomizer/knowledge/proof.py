@@ -251,6 +251,90 @@ def symbol_proofs_in(root, path, data, first_line, last_line):
         return {}
 
 
+def _printed(text):
+    """A presented text without the blank lines a printer puts around it.
+
+    Leading and trailing blank lines are dropped -- a `sed -n '9,12p'` ends every line it prints
+    with a newline, including the last -- and every other byte is kept, so the comparison against
+    a declaration stays exact. Nothing else is normalised: a gutter, a line number, a shell
+    prefix or a truncated window survives the trim and matches no declaration.
+    """
+    lines = text.split("\n")
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return "\n".join(lines)
+
+
+def match_declaration(root, path, text, data=None):
+    """The declaration one presented text IS in the file's current version, and why it is none:
+    `(declaration, None)` or `(None, reason)`.
+
+    `text` is the code the conversation actually put in front of the agent -- what a shell
+    printed, what another agent's viewer showed, what a read no reader recognised returned --
+    and `data` the bytes of `path` at `root`, read here when the caller does not already hold
+    them. Only an exact match of ONE whole declaration counts. Leading and trailing blank lines
+    are dropped (`_printed`) and nothing else is normalised, so an incomplete excerpt, a
+    line-number gutter, an older version of the declaration or a window that stops
+    mid-declaration matches nothing: the disk locates and verifies the declaration the
+    conversation presented, and never fills a gap in it.
+
+    Two declarations spelled identically are two identities and designate neither
+    (`ambiguous-declaration`) -- so is a declaration whose qualified name the file repeats,
+    which no proof could verify afterwards. The other reasons are `unsupported-language`,
+    `unreadable-file`, `unparsed-file`, `no-declaration` and `partial-declaration`.
+
+    The `declaration` is what the file establishes, in the shape a captured window already has:
+    the file's version, the declaration's own source, its symbol proof under the qualified name
+    the code designates it by, and the 1-based window it occupies.
+    """
+    language = LANGUAGES.get(Path(path).suffix.lower()) if isinstance(path, str) else None
+    if not language:
+        return None, "unsupported-language"
+    root = Path(root)
+    if data is None:
+        try:
+            target = (root.resolve() / path).resolve()
+            target.relative_to(root.resolve())
+            data = target.read_bytes()
+        except (OSError, RuntimeError, TypeError, ValueError):
+            return None, "unreadable-file"
+    file = file_proof(root, path, data, complete=True)
+    if not file:
+        return None, "unreadable-file"
+    try:
+        root_node = _parse(data, language)
+    except (ImportError, OSError):
+        return None, "unsupported-language"
+    except Exception:
+        return None, "unparsed-file"
+    if root_node is None:
+        return None, "unparsed-file"
+    try:
+        declared = _declarations(root_node, data)
+        if not declared:
+            return None, "no-declaration"
+        wanted = _printed(text) if isinstance(text, str) else None
+        found = [(node, name) for node, name in declared if _text(data, node) == wanted]
+        if len(found) > 1:
+            return None, "ambiguous-declaration"
+        if not found:
+            return None, "partial-declaration"
+        node, name = found[0]
+        if sum(1 for _node, other in declared if other == name) != 1:
+            return None, "ambiguous-declaration"
+        first = node.start_point.row + 1
+        lines = node.end_point.row - node.start_point.row + 1
+        total = len(data.decode("utf-8", "replace").splitlines())
+        return {"version": file["sha256"], "content": _text(data, node),
+                "symbols": {name: _proof(file, language, name, _node_hash(data, node))},
+                "observed": {"reads": [{"offset": first, "lines": lines}],
+                             "total_lines": total}}, None
+    except Exception:
+        return None, "unparsed-file"
+
+
 def verify_proof(root, proof):
     if not isinstance(proof, dict):
         return False
