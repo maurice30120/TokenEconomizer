@@ -1,4 +1,4 @@
-"""Knowledge's own commands: `te knowledge`, and its `forget` / `unforget`.
+"""Knowledge's own commands: `te knowledge`, its `forget` / `unforget`, and `variants`.
 
 The package owns what the three commands do; the native CLI keeps the registration, the
 mechanisms lock and the exit codes, and hands in the repository's identity and the mechanisms'
@@ -119,6 +119,41 @@ def show(key, workspace, mechanism_dir):
         # A partial read's real scope: which lines it returned, out of how many.
         if isinstance(provenance.get("observed"), dict):
             print("    observed=" + json.dumps(provenance["observed"], sort_keys=True))
+    return 0
+
+
+def variants(transcript, workspace, host="claude", sid="s0", repo=""):
+    """`te knowledge variants`: A, B and C of one recorded session, measured side by side.
+
+    It reads a session already on disk and renders the three representations of it (`variants`
+    module) with no model call, so an operator can see what a strictly symbolic digest would send
+    -- its prompt, its code, comment and ref volume, the budget it saturated and the context
+    outside every declaration it drops -- beside the reference that would be sent instead. Nothing
+    is created and no state is written: it is an inspection, like `te knowledge` itself.
+    """
+    from .variants import representations, summary
+    if not os.path.isfile(transcript):
+        print(f"not measured: no session at {transcript}; pass the transcript of a finished "
+              f"session, as the fold reads it")
+        return 2
+    report = representations(transcript, workspace, sid, host=host, repo=repo)
+    print(f"A, B and C of one session -- {report['session']['transcript']} "
+          f"(host {host}, root {workspace}):")
+    print("A is the native pipeline; B is the same observations, symbols only; C is B with the "
+          "recovery lane. No model call, and no state read or written.")
+    for line in summary(report):
+        print("  " + line)
+    lost = report["variants"]["B"]["lost"]
+    if lost["files"]:
+        print("\nWhat B and C no longer show, per file (the context outside every declaration):")
+        for entry in lost["files"]:
+            print(f"  {entry['path']}: {entry['lines']} line(s), {entry['chars']} character(s), "
+                  f"{entry['imports']} import(s)")
+    else:
+        print("\nNothing outside a declaration was read here: B and C drop no context.")
+    refused = report["variants"]["C"]["refusals"]
+    print("\nThe recovery lane attempted nothing in this session." if not refused else
+          f"\nWhat the recovery lane refused: {json.dumps(refused, sort_keys=True)}")
     return 0
 
 

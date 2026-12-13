@@ -192,8 +192,10 @@ read in, when it is not this one -- and the lines a partial read actually return
 forgotten records; it reads the repository's stock from whichever checkout it runs in, works with
 `knowledge` on or off, and creates nothing when there is none. Use `te knowledge forget ID` to
 suppress one and `te knowledge unforget ID` to restore its saved lifecycle; injection still
-requires a valid proof and an unretired lifecycle. `te microskills` shows the native Facts alone,
-and `te status` keeps the summary line of both mechanisms.
+requires a valid proof and an unretired lifecycle. `te knowledge variants SESSION` measures what
+the reference and the two symbolic representations would send for one recorded session (see
+below). `te microskills` shows the native Facts alone, and `te status` keeps the summary line of
+both mechanisms.
 
 A shared stock keeps the versions of one mechanism side by side, because an entry can be valid
 in a checkout this one is not. A revision is a revision of the *same* contract: a candidate
@@ -521,6 +523,26 @@ unavailable or changes, and a stored name that no longer resolves silences its c
 removing the entry. The CLI's `te knowledge` output lists the extensions whose parsers can
 currently load; supported declaration forms are limited to those recognized by Knowledge.
 Install the package dependencies to enable symbol parsing.
+
+### The symbolic variants, offline
+
+The product folds and proves the reference representation, A, and only A. Two strictly symbolic
+ones are implemented beside it for an offline comparison, and nothing selects them: B presents the
+same observed code as declarations only, never as a file, and C is B plus the recovery lane that
+starts from the code a tool actually presented rather than from the tool's name. Under both,
+`evidence` never returns a proof of kind `file` and never a `fallback`: a declaration that cannot
+be analysed is refused `symbol-unresolvable`, and a source that names no declaration is refused
+`symbol-needed`, where A keeps the whole-file proof ADR 0004 decides on. Window, retention, refs,
+budget, cadence and delivery are the same three times.
+
+`variants.representations` folds one recorded session once and renders it all three ways, with no
+model call, reporting per representation the complete prompt's characters and estimated tokens, the
+code, comment and ref volume, the budget it saturated and the refs it evicted, coverage,
+repetitions, and the context outside every declaration a symbolic view drops -- imports,
+module-level initialisation, route and configuration tables. `te knowledge variants SESSION` prints
+that for a transcript already on disk, and writes nothing. `docs/ARCHITECTURE.md` publishes the
+measured figures with the unfavourable cases kept: a symbolic prompt is not always the smaller one.
+No figure claims model quality, and none is extrapolated to another host.
 
 
 A new or revised Knowledge carries the four business fields -- `id`, `claim`, `injection`,

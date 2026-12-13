@@ -44,7 +44,10 @@ def fold_knowledge(ctx, adapter, transcript, session_id, runner_for=None, import
     before = stage.opt_tokens
     captures = capture.session_dir(ctx.store, session_id)
     # What the additive lane recovered from the code this session's tools presented, and what it
-    # refused by name: a fold that attempted nothing leaves this empty and the row unchanged.
+    # refused by name: a fold that attempted nothing leaves this empty and the row unchanged. The
+    # lane is the C representation's collection step, and the stage's variant decides whether it
+    # runs: it is the reference (A) here -- no install selects another -- so the key appears only
+    # when a test or a harness has named C (`KnowledgeDistiller.variant`, `digest.VARIANTS`).
     recovered = {}
     stage.update(trace_path or transcript, iid=session_id, observed_transcript=transcript,
                  captures=captures, scope=scope, recovery=recovered)

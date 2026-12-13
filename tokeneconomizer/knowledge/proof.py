@@ -251,6 +251,59 @@ def symbol_proofs_in(root, path, data, first_line, last_line):
         return {}
 
 
+def declarations_of(path, data):
+    """Every declaration one observed version of a file holds, in file order, and the named reason
+    none can be read: `([{"symbol", "content", "offset", "lines"}], reason)`.
+
+    `data` is the file as an observation returned it and `path` names it: the extension says which
+    grammar answers, exactly as it does for a proof, and nothing here reads the disk -- a
+    declaration's text is the observed version's own. `symbol` is the qualified name the code
+    designates it by, the identity a proof is stored and cited under; `offset` and `lines` are the
+    1-based window it occupies in the file. Like the matchers, this is a listing of what a version
+    DECLARES: `unsupported-language`, `unparsed-file` and `no-declaration` are the reasons a
+    symbolic presentation has no code to show for it.
+    """
+    language = LANGUAGES.get(Path(path).suffix.lower()) if isinstance(path, str) else None
+    if not language:
+        return [], "unsupported-language"
+    try:
+        root_node = _parse(data, language)
+    except (ImportError, OSError):
+        return [], "unsupported-language"
+    except Exception:
+        return [], "unparsed-file"
+    if root_node is None:
+        return [], "unparsed-file"
+    try:
+        declared = _declarations(root_node, data)
+        if not declared:
+            return [], "no-declaration"
+        listed = [{"symbol": name, "content": _text(data, node),
+                   "offset": node.start_point.row + 1,
+                   "lines": node.end_point.row - node.start_point.row + 1}
+                  for node, name in declared]
+        return sorted(listed, key=lambda entry: (entry["offset"], entry["lines"])), None
+    except Exception:
+        return [], "unparsed-file"
+
+
+def outermost(declarations):
+    """The declarations no other declaration of the same file contains, in file order.
+
+    It is what a symbolic presentation shows as a file's code, so a class is not repeated line for
+    line by each of its methods. The names of the contained declarations are listed all the same,
+    and they stay citable: a child's proof is resolved inside the same observed version, never from
+    the text the catalogue happened to render.
+    """
+    def holds(outer, inner):
+        ends = outer["offset"] + outer["lines"], inner["offset"] + inner["lines"]
+        return (outer["offset"] <= inner["offset"] and ends[1] <= ends[0]
+                and (outer["offset"], outer["lines"]) != (inner["offset"], inner["lines"]))
+
+    return [entry for entry in declarations
+            if not any(holds(other, entry) for other in declarations)]
+
+
 def _printed(text):
     """A presented text without the blank lines a printer puts around it.
 

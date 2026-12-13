@@ -44,7 +44,7 @@ from ..trace.copilot import copilot_prompts, copilot_replies
 from ..trace.pi import pi_prompts, pi_replies
 from ..trace.vibe import vibe_prompts, vibe_replies
 from .observation import reads, records
-from .proof import resolve_symbol
+from .proof import declarations_of, outermost, resolve_symbol
 from .provenance import Scope
 
 SESSIONS = 8         # sessions in the digest, newest by their newest message emission time
@@ -52,9 +52,25 @@ BUDGET = 16_000      # characters of observations one session retains; its messa
 MESSAGE_CAP = 2_000  # characters of a user message kept as its work sequence's context
 VERSION_CHARS = 12   # how much of a version the proposer is shown
 
+# The three representations of one session the spec compares, and which of them is the product's:
+# A is the native pipeline, unchanged -- the readers' own observations, a complete read proved as
+# the file it is, and no recovery lane -- and it stays the default. B is the same observations in
+# a strictly symbolic presentation: a symbol is the unit of evidence, a complete read is shown as
+# the declarations it holds, and no proof is ever a file's or falls back to one. C is B plus the
+# recovery lane of #185/#186, which is where that lane's collection belongs (`observation.reads`).
+VARIANTS = ("A", "B", "C")
+DEFAULT_VARIANT = "A"
+SYMBOLIC = ("B", "C")
+
+
+def symbolic(variant):
+    """Whether this representation proves symbols only: the granularity difference with ADR 0004
+    that B and C are, and that A is not."""
+    return variant in SYMBOLIC
+
 
 def session_unit(transcript, root, iid, host="claude", captures=None, scope=None,
-                 recovery=None):
+                 recovery=None, variant=DEFAULT_VARIANT, measures=None):
     """One finished session as one digest unit, or None when it logged no real user message.
 
     `transcript` is what the agent logged and `root` the checkout the session runs in;
@@ -79,14 +95,23 @@ def session_unit(transcript, root, iid, host="claude", captures=None, scope=None
 
     `recovery` is handed to `reads`, which is where the additive lane reports what it recovered
     and refused; the caller that surfaces diagnostics passes a dict, every other caller passes
-    nothing and the lane records nothing.
+    nothing and the lane records nothing. `variant` names the representation this session is
+    folded for (`VARIANTS`): only C runs that lane, so A and B keep exactly the observations the
+    host readers produced (`observation.reads`).
+
+    `measures` is an optional dict a caller that compares representations reports into
+    (`variants.representations`): how many reads the session made, how many units they became,
+    how many of those the budget retained, the refs it evicted and the characters it charged.
+    Retention is unchanged by it -- `_retain` keeps a prefix, and what it dropped is what follows
+    the last unit it kept.
     """
     events = records(transcript, host)
     prompts = sorted(_prompts(events, host), key=lambda prompt: prompt[0])
     if not prompts:
         return None
     found = reads(events, root, host=host, captures=captures,
-                  scope=scope if scope is not None else Scope(root), recovery=recovery)
+                  scope=scope if scope is not None else Scope(root), recovery=recovery,
+                  lane=variant == "C")
     replies = sorted(_replies(events, host), key=lambda reply: reply[0])
     dated = [emitted for _position, emitted, _text in prompts if emitted is not None]
     session = {"id": f"{iid}/0", "session": iid, "emitted": max(dated, default=None),
@@ -125,7 +150,14 @@ def session_unit(transcript, root, iid, host="claude", captures=None, scope=None
             series.append(placed[payload])
     candidates = [unit for sequence, mine in zip(session["sequences"], observed)
                   for unit in _candidates(iid, sequence, mine)]
-    session["units"] = _retain(_consolidate(candidates))
+    units = _consolidate(candidates)
+    session["units"] = _retain(units)
+    if measures is not None:
+        measures.update({"reads": len(candidates), "units": len(units),
+                         "retained": len(session["units"]),
+                         "evicted": [ref for unit in units[len(session["units"]):]
+                                     for ref in unit["refs"]],
+                         "charged": sum(unit_chars(unit) for unit in session["units"])})
     return session
 
 
@@ -375,17 +407,38 @@ def _refs(members):
     return [ref for refs in by_session.values() for ref in sorted(refs, key=_read_rank)]
 
 
-def _entry(members):
+def _declared(path, content):
+    """What a symbolic presentation shows of a complete read: the declarations it holds, under the
+    qualified names they are cited by, and the source of the outermost ones -- never the file.
+
+    A file whose declarations cannot be read shows no code at all and keeps its ref, so citing it
+    is refused by name (`symbol-unresolvable` for the symbol it names, `symbol-needed` for none):
+    rendering the file's text instead would invite a citation the variant never proves.
+    """
+    declarations, _reason = declarations_of(path, content.encode("utf-8"))
+    return {"symbols": [declaration["symbol"] for declaration in declarations],
+            "text": "\n\n".join(entry["content"] for entry in outermost(declarations))}
+
+
+def _entry(members, variant=DEFAULT_VARIANT):
     """One catalogue entry: the code of one path on one compatible version, however many reads
-    and sessions observed it, with the refs of every one of them."""
+    and sessions observed it, with the refs of every one of them.
+
+    A complete read is shown as the file it observed -- what a file proof is over -- under A, and
+    as the declarations it holds under B and C (`_declared`): the variant decides what the entry
+    presents, never which unit was retained or what its ref is.
+    """
     path, version = members[0][1]["path"], _version(members[0][1])
     refs = _refs(members)
     counts = {"reads": len(refs),
               "sessions": len(dict.fromkeys(s["session"] for s, _unit in members))}
     whole = next((unit for _session, unit in members if not unit.get("partial")), None)
     if whole is not None:
-        return {"path": path, "version": version[:VERSION_CHARS], "refs": refs,
-                "counts": counts, "text": whole["content"]}
+        entry = {"path": path, "version": version[:VERSION_CHARS], "refs": refs,
+                 "counts": counts}
+        if symbolic(variant):
+            return dict(entry, **_declared(path, whole.get("content") or ""))
+        return dict(entry, text=whole["content"])
     fragments = _fragments(members)
     entry = {"path": path, "version": version[:VERSION_CHARS], "refs": refs, "counts": counts}
     if len(fragments) == 1:
@@ -395,17 +448,18 @@ def _entry(members):
     return entry
 
 
-def _catalogue(shown):
+def _catalogue(shown, variant=DEFAULT_VARIANT):
     """The retained observations as the catalogue the proposer reads: one entry per path and
     compatible version, in first-appearance order, session then read.
 
     The same code appears once and keeps every ref, in read order, so a proposal still names the
-    read and the session it means and each ref resolves to the observation it was taken from.
+    read and the session it means and each ref resolves to the observation it was taken from. The
+    entry is the only place the representation changes what is shown: never which unit is kept.
     """
     groups = {}
     for session, unit in shown:
         groups.setdefault((unit["path"], _version(unit)), []).append((session, unit))
-    return [_entry(members) for members in groups.values()]
+    return [_entry(members, variant) for members in groups.values()]
 
 
 def _counts(shown, sessions):
@@ -486,9 +540,16 @@ def _crossed_name(symbols, symbol):
 
 
 class Digest:
-    """The rolling window of finished sessions, kept with the Knowledge state."""
+    """The rolling window of finished sessions, kept with the Knowledge state.
 
-    def __init__(self, sessions=()):
+    Its `variant` is the representation the window is read in (`VARIANTS`): what the catalogue
+    shows, and what `evidence` will prove. It is the stage's, not the state's -- the window holds
+    the observations a session retained, and the same window renders under A, B or C -- so a
+    restore takes the variant of the stage that reads it.
+    """
+
+    def __init__(self, sessions=(), variant=DEFAULT_VARIANT):
+        self.variant = variant
         self.sessions = [session for session in sessions if isinstance(session, dict)]
         # Every arrival is numbered. A host that records no time (Vibe writes none) would
         # otherwise be ordered by the session's NAME, and `task-10` sorts before `task-4` as
@@ -534,7 +595,7 @@ class Digest:
         return {"sessions": [_session_view(session, sorted(refs.get(session["id"], ()),
                                                           key=_read_rank))
                              for session in self.sessions],
-                "excerpts": _catalogue(shown),
+                "excerpts": _catalogue(shown, self.variant),
                 "comments": _comments(self.sessions, shown),
                 "counts": _counts(shown, self.sessions)}
 
@@ -553,10 +614,18 @@ class Digest:
         ref never answers through a sibling fragment of the same entry. A complete read proves
         the declaration its `symbol` designates, under the qualified form the code names it by; a
         name the file does not declare (`symbol-absent`) or several declarations answer to
-        (`symbol-ambiguous`) proves nothing and falls back to nothing, while declarations that
-        cannot be read at all -- no grammar, no parser, a file that does not parse -- keep the
-        whole-file proof with its fallback record. The proof is returned unverified:
-        `Knowledge._admit` checks it again (`stale-proof`).
+        (`symbol-ambiguous`) proves nothing and falls back to nothing.
+
+        The representation decides what a complete read may prove (`symbolic`). Under A, the
+        reference, declarations that cannot be read at all -- no grammar, no parser, a file that
+        does not parse -- keep the whole-file proof with its fallback record (ADR 0004), and an
+        entry that names no symbol is proved as the file the read observed. Under B and C no proof
+        is ever a file's and none ever falls back: the unresolvable declaration is refused by its
+        own name (`symbol-unresolvable`) and a source that names none is `symbol-needed`. That is
+        the explicit granularity difference the symbolic variants are, and it is why a ref whose
+        entry the catalogue could show no declaration of is still shown: the refusal then names
+        what is missing instead of hiding it behind `out-of-digest`. The proof is returned
+        unverified: `Knowledge._admit` checks it again (`stale-proof`).
         """
         units = [(session["session"], unit) for session in self.sessions
                  for unit in session["units"]
@@ -582,11 +651,16 @@ class Digest:
                              if isinstance(content, str) else (None, "symbol-unresolvable"))
             if reason is None:
                 return dict(proof), session, origin, None
-            if reason != "symbol-unresolvable":
+            if reason != "symbol-unresolvable" or symbolic(self.variant):
+                # A declaration that cannot be read at all is an impossibility of analysis, which
+                # A's whole-file proof may stand in for -- the reference behaviour of ADR 0004 --
+                # and which no symbolic variant does: B and C refuse it by its own name.
                 return None, None, None, reason
             return dict(unit["proof"], kind="file",
                         fallback={"symbol": symbol, "reason": "symbol-unresolvable"}), \
                 session, origin, None
+        if symbolic(self.variant):
+            return None, None, None, "symbol-needed"
         return dict(unit["proof"]), session, origin, None
 
     def state(self):
@@ -594,7 +668,7 @@ class Digest:
         return {"sessions": list(self.sessions)}
 
     @classmethod
-    def restore(cls, state):
+    def restore(cls, state, variant=DEFAULT_VARIANT):
         """The digest a saved state holds; empty when it holds none. A state written before the
         digest became per session holds per-prompt work sequences under `sequences`; they are
         not sessions, so they are not restored. A session entry that cannot be read as the
@@ -602,4 +676,4 @@ class Digest:
         work sequences -- is dropped, never converted: the next fold refills the window."""
         sessions = (state or {}).get("sessions") if isinstance(state, dict) else None
         return cls([session for session in sessions if _readable(session)]
-                   if isinstance(sessions, list) else [])
+                   if isinstance(sessions, list) else [], variant=variant)
