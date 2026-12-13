@@ -105,6 +105,9 @@ def show(key, workspace, mechanism_dir):
     for fid, fact, forgotten in sorted(entries, key=lambda item: item[0]):
         valid = stage.contract_valid(fact)
         for proof in proofs_of(fact.spec):
+            # A stored entry admitted before Knowledge was symbols-only may still hold the
+            # whole-file fallback ADR 0004 used to allow. Nothing builds one now, so this is a
+            # reading of history -- never an outcome a current admission or delivery produces.
             if proof.get("fallback"):
                 print(f"  fallback {fid}: {proof['fallback']}")
         provenance = fact.spec.get("provenance") or {}

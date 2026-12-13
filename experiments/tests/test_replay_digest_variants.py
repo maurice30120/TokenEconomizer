@@ -324,7 +324,9 @@ def test_a_stale_proof_stays_unadmittable_under_every_variant(tmp_path):
                                ("warm", [("s1", [("read", "src/big.py", "x" * 15_960),
                                                  ("read", "src/store.py", code)])])])
     folds = variants.compare(lines)["folds"]
-    _write(tmp_path, "src/store.py", code + "# moved after the read\n")
+    # A comment would not move a symbol proof: the declaration's own tokens are what it hashes,
+    # so the change that stales it has to be code the declaration holds.
+    _write(tmp_path, "src/store.py", code.replace("return 1", "return 2"))
     verdicts = {}
     for name in variants.VARIANTS:
         digest = folds[name]["digest"]
@@ -335,9 +337,14 @@ def test_a_stale_proof_stays_unadmittable_under_every_variant(tmp_path):
         for session in digest.sessions:
             for unit in session["units"]:
                 for ref in unit["refs"]:
+                    # `src/big.py` declares nothing -- it is filler that fills the cap -- so only
+                    # the module can be cited by declaration; it is the one that moves.
+                    source = {"ref": ref}
+                    if unit["path"] == "src/store.py":
+                        source["symbol"] = "read"
                     admitted, reason = stage._admit(
                         {"id": f"m-{name}-{ref}", "claim": "the store reads",
-                         "sources": [{"ref": ref}]})
+                         "sources": [source]})
                     verdicts[name].append((unit["path"], admitted, reason))
     for name in variants.VARIANTS:
         moved = [result for result in verdicts[name] if result[0] == "src/store.py"]
@@ -346,10 +353,11 @@ def test_a_stale_proof_stays_unadmittable_under_every_variant(tmp_path):
     # The guard counts what a variant kept that no longer verifies; it is a measurement, and the
     # admission above is what enforces it.
     assert variants.refusal_guard(lines, folds, "A")["stale_kept"] == 1
-    # Keeping a proof is not proving it: the variant that ranks the moved file first keeps it and
-    # still cannot admit it, while the untouched file it dropped is admitted by the control.
+    # Keeping a proof is not proving it: the variant that ranks the moved module first keeps it
+    # and still cannot admit it. The filler beside it is never admittable -- it declares nothing,
+    # so there is no declaration for a citation to name -- and that refusal is its own (#192).
     assert [result for result in verdicts["A"] if result[0] == "src/big.py"] == \
-        [("src/big.py", True, "admitted")]
+        [("src/big.py", False, "symbol-needed")]
     assert any(result[0] == "src/store.py" for result in verdicts["B"])
 
 

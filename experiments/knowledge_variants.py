@@ -1,34 +1,32 @@
-"""A, B and C: the three representations of one finished session, measured side by side (#187).
+"""What one finished session costs Knowledge, measured from one fold (#187, re-framed by #192).
 
-THIS IS AN EXPERIMENT (#192). It was `tokeneconomizer/knowledge/variants.py`, and it left the
-product when the owner decided that Knowledge is symbols only: the product has one path, so a
-module whose whole subject is the comparison of two or three cannot live beside it. What it
-measures is still exactly what #187 measured, and the #188 report
-(`docs/benchmark/symbolic-variants-188/`) is still reproduced from here -- that is why the module
-moved rather than died (`experiments/scripts/replay_symbolic_variants.py`).
+This is the measurement that compared three representations of one session -- A, the native
+pipeline, B, the same observations shown and proved symbols only, and C, B plus the recovery lane
+of #185/#186/#190 -- and it is kept because the #188 report
+(`docs/benchmark/symbolic-variants-188/`) is reproduced from it. What changed is the product, not
+the measurement's job: the owner decided that Knowledge is symbols only, so A and B no longer
+exist as paths and C is what every installation now runs. The module therefore folds ONCE and
+measures that one pipeline, and the name it publishes the row under is `"C"` -- the name the page's
+own tables already used for the representation that survived.
 
-A is the native pipeline and stays the reference: the host readers' own observations, a complete
-read proved as the file it observed, the whole-file fallback of ADR 0004 -- and no recovery lane. B
-is the same observations in a strictly symbolic presentation: a complete read is shown as the
-declarations it holds, the unit of evidence is a symbol, and no proof is ever a file's or falls back
-to one. C is B plus the recovery lane of #185/#186, which is the only collection it adds.
+Two of its figures outlived the comparison, because neither of them needs a second rendering:
 
-The split is what makes the comparison honest. A and B are folded ONCE and rendered twice, so the
-difference between them is presentation and nothing else; C is folded again with the lane on, so
-`B -> C` is collection and nothing else. Window, cap, cadence, quotas and retention are the same
-three times: the variant decides what an entry shows and what a citation proves, never which unit a
-session kept or which ref it took.
+- `lost` is what the catalogue no longer carries of the code it read: the imports, the module-level
+  initialisation and the route and configuration tables that stand outside every declaration. It
+  used to be `B - A`, computed from the retained text of the same fold rather than from a second
+  render, so it is the same number now that A is gone.
+- `refusals` is the recovery lane's own record of itself, and the lane runs on every fold, so the
+  report says what it refused -- by name -- instead of that it did not run.
 
-Nothing here calls a model, reads a clock, or iterates a set: one session measures the same twice.
-No number here is a claim about a model's quality or about a saving it would produce in a real run;
-they are the volumes of the text the proposer would be sent, and of what a strictly symbolic view
-can no longer show.
+The counterfactuals the comparison needed (`B - A` on the prompt, `C - B` on reads and entries)
+are gone with the paths they compared. Nothing here calls a model, reads a clock, or iterates a
+set: one session measures the same twice, and no number is a claim about a model's quality or about
+a saving a real run would produce.
 
-A representation variant is not the stock's variant of a mechanism (`distiller._admit_knowledge`):
-this one says how a digest is read, that one is another version of the code an entry explains. The
-two never meet -- a window folded under any representation admits the same variants.
+A representation is not the stock's variant of a mechanism (`distiller._admit_knowledge`): that one
+is another version of the code an entry explains, and it is untouched by any of this.
 
-`variants` at the bottom is the operator's command that was `te knowledge variants`: it left the
+`measure` at the bottom is the operator's command that was `te knowledge variants`: it left the
 product CLI for the same reason and is run from here
 (`python3 experiments/knowledge_variants.py SESSION`).
 """
@@ -36,28 +34,31 @@ import json
 import os
 import re
 
-from tokeneconomizer.knowledge.digest import BUDGET, Digest, session_unit, symbolic
+from tokeneconomizer.knowledge.digest import BUDGET, Digest, session_unit
 from tokeneconomizer.knowledge.distiller import digest_sections, proposal_instructions
 from tokeneconomizer.knowledge.proof import declarations_of
 from tokeneconomizer.knowledge.stage import knowledge_tokens
 
-# The statements a module runs besides declaring: a symbolic view keeps none of them, and counting
+# The name the #188 page publishes this one row under: the representation that survived the
+# switch, spelled as its own tables already spelled it. Nothing selects it -- it is a label.
+STATE = "C"
+
+# The statements a module runs besides declaring: the catalogue keeps none of them, and counting
 # the import lines apart says whether what was lost was context or a route table.
 _IMPORT = re.compile(r"^\s*(?:import|from|require|use|package|#include|using)\b")
 
 
-def representations(transcript, root, iid="s0", host="claude", captures=None, scope=None,
-                    repo="", catalogue=()):
-    """A, B and C of one finished session, measured from the same folded state.
+def measurement(transcript, root, iid="s0", host="claude", captures=None, scope=None,
+                repo="", catalogue=()):
+    """What one finished session costs the product's one pipeline, measured from one fold.
 
     `transcript` is what the agent logged and `root` the checkout it ran in; `host` names the
     reader, `captures` the session's partial-read captures and `scope` the roots its reads may come
     from (see `provenance.Scope`). `repo` is the logical repository the prompt names, and
     `catalogue` the stock the prompt offers for revision -- empty by default, because the stock is
-    the same text in every representation and would add a constant to all three.
+    a constant of the installation and not of the session.
 
-    The report is `{"session": {...}, "variants": {"A": {...}, "B": {...}, "C": {...}}}`. Each
-    representation reports:
+    The report is `{"session": {...}, "measurement": {...}}`, and the measurement reports:
 
     - `prompt_chars`/`prompt_tokens`: the COMPLETE proposal prompt the proposer would receive --
       the instructions `distiller.proposal_instructions` writes and the digest
@@ -72,48 +73,43 @@ def representations(transcript, root, iid="s0", host="claude", captures=None, sc
       between them -- `None`, never zero, when the session read nothing at all;
     - `repetitions`: the reads one unit absorbed (`merged`) and the catalogue entries those units
       became, so a repeated read of one version shows as one entry and its own ref;
-    - `lost`: what a symbolic view drops that a file view kept -- the non-blank lines outside every
-      declaration of the complete reads, the characters they hold newline included, how many of
-      them are import statements, and the same figures per file. A shows all of it, so its own
-      figure is zero; blank lines are not context and are counted nowhere;
-    - `refusals`: what the recovery lane refused by name, `{}` when it ran and refused nothing, and
-      `None` for A and B, whose collection is the host readers' own and attempts no lane.
+    - `lost`: what this catalogue no longer carries of the code it read -- the non-blank lines
+      outside every declaration of the complete reads, the characters they hold newline included,
+      how many of them are import statements, and the same figures per file. Blank lines are not
+      context and are counted nowhere. Before #192 this was the B-minus-A difference; with one
+      representation it is the product's own figure, and it is the one the #188 report publishes;
+    - `refusals`: what the recovery lane reported of itself -- `{}` when it ran and refused
+      nothing, never a missing key, because the lane runs on every fold.
 
-    A recording with no real user message is no session: its representations report no unit, and the
+    A recording with no real user message is no session: the measurement reports no unit, and the
     coverage fraction stays `None` rather than becoming a zero it cannot mean.
     """
-    reference, measured = _folded(transcript, root, iid, host, captures, scope, "A")
     refusals = {}
-    collected, collected_measures = _folded(transcript, root, iid, host, captures, scope, "C",
-                                            recovery=refusals)
+    session, measured = _folded(transcript, root, iid, host, captures, scope, refusals)
     return {"session": {"id": iid, "host": host, "transcript": str(transcript),
                         "root": str(root)},
-            "variants": {
-                "A": _measured(reference, measured, "A", repo, catalogue, None),
-                "B": _measured(reference, measured, "B", repo, catalogue, None),
-                "C": _measured(collected, collected_measures, "C", repo, catalogue, refusals)}}
+            "measurement": _measured(session, measured, repo, catalogue, refusals)}
 
 
-def _folded(transcript, root, iid, host, captures, scope, variant, recovery=None):
-    """One session folded in one representation, and what its retention did: `(session, measures)`
-    -- the same transcript, the same readers, and the lane only where the representation has one."""
+def _folded(transcript, root, iid, host, captures, scope, recovery):
+    """One session folded once, and what its retention did: `(session, measures)` -- the same
+    transcript, the same readers, and the one recovery lane every fold now runs."""
     measured = {}
     session = session_unit(transcript, root, iid, host=host, captures=captures, scope=scope,
-                           recovery=recovery, variant=variant, measures=measured)
+                           recovery=recovery, measures=measured)
     return session, measured
 
 
-def _measured(session, measured, variant, repo, catalogue, refusals):
-    """One representation's row: the digest this window renders as, what the prompt would cost, and
-    the volumes, saturation, coverage, repetitions and lost context behind it."""
-    digest = Digest(variant=variant)
+def _measured(session, measured, repo, catalogue, refusals):
+    """The product's row: the digest this window renders as, what the prompt would cost, and the
+    volumes, saturation, coverage, repetitions and lost context behind it."""
+    digest = Digest()
     digest.absorb(session)                       # a session with no real message keeps nothing
     view = digest.view()
-    prompt = proposal_instructions(repo, list(catalogue), variant) + digest_sections(view)
+    prompt = proposal_instructions(repo, list(catalogue)) + digest_sections(view)
     reads = measured.get("reads", 0)
     shown = sum(len(entry["refs"]) for entry in view["excerpts"])
-    return {"variant": variant,
-            "prompt_chars": len(prompt), "prompt_tokens": knowledge_tokens(prompt),
+    return {"prompt_chars": len(prompt), "prompt_tokens": knowledge_tokens(prompt),
             "code_chars": _code(view), "comment_chars": _comments(view),
             "ref_chars": _refs(view),
             "saturation": {"budget": BUDGET, "reads": reads,
@@ -126,14 +122,8 @@ def _measured(session, measured, variant, repo, catalogue, refusals):
             "repetitions": {"reads": reads, "units": measured.get("units", 0),
                             "merged": reads - measured.get("units", 0),
                             "entries": len(view["excerpts"])},
-            "lost": _lost(session) if symbolic(variant) else _nothing_lost(),
+            "lost": _lost(session),
             "refusals": refusals}
-
-
-def _nothing_lost():
-    """The reference representation's own figure: a file view drops none of the context outside a
-    declaration, because that context is part of what it shows."""
-    return {"lines": 0, "chars": 0, "imports": 0, "files": []}
 
 
 def _code(view):
@@ -197,58 +187,54 @@ def _lost(session):
 
 
 def summary(report):
-    """One representation's row as the line a reader scans: the variant, its prompt in characters
-    and estimated tokens, its volumes, what the budget evicted and what a symbolic view lost.
+    """The measurement as the line a reader scans: its prompt in characters and estimated tokens,
+    its volumes, what the budget evicted and what the catalogue no longer shows.
 
-    It is a rendering of the report and nothing more -- every number is the one
-    `representations` measured, so a published figure can be read straight off this line.
+    It is a rendering of the report and nothing more -- every number is the one `measurement`
+    measured, so a published figure can be read straight off this line.
     """
-    rows = []
-    for name in ("A", "B", "C"):
-        row = report["variants"][name]
-        rows.append(
-            f"{name}  prompt={row['prompt_chars']}c/{row['prompt_tokens']}t "
+    row = report["measurement"]
+    return [f"{STATE}  prompt={row['prompt_chars']}c/{row['prompt_tokens']}t "
             f"code={row['code_chars']}c comments={row['comment_chars']}c refs={row['ref_chars']}c "
             f"units={row['saturation']['retained']}/{row['saturation']['units']} "
             f"shown={row['coverage']['shown']}/{row['coverage']['reads']} "
             f"evicted={len(row['saturation']['evicted'])} "
             f"lost={row['lost']['lines']}l/{row['lost']['chars']}c/{row['lost']['imports']}i"
-            + (f" refused={row['refusals']}" if row["refusals"] else ""))
-    return rows
+            + (f" refused={row['refusals']}" if row["refusals"] else "")]
 
 
-def variants(transcript, workspace, host="claude", sid="s0", repo=""):
-    """This experiment's operator command: A, B and C of one recorded session, printed.
+def measure(transcript, workspace, host="claude", sid="s0", repo=""):
+    """This experiment's operator command: what one recorded session costs, printed.
 
     It was `te knowledge variants`, and it left the product CLI with the module it renders: the
     product has one representation, so a command whose subject is the comparison of three has no
-    business in `te`. It reads a session already on disk and renders the three representations of
-    it (`representations`) with no model call, so an operator can see what a strictly symbolic
-    digest would send -- its prompt, its code, comment and ref volume, the budget it saturated and
-    the context outside every declaration it drops -- beside the reference that would be sent
-    instead. Nothing is created and no state is written: it is an inspection, and it writes to
-    stdout so the #188 replay can keep the operator's own text.
+    business in `te`. It reads a session already on disk and measures it (`measurement`) with no
+    model call, so an operator can see what a symbols-only digest would send -- its prompt, its
+    code, comment and ref volume, the budget it saturated and the context outside every
+    declaration the catalogue drops. Nothing is created and no state is written: it is an
+    inspection, and it writes to stdout so the #188 replay can keep the operator's own text.
     """
     if not os.path.isfile(transcript):
         print(f"not measured: no session at {transcript}; pass the transcript of a finished "
               f"session, as the fold reads it")
         return 2
-    report = representations(transcript, workspace, sid, host=host, repo=repo)
-    print(f"A, B and C of one session -- {report['session']['transcript']} "
+    report = measurement(transcript, workspace, sid, host=host, repo=repo)
+    print(f"This session, as Knowledge sends it -- {report['session']['transcript']} "
           f"(host {host}, root {workspace}):")
-    print("A is the native pipeline; B is the same observations, symbols only; C is B with the "
-          "recovery lane. No model call, and no state read or written.")
+    print("One representation: a declaration is the unit of evidence, and the recovery lane "
+          "always runs. No model call, and no state read or written.")
     for line in summary(report):
         print("  " + line)
-    lost = report["variants"]["B"]["lost"]
+    lost = report["measurement"]["lost"]
     if lost["files"]:
-        print("\nWhat B and C no longer show, per file (the context outside every declaration):")
+        print("\nWhat the catalogue no longer shows, per file (the context outside every "
+              "declaration):")
         for entry in lost["files"]:
             print(f"  {entry['path']}: {entry['lines']} line(s), {entry['chars']} character(s), "
                   f"{entry['imports']} import(s)")
     else:
-        print("\nNothing outside a declaration was read here: B and C drop no context.")
-    refused = report["variants"]["C"]["refusals"]
+        print("\nNothing outside a declaration was read here: the catalogue drops no context.")
+    refused = report["measurement"]["refusals"]
     print("\nThe recovery lane attempted nothing in this session." if not refused else
           f"\nWhat the recovery lane refused: {json.dumps(refused, sort_keys=True)}")
     return 0
@@ -256,4 +242,4 @@ def variants(transcript, workspace, host="claude", sid="s0", repo=""):
 
 if __name__ == "__main__":            # python3 experiments/knowledge_variants.py SESSION
     import sys
-    sys.exit(variants(*sys.argv[1:]))
+    sys.exit(measure(*sys.argv[1:]))

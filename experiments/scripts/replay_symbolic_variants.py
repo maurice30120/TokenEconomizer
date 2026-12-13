@@ -93,7 +93,6 @@ import knowledge_variants as variants                              # noqa: E402
 
 FIXTURE = os.path.join(HERE, "..", "tests", "fixtures", "symbolic-variants-sessions.json")
 PACKAGE = os.path.join(REPO, "docs", "benchmark", "symbolic-variants-188")
-STATES = ("A", "B", "C")
 HOSTS = ("claude", "pi", "copilot", "vibe")
 LANE_HOSTS = ("vibe",)          # the only host whose fold runs the recovery lane (`_recovered`)
 MARK_OPEN = "<!-- symbolic-188:measured -->"
@@ -568,15 +567,15 @@ def _windowed(spec, host):
                                  for call in spec["calls"])
 
 
-# ---- what one session measures, in the three representations ---------------------------------
+# ---- what one session measures, in the product's one representation ---------------------------
 
-def folded(session, variant):
-    """One session folded in one representation, as a `Digest`: the window the proposer reads and
-    the evidence it can resolve, built by the product's own `session_unit` and `Digest.absorb`."""
-    digest = Digest(variant=variant)
+def folded(session):
+    """One session folded, as a `Digest`: the window the proposer reads and the evidence it can
+    resolve, built by the product's own `session_unit` and `Digest.absorb`. There is one path, so
+    this is the fold every installation makes."""
+    digest = Digest()
     digest.absorb(session_unit(session["transcript"], session["root"], session["id"],
-                               host=session["host"], captures=session["captures"],
-                               variant=variant))
+                               host=session["host"], captures=session["captures"]))
     return digest
 
 
@@ -586,8 +585,8 @@ def entries_of(digest):
 
 
 def _code_chars(entry):
-    """The characters of code one entry shows: the whole file under A, the outermost declarations
-    under B and C, and a fragment's own text for a partial read."""
+    """The characters of code one entry shows: the outermost declarations of a complete read, and
+    a fragment's own text for a partial read."""
     if "fragments" in entry:
         return sum(len(fragment.get("text") or "") for fragment in entry["fragments"])
     return len(entry.get("text") or "")
@@ -606,10 +605,9 @@ def _symbols_by_file(document):
 
 
 def annotation_checks(digest, session, symbols_by_file):
-    """What a symbolic view claims of the symbols this session actually saw, against the fixture's
-    annotation: the covered symbols a variant can still prove, the ones it cannot (a false
-    negative), and any symbol the session never saw that it would resolve anyway (a false
-    positive).
+    """What the catalogue claims of the symbols this session actually saw, against the fixture's
+    annotation: the covered symbols it can still prove, the ones it cannot (a false negative), and
+    any symbol the session never saw that it would resolve anyway (a false positive).
 
     A covered symbol is asked of `Digest.evidence` on the ref of the entry for its file, which is
     the surface a proposal goes through -- never an internal of the matcher. "Uncovered" is the
@@ -648,8 +646,8 @@ def annotation_checks(digest, session, symbols_by_file):
 
 
 def _row(row):
-    """The measured parts of one representation, as the document publishes them: what it costs to
-    send, what it shows, what it kept and lost, and what a symbolic view cannot show."""
+    """The measured parts of one fold, as the document publishes them: what it costs to send, what
+    it shows, what it kept and lost, and what the catalogue can no longer show."""
     return {"prompt_chars": row["prompt_chars"], "prompt_tokens": row["prompt_tokens"],
             "code_chars": row["code_chars"], "comment_chars": row["comment_chars"],
             "ref_chars": row["ref_chars"],
@@ -659,58 +657,36 @@ def _row(row):
 
 
 def measure(sessions, document, repo="acme/shop"):
-    """Every session, measured in A, B and C, with the annotation check and the two deltas the
-    ticket's comparison turns on.
+    """Every session, measured once, with the annotation check behind its figures.
 
-    `presentation` is `B - A` -- the same observations rendered symbolically -- and `collection`
-    is `C - B` -- the same rendering over the observations the recovery lane adds. The second is
-    `None` on every host whose fold runs no lane, with its reason: a host that attempts no
-    collection has no collection gain, and a zero would be a fabricated one.
+    There is one pipeline to measure, so the row is the fold and nothing is subtracted from it:
+    `presentation` and `collection` were differences between representations, and both of the
+    representations they named are gone (#192). What the page keeps of them is `lost` -- what the
+    catalogue no longer carries of the code the session read -- and the lane's own `refusals`.
     """
     symbols_by_file = _symbols_by_file(document)
     rows = []
     for session in sessions:
-        report = variants.representations(session["transcript"], session["root"], session["id"],
-                                          host=session["host"], captures=session["captures"],
-                                          repo=repo)
-        variants_row = report["variants"]
-        checks = {variant: annotation_checks(folded(session, variant), session, symbols_by_file)
-                  for variant in STATES}
-        by_path = {variant: entries_of(folded(session, variant)) for variant in STATES}
+        report = variants.measurement(session["transcript"], session["root"], session["id"],
+                                      host=session["host"], captures=session["captures"],
+                                      repo=repo)
+        digest = folded(session)
         rows.append({
             "session": session["name"], "host": session["host"], "id": session["id"],
             "synthetic": session["synthetic"],
-            "variants": {variant: dict(_row(variants_row[variant]),
-                                       entries=[{"path": entry["path"],
-                                                 "refs": list(entry["refs"]),
-                                                 "symbols": entry.get("symbols"),
-                                                 "code_chars": _code_chars(entry)}
-                                                for entry in by_path[variant].values()],
-                                       annotation=checks[variant])
-                         for variant in STATES},
-            "presentation": {"prompt_chars": variants_row["B"]["prompt_chars"]
-                                            - variants_row["A"]["prompt_chars"],
-                             "prompt_tokens": variants_row["B"]["prompt_tokens"]
-                                             - variants_row["A"]["prompt_tokens"],
-                             "code_chars": variants_row["B"]["code_chars"]
-                                           - variants_row["A"]["code_chars"],
-                             "lost_lines": variants_row["B"]["lost"]["lines"],
-                             "lost_chars": variants_row["B"]["lost"]["chars"],
-                             "lost_imports": variants_row["B"]["lost"]["imports"]},
-            "collection": ({"reads": variants_row["C"]["coverage"]["reads"]
-                                     - variants_row["B"]["coverage"]["reads"],
-                            "entries": variants_row["C"]["repetitions"]["entries"]
-                                       - variants_row["B"]["repetitions"]["entries"],
-                            "code_chars": variants_row["C"]["code_chars"]
-                                          - variants_row["B"]["code_chars"],
-                            "prompt_chars": variants_row["C"]["prompt_chars"]
-                                            - variants_row["B"]["prompt_chars"],
-                            "refusals": variants_row["C"]["refusals"]}
-                           if session["host"] in LANE_HOSTS else None),
-            "no_collection": (None if session["host"] in LANE_HOSTS else
-                              "the recovery lane is Vibe's alone: `observation._recovered` "
-                              "returns `[], None` for this host, so C attempts no collection "
-                              "and the B-to-C difference is not measured here"),
+            "measurement": dict(
+                _row(report["measurement"]),
+                entries=[{"path": entry["path"], "refs": list(entry["refs"]),
+                          "symbols": entry.get("symbols"),
+                          "observed_lines": entry.get("observed_lines"),
+                          "code_chars": _code_chars(entry)}
+                         for entry in entries_of(digest).values()],
+                annotation=annotation_checks(digest, session, symbols_by_file)),
+            "lane_attempted": session["host"] in LANE_HOSTS,
+            "no_lane": (None if session["host"] in LANE_HOSTS else
+                        "the recovery lane is Vibe's alone: `observation._recovered` returns "
+                        "`[], None` for this host, so nothing is presented to it and it collects "
+                        "nothing -- not zero, unattempted"),
         })
     return rows
 
@@ -773,11 +749,10 @@ CITATIONS = (
 )
 
 
-def _stage(parts, variant, repo="acme/shop"):
-    """A fresh stage holding these sessions' folds in one representation, as the proposer's
-    window would hold them: one in-memory stage per question, so no candidate can mask another."""
+def _stage(parts, repo="acme/shop"):
+    """A fresh stage holding these sessions' folds, as the proposer's window would hold them: one
+    in-memory stage per question, so no candidate can mask another."""
     stage = Knowledge(repo)
-    stage.variant = variant
     stage.workspace = str(parts[0]["root"])
     for part in parts:
         stage.host = part["host"]
@@ -785,51 +760,55 @@ def _stage(parts, variant, repo="acme/shop"):
     return stage
 
 
-def reference_map(parts, variant, repo="acme/shop"):
-    """`{(session id, path): ref}` for one representation: the refs a proposer would cite, read
-    from the catalogue the stage itself renders -- never rebuilt from the transcript."""
-    stage = _stage(parts, variant, repo)
+def reference_map(parts, repo="acme/shop"):
+    """`{(session id, path): ref}`: the refs a proposer would cite, read from the catalogue the
+    stage itself renders -- never rebuilt from the transcript."""
+    stage = _stage(parts, repo)
     return {(part_id, entry["path"]): entry["refs"][0]
             for part_id, entry in ((part["id"], entry) for part in parts
                                    for entry in stage.digest.view()["excerpts"])}
 
 
 def admissions(sessions, repo="acme/shop"):
-    """Every citation form admitted per representation, with the engine's own reason.
+    """Every citation form, admitted or refused with the engine's own reason.
 
     The candidate is the fake proposer's answer; the admission step is the product's
-    (`KnowledgeDistiller._admit`, the one `_apply_proposals` calls), on a stage folded in the
-    representation being measured. A ref an entry does not have -- because the representation
-    retains no such observation -- is still cited, and refused `out-of-digest`: the proposer that
-    saw nothing would cite nothing, and a candidate that cites it anyway must not be believed.
+    (`KnowledgeDistiller._admit`, the one `_apply_proposals` calls). A ref an entry does not have --
+    because the digest retains no such observation -- is still cited, and refused `out-of-digest`:
+    the proposer that saw nothing would cite nothing, and a candidate that cites it anyway must not
+    be believed.
+
+    Sixteen forms were published before the switch, per representation. The forms that only
+    distinguished A from B and C -- a bare file citation of a declaring file, of a route table, of
+    a settings module -- are kept: they are measured here too, and they are the record of what the
+    granularity now refuses everywhere.
     """
     by_key = {(session["name"], session["host"]): session for session in sessions}
-    canonical = {key: reference_map([by_key[part] for part in candidate["parts"]], "C", repo)
-                 for key, candidate in ((candidate["name"], candidate) for candidate in CITATIONS)}
+    canonical = {candidate["name"]: reference_map([by_key[part] for part in candidate["parts"]],
+                                                  repo)
+                 for candidate in CITATIONS}
     rows = []
     for candidate in CITATIONS:
         parts = [by_key[part] for part in candidate["parts"]]
-        outcomes = {}
-        for variant in STATES:
-            refs = reference_map(parts, variant, repo)
-            sources = []
-            for source in candidate["sources"]:
-                entry = {key: value for key, value in source.items() if key != "part"}
-                if "ref" not in entry:
-                    key = (parts[source["part"]]["id"], source["path"])
-                    entry["ref"] = refs.get(key) or canonical[candidate["name"]][key]
-                sources.append(entry)
-            spec = {"id": candidate["name"], "claim": candidate["claim"],
-                    "injection": candidate["claim"], "sources": sources,
-                    "detector": {"kind": "proof"}}
-            admitted, reason = _stage(parts, variant, repo)._admit(spec)
-            outcomes[variant] = {"admitted": bool(admitted), "reason": None if admitted else reason,
-                                 "sources": sources}
+        refs = reference_map(parts, repo)
+        sources = []
+        for source in candidate["sources"]:
+            entry = {key: value for key, value in source.items() if key != "part"}
+            if "ref" not in entry:
+                key = (parts[source["part"]]["id"], source["path"])
+                entry["ref"] = refs.get(key) or canonical[candidate["name"]][key]
+            sources.append(entry)
+        spec = {"id": candidate["name"], "claim": candidate["claim"],
+                "injection": candidate["claim"], "sources": sources,
+                "detector": {"kind": "proof"}}
+        admitted, reason = _stage(parts, repo)._admit(spec)
         rows.append({"name": candidate["name"], "claim": candidate["claim"],
                      "kinds": [("symbol" if "symbol" in source else
                                 ("file" if "ref" not in source or "path" in source else "unknown"))
                                for source in candidate["sources"]],
-                     "variants": outcomes})
+                     "outcome": {"admitted": bool(admitted),
+                                 "reason": None if admitted else reason,
+                                 "sources": sources}})
     return rows
 
 
@@ -878,10 +857,10 @@ def guardrails(sessions, document, repo="acme/shop"):
                      "observed": {"row": row, "store_writes": len(writes)}})
 
     # The allowance: a card admitted on a SYMBOL proof is one card, charged like any other.
-    stage = _stage([claude], "C", repo)
+    stage = _stage([claude], repo)
     admitted, reason = stage._admit({"id": "rail-allowance", "claim": "the cart total sums prices",
                                      "injection": "the cart total sums the prices it is given",
-                                     "sources": [{"ref": reference_map([claude], "C", repo)[
+                                     "sources": [{"ref": reference_map([claude], repo)[
                                          (claude["id"], "service.py")], "symbol": "total"}],
                                      "detector": {"kind": "proof"}})
     block, chosen = _card(stage)
@@ -904,48 +883,38 @@ def guardrails(sessions, document, repo="acme/shop"):
                               "allowance_150": {"cards": roomy["cards"],
                                                 "tokens": roomy["tokens"]}}})
 
-    # The shared proposer's prompt: the one `variants` measures IS the one the stage sends.
-    measured = variants.representations(claude["transcript"], claude["root"], claude["id"],
-                                        host="claude", captures=claude["captures"], repo=repo)
-    empty = _stage([claude], "C", repo)          # an empty stock: the catalogue adds its own text
+    # The shared proposer's prompt: the one the measurement renders IS the one the stage sends.
+    measured = variants.measurement(claude["transcript"], claude["root"], claude["id"],
+                                    host="claude", captures=claude["captures"], repo=repo)
+    empty = _stage([claude], repo)          # an empty stock: the catalogue adds its own text
     sent = empty._proposal_prompt()
     rows.append({"rail": "shared-proposer-prompt", "surface": "distiller._proposal_prompt",
-                 "verdict": "pass" if sent == proposal_instructions(repo, [], "C")
+                 "verdict": "pass" if sent == proposal_instructions(repo, [])
                  + digest_sections(empty.digest.view())
-                 and len(sent) == measured["variants"]["C"]["prompt_chars"] else "fail",
+                 and len(sent) == measured["measurement"]["prompt_chars"] else "fail",
                  "observed": {"chars": len(sent),
-                              "measured_C": measured["variants"]["C"]["prompt_chars"],
-                              "same_text": sent == proposal_instructions(repo, [], "C")
+                              "measured": measured["measurement"]["prompt_chars"],
+                              "same_text": sent == proposal_instructions(repo, [])
                                            + digest_sections(empty.digest.view()),
                               "one_call_not_two": "the one builder the shared tick sends"}})
 
     # Provenance: the proof is checked against the checkout it would inject into, never a stored
-    # hash -- and a symbol proof survives an edit OUTSIDE its declaration, which a file proof of
-    # the same read does not. That difference is the granularity decision, measured.
+    # hash -- and a symbol proof survives an edit OUTSIDE its declaration, which is the whole
+    # reason for the granularity this ticket makes permanent.
     import shutil
     copy = Path(str(claude["root"]) + "-second")
     shutil.rmtree(copy, ignore_errors=True)      # a re-run of this rail measures the same tree
     shutil.copytree(claude["root"], copy)
     (fact,) = stage.facts.values()
-    under_c = stage.contract_valid(fact)
+    valid_before = stage.contract_valid(fact)
     original = (copy / "service.py").read_text(encoding="utf-8")
     (copy / "service.py").write_text(original.replace("        self.items = list(items)",
                                                       "        self.items = tuple(items)"),
                                      encoding="utf-8")
-    after_c = stage.contract_valid(fact)
-    a_stage = _stage([claude], "A", repo)
-    a_admitted, _reason = a_stage._admit({"id": "rail-a", "claim": "the cart total sums prices",
-                                          "injection": "the cart total sums the prices",
-                                          "sources": [{"ref": reference_map([claude], "A", repo)[
-                                              (claude["id"], "service.py")]}],
-                                          "detector": {"kind": "proof"}})
-    (a_fact,) = a_stage.facts.values()
-    a_stage.workspace = str(copy)
-    after_a = a_stage.contract_valid(a_fact)
+    survives = stage.contract_valid(fact)
     rows.append({"rail": "provenance-and-delivery", "surface": "stage.contract_valid",
-                 "verdict": "pass" if under_c and after_c and a_admitted and not after_a else "fail",
-                 "observed": {"valid_then_edited_declaration_outside_the_proof": after_c,
-                              "file_proof_of_the_same_read_survives": after_a,
+                 "verdict": "pass" if valid_before and survives else "fail",
+                 "observed": {"valid_then_edited_declaration_outside_the_proof": survives,
                               "proof_kind": [proof.get("kind") for proof in fact.spec["proof"]],
                               "edit": "Store.__init__ body, outside the cited declaration"}})
 
@@ -954,10 +923,10 @@ def guardrails(sessions, document, repo="acme/shop"):
     writes = {}
     for name in ("written-only", "written-echo-synthetic", "written-echo-textonly-synthetic"):
         session = by_key[(name, "vibe")]
-        row = variants.representations(session["transcript"], session["root"], session["id"],
-                                       host="vibe", captures=session["captures"], repo=repo)
-        writes[name] = {"reads": row["variants"]["C"]["coverage"]["reads"],
-                        "lane": row["variants"]["C"]["refusals"]}
+        row = variants.measurement(session["transcript"], session["root"], session["id"],
+                                   host="vibe", captures=session["captures"], repo=repo)
+        writes[name] = {"reads": row["measurement"]["coverage"]["reads"],
+                        "lane": row["measurement"]["refusals"]}
     rows.append({"rail": "shell-writes-178", "surface": "observation._vibe_recovered",
                  "verdict": "pass" if writes["written-only"]["reads"] == 0
                  and writes["written-echo-synthetic"]["reads"] == 0 else "fail",
@@ -971,102 +940,84 @@ def guardrails(sessions, document, repo="acme/shop"):
 # ---- what it costs to prepare a digest --------------------------------------------------------
 
 def cost(document, sessions, rounds=3):
-    """What preparing each representation costs: parses, state bytes, and -- on this machine
-    only -- wall time, CPU time and peak allocation.
+    """What preparing a digest costs: parses, state bytes, and -- on this machine only -- wall
+    time, CPU time and peak allocation.
 
-    The first two are the code's and are reproducible to the digit: a symbolic render parses each
-    complete entry once per render (`digest._declared`), a file view parses nothing, and the
-    digest state it keeps is bytes. The last three are the machine's: they are PRINTED, never
-    published, and a reader reproduces them by running this on their own hardware. Each
-    representation is measured as fold plus render, so B pays for its own fold even though a
-    comparison fold reuses A's -- the figure is the safe side of the real ordering.
+    The first two are the code's and are reproducible to the digit: the symbolic catalogue parses
+    each complete entry once per render (`digest._declared`), and the digest state it keeps is
+    bytes. The last three are the machine's: they are PRINTED, never published, and a reader
+    reproduces them by running this on their own hardware. Before the switch this table had a row
+    per representation, because a file view parsed nothing and a comparison fold reused another's;
+    there is one row now, and it is the code's only.
     """
     import tokeneconomizer.knowledge.digest as kdigest
     import knowledge_variants as kvariants
 
-    parses = {"A": 0, "B": 0, "C": 0}
-    timed = {"A": [], "B": [], "C": []}
-    memory = {"A": 0, "B": 0, "C": 0}
+    counted = {"parses": 0}
+    timed = []
 
-    def counted(module, variant):
-        """`declarations_of` as this representation calls it, counted: the parse a symbolic render
-        pays and a file view does not."""
+    def counter(module):
+        """`declarations_of` as the render calls it, counted: the parse a symbols-only catalogue
+        pays."""
         real = module.declarations_of
 
         def wrapper(*args, **kwargs):
-            parses[variant] += 1
+            counted["parses"] += 1
             return real(*args, **kwargs)
         return real, wrapper
 
-    for variant in STATES:
-        order = [(kdigest, "declarations_of"), (kvariants, "declarations_of")]
-        saved = []
-        for module, name in order:
-            real, wrapper = counted(module, variant)
-            saved.append((module, name, real))
-            setattr(module, name, wrapper)
-        try:
-            for _round in range(rounds):
-                before_cpu = time.process_time()
-                tracemalloc.start()
-                started = time.perf_counter()
-                for session in sessions:
-                    digest = folded(session, variant)
-                    digest.view()
-                    digest.state()
-                elapsed = time.perf_counter() - started
-                _current, peak = tracemalloc.get_traced_memory()
-                tracemalloc.stop()
-                timed[variant].append({"wall_ms": round(elapsed * 1000, 1),
-                                       "cpu_ms": round((time.process_time() - before_cpu) * 1000, 1),
-                                       "peak_kib": round(peak / 1024, 1)})
-                memory[variant] = max(memory[variant], round(peak / 1024, 1))
-        finally:
-            for module, name, real in saved:
-                setattr(module, name, real)
+    order = [(kdigest, "declarations_of"), (kvariants, "declarations_of")]
+    saved = []
+    for module, name in order:
+        real, wrapper = counter(module)
+        saved.append((module, name, real))
+        setattr(module, name, wrapper)
+    try:
+        for _round in range(rounds):
+            before_cpu = time.process_time()
+            tracemalloc.start()
+            started = time.perf_counter()
+            for session in sessions:
+                digest = folded(session)
+                digest.view()
+                digest.state()
+            elapsed = time.perf_counter() - started
+            _current, peak = tracemalloc.get_traced_memory()
+            tracemalloc.stop()
+            timed.append({"wall_ms": round(elapsed * 1000, 1),
+                          "cpu_ms": round((time.process_time() - before_cpu) * 1000, 1),
+                          "peak_kib": round(peak / 1024, 1)})
+    finally:
+        for module, name, real in saved:
+            setattr(module, name, real)
 
-    state_bytes = {}
-    for variant in STATES:
-        stage = _stage(sessions, variant)
-        state_bytes[variant] = len(json.dumps(stage.digest.state()))
-
+    state_bytes = len(json.dumps(_stage(sessions).digest.state()))
     captures = sum(os.path.getsize(os.path.join(root, name))
                    for session in sessions if session["captures"]
                    for root, _dirs, names in os.walk(session["captures"])
                    for name in names)
-    return {"parses": parses,
+    return {"parses": counted["parses"],
             "state_bytes": state_bytes,
             "captures_bytes": captures,
             "sessions": len(sessions),
             "rounds": rounds,
-            "measured": {variant: {"wall_ms": min(r["wall_ms"] for r in timed[variant]),
-                                   "cpu_ms": min(r["cpu_ms"] for r in timed[variant]),
-                                   "peak_kib": memory[variant]}
-                         for variant in STATES},
+            "measured": {"wall_ms": min(row["wall_ms"] for row in timed),
+                         "cpu_ms": min(row["cpu_ms"] for row in timed),
+                         "peak_kib": max(row["peak_kib"] for row in timed)},
             "max_rss_mib": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
                                  / (1024 * 1024 if sys.platform == "darwin" else 1024), 1),
             "not_published": "wall time, CPU time, peak allocation and RSS are this machine's, "
                              "not the code's: they are printed and never committed"}
 
 
-VIEW_KEYS = ("prompt_chars", "code_chars", "comment_chars", "ref_chars", "coverage",
-             "entries", "lost", "saturation")
-
-
-def _same_view(first, second):
-    """Whether two representations show the same thing: everything a proposer reads, and nothing
-    of the bookkeeping -- `lane` is `None` for A and B by construction and `{}` for a C that
-    attempted nothing, which says nothing about what the entry shows."""
-    return all(first[key] == second[key] for key in VIEW_KEYS)
-
-
 def host_limits(rows):
     """The per-host limits, as the measurement found them: which hosts the fixture exercises,
-    whether their fold runs the recovery lane, and whether B and C are the same fold for them.
+    whether their fold runs the recovery lane, and how much of the code each one's sessions the
+    catalogue could show.
 
-    `collection` is `None` where no lane runs, and this is where that `None` becomes a sentence a
-    reader can check against the code (`observation._recovered` returns `[], None` for any host
-    but Vibe) rather than a figure nobody can reproduce.
+    The lane's host gate is a per-host limit and not a representation condition
+    (`observation._recovered` returns `[], None` for any host but Vibe), so it is published as a
+    sentence a reader can check against the code rather than a figure nobody can reproduce.
     """
     limits = {}
     for host in HOSTS:
@@ -1075,19 +1026,16 @@ def host_limits(rows):
             limits[host] = {"sessions": 0, "measured": False,
                             "why": "the fixture declares no session for this host"}
             continue
-        same = all(_same_view(row["variants"]["B"], row["variants"]["C"]) for row in mine)
         limits[host] = {
             "sessions": len(mine),
             "measured": True,
-            "reads": {variant: sum(row["variants"][variant]["coverage"]["reads"] for row in mine)
-                      for variant in STATES},
+            "reads": sum(row["measurement"]["coverage"]["reads"] for row in mine),
             "lane": host in LANE_HOSTS,
-            "b_equals_c": same,
-            "why": ("the recovery lane runs for this host, so C can collect more than B"
-                    if host in LANE_HOSTS else
-                    "the recovery lane is Vibe's alone (`observation._recovered`): C collects "
-                    "exactly what B does, so the B to C gain is not measured here -- not zero, "
-                    "unattempted"),
+            "why": ("the recovery lane runs for this host, so a presented result can become an "
+                    "observation here" if host in LANE_HOSTS else
+                    "the recovery lane is Vibe's alone (`observation._recovered`): a result this "
+                    "host's reader answered for is the whole of its evidence, and what the lane "
+                    "would have collected is unattempted -- not zero"),
         }
     return limits
 
@@ -1100,15 +1048,15 @@ def diagnostics(sessions, manifest=os.path.join(REPO, "docs", "benchmark", "vibe
     manifest declares against what is on disk: the traces are out of git (#129 AC4), so a clean
     checkout holds the manifest and none of the bytes, and a missing transcript is a MISSING
     INPUT -- never a session that avoided work. The diagnostic half runs the operator's own
-    `te knowledge variants` on one materialised session and keeps what it printed.
+    `knowledge_variants.measure` on one materialised session and keeps what it printed.
     """
-    from knowledge_variants import variants as cli_variants
+    from knowledge_variants import measure as cli_measure
     out = io.StringIO()
     session = [row for row in sessions if row["name"] == "complete-reads"
                and row["host"] == "claude"][0]
     with redirect_stdout(out):
-        code = cli_variants(str(session["transcript"]), str(session["root"]), host="claude",
-                            sid=session["id"], repo="acme/shop")
+        code = cli_measure(str(session["transcript"]), str(session["root"]), host="claude",
+                           sid=session["id"], repo="acme/shop")
     # The diagnostic prints absolute paths, which are the machine's. They are rewritten to the
     # fixture's own names here, so the published section is byte-identical on any checkout: a
     # figure whose text carried /tmp would be a figure nobody could reproduce.
@@ -1149,56 +1097,41 @@ def diagnostics(sessions, manifest=os.path.join(REPO, "docs", "benchmark", "vibe
                 else:
                     corpus["streams_missing"] += 1
     return {"corpus": corpus,
-            "cli": {"command": "te knowledge variants SESSION", "exit": code, "lines": printed,
-                    "rows": [line for line in printed
-                             if line.startswith(("  A ", "  B ", "  C "))],
+            "cli": {"command": "python3 experiments/knowledge_variants.py SESSION",
+                    "exit": code, "lines": printed,
+                    "rows": [line for line in printed if line.startswith("  C  ")],
                     "refusals": [line for line in printed if "refused" in line.lower()]}}
 
 
 def aggregate(rows, admission_rows, rail_rows):
     """The document's headline figures, summed from the per-session and per-citation rows -- never
     computed twice, so a published total cannot disagree with the table beside it."""
-    totals = {"sessions": len(rows),
-              "by_host": {}, "admissions": {}, "presentation": {}, "collection": {},
-              "annotation": {}, "lane_refusals": {}}
+    totals = {"sessions": len(rows), "by_host": {}, "admissions": {}, "annotation": {},
+              "lane_refusals": {}}
     for host in HOSTS:
         mine = [row for row in rows if row["host"] == host]
         totals["by_host"][host] = {
             "sessions": len(mine),
-            "reads": {variant: sum(row["variants"][variant]["coverage"]["reads"] for row in mine)
-                      for variant in STATES},
-            "prompt_chars": {variant: sum(row["variants"][variant]["prompt_chars"]
-                                          for row in mine) for variant in STATES},
-            "lost_lines": sum(row["variants"]["B"]["lost"]["lines"] for row in mine),
-            "lost_chars": sum(row["variants"]["B"]["lost"]["chars"] for row in mine),
-            "lost_imports": sum(row["variants"]["B"]["lost"]["imports"] for row in mine)}
-    for variant in STATES:
-        admitted = [row for row in admission_rows if row["variants"][variant]["admitted"]]
-        reasons = Counter(row["variants"][variant]["reason"] for row in admission_rows
-                          if not row["variants"][variant]["admitted"])
-        totals["admissions"][variant] = {"admitted": len(admitted),
-                                        "refused": len(admission_rows) - len(admitted),
-                                        "reasons": dict(sorted(reasons.items()))}
-        totals["annotation"][variant] = {
-            "resolved": sum(len(row["variants"][variant]["annotation"]["resolved"]) for row in rows),
-            "false_negatives": sum(len(row["variants"][variant]["annotation"]["false_negatives"])
-                                   for row in rows),
-            "false_positives": sum(len(row["variants"][variant]["annotation"]["false_positives"])
-                                   for row in rows),
-            "uncovered_asked": sum(row["variants"][variant]["annotation"]["uncovered_asked"]
-                                   for row in rows)}
-    for variant in ("presentation", "collection"):
-        keys = set()
-        for row in rows:
-            if isinstance(row.get(variant), dict):
-                keys.update(key for key, value in row[variant].items() if isinstance(value, int))
-        totals[variant] = {key: sum(row[variant][key] for row in rows
-                                    if isinstance(row.get(variant), dict)
-                                    and isinstance(row[variant].get(key), int))
-                           for key in sorted(keys)}
+            "reads": sum(row["measurement"]["coverage"]["reads"] for row in mine),
+            "prompt_chars": sum(row["measurement"]["prompt_chars"] for row in mine),
+            "lost_lines": sum(row["measurement"]["lost"]["lines"] for row in mine),
+            "lost_chars": sum(row["measurement"]["lost"]["chars"] for row in mine),
+            "lost_imports": sum(row["measurement"]["lost"]["imports"] for row in mine)}
+    admitted = [row for row in admission_rows if row["outcome"]["admitted"]]
+    reasons = Counter(row["outcome"]["reason"] for row in admission_rows
+                      if not row["outcome"]["admitted"])
+    totals["admissions"] = {"admitted": len(admitted),
+                            "refused": len(admission_rows) - len(admitted),
+                            "reasons": dict(sorted(reasons.items()))}
+    totals["annotation"] = {
+        "resolved": sum(len(row["measurement"]["annotation"]["resolved"]) for row in rows),
+        "false_negatives": sum(len(row["measurement"]["annotation"]["false_negatives"])
+                               for row in rows),
+        "false_positives": sum(len(row["measurement"]["annotation"]["false_positives"])
+                               for row in rows),
+        "uncovered_asked": sum(row["measurement"]["annotation"]["uncovered_asked"] for row in rows)}
     for row in rows:
-        for reason, count in ((row["collection"] or {}).get("refusals") or {}).get(
-                "refused", {}).items():
+        for reason, count in (row["measurement"]["lane"] or {}).get("refused", {}).items():
             totals["lane_refusals"][reason] = totals["lane_refusals"].get(reason, 0) + count
     totals["rails"] = {row["rail"]: row["verdict"] for row in rail_rows}
     return totals
@@ -1263,112 +1196,105 @@ def render(result):
 
     Every figure is read off `result` and nothing is recomputed here, so a published number has
     one source. The section is delimited by markers and `--publish` is its only writer.
+
+    It publishes ONE representation, because the product has one (#192). The A/B/C comparison it
+    used to publish is what decided the switch, and it stays in this page's prose; the tables
+    below are the pipeline that survived, measured on the same corpus, so a reader can still check
+    the figures the decision rested on -- `lost` in particular is computed the same way it was and
+    is the same number.
     """
-    lines = [MARK_OPEN, "", "## Measured: A, B and C of one corpus", "",
+    totals = result["totals"]
+    lines = [MARK_OPEN, "", "## Measured: the symbols-only pipeline of one corpus", "",
              f"Replayed from `{result['fixture']['path']}` (sha256 "
              f"`{result['fixture']['sha256'][:12]}`), {result['fixture']['sessions']} declared "
              f"sessions over {', '.join(result['fixture']['hosts'])}. No model call, no network, "
              f"no clock: `python3 experiments/scripts/replay_symbolic_variants.py --publish "
              f"docs/benchmark/symbolic-variants-188` regenerates this section byte for byte.", ""]
-    lines += ["### What each representation sends, and what it can no longer show", "",
-              "| session | host | prompt A | prompt B | Δ presentation (prompt / code) "
-              "| prompt C | Δ collection (prompt / reads) | code A | code B "
-              "| out of symbol (l / c / i) | reads A / B / C | refs A / B / C |",
-              "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    lines += [f"One representation, published under `{variants.STATE}` -- the name this page's "
+              f"earlier tables used for the representation that survived. `A` (the native file "
+              f"pipeline) and `B` (symbols only, no recovery lane) no longer exist as paths, so "
+              f"nothing here compares them: the columns `presentation` and `collection` of the "
+              f"pre-switch tables were differences between representations and are gone with "
+              f"them.", ""]
+    lines += ["### What the catalogue sends, and what it no longer shows", "",
+              "| session | host | prompt (chars / tokens) | code chars | comment chars "
+              "| ref chars | out of symbol (l / c / i) | reads | entries |",
+              "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for row in result["sessions"]:
-        variants = row["variants"]
-        collection = row["collection"]
-        presented = row["presentation"]
+        measurement = row["measurement"]
         lines.append(
             f"| {row['session']} | {row['host']} "
-            f"| {variants['A']['prompt_chars']} | {variants['B']['prompt_chars']} "
-            f"| {presented['prompt_chars']:+d} / {presented['code_chars']:+d} "
-            f"| {variants['C']['prompt_chars']} "
-            f"| {('%+d / %+d' % (collection['prompt_chars'], collection['reads'])
-                 if collection else 'N/A')} "
-            f"| {variants['A']['code_chars']} | {variants['B']['code_chars']} "
-            f"| {variants['B']['lost']['lines']} / {variants['B']['lost']['chars']} / "
-            f"{variants['B']['lost']['imports']} "
-            f"| {variants['A']['coverage']['reads']} / {variants['B']['coverage']['reads']} / "
-            f"{variants['C']['coverage']['reads']} "
-            f"| {sum(len(entry['refs']) for entry in variants['A']['entries'])} / "
-            f"{sum(len(entry['refs']) for entry in variants['B']['entries'])} / "
-            f"{sum(len(entry['refs']) for entry in variants['C']['entries'])} |")
-    lines += ["", "`presentation Δ` is `B - A` on the complete prompt: the same observations "
-                  "rendered symbolically. `collection Δ` is `C - B`: the same rendering over what "
-                  "the recovery lane added, and `N/A` where the host runs no lane. A negative "
-                  "presentation Δ is a saving, a positive one a cost.", ""]
+            f"| {measurement['prompt_chars']} / {measurement['prompt_tokens']} "
+            f"| {measurement['code_chars']} | {measurement['comment_chars']} "
+            f"| {measurement['ref_chars']} "
+            f"| {measurement['lost']['lines']} / {measurement['lost']['chars']} / "
+            f"{measurement['lost']['imports']} "
+            f"| {measurement['coverage']['reads']} / {measurement['coverage']['shown']} "
+            f"| {len(measurement['entries'])} |")
+    lines += ["", "`out of symbol` is the code the session read that stands outside every "
+                  "declaration: imports, module-level initialisation, route and configuration "
+                  "tables. The file view this pipeline replaced carried all of it; a claim about "
+                  "any of it can no longer be cited from the entry, only from a declaration the "
+                  "file holds. `reads` is the session's reads over the refs the catalogue shows "
+                  "-- a session that read nothing shows `—`, never a zero.", ""]
     lines += ["### Coverage of what the session actually showed", "",
-              "| session | host | A resolved / false neg. / false pos. | B resolved / false neg. / "
-              "false pos. | C resolved / false neg. / false pos. | catalogue symbols A | B and C |",
-              "| --- | --- | ---: | ---: | ---: | ---: | ---: |"]
+              "| session | host | resolved / false neg. / false pos. | catalogue symbols |",
+              "| --- | --- | ---: | ---: |"]
     for row in result["sessions"]:
-        variants = row["variants"]
-        cells = []
-        for variant in STATES:
-            annotation = variants[variant]["annotation"]
-            cells.append(f"{len(annotation['resolved'])} / "
-                         f"{len(annotation['false_negatives'])} / "
-                         f"{len(annotation['false_positives'])}")
-        symbols = sum(len(entry["symbols"] or ()) for entry in variants["B"]["entries"])
-        lines.append(f"| {row['session']} | {row['host']} | {cells[0]} | {cells[1]} | {cells[2]} "
-                     f"| {sum(len(entry['symbols'] or ()) for entry in variants['A']['entries'])} "
-                     f"| {symbols} |")
+        annotation = row["measurement"]["annotation"]
+        lines.append(f"| {row['session']} | {row['host']} "
+                     f"| {len(annotation['resolved'])} / {len(annotation['false_negatives'])} / "
+                     f"{len(annotation['false_positives'])} "
+                     f"| {sum(len(entry['symbols'] or ()) for entry in row['measurement']['entries'])} |")
     lines += ["", "A symbol is *covered* when the fixture says the session showed that declaration "
                   "in full and `Digest.evidence` still resolves it on the entry's own ref; a false "
-                  "negative is a covered symbol a representation cannot prove, a false positive "
-                  "one it would prove although the session never showed it. A COMPLETE read's "
-                  "entry lists no symbols under A because a file view names the file and not the "
-                  "declarations it holds; a PARTIAL read's entry carries the declarations its "
-                  "window crossed in all three, which is why that column is not always zero.",
-              ""]
-    totals = result["totals"]
+                  "negative is a covered symbol the catalogue cannot prove, a false positive one "
+                  "it would prove although the session never showed it.", ""]
     lines += ["### Refusals of the recovery lane, by reason", "",
               "| reason | count |", "| --- | ---: |"]
     for reason, count in sorted(totals["lane_refusals"].items()):
         lines.append(f"| `{reason}` | {count} |")
     lines += ["", "The reason strings are the lane's own. A refusal is not a silent drop: a "
                   "session whose code was presented and refused keeps its named reason in the "
-                  "fold row's `knowledge.recovered` record.", ""]
+                  "fold row's `knowledge.recovered` record. The lane runs on every fold; it is "
+                  "Vibe's alone as a per-host limit (`observation._recovered`), which is why the "
+                  "other three hosts refuse nothing and collect nothing.", ""]
     lines += ["### Admissions, with a fake proposer", "",
-              "| citation | source kinds | A | B | C |", "| --- | --- | --- | --- | --- |"]
+              "| citation | source kinds | outcome |", "| --- | --- | --- |"]
     for row in result["admissions"]:
-        cells = []
-        for variant in STATES:
-            outcome = row["variants"][variant]
-            cells.append("admitted" if outcome["admitted"] else f"`{outcome['reason']}`")
+        outcome = row["outcome"]
         lines.append(f"| `{row['name']}` | {', '.join(row['kinds'])} | "
-                     + " | ".join(cells) + " |")
+                     + ("admitted" if outcome["admitted"] else f"`{outcome['reason']}`") + " |")
     lines += ["", "The candidate is written here and not by a model: these figures say what the "
                   "ENGINE does with a citation form, never what a proposer would write or how "
-                  "useful the result would be. A = "
-                  f"{totals['admissions']['A']['admitted']} admitted, B = "
-                  f"{totals['admissions']['B']['admitted']}, C = "
-                  f"{totals['admissions']['C']['admitted']} of {len(result['admissions'])}.", ""]
+                  "useful the result would be. "
+                  f"{totals['admissions']['admitted']} of {len(result['admissions'])} admitted; "
+                  "refusals: "
+                  + ", ".join(f"`{reason}` × {count}"
+                              for reason, count in sorted(totals['admissions']['reasons'].items()))
+                  + ". Every bare file citation is refused by name -- that is the granularity this "
+                    "page measured and the owner then made permanent.", ""]
     lines += ["### The guard rails, replayed", "",
               "| rail | surface | verdict |", "| --- | --- | --- |"]
     for row in result["rails"]:
         lines.append(f"| {row['rail']} | `{row['surface']}` | {row['verdict']} |")
     lines += [""]
     lines += ["### Per-host limits", "",
-              "| host | sessions | reads A / B / C | recovery lane | B and C identical |",
-              "| --- | ---: | ---: | --- | --- |"]
+              "| host | sessions | reads | recovery lane |", "| --- | ---: | ---: | --- |"]
     for host, limit in result["hosts"].items():
-        reads = limit.get("reads") or {}
         lines.append(f"| {host} | {_cell(limit.get('sessions'))} "
-                     f"| {reads.get('A', 'N/A')} / {reads.get('B', 'N/A')} / "
-                     f"{reads.get('C', 'N/A')} | {'yes' if limit.get('lane') else 'no'} "
-                     f"| {'yes' if limit.get('b_equals_c') else 'no'} |")
+                     f"| {_cell(limit.get('reads')) if limit.get('measured') else 'N/A'} "
+                     f"| {'yes' if limit.get('lane') else 'no'} |")
     corpus = result["diagnostics"]["corpus"]
     lines += ["", f"The attested corpus: `{corpus['manifest']}` declares {corpus['declared']} "
                   f"cells, of which {corpus['streams_present']} streams are on disk "
                   f"({corpus['streams_missing']} missing, {corpus['sha256_checked']} verified by "
                   f"hash). Hosts with an attested corpus: {', '.join(corpus['hosts'])}; "
-                  f"no attested corpus: {', '.join(corpus['hosts_missing'])}. No A/B/C figure "
-                  f"over attested sessions is published, and none is replaced by a zero.", ""]
+                  f"no attested corpus: {', '.join(corpus['hosts_missing'])}. No figure over "
+                  f"attested sessions is published, and none is replaced by a zero.", ""]
     cli = result["diagnostics"]["cli"]
     lines += [f"`{cli['command']}` on one measured session exits {cli['exit']} and prints "
-              f"{len(cli['rows'])} representation rows:", "", "```"]
+              f"{len(cli['rows'])} row:", "", "```"]
     lines += cli["lines"]
     lines += ["```", "", MARK_CLOSE]
     return "\n".join(lines) + "\n"
@@ -1509,14 +1435,12 @@ def print_cost(measured, stream=None):
     stream = stream or sys.stdout
     print(f"cost of preparing {measured['sessions']} sessions "
           f"(best of {measured['rounds']} rounds, fold plus render):", file=stream)
-    print("  repr  parses  state bytes  wall ms  cpu ms  peak KiB", file=stream)
-    for variant in STATES:
-        row = measured["measured"][variant]
-        print(f"  {variant}     {measured['parses'][variant]:>4}   "
-              f"{measured['state_bytes'][variant]:>9}   {row['wall_ms']:>7}  "
-              f"{row['cpu_ms']:>6}  {row['peak_kib']:>8}", file=stream)
-    print(f"  captures on disk: {measured['captures_bytes']} bytes "
-          f"(the same three times); process max RSS: {measured['max_rss_mib']} MiB", file=stream)
+    print("  repr   parses  state bytes  wall ms  cpu ms  peak KiB", file=stream)
+    row = measured["measured"]
+    print(f"  {variants.STATE}      {measured['parses']:>4}   {measured['state_bytes']:>9}   "
+          f"{row['wall_ms']:>7}  {row['cpu_ms']:>6}  {row['peak_kib']:>8}", file=stream)
+    print(f"  captures on disk: {measured['captures_bytes']} bytes; "
+          f"process max RSS: {measured['max_rss_mib']} MiB", file=stream)
     print(f"  {measured['not_published']}", file=stream)
     return measured
 
@@ -1531,7 +1455,7 @@ def main(argv=None):
     parser.add_argument("--publish", help="write the published page and report.json (the only "
                                          "writer of the committed artefacts)")
     parser.add_argument("--cost", action="store_true",
-                        help="measure this machine's cost of preparing each representation")
+                        help="measure this machine's cost of preparing a digest")
     parser.add_argument("--rounds", type=int, default=3, help="rounds per representation for --cost")
     parser.add_argument("--inventory", action="store_true",
                         help="print the representation census the removal inventory quotes")

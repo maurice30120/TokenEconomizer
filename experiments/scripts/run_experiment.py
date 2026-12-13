@@ -474,27 +474,6 @@ def load_runner(spec, agent, model=None, scaffold=None, arm=None, protocol=None,
     return factory(**kw) if kw else factory()
 
 
-def select_knowledge_variant(config, variant):
-    """The arm's configuration with the representation this run states (#187), or a refusal.
-
-    The arm tables build the config object (`EconomizerConfig` / `KnowledgeConfig`), so the field
-    `KnowledgeConfig.variant` is where the harness passes A, B or C, and this is the one place a
-    run may move it off what its arm carries: the arm's own config is returned untouched when the
-    run names none, which is A, the reference -- the representation every install and every
-    historical cell ran. Naming one on an arm with Knowledge off is refused rather than accepted
-    in silence: nothing would fold, and the flag would look like a measurement.
-    """
-    if not variant:
-        return config
-    if not config.knowledge.enabled:
-        raise SystemExit(
-            f"--knowledge-variant {variant} selects the representation Knowledge folds and "
-            f"proves under, and this arm has Knowledge off: nothing would fold, so the flag "
-            f"would read as a measurement it is not")
-    config.knowledge.variant = variant
-    return config
-
-
 def require_knowledge_channel(runner, spec):
     """Refuse a runner that cannot deliver Knowledge after a tool call.
 
@@ -802,12 +781,6 @@ def main():
                          "Requires --warm-stock (the variant lives only on the frozen "
                          "stock); it changes no proof, admission, trigger, budget, storage "
                          "or cadence, and is not a setting.")
-    ap.add_argument("--knowledge-variant", metavar="A|B|C", default=None,
-                    choices=("A", "B", "C"),
-                    help="the representation this cell's Knowledge folds and proves under "
-                         "(#187): A is the native pipeline and every arm's own, B shows and "
-                         "proves symbols only, C is B plus the recovery lane. Without it the "
-                         "arm's own variant runs (A), byte for byte as before.")
     ap.add_argument("--seed-tree", metavar="PATH", default=None,
                     help="EXPERIMENTAL (ticket #106, webbench only): stage PATH as the "
                          "evaluator's seed for this run -- a private shadow project whose "
@@ -926,9 +899,7 @@ def main():
         print(f"[arm {args.arm}] external tool scaffold: {arm.scaffold}")
     if args.knowledge_trust_header:
         print("[knowledge] delivery header: trust (#115 experimental A/B, frozen stock only)")
-    config = select_knowledge_variant(cfg_factory(), args.knowledge_variant)
-    if args.knowledge_variant:
-        print(f"[knowledge] representation: {config.knowledge.variant} (--knowledge-variant)")
+    config = cfg_factory()
     # Tell the harness whether any mechanism on this arm will make a paid between-task
     # call, BEFORE the runner is built. A harness whose mechanism transport needs a live
     # preflight (te_harness.copilot's Messages endpoint) must not bill one, or depend on

@@ -1,14 +1,17 @@
 """The #188 replay's own cases: one host's reader, one annotation, one citation form at a time.
 
-`experiments/scripts/replay_symbolic_variants.py` measures A, B and C of a declared corpus and
-publishes the page beside it. This module pins the measurement's CASES -- what each host's
-transcript format yields, what a symbolic view drops, which annotated symbol stays citable, which
-citation the engine admits and which it refuses by name, which guard rail holds -- so a case that
-stops holding fails here, while the page's figures are pinned by
-`test_symbolic_variants_report.py`.
+`experiments/scripts/replay_symbolic_variants.py` measures a declared corpus and publishes the page
+beside it. This module pins the measurement's CASES -- what each host's transcript format yields,
+what the catalogue drops, which annotated symbol stays citable, which citation the engine admits and
+which it refuses by name, which guard rail holds -- so a case that stops holding fails here, while
+the page's figures are pinned by `test_symbolic_variants_report.py`.
+
+The cases used to be stated per representation, A, B and C. #192 made Knowledge symbols-only, so the
+script folds once and there is one set of cases; the numbers that were `C`'s are the numbers now,
+because C -- symbols only, with the recovery lane always on -- is the pipeline that survived.
 
 The seams are the script's own functions and the product's public surfaces: `materialise` (a tree
-and one transcript per host), `measure` (A, B and C through `variants.representations` and
+and one transcript per host), `measure` (one fold through `variants.measurement` and
 `Digest.evidence`), `admissions` (through the engine's own `_admit`), `guardrails`, `cost` and
 `diagnostics`. Nothing here asserts a matcher's internals, and nothing here reads a clock into an
 assertion: the document the replay renders is a pure function of the committed fixture, which
@@ -43,7 +46,7 @@ def declared():
 
 @pytest.fixture(scope="module")
 def measured(declared, tmp_path_factory):
-    """Every session materialised once and measured in A, B and C, with the citation census."""
+    """Every session materialised once and measured, with the citation census."""
     workdir = tmp_path_factory.mktemp("te-188-cases")
     sessions = replay.materialise(declared, str(workdir))
     return {"sessions": sessions, "rows": replay.measure(sessions, declared),
@@ -67,100 +70,96 @@ def test_every_host_reads_the_complete_reads_its_own_format_returns(measured):
     so this is the tracer for every figure below."""
     for host in ("claude", "pi", "copilot", "vibe"):
         row = _row(measured, "complete-reads", host)
-        assert row["variants"]["A"]["coverage"] == {"reads": 4, "shown": 4, "fraction": 1.0}, host
+        assert row["measurement"]["coverage"] == {"reads": 4, "shown": 4, "fraction": 1.0}, host
 
 
-def test_a_windowed_read_is_one_symbol_unit_in_every_representation(measured):
-    """A read of a window is proved by its capture, and the declarations it crossed are the unit in
-    all three representations: the enclosing class whose whole version the proof covers, and the
-    method the window sits in. Nothing here separates A, B and C -- it is the control."""
+def test_a_windowed_read_is_one_symbol_unit(measured):
+    """A read of a window is proved by its capture, and the declarations it crossed are the unit:
+    the enclosing class whose whole version the proof covers, and the method the window sits in."""
     for host in ("pi", "vibe"):
         row = _row(measured, "windowed-read", host)
-        for variant in replay.STATES:
-            entries = row["variants"][variant]["entries"]
-            assert [entry["symbols"] for entry in entries] == [["Store", "Store.find"]], (host,
-                                                                                         variant)
-            assert row["variants"][variant]["coverage"]["reads"] == 1
+        entries = row["measurement"]["entries"]
+        assert [entry["symbols"] for entry in entries] == [["Store", "Store.find"]], host
+        assert row["measurement"]["coverage"]["reads"] == 1, host
 
 
-# ---- presentation, collection, and the one host that collects ---------------------------------
+# ---- what the catalogue collects, and the one host that can ------------------------------------
 
 def test_only_vibe_collects_what_a_shell_presented(measured):
-    """The lane is Vibe's alone, and the figure says so: the same session that yields nothing under
-    A and B on four hosts yields one unit under C on Vibe, and A and B, not `+0`, for the rest."""
+    """The lane is Vibe's alone, and the figure says so: the same session that yields nothing on
+    three hosts yields one unit on Vibe, and the other three carry the reason they cannot -- not a
+    `+0` that would read as a measurement."""
     for host in ("claude", "pi", "copilot", "vibe"):
         row = _row(measured, "printed-whole", host)
-        assert row["variants"]["A"]["coverage"]["reads"] == 0, host
-        assert row["variants"]["B"]["coverage"]["reads"] == 0, host
-        assert row["variants"]["C"]["coverage"]["reads"] == (1 if host == "vibe" else 0), host
-        assert (row["collection"] is None) is (host != "vibe"), host
+        assert row["measurement"]["coverage"]["reads"] == (1 if host == "vibe" else 0), host
+        assert (row["no_lane"] is None) is (host == "vibe"), host
 
 
 def test_the_lane_assembles_pieces_and_refuses_the_rest_by_name(measured):
     """Every lane case the fixture declares: two complementary pieces assemble one declaration, and
     the refusals keep the reason string of the mechanism that made them."""
     rows = {row["session"]: row for row in measured["rows"] if row["host"] == "vibe"}
-    assert rows["printed-pieces"]["collection"]["reads"] == 1
-    assert rows["printed-pieces"]["collection"]["refusals"]["assembled"] == 1
-    assert rows["printed-gap"]["collection"]["refusals"]["refused"] == {"uncovered-line": 1}
-    assert rows["printed-truncated"]["collection"]["refusals"]["refused"] == {"truncated-output": 1}
-    assert rows["printed-unparsed"]["collection"]["refusals"]["refused"] == {"unparsed-file": 1}
-    assert rows["printed-language"]["collection"]["refusals"]["refused"] == {
+    assert rows["printed-pieces"]["measurement"]["coverage"]["reads"] == 1
+    assert rows["printed-pieces"]["measurement"]["lane"]["assembled"] == 1
+    assert rows["printed-gap"]["measurement"]["lane"]["refused"] == {"uncovered-line": 1}
+    assert rows["printed-truncated"]["measurement"]["lane"]["refused"] == {"truncated-output": 1}
+    assert rows["printed-unparsed"]["measurement"]["lane"]["refused"] == {"unparsed-file": 1}
+    assert rows["printed-language"]["measurement"]["lane"]["refused"] == {
         "unsupported-language": 1}
-    assert rows["printed-outside"]["collection"]["refusals"]["refused"] == {"unattested-path": 1}
-    assert rows["printed-ambiguous"]["collection"]["refusals"]["refused"] == {
+    assert rows["printed-outside"]["measurement"]["lane"]["refused"] == {"unattested-path": 1}
+    assert rows["printed-ambiguous"]["measurement"]["lane"]["refused"] == {
         "ambiguous-declaration": 1}
 
 
-def test_a_symbolic_view_drops_exactly_the_declaration_free_code(measured):
-    """A route table, a configuration file and a language with no grammar show code under A and none
-    under B, while the module of declarations keeps its outermost declarations."""
+def test_the_catalogue_drops_exactly_the_declaration_free_code(measured, declared):
+    """A route table, a configuration file and a language with no grammar show no code at all, while
+    the module of declarations keeps its outermost declarations -- and what each entry shows is
+    measured against the file the fixture declares, never against another rendering of the same
+    fold."""
     row = _row(measured, "complete-reads", "claude")
-    by_path = {variant: {entry["path"]: entry["code_chars"]
-                         for entry in row["variants"][variant]["entries"]}
-               for variant in replay.STATES}
-    assert by_path["A"]["urls.py"] > 0 and by_path["B"]["urls.py"] == 0
-    assert by_path["A"]["settings.py"] > 0 and by_path["B"]["settings.py"] == 0
-    assert by_path["A"]["theme.rb"] > 0 and by_path["B"]["theme.rb"] == 0
-    assert 0 < by_path["B"]["service.py"] < by_path["A"]["service.py"]
-    assert row["variants"]["B"]["lost"]["lines"] > 0
-    assert row["variants"]["B"]["lost"]["imports"] > 0
-    assert row["variants"]["A"]["lost"] == {"lines": 0, "chars": 0, "imports": 0, "files": []}
+    by_path = {entry["path"]: entry["code_chars"] for entry in row["measurement"]["entries"]}
+    assert by_path["urls.py"] == 0 and len(declared["files"]["urls.py"]) > 0
+    assert by_path["settings.py"] == 0 and len(declared["files"]["settings.py"]) > 0
+    assert by_path["theme.rb"] == 0 and len(declared["files"]["theme.rb"]) > 0
+    assert 0 < by_path["service.py"] < len(declared["files"]["service.py"])
+    assert row["measurement"]["lost"]["lines"] > 0
+    assert row["measurement"]["lost"]["imports"] > 0
 
 
 # ---- the annotation: no false positive, and the covered symbols of the symbolic path ----------
 
-def test_no_representation_proves_a_symbol_the_session_never_showed(measured):
+def test_the_catalogue_never_proves_a_symbol_the_session_never_showed(measured):
     """Sixteen annotated "uncovered" symbols -- declarations of the tree the session did not present
-    -- are asked of `Digest.evidence` in every representation, and none is ever resolved."""
+    -- are asked of `Digest.evidence`, and none is ever resolved."""
     asked = 0
     for row in measured["rows"]:
-        for variant in replay.STATES:
-            annotation = row["variants"][variant]["annotation"]
-            assert annotation["false_positives"] == [], (row["session"], variant)
-            asked += annotation["uncovered_asked"]
-    assert asked == 16 * len(replay.STATES)       # every annotated declaration, three times
+        annotation = row["measurement"]["annotation"]
+        assert annotation["false_positives"] == [], row["session"]
+        asked += annotation["uncovered_asked"]
+    assert asked == 16                            # every annotated declaration, once
 
 
-def test_the_covered_symbols_of_a_complete_read_stay_citable_in_all_three(measured):
-    """The declarations a session really showed are provable three times: the symbol proof is the
-    same contract under A, B and C, and a file view does not make it less true."""
+def test_the_covered_symbols_of_a_complete_read_stay_citable(measured):
+    """The declarations a session really showed are provable: every one the fixture annotates as
+    covered resolves to a symbol proof, and none of them is a false negative."""
     row = _row(measured, "complete-reads", "claude")
-    for variant in replay.STATES:
-        annotation = row["variants"][variant]["annotation"]
-        assert [entry["symbol"] for entry in annotation["resolved"]] == [
-            "total", "Store", "Store.__init__", "Store.find"], variant
-        assert annotation["false_negatives"] == [], variant
+    annotation = row["measurement"]["annotation"]
+    assert [entry["symbol"] for entry in annotation["resolved"]] == [
+        "total", "Store", "Store.__init__", "Store.find"]
+    assert [entry["kind"] for entry in annotation["resolved"]] == ["symbol"] * 4
+    assert annotation["false_negatives"] == []
 
 
-def test_the_five_false_negatives_are_beta_on_the_hosts_whose_fold_runs_no_lane(measured):
-    """The one declaration a symbolic session cannot prove is the one only the lane could collect,
-    and only on a host that runs none: five folds under A and B, three under C."""
-    annotation = {"A": 0, "B": 0, "C": 0}
-    for row in measured["rows"]:
-        for variant in replay.STATES:
-            annotation[variant] += len(row["variants"][variant]["annotation"]["false_negatives"])
-    assert annotation == {"A": 5, "B": 5, "C": 3}
+def test_the_three_false_negatives_are_beta_on_the_hosts_whose_fold_runs_no_lane(measured):
+    """The one declaration a session presents and no fold can prove is the one only the lane could
+    collect, and only on a host that runs none: five sessions print it, the three non-Vibe folds
+    cannot prove it."""
+    missing = [(row["session"], row["host"], entry["symbol"])
+               for row in measured["rows"]
+               for entry in row["measurement"]["annotation"]["false_negatives"]]
+    assert {symbol for _session, _host, symbol in missing} == {"beta"}
+    assert sorted((session, host) for session, host, _symbol in missing) == [
+        ("printed-whole", "claude"), ("printed-whole", "copilot"), ("printed-whole", "pi")]
 
 
 # ---- admissions, with a fake proposer ---------------------------------------------------------
@@ -172,70 +171,62 @@ def _citation(measured, name):
     return rows[0]
 
 
-def test_a_file_level_citation_is_admitted_under_a_and_refused_by_name_under_b_and_c(measured):
-    """The loss the switch decides: `A` proves the file a complete read observed, `B` and `C` refuse
-    the source as `symbol-needed` -- on a declaring file, on a route table, on a configuration and
-    on a language with no grammar alike."""
+def test_a_file_level_citation_is_refused_by_name(measured):
+    """The granularity the switch makes permanent: no source is proved as the file a complete read
+    observed, so a citation naming no declaration is refused `symbol-needed` -- on a declaring file,
+    on a route table, on a configuration and on a language with no grammar alike."""
     for name in ("file-on-declaring-file", "file-on-route-table", "file-on-settings",
                  "file-on-unsupported"):
         row = _citation(measured, name)
-        assert row["variants"]["A"]["admitted"] is True, name
-        assert row["variants"]["B"]["reason"] == "symbol-needed", name
-        assert row["variants"]["C"]["reason"] == "symbol-needed", name
+        assert row["outcome"]["reason"] == "symbol-needed", name
 
 
-def test_the_whole_file_fallback_is_admitted_under_a_and_named_under_b_and_c(measured):
-    """A symbol named in a file no parser can analyse: A stands the whole file in for it (the ADR
-    0004 fallback), and B and C refuse it with its own reason."""
+def test_a_declaration_no_parser_can_resolve_is_named(measured):
+    """A symbol named in a file no parser can analyse is refused `symbol-unresolvable`: the
+    whole-file fallback that used to stand in for it is gone."""
     for name in ("symbol-on-unsupported", "symbol-on-unparsed"):
         row = _citation(measured, name)
-        assert row["variants"]["A"]["admitted"] is True, name
-        assert row["variants"]["B"]["reason"] == "symbol-unresolvable", name
-        assert row["variants"]["C"]["reason"] == "symbol-unresolvable", name
+        assert row["outcome"]["reason"] == "symbol-unresolvable", name
 
 
-def test_the_relations_the_symbols_keep_are_admitted_three_times(measured):
+def test_the_relations_the_symbols_keep_are_admitted(measured):
     """Two symbols in two files, cited from two sessions, a child declaration whose text is not
-    shown, and a windowed read's crossed declaration: the relation a symbol view must keep keeps
-    being admitted, by every representation."""
+    shown, and a windowed read's crossed declaration: the relations a symbol view must keep are
+    admitted."""
     for name in ("symbol-on-declaring-file", "child-symbol", "multi-source", "partial-symbol"):
         row = _citation(measured, name)
-        assert all(row["variants"][variant]["admitted"] is True for variant in replay.STATES), name
+        assert row["outcome"]["admitted"] is True, name
 
 
-def test_the_one_admission_the_lane_adds_is_the_declaration_a_shell_printed(measured):
-    """`lane-symbol` is refused `out-of-digest` under A and B -- no unit exists to cite -- and
-    admitted under C, on the symbol the lane recovered. It is the only citation whose outcome C
-    changes in the direction of admitting."""
-    row = _citation(measured, "lane-symbol")
-    assert row["variants"]["A"]["reason"] == "out-of-digest"
-    assert row["variants"]["B"]["reason"] == "out-of-digest"
-    assert row["variants"]["C"]["admitted"] is True
-    added = [row["name"] for row in measured["admissions"]
-             if row["variants"]["C"]["admitted"] and not row["variants"]["B"]["admitted"]]
-    assert added == ["lane-symbol"]
+def test_the_lane_s_admission_is_the_declaration_a_shell_printed(measured):
+    """`lane-symbol` is admitted on the symbol the lane recovered from a shell's output, and
+    `lane-no-symbol` of the same session is refused `partial-needs-symbol`: the lane collects, the
+    granularity still decides what a citation proves."""
+    assert _citation(measured, "lane-symbol")["outcome"]["admitted"] is True
+    assert _citation(measured, "lane-no-symbol")["outcome"]["reason"] == "partial-needs-symbol"
 
 
-def test_the_citation_census_is_ten_four_and_five_of_sixteen(measured, declared):
-    """The headline the page quotes, read from the rows the page prints."""
+def test_the_citation_census_is_five_of_sixteen(measured, declared):
+    """The headline the page quotes, read from the rows the page prints: the five forms that name a
+    declaration the observation holds, and eleven refusals by their own names."""
     totals = replay.aggregate(measured["rows"], measured["admissions"], [])
-    assert {variant: totals["admissions"][variant]["admitted"] for variant in replay.STATES} == {
-        "A": 10, "B": 4, "C": 5}
-    assert totals["admissions"]["A"]["admitted"] + totals["admissions"]["A"]["refused"] == 16
+    assert totals["admissions"] == {
+        "admitted": 5, "refused": 11,
+        "reasons": {"out-of-digest": 1, "partial-needs-symbol": 2, "symbol-absent": 1,
+                    "symbol-needed": 4, "symbol-not-observed": 1, "symbol-unresolvable": 2}}
+    assert totals["admissions"]["admitted"] + totals["admissions"]["refused"] == 16
 
 
 def test_a_missing_input_is_named_and_never_counted_as_zero(measured):
     """An unknown ref, a symbol a partial read did not cross, a partial read with no symbol and a
-    citation naming a declaration the file does not hold are refused by their own names in every
-    representation -- and the ref an evicted unit would carry is the same `out-of-digest`."""
+    citation naming a declaration the file does not hold are refused by their own names -- the
+    refusals are named, never counted as zero."""
     expected = {"unknown-ref": "out-of-digest",
                 "partial-needs-symbol": "partial-needs-symbol",
                 "partial-unseen-symbol": "symbol-not-observed",
                 "symbol-on-route-table": "symbol-absent"}
     for name, reason in expected.items():
-        row = _citation(measured, name)
-        assert all(row["variants"][variant]["reason"] == reason
-                   for variant in replay.STATES), name
+        assert _citation(measured, name)["outcome"]["reason"] == reason, name
 
 
 # ---- the rails, the corpus, the cost ----------------------------------------------------------
@@ -251,14 +242,13 @@ def test_every_guard_rail_passes_on_a_symbolic_fold(measured, declared):
         "provenance-and-delivery": "pass", "shell-writes-178": "pass"}
 
 
-def test_a_symbol_proof_survives_an_edit_outside_it_and_a_file_proof_does_not(measured, declared):
-    """The granularity's one measured gain, read from the rail's own observation: after the edit, the
-    symbol card is still valid and the file card of the same read is withheld."""
+def test_a_symbol_proof_survives_an_edit_outside_it(measured, declared):
+    """The granularity's one measured gain, read from the rail's own observation: after an edit to a
+    declaration the proof does not cover, the symbol card is still valid."""
     rails = {row["rail"]: row["observed"]
              for row in replay.guardrails(measured["sessions"], declared)}
     observed = rails["provenance-and-delivery"]
     assert observed["valid_then_edited_declaration_outside_the_proof"] is True
-    assert observed["file_proof_of_the_same_read_survives"] is False
     assert observed["proof_kind"] == ["symbol"]
 
 
@@ -272,18 +262,19 @@ def test_the_corpus_this_checkout_holds_is_counted_and_the_three_hosts_are_named
     assert corpus["hosts_missing"] == ["claude", "pi", "copilot"]
     assert corpus["hosts"] == ["vibe"]
     assert diagnostic["cli"]["exit"] == 0
-    assert len(diagnostic["cli"]["rows"]) == 3
+    assert len(diagnostic["cli"]["rows"]) == 1
 
 
 def test_the_cost_counters_a_reader_can_reproduce(measured, declared):
-    """The two counters that are the code's, not the machine's: a file view parses nothing, a
-    symbolic render parses each complete entry, and the lane is the only thing that grows the
-    stored digest -- presentation changes no retained byte."""
+    """The two counters that are the code's, not the machine's: a symbolic render parses each
+    complete entry it shows, and the digest state the fold keeps is bytes -- both are the same on
+    every run, which is what makes them publishable."""
     values = replay.cost(declared, measured["sessions"], rounds=1)
-    assert values["parses"]["A"] == 0 < values["parses"]["B"]
-    assert values["parses"]["B"] == values["parses"]["C"]
-    assert values["state_bytes"]["A"] == values["state_bytes"]["B"]
-    assert values["state_bytes"]["C"] > values["state_bytes"]["B"]
+    complete = [entry for row in measured["rows"] for entry in row["measurement"]["entries"]
+                if entry["observed_lines"] is None]       # a partial read parses nothing
+    assert values["parses"] == len(complete) > 0
+    assert values["state_bytes"] > 0
+    assert set(values["measured"]) == {"wall_ms", "cpu_ms", "peak_kib"}
     assert "not_published" in values
 
 

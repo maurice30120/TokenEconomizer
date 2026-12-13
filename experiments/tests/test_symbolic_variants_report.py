@@ -1,10 +1,12 @@
 """The #188 page quotes figures the replay measures, so the page cannot drift from the code.
 
-`docs/benchmark/symbolic-variants-188/README.md` publishes the A/B/C comparison of the Knowledge
-pipeline produced by `experiments/scripts/replay_symbolic_variants.py` on the declared fixture
-`experiments/tests/fixtures/symbolic-variants-sessions.json`. A report that quotes measurements is
-only worth reading while its numbers still belong to the code, so this module re-runs the replay and
-compares:
+`docs/benchmark/symbolic-variants-188/README.md` publishes the measurement of the Knowledge pipeline
+produced by `experiments/scripts/replay_symbolic_variants.py` on the declared fixture
+`experiments/tests/fixtures/symbolic-variants-sessions.json`. It was the A/B/C comparison that
+decided the switch, and since #192 it publishes the pipeline that survived, re-measured: the page's
+prose says A *was* the reference, and its tables are the symbols-only pipeline that is now the only
+one. A report that quotes measurements is only worth reading while its numbers still belong to the
+code, so this module re-runs the replay and compares:
 
   * the **generated section** of the page, byte for byte, with what the replay renders now -- the
     tables of per-session figures, coverage, refusals, admissions, rails, host limits and the
@@ -87,10 +89,11 @@ def test_the_report_beside_the_page_is_the_same_document(document):
 def test_the_page_publishes_the_admission_census_it_claims(document):
     """The one figure the prose repeats, so a reader quoting the sentence is quoting the table."""
     totals = document["totals"]
-    admitted = {variant: totals["admissions"][variant]["admitted"] for variant in replay.STATES}
-    assert admitted == {"A": 10, "B": 4, "C": 5}
+    assert totals["admissions"]["admitted"] == 5
+    assert totals["admissions"]["refused"] == 11
     section = _section(_page())
-    assert f"A = {admitted['A']} admitted, B = {admitted['B']}, C = {admitted['C']} of " in section
+    assert "5 of 16 admitted" in section
+    assert "`symbol-needed` × 4" in section
 
 
 def test_the_page_links_the_inventory_the_script_and_the_pin(document):
@@ -104,12 +107,13 @@ def test_the_page_links_the_inventory_the_script_and_the_pin(document):
 
 
 def test_the_page_keeps_the_absences_explicit(document):
-    """N/A is published as N/A: the three hosts with no attested corpus are named, and the
-    `collection` figure of a host whose fold runs no lane is absent rather than zero."""
+    """An absence is published as an absence: the three hosts with no attested corpus are named,
+    and a host whose fold runs no recovery lane says `no` beside its own figure instead of a zero
+    for what it never attempted."""
     section = _section(_page())
-    converage = document["totals"]["by_host"]
-    assert converage["claude"]["sessions"] > 0
-    assert "no attested corpus" in section
-    assert "N/A" in section
+    assert document["totals"]["by_host"]["claude"]["sessions"] > 0
+    assert "no attested corpus: claude, pi, copilot" in section
+    assert "Hosts with an attested corpus: vibe" in section
     assert document["hosts"]["claude"]["lane"] is False
     assert document["hosts"]["vibe"]["lane"] is True
+    assert "| claude | 4 | 6 | no |" in section

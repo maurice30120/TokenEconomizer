@@ -49,7 +49,6 @@ import os
 
 from tokeneconomizer.knowledge import capture as _capture
 from tokeneconomizer.knowledge import mentions
-from tokeneconomizer.knowledge.digest import VARIANTS
 from tokeneconomizer.knowledge.fold import KNOWLEDGE_HOSTS, SharedProposer
 from tokeneconomizer.knowledge.provenance import Scope
 from tokeneconomizer.knowledge.stage import (KNOWLEDGE_HEADER, Knowledge, knowledge_tokens,
@@ -239,10 +238,6 @@ class KnowledgeStage(Stage):
         `after_tool` keeps delivering and revalidating contracts exactly as before. The
         default False is the historical learning behaviour, unchanged.
 
-        `cfg.variant` is the representation this series folds and proves under
-        (`KnowledgeConfig.variant`): A, the reference, unless the run named B or C, and a name
-        the digest does not know is refused here rather than folded as A.
-
         `delivery_header` is the text the delivered block opens with. `None` -- the default --
         is the product's own (`knowledge.stage.KNOWLEDGE_HEADER`), and the one other value
         anything passes is ticket #115's variant, which only the warm-stock A/B's variant arm
@@ -253,11 +248,6 @@ class KnowledgeStage(Stage):
                 f"Knowledge is documented for {', '.join(KNOWLEDGE_HOSTS)}, not {agent!r}: "
                 f"this host has no delivery channel the plugin verifies, so an arm on it "
                 f"would be filed as a Knowledge result with nothing injected")
-        if cfg.variant not in VARIANTS:
-            raise RuntimeError(
-                f"the Knowledge representation {cfg.variant!r} is not one of {VARIANTS}: the "
-                f"digest would fold it as the reference and the row would claim a cell nobody "
-                f"measured")
         self.cfg = cfg
         self.repo = repo
         self.results_root = results_root
@@ -273,11 +263,6 @@ class KnowledgeStage(Stage):
             else Knowledge.load(self.series, results_root, runner=runner,
                                 model=optimizer_model, vocab=GENERIC))
         self.knowledge.host = agent
-        # The representation this series folds and proves under (`KnowledgeConfig.variant`): the
-        # config is where a benchmark run states B or C, and A -- the reference -- is what an arm
-        # that names none runs. Pinned on the stage rather than pushed onto the class, so two
-        # series in one process cannot fold under each other's representation (#187).
-        self.knowledge.variant = cfg.variant
         self.workspace = None       # the revision this task's proofs are verified against
         self._given = []            # the cards this conversation was given
         self._tokens = 0            # the allowance they used

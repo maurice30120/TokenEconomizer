@@ -20,9 +20,10 @@ DELIVERY_HOSTS = ["claude", "pi", "copilot", "hermes", "droid"]
 
 @pytest.fixture
 def cards(tmp_path, env, repo, monkeypatch):
-    names = ["a.txt", "b.txt", "c.txt", "d.txt"]
+    names = ["a.py", "b.py", "c.py", "d.py"]
     enabled = learn_knowledge(
-        tmp_path, env, repo, monkeypatch, dict.fromkeys(names, "observed\n"),
+        tmp_path, env, repo, monkeypatch,
+        {name: f"def {name[0]}_card(): return 1\n" for name in names},
         [{"id": name[0], "claim": f"card for {name}", "source": name} for name in names])
     enabled.update(TE_KNOWLEDGE_MAX_CARDS="3", TE_KNOWLEDGE_MAX_TOKENS="1000")
     source = LiveContext.build(ClaudeCode(), repo, enabled)
@@ -47,7 +48,7 @@ def test_no_host_injects_knowledge_at_a_session_start_or_a_resume(cards, repo, h
 @pytest.mark.parametrize("host", DELIVERY_HOSTS)
 def test_no_host_injects_knowledge_after_a_prompt(cards, repo, host):
     out = json.dumps(call(cards, {"hook_event_name": "UserPromptSubmit", "session_id": "prompt",
-                                  "cwd": repo, "prompt": "explain a.txt"}, _host(host)))
+                                  "cwd": repo, "prompt": "explain a.py"}, _host(host)))
     assert "card for" not in out
 
 
@@ -56,9 +57,9 @@ def test_no_host_injects_knowledge_after_a_prompt(cards, repo, host):
 def test_a_tool_call_that_names_a_covered_file_still_brings_it(cards, repo, host, tool, key):
     out = json.dumps(call(cards, {
         "hook_event_name": "PostToolUse", "session_id": "tool", "cwd": repo,
-        "tool_name": tool, "tool_input": {key: str(f"{repo}/b.txt")},
+        "tool_name": tool, "tool_input": {key: str(f"{repo}/b.py")},
         "tool_response": {"content": "observed"}}, _host(host)))
-    assert "card for b.txt" in out
+    assert "card for b.py" in out
 
 
 @pytest.mark.parametrize("host", ["hermes", "droid"])
@@ -66,7 +67,7 @@ def test_a_host_without_a_post_tool_channel_gets_no_knowledge_at_all(cards, repo
     """Hermes and Droid keep no delivery point until they have a post-tool channel."""
     read = json.dumps(call(cards, {
         "hook_event_name": "PostToolUse", "session_id": "read", "cwd": repo,
-        "tool_name": "Read", "tool_input": {"file_path": str(f"{repo}/b.txt")},
+        "tool_name": "Read", "tool_input": {"file_path": str(f"{repo}/b.py")},
         "tool_response": {"content": "observed"}}, host))
     assert "card for" not in read
 
@@ -143,7 +144,7 @@ def test_a_named_card_is_delivered_while_a_fold_holds_the_mechanisms_lock(cards,
     ctx = LiveContext.build(ClaudeCode(), repo, cards)
     stock = Path(stock_path(ctx.mech_dir, ctx.repo.key)).read_bytes()
     payload = {"hook_event_name": "PostToolUse", "session_id": "locked", "cwd": repo,
-               "tool_name": "Read", "tool_input": {"file_path": str(f"{repo}/b.txt")},
+               "tool_name": "Read", "tool_input": {"file_path": str(f"{repo}/b.py")},
                "tool_use_id": "tu-locked", "tool_response": {"content": "observed"}}
     holder = open(ctx.store.path(".mechanisms.lock"), "a+")
     _try_lock(holder)
@@ -154,7 +155,7 @@ def test_a_named_card_is_delivered_while_a_fold_holds_the_mechanisms_lock(cards,
     finally:
         _unlock(holder)
         holder.close()
-    assert "card for b.txt" in out, "the call that named the card is given it"
+    assert "card for b.py" in out, "the call that named the card is given it"
     assert took < 5.0, f"nothing waited on the fold's lock ({took:.2f}s, the wait is 10s)"
     assert Path(stock_path(ctx.mech_dir, ctx.repo.key)).read_bytes() == stock
     errors = Path(state_root(cards)) / "errors.log"

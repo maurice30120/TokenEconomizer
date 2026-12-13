@@ -1,9 +1,14 @@
 """A tool call names a file or a symbol, and only what it names becomes eligible.
 
 The `parser.py` example of the ticket: an entry about `parse_token`, one about `write_token`
-and one about the file itself. Naming the file -- by its path or its bare name -- makes all
-three eligible; naming only `parse_token` makes the first one eligible and nothing else, so
-the path a symbol was inferred in never counts as a file mention.
+and one about the module's third declaration. Naming the file -- by its path or its bare name --
+makes all three eligible; naming only `parse_token` makes the first one eligible and nothing
+else, so the path a symbol was inferred in never counts as a file mention.
+
+There is no file contract to name any more (#192): every entry stands on a declaration, and a
+file's own name reaches an entry through its path, never through a whole-file proof. The one
+place a file contract still appears is `dotless_cards`, which plants one by hand because a
+STORED entry admitted before the switch keeps verifying (`proof.verify_proof`'s file branch).
 """
 import json
 from pathlib import Path
@@ -16,9 +21,11 @@ from tests.test_live_hooks import call, env, repo, store_for  # noqa: F401
 pytest.importorskip("tree_sitter_language_pack")
 
 PARSER = "src/parser.py"
-CODE = "def parse_token(text):\n    return text\n\n\ndef write_token(text):\n    return text\n"
+CODE = ("def parse_token(text):\n    return text\n\n\n"
+        "def write_token(text):\n    return text\n\n\n"
+        "def tokens():\n    \"\"\"The token helpers parser.py holds.\"\"\"\n    return ()\n")
 PARSE, WRITE, FILE = ("parse_token reads one", "write_token writes one",
-                      "parser.py holds the token helpers")
+                      "tokens names the token helpers parser.py holds")
 # Another covered file, which no call in these tests names: the entry that must stay out.
 LEXER = "src/lexer.py"
 LEX = "lex_line lexes one"
@@ -38,7 +45,7 @@ def cards(tmp_path, env, repo, monkeypatch):
         {PARSER: CODE, LEXER: "def lex_line(text):\n    return text\n"},
         [{"id": "parse", "claim": PARSE, "source": PARSER, "symbol": "parse_token"},
          {"id": "write", "claim": WRITE, "source": PARSER, "symbol": "write_token"},
-         {"id": "file", "claim": FILE, "source": PARSER},
+         {"id": "file", "claim": FILE, "source": PARSER, "symbol": "tokens"},
          {"id": "lex", "claim": LEX, "source": LEXER, "symbol": "lex_line"}])
     source = LiveContext.build(ClaudeCode(), repo, enabled)
     stage = Knowledge.load(source.repo.key, source.mech_dir)

@@ -42,7 +42,7 @@ VARIANT_HEADER = ("# Knowledge from earlier sessions\n"
                   "checkout before delivery. Use relevant Knowledge to avoid repeating "
                   "exploration of the covered mechanism. Read code for details it omits, "
                   "contradictions, or after relevant changes.")
-ALPHA, BETA = "a.txt holds alpha", "b.txt holds beta"
+ALPHA, BETA = "a.py holds alpha", "b.py holds beta"
 TWO_CARDS = PRODUCT_HEADER + '\n- "%s"\n- "%s"\n' % (ALPHA, BETA)
 
 
@@ -50,12 +50,13 @@ def cards_stage(root):
     """A stock holding two cards, one per file, each admitted against its own complete read
     of that file in session `s0`. Returns the stage."""
     root.mkdir(parents=True, exist_ok=True)
-    (root / "a.txt").write_text("alpha\n")
-    (root / "b.txt").write_text("beta\n")
-    stage = observed_stage(root, names=("a.txt", "b.txt"))
+    (root / "a.py").write_text("def alpha(): return 1\n")
+    (root / "b.py").write_text("def beta(): return 1\n")
+    stage = observed_stage(root, names=("a.py", "b.py"))
     for n, (card_id, text) in enumerate((("alpha", ALPHA), ("beta", BETA))):
         assert stage._admit({"id": card_id, "claim": text, "injection": text,
-                             "sources": [{"ref": f"s0/0.{n}"}]}) == (True, "admitted")
+                             "sources": [{"ref": f"s0/0.{n}", "symbol": card_id}]}) == (
+            True, "admitted")
     return stage
 
 
@@ -84,7 +85,7 @@ def test_naming_the_variant_changes_the_header_and_nothing_else(tmp_path):
     """Same stage, same mentions: the variant's block costs the product's block with another
     header -- the same cards, rendered the same way, in the same rank order."""
     stage = cards_stage(tmp_path)
-    mentions = named_mentions(stage, "cat a.txt b.txt")
+    mentions = named_mentions(stage, "cat a.py b.py")
 
     product_text, product_chosen = stage.selection(mentions=mentions)
     variant_text, variant_chosen = stage.selection(mentions=mentions, header=VARIANT_HEADER)
@@ -111,7 +112,7 @@ def test_a_card_is_admitted_or_refused_by_the_same_rules_with_the_variant(tmp_pa
 
     given = []
     text, chosen = variant.selection(
-        mentions=named_mentions(variant, "cat a.txt b.txt"), given=given,
+        mentions=named_mentions(variant, "cat a.py b.py"), given=given,
         header=VARIANT_HEADER)
     assert text.startswith(VARIANT_HEADER)
     assert given == [fact.id for fact, _signal in chosen]
@@ -128,7 +129,7 @@ def test_the_token_cap_cuts_the_same_way_in_both_arms(tmp_path):
     arms keep exactly what fits: the product's two cards, and the variant's first only --
     which is the product's own first card, never a different one."""
     stage = cards_stage(tmp_path)
-    mentions = named_mentions(stage, "cat a.txt b.txt")
+    mentions = named_mentions(stage, "cat a.py b.py")
 
     product_text, product_chosen = stage.selection(mentions=mentions, max_tokens=80)
     variant_text, variant_chosen = stage.selection(mentions=mentions, max_tokens=80,
@@ -148,14 +149,14 @@ def test_the_default_block_is_unchanged_by_an_earlier_variant_call(tmp_path):
     stage, the next default selection is the recorded block again, and so is a fresh
     stage's."""
     stage = cards_stage(tmp_path)
-    mentions = named_mentions(stage, "cat a.txt b.txt")
+    mentions = named_mentions(stage, "cat a.py b.py")
 
     first, _ = stage.selection(mentions=mentions)
     stage.selection(mentions=mentions, header=VARIANT_HEADER)
     again, _ = stage.selection(mentions=mentions)
     fresh_stage = cards_stage(tmp_path / "fresh")
     fresh, _ = fresh_stage.selection(
-        mentions=named_mentions(fresh_stage, "cat a.txt b.txt"))
+        mentions=named_mentions(fresh_stage, "cat a.py b.py"))
 
     assert first == again == TWO_CARDS
     assert fresh == TWO_CARDS

@@ -3,13 +3,13 @@
 For the Knowledge entries produced while developing this repository, see the
 [dated inventory](../../docs/KNOWLEDGE_INVENTORY.md).
 
-The symbols-only path is measured, and what it would cost to make it the only one is written down
-rather than decided: [the #188 measurement](../../docs/benchmark/symbolic-variants-188/README.md)
-compares the three representations A, B and C on one declared corpus -- prompt size, what each
-citation proves, admissions with a fake proposer, per-host limits and the CPU, memory and storage of
-preparing a digest -- and [its removal inventory](../../docs/benchmark/symbolic-variants-188/inventory.md)
-names every branch, fallback and test that becomes dead if B or C becomes the path, with the order a
-removal must follow. Reproduce both off-line with
+Symbols are the only representation (#192): a complete read is shown, cited and proved as the
+declarations it holds, and there is no file fallback left to select. [The #188
+measurement](../../docs/benchmark/symbolic-variants-188/README.md) compares that representation with
+the two that were removed -- prompt size, what each citation proves, admissions with a fake proposer,
+per-host limits and the CPU, memory and storage of preparing a digest -- and [its removal
+inventory](../../docs/benchmark/symbolic-variants-188/inventory.md) names every branch, fallback and
+test that became dead, with the order the removal followed. Both stay reproducible off-line with
 `experiments/scripts/replay_symbolic_variants.py`, in or out of the container that has no network.
 
 Knowledge is experimental and off by default. Set `knowledge=on` with `te config set`
@@ -214,10 +214,10 @@ read in, when it is not this one -- and the lines a partial read actually return
 forgotten records; it reads the repository's stock from whichever checkout it runs in, works with
 `knowledge` on or off, and creates nothing when there is none. Use `te knowledge forget ID` to
 suppress one and `te knowledge unforget ID` to restore its saved lifecycle; injection still
-requires a valid proof and an unretired lifecycle. `te knowledge variants SESSION` measures what
-the reference and the two symbolic representations would send for one recorded session (see
-below). `te microskills` shows the native Facts alone, and `te status` keeps the summary line of
-both mechanisms.
+requires a valid proof and an unretired lifecycle. The A, B and C measurement is an experiment
+now, not a product command: it lives in `experiments/knowledge_variants.py` and is reproduced by
+`experiments/scripts/replay_symbolic_variants.py`. `te microskills` shows the native Facts alone,
+and `te status` keeps the summary line of both mechanisms.
 
 A shared stock keeps the versions of one mechanism side by side, because an entry can be valid
 in a checkout this one is not. A revision is a revision of the *same* contract: a candidate
@@ -546,29 +546,31 @@ removing the entry. The CLI's `te knowledge` output lists the extensions whose p
 currently load; supported declaration forms are limited to those recognized by Knowledge.
 Install the package dependencies to enable symbol parsing.
 
-### The symbolic variants, offline
+### Symbols, and the measurement that chose them
 
-The product folds and proves the reference representation, A, and only A. Two strictly symbolic
-ones are implemented beside it for an offline comparison, and nothing selects them: B presents the
-same observed code as declarations only, never as a file, and C is B plus the recovery lane that
-starts from the code a tool actually presented rather than from the tool's name -- and, since
-#190, from what the read-time capture proved of it rather than from a file the fold re-reads: the
-fold checks the transcript's text against the capture's fingerprint and assembles the declarations
-the windows of one version covered between them, so a file edited after the read changes nothing
-and a session recorded before the capture recovers nothing (`capture-missing`). Under both,
-`evidence` never returns a proof of kind `file` and never a `fallback`: a declaration that cannot
-be analysed is refused `symbol-unresolvable`, and a source that names no declaration is refused
-`symbol-needed`, where A keeps the whole-file proof ADR 0004 decides on. Window, retention, refs,
-budget, cadence and delivery are the same three times.
+The product folds and proves declarations, and only declarations. A complete read's catalogue entry
+is the declarations it holds -- never the file -- and the recovery lane always runs: it starts from
+the code a tool actually presented rather than from the tool's name, and, since #190, from what the
+read-time capture proved of it rather than from a file the fold re-reads. The fold checks the
+transcript's text against the capture's fingerprint and assembles the declarations the windows of
+one version covered between them, so a file edited after the read changes nothing and a session
+recorded before the capture recovers nothing (`capture-missing`). `evidence` never returns a proof
+of kind `file` and never a `fallback`: a declaration that cannot be analysed is refused
+`symbol-unresolvable`, a source that names no declaration is refused `symbol-needed`, and the
+refusal says what is missing instead of proving the bytes around it. Window, retention, refs,
+budget, cadence and delivery are unchanged by it.
 
-`variants.representations` folds one recorded session once and renders it all three ways, with no
-model call, reporting per representation the complete prompt's characters and estimated tokens, the
-code, comment and ref volume, the budget it saturated and the refs it evicted, coverage,
-repetitions, and the context outside every declaration a symbolic view drops -- imports,
-module-level initialisation, route and configuration tables. `te knowledge variants SESSION` prints
-that for a transcript already on disk, and writes nothing. `docs/ARCHITECTURE.md` publishes the
-measured figures with the unfavourable cases kept: a symbolic prompt is not always the smaller one.
-No figure claims model quality, and none is extrapolated to another host.
+Two other representations were written to be measured and are gone with the choice (#192): A, the
+native pipeline with whole-file proofs and no lane, and B, the symbolic presentation without the
+lane. What measured them is an experiment, not a command: `experiments/knowledge_variants.py` folds
+one recorded session once and renders it, with no model call, reporting the complete prompt's
+characters and estimated tokens, the code, comment and ref volume, the budget it saturated and the
+refs it evicted, coverage, repetitions, and the context outside every declaration -- imports,
+module-level initialisation, route and configuration tables. Its report,
+[`docs/benchmark/symbolic-variants-188`](../../docs/benchmark/symbolic-variants-188/README.md), keeps
+the unfavourable cases: a symbolic prompt is not always the smaller one, and a file whose language
+has no grammar declares nothing at all. No figure claims model quality, and none is extrapolated to
+another host.
 
 
 A new or revised Knowledge carries the four business fields -- `id`, `claim`, `injection`,
@@ -584,10 +586,10 @@ one it does not show -- unknown, ambiguous, dropped by a session's budget, or ne
 (`out-of-digest`) -- a partial read without a symbol (`partial-needs-symbol`), a symbol the
 read did not cross (`symbol-not-observed`), a symbol the observed version of an analysable file
 does not declare (`symbol-absent`) or that several declarations answer to (`symbol-ambiguous`),
-and a proof that no longer verifies (`stale-proof`) -- reported as `no-declaration-proof` instead
-when every proof that failed is a whole-file fallback, since the cited declaration could never
-have outlived the edit and naming that a stale proof sends a reader after a code change that
-explains nothing; two refs of one file are one covered file
+and a proof that no longer verifies (`stale-proof`) -- the one reason left now that every proof
+is a declaration's, since a whole-file fallback used to be reported apart
+(`no-declaration-proof`) for an edit the cited declaration could never have survived; two refs of
+one file are one covered file
 for the uncovered-file check, while each ref keeps its own provenance entry. A candidate that
 names a stored id and proves the same things as that entry revises it; one that names it and
 proves other things becomes a variant, an entry of its own beside it; and one whose cleaned
@@ -613,7 +615,7 @@ proposal cadence is overridden. The following counts are `(stored, eligible for
 rendering)` after each fold: `(0, 0), (1, 1), (1, 1), (1, 1), (1, 1)`.
 The test also checks the hook output, forget/unforget, deletion and restoration.
 The separate Copilot recording test exercises a second host. Workflow tests cover
-file and symbol contracts, several sources, revision, the variant a candidate on other
+symbol contracts, several sources, revision, the variant a candidate on other
 proofs becomes, the exact duplicate that is refused, the proposer's catalogue,
 warm-cache revalidation, one stock shared by the checkouts of a repository and isolated
 from other repositories and hosts, budget, native coexistence and user controls.

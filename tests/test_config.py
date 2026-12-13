@@ -40,14 +40,15 @@ def test_propose_every_defaults_when_zero():
     assert cfg.injection.propose_every == InjectionConfig.propose_every
 
 
-def test_from_args_maps_the_knowledge_representation():
-    """The representation a series folds and proves under is one more Knowledge setting: A, the
-    reference, when nothing names one, and the flag's own name (`knowledge_variant`) when it
-    does, so a harness can run the same arm in B or C without touching the product."""
-    assert KnowledgeConfig().variant == "A"
+def test_from_args_maps_the_knowledge_settings_and_no_representation():
+    """Knowledge's settings are the allowance and the cadence, and nothing else (#192): there is one
+    representation, so no argument can name another one -- a `--knowledge-variant` a stale command
+    line still passes is not read, and the config object carries no field to hold it."""
+    assert not hasattr(KnowledgeConfig(), "variant")
     cfg = EconomizerConfig.from_args(SimpleNamespace(knowledge=True, knowledge_variant="C"))
-    assert cfg.knowledge.variant == "C"
-    assert EconomizerConfig.from_args(SimpleNamespace(knowledge=True)).knowledge.variant == "A"
+    assert (cfg.knowledge.enabled, cfg.knowledge.max_cards, cfg.knowledge.max_tokens) == (
+        True, KnowledgeConfig.max_cards, KnowledgeConfig.max_tokens)
+    assert not hasattr(cfg.knowledge, "variant")
 
 
 def test_partial_args_default_off():

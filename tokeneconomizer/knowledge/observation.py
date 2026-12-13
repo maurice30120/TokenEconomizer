@@ -70,7 +70,7 @@ def records(transcript, host="claude"):
         return []
 
 
-def reads(events, root, host="claude", captures=None, scope=None, recovery=None, lane=False):
+def reads(events, root, host="claude", captures=None, scope=None, recovery=None):
     """Every read of the session that can be evidence, in read order, as `(position, read)`
     pairs: `position` is the index in `events` of the event that returned the result, so a
     caller can place the reads against the session's user messages (the `trace` package's
@@ -82,10 +82,10 @@ def reads(events, root, host="claude", captures=None, scope=None, recovery=None,
     is `root` alone, so a read of another checkout, of another repository or of an external path
     proves nothing, exactly as before scopes existed.
 
-    `lane` lets the recovery lane of `_recovered` add observations of the code the conversation
-    presented through tools no host reader has a shape for. It is off by default: the reference
-    pipeline is the readers' own, unchanged, and the lane is the collection step of the C
-    representation alone (`digest.VARIANTS`, `digest.session_unit`).
+    The recovery lane of `_recovered` always runs: it adds the observations of the code the
+    conversation presented through tools no host reader has a shape for. It was a switch while a
+    representation that could not name a declaration refused those observations; there is one
+    representation now, so there is nothing to switch (#192).
 
     `captures` is the session's capture directory, where the hook kept what it proved at the
     instant each result was returned (`capture.record`): the lane reads those records and never the
@@ -112,13 +112,12 @@ def reads(events, root, host="claude", captures=None, scope=None, recovery=None,
         # A recording that cannot be read end to end yields no evidence at all.
         return []
     recovered, record = [], None
-    if lane:
-        try:
-            recovered, record = _recovered(events, host, scope,
-                                          {position for position, _read in found}, captures)
-        except (OSError, UnicodeError, ValueError, TypeError, KeyError, IndexError,
-                AttributeError):
-            recovered, record = [], None
+    try:
+        recovered, record = _recovered(events, host, scope,
+                                      {position for position, _read in found}, captures)
+    except (OSError, UnicodeError, ValueError, TypeError, KeyError, IndexError,
+            AttributeError):
+        recovered, record = [], None
     if record is not None and recovery is not None:
         recovery.update(record)
     return sorted(found + recovered, key=lambda item: item[0])

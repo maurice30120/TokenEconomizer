@@ -13,7 +13,7 @@ import uuid
 from collections import Counter
 
 from ..microskills.distiller import MAX_CANDS, Distiller, Fact
-from .digest import DEFAULT_VARIANT, Digest, session_unit, symbolic
+from .digest import Digest, session_unit
 from .paths import stock_path
 from .proof import verify_proof
 
@@ -118,15 +118,14 @@ SIGNALS_HEADER = ("\nCounts of reads and sessions -- signals only, "
                   "never proof:\n")
 
 
-def proposal_instructions(repo, catalogue, variant=DEFAULT_VARIANT):
+def proposal_instructions(repo, catalogue):
     """The proposer's standing rules, and the stock it may revise, as the text that precedes the
     digest's own sections.
 
-    It is one function so that the measurement renders the COMPLETE prompt of a representation
-    without keeping a second copy of the wording (`variants.representations`). What changes with
-    `variant` is the evidence the prompt may promise: under A a source that names no symbol is
-    admissible on the file proof it becomes, while under B and C no proof is a file's, so the
-    prompt says so and names the refusals a citation of that kind earns.
+    It is one function so that the measurement renders the COMPLETE prompt without keeping a
+    second copy of the wording (`experiments/knowledge_variants.py`). What it promises is
+    fixed: no proof is a file's, so a source must name a declaration, and the prompt says so and
+    names the refusals a citation of the other kind earns.
     """
     return (
         "Mine repository-specific Knowledge: explain one coherent, reusable mechanism "
@@ -171,12 +170,10 @@ def proposal_instructions(repo, catalogue, variant=DEFAULT_VARIANT):
         "name is resolved when the cited read declares it once; for observed_lines (read "
         "only in part) the declaration must also be one that read crossed. A symbol the read "
         "does not show, or one several declarations answer to, refuses the whole candidate: "
-        + ("omit it then, and a source with no symbol stays admissible on a file proof. "
-           if not symbolic(variant) else
-           "omit it then, and name a declaration on every source: this digest proves symbols "
-           "only, so a source that names none is refused (`symbol-needed`), and one that "
-           "names a declaration no grammar can resolve is refused (`symbol-unresolvable`) "
-           "instead of being proved as the whole file. ")
+        "omit it then, and name a declaration on every source: this digest proves symbols "
+        "only, so a source that names none is refused (`symbol-needed`), and one that "
+        "names a declaration no grammar can resolve is refused (`symbol-unresolvable`) "
+        "instead of being proved as the whole file. "
         + "Do not add flow, role or cite to a Knowledge; the engine builds proofs from refs. "
         "Counts are signals, not evidence: how often code was read says nothing about a "
         "functional relation, and recurrence is not proof. "
@@ -231,13 +228,6 @@ class KnowledgeDistiller(Distiller):
     admission, `FACT_CLS`, the state's own keys)."""
     workspace = None
     host = "claude"
-    # The representation this stage folds and proves under (`digest.VARIANTS`): A is the native
-    # pipeline, unchanged, and the product's default -- no recovery lane, a complete read proved
-    # as the file it observed, the whole-file fallback of ADR 0004 kept. B is the same
-    # observations proved and shown symbols only, C is B plus the recovery lane. Nothing in the
-    # product selects B or C: a test or a harness names one explicitly, so the reference stays
-    # what every install runs until a separate decision says otherwise (#188).
-    variant = DEFAULT_VARIANT
     # The root a benchmark task ended in: the last attempt a harness actually executed, attested
     # by the harness for the fold it is running (#73). None everywhere else -- the plugin's fold
     # has checkouts, not attempts, so a card read in another worktree is admitted there and
@@ -264,7 +254,7 @@ class KnowledgeDistiller(Distiller):
 
     def __init__(self, repo, *args, **kwargs):
         super().__init__(repo, *args, **kwargs)
-        self.digest = Digest(variant=self.variant)
+        self.digest = Digest()
         # What the last proposal cycle's admission refused, by reason; None until one runs.
         self.rejected = None
 
@@ -283,7 +273,7 @@ class KnowledgeDistiller(Distiller):
         return {"digest": self.digest.state()}
 
     def _restore_extra(self, state):
-        self.digest = Digest.restore(state.get("digest") or {}, variant=self.variant)
+        self.digest = Digest.restore(state.get("digest") or {})
 
     def absorb(self, transcript_path, iid="", observed_transcript=None, captures=None, scope=None,
                recovery=None):
@@ -303,13 +293,8 @@ class KnowledgeDistiller(Distiller):
         the text the session presented, and what it refused by name -- for the caller that
         surfaces those diagnostics; nothing here stores it.
         """
-        # The stage is authoritative on every fold: a representation named after this stage was
-        # built is the one this session is folded under, and the one the window is read in from now
-        # on, so a harness can never fold under C and have `evidence` answer as A.
-        self.digest.variant = self.variant
         unit = session_unit(observed_transcript or transcript_path, self.workspace, iid,
-                            host=self.host, captures=captures, scope=scope, recovery=recovery,
-                            variant=self.variant)
+                            host=self.host, captures=captures, scope=scope, recovery=recovery)
         self.digest.absorb(unit)
         return unit
 
@@ -351,7 +336,7 @@ class KnowledgeDistiller(Distiller):
                 if fact.injectable() and self.contract_valid(fact)]
 
     def _proposal_prompt(self):
-        return (proposal_instructions(self.repo, self.proposer_catalogue(), self.variant)
+        return (proposal_instructions(self.repo, self.proposer_catalogue())
                 + digest_sections(self.digest.view()))
 
     def has_proposal_sources(self):
@@ -431,24 +416,15 @@ class KnowledgeDistiller(Distiller):
 
     @staticmethod
     def _unproved_reason(resolved):
-        """Why no cited root validates the contract, named for its cause.
+        """Why no cited root validates the contract.
 
-        A source that asked for a declaration in a file no grammar can read -- HTML, CSS, a
-        Makefile, a file that does not parse -- fell back to a whole-file proof. That proof
-        refuses on ANY edit to the file, whatever the cited declaration still says, so the
-        candidate never had a chance. Reporting it as `stale-proof` sends a reader looking for
-        a code change that explains nothing: the 2026-12-07 Knowledge run filed sixteen of them
-        on a single-file HTML project, and the ledger read as "the code moved sixteen times"
-        when the truth was "this proof level cannot survive the task" (#93).
-
-        Only when EVERY proof that failed is such a fallback: a contract mixing a coarse source
-        with a real one that moved is still a stale proof.
+        One cause: a proof that no longer verifies in the checkout it would be delivered into.
+        The `no-declaration-proof` reason that #93 added is gone with the whole-file fallback it
+        explained: nothing builds a proof that stands in for a declaration any more, so no
+        failure can be that one -- a citation of a file no grammar can read is refused
+        `symbol-unresolvable` at admission (`digest.Digest.evidence`), where the reader learns
+        which declaration is missing instead of waiting for an edit to be blamed for it.
         """
-        failed = [(evidence, cited) for evidence, _session, cited, _entry in resolved
-                  if not verify_proof(cited, evidence)]
-        if failed and all((evidence.get("fallback") or {}).get("reason") == "symbol-unresolvable"
-                          for evidence, _cited in failed):
-            return "no-declaration-proof"
         return "stale-proof"
 
     def exact_duplicate(self, spec):
