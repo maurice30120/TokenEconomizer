@@ -617,7 +617,7 @@ def _windowed(scope, windows):
             last = entry["offset"] + len(every) - 1
             if any(declaration["offset"] < entry["offset"]
                    or declaration["offset"] + declaration["lines"] - 1 > last
-                   for declaration in entry["declarations"].values()):
+                   for declaration in (entry.get("declarations") or {}).values()):
                 fragments += 1
         declared = _declared_ranges(members, refused)
         for name in sorted(declared, key=lambda name: (declared[name][0]["offset"], name)):
@@ -669,12 +669,12 @@ def _covered(scope, key, name, declared, members, refused):
     origin, path, version = key
     covered, keeping = {}, []
     for _position, entry, every in members:
-        start, end = entry["offset"], entry["offset"] + len(every) - 1
-        if end < first or start > last:
+        window_first, window_last = entry["offset"], entry["offset"] + len(every) - 1
+        if window_last < first or window_first > last:
             continue
         keeping.append((_position, entry, every))
-        for number in range(max(start, first), min(end, last) + 1):
-            covered.setdefault(number, every[number - start])
+        for number in range(max(window_first, first), min(window_last, last) + 1):
+            covered.setdefault(number, every[number - window_first])
     if set(covered) != set(range(first, last + 1)):
         refused["uncovered-line"] += 1
         return None, False
@@ -687,8 +687,8 @@ def _covered(scope, key, name, declared, members, refused):
     read = _read(scope, origin, path, {
         "partial": True, "version": version, "excerpt": excerpt, "content": content,
         "symbols": {name: proof},
-        "observed": {"reads": [{"offset": start, "lines": end - start + 1}
-                               for start, end in ranges],
+        "observed": {"reads": [{"offset": first_line, "lines": last_line - first_line + 1}
+                               for first_line, last_line in ranges],
                      "total_lines": keeping[0][1]["total_lines"]}})
     if len(positions) > 1:
         read["positions"] = positions
