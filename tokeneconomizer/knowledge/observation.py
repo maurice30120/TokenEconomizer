@@ -2,10 +2,11 @@
 import json
 import os
 import re
+from collections import Counter
 from pathlib import Path
 
-from .capture import load as load_captures, proven_body, vibe_window
-from .proof import file_proof
+from .capture import MAX_CAPTURE_BYTES, load as load_captures, proven_body, vibe_window
+from .proof import file_proof, match_declaration
 from .provenance import Scope
 
 
@@ -67,7 +68,7 @@ def records(transcript, host="claude"):
         return []
 
 
-def reads(events, root, host="claude", captures=None, scope=None):
+def reads(events, root, host="claude", captures=None, scope=None, recovery=None):
     """Every read of the session that can be evidence, in read order, as `(position, read)`
     pairs: `position` is the index in `events` of the event that returned the result, so a
     caller can place the reads against the session's user messages (the `trace` package's
@@ -79,15 +80,28 @@ def reads(events, root, host="claude", captures=None, scope=None):
     is `root` alone, so a read of another checkout, of another repository or of an external path
     proves nothing, exactly as before scopes existed.
 
+    `recovery` is an optional dict the additive lane of `_recovered` reports itself into -- the
+    observations it recovered, and the tool results it refused by name -- for a caller that
+    surfaces diagnostics. It is left untouched when no lane attempted anything, so "nothing was
+    presented" stays distinguishable from "presented and refused".
+
     Nothing is capped here: the digest needs every read in order and applies its own
     per-session budget.
     """
     scope = scope if scope is not None else Scope(root)
     try:
-        return _host_reads(events, root, host, captures, scope)
+        found = _host_reads(events, root, host, captures, scope)
     except (OSError, UnicodeError, ValueError, TypeError, AttributeError):
         # A recording that cannot be read end to end yields no evidence at all.
         return []
+    try:
+        recovered, record = _recovered(events, host, scope,
+                                      {position for position, _read in found})
+    except (OSError, UnicodeError, ValueError, TypeError, KeyError, IndexError, AttributeError):
+        recovered, record = [], None
+    if record is not None and recovery is not None:
+        recovery.update(record)
+    return sorted(found + recovered, key=lambda item: item[0])
 
 
 def _host_reads(events, root, host, captures, scope):
@@ -413,3 +427,239 @@ def _copilot_window_of(args, text):
             or any(type(number) is not int for number in window) or window[0] < 1):
         return None
     return window[0], len(text.split("\n"))
+
+
+# ---- the recovery lane: the code the conversation presented, whatever the tool was ----------
+
+# A path-like token in a call's text. It is a search hint and never a proof, and nothing here
+# parses a shell command: the scanner sees characters, so a quoted argument, a redirect and an
+# operator are just more text.
+_HINT = re.compile(r"[A-Za-z0-9_@+.\-/]+")
+HINTS = 32          # hints one tool result may name; the lane opens at most this many files
+_HINT_CHARS = 256   # longer than any path a repository holds
+
+
+def _hints(*texts):
+    """The path-like tokens these texts carry, deduplicated and bounded, in the order they
+    appear.
+
+    A token must look like a path -- a separator or an extension -- to cost a filesystem
+    lookup, and the declaration's own text is what decides once a file is opened, so a token
+    that names nothing costs one failed lookup and proves nothing.
+    """
+    out = []
+    for text in texts:
+        if not isinstance(text, str):
+            continue
+        for token in _HINT.findall(text):
+            token = token.rstrip(".")
+            if (not 3 <= len(token) <= _HINT_CHARS or token.endswith("/")
+                    or ("/" not in token and "." not in token)):
+                continue
+            if token not in out:
+                out.append(token)
+            if len(out) >= HINTS:
+                return out
+    return out
+
+
+def _input_texts(value, depth=0):
+    """Every string one call's input carries, bounded: the arguments a tool was given, whatever
+    shape they have. They are search hints like the output's, and they prove nothing."""
+    if depth > 4:
+        return []
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [text for key in list(value)[:32] for text in _input_texts(value[key], depth + 1)]
+    if isinstance(value, (list, tuple)):
+        return [text for item in list(value)[:32] for text in _input_texts(item, depth + 1)]
+    return []
+
+
+def _presented(data):
+    """The text a tool result put in front of the model, or None when it presented none.
+
+    Vibe's own results carry code under `content` (a file tool) or under `stdout` (a shell).
+    Which tool it was is never asked: a result of another shape, or one that shows no code at
+    all, is simply nothing to match against.
+    """
+    if not isinstance(data, dict):
+        return None
+    for key in ("content", "stdout"):
+        value = data.get(key)
+        if isinstance(value, str) and value.strip():
+            return value
+    return None
+
+
+def _read_result(data):
+    """Whether the host's own read reader answers for this result: it names a file and returns
+    its text.
+
+    Those results are the reader's, however it answered. A window it refused stays refused --
+    only a capture taken when the read returned proves a window against the file's bytes at that
+    instant -- so the lane reads none of them again, and a session the reference path already
+    decides on yields exactly the observations it yielded before. Vibe's reader recognises a read
+    by this shape and never by the tool's name, so the lane loses no tool independence by staying
+    out of it: what the lane adds are the shapes no reader handles at all.
+    """
+    return (isinstance(data, dict) and isinstance(data.get("content"), str)
+            and isinstance(data.get("path"), str))
+
+
+def _candidates_of(scope, hint):
+    """The paths one hint may name: itself when it is absolute, otherwise that relative path
+    under each root the caller attests."""
+    if os.path.isabs(hint):
+        return [hint]
+    return [os.path.join(root, hint) for root in scope.roots]
+
+
+def _declared(scope, text, hints):
+    """The declarations of an attested root whose source is exactly this text, as
+    `(origin, path, declaration)` triples, with the named reasons the hinted files answered with
+    none.
+
+    The hints locate candidates and nothing else: a file the hints do not name is never opened,
+    so the lane cannot grow a search of its own, and a text that no hinted file declares whole is
+    no observation at all. A hint that names no file at all is no refusal either -- printed code is
+    full of dotted tokens that look like paths, and counting them would bury the reasons a
+    maintainer reads.
+    """
+    matches, reasons, seen = [], Counter(), set()
+    for hint in hints:
+        for target in _candidates_of(scope, hint):
+            real = os.path.realpath(target)
+            if real in seen:
+                continue
+            seen.add(real)
+            origin = scope.origin(real)
+            if origin is None:
+                # Another repository, a path outside every attested root, a nested checkout: the
+                # caller never attested it, so its code is no evidence of this one.
+                reasons["unattested-path"] += 1
+                continue
+            try:
+                size = os.path.getsize(real)
+            except OSError:
+                continue    # the hint names no file: code is full of tokens that look like paths
+            if size > MAX_CAPTURE_BYTES:
+                reasons["unreadable-file"] += 1
+                continue
+            try:
+                data = Path(real).read_bytes()
+            except OSError:
+                reasons["unreadable-file"] += 1
+                continue
+            path = os.path.relpath(real, origin)
+            declaration, reason = match_declaration(origin, path, text, data)
+            if reason is not None:
+                reasons[reason] += 1
+                continue
+            matches.append((origin, path, declaration))
+    return matches, reasons
+
+
+def _recovered_read(scope, text, origin, path, declaration):
+    """One recovered observation: the declaration the result presented, in the partial shape a
+    captured window already has -- so it is retained, charged and cited like any other partial
+    unit, and it proves only the symbol it names, never the file.
+
+    Its `content` is the declaration's own source, the lines its window states, without the
+    blank lines a printer put around them: the digest merges partial units by line number, so
+    the text it keeps must be the lines it says it kept.
+    """
+    return _read(scope, origin, path, {
+        "partial": True, "version": declaration["version"], "excerpt": text[:2000],
+        "content": declaration["content"], "symbols": declaration["symbols"],
+        "observed": declaration["observed"]})
+
+
+def _recovered(events, host, scope, claimed):
+    """The observations the recovery lane adds for this host, and its own record of what it
+    refused: `([], None)` when no lane for this host attempted anything.
+
+    A host's own reader answers for the tool results it recognises, `claimed` being the positions
+    of the reads it produced and `_read_result` the shape it answers for even when its answer is
+    "no": this lane reads neither again, so a session the reference path already decides on
+    yields exactly the observations it yielded before. Everything else is a candidate, and the
+    tool's NAME decides nothing -- a shell, another agent's viewer and any result of a shape no
+    reader handles are one case. What decides is the text: a candidate is an observation only
+    when the code its result presented is, byte for byte, ONE whole declaration of a file of an
+    attested root, exactly as that declaration stands there now.
+
+    The record is `{"observations": n, "refused": {reason: count}}`, one named reason per refusal:
+    `unattested-output` (the host did not settle the call as a success, or its text is not the
+    file's bytes -- a replacement character means the rendering was lossy), `truncated-output`
+    (the tool says it cut the output or timed out, so no declaration can be trusted whole),
+    `no-path-hint` (no path-like token to look at), `unattested-path` (a hint that names code
+    outside every root the caller attests), and `match_declaration`'s own reasons --
+    `unsupported-language`, `unreadable-file`, `unparsed-file`, `no-declaration`,
+    `partial-declaration`, `ambiguous-declaration`. A lane that cannot read a recording recovers
+    nothing and reports nothing: the host reader's observations remain the session's evidence,
+    and this lane is only ever additive to them.
+
+    Its limits, so that nothing here over-claims. The lane reads the session being folded and
+    the files the checkout holds NOW: it cannot re-read an earlier session's code, because the
+    digest keeps the units a fold retained and the read-time captures are discarded once a fold
+    succeeds -- a declaration learned earlier is evidence through the digest unit it became,
+    never through this lane. A harness validates at the cycle's own moment: the workspace it
+    attests is the `scope` the fold hands in, so a file reset after the attempt matches nothing.
+    And because a recovery is a partial unit, its proof is a symbol: no language, no parse or no
+    declaration means no observation, never a fallback to the file.
+    """
+    if host != "vibe":
+        return [], None
+    try:
+        return _vibe_recovered(events, scope, claimed)
+    except (OSError, UnicodeError, ValueError, TypeError, KeyError, IndexError, AttributeError):
+        return [], None
+
+
+def _vibe_recovered(events, scope, claimed):
+    """One Vibe session's unclaimed tool effects, as the observations the text they presented
+    earns.
+
+    The effect is the session's own record of what the tool returned, which is why a rendering a
+    hook appended to is never the text read here. `status` and the tool message's `outcome` are
+    the host's attestation: a call it did not settle as a success is no evidence, however much
+    code its output shows.
+    """
+    found, refused, attempted = [], Counter(), 0
+    for position, event in enumerate(events):
+        if position in claimed:
+            continue
+        message = event.get("message") if isinstance(event, dict) else None
+        if not isinstance(message, dict) or message.get("role") != "tool":
+            continue
+        effect = event.get("effect")
+        data = effect.get("structured") if isinstance(effect, dict) else None
+        if _read_result(data):
+            continue    # the host's read reader answers for this one, whatever it answered
+        text = _presented(data)
+        if text is None:
+            continue    # the result presented no text: there is nothing to match
+        attempted += 1
+        if (effect.get("status") != "completed" or message.get("outcome") != "success"
+                or "\ufffd" in text):
+            refused["unattested-output"] += 1
+            continue
+        if data.get("was_truncated") is True or data.get("timed_out") is True:
+            refused["truncated-output"] += 1
+            continue
+        hints = _hints(text, *_input_texts(effect.get("input")))
+        if not hints:
+            refused["no-path-hint"] += 1
+            continue
+        matches, reasons = _declared(scope, text, hints)
+        for reason, count in reasons.items():
+            refused[reason] += count
+        if len(matches) > 1:
+            # Two files carry the same declaration: which one the result showed is not knowable.
+            refused["ambiguous-declaration"] += 1
+        elif matches:
+            found.append((position, _recovered_read(scope, text, *matches[0])))
+    if not attempted:
+        return [], None
+    return found, {"observations": len(found), "refused": dict(refused)}

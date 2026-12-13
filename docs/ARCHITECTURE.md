@@ -56,7 +56,7 @@ and lives in its own package, `tokeneconomizer/knowledge/`:
 - `digest.py` — the proposer's digest: the newest finished sessions and what each verifiably
   read.
 - `observation.py` — complete, byte-preserving file reads recovered from transcripts
-  (Claude Code, Pi, Copilot, Vibe).
+  (Claude Code, Pi, Copilot, Vibe), plus the additive lane below.
 - `capture.py` — the metadata and proofs a Pi partial `read` returned, kept at the instant of
   the read.
 - `proof.py` — file and Tree-sitter symbol contracts.
@@ -69,6 +69,31 @@ and lives in its own package, `tokeneconomizer/knowledge/`:
 - `paths.py` — the one place the stock's path is built, used by the distiller and the CLI:
   one stock per logical repository and host, filed under the repository's native identity, so
   the checkouts of that repository share it.
+
+The recovery lane starts from what the conversation presented rather than from the tool's own
+syntax (#185, `observation._recovered`). A settled tool result the host's own reader produced no
+read for is a candidate -- a shell's `stdout`, another agent's viewer -- and it becomes a
+Knowledge Observation only when the code its result showed is, byte for byte, one whole
+declaration of a current file of an Attested Root, as Tree-sitter finds it there
+(`proof.match_declaration`). Leading and trailing blank lines are dropped; nothing else is
+normalised, so a fragment, a numbered print, an older version or a window that stops
+mid-declaration matches nothing and the disk never fills a gap. Path-like tokens in the call's
+input or in its result are search hints only, bounded and deduplicated: no shell command is
+parsed, and no tool name means "read". Two declarations spelled identically, and a declaration
+whose qualified name the file repeats, are ambiguous and refused, never guessed.
+
+A recovery is a partial unit, so it proves a symbol and never the file: no grammar for the
+language, no parse, no declaration, an unreadable file, a truncated or unattested result and a
+hint outside every attested root are all named refusals, and none of them falls back to a file
+proof. The observations are kept in the digest state like any other unit, under the same
+16 000-character session budget and the same refs, so a declaration learned earlier is evidence
+through the unit it became: the lane reads only the session it is folding and the files the
+checkout holds now, and it needs no store, lock or model call of its own. The results a reader
+already answers for are never revisited -- a read window the reader refuses stays refused, since
+only a capture taken at read time proves a window against the file's bytes -- so the reference
+path's own observations and refs are exactly what they were. What the lane did and refused is
+reported additively in the fold record's `knowledge.recovered` row, present only when the lane
+attempted something, and nowhere else.
 
 The stock belongs to the logical repository, not to a checkout of it: it is keyed by the native
 `RepoId.key` (`plugin/paths.py`), which every clone, linked worktree and re-clone of a repository
