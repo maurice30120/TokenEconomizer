@@ -17,8 +17,12 @@ What these tests pin, in this order:
   * a finished task's line is in the stream file, ledger and all, before the next one runs.
 """
 import importlib.util
+import io
 import json
 import os
+import sys
+from contextlib import redirect_stdout
+from unittest.mock import patch
 
 import pytest
 
@@ -311,20 +315,21 @@ def _driver():
     return module
 
 
-def test_the_launcher_selects_the_representation_on_the_config_the_arm_built():
-    """The benchmark harness states the representation in the config object its arms build, so a
-    run that names one gets it through `KnowledgeConfig.variant` -- and a run that names none
-    gets the arm's own, untouched: A, the reference, exactly as every historical cell ran.
-
-    Nothing here is a stage attribute: the launcher has no other way in, so the field the fold
-    reads is the field it sets, and a name on an arm with Knowledge off is refused rather than
-    accepted in silence (nothing would fold)."""
+def test_the_launcher_has_nothing_left_to_select():
+    """Knowledge is symbols only (#192), so there is no representation for a run to name: the
+    config object an arm builds carries no such field, and the launcher publishes no flag that
+    could set one. A campaign's cells are therefore the same pipeline by construction, which is
+    what makes them comparable -- and a flag that silently did nothing would be worse than none."""
+    from tokeneconomizer.config import KnowledgeConfig
     driver = _driver()
-    assert driver.select_knowledge_variant(_cfg("knowledge-only"), None).knowledge.variant == "A"
-    selected = driver.select_knowledge_variant(_cfg("knowledge-only"), "C")
-    assert selected.knowledge.variant == "C" and selected.knowledge.enabled
-    with pytest.raises(SystemExit, match="nothing would fold"):
-        driver.select_knowledge_variant(_cfg("baseline"), "C")
+    assert not hasattr(KnowledgeConfig(), "variant")
+    assert not hasattr(driver, "select_knowledge_variant")
+    with patch.object(sys, "argv", ["run_experiment.py", "--help"]):
+        with pytest.raises(SystemExit), redirect_stdout(io.StringIO()) as printed:
+            driver.main()
+    flags = printed.getvalue()
+    assert "--knowledge-variant" not in flags
+    assert "--knowledge-trust-header" in flags      # the launcher's other Knowledge flag stays
 
 
 def test_the_driver_refuses_a_runner_that_cannot_deliver_the_hook():
@@ -409,8 +414,7 @@ def test_a_knowledge_cell_keeps_the_results_format_the_aggregator_reads(tmp_path
     # cell's row says which A/B/C it is
     assert row["knowledge_config"] == {"enabled": True, "max_cards": 4, "max_tokens": 300,
                                        "propose_every": ARMS["knowledge-only"].cfg()
-                                       .knowledge.propose_every,
-                                       "variant": "A"}
+                                       .knowledge.propose_every}
     assert row["knowledge_after_tool_calls"] == 1
     assert (rows[-1].parent / "transcript.jsonl").is_file()
     (stream,) = (results / "knowledge-only" / "xarray_s0" / "_streams").glob("*.jsonl")

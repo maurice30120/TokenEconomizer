@@ -292,16 +292,15 @@ def test_knowledge_fold_reads_native_vibe_evidence_instead_of_the_converted_trac
     assert econ.knowledge.knowledge.digest.retained()
 
 
-def test_the_series_folds_under_the_representation_its_configuration_names(tmp_path):
-    """The benchmark lane selects A, B or C in its CONFIG, and the harness builds that config
-    object directly (the arm tables' `KnowledgeConfig(**KNOWLEDGE)`), so the field is where a
-    run states the representation: `KnowledgeConfig.variant`, never a class attribute a caller
-    reaches into the stage to flip.
+def test_the_series_folds_what_the_lane_collected_with_no_representation_to_name(tmp_path):
+    """The benchmark lane used to select A, B or C in its CONFIG (`KnowledgeConfig.variant`), and
+    the harness builds that config object directly (the arm tables' `KnowledgeConfig(**KNOWLEDGE)`).
 
-    One recorded Vibe session whose shell printed a whole declaration, folded by two series that
-    differ only in that field: with no variant named the reference keeps nothing of it, and with
-    C named the same session becomes the symbolic observation the lane collected -- the
-    declaration's own text, proved as the symbol, covering only the lines the shell printed.
+    There is one representation now (#192), so the field is gone and the recovery lane runs on
+    every fold: one recorded Vibe session whose shell printed a whole declaration becomes the
+    symbolic observation the lane collected -- the declaration's own text, proved as the symbol,
+    covering only the lines the shell printed -- with nothing to configure, and a series that
+    tries to name a representation is refused for the field that no longer exists.
     """
     from fixtures import unified_session
     from te_bench.facade import Economizer
@@ -341,13 +340,12 @@ def test_the_series_folds_under_the_representation_its_configuration_names(tmp_p
         econ.after_task(task, {}, str(run), {'resolved': True})
         return econ.knowledge.knowledge.digest.view()['excerpts']
 
-    assert excerpts() == []                    # nothing selected: the reference, A
-    (entry,) = excerpts(variant='C')
+    (entry,) = excerpts()
     assert (entry['path'], entry['symbols'], entry['text']) == ('source.py', ['beta'], BETA)
-    # a name the digest does not know is refused at construction: folding it as A would file
-    # a cell as a representation nobody measured
-    with pytest.raises(RuntimeError, match='not one of'):
-        excerpts(variant='D')
+    # No series can name a representation any more: the field is not `KnowledgeConfig`'s, so a
+    # caller that still passes one is refused by the config object itself.
+    with pytest.raises(TypeError):
+        excerpts(variant='C')
 
 
 def test_a_container_recorded_origin_is_accepted_when_the_runner_declares_it(tmp_path):

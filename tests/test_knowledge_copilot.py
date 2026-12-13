@@ -26,11 +26,11 @@ def views(transcript, root):
 
 def test_actual_copilot_complete_view_attests_observed_content(tmp_path):
     transcript = replay(tmp_path, "complete")
-    (tmp_path / "source.txt").write_text("changed\n")
+    (tmp_path / "source.py").write_text("def observed(): return 9\n")
     (_position, read), = views(transcript, tmp_path)
-    assert read["path"] == "source.txt"
+    assert read["path"] == "source.py"
     proof = read["record"]["proof"]
-    assert proof["sha256"] == "08cfb1f08c9a2b3985853df5336808a27d616d731c6e944ff0a4e8e74dde5e5f"
+    assert proof["sha256"] == "430001cddada1b2b29992eca2c9aa1512b555c60854c820b04b32605b303b4e9"
 
 
 def test_actual_copilot_partial_and_large_reads_do_not_attest(tmp_path):
@@ -79,11 +79,11 @@ def test_copilot_recorded_views_flow_through_hook(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
     (repo / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
-    (repo / "source.txt").write_text("observed\n")
-    (repo / "support.txt").write_text("observed\n")
+    (repo / "source.py").write_text("def observed(): return 1\n")
+    (repo / "support.py").write_text("def support(): return 0\n")
     env = {"TOKENECONOMIZER_HOME": str(tmp_path / "home"), "TE_FOLD_SYNC": "1", "TE_KNOWLEDGE": "on", "TE_MICROSKILLS": "off", "TE_TOOLPRUNE": "off", "TE_LOOPGUARD": "off"}
     candidate = {"id": "k", "claim": "Copilot observation",
-                 "sources": [{"ref": "s0/0.0"}],
+                 "sources": [{"ref": "s0/0.0", "symbol": "observed"}],
                  "detector": {"scope": "pytest", "confirm": "passed"}}
     monkeypatch.setattr(sidecall, "runner_for", lambda *a, **kw: lambda *a: (json.dumps({"facts": [candidate]}), 0))
     for i in range(5):
@@ -93,7 +93,7 @@ def test_copilot_recorded_views_flow_through_hook(tmp_path, monkeypatch):
         text = json.dumps({"type": "user.message", "timestamp": "2026-11-24T10:00:00.000Z",
                            "data": {"content": "check"}}) + "\n" + text
         lines = text.splitlines()      # the request, the session header, then the view
-        text += "\n" + "\n".join(line.replace("source.txt", "support.txt").replace("call_1", "call_2") for line in lines[2:]) + "\n"
+        text += "\n" + "\n".join(line.replace("source.py", "support.py").replace("call_1", "call_2") for line in lines[2:]) + "\n"
         extra = [
             {"type": "tool.execution_start", "data": {"toolCallId": "sh", "toolName": "bash", "arguments": {"command": "pytest"}}},
             {"type": "tool.execution_complete", "data": {"toolCallId": "sh", "success": True, "result": {"content": "passed"}}},
@@ -105,14 +105,14 @@ def test_copilot_recorded_views_flow_through_hook(tmp_path, monkeypatch):
     assert "Copilot observation" not in json.dumps(call(env, start, host="copilot"))
     assert "Copilot observation" not in json.dumps(call(env, dict(start, source="resume"),
                                                        host="copilot"))
-    payload = dict(start, hook_event_name="UserPromptSubmit", prompt="explain source.txt")
+    payload = dict(start, hook_event_name="UserPromptSubmit", prompt="explain source.py")
     assert call(env, payload, host="copilot") == {}
     # A read of the covered file: top-level additionalContext, after the tool's result.
     read = {"hook_event_name": "PostToolUse", "session_id": "read", "cwd": str(repo), "tool_name": "Read",
-            "tool_input": {"path": str(repo / "source.txt")}, "tool_result": {"text_result_for_llm": "observed\n"}}
+            "tool_input": {"path": str(repo / "source.py")}, "tool_result": {"text_result_for_llm": "def observed(): return 1\n"}}
     assert "Copilot observation" in call(env, read, host="copilot")["additionalContext"]
     assert call(env, read, host="copilot") == {}
-    (repo / "source.txt").write_text("changed\n")
+    (repo / "source.py").write_text("def observed(): return 2\n")
     assert "Copilot observation" not in json.dumps(call(env, dict(read, session_id="changed"),
                                                        host="copilot"))
 
@@ -122,19 +122,19 @@ def test_two_copilot_requests_are_one_session_with_a_work_sequence_each(tmp_path
     follows each is the read of the sequence that message opened."""
     from tests.fixtures import knowledge_digest
     from tokeneconomizer.knowledge.stage import Knowledge
-    (tmp_path / "source.txt").write_text("observed\n")
-    (tmp_path / "support.txt").write_text("observed\n")
+    (tmp_path / "source.py").write_text("def observed(): return 1\n")
+    (tmp_path / "support.py").write_text("def support(): return 0\n")
     events = [json.loads(line) for line in
               replay(tmp_path, "complete").read_text().splitlines()]
     header, view = events[0], events[1:]
     second = json.loads(json.dumps(view))
     for event in second:
         event["data"]["toolCallId"] = "call_2"
-        event["data"]["arguments"] = {"path": str(tmp_path / "support.txt")}
+        event["data"]["arguments"] = {"path": str(tmp_path / "support.py")}
     request = {"type": "user.message", "timestamp": "2026-11-24T10:00:00.000Z",
-               "data": {"content": "check source.txt"}}
+               "data": {"content": "check source.py"}}
     later = {"type": "user.message", "timestamp": "2026-11-24T10:05:00.000Z",
-             "data": {"content": "now support.txt"}}
+             "data": {"content": "now support.py"}}
     transcript = tmp_path / "two.jsonl"
     transcript.write_text("\n".join(map(json.dumps,
                                         [header, request, *view, later, *second])))
@@ -146,10 +146,10 @@ def test_two_copilot_requests_are_one_session_with_a_work_sequence_each(tmp_path
     stage._maybe_propose()
     digest = knowledge_digest(prompts[0])
     assert [(s["id"], work_sequences(s), s["refs"]) for s in digest["sessions"]] == [
-        ("s0/0", [(0, "check source.txt", ["s0/0.0"]),
-                  (1, "now support.txt", ["s0/1.0"])],
+        ("s0/0", [(0, "check source.py", ["s0/0.0"]),
+                  (1, "now support.py", ["s0/1.0"])],
          ["s0/0.0", "s0/1.0"])]
-    assert [e["path"] for e in digest["excerpts"]] == ["source.txt", "support.txt"]
+    assert [e["path"] for e in digest["excerpts"]] == ["source.py", "support.py"]
     # This log carries no assistant message: no comment is invented.
     assert digest["comments"] == []
 

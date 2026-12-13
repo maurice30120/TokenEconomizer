@@ -18,13 +18,13 @@ from tokeneconomizer.knowledge.digest import session_unit
 from tokeneconomizer.knowledge.observation import records, reads
 from tests.test_live_hooks import env, repo, store_for  # noqa: F401
 
-OBSERVED = "alpha line\nsecond line\n"
+OBSERVED = "def alpha(): return 1\n"
 CLAIM = "Source holds alpha"
-INJECTION = "source.txt holds alpha"
+INJECTION = "source.py holds alpha"
 FULL_BLOCK = ('# Knowledge from earlier sessions\n'
               'Use Knowledge if it covers the point and sources match code. '
               'Read code for gaps or contradictions.\n'
-              '- "source.txt holds alpha"\n')
+              '- "source.py holds alpha"\n')
 
 
 def message(role, content, **fields):
@@ -55,23 +55,27 @@ def read_result(path, content, offset=0, next_offset=None, was_truncated=False,
             "file_size_bytes": size, "returned_bytes": size}
 
 
-def read_session(root, hook_text=None, **read_kwargs):
-    """A one-prompt session that read source.txt completely. The tool result carries the
-    rendered text the model saw plus `hook_text` -- the way Vibe appends hook-added text to
-    a tool result -- while the effect carries the tool's own structured result."""
-    absolute = str(Path(root) / "source.txt")
-    parts = [{"type": "text", "text": "content: " + OBSERVED}]
+def read_session(root, hook_text=None, name="source.py", observed=OBSERVED, **read_kwargs):
+    """A one-prompt session that read `name` completely. The tool result carries the rendered
+    text the model saw plus `hook_text` -- the way Vibe appends hook-added text to a tool
+    result -- while the effect carries the tool's own structured result.
+
+    `observed` is the text the read returned: a caller whose attempt writes its own declaration
+    passes it, so the digest shows that attempt's code and not this module's fixture.
+    """
+    absolute = str(Path(root) / name)
+    parts = [{"type": "text", "text": "content: " + observed}]
     if hook_text:
         parts.append({"type": "text", "text": hook_text})
     entries = [
-        message("user", [{"type": "text", "text": "please read source.txt"}]),
+        message("user", [{"type": "text", "text": "please read " + name}]),
         message("assistant", [{"type": "tool_call", "id": "call_1", "name": "read_file",
-                               "arguments": {"raw": json.dumps({"path": "source.txt"}),
-                                             "type": "json", "value": {"path": "source.txt"}}}]),
+                               "arguments": {"raw": json.dumps({"path": name}),
+                                             "type": "json", "value": {"path": name}}}]),
         message("tool", parts, tool_call_id="call_1", outcome="success"),
     ]
-    effects = [tool_effect("call_1", "file_system.read_file", {"path": "source.txt"},
-                           read_result(absolute, OBSERVED, **read_kwargs))]
+    effects = [tool_effect("call_1", "file_system.read_file", {"path": name},
+                           read_result(absolute, observed, **read_kwargs))]
     return entries, effects
 
 
@@ -83,28 +87,28 @@ def vibe_reads(tmp_path, entries, effects):
 # ---- the observed read is the evidence -------------------------------------------------------
 
 def test_a_complete_read_is_evidence_anchored_in_the_observed_bytes(tmp_path):
-    (tmp_path / "source.txt").write_text(OBSERVED)
+    (tmp_path / "source.py").write_text(OBSERVED)
     entries, effects = read_session(tmp_path)
     _position, read, = vibe_reads(tmp_path, entries, effects)[0]
-    assert read["path"] == "source.txt"
+    assert read["path"] == "source.py"
     assert read["record"]["proof"] == {
-        "path": "source.txt", "sha256": hashlib.sha256(OBSERVED.encode()).hexdigest()}
+        "path": "source.py", "sha256": hashlib.sha256(OBSERVED.encode()).hexdigest()}
 
 
 @pytest.mark.parametrize("kwargs", [
     {"next_offset": 1}, {"was_truncated": True}, {"lines": 1, "total": 2}, {"size": 99},
 ])
 def test_a_read_that_did_not_cover_the_whole_file_proves_nothing(tmp_path, kwargs):
-    (tmp_path / "source.txt").write_text(OBSERVED)
+    (tmp_path / "source.py").write_text(OBSERVED)
     entries, effects = read_session(tmp_path, **kwargs)
     assert vibe_reads(tmp_path, entries, effects) == []
 
 
 def test_a_failed_call_names_no_read(tmp_path):
-    (tmp_path / "source.txt").write_text(OBSERVED)
+    (tmp_path / "source.py").write_text(OBSERVED)
     entries, _ = read_session(tmp_path)
     session = unified_session(tmp_path / "session", entries, effects=[
-        tool_effect("call_1", "file_system.read_file", {"path": "source.txt"},
+        tool_effect("call_1", "file_system.read_file", {"path": "source.py"},
                     {"error": "gone"}, status="failed")])
     events = records(session, host="vibe")
     assert reads(events, tmp_path, host="vibe") == []
@@ -115,10 +119,10 @@ def test_a_failed_call_names_no_read(tmp_path):
 def test_hook_added_text_is_no_prompt_so_no_work_sequence(tmp_path):
     """A user entry that only carries what a hook added (Vibe marks it vibe.hookContext)
     starts no work sequence: a session that holds nothing else has no unit at all."""
-    (tmp_path / "source.txt").write_text(OBSERVED)
+    (tmp_path / "source.py").write_text(OBSERVED)
     entries, effects = read_session(tmp_path)
     entries[0] = {"message": {"role": "user", "content": [
-        {"type": "text", "text": "TokenEconomizer: added a map naming source.txt",
+        {"type": "text", "text": "TokenEconomizer: added a map naming source.py",
          "_meta": {"vibe.hookContext": {"point": "session_start"}}}]}}
     session = unified_session(tmp_path / "session", entries, effects)
     assert session_unit(session, tmp_path, "s0", host="vibe") is None
@@ -128,12 +132,12 @@ def test_hook_added_text_is_no_prompt_so_no_work_sequence(tmp_path):
 
 def learn(tmp_path, env, repo, monkeypatch, hook_text=None, candidates=(), sid="s1"):
     """Two finished Vibe sessions (the second `sid`) folded through the live hooks, each one
-    prompt and one complete read of source.txt, with the proposer answering `candidates`; the
+    prompt and one complete read of source.py, with the proposer answering `candidates`; the
     proposer's cadence (3 sessions) is met on the second fold, and its ref names that
     session's read. Returns the env and the prompts the proposer was given."""
     from tests.test_live_hooks import call
-    (Path(repo) / "source.txt").write_text(OBSERVED)
-    (Path(repo) / "other.txt").write_text("other\n")
+    (Path(repo) / "source.py").write_text(OBSERVED)
+    (Path(repo) / "other.py").write_text("def other(): return 2\n")
     from tokeneconomizer.plugin import sidecall
     prompts = []
 
@@ -166,35 +170,39 @@ def stage_of(env, repo):
 def test_observed_read_is_admitted_and_anchored(tmp_path, env, repo, monkeypatch):
     enabled, prompts = learn(tmp_path, env, repo, monkeypatch, candidates=[
         {"id": "k", "claim": CLAIM, "injection": INJECTION,
-         "sources": [{"ref": "s1/0.0"}], "detector": {"kind": "proof"}}])
+         "sources": [{"ref": "s1/0.0", "symbol": "alpha"}],
+         "detector": {"kind": "proof"}}])
     assert len(prompts) == 1 and "s1/0.0" in prompts[0]
     fact, = stage_of(enabled, repo).facts.values()
     assert (fact.claim, fact.state) == (CLAIM, "ACTIVE")
-    assert [proof["path"] for proof in fact.spec["proof"]] == ["source.txt"]
-    assert fact.spec["provenance"] == {"sources": [{"path": "source.txt", "session": "s1"}]}
+    assert [proof["path"] for proof in fact.spec["proof"]] == ["source.py"]
+    assert fact.spec["provenance"] == {"sources": [{"path": "source.py", "session": "s1",
+                                                   "symbol": "alpha"}]}
 
 
 def test_a_source_the_session_never_read_is_out_of_the_digest(tmp_path, env, repo, monkeypatch):
-    """The hook-added text names other.txt; only the observed read is evidence, so the
-    candidate grounded on other.txt is refused and the one on the read is admitted."""
+    """The hook-added text names other.py; only the observed read is evidence, so the
+    candidate grounded on other.py is refused and the one on the read is admitted."""
     enabled, _ = learn(
         tmp_path, env, repo, monkeypatch,
-        hook_text="Relevant: other.txt holds the rest of the story",
+        hook_text="Relevant: other.py holds the rest of the story",
         candidates=[
             {"id": "k", "claim": CLAIM, "injection": INJECTION,
-             "sources": [{"ref": "s1/0.0"}], "detector": {"kind": "proof"}},
+             "sources": [{"ref": "s1/0.0", "symbol": "alpha"}],
+             "detector": {"kind": "proof"}},
             {"id": "hooked", "claim": "Other is the rest", "injection": "other is the rest",
              "sources": [{"ref": "s0/0.1"}], "detector": {"kind": "proof"}},
         ])
     stage = stage_of(enabled, repo)
     assert [fact.claim for fact in stage.facts.values()] == [CLAIM]
     (fact,) = stage.facts.values()
-    assert fact.spec["provenance"] == {"sources": [{"path": "source.txt", "session": "s1"}]}
+    assert fact.spec["provenance"] == {"sources": [{"path": "source.py", "session": "s1",
+                                                   "symbol": "alpha"}]}
 
 
 # ---- delivery: a mention names the signal, the following request gets the full card --------
 
-def mention_call(enabled, repo, sid, command="cat source.txt"):
+def mention_call(enabled, repo, sid, command="cat source.py"):
     from tests.test_live_hooks import call
     return call(enabled, {
         "hook_event_name": "post_tool", "session_id": sid, "cwd": str(repo),
@@ -208,11 +216,12 @@ def mention_call(enabled, repo, sid, command="cat source.txt"):
 def test_a_mention_in_a_later_session_delivers_the_full_relevant_knowledge(
         tmp_path, env, repo, monkeypatch):
     enabled, _ = learn(tmp_path, env, repo, monkeypatch, candidates=[
-        {"id": "k", "claim": CLAIM, "injection": INJECTION, "sources": [{"ref": "s1/0.0"}],
+        {"id": "k", "claim": CLAIM, "injection": INJECTION,
+         "sources": [{"ref": "s1/0.0", "symbol": "alpha"}],
          "detector": {"kind": "proof"}}])
     delivered = {
         "hook_specific_output": {"additional_context": FULL_BLOCK},
-        "system_message": ("TokenEconomizer: injected Relevant Knowledge for source.txt "
+        "system_message": ("TokenEconomizer: injected Relevant Knowledge for source.py "
                            "after file_system.bash"),
     }
     assert mention_call(enabled, repo, "deliver") == delivered
@@ -229,7 +238,7 @@ def test_a_store_holding_the_one_session_is_read_as_that_session(tmp_path):
     store itself, find none, and fail closed -- the digest stayed empty over ten sessions while
     the proposer was handed a blank manual (#172).
     """
-    (tmp_path / "source.txt").write_text(OBSERVED)
+    (tmp_path / "source.py").write_text(OBSERVED)
     entries, effects = read_session(tmp_path)
     store = tmp_path / "unified"
     session = unified_session(store / "only", entries, effects)
@@ -243,7 +252,7 @@ def test_a_store_holding_no_session_or_two_proves_nothing(tmp_path, sessions):
     #73 forbids: the store is refused rather than picked, and the fold that cannot read it
     learns nothing instead of learning askew.
     """
-    (tmp_path / "source.txt").write_text(OBSERVED)
+    (tmp_path / "source.py").write_text(OBSERVED)
     entries, effects = read_session(tmp_path)
     store = tmp_path / "unified"
     store.mkdir()

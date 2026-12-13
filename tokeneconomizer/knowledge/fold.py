@@ -11,6 +11,7 @@ runner are handed in by the plugin's call site.
 """
 from ..microskills.distiller import MAX_CANDS, parse_payload
 from ..pricing import runner_effective_or_approx
+from .stage import Knowledge
 
 # The hosts whose tool-call seam reads a session well enough to fold Knowledge from it; the
 # same set the plugin's injection path supports. Vibe's session is its unified projection:
@@ -36,17 +37,16 @@ def fold_knowledge(ctx, adapter, transcript, session_id, runner_for=None, import
     runner = None
     if not imported and shared is None and runner_for is not None:
         runner = runner_for(ctx)
-    variant = _variant(ctx)
-    stage = _load_stage(ctx, adapter, runner, variant)
+    stage = Knowledge.load(ctx.repo.key, ctx.mech_dir, runner=runner,
+                           vocab=adapter.env_vocabulary())
     stage.workspace = ctx.repo.root
     stage.host = ctx.host.name
     before = stage.opt_tokens
     captures = capture.session_dir(ctx.store, session_id)
     # What the additive lane recovered from the code this session's tools presented, and what it
-    # refused by name: a fold that attempted nothing leaves this empty and the row unchanged. The
-    # lane is the C representation's collection step, and the stage's variant decides whether it
-    # runs: it is the reference (A) unless this install named another (`knowledge_variant`,
-    # `digest.VARIANTS`), so the key appears only when a setting or a test has named C.
+    # refused by name. The lane always runs (`digest.session_unit`), so a host whose results its
+    # own reader answered, and a session recorded before the capture existed, both reach it and
+    # report the named refusal: the key appears whenever the lane attempted anything at all.
     recovered = {}
     stage.update(trace_path or transcript, iid=session_id, observed_transcript=transcript,
                  captures=captures, scope=scope, recovery=recovered)
@@ -76,41 +76,6 @@ def shared_for(ctx, imported=False):
             or "distiller" not in ctx.config.microskills):
         return None
     return SharedProposer()
-
-
-def _variant(ctx):
-    """The representation this fold proves under: the install's `knowledge_variant`, and A -- the
-    reference -- when an install (or a state written before the setting existed) names none.
-
-    Read from the settings, never from the stage: which representation a session is folded in is
-    a property of the run, and a caller that flipped the class attribute is what let C fold
-    unasked. A name outside `digest.VARIANTS` cannot arrive through the settings (they validate
-    it), so this is a plain read of one setting.
-    """
-    from .digest import DEFAULT_VARIANT
-    return str(getattr(ctx.config, "knowledge_variant", "") or DEFAULT_VARIANT)
-
-
-def _load_stage(ctx, adapter, runner, variant):
-    """Load the Knowledge stage UNDER `variant`, and pin it on the stage that comes back.
-
-    A stage restores its digest while it is built (`_restore_extra`), and the digest takes the
-    representation of the stage that reads it, so the class attribute is set for the build and
-    put back after it: the product is A everywhere else, and a fold may not leave C behind for
-    the next mechanism that loads a stage in this process. The instance keeps the variant, so
-    the fold's own `absorb` re-pins the digest before it reads a session (#187): the setting
-    survives the restore it could not have been part of.
-    """
-    from .stage import Knowledge
-    previous = Knowledge.variant
-    Knowledge.variant = variant
-    try:
-        stage = Knowledge.load(ctx.repo.key, ctx.mech_dir, runner=runner,
-                               vocab=adapter.env_vocabulary())
-    finally:
-        Knowledge.variant = previous
-    stage.variant = variant
-    return stage
 
 
 def _context(distiller):

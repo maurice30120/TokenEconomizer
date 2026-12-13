@@ -18,9 +18,9 @@ assembles, no line nobody saw is ever supplied, and no observation is ever a fil
 A session recorded before this lane existed has no captures and recovers nothing, by name
 (`capture-missing`): these tests therefore drive the hook first, which is what a real session does.
 
-The lane is the C variant's collection step (#187): A is the native pipeline, unchanged, and the
-product's default, so every test here names C explicitly -- the `lane=True` reads, the
-`variant="C"` folds and the fixture below, which folds whole sessions through the stage.
+The lane is not a variant's collection step (#192): Knowledge is symbols only and the lane runs on
+every fold, so nothing here names a representation. `reads` is the one collection step
+`digest.session_unit` always takes, and the folds below take the product's own path.
 
 Nothing here asserts the matcher's internals: the units and refs the digest presents, the named
 refusals the fold record carries, the admission outcome and the delivered text are the surface.
@@ -41,14 +41,6 @@ from tokeneconomizer.knowledge.stage import Knowledge
 from tokeneconomizer.plugin.hosts import Vibe
 from tokeneconomizer.plugin.store import Store
 from tests.test_live_hooks import call, env, repo, run_session, store_for  # noqa: F401
-
-
-@pytest.fixture(autouse=True)
-def under_c(env):
-    """Every session this file folds is the C representation (#187), named in the SETTINGS the
-    fold reads (`knowledge_variant`) and not in an attribute: the recovery lane is C's collection
-    step, and the stage's default -- A, the native pipeline -- runs it never."""
-    env["TE_KNOWLEDGE_VARIANT"] = "C"
 
 
 # Three declarations, so a window can hold exactly one of them: `beta` is lines 9 to 12.
@@ -134,13 +126,13 @@ def hook_captures(tmp_path, root, effects, scope=None, sid="s1"):
 
 
 def vibe_reads(tmp_path, root, effects, entries=None, scope=None, **kwargs):
-    """The observations one unified session yields through C's recovery lane; each call writes
+    """The observations one unified session yields, its recovery lane included; each call writes
     its own session directory, and the hook takes the captures first."""
     session = unified_session(tmp_path / f"session{next(_SESSIONS)}", entries or session_entries(),
                               effects)
     captures = hook_captures(tmp_path, root, effects, scope=scope)
     return reads(records(session, host="vibe"), root, host="vibe", captures=captures,
-                 scope=scope, lane=True, **kwargs)
+                 scope=scope, **kwargs)
 
 
 # ---- what the conversation presented, captured as it was shown -------------------------------
@@ -182,7 +174,7 @@ def test_the_proof_is_the_one_the_file_held_when_the_result_was_shown(tmp_path):
     # the agent edits another declaration, and appends lines: nothing of `beta` moved
     (root / "source.py").write_text(SOURCE.replace("value + 1", "value + 41")
                                     + "\n\ndef delta():\n    return 0\n")
-    fold = session_unit(session, root, "s0", host="vibe", captures=captures, variant="C")
+    fold = session_unit(session, root, "s0", host="vibe", captures=captures)
     (unit,) = fold["units"]
     assert (unit["content"], unit["version"]) == (
         BETA, hashlib.sha256(SOURCE.encode("utf-8")).hexdigest())
@@ -205,7 +197,7 @@ def test_a_session_recorded_before_the_capture_recovers_nothing_and_says_so(tmp_
     effects = [bash_effect("call_1", "sed -n '9,12p' source.py", BETA + "\n")]
     record = {}
     session = unified_session(tmp_path / "session", session_entries(), effects)
-    found = reads(records(session, host="vibe"), root, host="vibe", lane=True, recovery=record)
+    found = reads(records(session, host="vibe"), root, host="vibe", recovery=record)
     assert found == []
     assert record == lane_record(refused={"capture-missing": 1})
 
@@ -253,7 +245,7 @@ def test_a_transcript_that_is_not_the_result_the_capture_fingerprinted_proves_no
     tampered = [bash_effect("call_1", "sed -n '9,12p' source.py", BETA.replace("* 2", "* 3") + "\n")]
     session = unified_session(tmp_path / "session", session_entries(), tampered)
     record = {}
-    assert reads(records(session, host="vibe"), root, host="vibe", captures=captures, lane=True,
+    assert reads(records(session, host="vibe"), root, host="vibe", captures=captures,
                  recovery=record) == []
     assert record == lane_record(refused={"capture-fingerprint-mismatch": 1})
 
@@ -274,11 +266,11 @@ def test_a_capture_taken_in_a_checkout_the_caller_does_not_attest_proves_nothing
     events = records(session, host="vibe")
     attested = hook_captures(tmp_path, root, effects, scope=Scope(root, (other,)))
     (position, read), = reads(events, root, host="vibe", scope=Scope(root, (other,)),
-                              captures=attested, lane=True)
+                              captures=attested)
     assert (position, read["path"], Path(read["origin"])) == (2, "source.py", other.resolve())
     assert read["record"]["content"] == printed.strip("\n")
     record = {}
-    assert reads(events, root, host="vibe", scope=Scope(root), captures=attested, lane=True,
+    assert reads(events, root, host="vibe", scope=Scope(root), captures=attested,
                  recovery=record) == []
     assert record == lane_record(refused={"capture-root-unattested": 1})
 
@@ -313,8 +305,8 @@ def test_a_declaration_whose_qualified_name_the_file_repeats_is_ambiguous(tmp_pa
 
 
 def test_a_language_no_grammar_reads_gets_no_file_proof(tmp_path):
-    """The strict variant's rule: an unsupported language is diagnosed, and the fact that the
-    whole file was printed changes nothing -- there is no fallback to the file."""
+    """The granularity's rule: an unsupported language is diagnosed, and the fact that the whole
+    file was printed changes nothing -- there is no fallback to the file."""
     root = tmp_path / "repo"
     root.mkdir()
     (root / "notes.rb").write_text("def beta(value)\n  value * 2\nend\n")
@@ -457,7 +449,7 @@ def assembled_unit(tmp_path, root, steps, iid="s0", scope=None):
     captures = hook_captures(tmp_path, root, effects, scope=scope)
     record = {}
     return session_unit(session, root, iid, host="vibe", captures=captures, scope=scope,
-                        recovery=record, variant="C"), record
+                        recovery=record), record
 
 
 def test_two_complementary_windows_in_reverse_order_assemble_the_declaration(tmp_path):
@@ -550,7 +542,7 @@ def test_the_windows_of_two_versions_never_assemble(tmp_path):
     # two versions of one file: two groups, each with half the declaration, and no unit
     captures = _merge_captures(tmp_path, [captures_before, captures_after])
     record = {}
-    assert reads(records(session, host="vibe"), root, host="vibe", captures=captures, lane=True,
+    assert reads(records(session, host="vibe"), root, host="vibe", captures=captures,
                  recovery=record) == []
     assert record == lane_record(fragments=2, refused={"uncovered-line": 2})
 
@@ -630,7 +622,7 @@ def test_windows_read_in_two_attested_roots_never_assemble(tmp_path):
     captures = hook_captures(tmp_path, root, effects, scope=Scope(root, (other,)))
     record = {}
     assert reads(records(session, host="vibe"), root, host="vibe", scope=Scope(root, (other,)),
-                 captures=captures, recovery=record, lane=True) == []
+                 captures=captures, recovery=record) == []
     assert record == lane_record(refused={"cross-root": 1})
 
 
@@ -684,9 +676,9 @@ def test_a_read_the_host_already_answers_gains_no_observation_and_keeps_its_plac
     directory = unified_session(tmp_path / "session", entries, [read, fragment])
     captures = hook_captures(tmp_path, root, [read, fragment])
     (_position, observed), = reads(records(directory, host="vibe"), root, host="vibe",
-                                  captures=captures, lane=True)
+                                  captures=captures)
     assert observed["record"]["proof"]["path"] == "source.py"   # still the whole file
-    session = session_unit(directory, root, "s0", host="vibe", captures=captures, variant="C")
+    session = session_unit(directory, root, "s0", host="vibe", captures=captures)
     assert [(unit["path"], bool(unit.get("partial")), unit["refs"])
             for unit in session["units"]] == [("source.py", False, ["s0/0.0"])]
 
@@ -999,7 +991,7 @@ def recovered_session(tmp_path, root):
     session = unified_session(tmp_path / f"session{next(_SESSIONS)}", session_entries(COMMAND),
                               effects)
     captures = hook_captures(tmp_path, root, effects)
-    return session_unit(session, root, "s0", host="vibe", captures=captures, variant="C")
+    return session_unit(session, root, "s0", host="vibe", captures=captures)
 
 
 def test_a_recovered_unit_is_a_partial_unit_and_a_symbol_is_its_only_contract(tmp_path):

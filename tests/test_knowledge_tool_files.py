@@ -145,21 +145,21 @@ def test_the_seam_ranks_a_mention_with_the_knowledge_signal_matcher(monkeypatch)
 
 def test_nameable_names_each_signal_with_its_file_and_its_kind(
         tmp_path, env, repo, monkeypatch):
-    """A symbol contract is nameable by its symbol and by its file; a file contract by its file.
-    Each signal carries what it is -- a symbol or a file -- so no matcher has to guess it."""
+    """A symbol contract is nameable by its symbol and by its file. Each signal carries what it
+    is -- a symbol or a file -- so no matcher has to guess it. A contract learned now is always
+    a symbol contract: the file-only form is stored stock, and its own file signal is the same
+    one this contract's second entry emits."""
     pytest.importorskip("tree_sitter_language_pack")
     from tokeneconomizer.knowledge.stage import Knowledge
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode
     enabled = learn_knowledge(
         tmp_path, env, repo, monkeypatch,
-        {"first.txt": "observed\n", "second.py": "def target():\n    return 1\n"},
-        [{"id": "file", "claim": "first.txt is observed", "source": "first.txt"},
-         {"id": "sym", "claim": "target returns one", "source": "second.py", "symbol": "target"}])
+        {"second.py": "def target():\n    return 1\n"},
+        [{"id": "sym", "claim": "target returns one", "source": "second.py", "symbol": "target"}])
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
     stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
-    assert stage.nameable() == [("first.txt", "first.txt", "file"),
-                                ("target", "second.py", "symbol"),
+    assert stage.nameable() == [("target", "second.py", "symbol"),
                                 ("second.py", "second.py", "file")]
 
 
@@ -176,18 +176,20 @@ def _pi_knowledge(tmp_path, env, repo, monkeypatch):
     return enabled
 
 
-@pytest.mark.parametrize("tool,args", [
-    ("bash", {"command": "grep -n observed source.txt"}),
-    ("bash", {"command": "sed -n '1p' source.txt"}),
-    ("bash", {"command": "cat source.txt"}),
+@pytest.mark.parametrize("tool,args,signal", [
+    # The call names the declaration itself, so the symbol is the signal that ranks first.
+    ("bash", {"command": "grep -n observed source.py"}, "observed"),
+    ("bash", {"command": "sed -n '1p' source.py"}, "source.py"),
+    ("bash", {"command": "cat source.py"}, "source.py"),
     # The campaign's own shell shape (run 01/07, which received no card on it): a `wc -l`
     # naming the covered file, from the real trace.
-    ("bash", {"command": "cd /workspace && ls && echo \"---\" && wc -l source.txt"}),
-    ("write", {"path": "source.txt", "content": "observed\n"}),
-    ("edit", {"path": "source.txt", "edits": [{"oldText": "a", "newText": "b"}]}),
+    ("bash", {"command": "cd /workspace && ls && echo \"---\" && wc -l source.py"}, "source.py"),
+    # A write's own body names the declaration; an edit of other lines names the file.
+    ("write", {"path": "source.py", "content": "observed\n"}, "observed"),
+    ("edit", {"path": "source.py", "edits": [{"oldText": "a", "newText": "b"}]}, "source.py"),
 ])
 def test_a_call_that_names_a_covered_file_gets_its_knowledge_after_the_result(
-        tmp_path, env, repo, monkeypatch, tool, args):
+        tmp_path, env, repo, monkeypatch, tool, args, signal):
     enabled = _pi_knowledge(tmp_path, env, repo, monkeypatch)
     out = call(enabled, {"hook_event_name": "PostToolUse", "session_id": "k1", "cwd": repo,
                          "tool_name": tool, "tool_input": args, "tool_use_id": "c1",
@@ -197,7 +199,7 @@ def test_a_call_that_names_a_covered_file_gets_its_knowledge_after_the_result(
     (entry,) = [e for e in store_for(enabled, repo, "pi").read_lines("events.jsonl")
                 if e["kind"] == "knowledge"]
     assert (entry["signal"], entry["trigger"], entry["when"], entry["tool"]) == (
-        "source.txt", "tool", "after_call", tool)
+        signal, "tool", "after_call", tool)
     assert entry["tool_use_id"] == "c1"
     assert "command" not in entry
 
@@ -206,7 +208,7 @@ def test_a_call_that_names_nothing_covered_a_failed_call_a_subagent_and_a_shadow
         tmp_path, env, repo, monkeypatch):
     enabled = _pi_knowledge(tmp_path, env, repo, monkeypatch)
     base = {"hook_event_name": "PostToolUse", "session_id": "k2", "cwd": repo,
-            "tool_name": "bash", "tool_input": {"command": "grep -n observed source.txt"},
+            "tool_name": "bash", "tool_input": {"command": "grep -n observed source.py"},
             "tool_response": {"content": "ok"}}
     assert call(enabled, dict(base, tool_input={"command": "git status"}), "pi") == {}
     assert call(enabled, dict(base, hook_event_name="PostToolUseFailure"), "pi") == {}
@@ -223,7 +225,7 @@ def test_a_replayed_hook_injects_nothing_and_the_card_is_given_once(
     from tokeneconomizer.plugin.hosts import Pi
     enabled = _pi_knowledge(tmp_path, env, repo, monkeypatch)
     payload = {"hook_event_name": "PostToolUse", "session_id": "k3", "cwd": repo,
-               "tool_name": "bash", "tool_input": {"command": "grep -n observed source.txt"},
+               "tool_name": "bash", "tool_input": {"command": "grep -n observed source.py"},
                "tool_use_id": "c1", "tool_response": {"content": "ok"}}
     ctx = LiveContext.build(Pi(), repo, enabled)
     first = LiveController(ctx, payload)._knowledge().on_tool()
@@ -240,10 +242,10 @@ def test_an_invalid_contract_excludes_the_card_whatever_the_call_names(
     """The mention is the trigger, not the proof: a card whose contract no longer holds is
     dropped at injection time, as it always was."""
     enabled = _pi_knowledge(tmp_path, env, repo, monkeypatch)
-    Path(repo, "support.txt").write_text("changed\n")     # one of the card's two sources
+    Path(repo, "support.py").write_text("changed\n")     # one of the card's two sources
     out = call(enabled, {"hook_event_name": "PostToolUse", "session_id": "k5", "cwd": repo,
                          "tool_name": "bash", "tool_use_id": "c1",
-                         "tool_input": {"command": "grep -n observed source.txt"},
+                         "tool_input": {"command": "grep -n observed source.py"},
                          "tool_response": {"content": "ok"}}, "pi")
     assert out == {}
     assert not [e for e in store_for(enabled, repo, "pi").read_lines("events.jsonl")
@@ -258,7 +260,7 @@ def test_a_selection_error_leaves_the_hook_output_empty(
         m.setattr(Knowledge, "load", lambda *a, **kw: 1 / 0)
         out = call(enabled, {"hook_event_name": "PostToolUse", "session_id": "k4",
                              "cwd": repo, "tool_name": "bash",
-                             "tool_input": {"command": "grep -n observed source.txt"},
+                             "tool_input": {"command": "grep -n observed source.py"},
                              "tool_response": {"content": "ok"}}, "pi")
         assert out == {}
 
@@ -266,7 +268,7 @@ def test_a_selection_error_leaves_the_hook_output_empty(
 def test_a_read_still_injects_and_logs_exactly_as_before(tmp_path, env, repo, monkeypatch):
     """The widened trigger leaves the read path untouched: same injection, same log fields."""
     enabled = _pi_knowledge(tmp_path, env, repo, monkeypatch)
-    source = str(Path(repo) / "source.txt")
+    source = str(Path(repo) / "source.py")
     out = call(enabled, {"hook_event_name": "PostToolUse", "session_id": "r1", "cwd": repo,
                          "tool_name": "Read", "tool_input": {"file_path": source},
                          "tool_response": {"content": "observed"},
@@ -276,7 +278,7 @@ def test_a_read_still_injects_and_logs_exactly_as_before(tmp_path, env, repo, mo
     (entry,) = [e for e in store_for(enabled, repo, "pi").read_lines("events.jsonl")
                 if e["kind"] == "knowledge"]
     assert (entry["signal"], entry["trigger"], entry["when"], entry["tool"],
-            entry["read_before"]) == ("source.txt", "tool", "after_call", "Read", False)
+            entry["read_before"]) == ("source.py", "tool", "after_call", "Read", False)
     assert "tool_use_id" not in entry
 
 
@@ -287,17 +289,18 @@ def test_multiple_files_share_a_budget_and_pi_compaction_tracks_the_whole_block(
     from tokeneconomizer.plugin.controller import LiveController
     from tokeneconomizer.plugin.hosts import ClaudeCode, Pi
     enabled = learn_knowledge(tmp_path, env, repo, monkeypatch,
-                              {"a.txt": "one\n", "b.txt": "two\n"},
-                              [{"id": "a", "claim": "first card", "source": "a.txt"},
-                               {"id": "b", "claim": "second card", "source": "b.txt"}],
-                              also=("support.txt",))
+                              {"a.py": "def one(): return 1\n",
+                               "b.py": "def two(): return 2\n"},
+                              [{"id": "a", "claim": "first card", "source": "a.py"},
+                               {"id": "b", "claim": "second card", "source": "b.py"}],
+                              also=("support.py",))
     source = LiveContext.build(ClaudeCode(), repo, enabled)
     ctx = LiveContext.build(Pi(), repo, enabled)
     stage = Knowledge.load(source.repo.key, source.mech_dir)
     stage.save(ctx.mech_dir)
     payload = {"hook_event_name": "PostToolUse", "session_id": "multi", "cwd": repo,
                "tool_name": "bash", "tool_use_id": "call-1",
-               "tool_input": {"command": "cat a.txt b.txt support.txt"},
+               "tool_input": {"command": "cat a.py b.py support.py"},
                "tool_response": {"content": "ok"}}
     out = json.dumps(call(enabled, payload, "pi"))
     assert "first card" in out and "second card" in out
@@ -325,18 +328,18 @@ def test_the_session_list_says_named_and_an_older_files_read_state_still_loads(
     ctx = LiveContext.build(Pi(), repo, enabled)
     payload = {"hook_event_name": "PostToolUse", "session_id": "k6", "cwd": repo,
                "tool_name": "bash", "tool_use_id": "c1",
-               "tool_input": {"command": "grep -n observed source.txt"},
+               "tool_input": {"command": "grep -n observed source.py"},
                "tool_response": {"content": "ok"}}
     LiveController(ctx, payload)._knowledge().on_tool()
     doc = ctx.store.read("sessions/k6.json")
-    assert doc.get("files_named") == ["source.txt"] and "files_read" not in doc
+    assert doc.get("files_named") == ["source.py"] and "files_read" not in doc
     # A pre-change state file is read as it was and migrated on the next write.
     ctx.store.write("sessions/k7.json",
-                    {"session_id": "k7", "files_read": ["source.txt"]})
+                    {"session_id": "k7", "files_read": ["source.py"]})
     prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "k7", "cwd": repo,
-              "prompt": "check source.txt"}
+              "prompt": "check source.py"}
     LiveController(ctx, prompt).user_prompt()
-    assert ctx.store.read("sessions/k7.json").get("files_read") == ["source.txt"]
+    assert ctx.store.read("sessions/k7.json").get("files_read") == ["source.py"]
     LiveController(ctx, dict(payload, session_id="k7"))._knowledge().on_tool()  # migrated
     doc = ctx.store.read("sessions/k7.json")
-    assert doc.get("files_named") == ["source.txt"] and "files_read" not in doc
+    assert doc.get("files_named") == ["source.py"] and "files_read" not in doc

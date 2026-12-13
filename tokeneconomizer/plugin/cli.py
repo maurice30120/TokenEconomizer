@@ -11,7 +11,6 @@
     te knowledge forget ID ...        stop injecting those entries, and never learn them again
                                       under that id; `unforget` brings one back as it was
     te knowledge unforget ID ...      bring forgotten Knowledge entries back
-    te knowledge variants SESSION    measure A, B and C of one recorded session (no model call)
     te toolprune show                 the proposed deny list, and the evidence behind it
     te toolprune apply [ITEM ...]     write the proposal (or the named items) to the repository's
                                       settings: tools (Claude Code), capabilities (Codex) or
@@ -380,13 +379,6 @@ def cmd_knowledge(args):
     mechanism_dir = os.path.join(ctx.store.base, "mechanisms")
     if args.action == "show":
         return knowledge_cli.show(ctx.repo.key, ctx.repo.root, mechanism_dir)
-    if args.action == "variants":
-        if not args.ids:
-            print("`knowledge variants` needs the transcript of one finished session; it "
-                  "measures what A, B and C would send, and creates nothing")
-            return 2
-        return knowledge_cli.variants(args.ids[0], ctx.repo.root, host=ctx.host.name,
-                                      repo=ctx.repo.label)
     if not args.ids:
         print(f"`knowledge {args.action}` needs the id of at least one entry; `knowledge` "
               f"lists them")
@@ -1113,13 +1105,11 @@ def build_parser():
     p.set_defaults(fn=cmd_microskills)
     p = add("knowledge")
     p.add_argument("action", nargs="?", default="show",
-                   choices=("show", "forget", "unforget", "variants"),
+                   choices=("show", "forget", "unforget"),
                    help="show the Knowledge entries (default); forget: stop injecting them and "
-                        "never learn them again; unforget: bring forgotten entries back; "
-                        "variants: measure A, B and C of one recorded session")
+                        "never learn them again; unforget: bring forgotten entries back")
     p.add_argument("ids", nargs="*", metavar="ID",
-                   help="entry ids, as `te knowledge` lists them; the transcript of one "
-                        "finished session for `variants`")
+                   help="entry ids, as `te knowledge` lists them")
     p.set_defaults(fn=cmd_knowledge)
     p = add("toolprune", "untool")
     p.add_argument("action", nargs="?", default="show",

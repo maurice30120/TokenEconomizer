@@ -113,19 +113,19 @@ def test_a_session_that_was_given_cards_folds_with_knowledge_off(cards, repo, tm
     ledger row once Knowledge is off at the fold -- the fold must not crash on the row it
     left keyless -- and a session that got no cards leaves no Knowledge key at all."""
     tp = write_session(str(tmp_path / "k.jsonl"), [("read b", [
-        ("Read", {"file_path": f"{repo}/b.txt"}, "observed", False)])])
+        ("Read", {"file_path": f"{repo}/b.py"}, "observed", False)])])
     base = {"session_id": "k", "transcript_path": tp, "cwd": repo}
     call(cards, dict(base, hook_event_name="SessionStart", source="startup"))
     given = call(cards, dict(base, hook_event_name="PostToolUse", tool_name="Read",
-                             tool_input={"file_path": f"{repo}/b.txt"},
-                             tool_response={"content": "observed"}))
-    assert "card for b.txt" in given["hookSpecificOutput"]["additionalContext"]
+                             tool_input={"file_path": f"{repo}/b.py"},
+                             tool_response={"content": "def b_card(): return 1\n"}))
+    assert "card for b.py" in given["hookSpecificOutput"]["additionalContext"]
     # Knowledge is off when the session ends: the fold carries the cards over regardless.
     off = {k: v for k, v in cards.items() if k != "TE_KNOWLEDGE"}
     call(off, dict(base, hook_event_name="SessionEnd", reason="other"))
 
     tp2 = write_session(str(tmp_path / "plain.jsonl"), [("read b", [
-        ("Read", {"file_path": f"{repo}/b.txt"}, "observed", False)])])
+        ("Read", {"file_path": f"{repo}/b.py"}, "observed", False)])])
     base2 = {"session_id": "plain", "transcript_path": tp2, "cwd": repo}
     call(off, dict(base2, hook_event_name="SessionStart", source="startup"))
     call(off, dict(base2, hook_event_name="SessionEnd", reason="other"))

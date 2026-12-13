@@ -130,8 +130,8 @@ def fold_replay(session, tree, directory):
     """What the lane makes of those captures: the observations, the session unit, and its record."""
     recovery = {}
     found = reads(records(session, host="vibe"), tree, host="vibe", captures=directory,
-                  lane=True, recovery=recovery)
-    unit = session_unit(session, tree, "replay", host="vibe", captures=directory, variant="C")
+                  recovery=recovery)
+    unit = session_unit(session, tree, "replay", host="vibe", captures=directory)
     return {"observations": len(found),
             "symbols": sorted({name for _position, read in found
                                for name in (read["record"].get("symbols") or {})}),

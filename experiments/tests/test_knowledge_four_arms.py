@@ -323,7 +323,8 @@ def test_the_ledger_separates_the_task_from_the_series(tmp_path):
     of a nine-task stream add up to the series figure exactly."""
     replies = [_reply(knowledge_candidate("calculator-1/0.0")),
                _reply(dict(knowledge_candidate("calculator-1/0.0"), id="second",
-                           claim="add sums two numbers", sources=[{"ref": "calculator-2/0.0"}],
+                           claim="add sums two numbers",
+                           sources=[{"ref": "calculator-2/0.0", "symbol": "mul"}],
                            injection="add() sums the two numbers it is given"))]
     _econ, runner, rows, _cell = run_series(tmp_path, "knowledge-only", replies, tasks=9)
 

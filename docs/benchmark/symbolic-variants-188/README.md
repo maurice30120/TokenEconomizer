@@ -10,8 +10,14 @@ byte-identical to the ones written on the host (see [Reproducing this](#reproduc
 > digest, every host but Claude Code, the admissions a symbolic citation changes, and the guard
 > rails around Knowledge. This page is that measurement, and the inventory beside it
 > ([`inventory.md`](inventory.md)) is the exact list of what becomes dead if B or C becomes the
-> only path. **Nothing here is switched on**: A is still the default, no product module changed for
-> this ticket, and the removal is a separate decision.
+> only path. **Nothing here was switched on by #188**: A was the default, no product module changed
+> for that ticket, and the removal was a separate decision.
+>
+> **Applied (#192).** That decision was taken, in the order the inventory gives: Knowledge is
+> symbols only, the recovery lane always runs, no proof the engine builds is a file's and none falls
+> back to one. This page stays what it was -- the measurement that chose -- but the command it was
+> run with is now `python3 experiments/knowledge_variants.py SESSION`, and the figures below come
+> from `experiments/scripts/replay_symbolic_variants.py`, which regenerates them byte for byte.
 
 > **What this page does not establish.** It does not measure a model. The proposer in every
 > admission figure is a hand-written candidate, so the only thing those numbers say is what the
@@ -68,67 +74,69 @@ collection it gains is real but confined to one host.
 
 <!-- symbolic-188:measured -->
 
-## Measured: A, B and C of one corpus
+## Measured: the symbols-only pipeline of one corpus
 
 Replayed from `experiments/tests/fixtures/symbolic-variants-sessions.json` (sha256 `4b0d8819040b`), 15 declared sessions over claude, copilot, pi, vibe. No model call, no network, no clock: `python3 experiments/scripts/replay_symbolic_variants.py --publish docs/benchmark/symbolic-variants-188` regenerates this section byte for byte.
 
-### What each representation sends, and what it can no longer show
+One representation, published under `C` -- the name this page's earlier tables used for the representation that survived. `A` (the native file pipeline) and `B` (symbols only, no recovery lane) no longer exist as paths, so nothing here compares them: the columns `presentation` and `collection` of the pre-switch tables were differences between representations and are gone with them.
 
-| session | host | prompt A | prompt B | Δ presentation (prompt / code) | prompt C | Δ collection (prompt / reads) | code A | code B | out of symbol (l / c / i) | reads A / B / C | refs A / B / C |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| complete-reads | claude | 6413 | 6075 | -338 / -610 | 6075 | N/A | 1111 | 501 | 19 / 603 / 4 | 4 / 4 / 4 | 4 / 4 / 4 |
-| complete-reads | pi | 6357 | 6019 | -338 / -610 | 6019 | N/A | 1111 | 501 | 19 / 603 / 4 | 4 / 4 / 4 | 4 / 4 / 4 |
-| complete-reads | copilot | 6427 | 6089 | -338 / -610 | 6089 | N/A | 1111 | 501 | 19 / 603 / 4 | 4 / 4 / 4 | 4 / 4 / 4 |
-| complete-reads | vibe | 6385 | 6047 | -338 / -610 | 6047 | +0 / +0 | 1111 | 501 | 19 / 603 / 4 | 4 / 4 / 4 | 4 / 4 / 4 |
-| windowed-read | pi | 4642 | 4845 | +203 / +0 | 4845 | N/A | 134 | 134 | 0 / 0 / 0 | 1 / 1 / 1 | 1 / 1 / 1 |
-| windowed-read | vibe | 4652 | 4855 | +203 / +0 | 4855 | +0 / +0 | 134 | 134 | 0 / 0 / 0 | 1 / 1 / 1 | 1 / 1 / 1 |
-| printed-whole | claude | 4216 | 4419 | +203 / +0 | 4419 | N/A | 0 | 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
-| printed-whole | pi | 4208 | 4411 | +203 / +0 | 4411 | N/A | 0 | 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
-| printed-whole | copilot | 4218 | 4421 | +203 / +0 | 4421 | N/A | 0 | 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
-| printed-whole | vibe | 4212 | 4415 | +203 / +0 | 4825 | +410 / +1 | 0 | 0 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 1 |
-| printed-pieces | vibe | 4189 | 4392 | +203 / +0 | 4811 | +419 / +1 | 0 | 0 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 1 |
-| printed-gap | vibe | 4185 | 4388 | +203 / +0 | 4388 | +0 / +0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
-| printed-truncated | vibe | 4204 | 4407 | +203 / +0 | 4407 | +0 / +0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
-| printed-unparsed | vibe | 4194 | 4397 | +203 / +0 | 4397 | +0 / +0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
-| printed-language | vibe | 4180 | 4383 | +203 / +0 | 4383 | +0 / +0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
-| printed-outside | vibe | 4192 | 4395 | +203 / +0 | 4395 | +0 / +0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
-| printed-ambiguous | vibe | 4206 | 4409 | +203 / +0 | 4409 | +0 / +0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
-| written-only | vibe | 4169 | 4372 | +203 / +0 | 4372 | +0 / +0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
-| written-echo-synthetic | vibe | 4218 | 4421 | +203 / +0 | 4421 | +0 / +0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
-| written-echo-textonly-synthetic | vibe | 4250 | 4453 | +203 / +0 | 4856 | +403 / +1 | 0 | 0 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 1 |
-| broken-read | claude | 4511 | 4644 | +133 / -81 | 4644 | N/A | 81 | 0 | 2 / 81 / 0 | 1 / 1 / 1 | 1 / 1 / 1 |
-| second-file | claude | 4662 | 4884 | +222 / -30 | 4884 | N/A | 218 | 188 | 1 / 27 / 1 | 1 / 1 / 1 | 1 / 1 / 1 |
+### What the catalogue sends, and what it no longer shows
 
-`presentation Δ` is `B - A` on the complete prompt: the same observations rendered symbolically. `collection Δ` is `C - B`: the same rendering over what the recovery lane added, and `N/A` where the host runs no lane. A negative presentation Δ is a saving, a positive one a cost.
+| session | host | prompt (chars / tokens) | code chars | comment chars | ref chars | out of symbol (l / c / i) | reads | entries |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| complete-reads | claude | 6075 / 1519 | 501 | 0 | 136 | 19 / 603 / 4 | 4 / 4 | 4 |
+| complete-reads | pi | 6019 / 1505 | 501 | 0 | 120 | 19 / 603 / 4 | 4 / 4 | 4 |
+| complete-reads | copilot | 6089 / 1523 | 501 | 0 | 140 | 19 / 603 / 4 | 4 / 4 | 4 |
+| complete-reads | vibe | 6047 / 1512 | 501 | 0 | 128 | 19 / 603 / 4 | 4 / 4 | 4 |
+| windowed-read | pi | 4845 / 1212 | 134 | 0 | 30 | 0 / 0 / 0 | 1 / 1 | 1 |
+| windowed-read | vibe | 4855 / 1214 | 134 | 0 | 32 | 0 / 0 / 0 | 1 / 1 | 1 |
+| printed-whole | claude | 4419 / 1105 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-whole | pi | 4411 / 1103 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-whole | copilot | 4421 / 1106 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-whole | vibe | 4825 / 1207 | 103 | 0 | 31 | 0 / 0 / 0 | 1 / 1 | 1 |
+| printed-pieces | vibe | 4811 / 1203 | 103 | 0 | 32 | 0 / 0 / 0 | 1 / 1 | 1 |
+| printed-gap | vibe | 4388 / 1097 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-truncated | vibe | 4407 / 1102 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-unparsed | vibe | 4397 / 1100 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-language | vibe | 4383 / 1096 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-outside | vibe | 4395 / 1099 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-ambiguous | vibe | 4409 / 1103 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| written-only | vibe | 4372 / 1093 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| written-echo-synthetic | vibe | 4421 / 1106 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| written-echo-textonly-synthetic | vibe | 4856 / 1214 | 40 | 0 | 54 | 0 / 0 / 0 | 1 / 1 | 1 |
+| broken-read | claude | 4644 / 1161 | 0 | 0 | 31 | 2 / 81 / 0 | 1 / 1 | 1 |
+| second-file | claude | 4884 / 1221 | 188 | 0 | 32 | 1 / 27 / 1 | 1 / 1 | 1 |
+
+`out of symbol` is the code the session read that stands outside every declaration: imports, module-level initialisation, route and configuration tables. The file view this pipeline replaced carried all of it; a claim about any of it can no longer be cited from the entry, only from a declaration the file holds. `reads` is the session's reads over the refs the catalogue shows -- a session that read nothing shows `—`, never a zero.
 
 ### Coverage of what the session actually showed
 
-| session | host | A resolved / false neg. / false pos. | B resolved / false neg. / false pos. | C resolved / false neg. / false pos. | catalogue symbols A | B and C |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| complete-reads | claude | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 0 | 4 |
-| complete-reads | pi | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 0 | 4 |
-| complete-reads | copilot | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 0 | 4 |
-| complete-reads | vibe | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 0 | 4 |
-| windowed-read | pi | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 | 2 | 2 |
-| windowed-read | vibe | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 | 2 | 2 |
-| printed-whole | claude | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 | 0 | 0 |
-| printed-whole | pi | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 | 0 | 0 |
-| printed-whole | copilot | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 | 0 | 0 |
-| printed-whole | vibe | 0 / 1 / 0 | 0 / 1 / 0 | 1 / 0 / 0 | 0 | 0 |
-| printed-pieces | vibe | 0 / 1 / 0 | 0 / 1 / 0 | 1 / 0 / 0 | 0 | 0 |
-| printed-gap | vibe | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 | 0 |
-| printed-truncated | vibe | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 | 0 |
-| printed-unparsed | vibe | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 | 0 |
-| printed-language | vibe | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 | 0 |
-| printed-outside | vibe | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 | 0 |
-| printed-ambiguous | vibe | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 | 0 |
-| written-only | vibe | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 | 0 |
-| written-echo-synthetic | vibe | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 | 0 |
-| written-echo-textonly-synthetic | vibe | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 | 0 |
-| broken-read | claude | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 | 0 |
-| second-file | claude | 2 / 0 / 0 | 2 / 0 / 0 | 2 / 0 / 0 | 0 | 2 |
+| session | host | resolved / false neg. / false pos. | catalogue symbols |
+| --- | --- | ---: | ---: |
+| complete-reads | claude | 4 / 0 / 0 | 4 |
+| complete-reads | pi | 4 / 0 / 0 | 4 |
+| complete-reads | copilot | 4 / 0 / 0 | 4 |
+| complete-reads | vibe | 4 / 0 / 0 | 4 |
+| windowed-read | pi | 1 / 0 / 0 | 2 |
+| windowed-read | vibe | 1 / 0 / 0 | 2 |
+| printed-whole | claude | 0 / 1 / 0 | 0 |
+| printed-whole | pi | 0 / 1 / 0 | 0 |
+| printed-whole | copilot | 0 / 1 / 0 | 0 |
+| printed-whole | vibe | 1 / 0 / 0 | 1 |
+| printed-pieces | vibe | 1 / 0 / 0 | 1 |
+| printed-gap | vibe | 0 / 0 / 0 | 0 |
+| printed-truncated | vibe | 0 / 0 / 0 | 0 |
+| printed-unparsed | vibe | 0 / 0 / 0 | 0 |
+| printed-language | vibe | 0 / 0 / 0 | 0 |
+| printed-outside | vibe | 0 / 0 / 0 | 0 |
+| printed-ambiguous | vibe | 0 / 0 / 0 | 0 |
+| written-only | vibe | 0 / 0 / 0 | 0 |
+| written-echo-synthetic | vibe | 0 / 0 / 0 | 0 |
+| written-echo-textonly-synthetic | vibe | 0 / 0 / 0 | 1 |
+| broken-read | claude | 0 / 0 / 0 | 0 |
+| second-file | claude | 2 / 0 / 0 | 2 |
 
-A symbol is *covered* when the fixture says the session showed that declaration in full and `Digest.evidence` still resolves it on the entry's own ref; a false negative is a covered symbol a representation cannot prove, a false positive one it would prove although the session never showed it. A COMPLETE read's entry lists no symbols under A because a file view names the file and not the declarations it holds; a PARTIAL read's entry carries the declarations its window crossed in all three, which is why that column is not always zero.
+A symbol is *covered* when the fixture says the session showed that declaration in full and `Digest.evidence` still resolves it on the entry's own ref; a false negative is a covered symbol the catalogue cannot prove, a false positive one it would prove although the session never showed it.
 
 ### Refusals of the recovery lane, by reason
 
@@ -141,30 +149,30 @@ A symbol is *covered* when the fixture says the session showed that declaration 
 | `unparsed-file` | 1 |
 | `unsupported-language` | 1 |
 
-The reason strings are the lane's own. A refusal is not a silent drop: a session whose code was presented and refused keeps its named reason in the fold row's `knowledge.recovered` record.
+The reason strings are the lane's own. A refusal is not a silent drop: a session whose code was presented and refused keeps its named reason in the fold row's `knowledge.recovered` record. The lane runs on every fold; it is Vibe's alone as a per-host limit (`observation._recovered`), which is why the other three hosts refuse nothing and collect nothing.
 
 ### Admissions, with a fake proposer
 
-| citation | source kinds | A | B | C |
-| --- | --- | --- | --- | --- |
-| `file-on-declaring-file` | file | admitted | `symbol-needed` | `symbol-needed` |
-| `symbol-on-declaring-file` | symbol | admitted | admitted | admitted |
-| `child-symbol` | symbol | admitted | admitted | admitted |
-| `file-on-route-table` | file | admitted | `symbol-needed` | `symbol-needed` |
-| `symbol-on-route-table` | symbol | `symbol-absent` | `symbol-absent` | `symbol-absent` |
-| `file-on-settings` | file | admitted | `symbol-needed` | `symbol-needed` |
-| `file-on-unsupported` | file | admitted | `symbol-needed` | `symbol-needed` |
-| `symbol-on-unsupported` | symbol | admitted | `symbol-unresolvable` | `symbol-unresolvable` |
-| `symbol-on-unparsed` | symbol | admitted | `symbol-unresolvable` | `symbol-unresolvable` |
-| `multi-source` | symbol, symbol | admitted | admitted | admitted |
-| `unknown-ref` | unknown | `out-of-digest` | `out-of-digest` | `out-of-digest` |
-| `partial-needs-symbol` | file | `partial-needs-symbol` | `partial-needs-symbol` | `partial-needs-symbol` |
-| `partial-symbol` | symbol | admitted | admitted | admitted |
-| `partial-unseen-symbol` | symbol | `symbol-not-observed` | `symbol-not-observed` | `symbol-not-observed` |
-| `lane-symbol` | symbol | `out-of-digest` | `out-of-digest` | admitted |
-| `lane-no-symbol` | file | `out-of-digest` | `out-of-digest` | `partial-needs-symbol` |
+| citation | source kinds | outcome |
+| --- | --- | --- |
+| `file-on-declaring-file` | file | `symbol-needed` |
+| `symbol-on-declaring-file` | symbol | admitted |
+| `child-symbol` | symbol | admitted |
+| `file-on-route-table` | file | `symbol-needed` |
+| `symbol-on-route-table` | symbol | `symbol-absent` |
+| `file-on-settings` | file | `symbol-needed` |
+| `file-on-unsupported` | file | `symbol-needed` |
+| `symbol-on-unsupported` | symbol | `symbol-unresolvable` |
+| `symbol-on-unparsed` | symbol | `symbol-unresolvable` |
+| `multi-source` | symbol, symbol | admitted |
+| `unknown-ref` | unknown | `out-of-digest` |
+| `partial-needs-symbol` | file | `partial-needs-symbol` |
+| `partial-symbol` | symbol | admitted |
+| `partial-unseen-symbol` | symbol | `symbol-not-observed` |
+| `lane-symbol` | symbol | admitted |
+| `lane-no-symbol` | file | `partial-needs-symbol` |
 
-The candidate is written here and not by a model: these figures say what the ENGINE does with a citation form, never what a proposer would write or how useful the result would be. A = 10 admitted, B = 4, C = 5 of 16.
+The candidate is written here and not by a model: these figures say what the ENGINE does with a citation form, never what a proposer would write or how useful the result would be. 5 of 16 admitted; refusals: `out-of-digest` × 1, `partial-needs-symbol` × 2, `symbol-absent` × 1, `symbol-needed` × 4, `symbol-not-observed` × 1, `symbol-unresolvable` × 2. Every bare file citation is refused by name -- that is the granularity this page measured and the owner then made permanent.
 
 ### The guard rails, replayed
 
@@ -179,25 +187,23 @@ The candidate is written here and not by a model: these figures say what the ENG
 
 ### Per-host limits
 
-| host | sessions | reads A / B / C | recovery lane | B and C identical |
-| --- | ---: | ---: | --- | --- |
-| claude | 4 | 6 / 6 / 6 | no | yes |
-| pi | 3 | 5 / 5 / 5 | no | yes |
-| copilot | 2 | 4 / 4 / 4 | no | yes |
-| vibe | 13 | 5 / 5 / 8 | yes | no |
+| host | sessions | reads | recovery lane |
+| --- | ---: | ---: | --- |
+| claude | 4 | 6 | no |
+| pi | 3 | 5 | no |
+| copilot | 2 | 4 | no |
+| vibe | 13 | 8 | yes |
 
-The attested corpus: `docs/benchmark/vibe-20261206/manifest.json` declares 4 cells, of which 0 streams are on disk (4 missing, 0 verified by hash). Hosts with an attested corpus: vibe; no attested corpus: claude, pi, copilot. No A/B/C figure over attested sessions is published, and none is replaced by a zero.
+The attested corpus: `docs/benchmark/vibe-20261206/manifest.json` declares 4 cells, of which 0 streams are on disk (4 missing, 0 verified by hash). Hosts with an attested corpus: vibe; no attested corpus: claude, pi, copilot. No figure over attested sessions is published, and none is replaced by a zero.
 
-`te knowledge variants SESSION` on one measured session exits 0 and prints 3 representation rows:
+`python3 experiments/knowledge_variants.py SESSION` on one measured session exits 0 and prints 1 row:
 
 ```
-A, B and C of one session -- <session>/transcript.jsonl (host claude, root <repo>):
-A is the native pipeline; B is the same observations, symbols only; C is B with the recovery lane. No model call, and no state read or written.
-  A  prompt=6413c/1604t code=1111c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=0l/0c/0i
-  B  prompt=6075c/1519t code=501c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=19l/603c/4i
+This session, as Knowledge sends it -- <session>/transcript.jsonl (host claude, root <repo>):
+One representation: a declaration is the unit of evidence, and the recovery lane always runs. No model call, and no state read or written.
   C  prompt=6075c/1519t code=501c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=19l/603c/4i
 
-What B and C no longer show, per file (the context outside every declaration):
+What the catalogue no longer shows, per file (the context outside every declaration):
   service.py: 3 line(s), 83 character(s), 2 import(s)
   urls.py: 8 line(s), 326 character(s), 2 import(s)
   settings.py: 3 line(s), 132 character(s), 0 import(s)
@@ -332,7 +338,8 @@ The rails this replay cannot execute mechanically — the shared call itself, in
 under `knowledge/`** (`--inventory`), and in **none** of `microskills/`, `plugin/fold.py`, the
 delivery selection or the shell-write path. No rail can branch on it because none of them mentions it.
 
-`te knowledge variants SESSION` — the operator diagnostic — runs on a measured session and exits 0
+`python3 experiments/knowledge_variants.py SESSION` — the operator diagnostic, once `te knowledge
+variants` — runs on a measured session and exits 0
 with the three rows and the per-file losses (printed in the block at the end of the generated
 section). The Vibe fold's own diagnostics are the lane's `knowledge.recovered` record, measured here
 by reason: six refusals, one each of `ambiguous-declaration`, `truncated-output`, `unattested-path`,
@@ -418,12 +425,14 @@ is masked where it does not, and nothing rewrites it.
 
 **`docs/ARCHITECTURE.md`** — the two sections "The representation variants A, B and C" and "What the
 three representations cost, measured" become one section about the single path, and this page becomes
-the evidence they cite.
+the evidence they cite. **Done in #192**: they are "Symbols are the only representation" and "The A,
+B and C comparison, as an experiment".
 
 **`tokeneconomizer/knowledge/README.md`** — the "Four hosts have a measured read-time lane" paragraph
 and the digest paragraphs keep their text; what must go is every sentence that offers a file proof as
 an outcome, and `te knowledge variants` must be re-described as a cost/diagnostic command over the
-one representation (or dropped with `variants.py`, see the inventory).
+one representation (or dropped with `variants.py`, see the inventory). **Done in #192**: the command
+left the product CLI, the measurement lives in `experiments/knowledge_variants.py`.
 
 ## Reproducing this
 

@@ -40,10 +40,12 @@ def other_checkout(tmp_path, name="other", remote=REMOTE):
     return root
 
 
-def planted(monkeypatch, claim="Source is observed", fid="k", ref="s0/0.0", symbol=None):
-    """Answer every proposer call with one candidate citing `ref` -- the declaration `symbol`
-    when one is named -- as the shared proposer would. The candidates are the real ones
-    admission reads: no model is ever called."""
+def planted(monkeypatch, claim="Source is observed", fid="k", ref="s0/0.0", symbol="observed"):
+    """Answer every proposer call with one candidate citing `ref`, naming the declaration
+    `symbol`, as the shared proposer would. A citation names a declaration because a complete
+    read proves only its declarations -- a candidate naming none is refused `symbol-needed`, and
+    a card is never learned. The candidates are the real ones admission reads: no model is ever
+    called."""
     from tokeneconomizer.plugin import sidecall
     source = {"ref": ref} if symbol is None else {"ref": ref, "symbol": symbol}
     candidate = {"id": fid, "claim": claim, "injection": claim,
@@ -53,7 +55,7 @@ def planted(monkeypatch, claim="Source is observed", fid="k", ref="s0/0.0", symb
     return candidate
 
 
-def read_session(enabled, root, tmp_path, sid, name="source.txt"):
+def read_session(enabled, root, tmp_path, sid, name="source.py"):
     """One finished session in `root` that read `name` completely; its fold runs inline."""
     events = [claude_prompt(f"read {name}"), *claude_read(Path(root), name)]
     path = tmp_path / f"{sid}.jsonl"
@@ -61,20 +63,20 @@ def read_session(enabled, root, tmp_path, sid, name="source.txt"):
     run_session(enabled, str(root), sid, str(path))
 
 
-def mention(root, sid, name="source.txt"):
+def mention(root, sid, name="source.py"):
     """The PostToolUse of a call that names `name` in `root`: what a card follows."""
     return {"hook_event_name": "PostToolUse", "session_id": sid, "cwd": str(root),
             "tool_name": "Read", "tool_input": {"file_path": name},
             "tool_response": {"content": "observed"}}
 
 
-def cards(enabled, root, sid, name="source.txt"):
+def cards(enabled, root, sid, name="source.py"):
     """What the call naming `name` is given in `root`, as the hook's own JSON text."""
     return json.dumps(call(enabled, mention(root, sid, name)))
 
 
 def learn(enabled, root, tmp_path, monkeypatch, sessions=2):
-    """Learn one card covering `source.txt` in `root`, through the real fold of `sessions`
+    """Learn one card covering `source.py` in `root`, through the real fold of `sessions`
     finished sessions and the shared proposer's planted answer on the second one."""
     planted(monkeypatch)
     for i in range(sessions):
@@ -88,9 +90,9 @@ def test_a_knowledge_learned_in_one_checkout_is_injected_in_another(
     card, because the stock is the repository's and B's own code validates the contract."""
     from tokeneconomizer.plugin.paths import repo_identity
     a = Path(repo)
-    (a / "source.txt").write_text("observed\n")
+    (a / "source.py").write_text("def observed(): return 1\n")
     b = other_checkout(tmp_path)
-    (b / "source.txt").write_text("observed\n")
+    (b / "source.py").write_text("def observed(): return 1\n")
     assert a.resolve() != b.resolve()
     assert repo_identity(str(a)).key == repo_identity(str(b)).key
 
@@ -104,17 +106,17 @@ def test_a_contract_the_other_checkout_does_not_hold_is_masked_there_not_erased(
     """Divergent code masks the card in the checkout that diverged, and only there: A keeps it,
     B is given nothing, and B is given it again once its code is the observed one."""
     a = Path(repo)
-    (a / "source.txt").write_text("observed\n")
+    (a / "source.py").write_text("def observed(): return 1\n")
     b = other_checkout(tmp_path)
-    (b / "source.txt").write_text("observed\n")
+    (b / "source.py").write_text("def observed(): return 1\n")
     learn(knowledge_on, a, tmp_path, monkeypatch)
     assert "Source is observed" in cards(knowledge_on, b, "b-compatible")
 
-    (b / "source.txt").write_text("diverged\n")
+    (b / "source.py").write_text("def observed(): return 2\n")
     assert "Source is observed" not in cards(knowledge_on, b, "b-diverged")
     assert "Source is observed" in cards(knowledge_on, a, "a-unchanged")
 
-    (b / "source.txt").write_text("observed\n")
+    (b / "source.py").write_text("def observed(): return 1\n")
     assert "Source is observed" in cards(knowledge_on, b, "b-compatible-again")
 
 
@@ -126,8 +128,8 @@ def test_a_linked_worktree_and_its_clone_share_one_stock(knowledge_on, tmp_path,
     from tokeneconomizer.plugin.paths import repo_identity
     main = Path(git_repo(str(tmp_path / "plain")))
     linked = Path(worktree(str(main), str(tmp_path / "linked")))
-    (main / "source.txt").write_text("observed\n")
-    (linked / "source.txt").write_text("observed\n")
+    (main / "source.py").write_text("def observed(): return 1\n")
+    (linked / "source.py").write_text("def observed(): return 1\n")
     assert repo_identity(str(main)).key == repo_identity(str(linked)).key
 
     learn(knowledge_on, main, tmp_path, monkeypatch)
@@ -140,9 +142,9 @@ def test_distinct_repositories_keep_their_own_stock(knowledge_on, repo, tmp_path
     share nothing, because nothing keys Knowledge on a folder name."""
     from tokeneconomizer.plugin.paths import repo_identity
     a = Path(repo)
-    (a / "source.txt").write_text("observed\n")
+    (a / "source.py").write_text("def observed(): return 1\n")
     stranger = other_checkout(tmp_path, "stranger", remote="https://github.com/acme/gadget.git")
-    (stranger / "source.txt").write_text("observed\n")
+    (stranger / "source.py").write_text("def observed(): return 1\n")
     assert repo_identity(str(a)).key != repo_identity(str(stranger)).key
 
     learn(knowledge_on, a, tmp_path, monkeypatch)
@@ -154,7 +156,7 @@ def test_another_host_keeps_its_own_stock(knowledge_on, repo, tmp_path, monkeypa
     """Knowledge learned for one agent is that agent's: another host's state is another
     store, and its inspection says nothing was ever learned there."""
     from tokeneconomizer.plugin import cli
-    (Path(repo) / "source.txt").write_text("observed\n")
+    (Path(repo) / "source.py").write_text("def observed(): return 1\n")
     learn(knowledge_on, repo, tmp_path, monkeypatch)
     assert "Source is observed" in cards(knowledge_on, repo, "claude-mention")
 
@@ -166,7 +168,7 @@ def test_another_host_keeps_its_own_stock(knowledge_on, repo, tmp_path, monkeypa
 
 
 # ---- a session that reads another checkout of its repository --------------------------------
-def cross_read_session(enabled, root, tmp_path, sid, read_from, name="shared.txt"):
+def cross_read_session(enabled, root, tmp_path, sid, read_from, name="shared.py"):
     """One finished session in `root` whose only read is of `name` in `read_from`, another
     checkout: the same relative path in two checkouts, and possibly divergent bytes."""
     events = [claude_prompt(f"read {name}"), *claude_read(Path(read_from), name)]
@@ -199,22 +201,22 @@ def test_a_read_in_another_checkout_is_learned_with_that_checkouts_provenance(
     """A session in A that reads B -- the same relative path, divergent bytes -- learns from B's
     own version: the card is the repository's, proven on B's bytes, so B is given it, and A,
     whose copy diverged, is masked rather than proved by its own homonym."""
-    import hashlib
     a = Path(repo)
-    (a / "shared.txt").write_text("alpha in a\n")
+    (a / "shared.py").write_text("def shared(): return 1\n")
     b = other_checkout(tmp_path)
-    (b / "shared.txt").write_text("beta in b\n")
+    (b / "shared.py").write_text("def shared(): return 2\n")
     seen_checkout(knowledge_on, b)
 
-    planted(monkeypatch, claim="Beta is the second", ref="s1/0.0")
-    read_session(knowledge_on, a, tmp_path, "s0", name="shared.txt")
+    planted(monkeypatch, claim="Beta is the second", ref="s1/0.0", symbol="shared")
+    read_session(knowledge_on, a, tmp_path, "s0", name="shared.py")
     cross_read_session(knowledge_on, a, tmp_path, "s1", read_from=b)
 
     (fact,) = learned(knowledge_on, a).facts.values()
-    assert [(p["path"], p["sha256"]) for p in fact.spec["proof"]] == [
-        ("shared.txt", hashlib.sha256((b / "shared.txt").read_bytes()).hexdigest())]
-    assert "Beta is the second" in cards(knowledge_on, b, "b-mention", name="shared.txt")
-    assert "Beta is the second" not in cards(knowledge_on, a, "a-mention", name="shared.txt")
+    # The proof is the declaration B was observed holding, not a hash of either file's bytes.
+    assert [(p["path"], p["symbol"], p["kind"]) for p in fact.spec["proof"]] == [
+        ("shared.py", "shared", "symbol")]
+    assert "Beta is the second" in cards(knowledge_on, b, "b-mention", name="shared.py")
+    assert "Beta is the second" not in cards(knowledge_on, a, "a-mention", name="shared.py")
 
 
 def test_a_pi_partial_read_in_another_checkout_is_captured_against_that_checkout(
@@ -269,7 +271,7 @@ def test_knowledge_off_files_no_stock_and_gives_nothing(env, repo, tmp_path, mon
     from tokeneconomizer.knowledge.paths import stock_path
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode
-    (Path(repo) / "source.txt").write_text("observed\n")
+    (Path(repo) / "source.py").write_text("def observed(): return 1\n")
     off = dict(env, TE_MICROSKILLS="off", TE_LOOPGUARD="off", TE_TOOLPRUNE="off")
     planted(monkeypatch)
     read_session(off, repo, tmp_path, "s0")

@@ -74,13 +74,13 @@ commentaires compris).
 
 | variante | obs. | refs | sym. | extraits (car.) | charge du plafond (car.) | perdus (obs / refs / sym.) | récupérés (obs / refs / sym.) | prompt rendu (car.) |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
-| A — chronologie (aujourd'hui) | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 61 416 |
-| B — récurrence seule | 16 | 16 | 16 | 525 | 846 | 1 / 1 / 0 | 1 / 1 / 1 | 29 214 |
-| C — groupes | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 61 416 |
-| D — signaux de compréhension | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 61 416 |
-| E — nouveauté | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 61 416 |
-| F — les quatre combinés | 16 | 16 | 16 | 525 | 846 | 1 / 1 / 0 | 1 / 1 / 1 | 29 214 |
-| G — F sans la récurrence | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 61 416 |
+| A — chronologie (aujourd'hui) | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 31 089 |
+| B — récurrence seule | 16 | 16 | 16 | 525 | 846 | 1 / 1 / 0 | 1 / 1 / 1 | 30 775 |
+| C — groupes | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 31 089 |
+| D — signaux de compréhension | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 31 089 |
+| E — nouveauté | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 31 089 |
+| F — les quatre combinés | 16 | 16 | 16 | 525 | 846 | 1 / 1 / 0 | 1 / 1 / 1 | 30 775 |
+| G — F sans la récurrence | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 31 089 |
 
 C, D, E et G **coïncident avec A sur ces entrées** — ce sont des chiffres mesurés, pas des lignes
 recopiées — et B coïncide avec F. La raison est unique et vaut d'être lue avant les totaux : le
@@ -106,41 +106,41 @@ Même fenêtre, même plafond, même matériel ; `perdus` et `récupérés` se l
 
 | cycle | variante | obs. | refs | sym. | extraits (car.) | charge (car.) | prompt (car.) | perdus (o/r/s) | récupérés (o/r/s) |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 0 | A | 1 | 1 | 1 | 29 | 47 | 4 368 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | B | 1 | 1 | 1 | 29 | 47 | 4 368 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | C | 1 | 1 | 1 | 29 | 47 | 4 368 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | D | 1 | 1 | 1 | 29 | 47 | 4 368 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | E | 1 | 1 | 1 | 29 | 47 | 4 368 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | F | 1 | 1 | 1 | 29 | 47 | 4 368 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | G | 1 | 1 | 1 | 29 | 47 | 4 368 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | A | 3 | 3 | 3 | 93 | 199 | 5 416 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | B | 3 | 3 | 3 | 93 | 199 | 5 416 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | C | 3 | 3 | 3 | 93 | 199 | 5 416 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | D | 3 | 3 | 3 | 93 | 199 | 5 416 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | E | 3 | 3 | 3 | 93 | 199 | 5 416 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | F | 3 | 3 | 3 | 93 | 199 | 5 416 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | G | 3 | 3 | 3 | 93 | 199 | 5 416 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 2 | A | 2 | 2 | 1 | 16 034 | 16 067 | 22 186 | 1 / 1 / 1 | 0 / 0 / 0 |
-| 2 | B | 2 | 2 | 2 | 148 | 182 | 6 085 | 1 / 1 / 0 | 1 / 1 / 1 |
-| 2 | C | 2 | 2 | 1 | 16 034 | 16 067 | 22 186 | 1 / 1 / 1 | 0 / 0 / 0 |
-| 2 | D | 2 | 2 | 1 | 16 034 | 16 067 | 22 186 | 1 / 1 / 1 | 0 / 0 / 0 |
-| 2 | E | 2 | 2 | 1 | 16 034 | 16 067 | 22 186 | 1 / 1 / 1 | 0 / 0 / 0 |
-| 2 | F | 2 | 2 | 2 | 148 | 182 | 6 085 | 1 / 1 / 0 | 1 / 1 / 1 |
-| 2 | G | 2 | 2 | 1 | 16 034 | 16 067 | 22 186 | 1 / 1 / 1 | 0 / 0 / 0 |
-| 3 | A | 1 | 1 | 1 | 41 | 60 | 22 400 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | B | 1 | 1 | 1 | 41 | 60 | 6 299 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | C | 1 | 1 | 1 | 41 | 60 | 22 400 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | D | 1 | 1 | 1 | 41 | 60 | 22 400 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | E | 1 | 1 | 1 | 41 | 60 | 22 400 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | F | 1 | 1 | 1 | 41 | 60 | 6 299 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | G | 1 | 1 | 1 | 41 | 60 | 22 400 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | A | 9 | 9 | 9 | 214 | 358 | 7 046 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | B | 9 | 9 | 9 | 214 | 358 | 7 046 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | C | 9 | 9 | 9 | 214 | 358 | 7 046 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | D | 9 | 9 | 9 | 214 | 358 | 7 046 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | E | 9 | 9 | 9 | 214 | 358 | 7 046 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | F | 9 | 9 | 9 | 214 | 358 | 7 046 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | G | 9 | 9 | 9 | 214 | 358 | 7 046 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | A | 1 | 1 | 1 | 29 | 47 | 4 599 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | B | 1 | 1 | 1 | 29 | 47 | 4 599 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | C | 1 | 1 | 1 | 29 | 47 | 4 599 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | D | 1 | 1 | 1 | 29 | 47 | 4 599 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | E | 1 | 1 | 1 | 29 | 47 | 4 599 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | F | 1 | 1 | 1 | 29 | 47 | 4 599 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | G | 1 | 1 | 1 | 29 | 47 | 4 599 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | A | 3 | 3 | 3 | 93 | 199 | 5 703 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | B | 3 | 3 | 3 | 93 | 199 | 5 703 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | C | 3 | 3 | 3 | 93 | 199 | 5 703 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | D | 3 | 3 | 3 | 93 | 199 | 5 703 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | E | 3 | 3 | 3 | 93 | 199 | 5 703 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | F | 3 | 3 | 3 | 93 | 199 | 5 703 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | G | 3 | 3 | 3 | 93 | 199 | 5 703 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 2 | A | 2 | 2 | 1 | 16 034 | 16 067 | 6 558 | 1 / 1 / 1 | 0 / 0 / 0 |
+| 2 | B | 2 | 2 | 2 | 148 | 182 | 6 401 | 1 / 1 / 0 | 1 / 1 / 1 |
+| 2 | C | 2 | 2 | 1 | 16 034 | 16 067 | 6 558 | 1 / 1 / 1 | 0 / 0 / 0 |
+| 2 | D | 2 | 2 | 1 | 16 034 | 16 067 | 6 558 | 1 / 1 / 1 | 0 / 0 / 0 |
+| 2 | E | 2 | 2 | 1 | 16 034 | 16 067 | 6 558 | 1 / 1 / 1 | 0 / 0 / 0 |
+| 2 | F | 2 | 2 | 2 | 148 | 182 | 6 401 | 1 / 1 / 0 | 1 / 1 / 1 |
+| 2 | G | 2 | 2 | 1 | 16 034 | 16 067 | 6 558 | 1 / 1 / 1 | 0 / 0 / 0 |
+| 3 | A | 1 | 1 | 1 | 41 | 60 | 6 772 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | B | 1 | 1 | 1 | 41 | 60 | 6 615 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | C | 1 | 1 | 1 | 41 | 60 | 6 772 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | D | 1 | 1 | 1 | 41 | 60 | 6 772 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | E | 1 | 1 | 1 | 41 | 60 | 6 772 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | F | 1 | 1 | 1 | 41 | 60 | 6 615 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | G | 1 | 1 | 1 | 41 | 60 | 6 772 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | A | 9 | 9 | 9 | 214 | 358 | 7 457 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | B | 9 | 9 | 9 | 214 | 358 | 7 457 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | C | 9 | 9 | 9 | 214 | 358 | 7 457 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | D | 9 | 9 | 9 | 214 | 358 | 7 457 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | E | 9 | 9 | 9 | 214 | 358 | 7 457 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | F | 9 | 9 | 9 | 214 | 358 | 7 457 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | G | 9 | 9 | 9 | 214 | 358 | 7 457 | 0 / 0 / 0 | 0 / 0 / 0 |
 
 Le cycle 2 est le seul cycle saturé : **2 observations retenues sur 3 consolidées, 16 067
 caractères chargés pour un plafond de 16 000 par session**, et un prompt rendu de 22 186
@@ -160,9 +160,9 @@ ordonner quand une seule observation existe — et ne se séparent qu'ensuite.
 
 | période | cycles | variantes | obs. | refs | sym. | extraits (car.) | prompt (car.) |
 | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| démarrage à froid | 1 | A–G (identiques) | 1 | 1 | 1 | 29 | 4 368 |
-| cycles ultérieurs | 4 | A, C, D, E, G | 15 | 15 | 14 | 16 382 | 57 048 |
-| cycles ultérieurs | 4 | B, F | 15 | 15 | 15 | 496 | 24 846 |
+| démarrage à froid | 1 | A–G (identiques) | 1 | 1 | 1 | 29 | 4 599 |
+| cycles ultérieurs | 4 | A, C, D, E, G | 15 | 15 | 14 | 16 382 | 26 490 |
+| cycles ultérieurs | 4 | B, F | 15 | 15 | 15 | 496 | 26 176 |
 
 La fenêtre **monte à 6** aux cycles 0 à 3, puis **déborde au cycle 4** : le rejeu mesure donc les
 deux sélections, la rétention dans une session et la fenêtre entre sessions. Les deux sont tenues
@@ -207,7 +207,7 @@ Ce que ce cas montre, et rien de plus :
 | Δ refs | 0 | 0 | 0 | 0 | 0 | 0 |
 | Δ symboles | 0 | 0 | +1 | 0 | 0 | +1 |
 | Δ extraits (car.) | 0 | 0 | −15 886 | 0 | 0 | −15 886 |
-| Δ prompt (car.) | 0 | 0 | −16 101 | −16 101 | 0 | −32 202 |
+| Δ prompt (car.) | 0 | 0 | −157 | −157 | 0 | −314 |
 
 L'apport marginal de la récurrence tient dans **un cycle sur cinq** : au cycle 2, F et G gardent le
 même nombre d'observations et de refs mais **des refs différentes**, et F prouve un symbole de plus
@@ -272,18 +272,18 @@ du renderer.
 
 | mesure (H) | valeur |
 | --- | ---: |
-| prompt rendu par A | 61 416 |
-| section `instructions` | 17 295 |
+| prompt rendu par A | 31 089 |
+| section `instructions` | 18 310 |
 | section `sessions` | 5 638 |
-| section `excerpts` | 36 551 |
+| section `excerpts` | 5 209 |
 | section `comments` | 1 382 |
 | section `signals` | 550 |
-| indentation (`json.dumps(..., indent=1)`) | 1 742 |
-| prompt re-rendu **sans** la section des commentaires | 60 729 |
+| indentation (`json.dumps(..., indent=1)`) | 1 886 |
+| prompt re-rendu **sans** la section des commentaires | 30 402 |
 | économisé par le non-rendu des commentaires | 687 |
 
-Ce que H retirerait est donc de deux ordres : 1 742 caractères d'indentation, qui ne changent aucun
-contenu, et 687 caractères de commentaires — soit **1,1 % du prompt**, à comparer aux 16 000
+Ce que H retirerait est donc de deux ordres : 1 886 caractères d'indentation, qui ne changent aucun
+contenu, et 687 caractères de commentaires — soit **2,2 % du prompt**, à comparer aux 16 000
 caractères de code que le même budget charge par session.
 
 **I — découper un groupe qui ne tient pas, par symbole.** Rapportée **bloquée**, avec les compteurs
@@ -310,8 +310,8 @@ Ce qui est mesuré, dans les unités du rejeu :
 
 | variante | stockage : extraits retenus (car.) | calcul : prompt rendu (car.) |
 | --- | ---: | ---: |
-| A, C, D, E, G | 16 411 | 61 416 |
-| B, F | 525 | 29 214 |
+| A, C, D, E, G | 16 411 | 31 089 |
+| B, F | 525 | 30 775 |
 
 Ce qui n'est **pas** mesuré : aucun dollar par variante. Le rejeu ne fait aucun appel payant ; aucun
 run payant par variante n'existe, et un tarif appliqué à un prompt que personne n'a envoyé serait
@@ -398,10 +398,10 @@ n'ayant besoin que de traces gardées, pas de quatre bras.
 
 - **Le volume de prompt publié est le rendu du digest, et rien de plus.** Le fold ne lance aucun
   proposeur : il n'admet rien, donc le catalogue de Knowledge est vide
-  (`prompt_volume.catalogue_entries: 0`) et le document le déclare. Les 61 416 caractères de A sont
+  (`prompt_volume.catalogue_entries: 0`) et le document le déclare. Les 31 089 caractères de A sont
   ce que le digest coûte, jamais ce qu'un tick payant a envoyé, et jamais une économie.
 - **Aucune cadence de tick n'est modélisée.** Chaque cycle est rendu, quatre fois, alors qu'un
-  proposeur réel ne tire qu'à sa cadence : les 61 416 caractères ne sont pas ce qu'une cadence de 5
+  proposeur réel ne tire qu'à sa cadence : les 31 089 caractères ne sont pas ce qu'une cadence de 5
   paierait.
 - **Un débordement de fenêtre, pas une politique de fenêtre.** La fenêtre déborde une fois, au
   cycle 4 d'une fixture déclarée : ce rejeu mesure ce qu'une éviction dépose et ce qu'elle laisse,
@@ -452,8 +452,8 @@ pour les deux fichiers. Les deux valeurs épinglées sont
 ## Ce que cette page ne conclut pas
 
 - **Elle ne conclut pas qu'une variante vaut mieux qu'une autre.** Sur cinq cycles déclarés, B et F
-  retiennent 525 caractères d'extraits contre 16 411 et rendent un prompt de 29 214 caractères contre
-  61 416 ; elle ne dit pas si c'est mieux, seulement ce que c'est. La décision est #131.
+  retiennent 525 caractères d'extraits contre 16 411 et rendent un prompt de 30 775 caractères contre
+  31 089 ; elle ne dit pas si c'est mieux, seulement ce que c'est. La décision est #131.
 - **Elle ne conclut rien sur du code réel.** Aucune ligne de cette page ne vient d'un dépôt d'agent.
 - **Elle ne conclut pas que la récurrence est un bon signal.** ADR-0003 l'a écartée comme règle
   produit ; le seul chiffre publié ici est ce que F ajoute à G, mesure qu'une décision ultérieure
@@ -461,6 +461,6 @@ pour les deux fichiers. Les deux valeurs épinglées sont
 - **Elle ne conclut pas que le garde suffit.** Il vérifie ce que la rétention écartée ne peut plus
   citer et ce qu'aucune variante ne résout au-delà du matériel complet ; il ne dit rien de la
   qualité des preuves, et une preuve valide n'est pas une preuve utile.
-- **Elle ne conclut pas que H économise.** 687 caractères de commentaires et 1 742 d'indentation sur
-  61 416 : aucun contenu, et aucun effet mesuré sur ce que le proposeur produirait.
+- **Elle ne conclut pas que H économise.** 687 caractères de commentaires et 1 886 d'indentation sur
+  31 089 : aucun contenu, et aucun effet mesuré sur ce que le proposeur produirait.
 - **Elle ne conclut pas sur I**, qui reste bloquée par un contrat manquant.

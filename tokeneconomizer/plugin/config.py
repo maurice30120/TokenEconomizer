@@ -35,12 +35,6 @@ person can tune by hand:
 
   * microskills_max_facts, microskills_max_tokens -- caps on the injected block;
   * knowledge_max_cards, knowledge_max_tokens -- total Knowledge allowance per conversation;
-  * knowledge_variant          -- the representation Knowledge folds and proves under: `A`
-                                   is the native pipeline and the default, `B` is the same
-                                   observations shown and proved symbols only, `C` is `B`
-                                   plus the recovery lane of the code a conversation was
-                                   shown. A name outside those three is refused, and an
-                                   install that names none runs `A`;
   * microskills_propose_every   -- sessions between proposer runs;
   * toolprune_evidence          -- prompts a never-used tool must have stayed unused through,
                                    over at least toolprune_min_sessions sessions, before it is
@@ -125,11 +119,6 @@ LOOPGUARD = ("off", "nudge", "stop")
 REPOMAP = ("off", "on", "start")
 MODES = ("auto", "interactive", "headless")
 AGGR = ("conservative", "default", "aggressive")
-# The representations `knowledge.digest.VARIANTS` names, in its own order: the reference and
-# the two symbolic variants. Spelled here because the plugin reads its settings before it
-# loads any Knowledge code, and a name outside this set is refused rather than folded as A.
-KNOWLEDGE_VARIANTS = ("A", "B", "C")
-
 # What `on` turns each mechanism to, and the words read as on / off.
 ON_VALUE = {"microskills": "envfacts+distiller", "toolprune": "auto", "loopguard": "nudge",
             "repomap": "on"}
@@ -165,6 +154,9 @@ OBSOLETE = {
     "knowledge_startup_share": "Knowledge is given only after a tool call, so no share is "
                                "reserved at startup: every conversation has the whole "
                                "`knowledge_max_cards` and `knowledge_max_tokens` allowance",
+    "knowledge_variant": "Knowledge folds and proves symbols only: a declaration is the unit of "
+                         "evidence, on every host, so there is no representation to select and "
+                         "`TE_KNOWLEDGE_VARIANT` is read as this same obsolete name",
 }
 
 # The loop guard's thresholds a person may pin (`loopguard.<name>=<value>`), with their type
@@ -209,7 +201,6 @@ class LiveConfig:
     knowledge: bool = False
     knowledge_max_cards: int = 4
     knowledge_max_tokens: int = 300
-    knowledge_variant: str = "A"
     mode: str = "auto"
     microskills: str = "off"
     microskills_max_facts: int = 4
@@ -261,7 +252,6 @@ class LiveConfig:
 
     _CHOICES = {"mode": MODES, "microskills": MICROSKILLS, "toolprune": TOOLPRUNE,
                 "loopguard": LOOPGUARD, "repomap": REPOMAP, "loopguard_aggr": AGGR,
-                "knowledge_variant": KNOWLEDGE_VARIANTS,
                 "local_model": LOCAL_MODELS,
                 "vocabulary": ("auto", "generic", "python-git", "node-web"),
                 # Each CLI's own words (Claude Code 2.1.319, Codex 0.167.0); whether a model
@@ -379,7 +369,6 @@ class LiveConfig:
 _ENV = {"TE_MODE": "mode", "TE_SHADOW": "shadow", "TE_KNOWLEDGE": "knowledge",
         "TE_KNOWLEDGE_MAX_CARDS": "knowledge_max_cards",
         "TE_KNOWLEDGE_MAX_TOKENS": "knowledge_max_tokens",
-        "TE_KNOWLEDGE_VARIANT": "knowledge_variant",
         "TE_PAID_MODEL": "paid_model", "TE_VOCABULARY": "vocabulary",
         **{f"TE_{a.upper()}_PAID_MODEL": f"{a}_paid_model" for a in (
             "claude", "codex", "copilot", "pi", "opencode", "cursor", "grok", "hermes", "droid",

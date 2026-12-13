@@ -503,7 +503,7 @@ def test_vibe_retries_fold_their_own_native_session(tmp_path, monkeypatch, chann
     monkeypatch.setattr(wb, "node_bin", lambda: "node")
     runner = wb.VibeWebBenchRunner(model=model, repo=str(tmp_path / "webbench"))
     task = {"instance_id": "calculator-1", "repo": "web-bench/calculator"}
-    evaluator = _Evaluator(task["instance_id"], {"source.txt": "initial"}, (False, True))
+    evaluator = _Evaluator(task["instance_id"], {"source.py": "initial"}, (False, True))
     runner.session_for = lambda _project: evaluator
     runner._register_knowledge_hook = lambda _home, _run, _channel: channel_installed
     runner._install_net_guard = lambda _home, _run: True
@@ -512,11 +512,14 @@ def test_vibe_retries_fold_their_own_native_session(tmp_path, monkeypatch, chann
 
     def invoke(_prompt, *, workspace, output_dir, **_kwargs):
         root = Path(workspace)
-        source = root / "source.txt"
-        observed = f"distinct content of {root.name}\n"
+        # Each attempt declares its own name: a complete read is shown as the declarations it
+        # holds, so a declaration named after the workspace is how "what this attempt read" is
+        # distinct in the prompt.
+        observed = f"def {root.name.replace('-', '_')}(): return 1\n"
+        source = root / "source.py"
         source.write_text(observed)
-        entries, effects = read_session(root, hook_text="injected content is not evidence")
-        effects[0]["state"]["output"]["structured_content"] = read_result(str(source), observed)
+        entries, effects = read_session(root, observed=observed,
+                                        hook_text="injected content is not evidence")
         native = unified_session(Path(output_dir) / "session", entries, effects, cwd=str(root))
         exports.append(native)
         data = {"outcome": "finished", "steps": 1, "usage": {
@@ -557,8 +560,8 @@ def test_vibe_retries_fold_their_own_native_session(tmp_path, monkeypatch, chann
     assert [unit["origin"] for unit in units] == [
         os.path.realpath(run_dir / "ws-attempt1"), os.path.realpath(run_dir / "ws-attempt2")]
     assert len(prompts) == 1
-    assert "distinct content of ws-attempt1" in prompts[0]
-    assert "distinct content of ws-attempt2" in prompts[0]
+    assert "def ws_attempt1" in prompts[0]
+    assert "def ws_attempt2" in prompts[0]
     assert "injected content is not evidence" not in prompts[0]
 
 
@@ -771,9 +774,14 @@ def test_a_multi_source_contract_holds_in_one_cited_root_and_never_across_two(tm
     cell = tmp_path / "cell"
     econ = _economizer(cell, [
         _candidate_multi([_ref("calculator-1", 2), _ref("calculator-1", 2, rank=1)],
-                         ident="both-in-2", claim="mul is used by scale"),
+                         ident="both-in-2", claim="mul is used by scale",
+                         symbols=("mul", "scale")),
+        # `mul` is the declaration the two trees disagree on: attempt 1 read it before the edit,
+        # so no single cited root -- 1 or 2 -- holds this whole contract. It is cited rather than
+        # `add`, which both trees hold identically and which one root therefore does validate.
         _candidate_multi([_ref("calculator-1", 1), _ref("calculator-1", 2, rank=1)],
-                         ident="split-across", claim="add is used by scale")])
+                         ident="split-across", claim="mul is scaled by util",
+                         symbols=("mul", "scale"))])
 
     def steps(ws):
         return []
@@ -913,7 +921,9 @@ def test_the_digest_the_paid_proposer_reads_carries_no_answer_side_and_no_extern
          tmp_path, steps, verdicts=(True,))
     assert len(prompts) == 1
     prompt = prompts[0]
-    assert "export function mul(a, b)" in prompt, "what the attempt read is shown"
+    # The declaration as the digest lists it: the `export` keyword belongs to the statement
+    # around the function, not to the declaration a proof is taken over.
+    assert "function mul(a, b)" in prompt, "what the attempt read is shown"
     assert "GOLD-PATCH" not in prompt and "reference-answer" not in prompt
     assert str(tmp_path / "wb") not in prompt, "the evaluator's own checkout never appears"
     assert str(outside) not in prompt
@@ -953,10 +963,16 @@ def test_an_operator_asking_to_keep_the_workspaces_keeps_them(tmp_path):
 
 
 # ---- helpers -------------------------------------------------------------------------------
-def _candidate_multi(refs, *, ident, claim):
-    """A Knowledge whose mechanism spans several sources, each cited by ref."""
+def _candidate_multi(refs, *, ident, claim, symbols):
+    """A Knowledge whose mechanism spans several sources, each cited by ref.
+
+    `symbols` pairs each ref, in order, with the declaration it is about: a complete read proves
+    its declarations, so a source naming none is refused `symbol-needed`.
+    """
     return {"id": ident, "claim": claim, "injection": claim,
-            "sources": [{"ref": ref} for ref in refs], "detector": {"kind": "proof"}}
+            "sources": [{"ref": ref, "symbol": symbol}
+                        for ref, symbol in zip(refs, symbols)],
+            "detector": {"kind": "proof"}}
 
 
 def _two_attempts(_unused):
