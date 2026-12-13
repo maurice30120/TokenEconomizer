@@ -305,14 +305,16 @@ def test_the_series_folds_under_the_representation_its_configuration_names(tmp_p
     """
     from fixtures import unified_session
     from te_bench.facade import Economizer
-    from tests.test_knowledge_recovery import BETA, COMMAND, SOURCE, bash_effect, session_entries
+    from tests.test_knowledge_recovery import (BETA, COMMAND, SOURCE, bash_effect,
+                                               post_tool, session_entries)
     from tokeneconomizer.config import EconomizerConfig, KnowledgeConfig
 
     workspace = tmp_path / 'workspace'
     workspace.mkdir()
     (workspace / 'source.py').write_text(SOURCE)
-    native = unified_session(tmp_path / 'native', session_entries(COMMAND),
-                             [bash_effect('call_1', COMMAND, BETA + '\n')], cwd=str(workspace))
+    printed = bash_effect('call_1', COMMAND, BETA + '\n')
+    native = unified_session(tmp_path / 'native', session_entries(COMMAND), [printed],
+                             cwd=str(workspace))
     run = tmp_path / 'run'
     run.mkdir()
     (run / 'transcript.jsonl').write_text('')
@@ -331,6 +333,11 @@ def test_the_series_folds_under_the_representation_its_configuration_names(tmp_p
         hook.attests_attempts()
         hook.attest_attempt(attempt_id='task-1#attempt1', index=1, root=str(workspace),
                             transcript=str(native))
+        # Since #190 a recovery proves what the hook captured at read time, so the capture the
+        # live channel would have taken during the task is taken here, against the tree as it
+        # stood then: a series with no capture has nothing of that declaration to keep.
+        payload = dict(post_tool(printed, 's0'), cwd=str(workspace))
+        hook.record_capture(payload)
         econ.after_task(task, {}, str(run), {'resolved': True})
         return econ.knowledge.knowledge.digest.view()['excerpts']
 
