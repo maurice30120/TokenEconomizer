@@ -56,19 +56,117 @@ and lives in its own package, `tokeneconomizer/knowledge/`:
 - `digest.py` — the proposer's digest: the newest finished sessions and what each verifiably
   read.
 - `observation.py` — complete, byte-preserving file reads recovered from transcripts
-  (Claude Code, Pi, Copilot, Vibe).
-- `capture.py` — the metadata and proofs a Pi partial `read` returned, kept at the instant of
-  the read.
-- `proof.py` — file and Tree-sitter symbol contracts.
+  (Claude Code, Pi, Copilot, Vibe), plus the additive lane below.
+- `capture.py` — what a tool result proved at the instant it returned: the window a partial read
+  or a presented text covers, and the proofs computed then.
+- `proof.py` — Tree-sitter symbol contracts, and the file proofs a stock learned before #192
+  still verifies.
 - `mentions.py` — what a tool call names (the seam the queue decision, the injection and the
   `files_named` record share).
 - `controller.py` — Knowledge's share of one live hook call, the session keys a fresh
   conversation resets included.
-- `cli.py` — Knowledge's own commands (`te knowledge`, `te knowledge forget`/`unforget`) and
+- `cli.py` — Knowledge's own commands (`te knowledge`, `te knowledge forget`/`unforget`), and
   the summary row `te status` prints.
 - `paths.py` — the one place the stock's path is built, used by the distiller and the CLI:
   one stock per logical repository and host, filed under the repository's native identity, so
   the checkouts of that repository share it.
+
+The recovery lane starts from what the conversation presented rather than from the tool's own
+syntax (#185), and it proves it at the instant the result was returned (#190,
+`observation._recovered`). A settled tool result the host's own reader produced no read for is a
+candidate -- a shell's `stdout`, another agent's viewer -- and the PostToolUse hook captures it
+then (`capture.record`): the text it showed is located in a hinted file AS THAT FILE STANDS, and
+the capture keeps the file's version, the window and, for every declaration the window crosses,
+the range it occupies and the proof over its own tokens. Only metadata is kept -- never the text,
+never a copy of the file -- and the cost is bounded: at most `HINTS` hinted paths are looked at,
+each read whole only up to `MAX_CAPTURE_BYTES`, and Tree-sitter runs once, on the one file the text
+really is a window of. Path-like tokens in the call's input or in its result are search hints only:
+no shell command is parsed, and no tool name means "read". A text that locates nowhere, in more
+than one file, outside every attested root or in a file whose declarations cannot be proved is
+stored as its named reason instead (`text-not-in-file`, `ambiguous-declaration`,
+`unattested-path`, `unsupported-language`, `unparsed-file`, `no-declaration`,
+`outside-declaration`), and the refusals live in the same per-session index as the captures,
+bounded apart from them so a session that printed a lot of nothing keeps the window that located.
+
+The fold reads those captures and never the disk (`observation._windowed`). It checks that the
+transcript's result is the one the capture fingerprinted (`capture.proven_window`, the counterpart
+of `proven_body` for a read) and that the capture's root is one the caller attests
+(`provenance.Scope`), and it gathers the windows per path, root and VERSION. A declaration whose
+stored range is covered by the union of those windows is one observation, whose `observed.reads`
+lists the ranges that contributed -- so a declaration the agent saw in complementary pieces is the
+same one unit, with the declaration's own source and its own symbol proof, and its ref is taken at
+the first piece's place in read order. Nothing assembles across a version, a root or a session: a
+proof names one version of one file, one path whose windows land in two attested roots is
+`cross-root`, and one line no window of the same version covered refuses the assembly
+(`uncovered-line`). The result a reader already answered for is never revisited, a reader's
+refusal included, so the reference path's own observations and refs are exactly what they were.
+
+A recovery is a partial unit, so it proves a symbol and never the file: no grammar for the
+language, no parse, no declaration, an unreadable file, a truncated or unattested result, a hint
+outside every attested root and a session recorded before this hook existed (`capture-missing`) are
+all named refusals, and none of them falls back to a file proof. The observations are kept in the
+digest state like any other unit, under the same 16 000-character session budget and the same refs,
+so a declaration learned earlier is evidence through the unit it became. The lane needs no store,
+lock, cap, expiry or model call of its own: it is the one `capture.py` already had, and the fold
+discards it once it has taken what it can. What the lane did is reported additively in the fold
+record's `knowledge.recovered` row, present only when the lane attempted something and nowhere
+else, and it measures apart what one window covered (`whole`) from what several covered
+(`assembled`), the windows it weighed as pieces (`fragments`) and the refusals it made by name --
+the hook's own, and the fold's three (`capture-missing`, `capture-fingerprint-mismatch`,
+`capture-root-unattested`). The replayed 36 sessions of #166 were recorded with no such hook, so
+they carry no capture and recover nothing: their replay states an absence, never a gain.
+
+### Symbols are the only representation
+
+A folded session is read one way. A complete read's catalogue entry is the declarations it
+holds -- the qualified names it proves, and the source of the outermost ones, so a class is not
+repeated line for line by each of its methods -- and never the file it observed. A partial
+read's entry is a declaration's own source. The recovery lane of `_recovered` always runs, so a
+session whose shell printed a declaration no host reader has a shape for contributes the
+partial unit that proves it (#185, #186, #190).
+
+`Digest.evidence` builds a declaration's proof when the citation names one and refuses the
+citation by name otherwise: `symbol-needed` when the source names no declaration,
+`symbol-unresolvable` when the declaration it names cannot be read at all -- no grammar for the
+language, no parser, a file that does not parse -- and `symbol-absent`/`symbol-ambiguous` when
+the observed version does not declare that name, or declares it twice. No proof the engine
+builds is a file's, and none falls back to one: that is the granularity ADR 0004 is amended to
+(#192). An entry whose file declares nothing readable stays in the catalogue with no code, so
+citing it names what is missing instead of hiding it behind `out-of-digest`.
+
+Retention, refs, the eight-session window, the 16 000 characters per session, the injection
+cadence, the quotas and the fold row sit above the entry's rendering and are unchanged: an
+evicted or unshown ref is still `out-of-digest`.
+
+A stock learned before #192 may still hold whole-file proofs, and one it holds still verifies:
+`proof.verify_file`, `verify_proof`'s file branch and `distiller.CONTRACT_FIELDS["file"]` stay
+for exactly that stored stock, which is never migrated. What is gone is the ability to build a
+new one. `file_proof` itself stays where version identity and the capture's own bookkeeping
+need it.
+
+### The A, B and C comparison, as an experiment
+
+The representation was measured before it was chosen: #188 folded one declared corpus under A
+(the native pipeline), B (the same observations, symbolically presented) and C (B plus the
+recovery lane) on four hosts, offline and with no model call, and compared them on the stock,
+the digest, the two guard rails and the cost of preparing each render. That comparison lives in
+`experiments/` now: `experiments/knowledge_variants.py` renders the one representation of a
+recorded session from the same folded state and reports the complete prompt's characters and
+estimated tokens, the code, comment and ref volume, the session budget's saturation and the refs
+it evicted, coverage, repetitions, and the context outside every declaration that the symbolic
+view drops. Its report is
+[`docs/benchmark/symbolic-variants-188`](../benchmark/symbolic-variants-188/README.md), which
+`experiments/scripts/replay_symbolic_variants.py` regenerates byte for byte; no product CLI
+reaches it, and nothing here is a measurement of a model. The tokens are
+`stage.knowledge_tokens`' estimate, `(characters + 3) // 4`, not a tokenizer's count.
+
+What it found is why the symbol stays the only proof, and it is worth keeping readable: a
+symbolic catalogue shows only what a proof can carry -- imports, module-level initialisation,
+decorators' surrounding wiring, route and configuration tables are dropped -- so it does not
+always cost less, and a declaration-dense corpus can save 0.4 % of its code while the `symbols`
+lists cost more; a file whose language has no grammar declares nothing and cannot be covered at
+all. The choice was never about the prompt's size. It was that a file proof answers for bytes
+no claim is about, and that the entry must show what a citation can prove.
 
 The stock belongs to the logical repository, not to a checkout of it: it is keyed by the native
 `RepoId.key` (`plugin/paths.py`), which every clone, linked worktree and re-clone of a repository

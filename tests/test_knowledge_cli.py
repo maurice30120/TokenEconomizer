@@ -5,9 +5,14 @@ Knowledge on or off -- and `te microskills` keeps to the native Facts. Each mech
 writes its own state only: forgetting an entry of one leaves the other's state, and the Facts'
 Injected Block, exactly as they were. An unknown id changes nothing at all, and an inspection
 of a repository Knowledge never learned in creates no state directory.
+
+The A/B/C measurement is not part of this surface any more (#192): with one representation there
+is nothing to compare, so the command that compared them is the experiment
+`experiments/knowledge_variants.py`.
 """
 import json
 import os
+from pathlib import Path
 
 import pytest
 

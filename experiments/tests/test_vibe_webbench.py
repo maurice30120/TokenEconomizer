@@ -292,6 +292,62 @@ def test_knowledge_fold_reads_native_vibe_evidence_instead_of_the_converted_trac
     assert econ.knowledge.knowledge.digest.retained()
 
 
+def test_the_series_folds_what_the_lane_collected_with_no_representation_to_name(tmp_path):
+    """The benchmark lane used to select A, B or C in its CONFIG (`KnowledgeConfig.variant`), and
+    the harness builds that config object directly (the arm tables' `KnowledgeConfig(**KNOWLEDGE)`).
+
+    There is one representation now (#192), so the field is gone and the recovery lane runs on
+    every fold: one recorded Vibe session whose shell printed a whole declaration becomes the
+    symbolic observation the lane collected -- the declaration's own text, proved as the symbol,
+    covering only the lines the shell printed -- with nothing to configure, and a series that
+    tries to name a representation is refused for the field that no longer exists.
+    """
+    from fixtures import unified_session
+    from te_bench.facade import Economizer
+    from tests.test_knowledge_recovery import (BETA, COMMAND, SOURCE, bash_effect,
+                                               post_tool, session_entries)
+    from tokeneconomizer.config import EconomizerConfig, KnowledgeConfig
+
+    workspace = tmp_path / 'workspace'
+    workspace.mkdir()
+    (workspace / 'source.py').write_text(SOURCE)
+    printed = bash_effect('call_1', COMMAND, BETA + '\n')
+    native = unified_session(tmp_path / 'native', session_entries(COMMAND), [printed],
+                             cwd=str(workspace))
+    run = tmp_path / 'run'
+    run.mkdir()
+    (run / 'transcript.jsonl').write_text('')
+
+    def excerpts(**knowledge):
+        """The whole catalogue one series' fold leaves, under the representation its config names."""
+        def propose(*_args, **_kwargs):
+            return '{"extractors": [], "facts": []}', 0
+        econ = Economizer(EconomizerConfig(knowledge=KnowledgeConfig(
+            enabled=True, propose_every=5, **knowledge)),
+            agent='vibe', repo='calculator', results_root=str(tmp_path / str(knowledge)),
+            fresh=True, runner=propose)
+        task = {'instance_id': 'task-1'}
+        econ.injection_prefix(task)
+        hook = econ.run_kwargs(task)['knowledge_after_tool']
+        hook.attests_attempts()
+        hook.attest_attempt(attempt_id='task-1#attempt1', index=1, root=str(workspace),
+                            transcript=str(native))
+        # Since #190 a recovery proves what the hook captured at read time, so the capture the
+        # live channel would have taken during the task is taken here, against the tree as it
+        # stood then: a series with no capture has nothing of that declaration to keep.
+        payload = dict(post_tool(printed, 's0'), cwd=str(workspace))
+        hook.record_capture(payload)
+        econ.after_task(task, {}, str(run), {'resolved': True})
+        return econ.knowledge.knowledge.digest.view()['excerpts']
+
+    (entry,) = excerpts()
+    assert (entry['path'], entry['symbols'], entry['text']) == ('source.py', ['beta'], BETA)
+    # No series can name a representation any more: the field is not `KnowledgeConfig`'s, so a
+    # caller that still passes one is refused by the config object itself.
+    with pytest.raises(TypeError):
+        excerpts(variant='C')
+
+
 def test_a_container_recorded_origin_is_accepted_when_the_runner_declares_it(tmp_path):
     """A task container mounts the tree at a fixed path, and the CLI records THAT one.
 

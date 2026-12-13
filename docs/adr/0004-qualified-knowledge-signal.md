@@ -49,7 +49,9 @@ declare, or one several declarations answer to, is refused as a whole (`symbol-a
 the observation does not establish. A whole-file proof stands in for a named declaration only
 when that declaration cannot be analysed at all -- no grammar for the language, no parser
 available, or a file that does not parse. A complete read that names no declaration keeps its
-file proof, and the rules of a partial read are unchanged.
+file proof, and the rules of a partial read are unchanged. (Amended by #192: both of those
+fallbacks are gone -- see the note of 2026-12-13 at the end, which decides the granularity this
+ADR leaves open here.)
 
 The mention seam is untouched: it still reads the text of a call and never parses a command,
 and Pi, Copilot CLI and Claude Code go through it alike.
@@ -75,7 +77,10 @@ and Pi, Copilot CLI and Claude Code go through it alike.
   proof looked safer, since any change to the file invalidates it, and it in fact admitted a
   claim about a declaration the observation never showed -- a hallucinated or homonymous
   name -- while the contract looked valid. The fallback now covers only what cannot be
-  analysed, where nothing about the declaration could be established either way.
+  analysed, where nothing about the declaration could be established either way. (#192 removed
+  this last remnant too: an indistinguishable fallback still admits a claim the observation
+  never showed, and "cannot be analysed" is not a fact about the code that the product can
+  tell from a missing grammar. The refusal names it instead -- `symbol-unresolvable`.)
 
 ## Consequences
 
@@ -94,3 +99,67 @@ and Pi, Copilot CLI and Claude Code go through it alike.
   wrote and an extension rewrote names nothing, and one an extension added names the entry.
   Shell expressions, expansions and changes of directory in the arguments are not
   interpreted either.
+
+## Note (2026-12-13, issue #187 -- not a change of decision)
+
+The granularity this ADR decides -- a symbol proof when a declaration can be resolved, a whole-file
+proof where nothing about it can be analysed -- is what the product still does, and it is what the
+reference representation A is. Two strictly symbolic representations, B and C, exist beside it as an
+offline comparison only (`KnowledgeDistiller.variant`, `docs/ARCHITECTURE.md#the-representation-variants-a-b-and-c`):
+there, a complete read proves a declaration or nothing, a source that names no declaration is
+refused (`symbol-needed`) and a declaration no grammar can resolve is refused by its own name
+(`symbol-unresolvable`), with no whole-file proof and no `fallback` record anywhere. Nothing selects
+B or C in the product, so this decision stands unchanged; adopting one of them would be the explicit
+amendment this ADR and the glossary are owed before any such activation. **That adoption is the note
+below (#192)**, and the representation A described here is gone: this paragraph is kept as what was
+true on 2026-12-13, not as what the product does now.
+
+## Amendment (2026-12-13, issue #192 -- the granularity is now the only one)
+
+**Decision.** A Knowledge is proved on declarations and on nothing else. A complete read is
+shown as the declarations it holds, never as the file it observed; a citation proves one of
+those declarations or it is refused, by name, and no proof the engine builds is a file's. The
+whole-file proof of the Decision above, and the fallback it kept for a declaration that cannot
+be analysed, are both retired from what the engine BUILDS. Three refusals state what is missing
+instead: `symbol-needed` when a source names no declaration, `symbol-unresolvable` when the
+declaration it names cannot be read at all (no grammar for the language, no parser, a file that
+does not parse), and the `symbol-absent`/`symbol-ambiguous` pair the Decision already had when
+the observed version does not declare that name, or declares it twice.
+
+**Why the fallback goes too.** #187 kept it for what "cannot be analysed", on the reasoning
+that nothing about the declaration could then be established either way. Measured over one
+declared corpus ([`docs/benchmark/symbolic-variants-188`](../../docs/benchmark/symbolic-variants-188/README.md)),
+that fallback turned out to be the one proof the engine could build for a whole class of files
+-- an `.html` page, a `Makefile`, a truncated parse -- and it makes the contract of a claim the
+observation never showed, on bytes a change anywhere in the file invalidates. It also made the
+ledger lie about causes: the 2026-12-07 Knowledge run filed sixteen `stale-proof` entries on a
+single-file HTML project, which reads as "the code moved sixteen times" when the truth is that
+this proof level never had a chance (#93). A refusal that names the fact is worth more than a
+proof that cannot discriminate.
+
+**The switch existed, and is gone.** #188 measured three representations of one folded session
+-- A (the native pipeline, whole-file proofs, no recovery lane), B (the same observations,
+symbolically presented) and C (B plus the recovery lane) -- on four hosts, offline, from the
+same folded state, and compared them against the stock, the digest and the two guard rails. It
+existed to decide, not to ship: nothing in the product selected B or C (`digest.VARIANTS`,
+`DEFAULT_VARIANT = "A"`, `KnowledgeDistiller.variant`, `KnowledgeConfig.variant`, the plugin
+setting `TE_KNOWLEDGE_VARIANT` and the `--knowledge-variant` launcher flag were the whole of
+it), so both the choice and the code that offered it are removed together. What is left is the
+representation #188's C names, with the recovery lane always on: it is the one that collects the
+code a conversation presented through tools no host reader has a shape for, and a product that
+is symbols-only without it would gain nothing on three hosts of four.
+
+**What does NOT change.** A stock learned before this amendment still verifies: `proof.verify_file`
+and `verify_proof`'s file branch stay, `CONTRACT_FIELDS["file"]` stays, and no state is migrated
+or rewritten. What is gone is the ability to BUILD a new file proof, not the ability to read an
+old one. `file_proof` itself stays for version identity and for the capture's own bookkeeping,
+which records what a result proved at the instant it returned; `symbol_proof`, the matchers, the
+Vibe-only gate on the recovery lane and the shape checks of `restore` are untouched. The stock's
+own "variant" -- a second entry on other proofs -- is a different mechanism that happens to share
+the word, and it is unchanged.
+
+**Consequences.** A file whose language has no grammar in the installed pack cannot be covered by
+Knowledge at all: its citations are refused `symbol-unresolvable`, and the entry stays in the
+catalogue with no code so the refusal can say what is missing rather than `out-of-digest`. The
+`fallback` key disappears from newly built proofs and `no-declaration-proof` from the ledger; a
+report that counted either has to re-measure, and the two published ones did.

@@ -203,3 +203,63 @@ def test_a_proof_answers_only_for_the_checkout_it_was_read_in(tmp_path):
     assert not verify_file(second, proof)
     (second / "source.txt").write_bytes(b"a version\n")
     assert verify_file(second, proof)
+
+
+def test_a_window_proves_the_declarations_it_crosses_and_states_where_each_one_sits(tmp_path):
+    """What the read-time capture keeps: for every declaration a window crosses, the proof over
+    the declaration's own tokens and the range it occupies in the bytes that were read. The
+    proof is the same one a symbol proposal is stored with, and the range is what lets a later
+    fold decide whether several windows of ONE version covered the declaration between them --
+    neither is re-derived from a file afterwards, because the file may have moved."""
+    from tokeneconomizer.knowledge.proof import crossed_symbols, symbol_proof
+    data = (b"def alpha():\n"
+            b"    return 1\n"
+            b"\n"
+            b"def beta(value):\n"
+            b"    total = value * 2\n"
+            b"    return total\n")
+    (tmp_path / "source.py").write_bytes(data)
+    crossed, reason = crossed_symbols(tmp_path, "source.py", data, 5, 6)
+    assert reason is None
+    assert crossed == {"beta": {"offset": 4, "lines": 3,
+                                "proof": symbol_proof(tmp_path, "source.py", data, "beta")}}
+    # a window that starts and ends inside declarations crosses both of them
+    crossed, reason = crossed_symbols(tmp_path, "source.py", data, 2, 5)
+    assert reason is None and sorted(crossed) == ["alpha", "beta"]
+    assert crossed["alpha"]["offset"] == 1 and crossed["alpha"]["lines"] == 2
+    assert crossed["beta"]["offset"] == 4 and crossed["beta"]["lines"] == 3
+
+
+def test_a_window_that_proves_nothing_names_why(tmp_path):
+    """The refusals a capture stores are the ones only the read-time bytes can answer: a window
+    outside every declaration, a language no grammar reads, a file that does not parse, a module
+    that declares nothing, and a name the file declares twice."""
+    from tokeneconomizer.knowledge.proof import crossed_symbols
+    data = b"# header\nimport os\n\ndef alpha():\n    return 1\n"
+    (tmp_path / "source.py").write_bytes(data)
+    assert crossed_symbols(tmp_path, "source.py", data, 1, 2) == ({}, "outside-declaration")
+    assert crossed_symbols(tmp_path, "notes.rb", b"def alpha\n  1\nend\n", 1, 3) == (
+        {}, "unsupported-language")
+    assert crossed_symbols(tmp_path, "broken.py", b"def alpha(:\n    return 1\n", 1, 2) == (
+        {}, "unparsed-file")
+    assert crossed_symbols(tmp_path, "plain.py", b"VALUE = 1\nOTHER = VALUE + 1\n", 1, 2) == (
+        {}, "no-declaration")
+    duplicate = b"def alpha():\n    return 1\n\ndef alpha():\n    return 2\n"
+    assert crossed_symbols(tmp_path, "twin.py", duplicate, 2, 2) == ({}, "ambiguous-declaration")
+
+
+def test_the_window_a_presented_text_is_found_once_or_refused(tmp_path):
+    """Locating a result's text in the bytes the result returned: only whole lines of this
+    version of the file locate, the blank lines a printer put around them are not part of the
+    window, and a block the file holds twice designates no range at all. This is what the
+    read-time capture runs before it computes a proof, and it never fills a gap."""
+    from tokeneconomizer.knowledge.proof import window_of
+    data = b"def alpha():\n    return 1\n\ndef beta(value):\n    return value * 2\n"
+    assert window_of("    return 1\n\ndef beta(value):\n", data) == ((2, 3, 5), None)
+    assert window_of("\n\ndef alpha():\n    return 1\n\n", data) == ((1, 2, 5), None)
+    assert window_of("5:    return value * 2\n", data) == (None, "text-not-in-file")
+    assert window_of("    return value * 3\n", data) == (None, "text-not-in-file")
+    twice = b"total = 1\n\ntotal = 2\n"
+    assert window_of("total = 1\n", twice) == ((1, 1, 3), None)
+    repeated = b"    return 1\n\n    return 2\n\n    return 1\n"
+    assert window_of("    return 1\n", repeated) == (None, "ambiguous-declaration")

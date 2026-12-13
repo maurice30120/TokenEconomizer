@@ -1104,7 +1104,8 @@ def build_parser():
     p.add_argument("ids", nargs="*", metavar="ID", help="fact ids, as `te microskills` lists them")
     p.set_defaults(fn=cmd_microskills)
     p = add("knowledge")
-    p.add_argument("action", nargs="?", default="show", choices=("show", "forget", "unforget"),
+    p.add_argument("action", nargs="?", default="show",
+                   choices=("show", "forget", "unforget"),
                    help="show the Knowledge entries (default); forget: stop injecting them and "
                         "never learn them again; unforget: bring forgotten entries back")
     p.add_argument("ids", nargs="*", metavar="ID",

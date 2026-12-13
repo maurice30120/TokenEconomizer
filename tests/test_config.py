@@ -2,7 +2,8 @@
 from types import SimpleNamespace
 
 from tokeneconomizer import EconomizerConfig
-from tokeneconomizer.config import InjectionConfig, ToolingConfig, SpiralConfig
+from tokeneconomizer.config import (InjectionConfig, KnowledgeConfig, SpiralConfig,
+                                    ToolingConfig)
 
 
 def test_defaults_all_off():
@@ -37,6 +38,17 @@ def test_propose_every_defaults_when_zero():
     args = SimpleNamespace(inject=True, propose_every=0)
     cfg = EconomizerConfig.from_args(args)
     assert cfg.injection.propose_every == InjectionConfig.propose_every
+
+
+def test_from_args_maps_the_knowledge_settings_and_no_representation():
+    """Knowledge's settings are the allowance and the cadence, and nothing else (#192): there is one
+    representation, so no argument can name another one -- a `--knowledge-variant` a stale command
+    line still passes is not read, and the config object carries no field to hold it."""
+    assert not hasattr(KnowledgeConfig(), "variant")
+    cfg = EconomizerConfig.from_args(SimpleNamespace(knowledge=True, knowledge_variant="C"))
+    assert (cfg.knowledge.enabled, cfg.knowledge.max_cards, cfg.knowledge.max_tokens) == (
+        True, KnowledgeConfig.max_cards, KnowledgeConfig.max_tokens)
+    assert not hasattr(cfg.knowledge, "variant")
 
 
 def test_partial_args_default_off():

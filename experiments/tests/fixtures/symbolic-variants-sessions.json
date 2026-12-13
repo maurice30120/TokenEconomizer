@@ -1,0 +1,466 @@
+{
+  "schema": 1,
+  "note": "The declared sessions of the #188 replay (experiments/scripts/replay_symbolic_variants.py). Nothing here is a shortened real session: the tree, the host, the ordered calls and the lines a shell printed ARE the input, and `expect` is what a correct pipeline must make of them. `hosts` names the readers a session is written for; a shell session is written for every host, because the recovery lane is Vibe's alone and the point is to measure that.",
+  "files": {
+    "service.py": "import json\nfrom decimal import Decimal\n\nCURRENCIES = {\"eur\": \"\\u20ac\", \"usd\": \"$\"}\n\n\ndef total(items, currency=\"eur\"):\n    \"\"\"Sum the prices of the items, in one currency.\"\"\"\n    amount = sum(Decimal(item[\"price\"]) for item in items)\n    return f\"{CURRENCIES[currency]}{amount:.2f}\"\n\n\nclass Store:\n    \"\"\"The catalogue a request reads.\"\"\"\n\n    def __init__(self, items):\n        self.items = list(items)\n\n    def find(self, sku):\n        \"\"\"The one item this SKU names.\"\"\"\n        for item in self.items:\n            if item[\"sku\"] == sku:\n                return item\n        return None\n",
+    "urls.py": "from django.urls import path\n\nfrom . import views\n\nurlpatterns = [\n    path(\"store/\", views.StoreView.as_view(), name=\"store\"),\n    path(\"store/<slug:sku>/\", views.ItemView.as_view(), name=\"item\"),\n    path(\"cart/\", views.CartView.as_view(), name=\"cart\"),\n    path(\"checkout/\", views.CheckoutView.as_view(), name=\"checkout\"),\n]\n",
+    "settings.py": "DEBUG = False\nALLOWED_HOSTS = [\"shop.example\"]\nDATABASES = {\"default\": {\"ENGINE\": \"django.db.backends.sqlite3\", \"NAME\": \"shop.db\"}}\n",
+    "source.py": "import os\n\n\ndef alpha(value):\n    \"\"\"First.\"\"\"\n    return value + 1\n\n\ndef beta(value):\n    \"\"\"Second, and the one this lane learns.\"\"\"\n    total = value * 2\n    return total\n\n\ndef gamma(value):\n    \"\"\"Third.\"\"\"\n    return value - 1\n",
+    "theme.rb": "class Theme\n  def colour(name)\n    name.to_s.upcase\n  end\nend\n",
+    "broken.py": "def total(items, currency=\"eur\"):\n    return sum(item[\"price\"] for item in items\n",
+    "dup_a.py": "def dup(value):\n    return value\n",
+    "dup_b.py": "def dup(value):\n    return value\n",
+    "pricing.py": "from .service import total\n\n\nclass Shipping:\n    \"\"\"What a checkout adds to a cart's total.\"\"\"\n\n    def fee(self, items):\n        \"\"\"A flat fee over the cart's own total.\"\"\"\n        return total(items) if items else 0\n"
+  },
+  "outside": {
+    "other.py": "def elsewhere():\n    return 2\n"
+  },
+  "sessions": [
+    {
+      "name": "complete-reads",
+      "prompt": "how does the shop work out a cart total, and which routes and settings does it use?",
+      "hosts": [
+        "claude",
+        "pi",
+        "copilot",
+        "vibe"
+      ],
+      "calls": [
+        {
+          "kind": "read",
+          "path": "service.py"
+        },
+        {
+          "kind": "read",
+          "path": "urls.py"
+        },
+        {
+          "kind": "read",
+          "path": "settings.py"
+        },
+        {
+          "kind": "read",
+          "path": "theme.rb"
+        }
+      ],
+      "expect": {
+        "why": "Four complete reads: one file whose declarations are the code, two files that declare nothing at all (a route table and a configuration), and one file in a language no grammar here answers for.",
+        "covered": [
+          "total",
+          "Store",
+          "Store.__init__",
+          "Store.find"
+        ],
+        "uncovered": [
+          "beta"
+        ],
+        "declaration_free": [
+          "urls.py",
+          "settings.py"
+        ],
+        "unsupported": [
+          "theme.rb"
+        ]
+      }
+    },
+    {
+      "name": "windowed-read",
+      "prompt": "what does Store.find do with a SKU?",
+      "hosts": [
+        "pi",
+        "vibe"
+      ],
+      "calls": [
+        {
+          "kind": "read",
+          "path": "service.py",
+          "window": [
+            19,
+            4
+          ]
+        }
+      ],
+      "expect": {
+        "why": "One read of a window, proved only through its capture: every declaration the window crossed -- the container it sits in and the method -- is a symbol proof in all three variants, including the enclosing class whose whole current version the proof covers. It separates nothing between the representations: the control.",
+        "covered": [
+          "Store.find"
+        ],
+        "uncovered": [
+          "total"
+        ]
+      }
+    },
+    {
+      "name": "printed-whole",
+      "prompt": "the shell printed one declaration; can Knowledge learn it?",
+      "hosts": [
+        "claude",
+        "pi",
+        "copilot",
+        "vibe"
+      ],
+      "calls": [
+        {
+          "kind": "shell",
+          "command": "sed -n '9,12p' source.py",
+          "prints": [
+            [
+              "source.py",
+              9,
+              12
+            ]
+          ]
+        }
+      ],
+      "expect": {
+        "why": "The one collection B cannot do and C can, on Vibe alone: no host reader answers for a shell result, so A and B retain nothing, and only C's lane turns the presented declaration into a symbol proof.",
+        "recovered": {
+          "vibe": 1,
+          "claude": 0,
+          "pi": 0,
+          "copilot": 0
+        },
+        "covered": [
+          "beta"
+        ],
+        "uncovered": [
+          "alpha",
+          "gamma"
+        ]
+      }
+    },
+    {
+      "name": "printed-pieces",
+      "prompt": "read the signature, then the body",
+      "hosts": [
+        "vibe"
+      ],
+      "calls": [
+        {
+          "kind": "shell",
+          "command": "sed -n '9,9p' source.py",
+          "prints": [
+            [
+              "source.py",
+              9,
+              9
+            ]
+          ]
+        },
+        {
+          "kind": "shell",
+          "command": "sed -n '10,12p' source.py",
+          "prints": [
+            [
+              "source.py",
+              10,
+              12
+            ]
+          ]
+        }
+      ],
+      "expect": {
+        "why": "Two complementary pieces, out of one declaration, assemble into one observation under C and into nothing under A and B.",
+        "recovered": {
+          "vibe": 1
+        },
+        "assembled": {
+          "vibe": 1
+        },
+        "covered": [
+          "beta"
+        ]
+      }
+    },
+    {
+      "name": "printed-gap",
+      "prompt": "print two thirds of the declaration",
+      "hosts": [
+        "vibe"
+      ],
+      "calls": [
+        {
+          "kind": "shell",
+          "command": "sed -n '9,10p' source.py",
+          "prints": [
+            [
+              "source.py",
+              9,
+              10
+            ]
+          ]
+        },
+        {
+          "kind": "shell",
+          "command": "sed -n '12,12p' source.py",
+          "prints": [
+            [
+              "source.py",
+              12,
+              12
+            ]
+          ]
+        }
+      ],
+      "expect": {
+        "why": "A line nobody read is never supplied from disk: the pieces cover three of four lines and the assembly is refused `uncovered-line`.",
+        "recovered": {
+          "vibe": 0
+        },
+        "refusals": {
+          "uncovered-line": 1
+        }
+      }
+    },
+    {
+      "name": "printed-truncated",
+      "prompt": "the tool cut its output; is that evidence?",
+      "hosts": [
+        "vibe"
+      ],
+      "calls": [
+        {
+          "kind": "shell",
+          "command": "cat source.py#9-12",
+          "prints": [
+            [
+              "source.py",
+              9,
+              12
+            ]
+          ],
+          "flags": {
+            "was_truncated": true
+          }
+        }
+      ],
+      "expect": {
+        "why": "A result the tool itself says it truncated proves no declaration, however complete the text looks.",
+        "recovered": {
+          "vibe": 0
+        },
+        "refusals": {
+          "truncated-output": 1
+        }
+      }
+    },
+    {
+      "name": "printed-unparsed",
+      "prompt": "print the file that does not parse",
+      "hosts": [
+        "vibe"
+      ],
+      "calls": [
+        {
+          "kind": "shell",
+          "command": "cat broken.py",
+          "prints": [
+            [
+              "broken.py"
+            ]
+          ]
+        }
+      ],
+      "expect": {
+        "why": "A file Tree-sitter cannot parse yields no declaration at all, and no file proof stands in for one under any variant.",
+        "recovered": {
+          "vibe": 0
+        },
+        "refusals": {
+          "unparsed-file": 1
+        }
+      }
+    },
+    {
+      "name": "printed-language",
+      "prompt": "print the theme file",
+      "hosts": [
+        "vibe"
+      ],
+      "calls": [
+        {
+          "kind": "shell",
+          "command": "cat theme.rb",
+          "prints": [
+            [
+              "theme.rb"
+            ]
+          ]
+        }
+      ],
+      "expect": {
+        "why": "A language with no grammar here declares nothing: the lane is not a heuristic and refuses by name rather than guessing.",
+        "recovered": {
+          "vibe": 0
+        },
+        "refusals": {
+          "unsupported-language": 1
+        }
+      }
+    },
+    {
+      "name": "printed-outside",
+      "prompt": "print a file of another repository",
+      "hosts": [
+        "vibe"
+      ],
+      "calls": [
+        {
+          "kind": "shell",
+          "command": "cat ../outside/other.py",
+          "prints": [
+            [
+              "../outside/other.py"
+            ]
+          ]
+        }
+      ],
+      "expect": {
+        "why": "Code outside every root the caller attests is no evidence of this repository, and the proof would be relative to a checkout nobody attested.",
+        "recovered": {
+          "vibe": 0
+        },
+        "refusals": {
+          "unattested-path": 1
+        }
+      }
+    },
+    {
+      "name": "printed-ambiguous",
+      "prompt": "print both files that declare the same thing",
+      "hosts": [
+        "vibe"
+      ],
+      "calls": [
+        {
+          "kind": "shell",
+          "command": "cat dup_a.py dup_b.py | head -n 2",
+          "prints": [
+            [
+              "dup_a.py",
+              1,
+              2
+            ]
+          ]
+        }
+      ],
+      "expect": {
+        "why": "The command names two files and one printed text answers to both: which one the result showed is not knowable, so the lane refuses rather than picking one.",
+        "recovered": {
+          "vibe": 0
+        },
+        "refusals": {
+          "ambiguous-declaration": 1
+        },
+        "covered": []
+      }
+    },
+    {
+      "name": "written-only",
+      "prompt": "create the module",
+      "hosts": [
+        "vibe"
+      ],
+      "calls": [
+        {
+          "kind": "write",
+          "path": "created.py",
+          "content": "def created():\n    return 1\n"
+        }
+      ],
+      "expect": {
+        "why": "An agent's own write presents no result text, so the lane attempts nothing: the write path of #178 stays where it is, and this session shows Knowledge does not learn from one.",
+        "recovered": {
+          "vibe": 0
+        }
+      }
+    },
+    {
+      "name": "written-echo-synthetic",
+      "prompt": "create the module, and the tool echoes it back",
+      "hosts": [
+        "vibe"
+      ],
+      "synthetic": true,
+      "calls": [
+        {
+          "kind": "write",
+          "path": "echoed.py",
+          "content": "def echoed(value):\n    return value\n",
+          "echo": "path"
+        }
+      ],
+      "expect": {
+        "why": "NOT an observed Vibe payload. The lane's guard is a SHAPE, never a tool's name: `observation._read_result` claims any result naming a path AND carrying content for the host's read reader, and then the lane reads none of it. A write result shaped like that is therefore skipped whole -- nothing is learned from it, and this case says so.",
+        "recovered": {
+          "vibe": 0
+        }
+      }
+    },
+    {
+      "name": "written-echo-textonly-synthetic",
+      "prompt": "create the module, and the tool echoes its text with no path",
+      "hosts": [
+        "vibe"
+      ],
+      "synthetic": true,
+      "calls": [
+        {
+          "kind": "write",
+          "path": "echoed_text.py",
+          "content": "def echoed_text(value):\n    return value\n",
+          "echo": "text"
+        }
+      ],
+      "expect": {
+        "why": "NOT an observed Vibe payload, and the unfavourable half of the pair above: a write result carrying the text but NO path is not the read reader's shape, so the lane treats it like any presented text and -- the hint the call named resolves to a file that declares it whole -- recovers an observation of a file the agent wrote and never read. Nothing in this lane distinguishes writing from reading, which is why #178's write path stays separate.",
+        "recovered": {
+          "vibe": 1
+        }
+      }
+    },
+    {
+      "name": "broken-read",
+      "prompt": "read the module that calls the total",
+      "hosts": [
+        "claude"
+      ],
+      "calls": [
+        {
+          "kind": "read",
+          "path": "broken.py"
+        }
+      ],
+      "expect": {
+        "why": "A complete read of a file Tree-sitter cannot parse: A still proves the WHOLE FILE it observed, which is the ADR 0004 fallback, and B and C prove nothing. The citation table is where that difference is admitted or refused.",
+        "covered": [],
+        "uncovered": [
+          "total"
+        ]
+      }
+    },
+    {
+      "name": "second-file",
+      "prompt": "read what shipping adds to a total",
+      "hosts": [
+        "claude"
+      ],
+      "calls": [
+        {
+          "kind": "read",
+          "path": "pricing.py"
+        }
+      ],
+      "expect": {
+        "why": "A second session reading a second file, so a multi-source citation has two refs from two sessions to cite: the relation a symbol view must keep.",
+        "covered": [
+          "Shipping",
+          "Shipping.fee"
+        ],
+        "uncovered": [
+          "total"
+        ]
+      }
+    }
+  ]
+}

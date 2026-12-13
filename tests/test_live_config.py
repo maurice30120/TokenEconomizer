@@ -10,7 +10,8 @@ import os
 import pytest
 
 from tokeneconomizer import loopguard as guard
-from tokeneconomizer.plugin.config import LiveConfig, load_config, unset_config, write_config
+from tokeneconomizer.plugin.config import (OBSOLETE, LiveConfig, load_config, unset_config,
+                                           write_config)
 from tokeneconomizer.plugin.paths import repo_identity, repo_state_dir
 from tests.test_live_hooks import (GREEN, _first, _turn, env, repo, run_session,  # noqa: F401
                                    stuck_calls, trap_session)
@@ -38,6 +39,22 @@ def test_a_guard_threshold_is_typed_and_range_checked():
     assert not cfg.set("loopguard.no_such_threshold", "3")
     assert cfg.loopguard_thresholds == {"min_turns": 12, "backstop_mult": 2.0}
     assert len(cfg.warnings) == 4
+
+
+def test_the_knowledge_representation_is_an_obsolete_setting_a_file_may_still_name():
+    """Knowledge is symbols only (#192), so `knowledge_variant` is obsolete: an install that still
+    names it -- in a config file, or through `TE_KNOWLEDGE_VARIANT` -- is read without complaint,
+    and there is no field left for a name to select, so nothing a person writes can fold under
+    another representation."""
+    cfg = LiveConfig()
+    assert not hasattr(cfg, "knowledge_variant")
+    assert cfg.set("knowledge_variant", "C")                 # absorbed, not an unknown key
+    assert not cfg.warnings
+    assert "knowledge_variant" in OBSOLETE and "symbols only" in OBSOLETE["knowledge_variant"]
+    # `TE_KNOWLEDGE_VARIANT` is not read either: no name reaches a field that no longer exists, and
+    # an environment that still carries it loads without a complaint.
+    loaded = load_config("/nonexistent", env={"TE_KNOWLEDGE_VARIANT": "C"})
+    assert not hasattr(loaded, "knowledge_variant") and not loaded.warnings
 
 
 def test_set_and_unset_keep_thresholds_in_their_own_object(tmp_path):

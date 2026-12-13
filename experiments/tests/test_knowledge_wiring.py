@@ -17,8 +17,12 @@ What these tests pin, in this order:
   * a finished task's line is in the stream file, ledger and all, before the next one runs.
 """
 import importlib.util
+import io
 import json
 import os
+import sys
+from contextlib import redirect_stdout
+from unittest.mock import patch
 
 import pytest
 
@@ -311,6 +315,23 @@ def _driver():
     return module
 
 
+def test_the_launcher_has_nothing_left_to_select():
+    """Knowledge is symbols only (#192), so there is no representation for a run to name: the
+    config object an arm builds carries no such field, and the launcher publishes no flag that
+    could set one. A campaign's cells are therefore the same pipeline by construction, which is
+    what makes them comparable -- and a flag that silently did nothing would be worse than none."""
+    from tokeneconomizer.config import KnowledgeConfig
+    driver = _driver()
+    assert not hasattr(KnowledgeConfig(), "variant")
+    assert not hasattr(driver, "select_knowledge_variant")
+    with patch.object(sys, "argv", ["run_experiment.py", "--help"]):
+        with pytest.raises(SystemExit), redirect_stdout(io.StringIO()) as printed:
+            driver.main()
+    flags = printed.getvalue()
+    assert "--knowledge-variant" not in flags
+    assert "--knowledge-trust-header" in flags      # the launcher's other Knowledge flag stays
+
+
 def test_the_driver_refuses_a_runner_that_cannot_deliver_the_hook():
     """The hook rides in `run_kwargs`, so a runner that only takes `**run_kwargs` would
     swallow it and run as a baseline wearing the arm's name."""
@@ -389,6 +410,8 @@ def test_a_knowledge_cell_keeps_the_results_format_the_aggregator_reads(tmp_path
     row = json.loads(rows[-1].read_text())
     # the arm's own cadence, as the registry states it (one number for all three learning
     # arms: ticket #74) -- what the row records is what the run used
+    # ... including the representation it folded under (A unless the run named another), so a
+    # cell's row says which A/B/C it is
     assert row["knowledge_config"] == {"enabled": True, "max_cards": 4, "max_tokens": 300,
                                        "propose_every": ARMS["knowledge-only"].cfg()
                                        .knowledge.propose_every}

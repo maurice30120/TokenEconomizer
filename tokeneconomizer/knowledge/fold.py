@@ -11,6 +11,7 @@ runner are handed in by the plugin's call site.
 """
 from ..microskills.distiller import MAX_CANDS, parse_payload
 from ..pricing import runner_effective_or_approx
+from .stage import Knowledge
 
 # The hosts whose tool-call seam reads a session well enough to fold Knowledge from it; the
 # same set the plugin's injection path supports. Vibe's session is its unified projection:
@@ -32,7 +33,6 @@ def fold_knowledge(ctx, adapter, transcript, session_id, runner_for=None, import
         return None
     from ..microskills import distiller
     from . import capture
-    from .stage import Knowledge
     distiller.PROPOSE_EVERY = ctx.config.microskills_propose_every
     runner = None
     if not imported and shared is None and runner_for is not None:
@@ -43,8 +43,13 @@ def fold_knowledge(ctx, adapter, transcript, session_id, runner_for=None, import
     stage.host = ctx.host.name
     before = stage.opt_tokens
     captures = capture.session_dir(ctx.store, session_id)
+    # What the additive lane recovered from the code this session's tools presented, and what it
+    # refused by name. The lane always runs (`digest.session_unit`), so a host whose results its
+    # own reader answered, and a session recorded before the capture existed, both reach it and
+    # report the named refusal: the key appears whenever the lane attempted anything at all.
+    recovered = {}
     stage.update(trace_path or transcript, iid=session_id, observed_transcript=transcript,
-                 captures=captures, scope=scope)
+                 captures=captures, scope=scope, recovery=recovered)
     stage.save(ctx.mech_dir)
     # Kept on failure: a retried fold still needs them, and only a read-time capture is evidence.
     capture.discard(captures)
@@ -55,6 +60,10 @@ def fold_knowledge(ctx, adapter, transcript, session_id, runner_for=None, import
     # with `shared`, the shared row carries both kinds' counts instead.
     if stage.rejected is not None:
         row["rejected"] = dict(stage.rejected)
+    # Additive, and only when the lane attempted something: an install without it, and a session
+    # whose results the host's own reader answered, write exactly the row they wrote before.
+    if recovered:
+        row["recovered"] = recovered
     return row
 
 

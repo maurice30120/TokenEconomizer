@@ -137,6 +137,10 @@ class KnowledgeConfig:
     `InjectionConfig`: in the plugin Knowledge ticks on `microskills_propose_every` (default
     3), and an arm that ran micro-skills at a different cadence would otherwise move
     Knowledge's cadence with it, which the two knowledge arms must not do.
+
+    There is no representation to select (#192): the stage folds and proves symbols only, so a
+    harness that wanted another granularity has nothing to name and this object offers nothing to
+    name it with -- no field, and no launcher flag that could set one.
     """
     enabled: bool = False
     max_cards: int = 4

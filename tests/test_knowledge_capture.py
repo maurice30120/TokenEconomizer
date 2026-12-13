@@ -461,3 +461,228 @@ def test_a_vibe_read_is_captured_from_the_tool_s_own_structured_result(tmp_path)
         "symbols": {"target": symbol_proof(root, "source.py", data, "target")}}}
     directory = Path(session_dir(store, "s1"))
     assert [p.name for p in directory.iterdir()] == ["index.json"]
+
+
+# ---- what a result no reader has a shape for presented --------------------------------------
+"""A shell's `stdout`, a viewer's `content`: the text is captured at the instant it is returned.
+
+The hook locates the text in a hinted file AS THAT FILE STANDS THEN -- the only instant at which
+the two can be compared -- and keeps the window it covers and, for every declaration that window
+crosses, the range it occupies and the proof over its own tokens. Only metadata is kept: at the
+fold, several results of one version cover a declaration between them from those stored ranges,
+and the file's later state is read by nobody.
+"""
+import hashlib
+
+import pytest
+
+from tokeneconomizer.knowledge import capture as capture_module
+from tokeneconomizer.knowledge.capture import (MAX_CAPTURES, load, record, refusals, session_dir)
+from tokeneconomizer.knowledge.proof import symbol_proof
+from tokeneconomizer.plugin.hosts import Vibe
+from tokeneconomizer.plugin.store import Store
+
+# Three declarations, so a window can hold exactly one of them: `beta` is lines 9 to 12.
+PRESENTED_SOURCE = ("import os\n"
+                    "\n"
+                    "\n"
+                    "def alpha(value):\n"
+                    "    \"\"\"First.\"\"\"\n"
+                    "    return value + 1\n"
+                    "\n"
+                    "\n"
+                    "def beta(value):\n"
+                    "    \"\"\"Second, and the one this lane learns.\"\"\"\n"
+                    "    total = value * 2\n"
+                    "    return total\n"
+                    "\n"
+                    "\n"
+                    "def gamma(value):\n"
+                    "    \"\"\"Third.\"\"\"\n"
+                    "    return value - 1\n")
+
+PRESENTED_BETA = ("def beta(value):\n"
+                  "    \"\"\"Second, and the one this lane learns.\"\"\"\n"
+                  "    total = value * 2\n"
+                  "    return total")
+
+
+def presented_root(tmp_path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "source.py").write_text(PRESENTED_SOURCE)
+    return root
+
+
+def shell_payload(command, stdout, call_id="call_1", status="success", **fields):
+    """The `post_tool` payload Vibe 3.2.1's hook receives for one shell call, as measured: the
+    shell's own structured result under `tool_output`, the call's arguments under `tool_input`."""
+    structured = {"command": command, "returncode": 0, "stderr": "", "stdout": stdout,
+                  "timed_out": False, "was_truncated": False}
+    structured.update(fields)
+    native = {"hook_event_name": "post_tool", "session_id": "s1",
+              "tool_name": "file_system.bash", "tool_call_id": call_id,
+              "tool_input": {"command": command, "timeout_seconds": 120},
+              "tool_status": status, "tool_output": structured}
+    return Vibe().prepare(native, {})
+
+
+def capture_of(tmp_path, payload, scope=None, store=None, sid="s1", host="vibe"):
+    """The captures and the refusals one payload left, through the hook's own `record`."""
+    store = store or Store(str(tmp_path / "state"))
+    ctx = SimpleNamespace(repo=SimpleNamespace(root=str(tmp_path / "repo")))
+    record(store, sid, ctx, payload, scope=scope, host=host)
+    directory = session_dir(store, sid)
+    return load(directory), refusals(directory)
+
+
+def test_a_shell_result_is_captured_as_the_window_it_printed_and_what_it_crossed(tmp_path):
+    """The lane's tracer: no reader knows a shell's result, and the declaration its `stdout`
+    showed whole is captured with the proof over its own tokens and the range it occupies -- the
+    window is the bytes' own (`beta` starts at line 9), and the trailing newline a printer adds
+    is not part of it."""
+    root = presented_root(tmp_path)
+    data = (root / "source.py").read_bytes()
+    captured, refused = capture_of(tmp_path, shell_payload("sed -n '9,12p' source.py",
+                                                           PRESENTED_BETA + "\n"))
+    assert refused == {}
+    assert captured == {"call_1": {
+        "tool_use_id": "call_1", "path": "source.py",
+        "version": hashlib.sha256(data).hexdigest(),
+        "offset": 9, "lines": 4, "total_lines": 17,
+        "result": hashlib.sha256((PRESENTED_BETA + "\n").encode("utf-8")).hexdigest(),
+        "symbols": {"beta": symbol_proof(root, "source.py", data, "beta")},
+        "declarations": {"beta": {"offset": 9, "lines": 4}}}}
+    # metadata only: the one index file, and never a copy of the text or of the file
+    assert [p.name for p in Path(session_dir(store_of(tmp_path), "s1")).iterdir()] == ["index.json"]
+
+
+def store_of(tmp_path):
+    return Store(str(tmp_path / "state"))
+
+
+def test_a_window_inside_a_declaration_records_the_declaration_it_crossed(tmp_path):
+    """A window that stops mid-declaration is no observation by itself, and the capture says so
+    by recording the range the whole declaration occupies: the fold can then ask whether the
+    windows of ONE version covered it between them, and never asks the file."""
+    root = presented_root(tmp_path)
+    data = (root / "source.py").read_bytes()
+    captured, refused = capture_of(tmp_path, shell_payload("sed -n '11,12p' source.py",
+                                                           "    total = value * 2\n"
+                                                           "    return total\n"))
+    assert refused == {}
+    entry = captured["call_1"]
+    assert (entry["offset"], entry["lines"], entry["total_lines"]) == (11, 2, 17)
+    assert entry["declarations"] == {"beta": {"offset": 9, "lines": 4}}
+    assert entry["symbols"] == {"beta": symbol_proof(root, "source.py", data, "beta")}
+
+
+def test_a_window_showing_two_declarations_is_one_entry_listing_both(tmp_path):
+    """One tool result is one capture entry, however many declarations its text shows: each
+    keeps its own range and its own proof, and the window is the union it really printed."""
+    root = presented_root(tmp_path)
+    data = (root / "source.py").read_bytes()
+    printed = "\n".join(PRESENTED_SOURCE.split("\n")[8:16]) + "\n"     # beta and gamma
+    captured, refused = capture_of(tmp_path, shell_payload("sed -n '9,16p' source.py", printed))
+    assert refused == {}
+    entry = captured["call_1"]
+    assert (entry["offset"], entry["lines"]) == (9, 8)
+    assert entry["declarations"] == {"beta": {"offset": 9, "lines": 4},
+                                    "gamma": {"offset": 15, "lines": 3}}
+    assert entry["symbols"] == {name: symbol_proof(root, "source.py", data, name)
+                                for name in ("beta", "gamma")}
+
+
+def test_a_text_the_file_does_not_hold_is_captured_as_its_reason(tmp_path):
+    """The instant is the whole point: a print of a version the file no longer holds, a numbered
+    print and a line a printer wrapped locate nowhere, and the capture keeps the named reason
+    for each result instead of an observation the fold would have to guess at."""
+    presented_root(tmp_path)
+    for printed, reason in ((PRESENTED_BETA.replace("value * 2", "value * 3") + "\n",
+                             "text-not-in-file"),
+                            ("9:def beta(value):\n10:    return 1\n", "text-not-in-file")):
+        captured, refused = capture_of(tmp_path, shell_payload("sed -n '9,12p' source.py", printed))
+        assert captured == {} and refused == {"call_1": reason}
+
+
+def test_a_text_two_files_carry_or_one_declared_twice_designates_nothing(tmp_path):
+    """An identity the instant cannot settle is refused by name: two files carrying the same
+    block leave no version to prove, and a name the file declares twice proves nothing."""
+    twin = "def beta(value):\n    return value * 2"
+    root = presented_root(tmp_path)
+    (root / "a.py").write_text(f"{twin}\n")
+    (root / "b.py").write_text(f"{twin}\n")
+    captured, refused = capture_of(tmp_path, shell_payload("cat a.py b.py", twin + "\n"))
+    assert captured == {} and refused == {"call_1": "ambiguous-declaration"}
+    (root / "twin.py").write_text(f"{twin}\n\n\n{twin}\n")
+    captured, refused = capture_of(tmp_path, shell_payload("sed -n '1,2p' twin.py", twin + "\n"))
+    assert captured == {} and refused == {"call_1": "ambiguous-declaration"}
+
+
+def test_a_result_that_names_no_file_or_no_attested_one_is_refused_by_name(tmp_path):
+    """Nothing is searched for: a result with no path-like token to look at, and one naming a
+    path outside every root the caller attests, are their own named reasons."""
+    from tokeneconomizer.knowledge.provenance import Scope
+    root = presented_root(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "source.py").write_text(PRESENTED_SOURCE)
+    captured, refused = capture_of(tmp_path, shell_payload("echo", PRESENTED_BETA + "\n"))
+    assert captured == {} and refused == {"call_1": "no-path-hint"}
+    captured, refused = capture_of(tmp_path, shell_payload(
+        f"cat {outside / 'source.py'}", PRESENTED_BETA + "\n", call_id="call_2"),
+        scope=Scope(root))
+    assert captured == {} and refused["call_2"] == "unattested-path"
+
+
+def test_a_window_outside_every_declaration_is_refused_and_cost_no_parse(tmp_path, monkeypatch):
+    """The hook's cost is the bound the docstring states: only a file the text really locates in
+    is parsed. A window over a file's imports locates, crosses no declaration and is refused --
+    and a text that locates nowhere is refused without Tree-sitter running at all."""
+    presented_root(tmp_path)
+    parsed = []
+    original = capture_module.crossed_symbols
+
+    def spy(*args, **kwargs):
+        parsed.append(args[1])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(capture_module, "crossed_symbols", spy)
+    captured, refused = capture_of(tmp_path, shell_payload("head -1 source.py", "import os\n"))
+    assert captured == {} and refused == {"call_1": "outside-declaration"}
+    assert parsed == ["source.py"]
+    parsed.clear()
+    captured, refused = capture_of(tmp_path, shell_payload("cat source.py", "nothing of it\n",
+                                                           call_id="call_2"))
+    assert captured == {} and refused["call_2"] == "text-not-in-file"
+    assert parsed == []
+
+
+def test_a_read_result_is_the_reader_s_however_the_capture_answers(tmp_path):
+    """A result naming a file and returning its text is the read reader's, and the lane never
+    revisits what a reader answers for: the read is captured by its own shape, with the window and
+    the proofs its counters describe, and no presented window is added for it."""
+    root = presented_root(tmp_path)
+    data = (root / "source.py").read_bytes()
+    captured, refused = capture_of(tmp_path, vibe_payload(root, offset=8, lines=4, call_id="r1"))
+    assert refused == {}
+    assert "declarations" not in captured["r1"]
+    assert (captured["r1"]["offset"], captured["r1"]["lines"]) == (9, 4)
+    assert captured["r1"]["symbols"] == {"beta": symbol_proof(root, "source.py", data, "beta")}
+
+
+def test_the_occurrences_a_result_did_not_name_are_bounded_and_never_crowd_out_a_window(tmp_path):
+    """A session's captures are the evidence and its refusals are diagnostics: the two lists are
+    bounded apart, so a session full of printed text that located nowhere still captures the one
+    window that did, and a replayed hook statement about a call is never replaced."""
+    presented_root(tmp_path)
+    store = store_of(tmp_path)
+    for number in range(MAX_CAPTURES + 3):
+        capture_of(tmp_path, shell_payload("cat source.py", f"nothing {number}\n",
+                                           call_id=f"n{number}"), store=store)
+    directory = session_dir(store, "s1")
+    assert len(refusals(directory)) == MAX_CAPTURES and load(directory) == {}
+    capture_of(tmp_path, shell_payload("sed -n '9,12p' source.py", PRESENTED_BETA + "\n"),
+               store=store)
+    assert sorted(load(session_dir(store, "s1"))) == ["call_1"]
+    assert len(refusals(directory)) == MAX_CAPTURES

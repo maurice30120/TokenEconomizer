@@ -1,11 +1,15 @@
 """Knowledge's own commands: `te knowledge`, and its `forget` / `unforget`.
 
-The package owns what the three commands do; the native CLI keeps the registration, the
-mechanisms lock and the exit codes, and hands in the repository's identity and the mechanisms'
+The package owns what the commands do; the native CLI keeps the registration, the mechanisms
+lock and the exit codes, and hands in the repository's identity and the mechanisms'
 state directory -- never the plugin's runtime objects, which this package never imports. The
 native `te microskills` shows the Facts alone: Knowledge's entries are inspected and forgotten
 here. `te status` keeps Knowledge's summary row (`status_row`), which an install without
 Knowledge shows too, with `enabled` false.
+
+The A/B/C measurement that used to be the third command is an experiment now
+(`experiments/knowledge_variants.py`): the product has one representation, so a command whose
+subject is the comparison of three has nothing left to compare (#192).
 
 An inspection reads a state Knowledge already has; it creates nothing, and it works with
 Knowledge off, as `te status` does.
@@ -101,6 +105,9 @@ def show(key, workspace, mechanism_dir):
     for fid, fact, forgotten in sorted(entries, key=lambda item: item[0]):
         valid = stage.contract_valid(fact)
         for proof in proofs_of(fact.spec):
+            # A stored entry admitted before Knowledge was symbols-only may still hold the
+            # whole-file fallback ADR 0004 used to allow. Nothing builds one now, so this is a
+            # reading of history -- never an outcome a current admission or delivery produces.
             if proof.get("fallback"):
                 print(f"  fallback {fid}: {proof['fallback']}")
         provenance = fact.spec.get("provenance") or {}

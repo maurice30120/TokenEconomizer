@@ -18,7 +18,7 @@ def test_real_pi_session_recordings(tmp_path):
         transcript = tmp_path / f"{case}.jsonl"
         transcript.write_text((fixtures / f"pi-{case}.jsonl").read_text().replace("__WORKSPACE__", workspace_json(tmp_path)))
         paths = {read["path"] for _position, read in session_reads(transcript, tmp_path)}
-        assert ("source.txt" in paths) == (case == "complete")
+        assert ("source.py" in paths) == (case == "complete")
 
 
 def session(path, root, args, output, *, details=None, failed=False):
@@ -60,11 +60,11 @@ def test_pi_hook_learns_from_recorded_active_sessions(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
     (repo / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
-    (repo / "source.txt").write_text("observed\nsecond\n")
-    (repo / "support.txt").write_text("support\n")
+    (repo / "source.py").write_text("def observed(): return 1\n")
+    (repo / "support.py").write_text("def support(): return 0\n")
     env = {"TOKENECONOMIZER_HOME": str(tmp_path / "home"), "TE_FOLD_SYNC": "1", "TE_KNOWLEDGE": "on", "TE_MICROSKILLS": "off", "TE_TOOLPRUNE": "off", "TE_LOOPGUARD": "off"}
     candidate = {"id": "k", "claim": "Pi observation",
-                 "sources": [{"ref": "s1/0.0"}],
+                 "sources": [{"ref": "s1/0.0", "symbol": "observed"}],
                  "detector": {"scope": "pytest", "confirm": "passed"}}
     monkeypatch.setattr(sidecall, "runner_for", lambda *a, **kw: lambda *a: (json.dumps({"facts": [candidate]}), 0))
     counts = []
@@ -76,15 +76,15 @@ def test_pi_hook_learns_from_recorded_active_sessions(tmp_path, monkeypatch):
         transcript = tmp_path / f"s{i}.jsonl"
         transcript.write_text((fixtures / "pi-complete.jsonl").read_text().replace("__WORKSPACE__", workspace_json(repo)))
         with transcript.open("a") as f:
-            f.write("\n" + json.dumps({"type": "message", "id": "x", "parentId": "474c3ba4", "message": {"role": "assistant", "content": [{"type": "toolCall", "id": "other", "name": "read", "arguments": {"path": "support.txt"}}]}}))
-            f.write("\n" + json.dumps({"type": "message", "id": "y", "parentId": "x", "message": {"role": "toolResult", "toolCallId": "other", "toolName": "read", "isError": False, "content": [{"type": "text", "text": "support\n"}]}}))
+            f.write("\n" + json.dumps({"type": "message", "id": "x", "parentId": "474c3ba4", "message": {"role": "assistant", "content": [{"type": "toolCall", "id": "other", "name": "read", "arguments": {"path": "support.py"}}]}}))
+            f.write("\n" + json.dumps({"type": "message", "id": "y", "parentId": "x", "message": {"role": "toolResult", "toolCallId": "other", "toolName": "read", "isError": False, "content": [{"type": "text", "text": "def support(): return 0\n"}]}}))
             f.write("\n" + json.dumps({"type": "message", "id": "c", "parentId": "y", "message": {"role": "assistant", "content": [{"type": "toolCall", "id": "t", "name": "bash", "arguments": {"command": "pytest"}}]}}))
             f.write("\n" + json.dumps({"type": "message", "id": "d", "parentId": "c", "message": {"role": "toolResult", "toolCallId": "t", "toolName": "bash", "isError": False, "content": [{"type": "text", "text": "passed"}]}}))
         run_session(env, str(repo), f"s{i}", str(transcript), host="pi")
         stage = Knowledge.load(ctx.repo.key, ctx.mech_dir)
         stage.workspace = repo
         # A call naming the covered file is the only way the card reaches a context.
-        mentions = [(s, p, match_strength("cat source.txt", s, k), k)
+        mentions = [(s, p, match_strength("cat source.py", s, k), k)
                     for s, p, k in stage.nameable()]
         counts.append((len(stage.facts),
                       int("Pi observation" in stage.selection(mentions=mentions)[0])))
@@ -92,12 +92,12 @@ def test_pi_hook_learns_from_recorded_active_sessions(tmp_path, monkeypatch):
     assert counts == [(0, 0), (1, 1), (1, 1), (1, 1), (1, 1)]
     start = {"hook_event_name": "SessionStart", "source": "startup", "session_id": "next", "cwd": str(repo)}
     assert call(env, start, host="pi") == {}     # no Knowledge at session start
-    payload = dict(start, hook_event_name="UserPromptSubmit", prompt="explain source.txt")
+    payload = dict(start, hook_event_name="UserPromptSubmit", prompt="explain source.py")
     assert call(env, payload, host="pi") == {}   # none after a prompt either
     assert call(env, dict(payload, session_id="other", prompt="rename widget"), host="pi") == {}
     # A read of the covered file: the extension sends it as a steering message after the result.
     read = {"hook_event_name": "PostToolUse", "session_id": "read", "cwd": str(repo), "tool_name": "read",
-            "tool_input": {"path": "source.txt"}, "tool_response": {"content": "observed\nsecond\n", "isError": False}}
+            "tool_input": {"path": "source.py"}, "tool_response": {"content": "def observed(): return 1\n", "isError": False}}
     assert call(env, dict(read, tool_response={"content": "read failed", "isError": True}),
                 host="pi") == {}
     assert "Pi observation" in call(env, read, host="pi")["hookSpecificOutput"]["additionalContext"]
@@ -115,10 +115,10 @@ def test_pi_hook_learns_from_recorded_active_sessions(tmp_path, monkeypatch):
         return cli.main(["--host", "pi", "--cwd", str(repo), "knowledge", action, fid])
     assert command("forget") == 0
     assert "Pi observation" not in json.dumps(call(env, dict(read, session_id="forgotten"), host="pi"))
-    (repo / "source.txt").unlink()
+    (repo / "source.py").unlink()
     assert command("unforget") == 0
     assert "Pi observation" not in json.dumps(call(env, dict(read, session_id="later"), host="pi"))
-    (repo / "source.txt").write_text("observed\nsecond\n")
+    (repo / "source.py").write_text("def observed(): return 1\n")
     assert "Pi observation" in json.dumps(call(env, dict(read, session_id="restored"), host="pi"))
 
 
@@ -573,16 +573,16 @@ def test_a_recorded_pi_request_opens_the_first_session(tmp_path):
     transcript = tmp_path / "complete.jsonl"
     transcript.write_text((fixtures / "pi-complete.jsonl").read_text()
                           .replace("__WORKSPACE__", workspace_json(tmp_path)))
-    (tmp_path / "source.txt").write_text("observed\nsecond\n")
+    (tmp_path / "source.py").write_text("def observed(): return 1\n")
     stage = Knowledge("repo")
     stage.workspace, stage.host = tmp_path, "pi"
     stage.update(transcript, iid="s0")
     view = pi_digest(stage)
     # The recording's own `system` message opens nothing; its one real prompt opens a sequence.
     assert [(s["id"], work_sequences(s), s["refs"]) for s in view["sessions"]] == [
-        ("s0/0", [(0, "Read source.txt and finish.", ["s0/0.0"])], ["s0/0.0"])]
+        ("s0/0", [(0, "Read source.py and finish.", ["s0/0.0"])], ["s0/0.0"])]
     assert [(e["refs"], e["path"], len(e["version"])) for e in view["excerpts"]] == [
-        (["s0/0.0"], "source.txt", 12)]
+        (["s0/0.0"], "source.py", 12)]
     # What the agent said after that read is shown next to it.
     assert [(c["text"], c["refs"]) for c in view["comments"]] == [("Done.", ["s0/0.0"])]
 
@@ -763,7 +763,7 @@ def test_a_repeat_of_a_read_only_adds_its_ref(tmp_path):
     stage.update(path, iid="s0", captures=captures)
     (entry,) = pi_digest(stage)["excerpts"]
     assert entry["refs"] == ["s0/0.0", "s0/0.1", "s0/0.2"]
-    assert entry["text"] == SOURCE.decode() and "observed_lines" not in entry
+    assert entry["text"] == SOURCE.decode().rstrip("\n") and "observed_lines" not in entry
 
 
 def test_a_complete_read_of_one_version_subsumes_a_partial_read_of_it(tmp_path):
@@ -785,7 +785,7 @@ def test_a_complete_read_of_one_version_subsumes_a_partial_read_of_it(tmp_path):
     (entry,) = pi_digest(stage)["excerpts"]
     assert entry["refs"] == ["s0/0.0", "s1/0.0"]
     assert entry["counts"] == {"reads": 2, "sessions": 2}
-    assert entry["text"] == SOURCE.decode() and "observed_lines" not in entry
+    assert entry["text"] == SOURCE.decode().rstrip("\n") and "observed_lines" not in entry
     assert stage._admit({"id": "k", "claim": "alpha returns one",
                          "sources": [{"ref": "s0/0.0", "symbol": "alpha"}],
                          "detector": {"scope": "pytest", "confirm": "passed"}}) == (
@@ -918,7 +918,7 @@ def test_a_comment_survives_the_whole_file_read_that_subsumes_its_read(tmp_path)
     stage.update(path, iid="s0", captures=captures)
     (entry,) = pi_digest(stage)["excerpts"]
     assert entry["refs"] == ["s0/0.0", "s0/0.1"]
-    assert entry["text"] == SOURCE.decode() and "observed_lines" not in entry
+    assert entry["text"] == SOURCE.decode().rstrip("\n") and "observed_lines" not in entry
     assert comments(stage) == [("alpha returns one", ["s0/0.0"], 1)]
 
 

@@ -44,7 +44,7 @@ from ..trace.copilot import copilot_prompts, copilot_replies
 from ..trace.pi import pi_prompts, pi_replies
 from ..trace.vibe import vibe_prompts, vibe_replies
 from .observation import reads, records
-from .proof import resolve_symbol
+from .proof import declarations_of, outermost, resolve_symbol
 from .provenance import Scope
 
 SESSIONS = 8         # sessions in the digest, newest by their newest message emission time
@@ -52,8 +52,8 @@ BUDGET = 16_000      # characters of observations one session retains; its messa
 MESSAGE_CAP = 2_000  # characters of a user message kept as its work sequence's context
 VERSION_CHARS = 12   # how much of a version the proposer is shown
 
-
-def session_unit(transcript, root, iid, host="claude", captures=None, scope=None):
+def session_unit(transcript, root, iid, host="claude", captures=None, scope=None,
+                 recovery=None, measures=None):
     """One finished session as one digest unit, or None when it logged no real user message.
 
     `transcript` is what the agent logged and `root` the checkout the session runs in;
@@ -68,17 +68,31 @@ def session_unit(transcript, root, iid, host="claude", captures=None, scope=None
     before the first real message belongs to no sequence and is dropped. A comment belongs to
     the reads of the last call series that returned reads: its text is attached before that
     reply's own calls close the series, so the text a host writes beside the next call still
-    belongs to the results before it (see `_attach`). The unit is ordered by the emission time
-    of the session's newest datable message. Its refs keep the `session/sequence.rank` form
+    belongs to the results before it (see `_attach`). A declaration the recovery lane assembled
+    from several results is one read that answers at every piece's place, so a comment written
+    beside a later piece is about it too, and the first piece's place is where it stands in the
+    session's read order. The unit is ordered by the emission time of the session's newest
+    datable message. Its refs keep the `session/sequence.rank` form
     (`s<iid>/<sequence>.<rank>`), with the rank counted inside the work sequence the read
     belongs to.
+
+    `recovery` is handed to `reads`, which is where the additive lane reports what it recovered
+    and refused; the caller that surfaces diagnostics passes a dict, every other caller passes
+    nothing and the lane records nothing.
+
+    `measures` is an optional dict a caller that measures a fold reports into (the #188
+    experiment, `experiments/knowledge_variants.py`): how many reads the session made, how many
+    units they became,
+    how many of those the budget retained, the refs it evicted and the characters it charged.
+    Retention is unchanged by it -- `_retain` keeps a prefix, and what it dropped is what follows
+    the last unit it kept.
     """
     events = records(transcript, host)
     prompts = sorted(_prompts(events, host), key=lambda prompt: prompt[0])
     if not prompts:
         return None
     found = reads(events, root, host=host, captures=captures,
-                  scope=scope if scope is not None else Scope(root))
+                  scope=scope if scope is not None else Scope(root), recovery=recovery)
     replies = sorted(_replies(events, host), key=lambda reply: reply[0])
     dated = [emitted for _position, emitted, _text in prompts if emitted is not None]
     session = {"id": f"{iid}/0", "session": iid, "emitted": max(dated, default=None),
@@ -87,9 +101,12 @@ def session_unit(transcript, root, iid, host="claude", captures=None, scope=None
                "units": []}
     stream = ([(position, "prompt", None) for position, _emitted, _text in prompts]
               + [(position, "reply", (calls, text)) for position, calls, text in replies]
-              + [(position, "read", read) for position, read in found])
+              + [(position, "read", read) for position, read in found]
+              + [(span, "span", position) for position, read in found
+                 for span in (read.get("positions") or ())[1:]])
     opened, upcoming, series = -1, 0, []
     observed = [[] for _sequence in session["sequences"]]
+    placed = {}
     for position, kind, payload in sorted(stream, key=lambda item: item[0]):
         while upcoming < len(prompts) and prompts[upcoming][0] < position:
             opened, upcoming = upcoming, upcoming + 1
@@ -98,16 +115,30 @@ def session_unit(transcript, root, iid, host="claude", captures=None, scope=None
         elif opened >= 0 and kind == "reply":
             calls, text = payload
             if text.strip() and series:
-                _attach(iid, session["sequences"][opened], observed[opened], position, text,
-                        series)
+                _attach(iid, session["sequences"], observed, position, text, series)
             if calls:
                 series = []
-        elif opened >= 0:
+        elif opened >= 0 and kind == "read":
             observed[opened].append(payload)
-            series.append(len(observed[opened]) - 1)
+            placed[position] = (opened, len(observed[opened]) - 1)
+            series.append(placed[position])
+        elif opened >= 0 and kind == "span" and payload in placed:
+            # A piece of a declaration several results assembled: the one read they became
+            # already stands where its first piece was returned, and it answers here too, so
+            # what the agent wrote beside this result is about that read (`_assembled` in
+            # `observation`). A span whose read is not placed -- a folded one the walk dropped
+            # -- is no read of this session and owns nothing.
+            series.append(placed[payload])
     candidates = [unit for sequence, mine in zip(session["sequences"], observed)
                   for unit in _candidates(iid, sequence, mine)]
-    session["units"] = _retain(_consolidate(candidates))
+    units = _consolidate(candidates)
+    session["units"] = _retain(units)
+    if measures is not None:
+        measures.update({"reads": len(candidates), "units": len(units),
+                         "retained": len(session["units"]),
+                         "evicted": [ref for unit in units[len(session["units"]):]
+                                     for ref in unit["refs"]],
+                         "charged": sum(unit_chars(unit) for unit in session["units"])})
     return session
 
 
@@ -203,6 +234,14 @@ def _merge(existing, unit):
     start, last = _span(unit)
     if start >= end or first >= last:
         return None
+    if len(existing["observed"]["reads"]) > 1 or len(unit["observed"]["reads"]) > 1:
+        # A unit several fragments assembled keeps disjoint ranges, so the lines it holds are not
+        # one contiguous window: it merges only with a unit carrying the same text, which is the
+        # same code and adds only its ref and what was said about it. Interleaving two different
+        # rangings would misreport the lines this unit keeps, and the disk fills no gap.
+        if existing.get("content") != unit.get("content"):
+            return None
+        return dict(existing, refs=refs, **_said(existing, unit))
     kept = _lines(existing)
     for number, text in _lines(unit).items():
         kept.setdefault(number, text)
@@ -269,19 +308,24 @@ def _candidates(session_id, sequence, found):
     return candidates
 
 
-def _attach(session_id, sequence, found, position, text, ranks):
-    """Attach one visible comment to the reads its call series returned: `ranks` are those reads'
-    ranks in their sequence, and each becomes a ref the comment is about. The last read of the
-    series owns the record, so the budget counts the text once and `_merge` keeps it with the
-    unit that read became: a comment rides on a read, not on a unit, so consolidation cannot lose
-    it.
+def _attach(session_id, sequences, observed, position, text, series):
+    """Attach one visible comment to the reads its call series returned.
+
+    `series` are those reads as `(work sequence, rank there)` pairs, in the order the series met
+    them, and each becomes a ref the comment is about. A pair may name an earlier or a later work
+    sequence than the reply itself: a read several results assembled is one read that stands
+    where its first piece was returned and answers at every piece, so the text the agent wrote
+    beside a later piece is about it (`observation._assembled`). The last read of the series owns
+    the record, so the budget counts the text once and `_merge` keeps it with the unit that read
+    became: a comment rides on a read, not on a unit, so consolidation cannot lose it.
     """
     refs = []
-    for rank in ranks:
-        ref = _ref(session_id, sequence, rank)
+    for sequence, rank in series:
+        ref = _ref(session_id, sequences[sequence], rank)
         if ref not in refs:
             refs.append(ref)
-    found[ranks[-1]].setdefault("comments", []).append(
+    sequence, rank = series[-1]
+    observed[sequence][rank].setdefault("comments", []).append(
         {"text": text, "refs": refs, "position": position})
 
 
@@ -344,17 +388,36 @@ def _refs(members):
     return [ref for refs in by_session.values() for ref in sorted(refs, key=_read_rank)]
 
 
+def _declared(path, content):
+    """What a catalogue entry shows of a complete read: the declarations it holds, under the
+    qualified names they are cited by, and the source of the outermost ones -- never the file.
+
+    A file whose declarations cannot be read shows no code at all and keeps its ref, so citing it
+    is refused by name (`symbol-unresolvable` for the symbol it names, `symbol-needed` for none):
+    rendering the file's text instead would invite a citation no proof ever backs.
+    """
+    declarations, _reason = declarations_of(path, content.encode("utf-8"))
+    return {"symbols": [declaration["symbol"] for declaration in declarations],
+            "text": "\n\n".join(entry["content"] for entry in outermost(declarations))}
+
+
 def _entry(members):
     """One catalogue entry: the code of one path on one compatible version, however many reads
-    and sessions observed it, with the refs of every one of them."""
+    and sessions observed it, with the refs of every one of them.
+
+    A complete read is shown as the declarations it holds (`_declared`), never as the file it
+    observed: a symbol is the unit of evidence, so the entry presents what a citation can prove
+    and never which unit was retained or what its ref is.
+    """
     path, version = members[0][1]["path"], _version(members[0][1])
     refs = _refs(members)
     counts = {"reads": len(refs),
               "sessions": len(dict.fromkeys(s["session"] for s, _unit in members))}
     whole = next((unit for _session, unit in members if not unit.get("partial")), None)
     if whole is not None:
-        return {"path": path, "version": version[:VERSION_CHARS], "refs": refs,
-                "counts": counts, "text": whole["content"]}
+        entry = {"path": path, "version": version[:VERSION_CHARS], "refs": refs,
+                 "counts": counts}
+        return dict(entry, **_declared(path, whole.get("content") or ""))
     fragments = _fragments(members)
     entry = {"path": path, "version": version[:VERSION_CHARS], "refs": refs, "counts": counts}
     if len(fragments) == 1:
@@ -369,7 +432,8 @@ def _catalogue(shown):
     compatible version, in first-appearance order, session then read.
 
     The same code appears once and keeps every ref, in read order, so a proposal still names the
-    read and the session it means and each ref resolves to the observation it was taken from.
+    read and the session it means and each ref resolves to the observation it was taken from. The
+    entry is the only place what is shown is chosen: never which unit is kept.
     """
     groups = {}
     for session, unit in shown:
@@ -455,7 +519,12 @@ def _crossed_name(symbols, symbol):
 
 
 class Digest:
-    """The rolling window of finished sessions, kept with the Knowledge state."""
+    """The rolling window of finished sessions, kept with the Knowledge state.
+
+    The window holds the observations a session retained and renders them as a symbols-only
+    catalogue: what it shows and what `evidence` will prove are the same for every installation,
+    because there is one representation and no setting selects another.
+    """
 
     def __init__(self, sessions=()):
         self.sessions = [session for session in sessions if isinstance(session, dict)]
@@ -522,10 +591,20 @@ class Digest:
         ref never answers through a sibling fragment of the same entry. A complete read proves
         the declaration its `symbol` designates, under the qualified form the code names it by; a
         name the file does not declare (`symbol-absent`) or several declarations answer to
-        (`symbol-ambiguous`) proves nothing and falls back to nothing, while declarations that
-        cannot be read at all -- no grammar, no parser, a file that does not parse -- keep the
-        whole-file proof with its fallback record. The proof is returned unverified:
-        `Knowledge._admit` checks it again (`stale-proof`).
+        (`symbol-ambiguous`) proves nothing and falls back to nothing.
+
+        No proof is ever a file's and none ever falls back, on any read: the granularity ADR 0004
+        now fixes permanently. A declaration that cannot be read at all -- no grammar, no parser, a
+        file that does not parse -- is refused `symbol-unresolvable` by its own name, and a source
+        that names no symbol is `symbol-needed`. That is why a ref whose entry the catalogue could
+        show no declaration of is still shown: the refusal then names what is missing instead of
+        hiding it behind `out-of-digest`. The proof is returned unverified: `Knowledge._admit`
+        checks it again (`stale-proof`).
+
+        An entry admitted before this granularity was settled may still carry a whole-file proof,
+        and one it carries still verifies: `proof.verify_proof`'s file branch and
+        `distiller.CONTRACT_FIELDS["file"]` stay for that stored stock, which is never migrated.
+        What no longer exists is *building* a new one here.
         """
         units = [(session["session"], unit) for session in self.sessions
                  for unit in session["units"]
@@ -551,12 +630,12 @@ class Digest:
                              if isinstance(content, str) else (None, "symbol-unresolvable"))
             if reason is None:
                 return dict(proof), session, origin, None
-            if reason != "symbol-unresolvable":
-                return None, None, None, reason
-            return dict(unit["proof"], kind="file",
-                        fallback={"symbol": symbol, "reason": "symbol-unresolvable"}), \
-                session, origin, None
-        return dict(unit["proof"]), session, origin, None
+            # A declaration that cannot be read at all is refused by its own name, never stood in
+            # for by the file it sits in: the whole-file proof of a fallback admitted a claim about
+            # a declaration the observation never showed, and it refused on any edit anywhere in
+            # the file. ADR 0004's granularity is this, and it is the only one there is.
+            return None, None, None, reason
+        return None, None, None, "symbol-needed"
 
     def state(self):
         """The digest as the Knowledge state stores it, under its own key."""

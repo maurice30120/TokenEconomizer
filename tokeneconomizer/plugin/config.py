@@ -119,7 +119,6 @@ LOOPGUARD = ("off", "nudge", "stop")
 REPOMAP = ("off", "on", "start")
 MODES = ("auto", "interactive", "headless")
 AGGR = ("conservative", "default", "aggressive")
-
 # What `on` turns each mechanism to, and the words read as on / off.
 ON_VALUE = {"microskills": "envfacts+distiller", "toolprune": "auto", "loopguard": "nudge",
             "repomap": "on"}
@@ -155,6 +154,9 @@ OBSOLETE = {
     "knowledge_startup_share": "Knowledge is given only after a tool call, so no share is "
                                "reserved at startup: every conversation has the whole "
                                "`knowledge_max_cards` and `knowledge_max_tokens` allowance",
+    "knowledge_variant": "Knowledge folds and proves symbols only: a declaration is the unit of "
+                         "evidence, on every host, so there is no representation to select and "
+                         "`TE_KNOWLEDGE_VARIANT` is read as this same obsolete name",
 }
 
 # The loop guard's thresholds a person may pin (`loopguard.<name>=<value>`), with their type

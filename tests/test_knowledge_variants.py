@@ -43,13 +43,29 @@ def knowledge_on(env):
                 TE_TOOLPRUNE="off")
 
 
+# The declaration each digest ref of these fixtures stands on: `source.py` declares
+# `observed`, the `support.py` read beside it declares `support`. A complete read proves its
+# declarations, so a source naming none is refused `symbol-needed` and no card is learned.
+SYMBOLS = {"s0/0.0": "observed", "s0/0.1": "support", "s1/0.0": "observed",
+           "s2/0.0": "observed", "s3/0.0": "observed"}
+
+
 def candidate(refs=("s0/0.0",), fid="k", claim="Source is observed", injection=None,
-              detector=None):
+              detector=None, symbols=SYMBOLS):
     """A proposal as the proposer writes one: the id it names, its description, and the digest
-    refs it stands on -- no proof, which the engine builds from those refs."""
+    refs it stands on -- no proof, which the engine builds from those refs.
+
+    Each source names the declaration it is about, looked up in `symbols`.
+    """
+    sources = []
+    for ref in refs:
+        source = {"ref": ref} if isinstance(ref, str) else dict(ref)
+        if isinstance(ref, str) and ref in symbols:
+            source["symbol"] = symbols[ref]
+        sources.append(source)
     return {"id": fid, "claim": claim,
             "injection": claim if injection is None else injection,
-            "sources": [{"ref": ref} if isinstance(ref, str) else dict(ref) for ref in refs],
+            "sources": sources,
             "detector": {"kind": "proof"} if detector is None else detector}
 
 
@@ -62,9 +78,9 @@ def ids_and_claims(stage):
 def test_a_revision_on_the_same_proofs_keeps_its_identity_whatever_the_citation_order(tmp_path):
     """The same contract stays one entry: two sources cited the other way round are the same
     contract, so the revision keeps the identity it was asked to revise."""
-    (tmp_path / "source.txt").write_text("observed\n")
-    (tmp_path / "support.txt").write_text("support\n")
-    stage = observed_stage(tmp_path, names=("source.txt", "support.txt"))
+    (tmp_path / "source.py").write_text("def observed(): return 1\n")
+    (tmp_path / "support.py").write_text("def support(): return 0\n")
+    stage = observed_stage(tmp_path, names=("source.py", "support.py"))
     both = ("s0/0.0", "s0/0.1")
     assert stage._admit(candidate(refs=both)) == (True, "admitted")
     (fid,) = stage.facts
@@ -76,7 +92,7 @@ def test_a_revision_on_the_same_proofs_keeps_its_identity_whatever_the_citation_
     assert (fact.spec["rev"], fact.claim) == (2, "Source and support are observed")
     # The stored proofs are the new citation order: what made them one contract is the set, not
     # the list.
-    assert [proof["path"] for proof in fact.spec["proof"]] == ["support.txt", "source.txt"]
+    assert [proof["path"] for proof in fact.spec["proof"]] == ["support.py", "source.py"]
 
 
 def test_a_revision_whose_proofs_differ_becomes_a_variant_and_keeps_the_original(tmp_path):
@@ -84,14 +100,14 @@ def test_a_revision_whose_proofs_differ_becomes_a_variant_and_keeps_the_original
     checkout that learned it still verifies is left exactly as it was, and the new contract gets
     an identity of its own. Each is delivered where its own version of the code holds, and
     returning to that version brings its card back with both entries still stored."""
-    (tmp_path / "source.txt").write_text("observed\n")
+    (tmp_path / "source.py").write_text("def observed(): return 1\n")
     stage = observed_stage(tmp_path)
     assert stage._admit(candidate()) == (True, "admitted")
     (fid,) = stage.facts
     first = json.dumps(stage.facts[fid].spec["proof"], sort_keys=True)
 
-    (tmp_path / "source.txt").write_text("changed\n")
-    fold_session(stage, tmp_path, 1, ("source.txt",))
+    (tmp_path / "source.py").write_text("def observed(): return 2\n")
+    fold_session(stage, tmp_path, 1, ("source.py",))
     assert stage._admit(candidate(refs=("s1/0.0",), fid=fid)) == (True, "variant")
 
     assert len(stage.facts) == 2
@@ -102,33 +118,40 @@ def test_a_revision_whose_proofs_differ_becomes_a_variant_and_keeps_the_original
     assert variant.claim == stage.facts[fid].claim == "Source is observed"
 
     # Masked, never merged: each entry covers the file where its own version holds.
-    assert [fact.id for fact, _ in stage.covering("source.txt")] == [variant.id]
-    (tmp_path / "source.txt").write_text("observed\n")
-    assert [fact.id for fact, _ in stage.covering("source.txt")] == [fid]
+    assert [fact.id for fact, _ in stage.covering("source.py")] == [variant.id]
+    (tmp_path / "source.py").write_text("def observed(): return 1\n")
+    assert [fact.id for fact, _ in stage.covering("source.py")] == [fid]
     assert len(stage.facts) == 2
 
 
 @pytest.mark.skipif(not HAS_PYTHON_GRAMMAR, reason="no grammar for .py on this install")
-def test_a_file_proof_and_a_symbol_proof_of_one_read_are_two_contracts(tmp_path):
-    """A whole-file proof and a declaration's proof are different evidence about the same bytes:
-    revising one into the other is a variant, so the file-level entry stays as it was."""
+def test_two_proofs_of_one_read_are_two_contracts(tmp_path):
+    """One read can prove more than one declaration -- the method and the class holding it --
+    and the two proofs are different evidence about the same bytes: revising one into the other
+    is a variant, so the entry the first stands on stays exactly as it was.
+
+    A whole-file proof used to be the other side of this comparison; no read builds one any
+    more, so the comparison is between two declarations of one observation.
+    """
     stage = symbols_stage(tmp_path)
-    assert stage._admit(candidate(claim="The store reads one value")) == (True, "admitted")
+    assert stage._admit(candidate(claim="The store reads one value", symbols=SYMBOLS,
+                                  refs=({"ref": "s0/0.0", "symbol": "read"},))) == (
+        True, "admitted")
     (fid,) = stage.facts
 
-    assert stage._admit(candidate(refs=({"ref": "s0/0.0", "symbol": "read"},), fid=fid,
+    assert stage._admit(candidate(refs=({"ref": "s0/0.0", "symbol": "Store"},), fid=fid,
                                   claim="The store reads one value")) == (True, "variant")
     assert len(stage.facts) == 2
-    kinds = sorted(proof.get("kind") or "file" for fact in stage.facts.values()
-                   for proof in fact.spec["proof"])
-    assert kinds == ["file", "symbol"]
+    symbols = sorted(proof["symbol"] for fact in stage.facts.values()
+                     for proof in fact.spec["proof"])
+    assert symbols == ["Store", "Store.read"]
 
 
 # ---- no exact duplicate --------------------------------------------------------------------
 def test_an_identical_description_on_equivalent_proofs_is_refused_as_a_duplicate(tmp_path):
     """One mechanism on one version of the code is one entry, whichever id and wording a
     proposal arrives under: the case and the surrounding spaces of a description say nothing."""
-    (tmp_path / "source.txt").write_text("observed\n")
+    (tmp_path / "source.py").write_text("def observed(): return 1\n")
     stage = observed_stage(tmp_path)
     assert stage._admit(candidate()) == (True, "admitted")
     (fid,) = stage.facts
@@ -149,13 +172,13 @@ def test_the_same_description_on_other_proofs_may_vary_and_two_mechanisms_may_sh
     """Duplication is judged on description AND contract together: another version of the code
     may carry the same description, and two distinct mechanisms may stand on the same proofs --
     neither is a duplicate, and neither is merged."""
-    (tmp_path / "source.txt").write_text("observed\n")
+    (tmp_path / "source.py").write_text("def observed(): return 1\n")
     stage = observed_stage(tmp_path)
     assert stage._admit(candidate()) == (True, "admitted")
 
     # Another version of the code, and no id to revise: a second entry, not a duplicate.
-    (tmp_path / "source.txt").write_text("changed\n")
-    fold_session(stage, tmp_path, 1, ("source.txt",))
+    (tmp_path / "source.py").write_text("def observed(): return 2\n")
+    fold_session(stage, tmp_path, 1, ("source.py",))
     assert stage._admit(candidate(refs=("s1/0.0",), fid="fresh")) == (True, "admitted")
     assert sorted(claim for _id, claim in ids_and_claims(stage)) == ["Source is observed"] * 2
     assert len({key for key, _claim in ids_and_claims(stage)}) == 2
@@ -174,7 +197,7 @@ def test_the_proposer_catalogue_holds_every_locally_valid_knowledge_without_the_
     """The proposer reads the whole catalogue, not what fits in one delivery: six entries while a
     conversation may be given four. An entry this checkout's code no longer holds is masked from
     that catalogue, as it is masked from delivery, and kept in the stock."""
-    (tmp_path / "source.txt").write_text("observed\n")
+    (tmp_path / "source.py").write_text("def observed(): return 1\n")
     stage = observed_stage(tmp_path)
     claims = [f"Mechanism {n} reads the source" for n in range(6)]
     for n, claim in enumerate(claims):
@@ -188,11 +211,11 @@ def test_the_proposer_catalogue_holds_every_locally_valid_knowledge_without_the_
                for (fid, claim) in ids_and_claims(stage))
 
     # Masked, not erased: the code moves, the proposer is offered nothing, the stock keeps all 6.
-    (tmp_path / "source.txt").write_text("changed\n")
+    (tmp_path / "source.py").write_text("def observed(): return 2\n")
     assert stage.proposer_catalogue() == []
     assert len(stage.facts) == 6
     assert claims[0] not in stage._proposal_prompt()
-    (tmp_path / "source.txt").write_text("observed\n")
+    (tmp_path / "source.py").write_text("def observed(): return 1\n")
     assert len(stage.proposer_catalogue()) == 6
 
 
@@ -200,12 +223,12 @@ def test_the_proposer_catalogue_holds_every_locally_valid_knowledge_without_the_
 def test_both_variants_survive_a_save_and_a_reload(tmp_path):
     """A variant is written beside the entry it varies, not over it: a stock reloaded from disk
     holds both contracts, each with its own identity and proofs."""
-    (tmp_path / "source.txt").write_text("observed\n")
+    (tmp_path / "source.py").write_text("def observed(): return 1\n")
     stage = observed_stage(tmp_path)
     assert stage._admit(candidate()) == (True, "admitted")
     (fid,) = stage.facts
-    (tmp_path / "source.txt").write_text("changed\n")
-    fold_session(stage, tmp_path, 1, ("source.txt",))
+    (tmp_path / "source.py").write_text("def observed(): return 2\n")
+    fold_session(stage, tmp_path, 1, ("source.py",))
     assert stage._admit(candidate(refs=("s1/0.0",), fid=fid)) == (True, "variant")
     stage.save(tmp_path)
 
@@ -243,8 +266,8 @@ def test_a_variant_learned_in_another_checkout_never_erases_the_one_the_first_ho
         """Does the call naming the file receive exactly one card?"""
         return cards(enabled_cfg, root, sid).count("Source is observed")
 
-    (a / "source.txt").write_text("observed\n")
-    (b / "source.txt").write_text("observed\n")
+    (a / "source.py").write_text("def observed(): return 1\n")
+    (b / "source.py").write_text("def observed(): return 1\n")
     plant("Source is observed", "s0/0.0")
     for sid in ("s0", "s1"):
         read_session(enabled, a, tmp_path, sid)
@@ -256,7 +279,7 @@ def test_a_variant_learned_in_another_checkout_never_erases_the_one_the_first_ho
     (first,) = stock.facts
     learned = json.dumps(stock.facts[first].spec, sort_keys=True)
     # The second checkout moved on; what it can ground is another contract of the same mechanism.
-    (b / "source.txt").write_text("changed\n")
+    (b / "source.py").write_text("def observed(): return 2\n")
     plant("Source is observed", "s2/0.0", fid=first)
     for sid in ("s2", "s3"):
         read_session(enabled, b, tmp_path, sid)
@@ -273,16 +296,16 @@ def test_a_variant_learned_in_another_checkout_never_erases_the_one_the_first_ho
     assert once(enabled, b, "b-differs") == 1
     stock = Knowledge.load(ctx.repo.key, ctx.mech_dir)
     stock.workspace = b
-    assert [fact.id for fact, _ in stock.covering("source.txt")] == [variant]
+    assert [fact.id for fact, _ in stock.covering("source.py")] == [variant]
     stock.workspace = a
-    assert [fact.id for fact, _ in stock.covering("source.txt")] == [first]
+    assert [fact.id for fact, _ in stock.covering("source.py")] == [first]
 
     # Coming back to the version the first entry proves erases nothing.
-    (b / "source.txt").write_text("observed\n")
+    (b / "source.py").write_text("def observed(): return 1\n")
     assert once(enabled, b, "b-back") == 1
     stock = Knowledge.load(ctx.repo.key, ctx.mech_dir)
     stock.workspace = b
-    assert [fact.id for fact, _ in stock.covering("source.txt")] == [first]
+    assert [fact.id for fact, _ in stock.covering("source.py")] == [first]
     assert len(stock.facts) == 2
 
 
@@ -297,7 +320,7 @@ def test_two_checkouts_learning_at_once_lose_nothing(knowledge_on, repo, tmp_pat
     a = Path(repo)
     b = other_checkout(tmp_path)
     for root in (a, b):
-        (root / "source.txt").write_text("observed\n")
+        (root / "source.py").write_text("def observed(): return 1\n")
     # One session each, and one proposer answer per thread: no model is ever called.
     answers = {"variant-a": ("Alpha is observed", "s0/0.0"),
                "variant-b": ("Beta is observed", "s1/0.0")}
