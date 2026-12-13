@@ -5,8 +5,10 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from .capture import MAX_CAPTURE_BYTES, load as load_captures, proven_body, vibe_window
-from .proof import file_proof, match_declaration, match_fragments
+from .capture import (hints, input_texts, load as load_captures, presented_text, proven_body,
+                      proven_window, read_shape, refusals as load_refusals, result_fingerprint,
+                      vibe_window)
+from .proof import file_proof
 from .provenance import Scope
 
 
@@ -85,15 +87,20 @@ def reads(events, root, host="claude", captures=None, scope=None, recovery=None,
     pipeline is the readers' own, unchanged, and the lane is the collection step of the C
     representation alone (`digest.VARIANTS`, `digest.session_unit`).
 
+    `captures` is the session's capture directory, where the hook kept what it proved at the
+    instant each result was returned (`capture.record`): the lane reads those records and never the
+    files they were taken from, so a result no capture answered for recovers nothing, by name.
+
     `recovery` is an optional dict the additive lane reports itself into -- the observations it
-    recovered, how many of them were one block and how many an assembly of pieces, and the tool
-    results it refused by name -- for a caller that surfaces diagnostics. It is left untouched
-    when the lane does not run, and when it runs and no lane attempted anything, so "nothing was
-    presented" stays distinguishable from "presented and refused".
+    recovered, how many of them one window covered alone and how many the windows of one version
+    covered between them, and the tool results it refused by name -- for a caller that surfaces
+    diagnostics. It is left untouched when the lane does not run, and when it runs and no lane
+    attempted anything, so "nothing was presented" stays distinguishable from "presented and
+    refused".
 
     A read the lane assembled from several results also names them under `positions`, the tool
-    results whose fragments it stands for: what the agent wrote between those results is about
-    this one read, and the digest attaches it there (`digest.session_unit`).
+    results whose windows it stands for: what the agent wrote between those results is about this
+    one read, and the digest attaches it there (`digest.session_unit`).
 
     Nothing is capped here: the digest needs every read in order and applies its own
     per-session budget.
@@ -108,7 +115,7 @@ def reads(events, root, host="claude", captures=None, scope=None, recovery=None,
     if lane:
         try:
             recovered, record = _recovered(events, host, scope,
-                                          {position for position, _read in found})
+                                          {position for position, _read in found}, captures)
         except (OSError, UnicodeError, ValueError, TypeError, KeyError, IndexError,
                 AttributeError):
             recovered, record = [], None
@@ -443,290 +450,81 @@ def _copilot_window_of(args, text):
 
 
 # ---- the recovery lane: the code the conversation presented, whatever the tool was ----------
-
-# A path-like token in a call's text. It is a search hint and never a proof, and nothing here
-# parses a shell command: the scanner sees characters, so a quoted argument, a redirect and an
-# operator are just more text.
-_HINT = re.compile(r"[A-Za-z0-9_@+.\-/]+")
-HINTS = 32          # hints one tool result may name; the lane opens at most this many files
-_HINT_CHARS = 256   # longer than any path a repository holds
-
-
-def _hints(*texts):
-    """The path-like tokens these texts carry, deduplicated and bounded, in the order they
-    appear.
-
-    A token must look like a path -- a separator or an extension -- to cost a filesystem
-    lookup, and the declaration's own text is what decides once a file is opened, so a token
-    that names nothing costs one failed lookup and proves nothing.
-    """
-    out = []
-    for text in texts:
-        if not isinstance(text, str):
-            continue
-        for token in _HINT.findall(text):
-            token = token.rstrip(".")
-            if (not 3 <= len(token) <= _HINT_CHARS or token.endswith("/")
-                    or ("/" not in token and "." not in token)):
-                continue
-            if token not in out:
-                out.append(token)
-            if len(out) >= HINTS:
-                return out
-    return out
+#
+# The code a tool showed is evidence only through the capture taken at the instant the result was
+# returned (#190): the hook located that text in a hinted file as the file stood THEN, and kept the
+# window and the declarations it crossed, with the proof of each over its own tokens. So the lane
+# reads the session's captures, never the disk: it checks that the transcript's result is the one
+# the capture fingerprinted, that the capture's root is one the caller attests, and it assembles
+# the declarations the stored windows of ONE version covered between them. A session whose results
+# were recorded before this lane existed has no captures, and recovers nothing by name
+# (`capture-missing`): the fold never goes looking for the text in a file that may have moved.
 
 
-def _input_texts(value, depth=0):
-    """Every string one call's input carries, bounded: the arguments a tool was given, whatever
-    shape they have. They are search hints like the output's, and they prove nothing."""
-    if depth > 4:
-        return []
-    if isinstance(value, str):
-        return [value]
-    if isinstance(value, dict):
-        return [text for key in list(value)[:32] for text in _input_texts(value[key], depth + 1)]
-    if isinstance(value, (list, tuple)):
-        return [text for item in list(value)[:32] for text in _input_texts(item, depth + 1)]
-    return []
-
-
-def _presented(data):
-    """The text a tool result put in front of the model, or None when it presented none.
-
-    Vibe's own results carry code under `content` (a file tool) or under `stdout` (a shell).
-    Which tool it was is never asked: a result of another shape, or one that shows no code at
-    all, is simply nothing to match against.
-    """
-    if not isinstance(data, dict):
-        return None
-    for key in ("content", "stdout"):
-        value = data.get(key)
-        if isinstance(value, str) and value.strip():
-            return value
-    return None
-
-
-def _read_result(data):
-    """Whether the host's own read reader answers for this result: it names a file and returns
-    its text.
-
-    Those results are the reader's, however it answered. A window it refused stays refused --
-    only a capture taken when the read returned proves a window against the file's bytes at that
-    instant -- so the lane reads none of them again, and a session the reference path already
-    decides on yields exactly the observations it yielded before. Vibe's reader recognises a read
-    by this shape and never by the tool's name, so the lane loses no tool independence by staying
-    out of it: what the lane adds are the shapes no reader handles at all.
-    """
-    return (isinstance(data, dict) and isinstance(data.get("content"), str)
-            and isinstance(data.get("path"), str))
-
-
-def _candidates_of(scope, hint):
-    """The paths one hint may name: itself when it is absolute, otherwise that relative path
-    under each root the caller attests."""
-    if os.path.isabs(hint):
-        return [hint]
-    return [os.path.join(root, hint) for root in scope.roots]
-
-
-def _declared(scope, text, hints):
-    """The declarations of an attested root whose source is exactly this text, as
-    `(origin, path, declaration)` triples, with the named reasons the hinted files answered with
-    none, and `(origin, path)` for each file that could carry the text as a FRAGMENT of one of
-    its declarations.
-
-    The hints locate candidates and nothing else: a file the hints do not name is never opened,
-    so the lane cannot grow a search of its own, and a text that no hinted file declares whole is
-    no observation at all -- unless it is a piece of a declaration, which is not a refusal but a
-    question only several results together can answer (see `_assembled`). A hint that names no
-    file at all is no refusal either -- printed code is full of dotted tokens that look like paths,
-    and counting them would bury the reasons a maintainer reads.
-    """
-    matches, reasons, seen, pieces = [], Counter(), set(), []
-    for hint in hints:
-        for target in _candidates_of(scope, hint):
-            real = os.path.realpath(target)
-            if real in seen:
-                continue
-            seen.add(real)
-            origin = scope.origin(real)
-            if origin is None:
-                # Another repository, a path outside every attested root, a nested checkout: the
-                # caller never attested it, so its code is no evidence of this one.
-                reasons["unattested-path"] += 1
-                continue
-            try:
-                size = os.path.getsize(real)
-            except OSError:
-                continue    # the hint names no file: code is full of tokens that look like paths
-            if size > MAX_CAPTURE_BYTES:
-                reasons["unreadable-file"] += 1
-                continue
-            try:
-                data = Path(real).read_bytes()
-            except OSError:
-                reasons["unreadable-file"] += 1
-                continue
-            path = os.path.relpath(real, origin)
-            declaration, reason = match_declaration(origin, path, text, data)
-            if reason is None:
-                matches.append((origin, path, declaration))
-            elif reason == "partial-declaration":
-                pieces.append((origin, path))
-            else:
-                reasons[reason] += 1
-    return matches, reasons, pieces
-
-
-def _recovered_read(scope, text, origin, path, declaration, positions=None):
-    """One recovered observation: the declaration the result presented, in the partial shape a
-    captured window already has -- so it is retained, charged and cited like any other partial
-    unit, and it proves only the symbol it names, never the file.
-
-    Its `content` is the declaration's own source, the lines its window states, without the
-    blank lines a printer put around them: the digest merges partial units by line number, so
-    the text it keeps must be the lines it says it kept.
-
-    A declaration several results assembled states every fragment's range in `observed` and
-    names `positions`, the tool results those fragments came from: what the agent wrote between
-    those results is about the one read they became, so the digest attaches it there
-    (`digest.session_unit`). The read itself stands at the first of them, so the ref it takes
-    follows the read order and not the moment its last piece happened to arrive.
-    """
-    found = _read(scope, origin, path, {
-        "partial": True, "version": declaration["version"], "excerpt": text[:2000],
-        "content": declaration["content"], "symbols": declaration["symbols"],
-        "observed": declaration["observed"]})
-    if positions:
-        found["positions"] = list(positions)
-    return found
-
-
-def _assembled(scope, candidates):
-    """The observations this session's complementary fragments assemble, and the named reasons
-    they were refused: `([(position, read)], reasons)`.
-
-    `candidates` are `(position, text, [(origin, path)])` in read order: the presented texts no
-    hinted file declares whole, and the files that could carry each as a piece. The pieces are
-    gathered per path and per root, so the fragments of one assembly are those of ONE file in ONE
-    checkout: `proof.match_fragments` locates each piece in the file's current version, keeps it
-    only when every place it occurs lies inside one and the same declaration, and reports
-    `uncovered-line` for a declaration one of their lines does not cover. Nothing here fills a
-    gap, and a lone fragment assembles nothing.
-
-    Two boundaries the caller cannot see from inside one file. A path whose pieces land in two
-    attested roots is `cross-root` and assembles nothing -- a proof is relative to the root it
-    was read in, and the session cannot say which checkout the agent looked at -- and a fragment
-    that contributes to two assemblies of this session designates neither, so both are refused
-    `ambiguous-declaration`, exactly as two files declaring the same text whole designate
-    neither. The comments the agent wrote between the results it read are the digest's to attach
-    (`digest.session_unit`): nothing here is ever evidence of coverage.
-    """
-    groups, order = {}, []
-    for position, text, files in candidates:
-        for origin, path in files:
-            key = (origin, path)
-            if key not in groups:
-                groups[key] = []
-                order.append(key)
-            groups[key].append((position, text))
-    origins = {}
-    for origin, path in order:
-        origins.setdefault(path, set()).add(origin)
-    mixed = {path for path, roots in origins.items() if len(roots) > 1}
-    refused = Counter()
-    if mixed:
-        refused["cross-root"] = len(mixed)
-    assemblies = []
-    for key in order:
-        if key[1] in mixed:
-            continue
-        found, reasons = match_fragments(key[0], key[1],
-                                         [text for _position, text in groups[key]])
-        refused.update(reasons)
-        assemblies += [(key, declaration, used) for declaration, used in found]
-    holders = {}
-    for number, (key, _declaration, used) in enumerate(assemblies):
-        for index in used:
-            holders.setdefault(groups[key][index][1], set()).add(number)
-    shared = {text for text, numbers in holders.items() if len(numbers) > 1}
-    if shared:
-        refused["ambiguous-declaration"] += len(shared)
-    reads = []
-    for key, declaration, used in assemblies:
-        texts = [groups[key][index][1] for index in sorted(used)]
-        if any(text in shared for text in texts):
-            continue
-        positions = sorted(groups[key][index][0] for index in used)
-        reads.append((positions[0], _recovered_read(scope, "\n".join(texts), *key, declaration,
-                                                   positions=positions)))
-    return reads, refused
-
-
-def _recovered(events, host, scope, claimed):
+def _recovered(events, host, scope, claimed, captures):
     """The observations the recovery lane adds for this host, and its own record of what it
     refused: `([], None)` when no lane for this host attempted anything.
 
     A host's own reader answers for the tool results it recognises, `claimed` being the positions
-    of the reads it produced and `_read_result` the shape it answers for even when its answer is
-    "no": this lane reads neither again, so a session the reference path already decides on
-    yields exactly the observations it yielded before. Everything else is a candidate, and the
-    tool's NAME decides nothing -- a shell, another agent's viewer and any result of a shape no
-    reader handles are one case. What decides is the text: a candidate is an observation only
-    when the code its result presented is, byte for byte, ONE whole declaration of a file of an
-    attested root, exactly as that declaration stands there now -- or when the pieces the session
-    presented assemble one (`_assembled`).
+    of the reads it produced and `read_shape` the shape it answers for even when its answer is
+    "no": this lane reads neither again, so a session the reference path already decides on yields
+    exactly the observations it yielded before. Everything else is a candidate, and the tool's
+    NAME decides nothing -- a shell, another agent's viewer and any result of a shape no reader
+    handles are one case. What decides is the capture the hook took when that result was returned:
+    a candidate is an observation only when its text is the one captured, the capture's root is
+    attested, and the stored windows cover one whole declaration.
 
     The record is `{"observations": n, "whole": w, "assembled": a, "fragments": f, "refused":
-    {reason: count}}`: how many observations the lane added, how many of them were a declaration
-    read in one block, how many were assembled from pieces, how many pieces it weighed at all,
-    and one named reason per refusal. The two kinds are counted apart so neither can hide behind
-    the other. The reasons are `unattested-output` (the host did not settle the call as a success,
-    or its text is not the file's bytes -- a replacement character means the rendering was
-    lossy), `truncated-output` (the tool says it cut the output or timed out, so no declaration
-    can be trusted whole), `no-path-hint` (no path-like token to look at), `unattested-path` (a
-    hint that names code outside every root the caller attests), `cross-root` (one path whose
-    pieces land in two attested checkouts), and the matchers' own -- `unsupported-language`,
-    `unreadable-file`, `unparsed-file`, `no-declaration`, `ambiguous-declaration`,
-    `fragment-elsewhere` (a piece no line of this version of the file holds) and `uncovered-line`
-    (a declaration one line of which no piece covered). `partial-declaration` is nobody's reason
-    here: it is the question the pieces answer. A lane that cannot read a recording recovers
-    nothing and reports nothing: the host reader's observations remain the session's evidence,
-    and this lane is only ever additive to them.
+    {reason: count}}`: how many observations the lane added, how many of them one window covered
+    alone, how many the windows of one version covered between them, how many windows were weighed
+    as pieces at all, and one named reason per refusal. The two kinds are counted apart so neither
+    can hide behind the other. `unattested-output` (the host did not settle the call as a success,
+    or its text is not the file's bytes -- a replacement character means the rendering was lossy)
+    and `truncated-output` (the tool says it cut the output or timed out) are the transcript's own
+    facts, so they are named without a capture; `no-path-hint` is the capture's own, a result with
+    no path-like token to look at. `capture-missing` (the session was recorded before this lane,
+    or the hook skipped the result), `capture-fingerprint-mismatch` (the transcript's text is not
+    the one captured) and `capture-root-unattested` (the capture was taken in a checkout the
+    caller does not attest) are the three ways a capture proves nothing here. The rest are the
+    capture's own, reported as the hook recorded them: `unsupported-language`, `unreadable-file`,
+    `unparsed-file`, `no-declaration`, `outside-declaration`, `text-not-in-file`,
+    `ambiguous-declaration`, `unattested-path`; and the assembly adds `cross-root` (one path whose
+    windows land in two attested checkouts) and `uncovered-line` (a declaration one line of which
+    no stored window of its version covered). `partial-declaration` is nobody's reason here: it is
+    the question the windows answer.
 
-    Its limits, so that nothing here over-claims. The lane reads the session being folded and
-    the files the checkout holds NOW: it cannot re-read an earlier session's code, because the
-    digest keeps the units a fold retained and the read-time captures are discarded once a fold
-    succeeds -- a declaration learned earlier is evidence through the digest unit it became,
-    never through this lane. A harness validates at the cycle's own moment: the workspace it
-    attests is the `scope` the fold hands in, so a file reset after the attempt matches nothing.
-    And because a recovery is a partial unit, its proof is a symbol: no language, no parse or no
-    declaration means no observation, never a fallback to the file.
+    Its limits, so that nothing here over-claims. The lane reads the session being folded and the
+    captures the hook left for it: it cannot re-read an earlier session's code, because the
+    captures are discarded once a fold succeeds -- a declaration learned earlier is evidence
+    through the digest unit it became, never through this lane. And because a recovery is a
+    partial unit, its proof is a symbol: no language, no parse, no declaration or no capture means
+    no observation, never a fallback to the file.
     """
     if host != "vibe":
         return [], None
     try:
-        return _vibe_recovered(events, scope, claimed)
+        captured = load_captures(captures) if captures else {}
+        missed = load_refusals(captures) if captures else {}
+        return _vibe_recovered(events, scope, claimed, captured, missed)
     except (OSError, UnicodeError, ValueError, TypeError, KeyError, IndexError, AttributeError):
         return [], None
 
 
-def _vibe_recovered(events, scope, claimed):
-    """One Vibe session's unclaimed tool effects, as the observations the text they presented
-    earns.
+def _vibe_recovered(events, scope, claimed, captured, missed):
+    """One Vibe session's unclaimed tool effects, as the observations their read-time captures
+    prove.
 
     The effect is the session's own record of what the tool returned, which is why a rendering a
     hook appended to is never the text read here. `status` and the tool message's `outcome` are
     the host's attestation: a call it did not settle as a success is no evidence, however much
-    code its output shows.
+    code its output shows, and neither is one the tool says it cut.
 
-    A result whose text is one whole declaration of a file of an attested root is an observation
-    on its own. Anything else a hinted file declares none of is a PIECE, kept until the session
-    has been read to its end: the pieces are then assembled per file, so a declaration the
-    conversation saw across several results -- out of order, overlapping, without its signature
-    -- is the same one citable observation as a declaration seen in one block (`_assembled`).
+    What the lane then reads is the capture, by the call's id: its stored result fingerprint must
+    be the transcript's text, its root must be one the caller attests, and its window must still
+    be the lines the text carries (`proven_window`). A result with no capture is named, not looked
+    for -- `missed` is the reason the hook recorded, when it recorded one.
     """
-    found, refused, attempted, whole, pieces = [], Counter(), 0, 0, []
+    found, refused, attempted, windows = [], Counter(), 0, []
     for position, event in enumerate(events):
         if position in claimed:
             continue
@@ -735,11 +533,11 @@ def _vibe_recovered(events, scope, claimed):
             continue
         effect = event.get("effect")
         data = effect.get("structured") if isinstance(effect, dict) else None
-        if _read_result(data):
+        if read_shape(data):
             continue    # the host's read reader answers for this one, whatever it answered
-        text = _presented(data)
+        text = presented_text(data)
         if text is None:
-            continue    # the result presented no text: there is nothing to match
+            continue    # the result presented no text: there is nothing to capture or to read
         attempted += 1
         if (effect.get("status") != "completed" or message.get("outcome") != "success"
                 or "\ufffd" in text):
@@ -748,25 +546,152 @@ def _vibe_recovered(events, scope, claimed):
         if data.get("was_truncated") is True or data.get("timed_out") is True:
             refused["truncated-output"] += 1
             continue
-        hints = _hints(text, *_input_texts(effect.get("input")))
-        if not hints:
+        if not hints(text, *input_texts(effect.get("input"))):
             refused["no-path-hint"] += 1
             continue
-        matches, reasons, files = _declared(scope, text, hints)
-        for reason, count in reasons.items():
-            refused[reason] += count
-        if len(matches) > 1:
-            # Two files carry the same declaration: which one the result showed is not knowable.
-            refused["ambiguous-declaration"] += 1
-        elif matches:
-            found.append((position, _recovered_read(scope, text, *matches[0])))
-            whole += 1
-        elif files:
-            pieces.append((position, text, files))
-    assembled, assembly_reasons = _assembled(scope, pieces)
-    refused.update(assembly_reasons)
-    found += assembled
+        call_id = effect.get("tool_call_id")
+        entry = captured.get(call_id) if isinstance(call_id, str) else None
+        if entry is None:
+            refused[missed.get(call_id) or "capture-missing"] += 1
+            continue
+        if not isinstance(entry.get("result"), str) or result_fingerprint(text) != entry["result"]:
+            refused["capture-fingerprint-mismatch"] += 1
+            continue
+        origin = entry.get("origin") or scope.primary
+        if origin is None or not scope.holds(origin):
+            refused["capture-root-unattested"] += 1
+            continue
+        every = proven_window(entry, text)
+        if every is None:
+            refused["capture-fingerprint-mismatch"] += 1
+            continue
+        windows.append((position, origin, entry, every))
+    reads, whole, assembled, fragments, reasons = _windowed(scope, windows)
+    refused.update(reasons)
+    found += reads
     if not attempted:
         return [], None
-    return found, {"observations": len(found), "whole": whole, "assembled": len(assembled),
-                   "fragments": len(pieces), "refused": dict(refused)}
+    return found, {"observations": len(found), "whole": whole, "assembled": assembled,
+                   "fragments": fragments, "refused": dict(refused)}
+
+
+def _windowed(scope, windows):
+    """The observations the stored windows of one session assemble, and the named reasons they
+    were refused: `([(position, read)], whole, assembled, fragments, reasons)`.
+
+    `windows` are `(position, origin, entry, every)` in read order, `entry` the capture and `every`
+    the lines the transcript's text carries. They are gathered per path, root and VERSION, because
+    a proof names one version of one file: a declaration's stored range is covered -- or not -- by
+    the windows of that same version alone, and another version, root or session never
+    contributes. Coverage is arithmetic over the stored ranges and those lines; nothing here opens
+    a file, and no line nobody saw is ever supplied.
+
+    One declaration covered by one window is what a single result showed; covered by several, it is
+    the same one observation the conversation saw in pieces, and its `observed.reads` lists the
+    ranges that contributed, in file order. Its content is the declaration's own source as those
+    results returned it, so the digest charges and shows it once. A declaration one of whose lines
+    no window covered is `uncovered-line`, and a path whose windows land in two attested checkouts
+    assembles nothing (`cross-root`): a proof is relative to the root it was read in, and the
+    session cannot say which checkout the agent looked at.
+    """
+    found, refused = [], Counter()
+    whole = assembled = fragments = 0
+    groups = {}
+    for position, origin, entry, every in windows:
+        groups.setdefault((origin, entry["path"], entry["version"]), []).append(
+            (position, entry, every))
+    roots = {}
+    for origin, path, _version in groups:
+        roots.setdefault(path, set()).add(origin)
+    mixed = {path for path, seen in roots.items() if len(seen) > 1}
+    if mixed:
+        refused["cross-root"] = len(mixed)
+    for key in groups:
+        if key[1] in mixed:
+            continue
+        members = groups[key]
+        # A window that lists a declaration it does not cover by itself is a piece the assembly
+        # had to weigh, however it ends: what the fold reports is what the read-time capture made
+        # possible, never a proof it retried.
+        for _position, entry, every in members:
+            last = entry["offset"] + len(every) - 1
+            if any(declaration["offset"] < entry["offset"]
+                   or declaration["offset"] + declaration["lines"] - 1 > last
+                   for declaration in (entry.get("declarations") or {}).values()):
+                fragments += 1
+        declared = _declared_ranges(members, refused)
+        for name in sorted(declared, key=lambda name: (declared[name][0]["offset"], name)):
+            observation, multi = _covered(scope, key, name, declared[name], members, refused)
+            if observation is None:
+                continue
+            found.append(observation)
+            if multi:
+                assembled += 1
+            else:
+                whole += 1
+    return found, whole, assembled, fragments, refused
+
+
+def _declared_ranges(members, refused):
+    """The declarations these windows state, by name: `{name: (range, proof)}`.
+
+    Two captures of one version are parses of the same bytes, so they can only agree; one that
+    states another range or another proof for a name this version already stated designates
+    neither, and is refused `ambiguous-declaration` rather than resolved in either's favour.
+    """
+    declared = {}
+    for _position, entry, _every in members:
+        for name, where in (entry.get("declarations") or {}).items():
+            proof = (entry.get("symbols") or {}).get(name)
+            if (not isinstance(where, dict) or not isinstance(proof, dict)
+                    or type(where.get("offset")) is not int or type(where.get("lines")) is not int
+                    or where["offset"] < 1 or where["lines"] < 1):
+                continue
+            known = declared.get(name)
+            if known is None:
+                declared[name] = (where, proof)
+            elif known != (where, proof):
+                declared.pop(name)
+                refused["ambiguous-declaration"] += 1
+    return declared
+
+
+def _covered(scope, key, name, declared, members, refused):
+    """One declaration, as the observation its windows prove -- and whether it took several of
+    them: `((position, read) | None, multi)`.
+
+    The declaration's stored range is what must be covered: every line of it, by a window of this
+    version, in the lines the transcript carries. A missing line is `uncovered-line` and nothing
+    else -- the disk is not asked for it, and no other version's window counts.
+    """
+    where, proof = declared
+    first, last = where["offset"], where["offset"] + where["lines"] - 1
+    origin, path, version = key
+    covered, keeping = {}, []
+    for _position, entry, every in members:
+        window_first, window_last = entry["offset"], entry["offset"] + len(every) - 1
+        if window_last < first or window_first > last:
+            continue
+        keeping.append((_position, entry, every))
+        for number in range(max(window_first, first), min(window_last, last) + 1):
+            covered.setdefault(number, every[number - window_first])
+    if set(covered) != set(range(first, last + 1)):
+        refused["uncovered-line"] += 1
+        return None, False
+    content = "\n".join(covered[number] for number in range(first, last + 1))
+    ranges = sorted({(max(first, entry["offset"]),
+                      min(last, entry["offset"] + len(every) - 1))
+                     for _position, entry, every in keeping})
+    positions = sorted({position for position, _entry, _every in keeping})
+    excerpt = "\n".join(keeping[0][2])[:2000]
+    read = _read(scope, origin, path, {
+        "partial": True, "version": version, "excerpt": excerpt, "content": content,
+        "symbols": {name: proof},
+        "observed": {"reads": [{"offset": first_line, "lines": last_line - first_line + 1}
+                               for first_line, last_line in ranges],
+                     "total_lines": keeping[0][1]["total_lines"]}})
+    if len(positions) > 1:
+        read["positions"] = positions
+    alone = any(entry["offset"] <= first and last <= entry["offset"] + len(every) - 1
+                for _position, entry, every in keeping)
+    return (positions[0], read), not alone

@@ -19,8 +19,8 @@ import json
 from pathlib import Path
 
 from fixtures import unified_session
-from tests.test_knowledge_recovery import (BETA, COMMAND, SOURCE, bash_effect, session_entries,
-                                           stage_of)
+from tests.test_knowledge_recovery import (BETA, COMMAND, SOURCE, bash_effect, hook_captures,
+                                           session_entries, stage_of)
 from tests.test_live_hooks import env, repo, run_session, store_for  # noqa: F401
 
 ENABLED = {"TE_KNOWLEDGE": "on", "TE_MICROSKILLS": "off", "TE_LOOPGUARD": "off",
@@ -371,20 +371,24 @@ def test_the_collection_a_lane_adds_is_the_b_to_c_difference(tmp_path):
     root = tmp_path / "repo"
     root.mkdir()
     (root / "source.py").write_text(SOURCE)
+    effects = [bash_effect("call_1", "sed -n '9,12p' source.py", BETA + "\n")]
     session = unified_session(tmp_path / "vibe", session_entries("sed -n '9,12p' source.py"),
-                              [bash_effect("call_1", "sed -n '9,12p' source.py", BETA + "\n")],
-                              sid="s0")
+                              effects, sid="s0")
+    # the hook captures what the result showed, at the instant it was returned
+    captures = hook_captures(tmp_path, root, effects)
     for variant in ("A", "B"):
         digest = Digest(variant=variant)
-        digest.absorb(session_unit(session, root, "s0", host="vibe", variant=variant))
+        digest.absorb(session_unit(session, root, "s0", host="vibe", captures=captures,
+                                   variant=variant))
         assert digest.retained() is False
         assert digest.view()["excerpts"] == []
     digest = Digest(variant="C")
-    digest.absorb(session_unit(session, root, "s0", host="vibe", variant="C"))
+    digest.absorb(session_unit(session, root, "s0", host="vibe", captures=captures, variant="C"))
     assert digest.retained() is True
     (entry,) = digest.view()["excerpts"]
     assert (entry["path"], entry["symbols"], entry["text"]) == ("source.py", ["beta"], BETA)
-    report = representations(session, root, "s0", host="vibe", repo="acme/widget")["variants"]
+    report = representations(session, root, "s0", host="vibe", captures=captures,
+                             repo="acme/widget")["variants"]
     assert [report[name]["coverage"]["reads"] for name in ("A", "B", "C")] == [0, 0, 1]
     assert report["C"]["coverage"]["fraction"] == 1.0
     assert report["A"]["coverage"]["fraction"] is None

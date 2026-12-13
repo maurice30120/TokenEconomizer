@@ -38,16 +38,29 @@ accepts:
 - Vibe 3.2.1 `file_system.read_file` results: a read whose structured result says it covered the
   file is a file proof, and one that returned a window counts only through its capture, whose
   range is pinned by the file's bytes -- `offset` is zero-based there, and `total_lines`,
-  `next_offset` and `was_truncated` are not trusted for it.
+  `next_offset` and `was_truncated` are not trusted for it;
+- a Vibe 3.2.1 result of a tool no reader has a shape for -- a shell's `stdout`, another agent's
+  viewer -- counts only through its capture too, taken when it returned: the text it showed is
+  located in a file a path-like token names, as that file stands at that instant, and the capture
+  keeps the window and, for every declaration the window crosses, the range it occupies and the
+  proof over its own tokens. A text that locates nowhere, in more than one file, outside every
+  attested root or in a file whose declarations cannot be proved is kept as its named reason
+  (`text-not-in-file`, `ambiguous-declaration`, `unattested-path`, `unsupported-language`,
+  `unparsed-file`, `no-declaration`, `outside-declaration`, `no-path-hint`). The capture costs at
+  most 32 hinted paths, each read whole only up to 8 MiB, and one Tree-sitter pass on the file the
+  text really is a window of.
 
 Failed, lossy, transformed and unverifiable reads are ignored, as is a partial read whose
 capture is missing or no longer agrees with its transcript. Captures are kept per session
-(at most 12 reads and 8 MiB of metadata, expiring after 7 days) and removed after the session
+(at most 12 captures and 8 MiB of metadata, expiring after 7 days) and removed after the session
 is folded: each holds only metadata -- the call, the path, the file version, the observed
 range, the result's fingerprint and the proofs computed at read time -- never a copy of the
 file. They live under `knowledge_captures/<session>-<digest>/` in the store as one
 `index.json`; captures written by the earlier whole-file layout are ignored cleanly. Treat
-that name and layout as a compatibility surface. Several partial reads of one file add up only
+that name and layout as a compatibility surface. The reasons a presented result proved nothing
+are kept in the same document, under `refusals`, bounded by the same 12 apiece: a refusal is a
+diagnostic and a capture is evidence, so a session that printed a lot of text no file holds still
+keeps the window that located. Several partial reads of one file add up only
 when they were captured on the same version of the file; after a change in between, the later
 read stands alone. The captured file itself is never stored in
 the observation or in the persisted Knowledge state, where only the excerpt the model received
@@ -538,7 +551,11 @@ Install the package dependencies to enable symbol parsing.
 The product folds and proves the reference representation, A, and only A. Two strictly symbolic
 ones are implemented beside it for an offline comparison, and nothing selects them: B presents the
 same observed code as declarations only, never as a file, and C is B plus the recovery lane that
-starts from the code a tool actually presented rather than from the tool's name. Under both,
+starts from the code a tool actually presented rather than from the tool's name -- and, since
+#190, from what the read-time capture proved of it rather than from a file the fold re-reads: the
+fold checks the transcript's text against the capture's fingerprint and assembles the declarations
+the windows of one version covered between them, so a file edited after the read changes nothing
+and a session recorded before the capture recovers nothing (`capture-missing`). Under both,
 `evidence` never returns a proof of kind `file` and never a `fallback`: a declaration that cannot
 be analysed is refused `symbol-unresolvable`, and a source that names no declaration is refused
 `symbol-needed`, where A keeps the whole-file proof ADR 0004 decides on. Window, retention, refs,

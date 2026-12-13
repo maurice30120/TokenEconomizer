@@ -57,8 +57,8 @@ and lives in its own package, `tokeneconomizer/knowledge/`:
   read.
 - `observation.py` — complete, byte-preserving file reads recovered from transcripts
   (Claude Code, Pi, Copilot, Vibe), plus the additive lane below.
-- `capture.py` — the metadata and proofs a Pi partial `read` returned, kept at the instant of
-  the read.
+- `capture.py` — what a tool result proved at the instant it returned: the window a partial read
+  or a presented text covers, and the proofs computed then.
 - `proof.py` — file and Tree-sitter symbol contracts.
 - `mentions.py` — what a tool call names (the seam the queue decision, the injection and the
   `files_named` record share).
@@ -73,51 +73,49 @@ and lives in its own package, `tokeneconomizer/knowledge/`:
   the checkouts of that repository share it.
 
 The recovery lane starts from what the conversation presented rather than from the tool's own
-syntax (#185, `observation._recovered`). A settled tool result the host's own reader produced no
-read for is a candidate -- a shell's `stdout`, another agent's viewer -- and it becomes a
-Knowledge Observation only when the code its result showed is, byte for byte, one whole
-declaration of a current file of an Attested Root, as Tree-sitter finds it there
-(`proof.match_declaration`). Leading and trailing blank lines are dropped; nothing else is
-normalised, so a numbered print or a window that stops mid-declaration matches nothing and the
-disk never fills a gap. Path-like tokens in the call's input or in its result are search hints
-only, bounded and deduplicated: no shell command is parsed, and no tool name means "read". Two
-declarations spelled identically, and a declaration whose qualified name the file repeats, are
-ambiguous and refused, never guessed.
+syntax (#185), and it proves it at the instant the result was returned (#190,
+`observation._recovered`). A settled tool result the host's own reader produced no read for is a
+candidate -- a shell's `stdout`, another agent's viewer -- and the PostToolUse hook captures it
+then (`capture.record`): the text it showed is located in a hinted file AS THAT FILE STANDS, and
+the capture keeps the file's version, the window and, for every declaration the window crosses,
+the range it occupies and the proof over its own tokens. Only metadata is kept -- never the text,
+never a copy of the file -- and the cost is bounded: at most `HINTS` hinted paths are looked at,
+each read whole only up to `MAX_CAPTURE_BYTES`, and Tree-sitter runs once, on the one file the text
+really is a window of. Path-like tokens in the call's input or in its result are search hints only:
+no shell command is parsed, and no tool name means "read". A text that locates nowhere, in more
+than one file, outside every attested root or in a file whose declarations cannot be proved is
+stored as its named reason instead (`text-not-in-file`, `ambiguous-declaration`,
+`unattested-path`, `unsupported-language`, `unparsed-file`, `no-declaration`,
+`outside-declaration`), and the refusals live in the same per-session index as the captures,
+bounded apart from them so a session that printed a lot of nothing keeps the window that located.
 
-A declaration the agent saw in complementary pieces -- different tools, different moments -- is
-the same one observation (#186, `proof.match_fragments` and `observation._assembled`). Each piece
-is located as a block of whole lines of the file's current version, so a piece of an older
-version, a numbered print or a wrapped window is `fragment-elsewhere`; every place a piece occurs
-must lie inside one and the same declaration addressed as its innermost one, so a body printed
-without its `def` still designates what it belongs to and a line two declarations share
-designates neither (`ambiguous-declaration`); and the declaration assembles only when the pieces
-cover every one of its lines (`uncovered-line` otherwise). Overlaps are deduplicated rather than
-arbitrated -- two pieces of one line agree by construction, both being lines of this file -- and
-the assembly keeps the declaration's own source, its own symbol proof and the range each piece
-returned, so a ref stays traceable to the fragments actually retained. The pieces are gathered
-per file inside the one session being folded: one path whose pieces land in two attested roots is
-`cross-root`, and a piece that completes a declaration in two files completes neither. One
-assembled declaration is one unit with one ref, taken at the first piece's place in read order, so
-citing its symbol admits it, a lone piece cites nothing and a unit the budget evicts proves
-nothing. What the agent wrote between those pieces reaches the assembled symbol: the digest
-attaches a comment to every read of its call series, and a piece answers at the read the pieces
-became (`digest._attach`), so the assembly is not deaf to a conclusion written beside a later
-fragment. A comment is never coverage: an incomplete assembly stays refused however much was
-said about it.
+The fold reads those captures and never the disk (`observation._windowed`). It checks that the
+transcript's result is the one the capture fingerprinted (`capture.proven_window`, the counterpart
+of `proven_body` for a read) and that the capture's root is one the caller attests
+(`provenance.Scope`), and it gathers the windows per path, root and VERSION. A declaration whose
+stored range is covered by the union of those windows is one observation, whose `observed.reads`
+lists the ranges that contributed -- so a declaration the agent saw in complementary pieces is the
+same one unit, with the declaration's own source and its own symbol proof, and its ref is taken at
+the first piece's place in read order. Nothing assembles across a version, a root or a session: a
+proof names one version of one file, one path whose windows land in two attested roots is
+`cross-root`, and one line no window of the same version covered refuses the assembly
+(`uncovered-line`). The result a reader already answered for is never revisited, a reader's
+refusal included, so the reference path's own observations and refs are exactly what they were.
 
 A recovery is a partial unit, so it proves a symbol and never the file: no grammar for the
-language, no parse, no declaration, an unreadable file, a truncated or unattested result and a
-hint outside every attested root are all named refusals, and none of them falls back to a file
-proof. The observations are kept in the digest state like any other unit, under the same
-16 000-character session budget and the same refs, so a declaration learned earlier is evidence
-through the unit it became: the lane reads only the session it is folding and the files the
-checkout holds now, and it needs no store, lock or model call of its own. The results a reader
-already answers for are never revisited -- a read window the reader refuses stays refused, since
-only a capture taken at read time proves a window against the file's bytes -- so the reference
-path's own observations and refs are exactly what they were. What the lane did is reported
-additively in the fold record's `knowledge.recovered` row, present only when the lane attempted
-something and nowhere else, and it measures apart what it read in one block (`whole`) from what
-it assembled (`assembled`), the pieces it weighed (`fragments`) and the refusals it made by name.
+language, no parse, no declaration, an unreadable file, a truncated or unattested result, a hint
+outside every attested root and a session recorded before this hook existed (`capture-missing`) are
+all named refusals, and none of them falls back to a file proof. The observations are kept in the
+digest state like any other unit, under the same 16 000-character session budget and the same refs,
+so a declaration learned earlier is evidence through the unit it became. The lane needs no store,
+lock, cap, expiry or model call of its own: it is the one `capture.py` already had, and the fold
+discards it once it has taken what it can. What the lane did is reported additively in the fold
+record's `knowledge.recovered` row, present only when the lane attempted something and nowhere
+else, and it measures apart what one window covered (`whole`) from what several covered
+(`assembled`), the windows it weighed as pieces (`fragments`) and the refusals it made by name --
+the hook's own, and the fold's three (`capture-missing`, `capture-fingerprint-mismatch`,
+`capture-root-unattested`). The replayed 36 sessions of #166 were recorded with no such hook, so
+they carry no capture and recover nothing: their replay states an absence, never a gain.
 
 ### The representation variants A, B and C
 
@@ -127,7 +125,7 @@ observations, a complete read proved as the file it observed, the whole-file fal
 0004 decides on, and no recovery lane. B is the same observations in a strictly symbolic
 presentation. C is B plus the recovery lane above. `KnowledgeDistiller.variant` names the
 one a stage folds and proves under (`digest.VARIANTS`, default `A`); nothing in the product
-sets it, so B and C are reachable from a test or a harness alone, and the lane of #185/#186
+sets it, so B and C are reachable from a test or a harness alone, and the lane of #185/#186/#190
 runs only under C. That is what makes A the untouched reference again after those two
 tickets: a fold under A reads no lane, adds no unit and writes the fold row it wrote before
 the lane existed.
