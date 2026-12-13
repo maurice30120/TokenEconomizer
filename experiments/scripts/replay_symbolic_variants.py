@@ -71,6 +71,7 @@ import time
 import tracemalloc
 from collections import Counter
 from contextlib import redirect_stdout
+from types import SimpleNamespace
 from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -79,6 +80,7 @@ for _path in (REPO, os.path.join(REPO, "experiments")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from tokeneconomizer.knowledge import capture                     # noqa: E402
 from tokeneconomizer.knowledge import variants                    # noqa: E402
 from tokeneconomizer.knowledge.capture import result_fingerprint  # noqa: E402
 from tokeneconomizer.knowledge.digest import Digest, session_unit   # noqa: E402
@@ -86,6 +88,8 @@ from tokeneconomizer.knowledge.distiller import (digest_sections,               
                                                  proposal_instructions)
 from tokeneconomizer.knowledge.proof import declarations_of, symbol_proofs_in  # noqa: E402
 from tokeneconomizer.knowledge.stage import Knowledge, knowledge_tokens  # noqa: E402
+from tokeneconomizer.plugin.hosts import Vibe                       # noqa: E402
+from tokeneconomizer.plugin.store import Store                      # noqa: E402
 
 FIXTURE = os.path.join(HERE, "..", "tests", "fixtures", "symbolic-variants-sessions.json")
 PACKAGE = os.path.join(REPO, "docs", "benchmark", "symbolic-variants-188")
@@ -367,55 +371,63 @@ def _copilot_session(spec, root, outside, prompt):
     return events
 
 
+def _vibe_result(call, root, outside):
+    """The name, the arguments and the structured result of one Vibe call, as the host records
+    them: a read names the file and the window it covered, a shell carries `stdout`,
+    `was_truncated` and `timed_out`, and a write echoes or reports what it wrote."""
+    text = _call_text(call, "vibe", root, outside)
+    flags = call.get("flags") or {}
+    if flags.get("lossy"):
+        text = text.replace("value", "value\ufffd", 1)
+    if call["kind"] == "read":
+        target = str((root / call["path"]).resolve())
+        content = (root / call["path"]).read_text(encoding="utf-8")
+        window = _window_of(call, content)
+        name, arguments = "file_system.read_file", {"path": target}
+        offset = (window[0] - 1) if window else 0
+        lines = window[1] if window else _total_lines(content)
+        structured = {"content": text, "path": target, "offset": offset,
+                      "lines_read": lines, "total_lines": _total_lines(content),
+                      "next_offset": (offset + lines) if window else None,
+                      "file_size_bytes": len(content.encode("utf-8")),
+                      "was_truncated": False}
+    elif call["kind"] == "shell":
+        name, arguments = "file_system.bash", {"command": call["command"]}
+        structured = {"command": call["command"], "returncode": 0, "stderr": "",
+                      "stdout": text,
+                      "was_truncated": bool(flags.get("was_truncated")),
+                      "timed_out": bool(flags.get("timed_out"))}
+    else:
+        name = "file_system.write_file"
+        arguments = {"path": str(root / call["path"]),
+                     "content": call.get("content") or ""}
+        if call.get("echo") == "path":
+            # NOT an observed Vibe payload: a result that echoes what was written AND names
+            # the path, which is the shape `_read_result` reserves for the host's reader.
+            structured = {"content": text, "path": str(root / call["path"])}
+        elif call.get("echo") == "text":
+            # NOT an observed Vibe payload either: the same echo without a path, so the lane
+            # treats it as any presented text and its own hint resolves the file.
+            structured = {"content": text}
+        else:
+            structured = {"path": str(root / call["path"]),
+                          "bytes_written": len((call.get("content") or "").encode())}
+    return name, arguments, structured
+
+
 def _vibe_session(spec, root, outside, prompt):
     """One Vibe unified session, as `trace.vibe` reads it: the capture chunk of messages and the
     projection chunk of settled tool effects.
 
     A tool message's own `outcome` and the effect's `status` are the host's attestation, and an
-    effect's `structured_content` is the result the lane reads. A read names the file and the
-    window it covered; a shell carries `stdout`, `was_truncated` and `timed_out`.
+    effect's `structured_content` is the result the lane reads -- the very payload `_vibe_result`
+    hands the capture step too, so the transcript and the hook cannot disagree.
     """
     messages = [{"message": {"role": "user",
                              "content": [{"type": "text", "text": prompt}]}}]
     for index, call in enumerate(spec["calls"]):
         call_id = f"c{index}"
-        text = _call_text(call, "vibe", root, outside)
-        flags = call.get("flags") or {}
-        if flags.get("lossy"):
-            text = text.replace("value", "value\ufffd", 1)
-        if call["kind"] == "read":
-            target = str((root / call["path"]).resolve())
-            content = (root / call["path"]).read_text(encoding="utf-8")
-            window = _window_of(call, content)
-            name, arguments = "file_system.read_file", {"path": target}
-            offset = (window[0] - 1) if window else 0
-            lines = window[1] if window else _total_lines(content)
-            structured = {"content": text, "path": target, "offset": offset,
-                          "lines_read": lines, "total_lines": _total_lines(content),
-                          "next_offset": (offset + lines) if window else None,
-                          "file_size_bytes": len(content.encode("utf-8")),
-                          "was_truncated": False}
-        elif call["kind"] == "shell":
-            name, arguments = "file_system.bash", {"command": call["command"]}
-            structured = {"command": call["command"], "returncode": 0, "stderr": "",
-                          "stdout": text,
-                          "was_truncated": bool(flags.get("was_truncated")),
-                          "timed_out": bool(flags.get("timed_out"))}
-        else:
-            name = "file_system.write_file"
-            arguments = {"path": str(root / call["path"]),
-                         "content": call.get("content") or ""}
-            if call.get("echo") == "path":
-                # NOT an observed Vibe payload: a result that echoes what was written AND names
-                # the path, which is the shape `_read_result` reserves for the host's reader.
-                structured = {"content": text, "path": str(root / call["path"])}
-            elif call.get("echo") == "text":
-                # NOT an observed Vibe payload either: the same echo without a path, so the lane
-                # treats it as any presented text and its own hint resolves the file.
-                structured = {"content": text}
-            else:
-                structured = {"path": str(root / call["path"]),
-                              "bytes_written": len((call.get("content") or "").encode())}
+        name, arguments, structured = _vibe_result(call, root, outside)
         messages.append({"message": {"role": "assistant", "content": [
             {"type": "tool_call", "id": call_id, "name": name,
              "arguments": {"raw": json.dumps(arguments)}}]}})
@@ -455,13 +467,18 @@ def _write_vibe(directory, messages, prompt):
     return directory
 
 
-def _captures(directory, spec, host, root):
+def _captures(directory, spec, host, root, outside):
     """The read-time captures of one session, as `capture.load` reads them.
 
     A window is evidence only through the record taken when it returned, so the entry carries the
     file's version, the range, the result's fingerprint and the proofs of the declarations the
     window crossed -- the same four things `capture.record` stores, computed here from the bytes
     the tree holds with the same functions.
+
+    A shell's printed result is captured by the PRODUCT's hook, not by a copy of it (#190): the
+    payload a Vibe session really sends is rebuilt for each settled shell call and handed to
+    `capture.record`, so what this replay folds is byte for byte what a real session would have
+    stored -- the window, the declarations it crossed and, when nothing locates, the named reason.
     """
     entries = []
     for index, call in enumerate(spec["calls"]):
@@ -477,9 +494,38 @@ def _captures(directory, spec, host, root):
             "result": result_fingerprint(_read_text(call, host, root)),
             "symbols": symbol_proofs_in(str(root), call["path"], data,
                                         window[0], window[0] + window[1] - 1)})
-    directory.mkdir(parents=True)
-    (directory / "index.json").write_text(json.dumps({"captures": entries}))
+    refused = {}
+    if host == "vibe":
+        entries += _presented_entries(directory, spec, root, outside, refused)
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "index.json").write_text(
+        json.dumps({"captures": entries, "refusals": list(refused.values())}))
     return directory
+
+
+def _presented_entries(directory, spec, root, outside, refused):
+    """What the Vibe hook records for this session's results, run for real.
+
+    `capture.record` is the product's own read-time capture, given the payload `Vibe.prepare`
+    hands the hook -- so the shape asserted here is the shape a session produces, and a change to
+    the hook changes this replay instead of drifting from it. Every call is handed over: a read
+    result is the reader's and a write that echoes its content is a presented text, and which of
+    them the hook captures is the hook's own rule, never this harness's.
+    """
+    store = Store(str(directory / "hook"))
+    session = f"{spec['name']}.session"
+    ctx = SimpleNamespace(repo=SimpleNamespace(root=str(root)))
+    for index, call in enumerate(spec["calls"]):
+        name, arguments, structured = _vibe_result(call, root, outside)
+        native = {"hook_event_name": "post_tool", "session_id": session,
+                  "tool_name": name, "tool_call_id": f"c{index}",
+                  "tool_input": arguments, "tool_status": "success",
+                  "tool_output": structured}
+        capture.record(store, session, ctx, Vibe().prepare(native, {}), host="vibe")
+    directory_hook = capture.session_dir(store, session)
+    refused.update({call_id: {"tool_use_id": call_id, "reason": reason}
+                    for call_id, reason in capture.refusals(directory_hook).items()})
+    return list(capture.load(directory_hook).values())
 
 
 def materialise(document, workdir):
@@ -506,8 +552,8 @@ def materialise(document, workdir):
                 transcript = directory / "transcript.jsonl"
                 transcript.write_text("\n".join(json.dumps(event) for event
                                                 in writer(spec, root, outside, prompt)))
-            captures = (_captures(directory / "captures", spec, host, root)
-                        if _windowed(spec) else None)
+            captures = (_captures(directory / "captures", spec, host, root, outside)
+                        if _windowed(spec, host) else None)
             sessions.append({"name": spec["name"], "host": host, "id": sid,
                              "root": root, "transcript": transcript, "captures": captures,
                              "expect": spec.get("expect") or {},
@@ -515,9 +561,11 @@ def materialise(document, workdir):
     return sessions
 
 
-def _windowed(spec):
-    """Whether any call of this session is a windowed read: the only reads a capture proves."""
-    return any(call["kind"] == "read" and call.get("window") for call in spec["calls"])
+def _windowed(spec, host):
+    """Whether anything in this session is captured at read time: a windowed read anywhere, or any
+    Vibe session at all -- the one host whose hook also captures the text a result presented."""
+    return host == "vibe" or any(call["kind"] == "read" and call.get("window")
+                                 for call in spec["calls"])
 
 
 # ---- what one session measures, in the three representations ---------------------------------
