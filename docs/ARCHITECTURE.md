@@ -76,11 +76,32 @@ read for is a candidate -- a shell's `stdout`, another agent's viewer -- and it 
 Knowledge Observation only when the code its result showed is, byte for byte, one whole
 declaration of a current file of an Attested Root, as Tree-sitter finds it there
 (`proof.match_declaration`). Leading and trailing blank lines are dropped; nothing else is
-normalised, so a fragment, a numbered print, an older version or a window that stops
-mid-declaration matches nothing and the disk never fills a gap. Path-like tokens in the call's
-input or in its result are search hints only, bounded and deduplicated: no shell command is
-parsed, and no tool name means "read". Two declarations spelled identically, and a declaration
-whose qualified name the file repeats, are ambiguous and refused, never guessed.
+normalised, so a numbered print or a window that stops mid-declaration matches nothing and the
+disk never fills a gap. Path-like tokens in the call's input or in its result are search hints
+only, bounded and deduplicated: no shell command is parsed, and no tool name means "read". Two
+declarations spelled identically, and a declaration whose qualified name the file repeats, are
+ambiguous and refused, never guessed.
+
+A declaration the agent saw in complementary pieces -- different tools, different moments -- is
+the same one observation (#186, `proof.match_fragments` and `observation._assembled`). Each piece
+is located as a block of whole lines of the file's current version, so a piece of an older
+version, a numbered print or a wrapped window is `fragment-elsewhere`; every place a piece occurs
+must lie inside one and the same declaration addressed as its innermost one, so a body printed
+without its `def` still designates what it belongs to and a line two declarations share
+designates neither (`ambiguous-declaration`); and the declaration assembles only when the pieces
+cover every one of its lines (`uncovered-line` otherwise). Overlaps are deduplicated rather than
+arbitrated -- two pieces of one line agree by construction, both being lines of this file -- and
+the assembly keeps the declaration's own source, its own symbol proof and the range each piece
+returned, so a ref stays traceable to the fragments actually retained. The pieces are gathered
+per file inside the one session being folded: one path whose pieces land in two attested roots is
+`cross-root`, and a piece that completes a declaration in two files completes neither. One
+assembled declaration is one unit with one ref, taken at the first piece's place in read order, so
+citing its symbol admits it, a lone piece cites nothing and a unit the budget evicts proves
+nothing. What the agent wrote between those pieces reaches the assembled symbol: the digest
+attaches a comment to every read of its call series, and a piece answers at the read the pieces
+became (`digest._attach`), so the assembly is not deaf to a conclusion written beside a later
+fragment. A comment is never coverage: an incomplete assembly stays refused however much was
+said about it.
 
 A recovery is a partial unit, so it proves a symbol and never the file: no grammar for the
 language, no parse, no declaration, an unreadable file, a truncated or unattested result and a
@@ -91,9 +112,10 @@ through the unit it became: the lane reads only the session it is folding and th
 checkout holds now, and it needs no store, lock or model call of its own. The results a reader
 already answers for are never revisited -- a read window the reader refuses stays refused, since
 only a capture taken at read time proves a window against the file's bytes -- so the reference
-path's own observations and refs are exactly what they were. What the lane did and refused is
-reported additively in the fold record's `knowledge.recovered` row, present only when the lane
-attempted something, and nowhere else.
+path's own observations and refs are exactly what they were. What the lane did is reported
+additively in the fold record's `knowledge.recovered` row, present only when the lane attempted
+something and nowhere else, and it measures apart what it read in one block (`whole`) from what
+it assembled (`assembled`), the pieces it weighed (`fragments`) and the refusals it made by name.
 
 The stock belongs to the logical repository, not to a checkout of it: it is keyed by the native
 `RepoId.key` (`plugin/paths.py`), which every clone, linked worktree and re-clone of a repository

@@ -4,10 +4,12 @@ Knowledge used to learn only from a read its host's own reader recognised by too
 declaration printed by an unrecognised tool -- a shell `sed`, another agent's viewer -- yielded
 no observation at all. This file is the additive lane that starts from the text instead: a
 settled tool result whose own record presents a complete declaration of a current file is an
-observation, and a fragment, an older version, an ambiguous identity or a truncated result is
-refused with a named reason. The proof is the text equality against the declaration Tree-sitter
-finds in the file at the attested root; the disk locates and verifies, and never supplies code
-the conversation did not present.
+observation, and the pieces a conversation saw across several results assemble one when each is
+attributable and together they cover every line of it (#186). An older version, an ambiguous
+identity, a piece of two declarations or of two checkouts and a truncated result are refused
+with a named reason. The proof is the text equality against the declarations Tree-sitter finds
+in the file at the attested root; the disk locates and verifies, and never supplies code the
+conversation did not present.
 
 Nothing here asserts the matcher's internals: the units and refs the digest presents, the named
 refusals the fold record carries, the admission outcome and the delivered text are the surface.
@@ -119,31 +121,44 @@ def recovered_units(tmp_path, root, effects, entries=None):
     return vibe_reads(tmp_path, root, effects, entries, recovery=record), record
 
 
+def lane_record(observations=0, whole=0, assembled=0, fragments=0, refused=None):
+    """The lane's own record: what it read whole, what it assembled from fragments, how many
+    pieces it weighed, and what it refused by name. A symbol read in one block and a symbol
+    assembled are counted apart, so neither can hide behind the other."""
+    return {"observations": observations, "whole": whole, "assembled": assembled,
+            "fragments": fragments, "refused": refused or {}}
+
+
 # ---- what is refused, and by which name -----------------------------------------------------
 
-def test_a_fragment_or_a_line_numbered_print_matches_no_declaration(tmp_path):
-    """The excerpt is never completed from the disk: a window that stops mid-declaration, and
-    a print a reader numbered, are both refused -- and named."""
+def test_a_cut_numbered_or_extended_print_is_refused_and_never_completed(tmp_path):
+    """The excerpt is never completed from the disk: a window that stops mid-declaration is a
+    piece whose missing line is named, and a print a reader numbered or a printer padded occurs
+    nowhere in the file at all -- so neither is an observation, and neither is guessed at."""
     root = tmp_path / "repo"
     root.mkdir()
     (root / "source.py").write_text(SOURCE)
-    for printed in (BETA.rsplit("\n", 1)[0],          # the declaration minus its last line
-                    "9:def beta(value):\n10:    return 1\n",     # a shell's line numbers
-                    BETA + "\n\n    return total\n"):            # the declaration, then more
+    for printed, record in (
+            (BETA.rsplit("\n", 1)[0],                 # the declaration minus its last line
+             lane_record(fragments=1, refused={"uncovered-line": 1})),
+            ("9:def beta(value):\n10:    return 1\n",  # a shell's line numbers
+             lane_record(fragments=1, refused={"fragment-elsewhere": 1})),
+            (BETA + "\n\n    return total\n",         # the declaration, then more
+             lane_record(fragments=1, refused={"fragment-elsewhere": 1}))):
         effects = [bash_effect("call_1", "sed -n '9,12p' source.py", printed)]
-        assert recovered_units(tmp_path, root, effects) == (
-            [], {"observations": 0, "refused": {"partial-declaration": 1}})
+        assert recovered_units(tmp_path, root, effects) == ([], record)
 
 
 def test_a_declaration_whose_current_version_differs_is_refused(tmp_path):
     """The file's version is what the presented text must equal: an older line, however small
-    the change, proves nothing, and no hash of the presented text stands in for the file's."""
+    the change, is no piece of this version, and no hash of the presented text stands in for the
+    file's."""
     root = tmp_path / "repo"
     root.mkdir()
     (root / "source.py").write_text(SOURCE.replace("value * 2", "value * 3"))
     effects = [bash_effect("call_1", "sed -n '9,12p' source.py", BETA + "\n")]
     assert recovered_units(tmp_path, root, effects) == (
-        [], {"observations": 0, "refused": {"partial-declaration": 1}})
+        [], lane_record(fragments=1, refused={"fragment-elsewhere": 1}))
 
 
 def test_two_declarations_spelled_identically_designate_neither(tmp_path):
@@ -155,13 +170,13 @@ def test_two_declarations_spelled_identically_designate_neither(tmp_path):
     (root / "source.py").write_text(f"{twin}\n\n\n{twin}\n")
     effects = [bash_effect("call_1", "cat source.py", twin + "\n")]
     assert recovered_units(tmp_path, root, effects) == (
-        [], {"observations": 0, "refused": {"ambiguous-declaration": 1}})
+        [], lane_record(refused={"ambiguous-declaration": 1}))
     # two files carrying it: both hinted, so which one the result showed is not knowable
     (root / "a.py").write_text(f"{twin}\n")
     (root / "b.py").write_text(f"{twin}\n")
     effects = [bash_effect("call_1", "cat a.py b.py", twin + "\n")]
     assert recovered_units(tmp_path, root, effects) == (
-        [], {"observations": 0, "refused": {"ambiguous-declaration": 1}})
+        [], lane_record(refused={"ambiguous-declaration": 1}))
 
 
 def test_a_declaration_whose_qualified_name_the_file_repeats_is_ambiguous(tmp_path):
@@ -172,7 +187,7 @@ def test_a_declaration_whose_qualified_name_the_file_repeats_is_ambiguous(tmp_pa
     (root / "source.py").write_text("def read():\n    return 1\n\n\ndef read():\n    return 2\n")
     effects = [bash_effect("call_1", "sed -n '1,2p' source.py", "def read():\n    return 1")]
     assert recovered_units(tmp_path, root, effects) == (
-        [], {"observations": 0, "refused": {"ambiguous-declaration": 1}})
+        [], lane_record(refused={"ambiguous-declaration": 1}))
 
 
 def test_a_language_no_grammar_reads_gets_no_file_proof(tmp_path):
@@ -183,7 +198,7 @@ def test_a_language_no_grammar_reads_gets_no_file_proof(tmp_path):
     (root / "notes.rb").write_text("def beta(value)\n  value * 2\nend\n")
     effects = [bash_effect("call_1", "cat notes.rb", "def beta(value)\n  value * 2\nend\n")]
     assert recovered_units(tmp_path, root, effects) == (
-        [], {"observations": 0, "refused": {"unsupported-language": 1}})
+        [], lane_record(refused={"unsupported-language": 1}))
 
 
 def test_a_file_that_does_not_parse_or_declares_nothing_gets_no_file_proof(tmp_path):
@@ -194,11 +209,11 @@ def test_a_file_that_does_not_parse_or_declares_nothing_gets_no_file_proof(tmp_p
     (root / "broken.py").write_text("def beta(value):\n    return value +\n")
     assert recovered_units(tmp_path, root, [bash_effect(
         "call_1", "cat broken.py", "def beta(value):\n    return value +\n")]) == (
-        [], {"observations": 0, "refused": {"unparsed-file": 1}})
+        [], lane_record(refused={"unparsed-file": 1}))
     (root / "plain.py").write_text("VALUE = 1\nOTHER = VALUE + 1\n")
     assert recovered_units(tmp_path, root, [bash_effect(
         "call_1", "cat plain.py", "VALUE = 1\nOTHER = VALUE + 1\n")]) == (
-        [], {"observations": 0, "refused": {"no-declaration": 1}})
+        [], lane_record(refused={"no-declaration": 1}))
 
 
 def test_a_truncated_or_timed_out_result_is_never_trusted_whole(tmp_path):
@@ -210,7 +225,7 @@ def test_a_truncated_or_timed_out_result_is_never_trusted_whole(tmp_path):
     for fields in ({"was_truncated": True}, {"timed_out": True}):
         effects = [bash_effect("call_1", "sed -n '9,12p' source.py", BETA + "\n", **fields)]
         assert recovered_units(tmp_path, root, effects) == (
-            [], {"observations": 0, "refused": {"truncated-output": 1}})
+            [], lane_record(refused={"truncated-output": 1}))
 
 
 def test_a_result_that_names_no_path_is_refused(tmp_path):
@@ -221,7 +236,7 @@ def test_a_result_that_names_no_path_is_refused(tmp_path):
     (root / "source.py").write_text(SOURCE)
     effects = [bash_effect("call_1", "echo", BETA + "\n")]
     assert recovered_units(tmp_path, root, effects) == (
-        [], {"observations": 0, "refused": {"no-path-hint": 1}})
+        [], lane_record(refused={"no-path-hint": 1}))
 
 
 def test_an_output_outside_every_attested_root_proves_nothing(tmp_path):
@@ -234,7 +249,7 @@ def test_an_output_outside_every_attested_root_proves_nothing(tmp_path):
     (other / "source.py").write_text(SOURCE)
     effects = [bash_effect("call_1", f"cat {other / 'source.py'}", BETA + "\n")]
     assert recovered_units(tmp_path, root, effects) == (
-        [], {"observations": 0, "refused": {"unattested-path": 1}})
+        [], lane_record(refused={"unattested-path": 1}))
 
 
 def test_a_call_the_host_did_not_settle_as_a_success_is_refused(tmp_path):
@@ -249,7 +264,7 @@ def test_a_call_the_host_did_not_settle_as_a_success_is_refused(tmp_path):
                             "stderr": "", "stdout": BETA + "\n"},
                            status="failed")]
     assert recovered_units(tmp_path, root, effects) == (
-        [], {"observations": 0, "refused": {"unattested-output": 1}})
+        [], lane_record(refused={"unattested-output": 1}))
 
 
 def test_a_hint_is_proved_against_the_root_it_really_names(tmp_path):
@@ -271,6 +286,217 @@ def test_a_hint_is_proved_against_the_root_it_really_names(tmp_path):
     assert (position, read["path"], Path(read["origin"])) == (2, "source.py", other.resolve())
     assert read["record"]["content"] == printed.strip("\n")
     assert reads(events, root, host="vibe", scope=Scope(root)) == []
+
+
+# ---- complementary fragments: one symbol, assembled by source position ----------------------
+#
+# A declaration read in pieces -- different tools, different moments -- is the same evidence as
+# one read whole, as long as the pieces are attributable and every line of it was seen. The disk
+# locates each piece in the file's current version and proves the coverage; it never fills a
+# line nobody read.
+
+SIGNATURE = 'def beta(value):'
+DOC = '    """Second, and the one this lane learns."""'
+BODY = '    total = value * 2'
+RETURN = '    return total'
+
+
+def lane_of(tmp_path, root, entries, effects):
+    """The observations one unified session yields through the lane, and the lane's record."""
+    record = {}
+    return vibe_reads(tmp_path, root, effects, entries, recovery=record), record
+
+
+def shell_calls(steps, prompt="what does beta do?"):
+    """A one-prompt session's messages and its settled shell effects, in call order.
+
+    `steps` are `(command, stdout, said)` triples: the call, the result the shell returned, and
+    what the assistant wrote beside the next call -- which is where a comment about the reads
+    before it belongs.
+    """
+    entries = [message("user", [{"type": "text", "text": prompt}])]
+    effects = []
+    for number, (command, stdout, said) in enumerate(steps):
+        call_id = f"call_{number}"
+        blocks = [{"type": "text", "text": said}] if said else []
+        blocks.append({"type": "tool_call", "id": call_id, "name": "bash",
+                       "arguments": {"raw": json.dumps({"command": command})}})
+        entries += [message("assistant", blocks),
+                    message("tool", [{"type": "text", "text": ""}], tool_call_id=call_id,
+                            outcome="success")]
+        effects.append(bash_effect(call_id, command, stdout))
+    return entries, effects
+
+
+def multi_reads(tmp_path, root, steps):
+    """The observations one Vibe session of several shell calls yields, and the lane's record."""
+    entries, effects = shell_calls(steps)
+    return lane_of(tmp_path, root, entries, effects)
+
+
+def assembled_unit(tmp_path, root, steps, iid="s0"):
+    """The digest unit one multi-read session becomes, and the lane's record."""
+    entries, effects = shell_calls(steps)
+    session = unified_session(tmp_path / f"session{next(_SESSIONS)}", entries, effects)
+    record = {}
+    return session_unit(session, root, iid, host="vibe", recovery=record), record
+
+
+def test_two_complementary_fragments_in_reverse_order_assemble_the_declaration(tmp_path):
+    """The lane's tracer for #186: two pieces of one declaration, printed out of order, are one
+    observation of the whole declaration -- its own source, its one symbol proof -- and the
+    ranges it kept are the two pieces, so the read stays traceable to what was really shown."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "source.py").write_text(SOURCE)
+    found, record = multi_reads(tmp_path, root, [
+        ("sed -n '11,12p' source.py", f"{BODY}\n{RETURN}\n", ""),
+        ("sed -n '9,10p' source.py", f"{SIGNATURE}\n{DOC}\n", "")])
+    (position, read), = found
+    assert (position, read["path"]) == (2, "source.py")
+    unit = read["record"]
+    assert unit["partial"] is True and "proof" not in unit
+    assert unit["content"] == BETA
+    assert unit["version"] == hashlib.sha256(SOURCE.encode("utf-8")).hexdigest()
+    assert sorted(unit["symbols"]) == ["beta"]
+    assert unit["observed"] == {"reads": [{"offset": 9, "lines": 2}, {"offset": 11, "lines": 2}],
+                                "total_lines": TOTAL_LINES}
+    assert record == lane_record(observations=1, assembled=1, fragments=2)
+
+
+def test_three_overlapping_fragments_keep_one_copy_of_the_shared_lines(tmp_path):
+    """Pieces a `sed` window repeated are one declaration, not doubled code: each piece keeps
+    the range it really returned, and the source the observation carries is the declaration's
+    own -- so the proposer reads the shared lines once."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "source.py").write_text(SOURCE)
+    found, record = multi_reads(tmp_path, root, [
+        ("sed -n '11,12p' source.py", f"{BODY}\n{RETURN}\n", ""),
+        ("sed -n '10,11p' source.py", f"{DOC}\n{BODY}\n", ""),
+        ("sed -n '9,10p' source.py", f"{SIGNATURE}\n{DOC}\n", "")])
+    (position, read), = found
+    unit = read["record"]
+    assert unit["content"] == BETA
+    assert unit["observed"]["reads"] == [{"offset": 9, "lines": 2}, {"offset": 10, "lines": 2},
+                                         {"offset": 11, "lines": 2}]
+    assert record == lane_record(observations=1, assembled=1, fragments=3)
+
+
+def test_a_fragment_without_its_signature_is_attributable(tmp_path):
+    """A body printed on its own designates nothing by itself, but every place it occurs in the
+    file lies inside one declaration: the def line read later completes it, and the two pieces
+    are one observation -- there is no rule that a piece must carry a signature."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "source.py").write_text(SOURCE)
+    found, record = multi_reads(tmp_path, root, [
+        ("sed -n '10,12p' source.py", f"{DOC}\n{BODY}\n{RETURN}\n", ""),
+        ("sed -n '9,9p' source.py", f"{SIGNATURE}\n", "")])
+    (position, read), = found
+    assert (position, read["record"]["content"], sorted(read["record"]["symbols"])) == (
+        2, BETA, ["beta"])
+    assert read["record"]["observed"]["reads"] == [{"offset": 9, "lines": 1},
+                                                   {"offset": 10, "lines": 3}]
+    assert record == lane_record(observations=1, assembled=1, fragments=2)
+
+
+def test_a_missing_line_refuses_the_assembly(tmp_path):
+    """The whole point: the disk locates and verifies, and never fills a gap. Two pieces that
+    leave one line of the declaration unread prove nothing, and the refusal says which rule
+    they broke."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "source.py").write_text(SOURCE)
+    found, record = multi_reads(tmp_path, root, [
+        ("sed -n '9,10p' source.py", f"{SIGNATURE}\n{DOC}\n", ""),
+        ("sed -n '12,12p' source.py", f"{RETURN}\n", "")])
+    assert found == []
+    assert record == lane_record(fragments=2, refused={"uncovered-line": 1})
+
+
+def test_a_fragment_of_an_older_version_refuses_the_assembly(tmp_path):
+    """One piece from before the edit is not a piece of this version: it locates nowhere, and
+    the line it would have covered stays uncovered -- the file's current text is the only thing
+    an assembly may state."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "source.py").write_text(SOURCE.replace("value * 2", "value * 3"))
+    found, record = multi_reads(tmp_path, root, [
+        ("sed -n '9,10p' source.py", f"{SIGNATURE}\n{DOC}\n", ""),
+        ("sed -n '11,12p' source.py", f"{BODY}\n{RETURN}\n", "")])   # the version before the edit
+    assert found == []
+    assert record == lane_record(fragments=2, refused={"fragment-elsewhere": 1,
+                                                       "uncovered-line": 1})
+
+
+def test_a_fragment_two_declarations_answer_to_is_ambiguous(tmp_path):
+    """A line the file repeats in two declarations designates neither, however detailed the
+    rest of the reading: the lane refuses it rather than choosing the assembly it would
+    complete, and the lines it would have covered stay uncovered."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    shared = "    total = value * 2"
+    (root / "source.py").write_text(f"def alpha(value):\n{shared}\n    return total\n"
+                                    f"\n\ndef beta(value):\n{shared}\n    return total\n")
+    found, record = multi_reads(tmp_path, root, [
+        ("sed -n '6,6p' source.py", "def beta(value):\n", ""),
+        ("grep -n total source.py", f"{shared}\n", "")])
+    assert found == []
+    assert record == lane_record(fragments=2, refused={"ambiguous-declaration": 1,
+                                                       "uncovered-line": 1})
+
+
+def test_the_same_piece_in_two_files_assembles_neither(tmp_path):
+    """Two files carrying the same code is two identities: a piece that completes a declaration
+    in both says neither, exactly as a declaration spelled identically twice does."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    for name in ("a.py", "b.py"):
+        (root / name).write_text(SOURCE)
+    entries = [message("user", [{"type": "text", "text": "show me beta"}])]
+    effects = []
+    for number, printed in enumerate((f"{SIGNATURE}\n{DOC}\n", f"{BODY}\n{RETURN}\n")):
+        call_id = f"call_{number}"
+        entries += [message("assistant", [{"type": "tool_call", "id": call_id, "name": "viewer",
+                                           "arguments": {"raw": json.dumps({"files": ["a.py",
+                                                                                     "b.py"]})}}]),
+                    message("tool", [{"type": "text", "text": ""}], tool_call_id=call_id,
+                            outcome="success")]
+        effects.append(tool_effect(call_id, "some_mcp.viewer",
+                                   {"files": ["a.py", "b.py"], "from": "beta"},
+                                   {"content": printed, "file": "a.py"}))
+    found, record = lane_of(tmp_path, root, entries, effects)
+    assert found == []
+    assert record == lane_record(fragments=2, refused={"ambiguous-declaration": 2})
+
+
+def test_fragments_read_in_two_attested_roots_never_assemble(tmp_path):
+    """A proof is relative to the root it was read in: a declaration whose pieces land in two
+    checkouts of one repository is citable against neither, so the assembly is refused by name
+    rather than pinned on the checkout that would make it convenient."""
+    from tokeneconomizer.knowledge.provenance import Scope
+    root, other = tmp_path / "repo", tmp_path / "worktree"
+    root.mkdir()
+    other.mkdir()
+    for checkout in (root, other):
+        (checkout / "source.py").write_text(SOURCE)
+    entries = [message("user", [{"type": "text", "text": "what does beta do?"}])]
+    effects = []
+    for number, printed in enumerate((f"{SIGNATURE}\n{DOC}\n", f"{BODY}\n{RETURN}\n")):
+        command = f"sed -n '9,12p' source.py"
+        call_id = f"call_{number}"
+        entries += [message("assistant", [{"type": "tool_call", "id": call_id, "name": "bash",
+                                           "arguments": {"raw": json.dumps(
+                                               {"command": command})}}]),
+                    message("tool", [{"type": "text", "text": ""}], tool_call_id=call_id,
+                            outcome="success")]
+        effects.append(bash_effect(call_id, command, printed))
+    session = unified_session(tmp_path / "session", entries, effects)
+    events = records(session, host="vibe")
+    record = {}
+    assert reads(events, root, host="vibe", scope=Scope(root, (other,)), recovery=record) == []
+    assert record == lane_record(fragments=2, refused={"cross-root": 1})
 
 
 # ---- the reference path gains nothing, and the rule is the text's, not the tool's -----------
@@ -380,6 +606,85 @@ def stage_of(env, repo):
     return stage
 
 
+PIECES = [("sed -n '11,12p' source.py", f"{BODY}\n{RETURN}\n"),
+          ("sed -n '9,9p' source.py", f"{SIGNATURE}\n"),
+          ("sed -n '10,10p' source.py", f"{DOC}\n")]
+
+
+def learn_from_fragments(tmp_path, env, repo, monkeypatch, candidates):
+    """Two finished Vibe sessions read `beta` in pieces, one of them out of order and repeating a
+    line: the shared proposer's cadence is met once, over one assembled symbol."""
+    from tokeneconomizer.plugin import sidecall
+    Path(repo, "source.py").write_text(SOURCE)
+    prompts = []
+
+    def runner(prompt, model):
+        prompts.append(prompt)
+        return json.dumps({"extractors": [], "facts": list(candidates)}), 5
+
+    monkeypatch.setattr(sidecall, "runner_for", lambda *a, **kw: runner)
+    enabled = dict(env, TE_KNOWLEDGE="on", TE_MICROSKILLS="off", TE_LOOPGUARD="off",
+                   TE_TOOLPRUNE="off")
+    for name, steps in (("s0", [PIECES[0], PIECES[1], PIECES[2]]),
+                        ("s1", [PIECES[2], PIECES[1], PIECES[0], PIECES[1]])):
+        entries, effects = shell_calls([(command, printed, "") for command, printed in steps])
+        directory = unified_session(tmp_path / f"vibe-{name}", entries, effects, sid=name)
+        run_session(enabled, repo, name, str(directory), host="vibe")
+    return enabled, prompts
+
+
+def test_a_symbol_assembled_from_fragments_is_proposed_admitted_and_delivered(
+        tmp_path, env, repo, monkeypatch):
+    """#186's chain, end to end: a Session of several reads, a Knowledge Digest whose catalogue
+    shows the assembled declaration once -- with the ranges of the pieces that proved it -- a
+    fake proposer's candidacy on the ref the assembly took, a Knowledge Contract re-verified
+    against the file, and delivery after a mention."""
+    candidate = {"id": "beta-total", "claim": CLAIM, "injection": INJECTION,
+                 "sources": [{"ref": "s1/0.0", "symbol": "beta"}], "detector": {"kind": "proof"}}
+    enabled, prompts = learn_from_fragments(tmp_path, env, repo, monkeypatch, [candidate])
+    assert len(prompts) == 1                      # the fake proposer, once, on the cadence
+    (entry,) = knowledge_digest(prompts[0])["excerpts"]
+    assert (entry["path"], entry["symbols"], entry["text"]) == ("source.py", ["beta"], BETA)
+    assert entry["refs"] == ["s0/0.0", "s1/0.0"]  # one entry: the same declaration assembled
+    assert entry["observed_lines"] == "9-9, 10-10, 11-12 of 17"
+    assert "def alpha" not in prompts[0]
+    (fact,) = stage_of(enabled, repo).facts.values()
+    assert (fact.claim, fact.state) == (CLAIM, "ACTIVE")
+    (proof,) = fact.spec["proof"]
+    assert (proof["kind"], proof["symbol"], proof["path"]) == ("symbol", "beta", "source.py")
+    # Which pieces of the file the symbol was proved from travels with the contract.
+    assert fact.spec["provenance"]["observed"] == {
+        "source.py": {"reads": [{"offset": 9, "lines": 1}, {"offset": 10, "lines": 1},
+                                {"offset": 11, "lines": 2}], "total_lines": TOTAL_LINES}}
+    assert INJECTION in json.dumps(mention_call(enabled, repo, "later"))
+    assert mention_call(enabled, repo, "later") == {}          # once per session
+    # The assembly is the code's, not the transcript's: an edit to it ends the delivery.
+    Path(repo, "source.py").write_text(SOURCE.replace("value * 2", "value * 3"))
+    assert INJECTION not in json.dumps(mention_call(enabled, repo, "edited"))
+
+
+def test_an_assembly_the_session_budget_evicts_is_not_citable(tmp_path):
+    """An assembled declaration is charged like any other observation: when it does not fit its
+    session's 16 000 characters it is not retained, so the ref it would have taken resolves to
+    nothing and admits nothing."""
+    from tokeneconomizer.knowledge.digest import BUDGET, Digest
+    root = tmp_path / "repo"
+    root.mkdir()
+    body = "".join(f"    line_{number} = {number}\n" for number in range(900))
+    source = f"def beta(value):\n{body}    return value\n"
+    assert len(source) > BUDGET
+    (root / "source.py").write_text(source)
+    unit, record = assembled_unit(tmp_path, root, [
+        ("sed -n '1,1p' source.py", "def beta(value):\n", ""),
+        ("sed -n '2,900p' source.py", f"{body}    return value\n", "")])
+    digest = Digest()
+    digest.absorb(unit)
+    assert record == lane_record(observations=1, assembled=1, fragments=2)
+    assert digest.retained() is False
+    assert digest.view()["excerpts"] == []
+    assert digest.evidence({"ref": "s0/0.0", "symbol": "beta"}, root)[3] == "out-of-digest"
+
+
 def test_a_symbol_a_shell_printed_is_proposed_admitted_and_delivered(
         tmp_path, env, repo, monkeypatch):
     """The ticket's chain in one test: Session, Knowledge Digest, a fake proposer's candidacy,
@@ -406,6 +711,27 @@ def test_a_symbol_a_shell_printed_is_proposed_admitted_and_delivered(
     assert INJECTION not in json.dumps(mention_call(enabled, repo, "edited"))
 
 
+def test_the_fold_record_measures_one_block_and_assembled_symbols_apart(tmp_path, env, repo):
+    """The fold row says what the lane did, and the two kinds of observation are counted apart:
+    a session that printed a declaration whole measures one `whole` and no assembly, however
+    many pieces it looked at on the way."""
+    Path(repo, "source.py").write_text(SOURCE)
+    enabled = dict(env, TE_KNOWLEDGE="on", TE_MICROSKILLS="off", TE_LOOPGUARD="off",
+                   TE_TOOLPRUNE="off")
+    entries, effects = shell_calls([(COMMAND, BETA + "\n", "")], prompt="what does beta do?")
+    whole = unified_session(tmp_path / "vibe-whole", entries, effects, sid="s0")
+    run_session(enabled, repo, "s0", str(whole), host="vibe")
+    row = store_for(enabled, repo, "vibe").read_lines("ledger.jsonl")[-1]
+    assert row["knowledge"]["recovered"] == lane_record(observations=1, whole=1)
+    entries, effects = shell_calls([
+        ("sed -n '11,12p' source.py", f"{BODY}\n{RETURN}\n", ""),
+        ("sed -n '9,10p' source.py", f"{SIGNATURE}\n{DOC}\n", "")])
+    assembled = unified_session(tmp_path / "vibe-assembled", entries, effects, sid="s1")
+    run_session(enabled, repo, "s1", str(assembled), host="vibe")
+    row = store_for(enabled, repo, "vibe").read_lines("ledger.jsonl")[-1]
+    assert row["knowledge"]["recovered"] == lane_record(observations=1, assembled=1, fragments=2)
+
+
 def test_the_fold_record_names_what_the_lane_refused(tmp_path, env, repo):
     """The diagnostics are additive: a fold whose lane attempted something carries its named
     refusals, a fold whose results a reader already answered carries no key at all, and a fold
@@ -418,8 +744,8 @@ def test_the_fold_record_names_what_the_lane_refused(tmp_path, env, repo):
                                            "def beta(value)\n  value * 2\nend\n")], sid="s0")
     run_session(enabled, repo, "s0", str(refused), host="vibe")
     row = store_for(enabled, repo, "vibe").read_lines("ledger.jsonl")[-1]
-    assert row["knowledge"]["recovered"] == {"observations": 0,
-                                             "refused": {"unsupported-language": 1}}
+    assert row["knowledge"]["recovered"] == lane_record(
+        refused={"unsupported-language": 1})
     (Path(repo) / "source.py").write_text(SOURCE)
     read = unified_session(tmp_path / "vibe-read", read_entries(),
                            [read_effect("call_1", repo, SOURCE, 0, TOTAL_LINES)], sid="s1")
@@ -434,7 +760,57 @@ def test_the_fold_record_names_what_the_lane_refused(tmp_path, env, repo):
     assert "knowledge" not in row
 
 
-# ---- the digest keeps it, and only a symbol can cite it ------------------------------------
+# ---- what the agent said between the reads travels with the symbol they assembled -------------
+
+def test_comments_written_between_the_reads_reach_the_assembled_symbol(tmp_path):
+    """The proposer reads one symbol and everything the agent concluded while it looked: what it
+    wrote after the first piece, then after the second, in that order, each about the read the
+    pieces became -- and a sentence written twice is one entry with its two occurrences, never
+    two entries that would read as two findings."""
+    from tokeneconomizer.knowledge.digest import Digest
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "source.py").write_text(SOURCE)
+    unit, record = assembled_unit(tmp_path, root, [
+        ("sed -n '11,12p' source.py", f"{BODY}\n{RETURN}\n", ""),
+        ("sed -n '9,9p' source.py", f"{SIGNATURE}\n", "beta multiplies by two"),
+        ("sed -n '10,10p' source.py", f"{DOC}\n", "its signature takes one value"),
+        ("grep -n return source.py", f"{RETURN}\n", "beta multiplies by two")])
+    digest = Digest()
+    digest.absorb(unit)
+    view = digest.view()
+    assert record == lane_record(observations=1, assembled=1, fragments=4)
+    assert [(comment["text"], comment["refs"], comment["occurrences"])
+            for comment in view["comments"]] == [
+        ("beta multiplies by two", ["s0/0.0"], 2),
+        ("its signature takes one value", ["s0/0.0"], 1)]
+    first, _second = view["comments"]
+    # The two occurrences keep the order they were written in, never a set's.
+    assert [entry["position"] for entry in first["provenance"]] == [3, 7]
+    # One catalogue entry for the declaration, never one per fragment.
+    assert [(entry["path"], entry["refs"], entry["symbols"], entry["text"])
+            for entry in view["excerpts"]] == [("source.py", ["s0/0.0"], ["beta"], BETA)]
+
+
+def test_a_detailed_comment_never_completes_a_refused_assembly(tmp_path):
+    """A comment is untrusted data and no evidence: however much the agent wrote about the
+    missing line, the session retains no observation, the proposer is shown no comment about
+    it, and a candidacy citing it cannot leave the digest."""
+    from tokeneconomizer.knowledge.digest import Digest
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "source.py").write_text(SOURCE)
+    unit, record = assembled_unit(tmp_path, root, [
+        ("sed -n '9,10p' source.py", f"{SIGNATURE}\n{DOC}\n",
+         "the last line is `return total`, which multiplies then subtracts one"),
+        ("sed -n '12,12p' source.py", f"{RETURN}\n", "")])
+    digest = Digest()
+    digest.absorb(unit)
+    assert record == lane_record(fragments=2, refused={"uncovered-line": 1})
+    assert digest.retained() is False
+    assert digest.view()["excerpts"] == [] and digest.view()["comments"] == []
+    assert digest.evidence({"ref": "s0/0.0", "symbol": "beta"}, root)[3] == "out-of-digest"
+
 
 def recovered_session(tmp_path, root):
     """A session whose only call printed `beta` whole, as the fold reads it."""
