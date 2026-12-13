@@ -28,15 +28,15 @@ import pytest
 from fixtures import knowledge_digest, unified_session
 from tokeneconomizer.knowledge.digest import session_unit
 from tokeneconomizer.knowledge.observation import reads, records
-from tokeneconomizer.knowledge.stage import Knowledge
 from tests.test_live_hooks import call, env, repo, run_session, store_for  # noqa: F401
 
 
 @pytest.fixture(autouse=True)
-def under_c(monkeypatch):
-    """Every session this file folds is the C representation (#187): the recovery lane is C's
-    collection step, and the stage's default -- A, the native pipeline -- runs it never."""
-    monkeypatch.setattr(Knowledge, "variant", "C")
+def under_c(env):
+    """Every session this file folds is the C representation (#187), named in the SETTINGS the
+    fold reads (`knowledge_variant`) and not in an attribute: the recovery lane is C's collection
+    step, and the stage's default -- A, the native pipeline -- runs it never."""
+    env["TE_KNOWLEDGE_VARIANT"] = "C"
 
 
 # Three declarations, so a window can hold exactly one of them: `beta` is lines 9 to 12.

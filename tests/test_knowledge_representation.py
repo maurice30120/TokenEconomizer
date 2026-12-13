@@ -16,11 +16,12 @@ Nothing here asserts a matcher's internals: the units and refs the digest presen
 numbers are the surface.
 """
 import json
+import os
 from pathlib import Path
 
 from fixtures import unified_session
-from tests.test_knowledge_recovery import (BETA, COMMAND, SOURCE, bash_effect, session_entries,
-                                           stage_of)
+from tests.test_knowledge_recovery import (BETA, COMMAND, SOURCE, TOTAL_LINES, bash_effect,
+                                           session_entries, stage_of)
 from tests.test_live_hooks import env, repo, run_session, store_for  # noqa: F401
 
 ENABLED = {"TE_KNOWLEDGE": "on", "TE_MICROSKILLS": "off", "TE_LOOPGUARD": "off",
@@ -50,6 +51,55 @@ def test_the_reference_fold_reads_no_recovery_lane(tmp_path, env, repo):
     row = folded(tmp_path, env, repo)
     assert "recovered" not in row["knowledge"]
     assert stage_of(live(env), repo).digest.retained() is False
+
+
+# ---- selecting a representation: the setting, and A when nothing names one -------------------
+
+def folded_under(tmp_path, env, repo, variant=None):
+    """One install folding the same finished Vibe session, in its own state home and under the
+    representation its SETTINGS name (`knowledge_variant`; nothing when None, which is the
+    default every install runs). A second home is a second install: the two folds cannot see
+    each other's stock, so the rows below are the two representations and nothing else."""
+    name = variant or "default"
+    settings = dict(live(env), TOKENECONOMIZER_HOME=os.path.join(env["TOKENECONOMIZER_HOME"], name))
+    if variant is not None:
+        settings["TE_KNOWLEDGE_VARIANT"] = variant
+    Path(repo, "source.py").write_text(SOURCE)
+    directory = unified_session(tmp_path / f"vibe-{name}", session_entries(COMMAND),
+                                [bash_effect("call_1", COMMAND, BETA + "\n")], sid="s0")
+    run_session(settings, repo, "s0", str(directory), host="vibe")
+    row = store_for(settings, repo, "vibe").read_lines("ledger.jsonl")[-1]
+    state, = Path(store_for(settings, repo, "vibe").path("mechanisms", "knowledge_state")).glob(
+        "*.json")
+    return row, json.loads(state.read_text(encoding="utf-8"))
+
+
+def test_the_settings_select_the_representation_and_an_unset_one_is_the_reference(
+        tmp_path, env, repo):
+    """The representation a fold proves under is a SETTING, not something a caller reaches into
+    the stage for -- and with no setting at all the fold is A.
+
+    The same recorded session, whose shell printed a whole declaration: folded with nothing
+    selected, it writes the row the reference has always written (no `recovered` key, no unit in
+    the digest, so nothing of that declaration is citable); folded with C named, the lane runs,
+    its row says what it collected, and the digest holds the observation it collected -- a
+    symbol proof of the declaration, covering only the lines the shell really printed.
+    """
+    reference_row, reference_state = folded_under(tmp_path, env, repo)
+    assert "recovered" not in reference_row["knowledge"]
+    assert [unit for session in reference_state["digest"]["sessions"]
+            for unit in session["units"]] == []
+
+    symbolic_row, symbolic_state = folded_under(tmp_path, env, repo, "C")
+    assert symbolic_row["knowledge"]["recovered"] == {
+        "observations": 1, "whole": 1, "assembled": 0, "fragments": 0, "refused": {}}
+    (session,) = symbolic_state["digest"]["sessions"]
+    (unit,) = session["units"]
+    assert (unit["path"], unit["partial"], unit["refs"]) == ("source.py", True, ["s0/0.0"])
+    assert unit["content"] == BETA
+    assert sorted(unit["symbols"]) == ["beta"]
+    assert unit["symbols"]["beta"]["kind"] == "symbol"
+    assert unit["observed"] == {"reads": [{"offset": 9, "lines": 4}], "total_lines": TOTAL_LINES}
 
 
 # ---- B and C: symbols only, and the granularity difference with ADR 0004 ---------------------

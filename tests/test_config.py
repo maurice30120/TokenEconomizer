@@ -2,7 +2,8 @@
 from types import SimpleNamespace
 
 from tokeneconomizer import EconomizerConfig
-from tokeneconomizer.config import InjectionConfig, ToolingConfig, SpiralConfig
+from tokeneconomizer.config import (InjectionConfig, KnowledgeConfig, SpiralConfig,
+                                    ToolingConfig)
 
 
 def test_defaults_all_off():
@@ -37,6 +38,16 @@ def test_propose_every_defaults_when_zero():
     args = SimpleNamespace(inject=True, propose_every=0)
     cfg = EconomizerConfig.from_args(args)
     assert cfg.injection.propose_every == InjectionConfig.propose_every
+
+
+def test_from_args_maps_the_knowledge_representation():
+    """The representation a series folds and proves under is one more Knowledge setting: A, the
+    reference, when nothing names one, and the flag's own name (`knowledge_variant`) when it
+    does, so a harness can run the same arm in B or C without touching the product."""
+    assert KnowledgeConfig().variant == "A"
+    cfg = EconomizerConfig.from_args(SimpleNamespace(knowledge=True, knowledge_variant="C"))
+    assert cfg.knowledge.variant == "C"
+    assert EconomizerConfig.from_args(SimpleNamespace(knowledge=True)).knowledge.variant == "A"
 
 
 def test_partial_args_default_off():

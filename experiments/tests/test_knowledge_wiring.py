@@ -311,6 +311,22 @@ def _driver():
     return module
 
 
+def test_the_launcher_selects_the_representation_on_the_config_the_arm_built():
+    """The benchmark harness states the representation in the config object its arms build, so a
+    run that names one gets it through `KnowledgeConfig.variant` -- and a run that names none
+    gets the arm's own, untouched: A, the reference, exactly as every historical cell ran.
+
+    Nothing here is a stage attribute: the launcher has no other way in, so the field the fold
+    reads is the field it sets, and a name on an arm with Knowledge off is refused rather than
+    accepted in silence (nothing would fold)."""
+    driver = _driver()
+    assert driver.select_knowledge_variant(_cfg("knowledge-only"), None).knowledge.variant == "A"
+    selected = driver.select_knowledge_variant(_cfg("knowledge-only"), "C")
+    assert selected.knowledge.variant == "C" and selected.knowledge.enabled
+    with pytest.raises(SystemExit, match="nothing would fold"):
+        driver.select_knowledge_variant(_cfg("baseline"), "C")
+
+
 def test_the_driver_refuses_a_runner_that_cannot_deliver_the_hook():
     """The hook rides in `run_kwargs`, so a runner that only takes `**run_kwargs` would
     swallow it and run as a baseline wearing the arm's name."""
@@ -389,9 +405,12 @@ def test_a_knowledge_cell_keeps_the_results_format_the_aggregator_reads(tmp_path
     row = json.loads(rows[-1].read_text())
     # the arm's own cadence, as the registry states it (one number for all three learning
     # arms: ticket #74) -- what the row records is what the run used
+    # ... including the representation it folded under (A unless the run named another), so a
+    # cell's row says which A/B/C it is
     assert row["knowledge_config"] == {"enabled": True, "max_cards": 4, "max_tokens": 300,
                                        "propose_every": ARMS["knowledge-only"].cfg()
-                                       .knowledge.propose_every}
+                                       .knowledge.propose_every,
+                                       "variant": "A"}
     assert row["knowledge_after_tool_calls"] == 1
     assert (rows[-1].parent / "transcript.jsonl").is_file()
     (stream,) = (results / "knowledge-only" / "xarray_s0" / "_streams").glob("*.jsonl")

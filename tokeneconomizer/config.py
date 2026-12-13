@@ -137,11 +137,22 @@ class KnowledgeConfig:
     `InjectionConfig`: in the plugin Knowledge ticks on `microskills_propose_every` (default
     3), and an arm that ran micro-skills at a different cadence would otherwise move
     Knowledge's cadence with it, which the two knowledge arms must not do.
+
+    `variant` is the representation the series folds and proves under (`knowledge.digest.
+    VARIANTS`): A is the native pipeline and the reference, B is the same observations shown
+    and proved symbols only, C is B plus the recovery lane of #185/#186. It is a SETTING, not
+    a stage attribute a caller flips, and its default is A, so an arm that names nothing runs
+    exactly what every install runs. The harness states it where it builds this object (the
+    arm tables), or on the launcher's own `--knowledge-variant` flag, and the stage that folds a
+    series refuses a name the digest does not know (`knowledge.digest.VARIANTS`) instead of
+    folding it as the reference -- this module imports no Knowledge, so the comparison cannot
+    live here.
     """
     enabled: bool = False
     max_cards: int = 4
     max_tokens: int = 300
     propose_every: int = 3
+    variant: str = "A"
 
     @property
     def paid(self):
@@ -185,5 +196,6 @@ class EconomizerConfig:
             max_tokens=int(getattr(args, "knowledge_max_tokens", 0)
                            or KnowledgeConfig.max_tokens),
             propose_every=int(getattr(args, "knowledge_propose_every", 0)
-                              or KnowledgeConfig.propose_every))
+                              or KnowledgeConfig.propose_every),
+            variant=str(getattr(args, "knowledge_variant", "") or KnowledgeConfig.variant))
         return cls(injection=injection, tooling=tooling, spiral=spiral, knowledge=knowledge)
