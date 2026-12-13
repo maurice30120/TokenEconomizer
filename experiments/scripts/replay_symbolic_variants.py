@@ -81,7 +81,6 @@ for _path in (REPO, os.path.join(REPO, "experiments")):
         sys.path.insert(0, _path)
 
 from tokeneconomizer.knowledge import capture                     # noqa: E402
-from tokeneconomizer.knowledge import variants                    # noqa: E402
 from tokeneconomizer.knowledge.capture import result_fingerprint  # noqa: E402
 from tokeneconomizer.knowledge.digest import Digest, session_unit   # noqa: E402
 from tokeneconomizer.knowledge.distiller import (digest_sections,                  # noqa: E402
@@ -90,6 +89,7 @@ from tokeneconomizer.knowledge.proof import declarations_of, symbol_proofs_in  #
 from tokeneconomizer.knowledge.stage import Knowledge, knowledge_tokens  # noqa: E402
 from tokeneconomizer.plugin.hosts import Vibe                       # noqa: E402
 from tokeneconomizer.plugin.store import Store                      # noqa: E402
+import knowledge_variants as variants                              # noqa: E402
 
 FIXTURE = os.path.join(HERE, "..", "tests", "fixtures", "symbolic-variants-sessions.json")
 PACKAGE = os.path.join(REPO, "docs", "benchmark", "symbolic-variants-188")
@@ -982,7 +982,7 @@ def cost(document, sessions, rounds=3):
     comparison fold reuses A's -- the figure is the safe side of the real ordering.
     """
     import tokeneconomizer.knowledge.digest as kdigest
-    import tokeneconomizer.knowledge.variants as kvariants
+    import knowledge_variants as kvariants
 
     parses = {"A": 0, "B": 0, "C": 0}
     timed = {"A": [], "B": [], "C": []}
@@ -1102,7 +1102,7 @@ def diagnostics(sessions, manifest=os.path.join(REPO, "docs", "benchmark", "vibe
     INPUT -- never a session that avoided work. The diagnostic half runs the operator's own
     `te knowledge variants` on one materialised session and keeps what it printed.
     """
-    from tokeneconomizer.knowledge.cli import variants as cli_variants
+    from knowledge_variants import variants as cli_variants
     out = io.StringIO()
     session = [row for row in sessions if row["name"] == "complete-reads"
                and row["host"] == "claude"][0]
@@ -1206,9 +1206,11 @@ def aggregate(rows, admission_rows, rail_rows):
 
 # ---- the document, the page, and the census the inventory quotes ------------------------------
 
+# The files whose bytes produce these figures. The measurement itself is an experiment now
+# (`experiments/knowledge_variants.py`, #192): it left the product with the choice it compares.
 CODE_FILES = ("tokeneconomizer/knowledge/digest.py", "tokeneconomizer/knowledge/distiller.py",
               "tokeneconomizer/knowledge/observation.py", "tokeneconomizer/knowledge/proof.py",
-              "tokeneconomizer/knowledge/variants.py", "tokeneconomizer/knowledge/fold.py")
+              "experiments/knowledge_variants.py", "tokeneconomizer/knowledge/fold.py")
 
 
 def _digest_of(path):

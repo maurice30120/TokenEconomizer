@@ -5,6 +5,10 @@ Knowledge on or off -- and `te microskills` keeps to the native Facts. Each mech
 writes its own state only: forgetting an entry of one leaves the other's state, and the Facts'
 Injected Block, exactly as they were. An unknown id changes nothing at all, and an inspection
 of a repository Knowledge never learned in creates no state directory.
+
+The A/B/C measurement is not part of this surface any more (#192): with one representation there
+is nothing to compare, so the command that compared them is the experiment
+`experiments/knowledge_variants.py`.
 """
 import json
 import os
@@ -277,31 +281,3 @@ def test_a_knowledge_forget_leaves_the_native_facts_and_their_block_alone(
     assert te(with_facts, "microskills", "forget", NATIVE)[0] == 0
     assert open(knowledge_state(with_facts, repo), encoding="utf-8").read() == knowledge_before
     assert NATIVE not in store.read("injection.json")["rendered"]
-
-
-def test_te_knowledge_variants_measures_one_recorded_session_and_creates_nothing(
-        knowledge, repo, te):  # noqa: F811
-    """`te knowledge variants SESSION` renders A, B and C of a session already on disk, with no
-    model call and no state written: an inspection measures what a symbolic digest would send
-    beside the reference, and creates nothing for a repository it only looked at."""
-    from tests.test_knowledge_representation import BIG_URLS, claude_session
-    (Path(repo) / "urls.py").write_text(BIG_URLS)
-    transcript = claude_session(Path(repo) / "session.jsonl", repo, ("urls.py",))
-    code, out = te(knowledge, "knowledge", "variants", transcript)
-    assert code == 0
-    rows = [line for line in out.splitlines()
-            if line.startswith(("  A ", "  B ", "  C "))]
-    assert [row.split()[0] for row in rows] == ["A", "B", "C"]
-    assert all("prompt=" in row and "lost=" in row for row in rows)
-    # A carries the route table, B and C present the one declaration the module holds.
-    assert "What B and C no longer show, per file" in out and "urls.py" in out
-    assert not os.path.exists(knowledge_state(knowledge, repo))
-
-
-def test_te_knowledge_variants_needs_a_session_that_exists(knowledge, repo, te):  # noqa: F811
-    """A path that is not a recorded session is refused with what to pass instead, and nothing is
-    measured: the command reads a session, it never guesses one."""
-    code, out = te(knowledge, "knowledge", "variants", os.path.join(repo, "missing.jsonl"))
-    assert code == 2 and "pass the transcript of a finished session" in out
-    code, out = te(knowledge, "knowledge", "variants")
-    assert code == 2 and "needs the transcript of one finished session" in out

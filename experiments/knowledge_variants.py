@@ -1,5 +1,12 @@
 """A, B and C: the three representations of one finished session, measured side by side (#187).
 
+THIS IS AN EXPERIMENT (#192). It was `tokeneconomizer/knowledge/variants.py`, and it left the
+product when the owner decided that Knowledge is symbols only: the product has one path, so a
+module whose whole subject is the comparison of two or three cannot live beside it. What it
+measures is still exactly what #187 measured, and the #188 report
+(`docs/benchmark/symbolic-variants-188/`) is still reproduced from here -- that is why the module
+moved rather than died (`experiments/scripts/replay_symbolic_variants.py`).
+
 A is the native pipeline and stays the reference: the host readers' own observations, a complete
 read proved as the file it observed, the whole-file fallback of ADR 0004 -- and no recovery lane. B
 is the same observations in a strictly symbolic presentation: a complete read is shown as the
@@ -20,13 +27,19 @@ can no longer show.
 A representation variant is not the stock's variant of a mechanism (`distiller._admit_knowledge`):
 this one says how a digest is read, that one is another version of the code an entry explains. The
 two never meet -- a window folded under any representation admits the same variants.
+
+`variants` at the bottom is the operator's command that was `te knowledge variants`: it left the
+product CLI for the same reason and is run from here
+(`python3 experiments/knowledge_variants.py SESSION`).
 """
+import json
+import os
 import re
 
-from .digest import BUDGET, Digest, session_unit, symbolic
-from .distiller import digest_sections, proposal_instructions
-from .proof import declarations_of
-from .stage import knowledge_tokens
+from tokeneconomizer.knowledge.digest import BUDGET, Digest, session_unit, symbolic
+from tokeneconomizer.knowledge.distiller import digest_sections, proposal_instructions
+from tokeneconomizer.knowledge.proof import declarations_of
+from tokeneconomizer.knowledge.stage import knowledge_tokens
 
 # The statements a module runs besides declaring: a symbolic view keeps none of them, and counting
 # the import lines apart says whether what was lost was context or a route table.
@@ -202,3 +215,45 @@ def summary(report):
             f"lost={row['lost']['lines']}l/{row['lost']['chars']}c/{row['lost']['imports']}i"
             + (f" refused={row['refusals']}" if row["refusals"] else ""))
     return rows
+
+
+def variants(transcript, workspace, host="claude", sid="s0", repo=""):
+    """This experiment's operator command: A, B and C of one recorded session, printed.
+
+    It was `te knowledge variants`, and it left the product CLI with the module it renders: the
+    product has one representation, so a command whose subject is the comparison of three has no
+    business in `te`. It reads a session already on disk and renders the three representations of
+    it (`representations`) with no model call, so an operator can see what a strictly symbolic
+    digest would send -- its prompt, its code, comment and ref volume, the budget it saturated and
+    the context outside every declaration it drops -- beside the reference that would be sent
+    instead. Nothing is created and no state is written: it is an inspection, and it writes to
+    stdout so the #188 replay can keep the operator's own text.
+    """
+    if not os.path.isfile(transcript):
+        print(f"not measured: no session at {transcript}; pass the transcript of a finished "
+              f"session, as the fold reads it")
+        return 2
+    report = representations(transcript, workspace, sid, host=host, repo=repo)
+    print(f"A, B and C of one session -- {report['session']['transcript']} "
+          f"(host {host}, root {workspace}):")
+    print("A is the native pipeline; B is the same observations, symbols only; C is B with the "
+          "recovery lane. No model call, and no state read or written.")
+    for line in summary(report):
+        print("  " + line)
+    lost = report["variants"]["B"]["lost"]
+    if lost["files"]:
+        print("\nWhat B and C no longer show, per file (the context outside every declaration):")
+        for entry in lost["files"]:
+            print(f"  {entry['path']}: {entry['lines']} line(s), {entry['chars']} character(s), "
+                  f"{entry['imports']} import(s)")
+    else:
+        print("\nNothing outside a declaration was read here: B and C drop no context.")
+    refused = report["variants"]["C"]["refusals"]
+    print("\nThe recovery lane attempted nothing in this session." if not refused else
+          f"\nWhat the recovery lane refused: {json.dumps(refused, sort_keys=True)}")
+    return 0
+
+
+if __name__ == "__main__":            # python3 experiments/knowledge_variants.py SESSION
+    import sys
+    sys.exit(variants(*sys.argv[1:]))

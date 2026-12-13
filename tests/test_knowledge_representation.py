@@ -221,13 +221,6 @@ HOME = ('def home(request):\n'
         '    """Render the index."""\n'
         '    return views.home(request)')
 
-# The same module with a route table of a realistic size: what a file view carries and a symbolic
-# view drops, and enough of it that the presentation is measured on more than its own instructions.
-BIG_URLS = URLS.replace('urlpatterns = [\n',
-                        'urlpatterns = [\n'
-                        + "".join(f'    path("page{number}/", views.page{number}),\n'
-                                  for number in range(40)))
-
 
 def test_the_symbolic_catalogue_shows_declarations_and_never_the_whole_file(tmp_path):
     """What B and C show for a complete read: the declarations it holds, under the qualified names
@@ -302,47 +295,6 @@ def test_the_symbolic_prompt_stops_offering_a_file_proof(tmp_path, monkeypatch):
         assert prompt.startswith(reference.split("omit it then")[0])
 
 
-# ---- the measurement: one session, three representations, the same folded state -------------
-
-def test_the_same_folded_session_is_measured_in_all_three_representations(tmp_path):
-    """What the ticket asks a measurement to show, on one session.
-
-    Each representation reports the complete prompt it would send (characters and the estimated
-    tokens), the code, comment and ref volume it carries, how much of the session's budget it
-    saturated and which refs the budget evicted, how many reads it covered and how many it
-    deduplicated, and -- for a symbolic one -- the context outside every declaration that a file
-    view kept (`lost`). The same folded state feeds all three: A and B are the same observations,
-    C adds the recovery lane's, and nothing here calls a model.
-    """
-    from tokeneconomizer.knowledge.variants import representations
-    root = tmp_path / "repo"
-    root.mkdir()
-    (root / "urls.py").write_text(BIG_URLS)
-    (root / "store.py").write_text("class Store:\n    def read(self):\n        return 1\n")
-    transcript = claude_session(tmp_path / "measured.jsonl", root, ("urls.py", "store.py"))
-    report = representations(transcript, root, "s0", host="claude", repo="acme/widget")
-    assert sorted(report["variants"]) == ["A", "B", "C"]
-    reference, symbolic_only, collected = (report["variants"][name] for name in ("A", "B", "C"))
-    # The same folded state: the same reads, the same refs, the same budget.
-    assert reference["coverage"]["reads"] == symbolic_only["coverage"]["reads"] == 2
-    assert collected["coverage"]["reads"] >= symbolic_only["coverage"]["reads"]
-    assert reference["prompt_tokens"] == (reference["prompt_chars"] + 3) // 4
-    assert reference["saturation"]["budget"] == 16_000
-    assert symbolic_only["saturation"] == reference["saturation"]
-    assert reference["repetitions"]["merged"] == 0 and reference["repetitions"]["entries"] == 2
-    # The presentation alone already costs less: the route table and the imports are outside
-    # every declaration, and a symbolic view keeps neither of them.
-    assert reference["code_chars"] > symbolic_only["code_chars"] > 0
-    assert symbolic_only["ref_chars"] == reference["ref_chars"] > 0
-    assert reference["prompt_chars"] > symbolic_only["prompt_chars"]
-    assert reference["lost"] == {"lines": 0, "chars": 0, "imports": 0, "files": []}
-    assert symbolic_only["lost"]["imports"] == 3 and symbolic_only["lost"]["lines"] > 3
-    assert symbolic_only["lost"]["chars"] > 0
-    # C collects one result more than the readers answered for -- here, none, so it equals B.
-    assert collected["refusals"] == {} and reference["refusals"] is None
-    assert representations(transcript, root, "s0", host="claude", repo="acme/widget") == report
-
-
 # ---- the optimisations the digest already had, kept ------------------------------------------
 
 def test_a_shared_comment_is_one_entry_that_keeps_every_ref(tmp_path):
@@ -415,45 +367,6 @@ def test_a_multi_source_candidacy_on_the_retained_symbols_is_admitted(tmp_path, 
     assert stage.contract_valid(fact)
     assert "b.py's beta returns a.py's alpha" in stage.selection(
         mentions=[("beta", "b.py", 3, "symbol")])[0]
-
-
-def test_the_collection_a_lane_adds_is_the_b_to_c_difference(tmp_path):
-    """The lane is what C adds, and the measurement shows it as such: a Vibe session whose shell
-    printed a whole declaration, which no host reader answered for.
-
-    A and B retain nothing from it -- there is no unit to propose from, so no proposal would be
-    made at all -- and C retains the one symbol it presented, with the lane's own record of what
-    it did. Same window, same budget, same session: the difference is collection, not
-    presentation.
-    """
-    from tokeneconomizer.knowledge.digest import Digest, session_unit
-    from tokeneconomizer.knowledge.variants import representations
-    root = tmp_path / "repo"
-    root.mkdir()
-    (root / "source.py").write_text(SOURCE)
-    effects = [bash_effect("call_1", "sed -n '9,12p' source.py", BETA + "\n")]
-    session = unified_session(tmp_path / "vibe", session_entries("sed -n '9,12p' source.py"),
-                              effects, sid="s0")
-    # the hook captures what the result showed, at the instant it was returned
-    captures = hook_captures(tmp_path, root, effects)
-    for variant in ("A", "B"):
-        digest = Digest(variant=variant)
-        digest.absorb(session_unit(session, root, "s0", host="vibe", captures=captures,
-                                   variant=variant))
-        assert digest.retained() is False
-        assert digest.view()["excerpts"] == []
-    digest = Digest(variant="C")
-    digest.absorb(session_unit(session, root, "s0", host="vibe", captures=captures, variant="C"))
-    assert digest.retained() is True
-    (entry,) = digest.view()["excerpts"]
-    assert (entry["path"], entry["symbols"], entry["text"]) == ("source.py", ["beta"], BETA)
-    report = representations(session, root, "s0", host="vibe", captures=captures,
-                             repo="acme/widget")["variants"]
-    assert [report[name]["coverage"]["reads"] for name in ("A", "B", "C")] == [0, 0, 1]
-    assert report["C"]["coverage"]["fraction"] == 1.0
-    assert report["A"]["coverage"]["fraction"] is None
-    assert report["C"]["refusals"] == {"observations": 1, "whole": 1, "assembled": 0,
-                                       "fragments": 0, "refused": {}}
 
 
 def test_two_checkouts_of_one_version_keep_their_own_root_when_cited(tmp_path):
