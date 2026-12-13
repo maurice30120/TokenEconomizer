@@ -814,13 +814,8 @@ def refusals(directory):
 
 
 def _read_index(directory):
-    try:
-        with open(os.path.join(directory, "index.json"), encoding="utf-8") as stream:
-            document = json.load(stream)
-    except (OSError, ValueError):
-        return []
-    captures = document.get("captures") if isinstance(document, dict) else None
-    return [c for c in captures if isinstance(c, dict)] if isinstance(captures, list) else []
+    """The entries of one session's index, unvalidated: `_valid` is what the fold trusts."""
+    return _document(directory)[0]
 
 
 def _valid(entry):
