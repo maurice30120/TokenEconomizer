@@ -19,7 +19,7 @@
     "tokeneconomizer/knowledge/observation.py": "df3e8ad3a7bb38eb948b2d6eaaae3b0fcdaf4fe6c130f36ce4b3786e0bae3858",
     "tokeneconomizer/knowledge/proof.py": "972a6c36467c8e021272e0dae3517a446e211792186c13b27e18c86c0ec4c505",
     "tokeneconomizer/knowledge/variants.py": "28915a5317ef62099a9075b57bf0967c4d871fab74faa2d83122853dc56edbc7",
-    "tokeneconomizer/knowledge/fold.py": "2976b479c8d20730de59f87eb6502093bbdbb6ac671a9e94fe06436e7dcac6f3"
+    "tokeneconomizer/knowledge/fold.py": "f4138f6261455d2d024c2278e17d11c2860ff31b36ae649700f3600fd7766382"
   },
   "sessions": [
     {

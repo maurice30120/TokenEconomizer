@@ -40,6 +40,18 @@ def test_a_guard_threshold_is_typed_and_range_checked():
     assert len(cfg.warnings) == 4
 
 
+def test_the_knowledge_representation_is_a_named_setting_and_the_reference_is_the_default():
+    """`knowledge_variant` is a setting like any other, so `te config set knowledge_variant=C`
+    (or `TE_KNOWLEDGE_VARIANT=C`) names the representation a fold proves under; with nothing set
+    the product is A, the reference, and a name outside A, B and C is refused rather than read
+    as one of them."""
+    cfg = LiveConfig()
+    assert cfg.knowledge_variant == "A"
+    assert cfg.set("knowledge_variant", "C") and cfg.knowledge_variant == "C"
+    assert not cfg.set("knowledge_variant", "D") and cfg.knowledge_variant == "C"
+    assert cfg.warnings
+
+
 def test_set_and_unset_keep_thresholds_in_their_own_object(tmp_path):
     path = str(tmp_path / "config.json")
     write_config(path, {"loopguard": "off", "loopguard.min_turns": "12",

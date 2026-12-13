@@ -49,6 +49,7 @@ import os
 
 from tokeneconomizer.knowledge import capture as _capture
 from tokeneconomizer.knowledge import mentions
+from tokeneconomizer.knowledge.digest import VARIANTS
 from tokeneconomizer.knowledge.fold import KNOWLEDGE_HOSTS, SharedProposer
 from tokeneconomizer.knowledge.provenance import Scope
 from tokeneconomizer.knowledge.stage import (KNOWLEDGE_HEADER, Knowledge, knowledge_tokens,
@@ -183,7 +184,8 @@ class KnowledgeHook:
       * `attest_attempt(...)`, called BEFORE the attempt runs: the harness says which attempt
         is active, in which tree, and where its own transcript is (ADR 0005);
       * `record_capture(payload)`, called by the channel at the instant a call returns: the
-        bytes a Pi `read` returned are pinned while they are still the bytes it returned;
+        bytes a host's measured read returned are pinned while they are still the bytes it
+        returned (`knowledge.capture.captures` names the hosts, never a list here);
       * `invalid`, the reason this task's measurement cannot be attributed, and
         `attempts_row()`, the attestation as the row carries it.
 
@@ -237,6 +239,10 @@ class KnowledgeStage(Stage):
         `after_tool` keeps delivering and revalidating contracts exactly as before. The
         default False is the historical learning behaviour, unchanged.
 
+        `cfg.variant` is the representation this series folds and proves under
+        (`KnowledgeConfig.variant`): A, the reference, unless the run named B or C, and a name
+        the digest does not know is refused here rather than folded as A.
+
         `delivery_header` is the text the delivered block opens with. `None` -- the default --
         is the product's own (`knowledge.stage.KNOWLEDGE_HEADER`), and the one other value
         anything passes is ticket #115's variant, which only the warm-stock A/B's variant arm
@@ -247,6 +253,11 @@ class KnowledgeStage(Stage):
                 f"Knowledge is documented for {', '.join(KNOWLEDGE_HOSTS)}, not {agent!r}: "
                 f"this host has no delivery channel the plugin verifies, so an arm on it "
                 f"would be filed as a Knowledge result with nothing injected")
+        if cfg.variant not in VARIANTS:
+            raise RuntimeError(
+                f"the Knowledge representation {cfg.variant!r} is not one of {VARIANTS}: the "
+                f"digest would fold it as the reference and the row would claim a cell nobody "
+                f"measured")
         self.cfg = cfg
         self.repo = repo
         self.results_root = results_root
@@ -262,6 +273,11 @@ class KnowledgeStage(Stage):
             else Knowledge.load(self.series, results_root, runner=runner,
                                 model=optimizer_model, vocab=GENERIC))
         self.knowledge.host = agent
+        # The representation this series folds and proves under (`KnowledgeConfig.variant`): the
+        # config is where a benchmark run states B or C, and A -- the reference -- is what an arm
+        # that names none runs. Pinned on the stage rather than pushed onto the class, so two
+        # series in one process cannot fold under each other's representation (#187).
+        self.knowledge.variant = cfg.variant
         self.workspace = None       # the revision this task's proofs are verified against
         self._given = []            # the cards this conversation was given
         self._tokens = 0            # the allowance they used
@@ -306,6 +322,10 @@ class KnowledgeStage(Stage):
         apart at the fold from an attempt that simply read nothing in part: only the second one
         is a normal absence of evidence.
 
+        Which hosts have a read-time lane is the Knowledge package's to say
+        (`capture.captures`), exactly as the plugin's hook asks it: a host whose reads nothing
+        pins has no store to create, and its attempt carries none.
+
         `container_root` is the path the agent saw the tree at, when it did not run in `root`
         itself -- a task container mounts the attested tree at a fixed path, and the CLI's
         session metadata records that one. Declared by the runner, never read back from the
@@ -313,7 +333,7 @@ class KnowledgeStage(Stage):
         """
         self.attests = True
         capture_dir = None
-        if self.agent == "pi":
+        if _capture.captures(self.agent):
             capture_dir = _capture.session_dir(self.store, attempt_id)
             os.makedirs(capture_dir, exist_ok=True)
         return self.attempts.attest(attempt_id=attempt_id, index=index, root=root,
@@ -321,20 +341,22 @@ class KnowledgeStage(Stage):
                                     container_root=container_root)
 
     def record_capture(self, payload):
-        """Pin what a `read` returned, at the instant it returned, in the active attempt.
+        """Pin what a measured read returned, at the instant it returned, in the active attempt.
 
         Keyed by the attempt, so the fold that reads it back is the fold of the attempt that
-        made the read. A payload this host does not capture (or one whose tree cannot be told)
-        records nothing, and the read it belongs to is simply not evidence.
+        made the read. The payload is read in the shape of THIS lane's host (`capture.record`'s
+        `host`), and a host the capture module does not measure records nothing, exactly as it
+        would have before the lane existed: the read it belongs to is then simply not evidence.
+        A payload whose tree cannot be told records nothing either.
         """
-        if self.agent != "pi" or not isinstance(payload, dict):
+        if not _capture.captures(self.agent) or not isinstance(payload, dict):
             return None
         attempt, _reason = self.attempts.bound_to(payload.get("cwd"))
         if attempt is None or not attempt.captures:
             return None
         try:
             _capture.record(self.store, attempt.id, _CaptureContext(attempt.root), payload,
-                            scope=Scope(None, (attempt.root,)))
+                            scope=Scope(None, (attempt.root,)), host=self.agent)
         except Exception:                       # a hook must never fail the agent's call
             return None
         return attempt
