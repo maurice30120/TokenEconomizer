@@ -68,7 +68,7 @@ def records(transcript, host="claude"):
         return []
 
 
-def reads(events, root, host="claude", captures=None, scope=None, recovery=None):
+def reads(events, root, host="claude", captures=None, scope=None, recovery=None, lane=False):
     """Every read of the session that can be evidence, in read order, as `(position, read)`
     pairs: `position` is the index in `events` of the event that returned the result, so a
     caller can place the reads against the session's user messages (the `trace` package's
@@ -80,11 +80,16 @@ def reads(events, root, host="claude", captures=None, scope=None, recovery=None)
     is `root` alone, so a read of another checkout, of another repository or of an external path
     proves nothing, exactly as before scopes existed.
 
-    `recovery` is an optional dict the additive lane of `_recovered` reports itself into -- the
-    observations it recovered, how many of them were one block and how many an assembly of
-    pieces, and the tool results it refused by name -- for a caller that surfaces diagnostics.
-    It is left untouched when no lane attempted anything, so "nothing was presented" stays
-    distinguishable from "presented and refused".
+    `lane` lets the recovery lane of `_recovered` add observations of the code the conversation
+    presented through tools no host reader has a shape for. It is off by default: the reference
+    pipeline is the readers' own, unchanged, and the lane is the collection step of the C
+    representation alone (`digest.VARIANTS`, `digest.session_unit`).
+
+    `recovery` is an optional dict the additive lane reports itself into -- the observations it
+    recovered, how many of them were one block and how many an assembly of pieces, and the tool
+    results it refused by name -- for a caller that surfaces diagnostics. It is left untouched
+    when the lane does not run, and when it runs and no lane attempted anything, so "nothing was
+    presented" stays distinguishable from "presented and refused".
 
     A read the lane assembled from several results also names them under `positions`, the tool
     results whose fragments it stands for: what the agent wrote between those results is about
@@ -99,11 +104,14 @@ def reads(events, root, host="claude", captures=None, scope=None, recovery=None)
     except (OSError, UnicodeError, ValueError, TypeError, AttributeError):
         # A recording that cannot be read end to end yields no evidence at all.
         return []
-    try:
-        recovered, record = _recovered(events, host, scope,
-                                      {position for position, _read in found})
-    except (OSError, UnicodeError, ValueError, TypeError, KeyError, IndexError, AttributeError):
-        recovered, record = [], None
+    recovered, record = [], None
+    if lane:
+        try:
+            recovered, record = _recovered(events, host, scope,
+                                          {position for position, _read in found})
+        except (OSError, UnicodeError, ValueError, TypeError, KeyError, IndexError,
+                AttributeError):
+            recovered, record = [], None
     if record is not None and recovery is not None:
         recovery.update(record)
     return sorted(found + recovered, key=lambda item: item[0])

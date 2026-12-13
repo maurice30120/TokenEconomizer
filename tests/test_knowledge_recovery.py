@@ -11,6 +11,10 @@ with a named reason. The proof is the text equality against the declarations Tre
 in the file at the attested root; the disk locates and verifies, and never supplies code the
 conversation did not present.
 
+The lane is the C variant's collection step (#187): A is the native pipeline, unchanged, and the
+product's default, so every test here names C explicitly -- the `lane=True` reads, the
+`variant="C"` folds and the fixture below, which folds whole sessions through the stage.
+
 Nothing here asserts the matcher's internals: the units and refs the digest presents, the named
 refusals the fold record carries, the admission outcome and the delivered text are the surface.
 """
@@ -19,10 +23,21 @@ import itertools
 import json
 from pathlib import Path
 
+import pytest
+
 from fixtures import knowledge_digest, unified_session
 from tokeneconomizer.knowledge.digest import session_unit
 from tokeneconomizer.knowledge.observation import reads, records
+from tokeneconomizer.knowledge.stage import Knowledge
 from tests.test_live_hooks import call, env, repo, run_session, store_for  # noqa: F401
+
+
+@pytest.fixture(autouse=True)
+def under_c(monkeypatch):
+    """Every session this file folds is the C representation (#187): the recovery lane is C's
+    collection step, and the stage's default -- A, the native pipeline -- runs it never."""
+    monkeypatch.setattr(Knowledge, "variant", "C")
+
 
 # Three declarations, so a window can hold exactly one of them: `beta` is lines 9 to 12.
 SOURCE = ("import os\n"
@@ -85,10 +100,11 @@ _SESSIONS = itertools.count()
 
 
 def vibe_reads(tmp_path, root, effects, entries=None, **kwargs):
-    """The observations one unified session yields; each call writes its own session directory."""
+    """The observations one unified session yields through C's recovery lane; each call writes
+    its own session directory."""
     session = unified_session(tmp_path / f"session{next(_SESSIONS)}", entries or session_entries(),
                               effects)
-    return reads(records(session, host="vibe"), root, host="vibe", **kwargs)
+    return reads(records(session, host="vibe"), root, host="vibe", lane=True, **kwargs)
 
 
 # ---- what the conversation presented is the evidence ----------------------------------------
@@ -282,10 +298,10 @@ def test_a_hint_is_proved_against_the_root_it_really_names(tmp_path):
     effects = [bash_effect("call_1", f"cat {other / 'source.py'}", printed)]
     session = unified_session(tmp_path / "session", session_entries(), effects)
     events = records(session, host="vibe")
-    (position, read), = reads(events, root, host="vibe", scope=Scope(root, (other,)))
+    (position, read), = reads(events, root, host="vibe", scope=Scope(root, (other,)), lane=True)
     assert (position, read["path"], Path(read["origin"])) == (2, "source.py", other.resolve())
     assert read["record"]["content"] == printed.strip("\n")
-    assert reads(events, root, host="vibe", scope=Scope(root)) == []
+    assert reads(events, root, host="vibe", scope=Scope(root), lane=True) == []
 
 
 # ---- complementary fragments: one symbol, assembled by source position ----------------------
@@ -339,7 +355,8 @@ def assembled_unit(tmp_path, root, steps, iid="s0"):
     entries, effects = shell_calls(steps)
     session = unified_session(tmp_path / f"session{next(_SESSIONS)}", entries, effects)
     record = {}
-    return session_unit(session, root, iid, host="vibe", recovery=record), record
+    return session_unit(session, root, iid, host="vibe", recovery=record,
+                        variant="C"), record
 
 
 def test_two_complementary_fragments_in_reverse_order_assemble_the_declaration(tmp_path):
@@ -495,7 +512,8 @@ def test_fragments_read_in_two_attested_roots_never_assemble(tmp_path):
     session = unified_session(tmp_path / "session", entries, effects)
     events = records(session, host="vibe")
     record = {}
-    assert reads(events, root, host="vibe", scope=Scope(root, (other,)), recovery=record) == []
+    assert reads(events, root, host="vibe", scope=Scope(root, (other,)), recovery=record,
+                 lane=True) == []
     assert record == lane_record(fragments=2, refused={"cross-root": 1})
 
 
@@ -533,9 +551,9 @@ def test_a_read_the_host_already_answers_gains_no_observation_and_keeps_its_plac
     entries = read_entries() + [message("tool", [{"type": "text", "text": ""}],
                                        tool_call_id="call_2", outcome="success")]
     directory = unified_session(tmp_path / "session", entries, [read, fragment])
-    (_position, observed), = reads(records(directory, host="vibe"), root, host="vibe")
+    (_position, observed), = reads(records(directory, host="vibe"), root, host="vibe", lane=True)
     assert observed["record"]["proof"]["path"] == "source.py"   # still the whole file
-    session = session_unit(directory, root, "s0", host="vibe")
+    session = session_unit(directory, root, "s0", host="vibe", variant="C")
     assert [(unit["path"], bool(unit.get("partial")), unit["refs"])
             for unit in session["units"]] == [("source.py", False, ["s0/0.0"])]
 
@@ -816,7 +834,7 @@ def recovered_session(tmp_path, root):
     """A session whose only call printed `beta` whole, as the fold reads it."""
     session = unified_session(tmp_path / f"session{next(_SESSIONS)}", session_entries(COMMAND),
                               [bash_effect("call_1", COMMAND, BETA + "\n")])
-    return session_unit(session, root, "s0", host="vibe")
+    return session_unit(session, root, "s0", host="vibe", variant="C")
 
 
 def test_a_recovered_unit_is_a_partial_unit_and_a_symbol_is_its_only_contract(tmp_path):

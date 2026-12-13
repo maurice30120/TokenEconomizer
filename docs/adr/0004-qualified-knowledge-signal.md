@@ -94,3 +94,15 @@ and Pi, Copilot CLI and Claude Code go through it alike.
   wrote and an extension rewrote names nothing, and one an extension added names the entry.
   Shell expressions, expansions and changes of directory in the arguments are not
   interpreted either.
+
+## Note (2026-12-13, issue #187 -- not a change of decision)
+
+The granularity this ADR decides -- a symbol proof when a declaration can be resolved, a whole-file
+proof where nothing about it can be analysed -- is what the product still does, and it is what the
+reference representation A is. Two strictly symbolic representations, B and C, exist beside it as an
+offline comparison only (`KnowledgeDistiller.variant`, `docs/ARCHITECTURE.md#the-representation-variants-a-b-and-c`):
+there, a complete read proves a declaration or nothing, a source that names no declaration is
+refused (`symbol-needed`) and a declaration no grammar can resolve is refused by its own name
+(`symbol-unresolvable`), with no whole-file proof and no `fallback` record anywhere. Nothing selects
+B or C in the product, so this decision stands unchanged; adopting one of them would be the explicit
+amendment this ADR and the glossary are owed before any such activation.
