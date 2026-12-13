@@ -69,8 +69,11 @@ def session_unit(transcript, root, iid, host="claude", captures=None, scope=None
     before the first real message belongs to no sequence and is dropped. A comment belongs to
     the reads of the last call series that returned reads: its text is attached before that
     reply's own calls close the series, so the text a host writes beside the next call still
-    belongs to the results before it (see `_attach`). The unit is ordered by the emission time
-    of the session's newest datable message. Its refs keep the `session/sequence.rank` form
+    belongs to the results before it (see `_attach`). A declaration the recovery lane assembled
+    from several results is one read that answers at every piece's place, so a comment written
+    beside a later piece is about it too, and the first piece's place is where it stands in the
+    session's read order. The unit is ordered by the emission time of the session's newest
+    datable message. Its refs keep the `session/sequence.rank` form
     (`s<iid>/<sequence>.<rank>`), with the rank counted inside the work sequence the read
     belongs to.
 
@@ -92,9 +95,12 @@ def session_unit(transcript, root, iid, host="claude", captures=None, scope=None
                "units": []}
     stream = ([(position, "prompt", None) for position, _emitted, _text in prompts]
               + [(position, "reply", (calls, text)) for position, calls, text in replies]
-              + [(position, "read", read) for position, read in found])
+              + [(position, "read", read) for position, read in found]
+              + [(span, "span", position) for position, read in found
+                 for span in (read.get("positions") or ())[1:]])
     opened, upcoming, series = -1, 0, []
     observed = [[] for _sequence in session["sequences"]]
+    placed = {}
     for position, kind, payload in sorted(stream, key=lambda item: item[0]):
         while upcoming < len(prompts) and prompts[upcoming][0] < position:
             opened, upcoming = upcoming, upcoming + 1
@@ -103,13 +109,20 @@ def session_unit(transcript, root, iid, host="claude", captures=None, scope=None
         elif opened >= 0 and kind == "reply":
             calls, text = payload
             if text.strip() and series:
-                _attach(iid, session["sequences"][opened], observed[opened], position, text,
-                        series)
+                _attach(iid, session["sequences"], observed, position, text, series)
             if calls:
                 series = []
-        elif opened >= 0:
+        elif opened >= 0 and kind == "read":
             observed[opened].append(payload)
-            series.append(len(observed[opened]) - 1)
+            placed[position] = (opened, len(observed[opened]) - 1)
+            series.append(placed[position])
+        elif opened >= 0 and kind == "span" and payload in placed:
+            # A piece of a declaration several results assembled: the one read they became
+            # already stands where its first piece was returned, and it answers here too, so
+            # what the agent wrote beside this result is about that read (`_assembled` in
+            # `observation`). A span whose read is not placed -- a folded one the walk dropped
+            # -- is no read of this session and owns nothing.
+            series.append(placed[payload])
     candidates = [unit for sequence, mine in zip(session["sequences"], observed)
                   for unit in _candidates(iid, sequence, mine)]
     session["units"] = _retain(_consolidate(candidates))
@@ -208,6 +221,14 @@ def _merge(existing, unit):
     start, last = _span(unit)
     if start >= end or first >= last:
         return None
+    if len(existing["observed"]["reads"]) > 1 or len(unit["observed"]["reads"]) > 1:
+        # A unit several fragments assembled keeps disjoint ranges, so the lines it holds are not
+        # one contiguous window: it merges only with a unit carrying the same text, which is the
+        # same code and adds only its ref and what was said about it. Interleaving two different
+        # rangings would misreport the lines this unit keeps, and the disk fills no gap.
+        if existing.get("content") != unit.get("content"):
+            return None
+        return dict(existing, refs=refs, **_said(existing, unit))
     kept = _lines(existing)
     for number, text in _lines(unit).items():
         kept.setdefault(number, text)
@@ -274,19 +295,24 @@ def _candidates(session_id, sequence, found):
     return candidates
 
 
-def _attach(session_id, sequence, found, position, text, ranks):
-    """Attach one visible comment to the reads its call series returned: `ranks` are those reads'
-    ranks in their sequence, and each becomes a ref the comment is about. The last read of the
-    series owns the record, so the budget counts the text once and `_merge` keeps it with the
-    unit that read became: a comment rides on a read, not on a unit, so consolidation cannot lose
-    it.
+def _attach(session_id, sequences, observed, position, text, series):
+    """Attach one visible comment to the reads its call series returned.
+
+    `series` are those reads as `(work sequence, rank there)` pairs, in the order the series met
+    them, and each becomes a ref the comment is about. A pair may name an earlier or a later work
+    sequence than the reply itself: a read several results assembled is one read that stands
+    where its first piece was returned and answers at every piece, so the text the agent wrote
+    beside a later piece is about it (`observation._assembled`). The last read of the series owns
+    the record, so the budget counts the text once and `_merge` keeps it with the unit that read
+    became: a comment rides on a read, not on a unit, so consolidation cannot lose it.
     """
     refs = []
-    for rank in ranks:
-        ref = _ref(session_id, sequence, rank)
+    for sequence, rank in series:
+        ref = _ref(session_id, sequences[sequence], rank)
         if ref not in refs:
             refs.append(ref)
-    found[ranks[-1]].setdefault("comments", []).append(
+    sequence, rank = series[-1]
+    observed[sequence][rank].setdefault("comments", []).append(
         {"text": text, "refs": refs, "position": position})
 
 
