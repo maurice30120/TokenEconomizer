@@ -199,6 +199,10 @@ are outside git, and a test that depends on them measures the workstation, not t
 Kept as fixtures and evidence, not as a second comparative benchmark:
 
 - `experiments/docker/offline-tests/` -- the `te-148-offline-tests` image above.
+- `experiments/docker/symbolic-variants/` -- the `te-188-symbolic` image: the pinned parser stack
+  the [#188 replay](../docs/benchmark/symbolic-variants-188/README.md) runs in, so the A/B/C figures
+  are also produced with `--network none` and a read-only checkout. It builds on the `python` pin of
+  `experiments/docker/pins.json`; no repository or secret enters the image.
 - `experiments/docker/pins.json`, `experiments/docker/scripts/`, `experiments/docker/tests/`
   -- the pins and launchers the native lanes and their proofs read.
 - `experiments/docker/provider_server.py` -- the scripted OpenAI-compatible provider for local,

@@ -3,6 +3,15 @@
 For the Knowledge entries produced while developing this repository, see the
 [dated inventory](../../docs/KNOWLEDGE_INVENTORY.md).
 
+The symbols-only path is measured, and what it would cost to make it the only one is written down
+rather than decided: [the #188 measurement](../../docs/benchmark/symbolic-variants-188/README.md)
+compares the three representations A, B and C on one declared corpus -- prompt size, what each
+citation proves, admissions with a fake proposer, per-host limits and the CPU, memory and storage of
+preparing a digest -- and [its removal inventory](../../docs/benchmark/symbolic-variants-188/inventory.md)
+names every branch, fallback and test that becomes dead if B or C becomes the path, with the order a
+removal must follow. Reproduce both off-line with
+`experiments/scripts/replay_symbolic_variants.py`, in or out of the container that has no network.
+
 Knowledge is experimental and off by default. Set `knowledge=on` with `te config set`
 or `TE_KNOWLEDGE=on` to enable it independently of the native mechanisms. It currently
 accepts:

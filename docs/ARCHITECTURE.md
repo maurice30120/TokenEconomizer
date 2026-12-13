@@ -210,12 +210,21 @@ holds.
 view cannot show; they say nothing about the quality of the Knowledge a model would write
 from either, and nothing about the savings a real run would produce. The preparation a symbolic
 catalogue costs -- one parse of each complete entry per render, where a file view parses nothing
--- is not measured here either, and no figure covers the CPU, memory or storage of a real fold.
+-- is not measured here either, and no figure above covers the CPU, memory or storage of a real
+fold.
 The code a language has no grammar for (`.rb`, `.html`, `.css`, a `Makefile`) declares nothing
 here, so a symbolic catalogue shows none of it and refuses its citations; a grammar pack that is
 absent or a file that does not parse behaves the same way. Every figure above comes from one
 host's reader on synthetic fixtures, never from a paid campaign, and is not extrapolated to
-another host: #188 is where a comparative qualification is owed.
+another host: the comparative qualification is owed, and #188 wrote it --
+[`docs/benchmark/symbolic-variants-188`](../benchmark/symbolic-variants-188/README.md) replays A, B
+and C over one declared corpus on four hosts, measures the parses, the digest state, the CPU,
+memory and time of preparing each representation, admits sixteen citation forms with a fake
+proposer, replays the guard rails and records which cells have no attested corpus (three of the four
+hosts) as N/A. Its
+[inventory](../benchmark/symbolic-variants-188/inventory.md) names what becomes dead if B or C
+becomes the only path, and in what order a removal may follow; nothing there is applied, and A is
+still the default.
 
 The stock belongs to the logical repository, not to a checkout of it: it is keyed by the native
 `RepoId.key` (`plugin/paths.py`), which every clone, linked worktree and re-clone of a repository

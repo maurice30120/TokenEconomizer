@@ -1,0 +1,5442 @@
+{
+  "schema": 1,
+  "ticket": 188,
+  "spec": 138,
+  "fixture": {
+    "path": "experiments/tests/fixtures/symbolic-variants-sessions.json",
+    "sha256": "4b0d8819040beaefd10c40c44e93c122e42fd940d81b5a62b6bf4f467075ec04",
+    "sessions": 15,
+    "hosts": [
+      "claude",
+      "copilot",
+      "pi",
+      "vibe"
+    ]
+  },
+  "code": {
+    "tokeneconomizer/knowledge/digest.py": "aef8a0b015b07eb372e186c2782fc089168303033b2bc535a554178da3b1a9ad",
+    "tokeneconomizer/knowledge/distiller.py": "8e3688b2ca7554cdd261873fa6476f4b39989e31bd69382aee5079254ba83180",
+    "tokeneconomizer/knowledge/observation.py": "49b1196d5f5ad78f428341c29ebabac4557d4b169bd223fcb21216ea83a56089",
+    "tokeneconomizer/knowledge/proof.py": "fd30d6c40dfb4f1e6ad63781771018487a703f9f3f65799056686986f1985459",
+    "tokeneconomizer/knowledge/variants.py": "28915a5317ef62099a9075b57bf0967c4d871fab74faa2d83122853dc56edbc7",
+    "tokeneconomizer/knowledge/fold.py": "2976b479c8d20730de59f87eb6502093bbdbb6ac671a9e94fe06436e7dcac6f3"
+  },
+  "sessions": [
+    {
+      "session": "complete-reads",
+      "host": "claude",
+      "id": "complete-reads.claude",
+      "synthetic": false,
+      "variants": {
+        "A": {
+          "prompt_chars": 6413,
+          "prompt_tokens": 1604,
+          "code_chars": 1111,
+          "comment_chars": 0,
+          "ref_chars": 136,
+          "saturation": {
+            "budget": 16000,
+            "reads": 4,
+            "units": 4,
+            "retained": 4,
+            "evicted": [],
+            "charged": 1247
+          },
+          "coverage": {
+            "reads": 4,
+            "shown": 4,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 4,
+            "units": 4,
+            "merged": 0,
+            "entries": 4
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [
+            {
+              "path": "service.py",
+              "refs": [
+                "complete-reads.claude/0.0"
+              ],
+              "symbols": null,
+              "code_chars": 589
+            },
+            {
+              "path": "urls.py",
+              "refs": [
+                "complete-reads.claude/0.1"
+              ],
+              "symbols": null,
+              "code_chars": 328
+            },
+            {
+              "path": "settings.py",
+              "refs": [
+                "complete-reads.claude/0.2"
+              ],
+              "symbols": null,
+              "code_chars": 132
+            },
+            {
+              "path": "theme.rb",
+              "refs": [
+                "complete-reads.claude/0.3"
+              ],
+              "symbols": null,
+              "code_chars": 62
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "total",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.__init__",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.find",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        },
+        "B": {
+          "prompt_chars": 6075,
+          "prompt_tokens": 1519,
+          "code_chars": 501,
+          "comment_chars": 0,
+          "ref_chars": 136,
+          "saturation": {
+            "budget": 16000,
+            "reads": 4,
+            "units": 4,
+            "retained": 4,
+            "evicted": [],
+            "charged": 1247
+          },
+          "coverage": {
+            "reads": 4,
+            "shown": 4,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 4,
+            "units": 4,
+            "merged": 0,
+            "entries": 4
+          },
+          "lost": {
+            "lines": 19,
+            "chars": 603,
+            "imports": 4,
+            "files": [
+              {
+                "path": "service.py",
+                "lines": 3,
+                "chars": 83,
+                "imports": 2
+              },
+              {
+                "path": "urls.py",
+                "lines": 8,
+                "chars": 326,
+                "imports": 2
+              },
+              {
+                "path": "settings.py",
+                "lines": 3,
+                "chars": 132,
+                "imports": 0
+              },
+              {
+                "path": "theme.rb",
+                "lines": 5,
+                "chars": 62,
+                "imports": 0
+              }
+            ]
+          },
+          "lane": null,
+          "entries": [
+            {
+              "path": "service.py",
+              "refs": [
+                "complete-reads.claude/0.0"
+              ],
+              "symbols": [
+                "total",
+                "Store",
+                "Store.__init__",
+                "Store.find"
+              ],
+              "code_chars": 501
+            },
+            {
+              "path": "urls.py",
+              "refs": [
+                "complete-reads.claude/0.1"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            },
+            {
+              "path": "settings.py",
+              "refs": [
+                "complete-reads.claude/0.2"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            },
+            {
+              "path": "theme.rb",
+              "refs": [
+                "complete-reads.claude/0.3"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "total",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.__init__",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.find",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        },
+        "C": {
+          "prompt_chars": 6075,
+          "prompt_tokens": 1519,
+          "code_chars": 501,
+          "comment_chars": 0,
+          "ref_chars": 136,
+          "saturation": {
+            "budget": 16000,
+            "reads": 4,
+            "units": 4,
+            "retained": 4,
+            "evicted": [],
+            "charged": 1247
+          },
+          "coverage": {
+            "reads": 4,
+            "shown": 4,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 4,
+            "units": 4,
+            "merged": 0,
+            "entries": 4
+          },
+          "lost": {
+            "lines": 19,
+            "chars": 603,
+            "imports": 4,
+            "files": [
+              {
+                "path": "service.py",
+                "lines": 3,
+                "chars": 83,
+                "imports": 2
+              },
+              {
+                "path": "urls.py",
+                "lines": 8,
+                "chars": 326,
+                "imports": 2
+              },
+              {
+                "path": "settings.py",
+                "lines": 3,
+                "chars": 132,
+                "imports": 0
+              },
+              {
+                "path": "theme.rb",
+                "lines": 5,
+                "chars": 62,
+                "imports": 0
+              }
+            ]
+          },
+          "lane": {},
+          "entries": [
+            {
+              "path": "service.py",
+              "refs": [
+                "complete-reads.claude/0.0"
+              ],
+              "symbols": [
+                "total",
+                "Store",
+                "Store.__init__",
+                "Store.find"
+              ],
+              "code_chars": 501
+            },
+            {
+              "path": "urls.py",
+              "refs": [
+                "complete-reads.claude/0.1"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            },
+            {
+              "path": "settings.py",
+              "refs": [
+                "complete-reads.claude/0.2"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            },
+            {
+              "path": "theme.rb",
+              "refs": [
+                "complete-reads.claude/0.3"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "total",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.__init__",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.find",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": -338,
+        "prompt_tokens": -85,
+        "code_chars": -610,
+        "lost_lines": 19,
+        "lost_chars": 603,
+        "lost_imports": 4
+      },
+      "collection": null,
+      "no_collection": "the recovery lane is Vibe's alone: `observation._recovered` returns `[], None` for this host, so C attempts no collection and the B-to-C difference is not measured here"
+    },
+    {
+      "session": "complete-reads",
+      "host": "pi",
+      "id": "complete-reads.pi",
+      "synthetic": false,
+      "variants": {
+        "A": {
+          "prompt_chars": 6357,
+          "prompt_tokens": 1590,
+          "code_chars": 1111,
+          "comment_chars": 0,
+          "ref_chars": 120,
+          "saturation": {
+            "budget": 16000,
+            "reads": 4,
+            "units": 4,
+            "retained": 4,
+            "evicted": [],
+            "charged": 1231
+          },
+          "coverage": {
+            "reads": 4,
+            "shown": 4,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 4,
+            "units": 4,
+            "merged": 0,
+            "entries": 4
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [
+            {
+              "path": "service.py",
+              "refs": [
+                "complete-reads.pi/0.0"
+              ],
+              "symbols": null,
+              "code_chars": 589
+            },
+            {
+              "path": "urls.py",
+              "refs": [
+                "complete-reads.pi/0.1"
+              ],
+              "symbols": null,
+              "code_chars": 328
+            },
+            {
+              "path": "settings.py",
+              "refs": [
+                "complete-reads.pi/0.2"
+              ],
+              "symbols": null,
+              "code_chars": 132
+            },
+            {
+              "path": "theme.rb",
+              "refs": [
+                "complete-reads.pi/0.3"
+              ],
+              "symbols": null,
+              "code_chars": 62
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "total",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.__init__",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.find",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        },
+        "B": {
+          "prompt_chars": 6019,
+          "prompt_tokens": 1505,
+          "code_chars": 501,
+          "comment_chars": 0,
+          "ref_chars": 120,
+          "saturation": {
+            "budget": 16000,
+            "reads": 4,
+            "units": 4,
+            "retained": 4,
+            "evicted": [],
+            "charged": 1231
+          },
+          "coverage": {
+            "reads": 4,
+            "shown": 4,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 4,
+            "units": 4,
+            "merged": 0,
+            "entries": 4
+          },
+          "lost": {
+            "lines": 19,
+            "chars": 603,
+            "imports": 4,
+            "files": [
+              {
+                "path": "service.py",
+                "lines": 3,
+                "chars": 83,
+                "imports": 2
+              },
+              {
+                "path": "urls.py",
+                "lines": 8,
+                "chars": 326,
+                "imports": 2
+              },
+              {
+                "path": "settings.py",
+                "lines": 3,
+                "chars": 132,
+                "imports": 0
+              },
+              {
+                "path": "theme.rb",
+                "lines": 5,
+                "chars": 62,
+                "imports": 0
+              }
+            ]
+          },
+          "lane": null,
+          "entries": [
+            {
+              "path": "service.py",
+              "refs": [
+                "complete-reads.pi/0.0"
+              ],
+              "symbols": [
+                "total",
+                "Store",
+                "Store.__init__",
+                "Store.find"
+              ],
+              "code_chars": 501
+            },
+            {
+              "path": "urls.py",
+              "refs": [
+                "complete-reads.pi/0.1"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            },
+            {
+              "path": "settings.py",
+              "refs": [
+                "complete-reads.pi/0.2"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            },
+            {
+              "path": "theme.rb",
+              "refs": [
+                "complete-reads.pi/0.3"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "total",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.__init__",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.find",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        },
+        "C": {
+          "prompt_chars": 6019,
+          "prompt_tokens": 1505,
+          "code_chars": 501,
+          "comment_chars": 0,
+          "ref_chars": 120,
+          "saturation": {
+            "budget": 16000,
+            "reads": 4,
+            "units": 4,
+            "retained": 4,
+            "evicted": [],
+            "charged": 1231
+          },
+          "coverage": {
+            "reads": 4,
+            "shown": 4,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 4,
+            "units": 4,
+            "merged": 0,
+            "entries": 4
+          },
+          "lost": {
+            "lines": 19,
+            "chars": 603,
+            "imports": 4,
+            "files": [
+              {
+                "path": "service.py",
+                "lines": 3,
+                "chars": 83,
+                "imports": 2
+              },
+              {
+                "path": "urls.py",
+                "lines": 8,
+                "chars": 326,
+                "imports": 2
+              },
+              {
+                "path": "settings.py",
+                "lines": 3,
+                "chars": 132,
+                "imports": 0
+              },
+              {
+                "path": "theme.rb",
+                "lines": 5,
+                "chars": 62,
+                "imports": 0
+              }
+            ]
+          },
+          "lane": {},
+          "entries": [
+            {
+              "path": "service.py",
+              "refs": [
+                "complete-reads.pi/0.0"
+              ],
+              "symbols": [
+                "total",
+                "Store",
+                "Store.__init__",
+                "Store.find"
+              ],
+              "code_chars": 501
+            },
+            {
+              "path": "urls.py",
+              "refs": [
+                "complete-reads.pi/0.1"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            },
+            {
+              "path": "settings.py",
+              "refs": [
+                "complete-reads.pi/0.2"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            },
+            {
+              "path": "theme.rb",
+              "refs": [
+                "complete-reads.pi/0.3"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "total",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.__init__",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.find",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": -338,
+        "prompt_tokens": -85,
+        "code_chars": -610,
+        "lost_lines": 19,
+        "lost_chars": 603,
+        "lost_imports": 4
+      },
+      "collection": null,
+      "no_collection": "the recovery lane is Vibe's alone: `observation._recovered` returns `[], None` for this host, so C attempts no collection and the B-to-C difference is not measured here"
+    },
+    {
+      "session": "complete-reads",
+      "host": "copilot",
+      "id": "complete-reads.copilot",
+      "synthetic": false,
+      "variants": {
+        "A": {
+          "prompt_chars": 6427,
+          "prompt_tokens": 1607,
+          "code_chars": 1111,
+          "comment_chars": 0,
+          "ref_chars": 140,
+          "saturation": {
+            "budget": 16000,
+            "reads": 4,
+            "units": 4,
+            "retained": 4,
+            "evicted": [],
+            "charged": 1251
+          },
+          "coverage": {
+            "reads": 4,
+            "shown": 4,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 4,
+            "units": 4,
+            "merged": 0,
+            "entries": 4
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [
+            {
+              "path": "service.py",
+              "refs": [
+                "complete-reads.copilot/0.0"
+              ],
+              "symbols": null,
+              "code_chars": 589
+            },
+            {
+              "path": "urls.py",
+              "refs": [
+                "complete-reads.copilot/0.1"
+              ],
+              "symbols": null,
+              "code_chars": 328
+            },
+            {
+              "path": "settings.py",
+              "refs": [
+                "complete-reads.copilot/0.2"
+              ],
+              "symbols": null,
+              "code_chars": 132
+            },
+            {
+              "path": "theme.rb",
+              "refs": [
+                "complete-reads.copilot/0.3"
+              ],
+              "symbols": null,
+              "code_chars": 62
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "total",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.__init__",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.find",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        },
+        "B": {
+          "prompt_chars": 6089,
+          "prompt_tokens": 1523,
+          "code_chars": 501,
+          "comment_chars": 0,
+          "ref_chars": 140,
+          "saturation": {
+            "budget": 16000,
+            "reads": 4,
+            "units": 4,
+            "retained": 4,
+            "evicted": [],
+            "charged": 1251
+          },
+          "coverage": {
+            "reads": 4,
+            "shown": 4,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 4,
+            "units": 4,
+            "merged": 0,
+            "entries": 4
+          },
+          "lost": {
+            "lines": 19,
+            "chars": 603,
+            "imports": 4,
+            "files": [
+              {
+                "path": "service.py",
+                "lines": 3,
+                "chars": 83,
+                "imports": 2
+              },
+              {
+                "path": "urls.py",
+                "lines": 8,
+                "chars": 326,
+                "imports": 2
+              },
+              {
+                "path": "settings.py",
+                "lines": 3,
+                "chars": 132,
+                "imports": 0
+              },
+              {
+                "path": "theme.rb",
+                "lines": 5,
+                "chars": 62,
+                "imports": 0
+              }
+            ]
+          },
+          "lane": null,
+          "entries": [
+            {
+              "path": "service.py",
+              "refs": [
+                "complete-reads.copilot/0.0"
+              ],
+              "symbols": [
+                "total",
+                "Store",
+                "Store.__init__",
+                "Store.find"
+              ],
+              "code_chars": 501
+            },
+            {
+              "path": "urls.py",
+              "refs": [
+                "complete-reads.copilot/0.1"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            },
+            {
+              "path": "settings.py",
+              "refs": [
+                "complete-reads.copilot/0.2"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            },
+            {
+              "path": "theme.rb",
+              "refs": [
+                "complete-reads.copilot/0.3"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "total",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.__init__",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.find",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        },
+        "C": {
+          "prompt_chars": 6089,
+          "prompt_tokens": 1523,
+          "code_chars": 501,
+          "comment_chars": 0,
+          "ref_chars": 140,
+          "saturation": {
+            "budget": 16000,
+            "reads": 4,
+            "units": 4,
+            "retained": 4,
+            "evicted": [],
+            "charged": 1251
+          },
+          "coverage": {
+            "reads": 4,
+            "shown": 4,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 4,
+            "units": 4,
+            "merged": 0,
+            "entries": 4
+          },
+          "lost": {
+            "lines": 19,
+            "chars": 603,
+            "imports": 4,
+            "files": [
+              {
+                "path": "service.py",
+                "lines": 3,
+                "chars": 83,
+                "imports": 2
+              },
+              {
+                "path": "urls.py",
+                "lines": 8,
+                "chars": 326,
+                "imports": 2
+              },
+              {
+                "path": "settings.py",
+                "lines": 3,
+                "chars": 132,
+                "imports": 0
+              },
+              {
+                "path": "theme.rb",
+                "lines": 5,
+                "chars": 62,
+                "imports": 0
+              }
+            ]
+          },
+          "lane": {},
+          "entries": [
+            {
+              "path": "service.py",
+              "refs": [
+                "complete-reads.copilot/0.0"
+              ],
+              "symbols": [
+                "total",
+                "Store",
+                "Store.__init__",
+                "Store.find"
+              ],
+              "code_chars": 501
+            },
+            {
+              "path": "urls.py",
+              "refs": [
+                "complete-reads.copilot/0.1"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            },
+            {
+              "path": "settings.py",
+              "refs": [
+                "complete-reads.copilot/0.2"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            },
+            {
+              "path": "theme.rb",
+              "refs": [
+                "complete-reads.copilot/0.3"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "total",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.__init__",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.find",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": -338,
+        "prompt_tokens": -84,
+        "code_chars": -610,
+        "lost_lines": 19,
+        "lost_chars": 603,
+        "lost_imports": 4
+      },
+      "collection": null,
+      "no_collection": "the recovery lane is Vibe's alone: `observation._recovered` returns `[], None` for this host, so C attempts no collection and the B-to-C difference is not measured here"
+    },
+    {
+      "session": "complete-reads",
+      "host": "vibe",
+      "id": "complete-reads.vibe",
+      "synthetic": false,
+      "variants": {
+        "A": {
+          "prompt_chars": 6385,
+          "prompt_tokens": 1597,
+          "code_chars": 1111,
+          "comment_chars": 0,
+          "ref_chars": 128,
+          "saturation": {
+            "budget": 16000,
+            "reads": 4,
+            "units": 4,
+            "retained": 4,
+            "evicted": [],
+            "charged": 1239
+          },
+          "coverage": {
+            "reads": 4,
+            "shown": 4,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 4,
+            "units": 4,
+            "merged": 0,
+            "entries": 4
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [
+            {
+              "path": "service.py",
+              "refs": [
+                "complete-reads.vibe/0.0"
+              ],
+              "symbols": null,
+              "code_chars": 589
+            },
+            {
+              "path": "urls.py",
+              "refs": [
+                "complete-reads.vibe/0.1"
+              ],
+              "symbols": null,
+              "code_chars": 328
+            },
+            {
+              "path": "settings.py",
+              "refs": [
+                "complete-reads.vibe/0.2"
+              ],
+              "symbols": null,
+              "code_chars": 132
+            },
+            {
+              "path": "theme.rb",
+              "refs": [
+                "complete-reads.vibe/0.3"
+              ],
+              "symbols": null,
+              "code_chars": 62
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "total",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.__init__",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.find",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        },
+        "B": {
+          "prompt_chars": 6047,
+          "prompt_tokens": 1512,
+          "code_chars": 501,
+          "comment_chars": 0,
+          "ref_chars": 128,
+          "saturation": {
+            "budget": 16000,
+            "reads": 4,
+            "units": 4,
+            "retained": 4,
+            "evicted": [],
+            "charged": 1239
+          },
+          "coverage": {
+            "reads": 4,
+            "shown": 4,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 4,
+            "units": 4,
+            "merged": 0,
+            "entries": 4
+          },
+          "lost": {
+            "lines": 19,
+            "chars": 603,
+            "imports": 4,
+            "files": [
+              {
+                "path": "service.py",
+                "lines": 3,
+                "chars": 83,
+                "imports": 2
+              },
+              {
+                "path": "urls.py",
+                "lines": 8,
+                "chars": 326,
+                "imports": 2
+              },
+              {
+                "path": "settings.py",
+                "lines": 3,
+                "chars": 132,
+                "imports": 0
+              },
+              {
+                "path": "theme.rb",
+                "lines": 5,
+                "chars": 62,
+                "imports": 0
+              }
+            ]
+          },
+          "lane": null,
+          "entries": [
+            {
+              "path": "service.py",
+              "refs": [
+                "complete-reads.vibe/0.0"
+              ],
+              "symbols": [
+                "total",
+                "Store",
+                "Store.__init__",
+                "Store.find"
+              ],
+              "code_chars": 501
+            },
+            {
+              "path": "urls.py",
+              "refs": [
+                "complete-reads.vibe/0.1"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            },
+            {
+              "path": "settings.py",
+              "refs": [
+                "complete-reads.vibe/0.2"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            },
+            {
+              "path": "theme.rb",
+              "refs": [
+                "complete-reads.vibe/0.3"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "total",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.__init__",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.find",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        },
+        "C": {
+          "prompt_chars": 6047,
+          "prompt_tokens": 1512,
+          "code_chars": 501,
+          "comment_chars": 0,
+          "ref_chars": 128,
+          "saturation": {
+            "budget": 16000,
+            "reads": 4,
+            "units": 4,
+            "retained": 4,
+            "evicted": [],
+            "charged": 1239
+          },
+          "coverage": {
+            "reads": 4,
+            "shown": 4,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 4,
+            "units": 4,
+            "merged": 0,
+            "entries": 4
+          },
+          "lost": {
+            "lines": 19,
+            "chars": 603,
+            "imports": 4,
+            "files": [
+              {
+                "path": "service.py",
+                "lines": 3,
+                "chars": 83,
+                "imports": 2
+              },
+              {
+                "path": "urls.py",
+                "lines": 8,
+                "chars": 326,
+                "imports": 2
+              },
+              {
+                "path": "settings.py",
+                "lines": 3,
+                "chars": 132,
+                "imports": 0
+              },
+              {
+                "path": "theme.rb",
+                "lines": 5,
+                "chars": 62,
+                "imports": 0
+              }
+            ]
+          },
+          "lane": {},
+          "entries": [
+            {
+              "path": "service.py",
+              "refs": [
+                "complete-reads.vibe/0.0"
+              ],
+              "symbols": [
+                "total",
+                "Store",
+                "Store.__init__",
+                "Store.find"
+              ],
+              "code_chars": 501
+            },
+            {
+              "path": "urls.py",
+              "refs": [
+                "complete-reads.vibe/0.1"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            },
+            {
+              "path": "settings.py",
+              "refs": [
+                "complete-reads.vibe/0.2"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            },
+            {
+              "path": "theme.rb",
+              "refs": [
+                "complete-reads.vibe/0.3"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "total",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.__init__",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Store.find",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": -338,
+        "prompt_tokens": -85,
+        "code_chars": -610,
+        "lost_lines": 19,
+        "lost_chars": 603,
+        "lost_imports": 4
+      },
+      "collection": {
+        "reads": 0,
+        "entries": 0,
+        "code_chars": 0,
+        "prompt_chars": 0,
+        "refusals": {}
+      },
+      "no_collection": null
+    },
+    {
+      "session": "windowed-read",
+      "host": "pi",
+      "id": "windowed-read.pi",
+      "synthetic": false,
+      "variants": {
+        "A": {
+          "prompt_chars": 4642,
+          "prompt_tokens": 1161,
+          "code_chars": 134,
+          "comment_chars": 0,
+          "ref_chars": 30,
+          "saturation": {
+            "budget": 16000,
+            "reads": 1,
+            "units": 1,
+            "retained": 1,
+            "evicted": [],
+            "charged": 164
+          },
+          "coverage": {
+            "reads": 1,
+            "shown": 1,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 1,
+            "units": 1,
+            "merged": 0,
+            "entries": 1
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [
+            {
+              "path": "service.py",
+              "refs": [
+                "windowed-read.pi/0.0"
+              ],
+              "symbols": [
+                "Store",
+                "Store.find"
+              ],
+              "code_chars": 134
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "Store.find",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        },
+        "B": {
+          "prompt_chars": 4845,
+          "prompt_tokens": 1212,
+          "code_chars": 134,
+          "comment_chars": 0,
+          "ref_chars": 30,
+          "saturation": {
+            "budget": 16000,
+            "reads": 1,
+            "units": 1,
+            "retained": 1,
+            "evicted": [],
+            "charged": 164
+          },
+          "coverage": {
+            "reads": 1,
+            "shown": 1,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 1,
+            "units": 1,
+            "merged": 0,
+            "entries": 1
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [
+            {
+              "path": "service.py",
+              "refs": [
+                "windowed-read.pi/0.0"
+              ],
+              "symbols": [
+                "Store",
+                "Store.find"
+              ],
+              "code_chars": 134
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "Store.find",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        },
+        "C": {
+          "prompt_chars": 4845,
+          "prompt_tokens": 1212,
+          "code_chars": 134,
+          "comment_chars": 0,
+          "ref_chars": 30,
+          "saturation": {
+            "budget": 16000,
+            "reads": 1,
+            "units": 1,
+            "retained": 1,
+            "evicted": [],
+            "charged": 164
+          },
+          "coverage": {
+            "reads": 1,
+            "shown": 1,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 1,
+            "units": 1,
+            "merged": 0,
+            "entries": 1
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": {},
+          "entries": [
+            {
+              "path": "service.py",
+              "refs": [
+                "windowed-read.pi/0.0"
+              ],
+              "symbols": [
+                "Store",
+                "Store.find"
+              ],
+              "code_chars": 134
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "Store.find",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": 203,
+        "prompt_tokens": 51,
+        "code_chars": 0,
+        "lost_lines": 0,
+        "lost_chars": 0,
+        "lost_imports": 0
+      },
+      "collection": null,
+      "no_collection": "the recovery lane is Vibe's alone: `observation._recovered` returns `[], None` for this host, so C attempts no collection and the B-to-C difference is not measured here"
+    },
+    {
+      "session": "windowed-read",
+      "host": "vibe",
+      "id": "windowed-read.vibe",
+      "synthetic": false,
+      "variants": {
+        "A": {
+          "prompt_chars": 4652,
+          "prompt_tokens": 1163,
+          "code_chars": 134,
+          "comment_chars": 0,
+          "ref_chars": 32,
+          "saturation": {
+            "budget": 16000,
+            "reads": 1,
+            "units": 1,
+            "retained": 1,
+            "evicted": [],
+            "charged": 166
+          },
+          "coverage": {
+            "reads": 1,
+            "shown": 1,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 1,
+            "units": 1,
+            "merged": 0,
+            "entries": 1
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [
+            {
+              "path": "service.py",
+              "refs": [
+                "windowed-read.vibe/0.0"
+              ],
+              "symbols": [
+                "Store",
+                "Store.find"
+              ],
+              "code_chars": 134
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "Store.find",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        },
+        "B": {
+          "prompt_chars": 4855,
+          "prompt_tokens": 1214,
+          "code_chars": 134,
+          "comment_chars": 0,
+          "ref_chars": 32,
+          "saturation": {
+            "budget": 16000,
+            "reads": 1,
+            "units": 1,
+            "retained": 1,
+            "evicted": [],
+            "charged": 166
+          },
+          "coverage": {
+            "reads": 1,
+            "shown": 1,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 1,
+            "units": 1,
+            "merged": 0,
+            "entries": 1
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [
+            {
+              "path": "service.py",
+              "refs": [
+                "windowed-read.vibe/0.0"
+              ],
+              "symbols": [
+                "Store",
+                "Store.find"
+              ],
+              "code_chars": 134
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "Store.find",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        },
+        "C": {
+          "prompt_chars": 4855,
+          "prompt_tokens": 1214,
+          "code_chars": 134,
+          "comment_chars": 0,
+          "ref_chars": 32,
+          "saturation": {
+            "budget": 16000,
+            "reads": 1,
+            "units": 1,
+            "retained": 1,
+            "evicted": [],
+            "charged": 166
+          },
+          "coverage": {
+            "reads": 1,
+            "shown": 1,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 1,
+            "units": 1,
+            "merged": 0,
+            "entries": 1
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": {},
+          "entries": [
+            {
+              "path": "service.py",
+              "refs": [
+                "windowed-read.vibe/0.0"
+              ],
+              "symbols": [
+                "Store",
+                "Store.find"
+              ],
+              "code_chars": 134
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "Store.find",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": 203,
+        "prompt_tokens": 51,
+        "code_chars": 0,
+        "lost_lines": 0,
+        "lost_chars": 0,
+        "lost_imports": 0
+      },
+      "collection": {
+        "reads": 0,
+        "entries": 0,
+        "code_chars": 0,
+        "prompt_chars": 0,
+        "refusals": {}
+      },
+      "no_collection": null
+    },
+    {
+      "session": "printed-whole",
+      "host": "claude",
+      "id": "printed-whole.claude",
+      "synthetic": false,
+      "variants": {
+        "A": {
+          "prompt_chars": 4216,
+          "prompt_tokens": 1054,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [
+              {
+                "symbol": "beta",
+                "why": "no-entry"
+              }
+            ],
+            "false_positives": [],
+            "uncovered_asked": 2
+          }
+        },
+        "B": {
+          "prompt_chars": 4419,
+          "prompt_tokens": 1105,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [
+              {
+                "symbol": "beta",
+                "why": "no-entry"
+              }
+            ],
+            "false_positives": [],
+            "uncovered_asked": 2
+          }
+        },
+        "C": {
+          "prompt_chars": 4419,
+          "prompt_tokens": 1105,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": {},
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [
+              {
+                "symbol": "beta",
+                "why": "no-entry"
+              }
+            ],
+            "false_positives": [],
+            "uncovered_asked": 2
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": 203,
+        "prompt_tokens": 51,
+        "code_chars": 0,
+        "lost_lines": 0,
+        "lost_chars": 0,
+        "lost_imports": 0
+      },
+      "collection": null,
+      "no_collection": "the recovery lane is Vibe's alone: `observation._recovered` returns `[], None` for this host, so C attempts no collection and the B-to-C difference is not measured here"
+    },
+    {
+      "session": "printed-whole",
+      "host": "pi",
+      "id": "printed-whole.pi",
+      "synthetic": false,
+      "variants": {
+        "A": {
+          "prompt_chars": 4208,
+          "prompt_tokens": 1052,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [
+              {
+                "symbol": "beta",
+                "why": "no-entry"
+              }
+            ],
+            "false_positives": [],
+            "uncovered_asked": 2
+          }
+        },
+        "B": {
+          "prompt_chars": 4411,
+          "prompt_tokens": 1103,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [
+              {
+                "symbol": "beta",
+                "why": "no-entry"
+              }
+            ],
+            "false_positives": [],
+            "uncovered_asked": 2
+          }
+        },
+        "C": {
+          "prompt_chars": 4411,
+          "prompt_tokens": 1103,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": {},
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [
+              {
+                "symbol": "beta",
+                "why": "no-entry"
+              }
+            ],
+            "false_positives": [],
+            "uncovered_asked": 2
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": 203,
+        "prompt_tokens": 51,
+        "code_chars": 0,
+        "lost_lines": 0,
+        "lost_chars": 0,
+        "lost_imports": 0
+      },
+      "collection": null,
+      "no_collection": "the recovery lane is Vibe's alone: `observation._recovered` returns `[], None` for this host, so C attempts no collection and the B-to-C difference is not measured here"
+    },
+    {
+      "session": "printed-whole",
+      "host": "copilot",
+      "id": "printed-whole.copilot",
+      "synthetic": false,
+      "variants": {
+        "A": {
+          "prompt_chars": 4218,
+          "prompt_tokens": 1055,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [
+              {
+                "symbol": "beta",
+                "why": "no-entry"
+              }
+            ],
+            "false_positives": [],
+            "uncovered_asked": 2
+          }
+        },
+        "B": {
+          "prompt_chars": 4421,
+          "prompt_tokens": 1106,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [
+              {
+                "symbol": "beta",
+                "why": "no-entry"
+              }
+            ],
+            "false_positives": [],
+            "uncovered_asked": 2
+          }
+        },
+        "C": {
+          "prompt_chars": 4421,
+          "prompt_tokens": 1106,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": {},
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [
+              {
+                "symbol": "beta",
+                "why": "no-entry"
+              }
+            ],
+            "false_positives": [],
+            "uncovered_asked": 2
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": 203,
+        "prompt_tokens": 51,
+        "code_chars": 0,
+        "lost_lines": 0,
+        "lost_chars": 0,
+        "lost_imports": 0
+      },
+      "collection": null,
+      "no_collection": "the recovery lane is Vibe's alone: `observation._recovered` returns `[], None` for this host, so C attempts no collection and the B-to-C difference is not measured here"
+    },
+    {
+      "session": "printed-whole",
+      "host": "vibe",
+      "id": "printed-whole.vibe",
+      "synthetic": false,
+      "variants": {
+        "A": {
+          "prompt_chars": 4212,
+          "prompt_tokens": 1053,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [
+              {
+                "symbol": "beta",
+                "why": "no-entry"
+              }
+            ],
+            "false_positives": [],
+            "uncovered_asked": 2
+          }
+        },
+        "B": {
+          "prompt_chars": 4415,
+          "prompt_tokens": 1104,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [
+              {
+                "symbol": "beta",
+                "why": "no-entry"
+              }
+            ],
+            "false_positives": [],
+            "uncovered_asked": 2
+          }
+        },
+        "C": {
+          "prompt_chars": 4825,
+          "prompt_tokens": 1207,
+          "code_chars": 103,
+          "comment_chars": 0,
+          "ref_chars": 31,
+          "saturation": {
+            "budget": 16000,
+            "reads": 1,
+            "units": 1,
+            "retained": 1,
+            "evicted": [],
+            "charged": 134
+          },
+          "coverage": {
+            "reads": 1,
+            "shown": 1,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 1,
+            "units": 1,
+            "merged": 0,
+            "entries": 1
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": {
+            "observations": 1,
+            "whole": 1,
+            "assembled": 0,
+            "fragments": 0,
+            "refused": {}
+          },
+          "entries": [
+            {
+              "path": "source.py",
+              "refs": [
+                "printed-whole.vibe/0.0"
+              ],
+              "symbols": [
+                "beta"
+              ],
+              "code_chars": 103
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "beta",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 2
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": 203,
+        "prompt_tokens": 51,
+        "code_chars": 0,
+        "lost_lines": 0,
+        "lost_chars": 0,
+        "lost_imports": 0
+      },
+      "collection": {
+        "reads": 1,
+        "entries": 1,
+        "code_chars": 103,
+        "prompt_chars": 410,
+        "refusals": {
+          "observations": 1,
+          "whole": 1,
+          "assembled": 0,
+          "fragments": 0,
+          "refused": {}
+        }
+      },
+      "no_collection": null
+    },
+    {
+      "session": "printed-pieces",
+      "host": "vibe",
+      "id": "printed-pieces.vibe",
+      "synthetic": false,
+      "variants": {
+        "A": {
+          "prompt_chars": 4189,
+          "prompt_tokens": 1048,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [
+              {
+                "symbol": "beta",
+                "why": "no-entry"
+              }
+            ],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        },
+        "B": {
+          "prompt_chars": 4392,
+          "prompt_tokens": 1098,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [
+              {
+                "symbol": "beta",
+                "why": "no-entry"
+              }
+            ],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        },
+        "C": {
+          "prompt_chars": 4811,
+          "prompt_tokens": 1203,
+          "code_chars": 103,
+          "comment_chars": 0,
+          "ref_chars": 32,
+          "saturation": {
+            "budget": 16000,
+            "reads": 1,
+            "units": 1,
+            "retained": 1,
+            "evicted": [],
+            "charged": 135
+          },
+          "coverage": {
+            "reads": 1,
+            "shown": 1,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 1,
+            "units": 1,
+            "merged": 0,
+            "entries": 1
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": {
+            "observations": 1,
+            "whole": 0,
+            "assembled": 1,
+            "fragments": 2,
+            "refused": {}
+          },
+          "entries": [
+            {
+              "path": "source.py",
+              "refs": [
+                "printed-pieces.vibe/0.0"
+              ],
+              "symbols": [
+                "beta"
+              ],
+              "code_chars": 103
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "beta",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": 203,
+        "prompt_tokens": 50,
+        "code_chars": 0,
+        "lost_lines": 0,
+        "lost_chars": 0,
+        "lost_imports": 0
+      },
+      "collection": {
+        "reads": 1,
+        "entries": 1,
+        "code_chars": 103,
+        "prompt_chars": 419,
+        "refusals": {
+          "observations": 1,
+          "whole": 0,
+          "assembled": 1,
+          "fragments": 2,
+          "refused": {}
+        }
+      },
+      "no_collection": null
+    },
+    {
+      "session": "printed-gap",
+      "host": "vibe",
+      "id": "printed-gap.vibe",
+      "synthetic": false,
+      "variants": {
+        "A": {
+          "prompt_chars": 4185,
+          "prompt_tokens": 1047,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        },
+        "B": {
+          "prompt_chars": 4388,
+          "prompt_tokens": 1097,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        },
+        "C": {
+          "prompt_chars": 4388,
+          "prompt_tokens": 1097,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": {
+            "observations": 0,
+            "whole": 0,
+            "assembled": 0,
+            "fragments": 2,
+            "refused": {
+              "uncovered-line": 1
+            }
+          },
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": 203,
+        "prompt_tokens": 50,
+        "code_chars": 0,
+        "lost_lines": 0,
+        "lost_chars": 0,
+        "lost_imports": 0
+      },
+      "collection": {
+        "reads": 0,
+        "entries": 0,
+        "code_chars": 0,
+        "prompt_chars": 0,
+        "refusals": {
+          "observations": 0,
+          "whole": 0,
+          "assembled": 0,
+          "fragments": 2,
+          "refused": {
+            "uncovered-line": 1
+          }
+        }
+      },
+      "no_collection": null
+    },
+    {
+      "session": "printed-truncated",
+      "host": "vibe",
+      "id": "printed-truncated.vibe",
+      "synthetic": false,
+      "variants": {
+        "A": {
+          "prompt_chars": 4204,
+          "prompt_tokens": 1051,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        },
+        "B": {
+          "prompt_chars": 4407,
+          "prompt_tokens": 1102,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        },
+        "C": {
+          "prompt_chars": 4407,
+          "prompt_tokens": 1102,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": {
+            "observations": 0,
+            "whole": 0,
+            "assembled": 0,
+            "fragments": 0,
+            "refused": {
+              "truncated-output": 1
+            }
+          },
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": 203,
+        "prompt_tokens": 51,
+        "code_chars": 0,
+        "lost_lines": 0,
+        "lost_chars": 0,
+        "lost_imports": 0
+      },
+      "collection": {
+        "reads": 0,
+        "entries": 0,
+        "code_chars": 0,
+        "prompt_chars": 0,
+        "refusals": {
+          "observations": 0,
+          "whole": 0,
+          "assembled": 0,
+          "fragments": 0,
+          "refused": {
+            "truncated-output": 1
+          }
+        }
+      },
+      "no_collection": null
+    },
+    {
+      "session": "printed-unparsed",
+      "host": "vibe",
+      "id": "printed-unparsed.vibe",
+      "synthetic": false,
+      "variants": {
+        "A": {
+          "prompt_chars": 4194,
+          "prompt_tokens": 1049,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        },
+        "B": {
+          "prompt_chars": 4397,
+          "prompt_tokens": 1100,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        },
+        "C": {
+          "prompt_chars": 4397,
+          "prompt_tokens": 1100,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": {
+            "observations": 0,
+            "whole": 0,
+            "assembled": 0,
+            "fragments": 0,
+            "refused": {
+              "unparsed-file": 1
+            }
+          },
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": 203,
+        "prompt_tokens": 51,
+        "code_chars": 0,
+        "lost_lines": 0,
+        "lost_chars": 0,
+        "lost_imports": 0
+      },
+      "collection": {
+        "reads": 0,
+        "entries": 0,
+        "code_chars": 0,
+        "prompt_chars": 0,
+        "refusals": {
+          "observations": 0,
+          "whole": 0,
+          "assembled": 0,
+          "fragments": 0,
+          "refused": {
+            "unparsed-file": 1
+          }
+        }
+      },
+      "no_collection": null
+    },
+    {
+      "session": "printed-language",
+      "host": "vibe",
+      "id": "printed-language.vibe",
+      "synthetic": false,
+      "variants": {
+        "A": {
+          "prompt_chars": 4180,
+          "prompt_tokens": 1045,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        },
+        "B": {
+          "prompt_chars": 4383,
+          "prompt_tokens": 1096,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        },
+        "C": {
+          "prompt_chars": 4383,
+          "prompt_tokens": 1096,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": {
+            "observations": 0,
+            "whole": 0,
+            "assembled": 0,
+            "fragments": 0,
+            "refused": {
+              "unsupported-language": 1
+            }
+          },
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": 203,
+        "prompt_tokens": 51,
+        "code_chars": 0,
+        "lost_lines": 0,
+        "lost_chars": 0,
+        "lost_imports": 0
+      },
+      "collection": {
+        "reads": 0,
+        "entries": 0,
+        "code_chars": 0,
+        "prompt_chars": 0,
+        "refusals": {
+          "observations": 0,
+          "whole": 0,
+          "assembled": 0,
+          "fragments": 0,
+          "refused": {
+            "unsupported-language": 1
+          }
+        }
+      },
+      "no_collection": null
+    },
+    {
+      "session": "printed-outside",
+      "host": "vibe",
+      "id": "printed-outside.vibe",
+      "synthetic": false,
+      "variants": {
+        "A": {
+          "prompt_chars": 4192,
+          "prompt_tokens": 1048,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        },
+        "B": {
+          "prompt_chars": 4395,
+          "prompt_tokens": 1099,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        },
+        "C": {
+          "prompt_chars": 4395,
+          "prompt_tokens": 1099,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": {
+            "observations": 0,
+            "whole": 0,
+            "assembled": 0,
+            "fragments": 0,
+            "refused": {
+              "unattested-path": 1
+            }
+          },
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": 203,
+        "prompt_tokens": 51,
+        "code_chars": 0,
+        "lost_lines": 0,
+        "lost_chars": 0,
+        "lost_imports": 0
+      },
+      "collection": {
+        "reads": 0,
+        "entries": 0,
+        "code_chars": 0,
+        "prompt_chars": 0,
+        "refusals": {
+          "observations": 0,
+          "whole": 0,
+          "assembled": 0,
+          "fragments": 0,
+          "refused": {
+            "unattested-path": 1
+          }
+        }
+      },
+      "no_collection": null
+    },
+    {
+      "session": "printed-ambiguous",
+      "host": "vibe",
+      "id": "printed-ambiguous.vibe",
+      "synthetic": false,
+      "variants": {
+        "A": {
+          "prompt_chars": 4206,
+          "prompt_tokens": 1052,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        },
+        "B": {
+          "prompt_chars": 4409,
+          "prompt_tokens": 1103,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        },
+        "C": {
+          "prompt_chars": 4409,
+          "prompt_tokens": 1103,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": {
+            "observations": 0,
+            "whole": 0,
+            "assembled": 0,
+            "fragments": 0,
+            "refused": {
+              "ambiguous-declaration": 1
+            }
+          },
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": 203,
+        "prompt_tokens": 51,
+        "code_chars": 0,
+        "lost_lines": 0,
+        "lost_chars": 0,
+        "lost_imports": 0
+      },
+      "collection": {
+        "reads": 0,
+        "entries": 0,
+        "code_chars": 0,
+        "prompt_chars": 0,
+        "refusals": {
+          "observations": 0,
+          "whole": 0,
+          "assembled": 0,
+          "fragments": 0,
+          "refused": {
+            "ambiguous-declaration": 1
+          }
+        }
+      },
+      "no_collection": null
+    },
+    {
+      "session": "written-only",
+      "host": "vibe",
+      "id": "written-only.vibe",
+      "synthetic": false,
+      "variants": {
+        "A": {
+          "prompt_chars": 4169,
+          "prompt_tokens": 1043,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        },
+        "B": {
+          "prompt_chars": 4372,
+          "prompt_tokens": 1093,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        },
+        "C": {
+          "prompt_chars": 4372,
+          "prompt_tokens": 1093,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": {},
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": 203,
+        "prompt_tokens": 50,
+        "code_chars": 0,
+        "lost_lines": 0,
+        "lost_chars": 0,
+        "lost_imports": 0
+      },
+      "collection": {
+        "reads": 0,
+        "entries": 0,
+        "code_chars": 0,
+        "prompt_chars": 0,
+        "refusals": {}
+      },
+      "no_collection": null
+    },
+    {
+      "session": "written-echo-synthetic",
+      "host": "vibe",
+      "id": "written-echo-synthetic.vibe",
+      "synthetic": true,
+      "variants": {
+        "A": {
+          "prompt_chars": 4218,
+          "prompt_tokens": 1055,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        },
+        "B": {
+          "prompt_chars": 4421,
+          "prompt_tokens": 1106,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        },
+        "C": {
+          "prompt_chars": 4421,
+          "prompt_tokens": 1106,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": {},
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": 203,
+        "prompt_tokens": 51,
+        "code_chars": 0,
+        "lost_lines": 0,
+        "lost_chars": 0,
+        "lost_imports": 0
+      },
+      "collection": {
+        "reads": 0,
+        "entries": 0,
+        "code_chars": 0,
+        "prompt_chars": 0,
+        "refusals": {}
+      },
+      "no_collection": null
+    },
+    {
+      "session": "written-echo-textonly-synthetic",
+      "host": "vibe",
+      "id": "written-echo-textonly-synthetic.vibe",
+      "synthetic": true,
+      "variants": {
+        "A": {
+          "prompt_chars": 4250,
+          "prompt_tokens": 1063,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        },
+        "B": {
+          "prompt_chars": 4453,
+          "prompt_tokens": 1114,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 0,
+          "saturation": {
+            "budget": 16000,
+            "reads": 0,
+            "units": 0,
+            "retained": 0,
+            "evicted": [],
+            "charged": 0
+          },
+          "coverage": {
+            "reads": 0,
+            "shown": 0,
+            "fraction": null
+          },
+          "repetitions": {
+            "reads": 0,
+            "units": 0,
+            "merged": 0,
+            "entries": 0
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        },
+        "C": {
+          "prompt_chars": 4856,
+          "prompt_tokens": 1214,
+          "code_chars": 40,
+          "comment_chars": 0,
+          "ref_chars": 54,
+          "saturation": {
+            "budget": 16000,
+            "reads": 1,
+            "units": 1,
+            "retained": 1,
+            "evicted": [],
+            "charged": 94
+          },
+          "coverage": {
+            "reads": 1,
+            "shown": 1,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 1,
+            "units": 1,
+            "merged": 0,
+            "entries": 1
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": {
+            "observations": 1,
+            "whole": 1,
+            "assembled": 0,
+            "fragments": 0,
+            "refused": {}
+          },
+          "entries": [
+            {
+              "path": "echoed_text.py",
+              "refs": [
+                "written-echo-textonly-synthetic.vibe/0.0"
+              ],
+              "symbols": [
+                "echoed_text"
+              ],
+              "code_chars": 40
+            }
+          ],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 0
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": 203,
+        "prompt_tokens": 51,
+        "code_chars": 0,
+        "lost_lines": 0,
+        "lost_chars": 0,
+        "lost_imports": 0
+      },
+      "collection": {
+        "reads": 1,
+        "entries": 1,
+        "code_chars": 40,
+        "prompt_chars": 403,
+        "refusals": {
+          "observations": 1,
+          "whole": 1,
+          "assembled": 0,
+          "fragments": 0,
+          "refused": {}
+        }
+      },
+      "no_collection": null
+    },
+    {
+      "session": "broken-read",
+      "host": "claude",
+      "id": "broken-read.claude",
+      "synthetic": false,
+      "variants": {
+        "A": {
+          "prompt_chars": 4511,
+          "prompt_tokens": 1128,
+          "code_chars": 81,
+          "comment_chars": 0,
+          "ref_chars": 31,
+          "saturation": {
+            "budget": 16000,
+            "reads": 1,
+            "units": 1,
+            "retained": 1,
+            "evicted": [],
+            "charged": 112
+          },
+          "coverage": {
+            "reads": 1,
+            "shown": 1,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 1,
+            "units": 1,
+            "merged": 0,
+            "entries": 1
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [
+            {
+              "path": "broken.py",
+              "refs": [
+                "broken-read.claude/0.0"
+              ],
+              "symbols": null,
+              "code_chars": 81
+            }
+          ],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        },
+        "B": {
+          "prompt_chars": 4644,
+          "prompt_tokens": 1161,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 31,
+          "saturation": {
+            "budget": 16000,
+            "reads": 1,
+            "units": 1,
+            "retained": 1,
+            "evicted": [],
+            "charged": 112
+          },
+          "coverage": {
+            "reads": 1,
+            "shown": 1,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 1,
+            "units": 1,
+            "merged": 0,
+            "entries": 1
+          },
+          "lost": {
+            "lines": 2,
+            "chars": 81,
+            "imports": 0,
+            "files": [
+              {
+                "path": "broken.py",
+                "lines": 2,
+                "chars": 81,
+                "imports": 0
+              }
+            ]
+          },
+          "lane": null,
+          "entries": [
+            {
+              "path": "broken.py",
+              "refs": [
+                "broken-read.claude/0.0"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            }
+          ],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        },
+        "C": {
+          "prompt_chars": 4644,
+          "prompt_tokens": 1161,
+          "code_chars": 0,
+          "comment_chars": 0,
+          "ref_chars": 31,
+          "saturation": {
+            "budget": 16000,
+            "reads": 1,
+            "units": 1,
+            "retained": 1,
+            "evicted": [],
+            "charged": 112
+          },
+          "coverage": {
+            "reads": 1,
+            "shown": 1,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 1,
+            "units": 1,
+            "merged": 0,
+            "entries": 1
+          },
+          "lost": {
+            "lines": 2,
+            "chars": 81,
+            "imports": 0,
+            "files": [
+              {
+                "path": "broken.py",
+                "lines": 2,
+                "chars": 81,
+                "imports": 0
+              }
+            ]
+          },
+          "lane": {},
+          "entries": [
+            {
+              "path": "broken.py",
+              "refs": [
+                "broken-read.claude/0.0"
+              ],
+              "symbols": [],
+              "code_chars": 0
+            }
+          ],
+          "annotation": {
+            "resolved": [],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": 133,
+        "prompt_tokens": 33,
+        "code_chars": -81,
+        "lost_lines": 2,
+        "lost_chars": 81,
+        "lost_imports": 0
+      },
+      "collection": null,
+      "no_collection": "the recovery lane is Vibe's alone: `observation._recovered` returns `[], None` for this host, so C attempts no collection and the B-to-C difference is not measured here"
+    },
+    {
+      "session": "second-file",
+      "host": "claude",
+      "id": "second-file.claude",
+      "synthetic": false,
+      "variants": {
+        "A": {
+          "prompt_chars": 4662,
+          "prompt_tokens": 1166,
+          "code_chars": 218,
+          "comment_chars": 0,
+          "ref_chars": 32,
+          "saturation": {
+            "budget": 16000,
+            "reads": 1,
+            "units": 1,
+            "retained": 1,
+            "evicted": [],
+            "charged": 250
+          },
+          "coverage": {
+            "reads": 1,
+            "shown": 1,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 1,
+            "units": 1,
+            "merged": 0,
+            "entries": 1
+          },
+          "lost": {
+            "lines": 0,
+            "chars": 0,
+            "imports": 0,
+            "files": []
+          },
+          "lane": null,
+          "entries": [
+            {
+              "path": "pricing.py",
+              "refs": [
+                "second-file.claude/0.0"
+              ],
+              "symbols": null,
+              "code_chars": 218
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "Shipping",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Shipping.fee",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        },
+        "B": {
+          "prompt_chars": 4884,
+          "prompt_tokens": 1221,
+          "code_chars": 188,
+          "comment_chars": 0,
+          "ref_chars": 32,
+          "saturation": {
+            "budget": 16000,
+            "reads": 1,
+            "units": 1,
+            "retained": 1,
+            "evicted": [],
+            "charged": 250
+          },
+          "coverage": {
+            "reads": 1,
+            "shown": 1,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 1,
+            "units": 1,
+            "merged": 0,
+            "entries": 1
+          },
+          "lost": {
+            "lines": 1,
+            "chars": 27,
+            "imports": 1,
+            "files": [
+              {
+                "path": "pricing.py",
+                "lines": 1,
+                "chars": 27,
+                "imports": 1
+              }
+            ]
+          },
+          "lane": null,
+          "entries": [
+            {
+              "path": "pricing.py",
+              "refs": [
+                "second-file.claude/0.0"
+              ],
+              "symbols": [
+                "Shipping",
+                "Shipping.fee"
+              ],
+              "code_chars": 188
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "Shipping",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Shipping.fee",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        },
+        "C": {
+          "prompt_chars": 4884,
+          "prompt_tokens": 1221,
+          "code_chars": 188,
+          "comment_chars": 0,
+          "ref_chars": 32,
+          "saturation": {
+            "budget": 16000,
+            "reads": 1,
+            "units": 1,
+            "retained": 1,
+            "evicted": [],
+            "charged": 250
+          },
+          "coverage": {
+            "reads": 1,
+            "shown": 1,
+            "fraction": 1.0
+          },
+          "repetitions": {
+            "reads": 1,
+            "units": 1,
+            "merged": 0,
+            "entries": 1
+          },
+          "lost": {
+            "lines": 1,
+            "chars": 27,
+            "imports": 1,
+            "files": [
+              {
+                "path": "pricing.py",
+                "lines": 1,
+                "chars": 27,
+                "imports": 1
+              }
+            ]
+          },
+          "lane": {},
+          "entries": [
+            {
+              "path": "pricing.py",
+              "refs": [
+                "second-file.claude/0.0"
+              ],
+              "symbols": [
+                "Shipping",
+                "Shipping.fee"
+              ],
+              "code_chars": 188
+            }
+          ],
+          "annotation": {
+            "resolved": [
+              {
+                "symbol": "Shipping",
+                "kind": "symbol"
+              },
+              {
+                "symbol": "Shipping.fee",
+                "kind": "symbol"
+              }
+            ],
+            "false_negatives": [],
+            "false_positives": [],
+            "uncovered_asked": 1
+          }
+        }
+      },
+      "presentation": {
+        "prompt_chars": 222,
+        "prompt_tokens": 55,
+        "code_chars": -30,
+        "lost_lines": 1,
+        "lost_chars": 27,
+        "lost_imports": 1
+      },
+      "collection": null,
+      "no_collection": "the recovery lane is Vibe's alone: `observation._recovered` returns `[], None` for this host, so C attempts no collection and the B-to-C difference is not measured here"
+    }
+  ],
+  "admissions": [
+    {
+      "name": "file-on-declaring-file",
+      "claim": "the cart total sums the prices it is given",
+      "kinds": [
+        "file"
+      ],
+      "variants": {
+        "A": {
+          "admitted": true,
+          "reason": null,
+          "sources": [
+            {
+              "path": "service.py",
+              "ref": "complete-reads.claude/0.0"
+            }
+          ]
+        },
+        "B": {
+          "admitted": false,
+          "reason": "symbol-needed",
+          "sources": [
+            {
+              "path": "service.py",
+              "ref": "complete-reads.claude/0.0"
+            }
+          ]
+        },
+        "C": {
+          "admitted": false,
+          "reason": "symbol-needed",
+          "sources": [
+            {
+              "path": "service.py",
+              "ref": "complete-reads.claude/0.0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "symbol-on-declaring-file",
+      "claim": "the cart total sums the prices it is given",
+      "kinds": [
+        "symbol"
+      ],
+      "variants": {
+        "A": {
+          "admitted": true,
+          "reason": null,
+          "sources": [
+            {
+              "path": "service.py",
+              "symbol": "total",
+              "ref": "complete-reads.claude/0.0"
+            }
+          ]
+        },
+        "B": {
+          "admitted": true,
+          "reason": null,
+          "sources": [
+            {
+              "path": "service.py",
+              "symbol": "total",
+              "ref": "complete-reads.claude/0.0"
+            }
+          ]
+        },
+        "C": {
+          "admitted": true,
+          "reason": null,
+          "sources": [
+            {
+              "path": "service.py",
+              "symbol": "total",
+              "ref": "complete-reads.claude/0.0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "child-symbol",
+      "claim": "the store finds the one item a SKU names",
+      "kinds": [
+        "symbol"
+      ],
+      "variants": {
+        "A": {
+          "admitted": true,
+          "reason": null,
+          "sources": [
+            {
+              "path": "service.py",
+              "symbol": "Store.find",
+              "ref": "complete-reads.claude/0.0"
+            }
+          ]
+        },
+        "B": {
+          "admitted": true,
+          "reason": null,
+          "sources": [
+            {
+              "path": "service.py",
+              "symbol": "Store.find",
+              "ref": "complete-reads.claude/0.0"
+            }
+          ]
+        },
+        "C": {
+          "admitted": true,
+          "reason": null,
+          "sources": [
+            {
+              "path": "service.py",
+              "symbol": "Store.find",
+              "ref": "complete-reads.claude/0.0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "file-on-route-table",
+      "claim": "the store routes resolve to one view each",
+      "kinds": [
+        "file"
+      ],
+      "variants": {
+        "A": {
+          "admitted": true,
+          "reason": null,
+          "sources": [
+            {
+              "path": "urls.py",
+              "ref": "complete-reads.claude/0.1"
+            }
+          ]
+        },
+        "B": {
+          "admitted": false,
+          "reason": "symbol-needed",
+          "sources": [
+            {
+              "path": "urls.py",
+              "ref": "complete-reads.claude/0.1"
+            }
+          ]
+        },
+        "C": {
+          "admitted": false,
+          "reason": "symbol-needed",
+          "sources": [
+            {
+              "path": "urls.py",
+              "ref": "complete-reads.claude/0.1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "symbol-on-route-table",
+      "claim": "the store routes resolve to one view each",
+      "kinds": [
+        "symbol"
+      ],
+      "variants": {
+        "A": {
+          "admitted": false,
+          "reason": "symbol-absent",
+          "sources": [
+            {
+              "path": "urls.py",
+              "symbol": "urlpatterns",
+              "ref": "complete-reads.claude/0.1"
+            }
+          ]
+        },
+        "B": {
+          "admitted": false,
+          "reason": "symbol-absent",
+          "sources": [
+            {
+              "path": "urls.py",
+              "symbol": "urlpatterns",
+              "ref": "complete-reads.claude/0.1"
+            }
+          ]
+        },
+        "C": {
+          "admitted": false,
+          "reason": "symbol-absent",
+          "sources": [
+            {
+              "path": "urls.py",
+              "symbol": "urlpatterns",
+              "ref": "complete-reads.claude/0.1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "file-on-settings",
+      "claim": "the shop stores its catalogue in one database",
+      "kinds": [
+        "file"
+      ],
+      "variants": {
+        "A": {
+          "admitted": true,
+          "reason": null,
+          "sources": [
+            {
+              "path": "settings.py",
+              "ref": "complete-reads.claude/0.2"
+            }
+          ]
+        },
+        "B": {
+          "admitted": false,
+          "reason": "symbol-needed",
+          "sources": [
+            {
+              "path": "settings.py",
+              "ref": "complete-reads.claude/0.2"
+            }
+          ]
+        },
+        "C": {
+          "admitted": false,
+          "reason": "symbol-needed",
+          "sources": [
+            {
+              "path": "settings.py",
+              "ref": "complete-reads.claude/0.2"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "file-on-unsupported",
+      "claim": "the theme upcases the colour it is given",
+      "kinds": [
+        "file"
+      ],
+      "variants": {
+        "A": {
+          "admitted": true,
+          "reason": null,
+          "sources": [
+            {
+              "path": "theme.rb",
+              "ref": "complete-reads.claude/0.3"
+            }
+          ]
+        },
+        "B": {
+          "admitted": false,
+          "reason": "symbol-needed",
+          "sources": [
+            {
+              "path": "theme.rb",
+              "ref": "complete-reads.claude/0.3"
+            }
+          ]
+        },
+        "C": {
+          "admitted": false,
+          "reason": "symbol-needed",
+          "sources": [
+            {
+              "path": "theme.rb",
+              "ref": "complete-reads.claude/0.3"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "symbol-on-unsupported",
+      "claim": "the theme upcases the colour it is given",
+      "kinds": [
+        "symbol"
+      ],
+      "variants": {
+        "A": {
+          "admitted": true,
+          "reason": null,
+          "sources": [
+            {
+              "path": "theme.rb",
+              "symbol": "Theme",
+              "ref": "complete-reads.claude/0.3"
+            }
+          ]
+        },
+        "B": {
+          "admitted": false,
+          "reason": "symbol-unresolvable",
+          "sources": [
+            {
+              "path": "theme.rb",
+              "symbol": "Theme",
+              "ref": "complete-reads.claude/0.3"
+            }
+          ]
+        },
+        "C": {
+          "admitted": false,
+          "reason": "symbol-unresolvable",
+          "sources": [
+            {
+              "path": "theme.rb",
+              "symbol": "Theme",
+              "ref": "complete-reads.claude/0.3"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "symbol-on-unparsed",
+      "claim": "the cart total sums the prices it is given",
+      "kinds": [
+        "symbol"
+      ],
+      "variants": {
+        "A": {
+          "admitted": true,
+          "reason": null,
+          "sources": [
+            {
+              "path": "broken.py",
+              "symbol": "total",
+              "ref": "broken-read.claude/0.0"
+            }
+          ]
+        },
+        "B": {
+          "admitted": false,
+          "reason": "symbol-unresolvable",
+          "sources": [
+            {
+              "path": "broken.py",
+              "symbol": "total",
+              "ref": "broken-read.claude/0.0"
+            }
+          ]
+        },
+        "C": {
+          "admitted": false,
+          "reason": "symbol-unresolvable",
+          "sources": [
+            {
+              "path": "broken.py",
+              "symbol": "total",
+              "ref": "broken-read.claude/0.0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "multi-source",
+      "claim": "shipping delegates the cart total to the service",
+      "kinds": [
+        "symbol",
+        "symbol"
+      ],
+      "variants": {
+        "A": {
+          "admitted": true,
+          "reason": null,
+          "sources": [
+            {
+              "path": "service.py",
+              "symbol": "total",
+              "ref": "complete-reads.claude/0.0"
+            },
+            {
+              "path": "pricing.py",
+              "symbol": "Shipping",
+              "ref": "second-file.claude/0.0"
+            }
+          ]
+        },
+        "B": {
+          "admitted": true,
+          "reason": null,
+          "sources": [
+            {
+              "path": "service.py",
+              "symbol": "total",
+              "ref": "complete-reads.claude/0.0"
+            },
+            {
+              "path": "pricing.py",
+              "symbol": "Shipping",
+              "ref": "second-file.claude/0.0"
+            }
+          ]
+        },
+        "C": {
+          "admitted": true,
+          "reason": null,
+          "sources": [
+            {
+              "path": "service.py",
+              "symbol": "total",
+              "ref": "complete-reads.claude/0.0"
+            },
+            {
+              "path": "pricing.py",
+              "symbol": "Shipping",
+              "ref": "second-file.claude/0.0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "unknown-ref",
+      "claim": "the cart total sums the prices it is given",
+      "kinds": [
+        "unknown"
+      ],
+      "variants": {
+        "A": {
+          "admitted": false,
+          "reason": "out-of-digest",
+          "sources": [
+            {
+              "ref": "zzz/9.9"
+            }
+          ]
+        },
+        "B": {
+          "admitted": false,
+          "reason": "out-of-digest",
+          "sources": [
+            {
+              "ref": "zzz/9.9"
+            }
+          ]
+        },
+        "C": {
+          "admitted": false,
+          "reason": "out-of-digest",
+          "sources": [
+            {
+              "ref": "zzz/9.9"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "partial-needs-symbol",
+      "claim": "the store finds the one item a SKU names",
+      "kinds": [
+        "file"
+      ],
+      "variants": {
+        "A": {
+          "admitted": false,
+          "reason": "partial-needs-symbol",
+          "sources": [
+            {
+              "path": "service.py",
+              "ref": "windowed-read.pi/0.0"
+            }
+          ]
+        },
+        "B": {
+          "admitted": false,
+          "reason": "partial-needs-symbol",
+          "sources": [
+            {
+              "path": "service.py",
+              "ref": "windowed-read.pi/0.0"
+            }
+          ]
+        },
+        "C": {
+          "admitted": false,
+          "reason": "partial-needs-symbol",
+          "sources": [
+            {
+              "path": "service.py",
+              "ref": "windowed-read.pi/0.0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "partial-symbol",
+      "claim": "the store finds the one item a SKU names",
+      "kinds": [
+        "symbol"
+      ],
+      "variants": {
+        "A": {
+          "admitted": true,
+          "reason": null,
+          "sources": [
+            {
+              "path": "service.py",
+              "symbol": "Store.find",
+              "ref": "windowed-read.pi/0.0"
+            }
+          ]
+        },
+        "B": {
+          "admitted": true,
+          "reason": null,
+          "sources": [
+            {
+              "path": "service.py",
+              "symbol": "Store.find",
+              "ref": "windowed-read.pi/0.0"
+            }
+          ]
+        },
+        "C": {
+          "admitted": true,
+          "reason": null,
+          "sources": [
+            {
+              "path": "service.py",
+              "symbol": "Store.find",
+              "ref": "windowed-read.pi/0.0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "partial-unseen-symbol",
+      "claim": "the cart total sums the prices it is given",
+      "kinds": [
+        "symbol"
+      ],
+      "variants": {
+        "A": {
+          "admitted": false,
+          "reason": "symbol-not-observed",
+          "sources": [
+            {
+              "path": "service.py",
+              "symbol": "total",
+              "ref": "windowed-read.pi/0.0"
+            }
+          ]
+        },
+        "B": {
+          "admitted": false,
+          "reason": "symbol-not-observed",
+          "sources": [
+            {
+              "path": "service.py",
+              "symbol": "total",
+              "ref": "windowed-read.pi/0.0"
+            }
+          ]
+        },
+        "C": {
+          "admitted": false,
+          "reason": "symbol-not-observed",
+          "sources": [
+            {
+              "path": "service.py",
+              "symbol": "total",
+              "ref": "windowed-read.pi/0.0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "lane-symbol",
+      "claim": "beta doubles the value it is given",
+      "kinds": [
+        "symbol"
+      ],
+      "variants": {
+        "A": {
+          "admitted": false,
+          "reason": "out-of-digest",
+          "sources": [
+            {
+              "path": "source.py",
+              "symbol": "beta",
+              "ref": "printed-whole.vibe/0.0"
+            }
+          ]
+        },
+        "B": {
+          "admitted": false,
+          "reason": "out-of-digest",
+          "sources": [
+            {
+              "path": "source.py",
+              "symbol": "beta",
+              "ref": "printed-whole.vibe/0.0"
+            }
+          ]
+        },
+        "C": {
+          "admitted": true,
+          "reason": null,
+          "sources": [
+            {
+              "path": "source.py",
+              "symbol": "beta",
+              "ref": "printed-whole.vibe/0.0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "lane-no-symbol",
+      "claim": "beta doubles the value it is given",
+      "kinds": [
+        "file"
+      ],
+      "variants": {
+        "A": {
+          "admitted": false,
+          "reason": "out-of-digest",
+          "sources": [
+            {
+              "path": "source.py",
+              "ref": "printed-whole.vibe/0.0"
+            }
+          ]
+        },
+        "B": {
+          "admitted": false,
+          "reason": "out-of-digest",
+          "sources": [
+            {
+              "path": "source.py",
+              "ref": "printed-whole.vibe/0.0"
+            }
+          ]
+        },
+        "C": {
+          "admitted": false,
+          "reason": "partial-needs-symbol",
+          "sources": [
+            {
+              "path": "source.py",
+              "ref": "printed-whole.vibe/0.0"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "rails": [
+    {
+      "rail": "knowledge-disabled",
+      "surface": "fold.fold_knowledge",
+      "verdict": "pass",
+      "observed": {
+        "row": null,
+        "store_writes": 0
+      }
+    },
+    {
+      "rail": "knowledge-host-unreadable",
+      "surface": "fold.fold_knowledge",
+      "verdict": "pass",
+      "observed": {
+        "row": null,
+        "store_writes": 0
+      }
+    },
+    {
+      "rail": "microskills-allowance",
+      "surface": "stage.Knowledge.selection",
+      "verdict": "pass",
+      "observed": {
+        "admitted": true,
+        "reason": "admitted",
+        "uncapped": {
+          "cards": 1,
+          "tokens": 45
+        },
+        "allowance_30": {
+          "cards": 0,
+          "tokens": 0
+        },
+        "allowance_150": {
+          "cards": 1,
+          "tokens": 45
+        }
+      }
+    },
+    {
+      "rail": "shared-proposer-prompt",
+      "surface": "distiller._proposal_prompt",
+      "verdict": "pass",
+      "observed": {
+        "chars": 6075,
+        "measured_C": 6075,
+        "same_text": true,
+        "one_call_not_two": "the one builder the shared tick sends"
+      }
+    },
+    {
+      "rail": "provenance-and-delivery",
+      "surface": "stage.contract_valid",
+      "verdict": "pass",
+      "observed": {
+        "valid_then_edited_declaration_outside_the_proof": true,
+        "file_proof_of_the_same_read_survives": false,
+        "proof_kind": [
+          "symbol"
+        ],
+        "edit": "Store.__init__ body, outside the cited declaration"
+      }
+    },
+    {
+      "rail": "shell-writes-178",
+      "surface": "observation._vibe_recovered",
+      "verdict": "pass",
+      "observed": {
+        "written-only": {
+          "reads": 0,
+          "lane": {}
+        },
+        "written-echo-synthetic": {
+          "reads": 0,
+          "lane": {}
+        },
+        "written-echo-textonly-synthetic": {
+          "reads": 1,
+          "lane": {
+            "observations": 1,
+            "whole": 1,
+            "assembled": 0,
+            "fragments": 0,
+            "refused": {}
+          }
+        }
+      },
+      "note": "the lane never looks at a tool's name; a result shaped like the host's read (path + content) is skipped whole. The third case is synthetic and is published as a limit, not as a Vibe observation."
+    }
+  ],
+  "diagnostics": {
+    "corpus": {
+      "manifest": "docs/benchmark/vibe-20261206/manifest.json",
+      "declared": 4,
+      "streams_present": 0,
+      "streams_missing": 4,
+      "sha256_checked": 0,
+      "hosts": [
+        "vibe"
+      ],
+      "hosts_missing": [
+        "claude",
+        "pi",
+        "copilot"
+      ],
+      "why": "the only attested corpus in this checkout is one Vibe replay, so no A/B/C figure over attested sessions is published: the clips it names are out of git, and #130 measures the same absence"
+    },
+    "cli": {
+      "command": "te knowledge variants SESSION",
+      "exit": 0,
+      "lines": [
+        "A, B and C of one session -- <session>/transcript.jsonl (host claude, root <repo>):",
+        "A is the native pipeline; B is the same observations, symbols only; C is B with the recovery lane. No model call, and no state read or written.",
+        "  A  prompt=6413c/1604t code=1111c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=0l/0c/0i",
+        "  B  prompt=6075c/1519t code=501c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=19l/603c/4i",
+        "  C  prompt=6075c/1519t code=501c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=19l/603c/4i",
+        "",
+        "What B and C no longer show, per file (the context outside every declaration):",
+        "  service.py: 3 line(s), 83 character(s), 2 import(s)",
+        "  urls.py: 8 line(s), 326 character(s), 2 import(s)",
+        "  settings.py: 3 line(s), 132 character(s), 0 import(s)",
+        "  theme.rb: 5 line(s), 62 character(s), 0 import(s)",
+        "",
+        "The recovery lane attempted nothing in this session."
+      ],
+      "rows": [
+        "  A  prompt=6413c/1604t code=1111c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=0l/0c/0i",
+        "  B  prompt=6075c/1519t code=501c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=19l/603c/4i",
+        "  C  prompt=6075c/1519t code=501c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=19l/603c/4i"
+      ],
+      "refusals": []
+    }
+  },
+  "hosts": {
+    "claude": {
+      "sessions": 4,
+      "measured": true,
+      "reads": {
+        "A": 6,
+        "B": 6,
+        "C": 6
+      },
+      "lane": false,
+      "b_equals_c": true,
+      "why": "the recovery lane is Vibe's alone (`observation._recovered`): C collects exactly what B does, so the B to C gain is not measured here -- not zero, unattempted"
+    },
+    "pi": {
+      "sessions": 3,
+      "measured": true,
+      "reads": {
+        "A": 5,
+        "B": 5,
+        "C": 5
+      },
+      "lane": false,
+      "b_equals_c": true,
+      "why": "the recovery lane is Vibe's alone (`observation._recovered`): C collects exactly what B does, so the B to C gain is not measured here -- not zero, unattempted"
+    },
+    "copilot": {
+      "sessions": 2,
+      "measured": true,
+      "reads": {
+        "A": 4,
+        "B": 4,
+        "C": 4
+      },
+      "lane": false,
+      "b_equals_c": true,
+      "why": "the recovery lane is Vibe's alone (`observation._recovered`): C collects exactly what B does, so the B to C gain is not measured here -- not zero, unattempted"
+    },
+    "vibe": {
+      "sessions": 13,
+      "measured": true,
+      "reads": {
+        "A": 5,
+        "B": 5,
+        "C": 8
+      },
+      "lane": true,
+      "b_equals_c": false,
+      "why": "the recovery lane runs for this host, so C can collect more than B"
+    }
+  },
+  "totals": {
+    "sessions": 22,
+    "by_host": {
+      "claude": {
+        "sessions": 4,
+        "reads": {
+          "A": 6,
+          "B": 6,
+          "C": 6
+        },
+        "prompt_chars": {
+          "A": 19802,
+          "B": 20022,
+          "C": 20022
+        },
+        "lost_lines": 22,
+        "lost_chars": 711,
+        "lost_imports": 5
+      },
+      "pi": {
+        "sessions": 3,
+        "reads": {
+          "A": 5,
+          "B": 5,
+          "C": 5
+        },
+        "prompt_chars": {
+          "A": 15207,
+          "B": 15275,
+          "C": 15275
+        },
+        "lost_lines": 19,
+        "lost_chars": 603,
+        "lost_imports": 4
+      },
+      "copilot": {
+        "sessions": 2,
+        "reads": {
+          "A": 4,
+          "B": 4,
+          "C": 4
+        },
+        "prompt_chars": {
+          "A": 10645,
+          "B": 10510,
+          "C": 10510
+        },
+        "lost_lines": 19,
+        "lost_chars": 603,
+        "lost_imports": 4
+      },
+      "vibe": {
+        "sessions": 13,
+        "reads": {
+          "A": 5,
+          "B": 5,
+          "C": 8
+        },
+        "prompt_chars": {
+          "A": 57236,
+          "B": 59334,
+          "C": 60566
+        },
+        "lost_lines": 19,
+        "lost_chars": 603,
+        "lost_imports": 4
+      }
+    },
+    "admissions": {
+      "A": {
+        "admitted": 10,
+        "refused": 6,
+        "reasons": {
+          "out-of-digest": 3,
+          "partial-needs-symbol": 1,
+          "symbol-absent": 1,
+          "symbol-not-observed": 1
+        }
+      },
+      "B": {
+        "admitted": 4,
+        "refused": 12,
+        "reasons": {
+          "out-of-digest": 3,
+          "partial-needs-symbol": 1,
+          "symbol-absent": 1,
+          "symbol-needed": 4,
+          "symbol-not-observed": 1,
+          "symbol-unresolvable": 2
+        }
+      },
+      "C": {
+        "admitted": 5,
+        "refused": 11,
+        "reasons": {
+          "out-of-digest": 1,
+          "partial-needs-symbol": 2,
+          "symbol-absent": 1,
+          "symbol-needed": 4,
+          "symbol-not-observed": 1,
+          "symbol-unresolvable": 2
+        }
+      }
+    },
+    "presentation": {
+      "code_chars": -2551,
+      "lost_chars": 2520,
+      "lost_imports": 17,
+      "lost_lines": 79,
+      "prompt_chars": 2251,
+      "prompt_tokens": 562
+    },
+    "collection": {
+      "code_chars": 246,
+      "entries": 3,
+      "prompt_chars": 1232,
+      "reads": 3
+    },
+    "annotation": {
+      "A": {
+        "resolved": 20,
+        "false_negatives": 5,
+        "false_positives": 0,
+        "uncovered_asked": 16
+      },
+      "B": {
+        "resolved": 20,
+        "false_negatives": 5,
+        "false_positives": 0,
+        "uncovered_asked": 16
+      },
+      "C": {
+        "resolved": 22,
+        "false_negatives": 3,
+        "false_positives": 0,
+        "uncovered_asked": 16
+      }
+    },
+    "lane_refusals": {
+      "uncovered-line": 1,
+      "truncated-output": 1,
+      "unparsed-file": 1,
+      "unsupported-language": 1,
+      "unattested-path": 1,
+      "ambiguous-declaration": 1
+    },
+    "rails": {
+      "knowledge-disabled": "pass",
+      "knowledge-host-unreadable": "pass",
+      "microskills-allowance": "pass",
+      "shared-proposer-prompt": "pass",
+      "provenance-and-delivery": "pass",
+      "shell-writes-178": "pass"
+    }
+  }
+}
