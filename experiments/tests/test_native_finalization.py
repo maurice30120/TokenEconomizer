@@ -328,3 +328,21 @@ def test_the_rendering_states_the_knowledge_fold_and_names_an_error():
     assert "1 in error" in errored, errored[-800:]
     assert "02: knowledge fold failed" in errored, errored[-800:]
     assert "NOT learning evidence" in errored, errored[-800:]
+
+
+def test_the_run_book_documents_the_proof_and_what_it_cannot_show():
+    """AC4: the proof and its limits are in the benchmark's run book, not only in the code.
+
+    A reader of `experiments/README.md` has to be able to see which record the barrier waits for,
+    that it is a file rather than a process, that a folded session is not a learned Knowledge, and
+    that an errored Knowledge fold is reported rather than counted as learning.
+    """
+    readme = os.path.join(_EXPERIMENTS, "README.md")
+    with open(readme, encoding="utf-8") as stream:
+        text = stream.read()
+    assert "the fold's last write (#152)" in text, readme
+    assert "sessions/<session_id>.json` carrying `folded: true" in text, readme
+    for limit in ("It is a file, not a process", "It proves finalisation, not learning",
+                  "A fold that dies inside the window is a refusal, not a pass",
+                  "is reported, and is not learning evidence", "knowledge-fold-error"):
+        assert limit in text, (limit, readme)

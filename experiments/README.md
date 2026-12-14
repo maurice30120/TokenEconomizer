@@ -320,7 +320,9 @@ is not part of the plugin; the method is described in the [main README](../READM
 Ticket #140 runs the **real Vibe 3.2.1 CLI** in a container against a scripted provider, and
 proves -- from outside the container -- that a real code read was observed by the plugin's native
 path, that the session folded, that the fold saved a row with usage, and that the CLI exported its
-own account before the container was removed. Nothing here calls a paid model.
+own account before the container was removed. The fold's own **last** write must have landed too
+(`sessions/<sid>.json` marked folded, #152), because `folded.json` is written before it. Nothing
+here calls a paid model.
 
 ### Build, once per pin set
 
@@ -393,6 +395,53 @@ the default run root is inside the checkout.
 bits back and removes the directory; the suite calls it after each test. Containers and the
 network are removed by `NativeSession.finish()` **after** the export, unless the gate expired or
 `TE_NATIVE_KEEP=1`: then everything is kept and `incomplete.json` says what did not arrive.
+
+### The completion gate waits for the fold's last write (#152)
+
+The barrier accepts a run as finished on four arrivals, each read from the file that carries it.
+The fourth is the one the first three precede:
+
+| arrival | record | written by |
+|---|---|---|
+| `fold` | `folded.json` names the session id | the detached fold |
+| `save` | a `ledger.jsonl` row for that session, with usage | the same fold, just before `folded.json` |
+| `export` | `exports/session-1/{export.json,session/}` | the CLI, which exits first |
+| `session` | `sessions/<session_id>.json` carrying `folded: true` | the same fold, **after** `folded.json` |
+
+`plugin/fold.py::fold_locked` appends the ledger row, writes `folded.json`, and only **then**
+re-reads the session record and marks it folded -- before it returns and releases the fold lock.
+A barrier that stopped at the marker could therefore remove the container with that write still
+to come. `session` is that write, and it is read from the record the run's own `session_id` names,
+so a Series' other conversations answer for nothing here; `arrivals()` returns all four and
+`incomplete.json`/the refusal name whichever is missing, with what it means.
+
+The proof is deliberately minimal, and it is bounded by the product it reads:
+
+- **It is a file, not a process.** The harness does not watch the fold exit: it waits for the
+  last write the fold makes today. If `fold_locked`'s order changes -- another write after the
+  session record -- this arrival stops being the end of the fold and must be revisited. Nothing
+  here adds a protocol, a lock or a marker to the product, and nothing reads the CLI's stdout.
+- **It proves finalisation, not learning.** A folded session is not a successful proposer cycle,
+  a new admission, or a correct Knowledge. Token presence, learning success and the end of the
+  fold are three different statements, and `native-export.json` keeps them apart.
+- **A fold that dies inside the window is a refusal, not a pass.** The session hangs there with
+  `folded.json` naming it; the gate expires, keeps state and diagnostics, keeps the container and
+  fails the run. Reporting that as complete is exactly the failure this arrival exists to stop.
+- **A Knowledge fold that failed inside is reported, and is not learning evidence.**
+  `fold_locked` keeps going when the Knowledge step raises (`knowledge.error =
+  "knowledge fold failed"`), and `SharedProposer` records `counts.knowledge.error` when its own
+  save failed; both leave a session that is folded anyway. `export.knowledge_fold(row)` reads
+  those two records, `native-export.json` carries the result as `knowledge_fold`, the arm's
+  document states it per conversation, and `require_attested` refuses a report
+  (`knowledge-fold-error`) rather than presenting an errored fold as a Knowledge that learned. A
+  session that legitimately proposed and admitted **nothing** is not an error; a baseline row
+  carries no `knowledge` key, so its attestation gains no `knowledge_fold` at all.
+
+`experiments/tests/test_native_finalization.py` reproduces the window on the host (no daemon, no
+model) and is collected by `python -m pytest`; `experiments/docker/tests/test_native_finalization.py`
+repeats it with a real container whose last native write is held back, asserting the container is
+still running when the barrier opens and is removed only after -- plus the incomplete case and the
+Knowledge-error case. Both are free: the only model is the scripted provider.
 
 ### What it does not prove
 

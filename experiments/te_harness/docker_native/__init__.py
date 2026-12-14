@@ -23,8 +23,11 @@ and, for the same steps one at a time:
 * `Provider` -- the scripted provider container of one run: `start()`, `requests()`, `stop()`;
 * `NativeSession` / `run_session(...)` -- one session container, the bounded completion gate
   (`TE_NATIVE_DEADLINE`), and the export before removal;
-* `Export` -- what the run attests (`requests`, `session`, `fold`, `save`, `reads`, `export`),
-  and `native_trace` / `require_native_trace` for the CLI's own journal;
+* `Export` -- what the run attests (`requests`, `session`, `fold`, `save`, `reads`, `export`,
+  and `knowledge_fold` when the row states one), and `native_trace` / `require_native_trace` for
+  the CLI's own journal. `fold.session_folded` is the fold's own last write, the fourth arrival
+  of the completion gate (#152); `knowledge_fold` is the Knowledge step's own outcome, so an
+  errored fold is never read as a Knowledge that learned;
 * `NativeRefusal` -- every refusal, with a stable `code`: `no-docker`, `no-plugin`,
   `unregistered-hooks`, `not-a-mount`, `no-native-trace`, `incomplete`, `cli-failed`, ...
   No refusal falls back to running on the host, and none returns a zero.
