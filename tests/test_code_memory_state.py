@@ -80,6 +80,24 @@ def name_the_file(settings, repo_dir, sid="deliver"):
                            "tool_response": {"content": "observed"}})
 
 
+def an_old_stock(ctx):
+    """A `knowledge_state/` directory holding one entry the pre-#189 name wrote: the record
+    these tests prove is never read, migrated, converted or deleted."""
+    old_dir = os.path.join(ctx.mech_dir, "knowledge_state")
+    os.makedirs(old_dir)
+    (Path(old_dir) / "widget--0ld.json").write_text(json.dumps({
+        "now": 2, "facts": {"old": {
+            "state": "ACTIVE", "claim": "An old stock entry",
+            "injection": "an old stock entry", "detector": {}, "rev": 1,
+            "proof": [{"path": "source.py", "kind": "symbol", "symbol": "observed"}]}}}))
+    return old_dir
+
+
+def old_stock_files(old_dir):
+    """The names and the bytes of every file in the old directory, to compare before and after."""
+    return {n: (Path(old_dir) / n).read_bytes() for n in os.listdir(old_dir)}
+
+
 def learn_one_entry(tmp_path, settings, repo_dir, monkeypatch, tag="one"):
     """Run the product's own cycle until it holds one admitted entry, and answer the id the
     stock filed it under.
@@ -155,14 +173,8 @@ def test_an_old_stock_alone_is_not_read_and_leaves_the_new_stock_empty(
     from tokeneconomizer.plugin import cli
     settings = enabled_for(env)
     ctx = context_of(settings, repo)
-    old_dir = os.path.join(ctx.mech_dir, "knowledge_state")
-    os.makedirs(old_dir)
-    (Path(old_dir) / "widget--0ld.json").write_text(json.dumps({
-        "now": 2, "facts": {"old": {
-            "state": "ACTIVE", "claim": "An old stock entry",
-            "injection": "an old stock entry", "detector": {}, "rev": 1,
-            "proof": [{"path": "source.py", "kind": "symbol", "symbol": "observed"}]}}}))
-    before = {n: (Path(old_dir) / n).read_bytes() for n in os.listdir(old_dir)}
+    old_dir = an_old_stock(ctx)
+    before = old_stock_files(old_dir)
     (Path(repo) / "source.py").write_text(SOURCE_CODE)
     assert name_the_file(settings, repo, sid="old") == {}
     for name, value in settings.items():
@@ -172,7 +184,7 @@ def test_an_old_stock_alone_is_not_read_and_leaves_the_new_stock_empty(
     out = capsys.readouterr().out
     assert "no Code Memory learned here yet" in out and "tracked here" not in out
     assert not os.path.exists(os.path.join(ctx.mech_dir, "code_memory_state"))
-    assert {n: (Path(old_dir) / n).read_bytes() for n in os.listdir(old_dir)} == before
+    assert old_stock_files(old_dir) == before
 
 
 def test_a_cycle_beside_an_old_stock_writes_the_new_one_and_leaves_the_old_files_intact(
@@ -183,18 +195,12 @@ def test_a_cycle_beside_an_old_stock_writes_the_new_one_and_leaves_the_old_files
     deletion."""
     settings = enabled_for(env)
     ctx = context_of(settings, repo)
-    old_dir = os.path.join(ctx.mech_dir, "knowledge_state")
-    os.makedirs(old_dir)
-    (Path(old_dir) / "widget--0ld.json").write_text(json.dumps({
-        "now": 2, "facts": {"old": {
-            "state": "ACTIVE", "claim": "An old stock entry",
-            "injection": "an old stock entry", "detector": {}, "rev": 1,
-            "proof": [{"path": "source.py", "kind": "symbol", "symbol": "observed"}]}}}))
-    before = {n: (Path(old_dir) / n).read_bytes() for n in os.listdir(old_dir)}
+    old_dir = an_old_stock(ctx)
+    before = old_stock_files(old_dir)
     fid = learn_one_entry(tmp_path, settings, repo, monkeypatch, tag="beside")
     from tokeneconomizer.code_memory.stage import CodeMemory
     stock = CodeMemory.load(ctx.repo.key, ctx.mech_dir)
     assert sorted(stock.facts) == [fid]
     assert "old" not in stock.facts and "An old stock entry" not in json.dumps(
         name_the_file(settings, repo, sid="beside"))
-    assert {n: (Path(old_dir) / n).read_bytes() for n in os.listdir(old_dir)} == before
+    assert old_stock_files(old_dir) == before

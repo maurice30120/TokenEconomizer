@@ -81,7 +81,7 @@ def session_unit(transcript, root, iid, host="claude", captures=None, scope=None
     nothing and the lane records nothing.
 
     `measures` is an optional dict a caller that measures a fold reports into (the #188
-    experiment, `experiments/knowledge_variants.py`): how many reads the session made, how many
+    experiment, `experiments/code_memory_variants.py`): how many reads the session made, how many
     units they became,
     how many of those the budget retained, the refs it evicted and the characters it charged.
     Retention is unchanged by it -- `_retain` keeps a prefix, and what it dropped is what follows

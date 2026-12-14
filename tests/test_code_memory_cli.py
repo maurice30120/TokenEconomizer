@@ -8,7 +8,7 @@ of a repository Code Memory never learned in creates no state directory.
 
 The A/B/C measurement is not part of this surface any more (#192): with one representation there
 is nothing to compare, so the command that compared them is the experiment
-`experiments/knowledge_variants.py`.
+`experiments/code_memory_variants.py`.
 """
 import json
 import os

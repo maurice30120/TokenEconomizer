@@ -123,7 +123,7 @@ def proposal_instructions(repo, catalogue):
     digest's own sections.
 
     It is one function so that the measurement renders the COMPLETE prompt without keeping a
-    second copy of the wording (`experiments/knowledge_variants.py`). What it promises is
+    second copy of the wording (`experiments/code_memory_variants.py`). What it promises is
     fixed: no proof is a file's, so a source must name a declaration, and the prompt says so and
     names the refusals a citation of the other kind earns.
     """

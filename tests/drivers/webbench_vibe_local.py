@@ -50,7 +50,7 @@ vibe_local = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(vibe_local)
 
 MODEL = "deepseek-v4-1-flash-1017"
-ARM = "knowledge-only"
+ARM = "code-memory-only"
 # The card the proposer grounds on the observed read. It stays inside the file the proof
 # covers: naming another EXISTING workspace file makes admission refuse it as
 # `uncovered-file`, which is the product's rule and not something a pilot may bend.

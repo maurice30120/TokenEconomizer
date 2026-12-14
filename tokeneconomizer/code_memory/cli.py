@@ -8,7 +8,7 @@ here. `te status` keeps Code Memory's summary row (`status_row`), which an insta
 Code Memory shows too, with `enabled` false.
 
 The A/B/C measurement that used to be the third command is an experiment now
-(`experiments/knowledge_variants.py`): the product has one representation, so a command whose
+(`experiments/code_memory_variants.py`): the product has one representation, so a command whose
 subject is the comparison of three has nothing left to compare (#192).
 
 An inspection reads a state Code Memory already has; it creates nothing, and it works with

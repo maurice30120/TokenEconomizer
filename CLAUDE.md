@@ -41,9 +41,16 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
 - Python >= 3.10; standard library only except the Tree-sitter dependencies used for Code Memory symbol proofs; proof falls back to file-level when the parser is unavailable. A hook must start fast and fail open: any exception in
   a hook becomes `{}` and a line in `~/.tokeneconomizer/errors.log`.
 - On-disk state names (`injection.json`, `untool.json`, `envelope.json`, event kinds) are a
-  compatibility surface; renaming them strands what users have learned.
+  compatibility surface; renaming them strands what users have learned. Code Memory is the one
+  exception, because spec #189 chose the break: its state directories (`code_memory_state/`,
+  `code_memory_captures/`), its ledger keys (`code_memory_*`) and its delivery event type
+  (`code_memory`) carry no alias and no migration. The old names are retired, the old files stay
+  on disk untouched, and nothing reads them: a new stock starts empty.
 - Settings keep their earlier names as aliases (`inject`, `untool`, `spiral`, ...; see
-  `tokeneconomizer/plugin/config.py`); write new code against the current names.
+  `tokeneconomizer/plugin/config.py`); write new code against the current names. Code Memory's
+  settings are the exception for the same reason: `code_memory`, `code_memory_max_cards`,
+  `code_memory_max_tokens` and their `TE_CODE_MEMORY*` variables replaced the old names outright,
+  so an old file's key is reported as unknown and turns nothing on.
 - No run outputs in the repository: transcripts, rows, streams, figures rendered from runs and
   tables derived from them stay out of git (`.gitignore`). The exception list is exhaustive and
   has three entries: the paper's headline results, the two `docs/benchmark/` packages named
