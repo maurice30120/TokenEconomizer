@@ -53,8 +53,9 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   so an old file's key is reported as unknown and turns nothing on.
 - No run outputs in the repository: transcripts, rows, streams, figures rendered from runs and
   tables derived from them stay out of git (`.gitignore`). The exception list is exhaustive and
-  has three entries: the paper's headline results, the two `docs/benchmark/` packages named
-  below, and the one qualification package named below. The first is the paper's
+  has four entries: the paper's headline results, the run outputs of `docs/benchmark/refusals-113/`
+  and `experiments/tests/fixtures/` named below, the qualification pair named below, and the
+  preflight pair named below. The first is the paper's
   headline results in `README.md` (the line under the badges, the Results section, and the
   teaser's closing results, which read `docs/assets/results_overview.py`'s `ROWS`; that script
   also draws `results_overview.*`, which the README no longer shows): quoted from the paper's
@@ -84,6 +85,19 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   `qualification-run.json` and asserts the bytes are identical. Editing them by hand is the same
   error as editing a generated table; delete the directory to revert the exception, and nothing
   outside it reads them.
+- The fourth exception is `docs/benchmark/xarray-window-174/selection.json` and its
+  `preflight.json` — the frozen window and the free preflight of spec #174's short series, never a
+  row, a transcript or a stream (nothing ran: every task is `pending`, `spent` is 0). It is
+  committed because the maintainer approves the paid series from that package, and a window nobody
+  can check byte for byte is a window a reader has to trust. The two documents are not the same kind
+  of thing, and the package says which is which: `selection.json` is a **regeneration target** —
+  generated from the frozen manifest alone, timestamp-free, and
+  `experiments/tests/test_xarray_window_preflight.py` re-derives it and asserts the bytes are
+  identical — while `preflight.json` is a **dated record of one host**, because it embeds the Docker
+  version the probe asked, which of the ten task images that host holds, and the roots the
+  preflight wrote under; what is pinned about it is its window, its structure and its figures, never
+  its bytes on another host. Editing either by hand is the same error as editing a generated table;
+  delete the directory to revert the exception, and nothing outside it reads them.
 - `docs/benchmark/vibe-20261206/manifest.json` is a documented exception of a different kind,
   and the only run-derived artifact this repository versions as **references and derived tables
   instead of content**. For each run's 42 rows and its attempts it records a relative path, a
@@ -93,7 +107,7 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   reply. It exists because those traces are gitignored by design and a reader still has to be
   able to verify which one belongs to which line, and what it cost (#129). Nothing is
   re-included for it -- `*.json` was never excluded, and a `!` line would suggest otherwise --
-  which is why it is not one of the three above. Regenerate it with
+  which is why it is not one of the four above. Regenerate it with
   `experiments/scripts/manifest_vibe_corpus.py` (the only writer, timestamp-free so the
   committed file stays byte-identical), and read `docs/benchmark/vibe-20261206/README.md` before
   changing its schema. The runs it describes are historical smoke/diagnostic runs on

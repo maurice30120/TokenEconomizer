@@ -89,6 +89,26 @@ def test_the_committed_selection_regenerates_byte_identically():
     assert [task["position"] for task in genuine["tasks"]] == list(range(12, 22))
 
 
+def test_the_selection_is_the_regeneration_target_and_the_record_is_one_host():
+    """Two committed documents, two different claims -- and the package says which is which.
+
+    `selection.json` is derived from the frozen manifest alone: no timestamp and no host fact, so
+    it regenerates byte for byte anywhere (`test_the_committed_selection_regenerates_byte_identically`
+    is the pin). `preflight.json` cannot, and pretending otherwise would be the claim this test
+    exists to stop: it records THIS host -- the Docker version the probe asked, which of the ten
+    task images are present, and the roots the preflight wrote under. It is committed anyway
+    (a maintainer approves the plan from it), so what is pinned of it is its window, its structure
+    and its figures, and its host facts are asserted to be there rather than wished away.
+    """
+    selection = json.dumps(_committed("selection.json"))
+    for host_fact in ("/tmp/te174", "docker", "present", "missing"):
+        assert host_fact not in selection, f"{host_fact!r} is a host fact in a regeneration target"
+    record = _preflight()
+    asked = record["runner_document"]["preflight"]
+    assert asked["docker"] and (asked["present"], asked["missing"], asked["required"]) == (0, 10, 10)
+    assert record["roots"]["preflight"]["state_root"].startswith("/tmp/te174-preflight")
+
+
 def test_the_window_pins_one_statement_per_task_for_both_arms():
     """Paired series are only paired if both arms are handed the same statements."""
     window = _preflight()["window"]

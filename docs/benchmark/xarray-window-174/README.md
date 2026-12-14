@@ -15,9 +15,11 @@ Documents machine :
   grading de chaque tâche. Généré, sans horodatage, régénérable à l'octet près.
 - [`preflight.json`](preflight.json) — le dossier de préflight : la fenêtre, l'état par tâche, le
   document du runner, les deux portes, le profil de grading, les racines, et le plan à approuver.
+  **Relevé daté d'un seul hôte**, pas une cible de régénération : §9 dit ce que cela change.
 
 Les deux sont produits par une seule commande (§8) et épinglés par
-`experiments/tests/test_xarray_window_preflight.py`.
+`experiments/tests/test_xarray_window_preflight.py` — celui-ci dit, pour chacun, ce qu'il épingle
+(§9).
 
 ## 1. Ce qui a été mesuré dans cette session
 
@@ -182,7 +184,22 @@ la cadence du proposeur, l'isolation des racines et le profil de grading.
 ## 9. Pourquoi ce paquet est dans le dépôt
 
 Aucun **résultat de run** n'y figure : pas de `row.json`, pas de transcription, pas de flux, pas de
-table dérivée d'un run — le préflight n'a rien exécuté. Les deux documents sont **générés**, sans
-horodatage, byte-stables et régénérables par la commande du §8, et ils sont épinglés par un test,
-comme le couple `docs/benchmark/qualification-159/`. Supprimer le répertoire suffit à revenir en
-arrière ; rien en dehors n'y lit.
+table dérivée d'un run — le préflight n'a rien exécuté. Les deux documents ne sont pas de même
+nature, et la différence est tenue par les tests plutôt que par cette phrase :
+
+- `selection.json` est la **cible de régénération** : dérivé du seul manifeste gelé, sans
+  horodatage, il se régénère **à l'octet près** n'importe où —
+  `test_the_committed_selection_regenerates_byte_identically` re-dérive les octets et les compare.
+- `preflight.json` est un **relevé daté d'un seul hôte** : il enregistre la version du démon Docker
+  interrogée (`29.5.2`), la présence de chacune des dix images *sur cet hôte*, et les racines sous
+  lesquelles le préflight a écrit. Il ne peut donc pas se régénérer à l'octet près ailleurs. Ce qui
+  est épinglé de lui, c'est sa fenêtre, sa structure et ses chiffres
+  (`test_the_preflight_record_is_the_window_this_package_froze`,
+  `test_the_estimate_is_regenerable_from_the_committed_corpus`,
+  `test_the_selection_is_the_regeneration_target_and_the_record_is_one_host`), jamais ses octets sur
+  un autre hôte. Le régénérer ici déplace ces faits d'hôte, et c'est attendu : ce document dit ce
+  que cet hôte a répondu, pas ce que tout hôte répondrait.
+
+Les deux sont écrits par la commande du §8, et le préflight est gratuit. Supprimer le répertoire
+suffit à revenir en arrière — `CLAUDE.md` nomme ce paquet parmi les exceptions à « aucun résultat de
+run dans le dépôt » — et rien en dehors n'y lit.
