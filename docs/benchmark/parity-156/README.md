@@ -193,3 +193,11 @@ add the other half of a parity claim, which needs a plugin lane this host cannot
 
 Nothing here changes the product, no issue was written, and no call was paid for. The full suite
 that carries all of it is `python -m pytest tests experiments/tests -q -o addopts=""`.
+
+The **second verdict** #159 publishes — distinct from that ticket's technical verdict, over this
+one common sequence — is `report.json → parity` in
+[`docs/benchmark/qualification-159/`](../qualification-159/report.json) (`verdict: "offline-only"`,
+`parity_established: false`, reason `container-level-not-measured`), explained in §8 of
+[that package's page](../qualification-159/README.md#8-le-second-verdict--la-parité-avec-le-plugin-natif-156-absorbé-ici).
+It names the thirteen tests below by node id and publishes the container-level gap as
+**not measured** with its missing producer: the pinned base image this host lacks.

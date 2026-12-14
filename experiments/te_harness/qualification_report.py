@@ -50,6 +50,7 @@ from . import documents
 
 __all__ = [
     "SCHEMA", "MARKER", "STREAMS", "SECTIONS", "ReportRefusal",
+    "PARITY_PAGE", "PARITY_TICKET", "PARITY_PROOFS", "parity",
     "measured", "not_measured", "cells_of", "mark_of", "read_rows", "read_streams",
     "granularity", "saturation", "accounting", "grading", "dimensions", "official",
     "build", "render", "write", "main",
@@ -61,8 +62,85 @@ STREAMS = "_streams"
 
 # Every section `_holes` walks. Declared once, so a new figure cannot be added to the document
 # without appearing in the collected list of holes (a test asserts the two agree).
+#
+# `parity` is deliberately NOT here, and the reason is the one that already keeps
+# `marking.official_aggregate` out: a verdict is not a figure. The 23 holes of `not_measured` are
+# the technical qualification's own missing figures, read by
+# `te_harness.corpus_qualification` as that count; the parity verdict publishes its own gap
+# inside itself, with the producer that would fill it, so neither list silently grows the other.
 SECTIONS = ("saturation", "granularity", "accounting", "grading", "dimensions", "marking",
             "execution")
+
+# ---- the second verdict: parity with the native plugin (#156, absorbed by #159) --------------
+# #159's last checkbox asks for a parity verdict that is DISTINCT from the technical one, in the
+# same ticket. It is published from here -- the derived document, and the one this host can
+# regenerate byte-identically -- because the run document beside it is a run output only the
+# machine that ran the window can produce; a verdict nobody can regenerate is a verdict nobody
+# can check. The proofs are named by test node id rather than summarised, so a reader runs the
+# proof instead of believing the verdict, and a test asserts every id below still exists (this
+# table cannot rot into a citation of a test nobody has).
+PARITY_TICKET = 156
+PARITY_ISSUE = "https://github.com/maurice30120/TokenEconomizer/issues/156"
+PARITY_PAGE = "docs/benchmark/parity-156/README.md"
+PARITY_PINS = os.path.join("experiments", "docker", "pins.json")
+
+_REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# The thirteen offline tests the parity page carries, in its own order, each with the one claim it
+# establishes. §2 is the captures (5), §3 and §4 the common sequence and its resume (8).
+PARITY_PROOFS = (
+    {"claim": "one tool result is captured to the same entry on both paths: the same path, offset,"
+              " lines, total_lines, the version the read was taken on, the result fingerprint and"
+              " the same symbols map",
+     "test": "experiments/tests/test_parity_156_captures.py"
+             "::test_the_same_read_is_captured_to_the_same_entry"},
+    {"claim": "each store's root is the tree its read really happened in, and the only difference"
+              " -- which root is named at all -- is asserted rather than waved through",
+     "test": "experiments/tests/test_parity_156_captures.py"
+             "::test_each_store_names_the_tree_its_read_really_happened_in"},
+    {"claim": "both folds retain the same observation under the same ref (calculator-1/0.0),"
+              " which is what a proposer is shown and what a citation resolves through",
+     "test": "experiments/tests/test_parity_156_captures.py"
+             "::test_both_folds_retain_the_same_observation_under_the_same_ref"},
+    {"claim": "the negative control: a store armed and never written retains nothing on either"
+              " path, so the comparisons above are a claim and not a tautology",
+     "test": "experiments/tests/test_parity_156_captures.py"
+             "::test_a_read_with_no_capture_is_retained_by_neither_path"},
+    {"claim": "a replayed hook is answered once: one stored entry per tool_use_id",
+     "test": "experiments/tests/test_parity_156_captures.py"
+             "::test_the_same_capture_answers_a_replayed_hook_once"},
+    {"claim": "twelve common conversations at cadence 5 tick on conversations 4 and 9 on both"
+              " paths, with no cycle forced on the first conversation",
+     "test": "experiments/tests/test_parity_156_sequence.py"
+             "::test_the_two_paths_reach_the_same_conversation_with_the_same_tick"},
+    {"claim": "the proposer is asked the same Knowledge question, byte for byte, once each path's"
+              " series name and minted id are replaced by a placeholder",
+     "test": "experiments/tests/test_parity_156_sequence.py"
+             "::test_the_proposer_is_asked_what_the_same_observations_support"},
+    {"claim": "both paths admit the same contract and then refuse the same candidate for the same"
+              " reason (out-of-digest), with the same per-kind counts",
+     "test": "experiments/tests/test_parity_156_sequence.py"
+             "::test_both_paths_admit_the_same_contract_and_refuse_the_next_one_the_same_way"},
+    {"claim": "the state both paths hold is the same eight observations by ref after twelve"
+              " conversations: one fact, so nothing was learned twice",
+     "test": "experiments/tests/test_parity_156_sequence.py"
+             "::test_the_state_both_paths_hold_is_the_same_eight_observations"},
+    {"claim": "the delivered text is identical on all twelve conversations -- the same empty block"
+              " four times, then the same 182-character card eight times",
+     "test": "experiments/tests/test_parity_156_sequence.py"
+             "::test_the_same_text_is_delivered_after_the_same_cycle"},
+    {"claim": "the shared proposer's tick is charged once, to the fold that paid it, with"
+              " Knowledge's own row at 0.0 on both paths",
+     "test": "experiments/tests/test_parity_156_sequence.py"
+             "::test_the_shared_tick_is_charged_once_and_the_knowledge_fold_charges_nothing"},
+    {"claim": "a resume after an interruption between the eighth and ninth conversation reaches"
+              " the same observable record as an uninterrupted run of the same twelve",
+     "test": "experiments/tests/test_parity_156_sequence.py"
+             "::test_a_resume_after_an_interruption_reaches_the_same_observable_result"},
+    {"claim": "a conversation already folded is never folded, proposed or charged twice on resume",
+     "test": "experiments/tests/test_parity_156_sequence.py"
+             "::test_a_conversation_already_folded_is_never_folded_proposed_or_charged_twice"},
+)
 
 
 class ReportRefusal(RuntimeError):
@@ -484,6 +562,76 @@ def dimensions(rows, run_document=None, absence=""):
     }
 
 
+def _pinned_base_image():
+    """The base image `experiments/docker/pins.json` pins, or the file that pins it.
+
+    Read rather than typed: a digest copied into a report is a digest that drifts from the pin
+    set the moment somebody re-pins the image, and the parity gap is *about* that image. When the
+    pin set is not in this checkout the producer still names the document to read.
+    """
+    try:
+        pins = documents.read(os.path.join(_REPO, PARITY_PINS))
+    except documents.DocumentRefusal:
+        return "", PARITY_PINS
+    image = str(pins.get("base_image") or "")
+    return image, PARITY_PINS
+
+
+def parity(run_document=None):
+    """The parity verdict: what the offline proofs establish, and the half nobody measured.
+
+    #159 absorbed #156 and asks for a verdict that is **distinct** from the technical one, so
+    this is a second verdict and not a paragraph of the first: it is never `parity`, never a
+    zero, and its missing half is published with the instrument that is missing. `offline-only`
+    is the only code it can carry here -- the container-level comparison needs the pinned base
+    image, which this host does not hold and cannot pull.
+    """
+    run_document = run_document or {}
+    lane = str(run_document.get("lane") or "")
+    executed = (f"{lane}: the window executed the historical lane, one conversation per task and"
+                f" no plugin installed, so the plugin's half of a container-level comparison"
+                f" does not exist" if lane else
+                "no run document was given to this report, so no executed lane was read: the"
+                " window's own document is what would name it")
+    image, source = _pinned_base_image()
+    pinned = f"{image} (`{source}`)" if image else f"the base image `{source}` pins"
+    proofs = [dict(proof) for proof in PARITY_PROOFS]
+    return {
+        "ticket": PARITY_TICKET,
+        "issue": PARITY_ISSUE,
+        "absorbed_by": 159,
+        "page": PARITY_PAGE,
+        "verdict": "offline-only",
+        "parity_established": False,
+        "reasons": [{
+            "code": "container-level-not-measured",
+            "detail": ("the offline proofs compare the two paths on the same saved state and the"
+                       " same transcripts, which is what they establish; a container-level"
+                       " comparison of the plugin's lane against the harness's lane was not run,"
+                       " so no parity figure is published and this verdict is not one"),
+        }],
+        "executed_window_lane": executed,
+        "established": {
+            "measured": True,
+            "value": len(proofs),
+            "basis": (f"{len(proofs)} offline tests, one per claim, run by `python -m pytest"
+                      f" experiments/tests -q` with no daemon, no model and no Docker image"),
+            "proofs": proofs,
+        },
+        "not_measured": {
+            "container_level": not_measured(
+                "no container of the plugin's lane ran here, so the two container lanes were"
+                " never compared: this is a hole, not a parity and not a zero. The plugin's"
+                " lane is built from the pinned base image, the pin set's `docker image inspect`"
+                " answers `No such image` on this host, and a new pull is blocked --"
+                f" {executed}",
+                f"a host holding the pinned base image ({pinned}): `docker image inspect` present,"
+                f" then `te_harness.docker_native.image.build()` and the same twelve-conversation"
+                f" sequence run in both container lanes"),
+        },
+    }
+
+
 def official(cells, include_development=False):
     """The cells an official aggregate may hold -- or a refusal naming what it had to leave out.
 
@@ -588,6 +736,7 @@ def build(results_root="", run_document=None):
         "campaign_reasons": campaign_reasons,
         "verdict": (run_document.get("verdict") or
                     ("insufficient_evidence" if not executed else "executed")),
+        "parity": parity(run_document),
         "selection": run_document.get("selection") or {},
         "results": {"present": present, "reason": absence},
         "execution": {
