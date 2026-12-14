@@ -86,7 +86,7 @@ def test_one_native_session_reads_code_folds_saves_and_exports(pins, image, run_
     # `te config show` groups settings by mechanism; the values are the product's own defaults,
     # never lowered for the test (a cadence set to 1 would prove nothing about the default 3).
     config = document["plugin_config"]
-    assert config["other"]["knowledge"] is True, config
+    assert config["other"]["code_memory"] is True, config
     assert config["microskills"]["microskills"] == "off", config["microskills"]
     assert config["microskills"]["microskills_propose_every"] == 3, config["microskills"]
     assert config["other"]["mode"] == "auto", config["other"]

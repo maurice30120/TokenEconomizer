@@ -22,8 +22,8 @@
   "arms": [
     "baseline",
     "inject-only",
-    "knowledge-only",
-    "knowledge-microskills"
+    "code-memory-only",
+    "code-memory-microskills"
   ],
   "state": "fresh per run/repo/arm/seed; persistent across tasks; reset code to each base_commit; no agent patch carryover",
   "split": {

@@ -2,10 +2,10 @@
 
 `#154` (11 December 2026) puts the main comparison back on TokenEconomizer/Microsoft's
 historical architecture. The benchmark orchestrates the mechanisms -- a Micro-skills prefix at
-the start of the conversation, Knowledge after a relevant tool call, and the product's own
+the start of the conversation, Code Memory after a relevant tool call, and the product's own
 selection, capture, contracts, admission and proposer underneath -- on the harness that already
 does that (`experiments/scripts/run_experiment.py`, `te_bench/facade.py`,
-`te_bench/knowledge_stage.py`). The agent's lane carries neither the plugin's install nor its
+`te_bench/code_memory_stage.py`). The agent's lane carries neither the plugin's install nor its
 hooks. Only the benchmark learns.
 
 This module states that protocol once, so the driver, the plan and a report cannot each read it
@@ -15,8 +15,8 @@ differently. It asks four things of a lane, and every one is read from the lane 
   the finished task too, and two learners on one task is the double learning #154 removes.
 * **one conversation per task.** A lane whose own retry rule makes a task two conversations is
   refused, never quietly lowered: `ADR-0006` makes the counting unit something a report states.
-* **Knowledge keeps its relay.** An arm that activates Knowledge needs a runner that names
-  `knowledge_after_tool`, and a lane that refuses to spend a task when that relay cannot be
+* **Code Memory keeps its relay.** An arm that activates Code Memory needs a runner that names
+  `code_memory_after_tool`, and a lane that refuses to spend a task when that relay cannot be
   armed (`bind` sets the switch the historical harness reads).
 * **the trace is what counts.** `transcript.jsonl` is read after each task; a declared `retry`
   is a claim, and a second CLI invocation is a second learning unit even when the CLI reuses
@@ -112,7 +112,7 @@ class ComparativeRefusal(RuntimeError):
     """This arm may not run on this lane, and the reason has a stable name.
 
     `code` is one of `unknown-protocol`, `protocol-arm`, `plugin-on-lane`,
-    `multi-conversation`, `no-knowledge-relay`, `relay-not-refusing`, `no-trace`. Nothing here
+    `multi-conversation`, `no-code-memory-relay`, `relay-not-refusing`, `no-trace`. Nothing here
     returns a warning, a lower setting or a zero: a protocol that does not hold is not softened
     into one that runs.
     """
@@ -182,7 +182,7 @@ def require_frozen(configuration):
     name = str(configuration or "")
     if name not in FROZEN_LANES:
         raise ComparativeRefusal(
-            f"frozen-lane: a frozen Knowledge stock is measured on the lane this module states "
+            f"frozen-lane: a frozen Code Memory stock is measured on the lane this module states "
             f"for it ({', '.join(FROZEN_LANES)}: the historical harness, one conversation per "
             f"task, no plugin on it), not on {name or 'an unnamed lane'!r}. A lane whose "
             f"learning is the container's -- {HISTORICAL_CONFIGURATION!r} -- would deliver a "
@@ -202,7 +202,7 @@ def frozen_fields(configuration=None):
     with the configuration it resolved (`lane_configuration`), and `warm_stock`'s in-cell
     manifest carries the same three words.
     """
-    return {"knowledge_frozen": True, "lane": require_frozen(configuration)}
+    return {"code_memory_frozen": True, "lane": require_frozen(configuration)}
 
 
 # ---- selection ---------------------------------------------------------------------------
@@ -251,10 +251,10 @@ def _lane_module(runner, spec=""):
     return declared if declared.startswith(PLUGIN_LANE_PREFIX) else ""
 
 
-def _activates_knowledge(arm):
-    """Whether this arm asks the runner for the Knowledge relay, read from its own config."""
+def _activates_code_memory(arm):
+    """Whether this arm asks the runner for the Code Memory relay, read from its own config."""
     from .arms import ARMS
-    return bool(ARMS[arm].cfg().knowledge.enabled)
+    return bool(ARMS[arm].cfg().code_memory.enabled)
 
 
 def require_no_plugin_lane(runner, spec=""):
@@ -299,41 +299,41 @@ def require_one_conversation(runner):
 
 
 def require_relay(runner, spec=""):
-    """Refuse a runner that cannot deliver Knowledge after a tool call.
+    """Refuse a runner that cannot deliver Code Memory after a tool call.
 
     Two proofs, both needed before a paid task. The agent must HAVE a delivery channel --
-    Knowledge is documented for a list of hosts, and its hook payload and answer are each
+    Code Memory is documented for a list of hosts, and its hook payload and answer are each
     agent's own, so a host with no adapter cannot deliver it however the lane is wired. And
     the runner must name the hook in its `run_task`: `**run_kwargs` alone is what a harness
     that drops it looks like from here.
     """
     agent = str(getattr(runner, "agent", "") or "")
     if agent:
-        from tokeneconomizer.knowledge.fold import KNOWLEDGE_HOSTS
+        from tokeneconomizer.code_memory.fold import CODE_MEMORY_HOSTS
         from tokeneconomizer.plugin.hosts import HOSTS
 
-        if agent not in KNOWLEDGE_HOSTS or agent not in HOSTS:
+        if agent not in CODE_MEMORY_HOSTS or agent not in HOSTS:
             raise ComparativeRefusal(
-                f"no-knowledge-relay: {agent!r} has no Knowledge delivery channel. Knowledge "
-                f"is documented for {', '.join(KNOWLEDGE_HOSTS)}, and a hook is answered in "
+                f"no-code-memory-relay: {agent!r} has no Code Memory delivery channel. Code Memory "
+                f"is documented for {', '.join(CODE_MEMORY_HOSTS)}, and a hook is answered in "
                 f"each agent's own payload shape, so a lane on another host would file rows "
                 f"for an arm that cannot deliver. Run these arms on a host that has one.",
-                code="no-knowledge-relay")
+                code="no-code-memory-relay")
     import inspect
 
     try:
         params = inspect.signature(runner.run_task).parameters
     except (AttributeError, TypeError, ValueError):
         params = {}
-    if "knowledge_after_tool" not in params:
+    if "code_memory_after_tool" not in params:
         raise ComparativeRefusal(
-            f"no-knowledge-relay: this arm activates Knowledge, but runner "
-            f"{spec or type(runner).__name__!r} does not name a `knowledge_after_tool` "
+            f"no-code-memory-relay: this arm activates Code Memory, but runner "
+            f"{spec or type(runner).__name__!r} does not name a `code_memory_after_tool` "
             f"parameter. A runner that took the hook in **run_kwargs and dropped it would file "
-            f"rows that look like a Knowledge cell with nothing injected. The relay is the "
-            f"harness's (`te_bench.knowledge_channel`, `te_bench.knowledge_stage`); a lane with "
+            f"rows that look like a Code Memory cell with nothing injected. The relay is the "
+            f"harness's (`te_bench.code_memory_channel`, `te_bench.code_memory_stage`); a lane with "
             f"none cannot host this arm.",
-            code="no-knowledge-relay")
+            code="no-code-memory-relay")
     return True
 
 
@@ -342,7 +342,7 @@ def bind(runner):
 
     The historical harness registers the agent's `PostToolUse` hook and PROBES it. On a
     historical run a probe that fails is logged and the task still runs (its row says
-    `knowledge_channel_installed: false`); under this protocol that would spend a paid task on a
+    `code_memory_channel_installed: false`); under this protocol that would spend a paid task on a
     lane that delivers nothing, so the bound lane refuses BEFORE the agent's CLI starts. The
     lane opts into that behaviour by declaring `refuses_broken_relay = True`, which
     `require_protocol` reads.
@@ -383,7 +383,7 @@ def require_protocol(arm, runner=None, spec=""):
     require_known_terminal(runner, spec)
     require_no_plugin_lane(runner, spec)
     require_one_conversation(runner)
-    if _activates_knowledge(arm):
+    if _activates_code_memory(arm):
         require_relay(runner, spec)
         # A SYNTHETIC lane (`spec == 'stub'`) starts no CLI and probes no channel: it calls the
         # hook itself, so the guarantee this rule protects -- no paid task spent on a lane whose
@@ -392,11 +392,11 @@ def require_protocol(arm, runner=None, spec=""):
         # and its rows say `learning: synthetic` rather than attesting a delivery.
         if not str(spec or "") == "stub" and not getattr(runner, "refuses_broken_relay", False):
             raise ComparativeRefusal(
-                f"relay-not-refusing: {spec or type(runner).__name__!r} accepts the Knowledge "
+                f"relay-not-refusing: {spec or type(runner).__name__!r} accepts the Code Memory "
                 f"relay but does not refuse a task whose relay cannot be armed, so a broken "
                 f"channel would be paid for and filed as an arm that delivered nothing (#154/#155). "
                 f"Use a lane that refuses before the agent's CLI starts, or an arm without "
-                f"Knowledge.",
+                f"Code Memory.",
                 code="relay-not-refusing")
     return protocol_fields()
 

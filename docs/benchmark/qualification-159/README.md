@@ -21,6 +21,14 @@ conversations, refus, cycles, livraison, grading, et les deux verdicts de campag
 plugin natif, §8), tous deux générés, sans horodatage et
 reproductibles (§9). Aucune figure n'y est écrite à la main.
 
+**Les noms que ces documents portent sont ceux de leur run.** Le run a tourné le 14 décembre 2026 sur
+`039109a`, avant que #189 ne renomme Knowledge en **Code Memory** sans alias. Ses bras s'appellent
+donc `knowledge-only` et `knowledge-microskills`, et ses lignes portent
+`knowledge_injected_chars` — les noms d'aujourd'hui sont `code-memory-only`,
+`code-memory-microskills` et `code_memory_injected_chars` (`CLAUDE.md`). Les deux fichiers sont des
+enregistrements, pas des vues d'arbre : ils ne sont pas réécrits, et un lecteur qui cherche un bras
+dans le dépôt fait la correspondance lui-même — rien dans le produit ne la fait pour lui.
+
 ## 1. Ce que l'hôte sait faire — établi dans cet ordre, avant d'exécuter
 
 | Capacité | Verdict | La mesure |
@@ -116,8 +124,8 @@ livrable : `cells[].delivery` vaut `{"later_tasks": 5, "later_delivered": 0}` su
 cellules, et `later-delivery` est l'un des motifs du verdict technique (§7).
 
 Producteur manquant pour « une livraison ultérieure » : un module scripté qui fonde une carte
-de Knowledge sur la lecture que le relais a réellement observée (la forme de
-`tests/drivers/webbench_vibe_local.py`'s `knowledge_script`). Ce module n'a pas été écrit pour
+de Code Memory sur la lecture que le relais a réellement observée (la forme de
+`tests/drivers/webbench_vibe_local.py`'s `script`). Ce module n'a pas été écrit pour
 cette voie, donc **la voie de livraison n'est pas exercée** : c'est un trou nommé, pas une
 livraison à zéro.
 
@@ -131,7 +139,7 @@ l'usage d'un modèle : aucun appel payant, aucune clé réelle, et `run_config.j
 | Propriété | Ce qui la prouve |
 | --- | --- |
 | **Isolation** | Une `vibe-home` et une `vibe-export` par tâche, montées sur `/tmp/vibe-home` et `/tmp/vibe-export`, créées par `vibe.write_config` seul : un provider, un modèle, `disabled_plugins = ["*"]`, télémétrie et mises à jour à `false` — et **aucun plugin installé** (`plugin: absent` sur les 40 lignes, qui est la voie #154). |
-| **Persistance entre tâches** | L'état d'apprentissage est celui du driver, à la racine de la cellule : `manual_state/`, `knowledge_state/` (le stock persistant), `knowledge_captures/` (#174/#190). Il survit d'une tâche à la suivante et d'un cycle au suivant. |
+| **Persistance entre tâches** | L'état d'apprentissage est celui du driver, à la racine de la cellule : `manual_state/`, `code_memory_state/` (le stock persistant), `code_memory_captures/` (#174/#190). Il survit d'une tâche à la suivante et d'un cycle au suivant. |
 | **Reset structurel du code** | Une tâche = un conteneur, créé neuf depuis l'image officielle à son `base_commit` ; aucun patch ne survit. `require_code_reset` n'a rien refusé (aucun `patch-accumulation`). |
 | **Reprise** | Relancer la même commande sur les mêmes racines d'état donne `resumed: "already complete"` sur les **4 cellules**, **0 nouvelle conversation** et **40 lignes avant comme après** : une tâche qui a dépensé sa conversation est terminale, quel que soit le refus qui l'a arrêtée. Cette seconde invocation n'a **rien** demandé au démon (elle n'avait rien à tenter, donc rien à tirer) : son document republie le préflight que l'état a enregistré, avec `recorded: true` et `cells_preflighted: 0`. |
 
@@ -144,8 +152,8 @@ une sortie de run, hors de git.
 
 | Indicateur demandé par #136 | État | Producteur manquant |
 | --- | --- | --- |
-| Plafond du digest (16 000 caractères) | **mesuré : 16 000** | constante produit (`tokeneconomizer/knowledge/digest.py::BUDGET`), pas une mesure de ce run |
-| Volume de code avant/après rétention | **non mesuré** | `diagnose_knowledge_stock._tick_rows` exige le journal d'appels du proposeur enregistré |
+| Plafond du digest (16 000 caractères) | **mesuré : 16 000** | constante produit (`tokeneconomizer/code_memory/digest.py::BUDGET`), pas une mesure de ce run |
+| Volume de code avant/après rétention | **non mesuré** | `diagnose_code_memory_stock._tick_rows` exige le journal d'appels du proposeur enregistré |
 | Nombre et proportion de sessions saturées | **non mesuré** | `replay_vibe_digest.measures()` pour le nombre ; **aucun producteur** pour la proportion |
 | Observations et symboles écartés, volume et motif | **non mesuré** | `measures()` sur le même corpus ; aucun producteur ne compte les symboles écartés |
 | Concentration par fichier, part du plus gros fichier | **non mesuré — aucun producteur** | aucun module ne la calcule |

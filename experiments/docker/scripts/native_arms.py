@@ -8,7 +8,7 @@ never the prompt and never a cadence.
 Each task is one native conversation of three turns:
 
   1. the CLI's own `file_system.read_file` of `COVERED` -- the read the plugin's `post_tool`
-     hook captures, and the observation a Knowledge claim is later proved against;
+     hook captures, and the observation a Code Memory claim is later proved against;
   2. one real shell command, `CHECK` -- the repository's check, printing what a passing run
      prints. This is what gives the native micro-skills digest its command evidence
      (`_cmd_blob`, `_ran_tests`), so a Fact with a `ran_tests` detector is *exercised* rather
@@ -26,11 +26,11 @@ Which request is which:
 * a request carrying the native Fact context (`DURABLE, REPO-SPECIFIC operating manual`) is
   the micro-skills proposer tick: answer with a Fact, cited on the two most recent digests the
   prompt printed;
-* a request carrying the Knowledge context (`Mine repository-specific Knowledge`) is
-  Knowledge's tick: answer with a Knowledge candidate grounded on the digest's own ref;
-* the COMBINED arm's tick is ONE call carrying BOTH contexts (`knowledge.fold.SharedProposer`),
+* a request carrying the Code Memory context (`Mine repository-specific Code Memory`) is
+  Code Memory's tick: answer with a Code Memory candidate grounded on the digest's own ref;
+* the COMBINED arm's tick is ONE call carrying BOTH contexts (`code_memory.fold.SharedProposer`),
   so it is answered with one `facts` list holding both kinds -- the Fact without `sources`, the
-  Knowledge with them, which is exactly how the shared proposer classifies them;
+  Code Memory with them, which is exactly how the shared proposer classifies them;
 * any other request is a session turn (read, check, stop).
 """
 import json
@@ -46,9 +46,9 @@ COVERED = "pkg/alpha.py"
 CHECK = "printf 'pytest: 1 passed in 0.01s'"
 
 # The plugin's own words for each kind of request (`microskills/distiller.py`,
-# `knowledge/distiller.py`), not a marker this file invented.
+# `code_memory/distiller.py`), not a marker this file invented.
 FACT_PROPOSER_MARKER = "DURABLE, REPO-SPECIFIC operating manual"
-KNOWLEDGE_PROPOSER_MARKER = "Mine repository-specific Knowledge"
+CODE_MEMORY_PROPOSER_MARKER = "Mine repository-specific Code Memory"
 
 # ---- the native Fact (no `sources`: the shared proposer's own classification) --------------
 # A durable interface fact about this repository, in the shape the protocol mines: the
@@ -61,11 +61,11 @@ FACT_INJECTION = ("This repository's check runs through pytest; a passing run pr
                   "`1 passed`.")
 FACT_DETECTOR = {"scope": "ran_tests", "confirm": "passed"}
 
-# ---- the Knowledge candidate (with `sources`) ---------------------------------------------
+# ---- the Code Memory candidate (with `sources`) ---------------------------------------------
 # What the covered module really does, stated no more strongly than the file supports: the
 # engine proves the *file* through the `sha256` of the read, not the sentence.
-KNOWLEDGE_ID = "alpha-describe-returns-the-line"
-KNOWLEDGE_CLAIM = ("pkg/alpha.py holds ALPHA_LINE as the module constant 'observed' and defines "
+CODE_MEMORY_ID = "alpha-describe-returns-the-line"
+CODE_MEMORY_CLAIM = ("pkg/alpha.py holds ALPHA_LINE as the module constant 'observed' and defines "
                    "describe(), which returns ALPHA_LINE unchanged; a caller of describe() "
                    "therefore reads the constant it was defined with, not a copy.")
 
@@ -84,7 +84,7 @@ def cites(prompt):
 
     The native context lists its window as `{"iid": ...}` entries; a Fact is grounded by
     citing at least `distiller.MIN_CITE` of them, and only ones the prompt really printed --
-    the same rule that makes an invented digest ref useless to Knowledge.
+    the same rule that makes an invented digest ref useless to Code Memory.
     """
     return re.findall(_CITE, prompt)
 
@@ -92,7 +92,7 @@ def cites(prompt):
 def ref_for(prompt, path=COVERED):
     """The first digest ref the catalogue entry for `path` lists, or "".
 
-    The catalogue (`knowledge/digest._entry`) writes each entry as
+    The catalogue (`code_memory/digest._entry`) writes each entry as
     `{"path": ..., "version": ..., "refs": [...]}`, so the ref belongs to the path that
     precedes it. Only a ref the digest printed is returned: `digest.evidence` refuses
     anything else as `out-of-digest`.
@@ -113,11 +113,11 @@ def proposals(prompt):
             facts.append({"id": FACT_ID, "claim": FACT_CLAIM, "injection": FACT_INJECTION,
                           "high_stakes": False, "detector": dict(FACT_DETECTOR),
                           "cite": cited[-2:]})
-    if KNOWLEDGE_PROPOSER_MARKER in prompt:
+    if CODE_MEMORY_PROPOSER_MARKER in prompt:
         ref = ref_for(prompt)
         if ref:
-            facts.append({"id": KNOWLEDGE_ID, "claim": KNOWLEDGE_CLAIM,
-                          "injection": KNOWLEDGE_CLAIM, "sources": [{"ref": ref}],
+            facts.append({"id": CODE_MEMORY_ID, "claim": CODE_MEMORY_CLAIM,
+                          "injection": CODE_MEMORY_CLAIM, "sources": [{"ref": ref}],
                           "detector": {"kind": "proof"}})
     return facts
 
@@ -125,7 +125,7 @@ def proposals(prompt):
 def respond(request):
     """The delta and finish reason for one request (the provider server's contract)."""
     prompt = prompt_of(request)
-    if FACT_PROPOSER_MARKER in prompt or KNOWLEDGE_PROPOSER_MARKER in prompt:
+    if FACT_PROPOSER_MARKER in prompt or CODE_MEMORY_PROPOSER_MARKER in prompt:
         return (vibe_local.text_delta(json.dumps({"extractors": [], "facts": proposals(prompt)})),
                 "stop")
 

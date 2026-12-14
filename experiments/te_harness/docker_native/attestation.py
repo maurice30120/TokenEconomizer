@@ -1,7 +1,7 @@
 """The attestation #121 asks for: what the plugin was validated against, and by which proof.
 
 The mother spec lists what has to be shown -- the Vibe version and the pins, the five hook
-events, the Injected Block at start, the Relevant Knowledge after a relevant read (ADR 0002),
+events, the Injected Block at start, the Relevant Code Memory after a relevant read (ADR 0002),
 discovery/import without duplication, `TE_DISABLE=1`, Toolprune with the native tool names,
 fold, contract, save and delivery, the native transcript, complete and partial accounting and
 unknown costs, no regression on the other hosts, and no trace rebuilt from stdout -- and a
@@ -49,13 +49,13 @@ HOOKS = os.path.join("plugin", "vibe", "ai.mistral.vibe", "hooks.toml")
 MANIFEST_JSON = os.path.join("plugin", "vibe", "plugin.json")
 GITIGNORE = ".gitignore"
 QUALIFICATION = os.path.join("docs", "benchmark", "qualification-137", "validation.md")
-ADR_0002 = os.path.join("docs", "adr", "0002-knowledge-only-where-a-mention-names-it.md")
+ADR_0002 = os.path.join("docs", "adr", "0002-code-memory-only-where-a-mention-names-it.md")
 EXPORT = os.path.join("experiments", "te_harness", "docker_native", "export.py")
 FOLD = os.path.join("tokeneconomizer", "plugin", "fold.py")
 ACCOUNTING = os.path.join("tokeneconomizer", "plugin", "accounting.py")
 ARMS = os.path.join("experiments", "te_harness", "docker_native", "arms.py")
 CONTRACT_PROBE = os.path.join("experiments", "docker", "scripts", "native_contract_probe.py")
-STAGE = os.path.join("tokeneconomizer", "knowledge", "stage.py")
+STAGE = os.path.join("tokeneconomizer", "code_memory", "stage.py")
 TOOL_NAMES = os.path.join("tokeneconomizer", "trace", "calls.py")
 RUN_BOOK = os.path.join("experiments", "README.md")
 
@@ -67,15 +67,15 @@ DISABLE_TEST = (os.path.join("tests", "test_vibe_hooks.py"),
                 "test_captured_event_disabled_and_unknown_are_nonblocking")
 BUILD_TEST = (os.path.join("tests", "test_vibe_hooks.py"), "test_vibe_build_produces_native_plugin")
 NOTICE_TEST = (os.path.join("tests", "test_vibe_hooks.py"),
-               "test_only_vibe_enables_the_short_knowledge_notice")
-KNOWLEDGE_TEST = (os.path.join("tests", "test_knowledge_vibe.py"),
-                  "test_a_mention_in_a_later_session_delivers_the_full_relevant_knowledge")
+               "test_only_vibe_enables_the_short_code_memory_notice")
+CODE_MEMORY_TEST = (os.path.join("tests", "test_code_memory_vibe.py"),
+                    "test_a_mention_in_a_later_session_delivers_the_full_relevant_code_memory")
 TOOLPRUNE_TEST = (os.path.join("tests", "test_vibe_history.py"),
                   "test_toolprune_cli_counts_qualified_calls_and_shows_recommendations")
 TOOL_NAME_TEST = (os.path.join("tests", "test_vibe_tool_names.py"),
                   "test_the_loop_guard_reads_the_vibe_writes_as_an_edit_and_a_create")
-CONTRACT_TEST = (os.path.join("tests", "test_knowledge_workflow.py"),
-                 "test_the_knowledge_contract_calls_prompts_comments_and_results_untrusted")
+CONTRACT_TEST = (os.path.join("tests", "test_code_memory_workflow.py"),
+                 "test_the_code_memory_contract_calls_prompts_comments_and_results_untrusted")
 OTHER_HOST_TEST = (os.path.join("tests", "test_live_hooks.py"),
                    "test_a_resumed_copilot_session_gets_back_the_facts_it_started_with")
 FINALIZATION_TEST = (os.path.join("experiments", "tests", "test_native_finalization.py"),
@@ -163,7 +163,7 @@ ITEMS = (
     "vibe-version",
     "hook-events",
     "injected-block",
-    "relevant-knowledge",
+    "relevant-code-memory",
     "discovery-import",
     "te-disable",
     "toolprune",
@@ -283,17 +283,17 @@ def attest(root=None, pins=None):
           _test(root, HOOK_TEST, "the same, replayed from a captured native payload")],
          None if host.context("SessionStart", "x") else "the host delivers no context at start")
 
-    # 4. Relevant Knowledge after a relevant read (ADR 0002) --------------------------
-    notice = bool(host.knowledge_notice)
-    item("relevant-knowledge",
-         "Relevant Knowledge is given after a tool call that names the file or symbol it "
+    # 4. Relevant Code Memory after a relevant read (ADR 0002) --------------------------
+    notice = bool(host.code_memory_notice)
+    item("relevant-code-memory",
+         "Relevant Code Memory is given after a tool call that names the file or symbol it "
          "covers, on Vibe's own channel (ADR 0002).",
          {"rule": "after a tool call explicitly naming a covered file or symbol",
           "context_field": "hook_specific_output.additional_context",
           "short_notice": notice, "adr": ADR_0002},
-         [_test(root, KNOWLEDGE_TEST, "a mention in a later session delivers the card"),
+         [_test(root, CODE_MEMORY_TEST, "a mention in a later session delivers the card"),
           _doc(root, ADR_0002, "the one delivery rule across hosts")],
-         None if notice else "Vibe's short Knowledge notice is off, so delivery is silent")
+         None if notice else "Vibe's short Code Memory notice is off, so delivery is silent")
 
     # 5. discovery/import without duplication -----------------------------------------
     manifest = _json(root, MANIFEST_JSON) or {}
@@ -356,11 +356,11 @@ def attest(root=None, pins=None):
          None if default == 3 and list(ARRIVALS) == ["fold", "save", "export", "session"]
          else f"the product default moved to {default} or the arrivals changed")
 
-    # 9. the Knowledge contract -------------------------------------------------------
+    # 9. the Code Memory contract -------------------------------------------------------
     item("contract",
-         "Delivery walks a Knowledge Contract evaluated on the code the task presents, never "
+         "Delivery walks a Code Memory Contract evaluated on the code the task presents, never "
          "on a copy.",
-         {"probe": CONTRACT_PROBE, "predicate": f"{STAGE}::Knowledge.contract_valid"},
+         {"probe": CONTRACT_PROBE, "predicate": f"{STAGE}::CodeMemory.contract_valid"},
          [_artifact(root, CONTRACT_PROBE, "the probe that reads the contracts in the container"),
           _artifact(root, STAGE, "the predicate the delivery seam walks"),
           _test(root, CONTRACT_TEST, "a contract is evaluated on the cited root alone")], None)
@@ -395,7 +395,7 @@ def attest(root=None, pins=None):
     # 12. no regression on the other hosts --------------------------------------------
     item("other-hosts",
          "The native package is one adapter over the shared dispatcher: every other host keeps "
-         "its own contract, and only Vibe turns the short Knowledge notice on.",
+         "its own contract, and only Vibe turns the short Code Memory notice on.",
          {"hosts": sorted(hosts.HOSTS), "short_notice_hosts": ["vibe"]},
          [_test(root, OTHER_HOST_TEST, "another host still gets its own facts back on resume"),
           _test(root, NOTICE_TEST, "Vibe alone enables the notice, every other host is off")], None)
@@ -559,7 +559,7 @@ def render(document):
     for item in unproved:
         lines.append(f"- `{item['id']}`: {item['missing_producer']}")
     lines += ["",
-              "A fold that finalises is not a Knowledge that learned, and a stubbed window is "
+              "A fold that finalises is not a Code Memory that learned, and a stubbed window is "
               "not a container cycle. Both statements are what "
               "`docs/benchmark/qualification-137/validation.md` and "
               "`experiments/README.md` already say about this lane.", ""]
@@ -584,14 +584,14 @@ def render(document):
     lines += ["",
               "**No value verdict follows from this corpus.** It is a single-file project, its "
               "runs are smoke and diagnostic runs, and `calculator` is the workload #136 names "
-              "as not representative of Knowledge's value. The two figures the ticket quotes "
+              "as not representative of Code Memory's value. The two figures the ticket quotes "
               "for it -- an estimated `0.713719 USD` and `16 proposals` -- are not carried by "
               "either run's artifacts; `docs/benchmark/vibe-20261206-reconciliation.md` records "
               "what the attested counters do carry, and this page does not repeat the ticket's "
               "numbers as if they were measured.", "",
               "`#152`'s fold finalisation is the barrier item `fold-save`: the gate waits for "
-              "the fold's last write, and an errored Knowledge fold is refused as learning "
-              "evidence rather than reported as a Knowledge that learned.", ""]
+              "the fold's last write, and an errored Code Memory fold is refused as learning "
+              "evidence rather than reported as a Code Memory that learned.", ""]
 
     lines += ["## What an item's status means", "",
               "- **proved**: every cited artifact is in this tree and every cited test node is "

@@ -1,7 +1,7 @@
 """The fold's shared mechanisms lock: without it, no mechanism writes and the session waits.
 
-A fold rewrites every mechanism's state -- micro-skills, tool pruning and Knowledge -- inside the
-repository's one `mechanisms` lock, and so does a live Knowledge injection, `te knowledge
+A fold rewrites every mechanism's state -- micro-skills, tool pruning and Code Memory -- inside the
+repository's one `mechanisms` lock, and so does a live Code Memory injection, `te code-memory
 forget` and a pending deny list. A fold that ran without the lock would rewrite state from a
 stale read, losing whatever the other writer just committed, and would then record the session
 as folded so that nothing retried it. These tests hold the lock from another writer, drive the
@@ -44,15 +44,15 @@ def short_lock(monkeypatch):
 
 
 @pytest.fixture
-def knowledge(env):
-    """Knowledge on, and nothing else, so the fold's Knowledge step is what is asserted."""
-    return dict(env, TE_KNOWLEDGE="on", TE_MICROSKILLS="off", TE_LOOPGUARD="off",
+def code_memory(env):
+    """Code Memory on, and nothing else, so the fold's Code Memory step is what is asserted."""
+    return dict(env, TE_CODE_MEMORY="on", TE_MICROSKILLS="off", TE_LOOPGUARD="off",
                 TE_TOOLPRUNE="off")
 
 
-def knowledge_state(store):
-    """The Knowledge state document this repository's folds wrote, or None when none did."""
-    found = glob.glob(store.path("mechanisms", "knowledge_state", "*.json"))
+def code_memory_state(store):
+    """The Code Memory state document this repository's folds wrote, or None when none did."""
+    found = glob.glob(store.path("mechanisms", "code_memory_state", "*.json"))
     assert len(found) <= 1, found
     return json.load(open(found[0], encoding="utf-8")) if found else None
 
@@ -115,33 +115,33 @@ def test_a_fold_that_cannot_take_the_mechanisms_lock_writes_nothing_and_waits(
     assert fold.fold_session(ctx, "s") is None                  # folded exactly once
 
 
-def test_a_knowledge_fold_waits_and_its_retry_folds_the_session_once(
-        knowledge, repo, tmp_path, mechanisms):  # noqa: F811
-    """Knowledge's state is one of the mechanisms' documents: a fold that cannot take the lock
-    writes none of it and deletes no read capture, so the Knowledge of the session is still to
+def test_a_code_memory_fold_waits_and_its_retry_folds_the_session_once(
+        code_memory, repo, tmp_path, mechanisms):  # noqa: F811
+    """Code Memory's state is one of the mechanisms' documents: a fold that cannot take the lock
+    writes none of it and deletes no read capture, so the Code Memory of the session is still to
     be learned; the next session start, the native retry, folds it once -- absorbed into the
     session digest once, with the mechanisms' state and accounting carried on from there."""
     (Path(repo) / "source.txt").write_text("observed\n")
     first = read_session_log(str(tmp_path / "k0.jsonl"), repo, 0)
-    call(knowledge, {"hook_event_name": "SessionStart", "source": "startup",
+    call(code_memory, {"hook_event_name": "SessionStart", "source": "startup",
                      "session_id": "s0", "transcript_path": first, "cwd": repo})
-    st = store_for(knowledge, repo)
+    st = store_for(code_memory, repo)
     with held(st.base):
-        call(knowledge, {"hook_event_name": "SessionEnd", "reason": "other",
+        call(code_memory, {"hook_event_name": "SessionEnd", "reason": "other",
                          "session_id": "s0", "transcript_path": first, "cwd": repo})
-        assert knowledge_state(st) is None              # nothing of Knowledge's was written
+        assert code_memory_state(st) is None              # nothing of Code Memory's was written
         assert st.read_lines("ledger.jsonl") == []
     second = read_session_log(str(tmp_path / "k1.jsonl"), repo, 1)
-    run_session(knowledge, repo, "s1", second)         # its start retries s0, then folds s1
+    run_session(code_memory, repo, "s1", second)         # its start retries s0, then folds s1
     ledger = st.read_lines("ledger.jsonl")
     assert [rec["session_id"] for rec in ledger] == ["s0", "s1"]
-    assert all("knowledge" in rec for rec in ledger)
-    state = knowledge_state(st)
+    assert all("code_memory" in rec for rec in ledger)
+    state = code_memory_state(st)
     assert [unit["session"] for unit in state["digest"]["sessions"]] == ["s0", "s1"]
-    ctx = LiveContext.build(hosts.ClaudeCode(), repo, knowledge)
+    ctx = LiveContext.build(hosts.ClaudeCode(), repo, code_memory)
     assert fold.fold_session(ctx, "s0") is None        # folded once: nothing to redo
     assert st.read_lines("ledger.jsonl") == ledger
-    assert knowledge_state(st) == state
+    assert code_memory_state(st) == state
 
 
 def test_a_pending_deny_list_is_not_written_without_the_mechanisms_lock(
@@ -167,18 +167,18 @@ def test_a_pending_deny_list_is_not_written_without_the_mechanisms_lock(
     assert "auto_pending" not in st.read("untool.json")
 
 
-def test_te_knowledge_forget_changes_nothing_without_the_mechanisms_lock(
-        knowledge, repo, monkeypatch, capsys, short_lock):  # noqa: F811
-    """`te knowledge forget` is the exposed manual write of Knowledge's state, and takes the
+def test_te_code_memory_forget_changes_nothing_without_the_mechanisms_lock(
+        code_memory, repo, monkeypatch, capsys, short_lock):  # noqa: F811
+    """`te code-memory forget` is the exposed manual write of Code Memory's state, and takes the
     mechanisms lock as the fold does: a busy lock changes nothing and says so, and the same
     command goes through once the holder releases it."""
-    from tests.test_knowledge_controller import cover
+    from tests.test_code_memory_controller import cover
     from tokeneconomizer.plugin import cli
-    cover(knowledge, repo, "source.txt", "Source is observed")
-    st = store_for(knowledge, repo)
-    (state_file,) = glob.glob(st.path("mechanisms", "knowledge_state", "*.json"))
+    cover(code_memory, repo, "source.txt", "Source is observed")
+    st = store_for(code_memory, repo)
+    (state_file,) = glob.glob(st.path("mechanisms", "code_memory_state", "*.json"))
     before = open(state_file, encoding="utf-8").read()
-    for key, value in knowledge.items():
+    for key, value in code_memory.items():
         monkeypatch.setenv(key, value)
 
     def te(*argv):
@@ -186,24 +186,24 @@ def test_te_knowledge_forget_changes_nothing_without_the_mechanisms_lock(
         code = cli.main(["--host", "claude", "--cwd", repo, *argv])
         return code, capsys.readouterr().out
     with held(st.base):
-        code, out = te("knowledge", "forget", "source.txt")
+        code, out = te("code-memory", "forget", "source.txt")
         assert code == 1 and "not changed" in out
         assert open(state_file, encoding="utf-8").read() == before
-    assert te("knowledge", "forget", "source.txt")[0] == 0
+    assert te("code-memory", "forget", "source.txt")[0] == 0
     assert set(json.load(open(state_file, encoding="utf-8"))["forgotten"]) == {"source.txt"}
 
 
 def test_a_live_injection_reads_the_published_state_without_the_mechanisms_lock(
-        knowledge, repo, short_lock):  # noqa: F811
+        code_memory, repo, short_lock):  # noqa: F811
     """#6: the selection takes NO part of the mechanisms lock a fold holds. It reads the last
     published stock -- publication is atomic, so the read sees the state before or after a fold,
     never a half-written file -- and a call that names a covered file is given its card while
     the fold still runs, with its allowance advanced and no contention error. Waiting for the
     lock is what lost that card, and it arrived on the call after."""
-    from tests.test_knowledge_controller import cover
-    cover(knowledge, repo, "source.txt", "Source is observed")
-    st = store_for(knowledge, repo)
-    (stock_path,) = glob.glob(st.path("mechanisms", "knowledge_state", "*.json"))
+    from tests.test_code_memory_controller import cover
+    cover(code_memory, repo, "source.txt", "Source is observed")
+    st = store_for(code_memory, repo)
+    (stock_path,) = glob.glob(st.path("mechanisms", "code_memory_state", "*.json"))
     stock = open(stock_path, "rb").read()
 
     def post(sid):
@@ -212,11 +212,11 @@ def test_a_live_injection_reads_the_published_state_without_the_mechanisms_lock(
                 "tool_response": {"content": "ok"}}
     with held(st.base):
         started = time.time()
-        out = json.dumps(call(knowledge, post("waiting")))
+        out = json.dumps(call(code_memory, post("waiting")))
         took = time.time() - started
         assert "Source is observed" in out
         doc = st.read("sessions/waiting.json") or {}
-        assert doc.get("knowledge_given"), "the allowance advanced under the fold's lock"
+        assert doc.get("code_memory_given"), "the allowance advanced under the fold's lock"
     assert took < 5.0, f"the hook never waited on the fold's lock ({took:.2f}s)"
     # Selecting wrote no state of its own: the stock is byte for byte what the fold published.
     assert open(stock_path, "rb").read() == stock

@@ -1,19 +1,19 @@
 """What the harness actually has for a read-time capture, stated on the task row (#174).
 
-#138/#190 give Knowledge one evidence path: the hook proves what a tool result showed at the
-instant it returned (`knowledge.capture.record`), and the fold reads that record instead of the
+#138/#190 give Code Memory one evidence path: the hook proves what a tool result showed at the
+instant it returned (`code_memory.capture.record`), and the fold reads that record instead of the
 disk (`observation._recovered`). #166 could not say what happened on a task, though. A row carried
 the paid proposer cost, the admission ledger and the delivered characters, and nothing about the
 capture or the fold -- so a task with no eligible read, a task whose captures the wiring never
 took, a task whose capture was refused by name and a task whose observation the digest dropped
 all read the same, and the report had to be written by hand from a grab-bag of symptoms.
 
-The row now carries `knowledge -> capture`: the observations the lane proved (whole and assembled
+The row now carries `code_memory -> capture`: the observations the lane proved (whole and assembled
 apart, since a declaration read in pieces is the same evidence as one read whole), the refusals by
 the product's own reason, the one state that says WHICH of those cases the task is, and the limits
-of the counters it was read from. Its other half is `knowledge -> delivery` (same ticket): what the
+of the counters it was read from. Its other half is `code_memory -> delivery` (same ticket): what the
 task's CALLS were given, by case -- `delivered`, `no-mention`, `nothing-injectable`,
-`allowance-spent`, `unattributable`, and N/A when no call reached the relay at all. It is deliberately separate from `knowledge -> ledger` (what
+`allowance-spent`, `unattributable`, and N/A when no call reached the relay at all. It is deliberately separate from `code_memory -> ledger` (what
 admission did) and from `cards_injected` (what delivery did after a mention): a capture that folded
 into an observation is evidence, never a delivery, and the two are read apart.
 
@@ -33,7 +33,7 @@ import replay_readtime_captures as replay                            # noqa: E40
 
 from fixtures import unified_session                                 # noqa: E402
 from te_bench.arms import ARMS                                       # noqa: E402
-from te_bench.knowledge_stage import KnowledgeStage                  # noqa: E402
+from te_bench.code_memory_stage import CodeMemoryStage                  # noqa: E402
 
 # Three declarations, so a window can hold exactly one of them: `beta` is lines 9 to 12.
 SOURCE = ("import os\n"
@@ -126,7 +126,7 @@ def _folded(tmp_path, source=SOURCE, calls=None, prompt="what does beta do?", ca
     tree = _tree(tmp_path, source)
     calls = calls if calls is not None else [("call_1", "sed -n '9,12p' source.py", BETA + "\n")]
     session = _session(calls, prompt, tree, tmp_path)
-    stage = stage or KnowledgeStage(ARMS["knowledge-only"].cfg().knowledge, "django/django",
+    stage = stage or CodeMemoryStage(ARMS["code-memory-only"].cfg().code_memory, "django/django",
                                     str(tmp_path / "cell"), fresh=True, runner=None,
                                     optimizer_model="agent", agent="vibe", frozen=frozen)
     task = {"instance_id": "django__django-7530"}
@@ -137,7 +137,7 @@ def _folded(tmp_path, source=SOURCE, calls=None, prompt="what does beta do?", ca
         for effect in json.loads((tmp_path / "session" / "chunks" / "projection.json").read_text()):
             stage.record_capture(_payload(effect, "s1"))
     if lost:
-        from tokeneconomizer.knowledge import capture as _capture
+        from tokeneconomizer.code_memory import capture as _capture
         _capture.discard(_capture.session_dir(stage.store, "attempt-1"))
     srow = {}
     stage.after_task(task, {}, str(tmp_path / "run"), srow)
@@ -145,7 +145,7 @@ def _folded(tmp_path, source=SOURCE, calls=None, prompt="what does beta do?", ca
 
 
 def _capture(srow):
-    return srow["knowledge"]["capture"]
+    return srow["code_memory"]["capture"]
 
 
 # ---- the positive half: a declaration the hook proved reaches the row ----------------------
@@ -170,10 +170,10 @@ def test_a_declaration_a_shell_printed_reaches_the_row_as_an_attested_symbol(tmp
     assert capture["digest"]["evicted"] == 0
     # Separation: the capture half is not the admission half and not the delivery half.
     assert "admitted" not in capture and "cards" not in capture
-    assert srow["knowledge"]["ledger"]["per_task"]["admitted"] == 0
-    assert srow["knowledge"]["cards_injected"] == 0
+    assert srow["code_memory"]["ledger"]["per_task"]["admitted"] == 0
+    assert srow["code_memory"]["cards_injected"] == 0
     # What the fold holds is the declaration the capture stated, not the file it sits in.
-    (entry,) = stage.knowledge.digest.view()["excerpts"]
+    (entry,) = stage.code_memory.digest.view()["excerpts"]
     assert entry["path"] == "source.py" and entry["symbols"] == ["beta"]
 
 
@@ -250,7 +250,7 @@ def test_a_capture_store_the_wiring_lost_says_lost_not_absent(tmp_path):
     _stage, srow = _folded(tmp_path, lost=True)
     capture = _capture(srow)
     assert capture["state"] == "capture-lost"
-    assert srow["knowledge"]["skipped"].startswith("capture-lost")
+    assert srow["code_memory"]["skipped"].startswith("capture-lost")
     assert (capture["observations"], capture["captures"]) == (0, 0)
 
 
@@ -288,7 +288,7 @@ def test_a_task_the_host_reader_answered_is_not_reported_as_having_no_read(tmp_p
                {"message": {"role": "tool", "content": [{"type": "text", "text": ""}],
                             "tool_call_id": "call_1", "outcome": "success"}}]
     unified_session(str(tmp_path / "session"), entries, [read], sid="s1", cwd=str(tree))
-    stage = KnowledgeStage(ARMS["knowledge-only"].cfg().knowledge, "django/django",
+    stage = CodeMemoryStage(ARMS["code-memory-only"].cfg().code_memory, "django/django",
                            str(tmp_path / "cell"), fresh=True, runner=None,
                            optimizer_model="agent", agent="vibe")
     task = {"instance_id": "django__django-7530"}
@@ -320,7 +320,7 @@ def test_the_report_is_the_same_each_time_it_is_read_from_one_trace(tmp_path):
     assert stage.row()["capture"]["observations"] == 1
     assert stage.row()["capture"]["refused"] == {}
     # the same trace, folded again from scratch: the same record
-    again = KnowledgeStage(ARMS["knowledge-only"].cfg().knowledge, "django/django",
+    again = CodeMemoryStage(ARMS["code-memory-only"].cfg().code_memory, "django/django",
                            str(tmp_path / "cell2"), fresh=True, runner=None,
                            optimizer_model="agent", agent="vibe")
     _stage, other = _folded(tmp_path / "again", stage=again)
@@ -338,10 +338,10 @@ def _called(tmp_path, calls, stage=None, prompt="what does beta do?"):
     session = _session([(f"call_{index}", command, stdout)
                         for index, (command, stdout) in enumerate(calls, start=1)],
                        prompt, tree, tmp_path)
-    stage = stage or KnowledgeStage(ARMS["knowledge-only"].cfg().knowledge, "django/django",
+    stage = stage or CodeMemoryStage(ARMS["code-memory-only"].cfg().code_memory, "django/django",
                                     str(tmp_path / "cell"), fresh=True, runner=None,
                                     optimizer_model="agent", agent="vibe")
-    hook = stage.run_kwargs({"instance_id": "django__django-7530"})["knowledge_after_tool"]
+    hook = stage.run_kwargs({"instance_id": "django__django-7530"})["code_memory_after_tool"]
     stage.attest_attempt(attempt_id="attempt-1", index=1, root=str(tree),
                          transcript=str(session))
     blocks = [hook("bash", {"command": command}, stdout, workspace=str(tree))
@@ -358,16 +358,16 @@ def test_the_delivery_half_is_the_same_each_time_it_is_read_from_one_task(tmp_pa
     calls = [("grep -n 'def beta' source.py", ""), ("ls -la", "")]
     stage, srow, _blocks = _called(tmp_path, calls)
     first = stage.row()["delivery"]
-    assert first == stage.row()["delivery"] == srow["knowledge"]["delivery"]
+    assert first == stage.row()["delivery"] == srow["code_memory"]["delivery"]
     first["cards"] = 99
     first["silent"]["invented"] = 1
     assert stage.row()["delivery"]["cards"] == 0
     assert stage.row()["delivery"]["silent"] == {"no-mention": 2}
-    again = KnowledgeStage(ARMS["knowledge-only"].cfg().knowledge, "django/django",
+    again = CodeMemoryStage(ARMS["code-memory-only"].cfg().code_memory, "django/django",
                            str(tmp_path / "cell2"), fresh=True, runner=None,
                            optimizer_model="agent", agent="vibe")
     _stage, other, _ = _called(tmp_path / "again", calls, stage=again)
-    assert other["knowledge"]["delivery"] == srow["knowledge"]["delivery"]
+    assert other["code_memory"]["delivery"] == srow["code_memory"]["delivery"]
 
 
 def test_a_mention_the_stock_cannot_answer_is_not_a_call_that_named_nothing(tmp_path):
@@ -376,25 +376,25 @@ def test_a_mention_the_stock_cannot_answer_is_not_a_call_that_named_nothing(tmp_
     the stock HOLDS and whose contract no longer verifies is `nothing-injectable` -- the entry is
     there, it is simply not deliverable. #166 read both as "no delivery driven"."""
     stage, srow = _folded(tmp_path)
-    (entry,) = stage.knowledge.digest.view()["excerpts"]
-    held = set(stage.knowledge.facts)
-    admitted, _outcome = stage.knowledge._admit({
+    (entry,) = stage.code_memory.digest.view()["excerpts"]
+    held = set(stage.code_memory.facts)
+    admitted, _outcome = stage.code_memory._admit({
         "id": "declaration", "claim": "beta is declared in source.py",
         "injection": "source.py's beta returns value * 2", "detector": {"kind": "proof"},
         "sources": [{"ref": entry["refs"][0], "symbol": "beta"}]})
-    assert admitted is True and len(set(stage.knowledge.facts) - held) == 1
+    assert admitted is True and len(set(stage.code_memory.facts) - held) == 1
     # the checkout moves under the entry: the contract no longer verifies, so nothing it holds
     # can be handed over -- and the row says WHICH silence this is
     (tmp_path / "tree" / "source.py").write_text(SOURCE.replace("value * 2", "value * 3"))
     task = {"instance_id": "django__django-7530"}
-    hook = stage.run_kwargs(task)["knowledge_after_tool"]
+    hook = stage.run_kwargs(task)["code_memory_after_tool"]
     stage.attest_attempt(attempt_id="attempt-2", index=2, root=str(tmp_path / "tree"),
                          transcript=str(tmp_path / "session"))
     assert hook("bash", {"command": "grep -n 'def beta' source.py"}, "",
                 workspace=str(tmp_path / "tree")) == ""
     srow = {}
     stage.after_task(task, {}, str(tmp_path / "run2"), srow)
-    delivery = srow["knowledge"]["delivery"]
+    delivery = srow["code_memory"]["delivery"]
     assert delivery["state"] == "nothing-injectable"
     assert delivery["mentions"] == 1 and delivery["cards"] == 0
     assert delivery["silent"] == {"nothing-injectable": 1}
@@ -406,7 +406,7 @@ def test_a_task_whose_relay_heard_no_call_says_n_a_instead_of_a_zero(tmp_path):
     that made no tool call and a channel that never carried one leave the same record, so the row
     says N/A and names the limit -- a zero here would read as a delivery that found nothing."""
     _stage, srow, _blocks = _called(tmp_path, [])
-    delivery = srow["knowledge"]["delivery"]
+    delivery = srow["code_memory"]["delivery"]
     assert delivery["state"] == "n/a"
     assert (delivery["calls"], delivery["cards"], delivery["chars"]) == (0, 0, 0)
     assert delivery["unit"] == "card"
@@ -420,23 +420,23 @@ def test_the_diagnostic_that_names_a_symbol_lives_outside_the_product():
     benchmark's needs. The two figures #174 needed are therefore the benchmark's own: the
     product's `session_unit` still publishes retention and NO symbols, `Distiller.absorb` takes no
     `measures` argument at all, and the names -- including a symbol the budget evicted -- come
-    from `te_bench.knowledge_measures`, which reads the two functions the product does export.
+    from `te_bench.code_memory_measures`, which reads the two functions the product does export.
     """
     import inspect
 
-    from tokeneconomizer.knowledge import digest as product_digest
-    from tokeneconomizer.knowledge import distiller as product_distiller
-    from tokeneconomizer.knowledge import observation as product_observation
-    from te_bench import knowledge_measures
+    from tokeneconomizer.code_memory import digest as product_digest
+    from tokeneconomizer.code_memory import distiller as product_distiller
+    from tokeneconomizer.code_memory import observation as product_observation
+    from te_bench import code_memory_measures
 
     assert list(inspect.signature(product_digest.session_unit).parameters)[-1] == "measures"
     assert "symbols" not in inspect.getsource(product_digest.session_unit)
-    for method in (product_distiller.KnowledgeDistiller.absorb,
-                   product_distiller.KnowledgeDistiller.update):
+    for method in (product_distiller.CodeMemoryDistiller.absorb,
+                   product_distiller.CodeMemoryDistiller.update):
         assert "measures" not in inspect.signature(method).parameters, \
             "the product must not be asked to carry a benchmark's measurement (#121/#152)"
     # what the benchmark names instead: the declarations of EVERY read, pre-retention
-    assert knowledge_measures.__all__ == ["declared", "fold_measures"]
+    assert code_memory_measures.__all__ == ["declared", "fold_measures"]
     assert product_observation.reads.__doc__
 
 
@@ -446,14 +446,14 @@ def test_the_benchmarks_measures_name_the_symbols_of_units_the_budget_evicted(tm
     A session whose first unit already overflows its 16 000-character budget retains nothing, so
     every ref it built is evicted. The declarations it READ are still what the row has to name --
     reading them off the retained units alone would report the evicted observation as if nothing
-    had been observed at all. `te_bench.knowledge_measures.fold_measures` answers that from the
+    had been observed at all. `te_bench.code_memory_measures.fold_measures` answers that from the
     two functions the product already exports, so the product states neither the names nor the
     keyword that would carry them.
     """
-    from tokeneconomizer.knowledge import capture as _capture
-    from tokeneconomizer.knowledge.digest import BUDGET
-    from tokeneconomizer.knowledge.provenance import Scope
-    from te_bench import knowledge_measures
+    from tokeneconomizer.code_memory import capture as _capture
+    from tokeneconomizer.code_memory.digest import BUDGET
+    from tokeneconomizer.code_memory.provenance import Scope
+    from te_bench import code_memory_measures
 
     body = "".join(f"    line_{number} = {number}\n" for number in range(900))
     source = f"def beta(value):\n{body}    return value\n"
@@ -461,17 +461,17 @@ def test_the_benchmarks_measures_name_the_symbols_of_units_the_budget_evicted(tm
     tree = _tree(tmp_path, source)
     session = _session([("call_1", "sed -n '1,900p' source.py", source)], "read it", tree,
                        tmp_path)
-    stage = KnowledgeStage(ARMS["knowledge-only"].cfg().knowledge, "django/django",
+    stage = CodeMemoryStage(ARMS["code-memory-only"].cfg().code_memory, "django/django",
                            str(tmp_path / "cell"), fresh=True, runner=None,
                            optimizer_model="agent", agent="vibe")
-    hook = stage.run_kwargs({"instance_id": "django__django-7530"})["knowledge_after_tool"]
+    hook = stage.run_kwargs({"instance_id": "django__django-7530"})["code_memory_after_tool"]
     stage.attest_attempt(attempt_id="attempt-1", index=1, root=str(tree),
                          transcript=str(session))
     effect = _effect("call_1", "sed -n '1,900p' source.py", source)
     hook("bash", {"command": "sed -n '1,900p' source.py"}, source, workspace=str(tree))
     stage.record_capture(_payload(effect, "s1"))
     captures = _capture.session_dir(stage.store, "attempt-1")
-    measured = knowledge_measures.fold_measures(str(session), str(tree), "s1", host="vibe",
+    measured = code_memory_measures.fold_measures(str(session), str(tree), "s1", host="vibe",
                                                 captures=captures,
                                                 scope=Scope(None, (str(tree),)))
     assert measured["retained"] == 0 and measured["units"] == 1   # nothing fits the budget

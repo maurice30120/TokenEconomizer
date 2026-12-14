@@ -882,8 +882,8 @@ def read_roots(ctx):
     one repository, never by a folder name or a branch. The others are the checkouts the plugin
     has seen that still resolve to that key now: one it has never run in is a root nothing
     attests, and one that moved or was re-cloned from another remote drops out whatever the index
-    still says. `plugin.fold.read_scope` turns these into the `Scope` Knowledge proves its
-    observations against; this module names them and imports nothing of Knowledge."""
+    still says. `plugin.fold.read_scope` turns these into the `Scope` Code Memory proves its
+    observations against; this module names them and imports nothing of Code Memory."""
     primary = os.path.realpath(ctx.repo.root)
     others = []
     cache = {}

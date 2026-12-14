@@ -53,7 +53,7 @@ directement — et c'est `session["units"]`, jamais `_shown`, que ce rejeu inter
 | --- | --- |
 | A | chronologie, c'est-à-dire le `_retain` du produit : le contrôle, jamais une réécriture |
 | B | récurrence seule (lectures et sessions par `(chemin, version)`, les compteurs du produit) |
-| C | groupes : ce qu'**une** Knowledge Comment a joint, entier et contigu |
+| C | groupes : ce qu'**un** Code Memory Comment a joint, entier et contigu |
 | D | signaux de compréhension : lecture complète, lecture partielle recoupée, commentaire présent |
 | E | nouveauté : le code qu'une proposition antérieure a déjà montré passe en dernier, jamais exclu |
 | F | les quatre combinés, rangs moyens, aucune lecture de l'ordre de lecture comme cinquième vote |
@@ -74,13 +74,13 @@ commentaires compris).
 
 | variante | obs. | refs | sym. | extraits (car.) | charge du plafond (car.) | perdus (obs / refs / sym.) | récupérés (obs / refs / sym.) | prompt rendu (car.) |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
-| A — chronologie (aujourd'hui) | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 31 089 |
-| B — récurrence seule | 16 | 16 | 16 | 525 | 846 | 1 / 1 / 0 | 1 / 1 / 1 | 30 775 |
-| C — groupes | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 31 089 |
-| D — signaux de compréhension | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 31 089 |
-| E — nouveauté | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 31 089 |
-| F — les quatre combinés | 16 | 16 | 16 | 525 | 846 | 1 / 1 / 0 | 1 / 1 / 1 | 30 775 |
-| G — F sans la récurrence | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 31 089 |
+| A — chronologie (aujourd'hui) | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 31 179 |
+| B — récurrence seule | 16 | 16 | 16 | 525 | 846 | 1 / 1 / 0 | 1 / 1 / 1 | 30 865 |
+| C — groupes | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 31 179 |
+| D — signaux de compréhension | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 31 179 |
+| E — nouveauté | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 31 179 |
+| F — les quatre combinés | 16 | 16 | 16 | 525 | 846 | 1 / 1 / 0 | 1 / 1 / 1 | 30 865 |
+| G — F sans la récurrence | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 31 179 |
 
 C, D, E et G **coïncident avec A sur ces entrées** — ce sont des chiffres mesurés, pas des lignes
 recopiées — et B coïncide avec F. La raison est unique et vaut d'être lue avant les totaux : le
@@ -106,41 +106,41 @@ Même fenêtre, même plafond, même matériel ; `perdus` et `récupérés` se l
 
 | cycle | variante | obs. | refs | sym. | extraits (car.) | charge (car.) | prompt (car.) | perdus (o/r/s) | récupérés (o/r/s) |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 0 | A | 1 | 1 | 1 | 29 | 47 | 4 599 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | B | 1 | 1 | 1 | 29 | 47 | 4 599 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | C | 1 | 1 | 1 | 29 | 47 | 4 599 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | D | 1 | 1 | 1 | 29 | 47 | 4 599 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | E | 1 | 1 | 1 | 29 | 47 | 4 599 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | F | 1 | 1 | 1 | 29 | 47 | 4 599 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | G | 1 | 1 | 1 | 29 | 47 | 4 599 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | A | 3 | 3 | 3 | 93 | 199 | 5 703 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | B | 3 | 3 | 3 | 93 | 199 | 5 703 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | C | 3 | 3 | 3 | 93 | 199 | 5 703 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | D | 3 | 3 | 3 | 93 | 199 | 5 703 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | E | 3 | 3 | 3 | 93 | 199 | 5 703 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | F | 3 | 3 | 3 | 93 | 199 | 5 703 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | G | 3 | 3 | 3 | 93 | 199 | 5 703 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 2 | A | 2 | 2 | 1 | 16 034 | 16 067 | 6 558 | 1 / 1 / 1 | 0 / 0 / 0 |
-| 2 | B | 2 | 2 | 2 | 148 | 182 | 6 401 | 1 / 1 / 0 | 1 / 1 / 1 |
-| 2 | C | 2 | 2 | 1 | 16 034 | 16 067 | 6 558 | 1 / 1 / 1 | 0 / 0 / 0 |
-| 2 | D | 2 | 2 | 1 | 16 034 | 16 067 | 6 558 | 1 / 1 / 1 | 0 / 0 / 0 |
-| 2 | E | 2 | 2 | 1 | 16 034 | 16 067 | 6 558 | 1 / 1 / 1 | 0 / 0 / 0 |
-| 2 | F | 2 | 2 | 2 | 148 | 182 | 6 401 | 1 / 1 / 0 | 1 / 1 / 1 |
-| 2 | G | 2 | 2 | 1 | 16 034 | 16 067 | 6 558 | 1 / 1 / 1 | 0 / 0 / 0 |
-| 3 | A | 1 | 1 | 1 | 41 | 60 | 6 772 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | B | 1 | 1 | 1 | 41 | 60 | 6 615 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | C | 1 | 1 | 1 | 41 | 60 | 6 772 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | D | 1 | 1 | 1 | 41 | 60 | 6 772 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | E | 1 | 1 | 1 | 41 | 60 | 6 772 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | F | 1 | 1 | 1 | 41 | 60 | 6 615 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | G | 1 | 1 | 1 | 41 | 60 | 6 772 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | A | 9 | 9 | 9 | 214 | 358 | 7 457 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | B | 9 | 9 | 9 | 214 | 358 | 7 457 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | C | 9 | 9 | 9 | 214 | 358 | 7 457 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | D | 9 | 9 | 9 | 214 | 358 | 7 457 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | E | 9 | 9 | 9 | 214 | 358 | 7 457 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | F | 9 | 9 | 9 | 214 | 358 | 7 457 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | G | 9 | 9 | 9 | 214 | 358 | 7 457 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | A | 1 | 1 | 1 | 29 | 47 | 4 617 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | B | 1 | 1 | 1 | 29 | 47 | 4 617 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | C | 1 | 1 | 1 | 29 | 47 | 4 617 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | D | 1 | 1 | 1 | 29 | 47 | 4 617 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | E | 1 | 1 | 1 | 29 | 47 | 4 617 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | F | 1 | 1 | 1 | 29 | 47 | 4 617 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | G | 1 | 1 | 1 | 29 | 47 | 4 617 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | A | 3 | 3 | 3 | 93 | 199 | 5 721 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | B | 3 | 3 | 3 | 93 | 199 | 5 721 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | C | 3 | 3 | 3 | 93 | 199 | 5 721 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | D | 3 | 3 | 3 | 93 | 199 | 5 721 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | E | 3 | 3 | 3 | 93 | 199 | 5 721 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | F | 3 | 3 | 3 | 93 | 199 | 5 721 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | G | 3 | 3 | 3 | 93 | 199 | 5 721 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 2 | A | 2 | 2 | 1 | 16 034 | 16 067 | 6 576 | 1 / 1 / 1 | 0 / 0 / 0 |
+| 2 | B | 2 | 2 | 2 | 148 | 182 | 6 419 | 1 / 1 / 0 | 1 / 1 / 1 |
+| 2 | C | 2 | 2 | 1 | 16 034 | 16 067 | 6 576 | 1 / 1 / 1 | 0 / 0 / 0 |
+| 2 | D | 2 | 2 | 1 | 16 034 | 16 067 | 6 576 | 1 / 1 / 1 | 0 / 0 / 0 |
+| 2 | E | 2 | 2 | 1 | 16 034 | 16 067 | 6 576 | 1 / 1 / 1 | 0 / 0 / 0 |
+| 2 | F | 2 | 2 | 2 | 148 | 182 | 6 419 | 1 / 1 / 0 | 1 / 1 / 1 |
+| 2 | G | 2 | 2 | 1 | 16 034 | 16 067 | 6 576 | 1 / 1 / 1 | 0 / 0 / 0 |
+| 3 | A | 1 | 1 | 1 | 41 | 60 | 6 790 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | B | 1 | 1 | 1 | 41 | 60 | 6 633 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | C | 1 | 1 | 1 | 41 | 60 | 6 790 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | D | 1 | 1 | 1 | 41 | 60 | 6 790 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | E | 1 | 1 | 1 | 41 | 60 | 6 790 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | F | 1 | 1 | 1 | 41 | 60 | 6 633 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | G | 1 | 1 | 1 | 41 | 60 | 6 790 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | A | 9 | 9 | 9 | 214 | 358 | 7 475 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | B | 9 | 9 | 9 | 214 | 358 | 7 475 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | C | 9 | 9 | 9 | 214 | 358 | 7 475 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | D | 9 | 9 | 9 | 214 | 358 | 7 475 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | E | 9 | 9 | 9 | 214 | 358 | 7 475 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | F | 9 | 9 | 9 | 214 | 358 | 7 475 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | G | 9 | 9 | 9 | 214 | 358 | 7 475 | 0 / 0 / 0 | 0 / 0 / 0 |
 
 Le cycle 2 est le seul cycle saturé : **2 observations retenues sur 3 consolidées, 16 067
 caractères chargés pour un plafond de 16 000 par session**, et un prompt rendu de 22 186
@@ -160,9 +160,9 @@ ordonner quand une seule observation existe — et ne se séparent qu'ensuite.
 
 | période | cycles | variantes | obs. | refs | sym. | extraits (car.) | prompt (car.) |
 | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| démarrage à froid | 1 | A–G (identiques) | 1 | 1 | 1 | 29 | 4 599 |
-| cycles ultérieurs | 4 | A, C, D, E, G | 15 | 15 | 14 | 16 382 | 26 490 |
-| cycles ultérieurs | 4 | B, F | 15 | 15 | 15 | 496 | 26 176 |
+| démarrage à froid | 1 | A–G (identiques) | 1 | 1 | 1 | 29 | 4 617 |
+| cycles ultérieurs | 4 | A, C, D, E, G | 15 | 15 | 14 | 16 382 | 26 562 |
+| cycles ultérieurs | 4 | B, F | 15 | 15 | 15 | 496 | 26 248 |
 
 La fenêtre **monte à 6** aux cycles 0 à 3, puis **déborde au cycle 4** : le rejeu mesure donc les
 deux sélections, la rétention dans une session et la fenêtre entre sessions. Les deux sont tenues
@@ -272,14 +272,14 @@ du renderer.
 
 | mesure (H) | valeur |
 | --- | ---: |
-| prompt rendu par A | 31 089 |
-| section `instructions` | 18 310 |
+| prompt rendu par A | 31 179 |
+| section `instructions` | 18 400 |
 | section `sessions` | 5 638 |
 | section `excerpts` | 5 209 |
 | section `comments` | 1 382 |
 | section `signals` | 550 |
 | indentation (`json.dumps(..., indent=1)`) | 1 886 |
-| prompt re-rendu **sans** la section des commentaires | 30 402 |
+| prompt re-rendu **sans** la section des commentaires | 30 492 |
 | économisé par le non-rendu des commentaires | 687 |
 
 Ce que H retirerait est donc de deux ordres : 1 886 caractères d'indentation, qui ne changent aucun
@@ -310,8 +310,8 @@ Ce qui est mesuré, dans les unités du rejeu :
 
 | variante | stockage : extraits retenus (car.) | calcul : prompt rendu (car.) |
 | --- | ---: | ---: |
-| A, C, D, E, G | 16 411 | 31 089 |
-| B, F | 525 | 30 775 |
+| A, C, D, E, G | 16 411 | 31 179 |
+| B, F | 525 | 30 865 |
 
 Ce qui n'est **pas** mesuré : aucun dollar par variante. Le rejeu ne fait aucun appel payant ; aucun
 run payant par variante n'existe, et un tarif appliqué à un prompt que personne n'a envoyé serait
@@ -346,7 +346,7 @@ Le document écrit alors ne contient **aucun** chiffre A–G : `cycles: []`, `to
 28 tentatives attestées, 0 transcription présente, 28 manquantes, 0 racine présente, 28 manquantes.
 Ces 28 tentatives sont celles du run `replay-20261206` (21 tâches, 4 ticks de proposeur,
 0 candidat) ; le corpus est mono-fichier et **explicitement non représentatif** de la valeur de
-Knowledge ([`vibe-20261206/README.md`](../vibe-20261206/README.md)).
+Code Memory ([`vibe-20261206/README.md`](../vibe-20261206/README.md)).
 
 Aucun chiffre A–G de cette page ne porte donc sur un dépôt réel : la seule chose que le corpus
 attesté établit ici est son absence.
@@ -361,7 +361,7 @@ qualification #136.
 
 | quoi | valeur proposée | base |
 | --- | --- | --- |
-| bras | `knowledge-only` | les quatre bras de [`../README.md`](../README.md) ; c'est le seul qui remplit un digest |
+| bras | `code-memory-only` | les quatre bras de [`../README.md`](../README.md) ; c'est le seul qui remplit un digest |
 | dépôts | `django` (40 tâches) et `sphinx` (44 tâches) | les deux plus gros groupes des **277** tâches figées ([`te-workload-136`](../te-workload-136/README.md)) |
 | Series | **2** — un dépôt, un bras, seed 0, un ordre figé | [Benchmark Series](../../../GLOSSARY.md) |
 | tâches | **84** (40 + 44) | ci-dessus |
@@ -388,20 +388,20 @@ n'ayant besoin que de traces gardées, pas de quatre bras.
 | 3. A–G sur les mêmes entrées, fenêtre et plafond identiques, sélection seulement en cas de dépassement | satisfait sur ces cinq cycles | 15 sessions vérifiées, 0 divergente ; contrôle identique au produit sur 0 cycle près ; fenêtre 8 et plafond 16 000 par session ; les cycles 0, 1 et **4** ne perdent rien à la rétention, et le cycle 4 fait déborder la **fenêtre**, identique sous les sept variantes ([mesure](#quand-la-fenêtre-déborde-lautre-sélection)) |
 | 4. Par variante et par cycle : observations, refs et symboles retenus, perdus et récupérés, volume d'extraits et volume de prompt **réellement rendu** | satisfait, avec la réserve du volume | tableaux ci-dessus, 35 lignes ; le volume est le rendu **du digest**, pas un prompt de tick payant (voir les limites) |
 | 5. Bilan démarrage à froid / cycles ultérieurs et comparaison F contre G | satisfait sur ces cinq cycles | sections dédiées ; 1 cycle sur 5 où F et G retiennent des refs différentes |
-| 6. Les cas limites de la spec couverts par des fixtures de sessions courtes | satisfait | sept cas déclarés dans la fixture (démarrage à froid, sessions courtes, cycle sans perte, session qui sature le plafond, groupe joint par une Knowledge Comment, cycle à deux sessions, cycle dont les sessions font déborder la fenêtre) ; 21 tests |
+| 6. Les cas limites de la spec couverts par des fixtures de sessions courtes | satisfait | sept cas déclarés dans la fixture (démarrage à froid, sessions courtes, cycle sans perte, session qui sature le plafond, groupe joint par un Code Memory Comment, cycle à deux sessions, cycle dont les sessions font déborder la fenêtre) ; 21 tests |
 | 7. Aucune variante ne rend citable une preuve écartée ou périmée, vérifié par des tests | satisfait sur ce corpus | tableau du garde : 0 ref écarté résoluble, 0 résolution au-delà du matériel complet, 0 périmée ; `test_no_variant_makes_a_dropped_ref_citable`, `test_no_variant_resolves_a_symbol_the_digest_would_not`, `test_a_stale_proof_stays_unadmittable_under_every_variant` |
 | 8. Le rapport se termine par une recommandation motivée et le coût de calcul et de stockage de chaque variante | **non satisfait** | **aucune recommandation** : elle demanderait un corpus représentatif, et la décision appartient à #131 ; les coûts sont donnés en caractères (stockage = extraits, calcul = prompt rendu) et **aucun dollar par variante n'existe**, faute de run payant |
-| surveillance de la saturation du digest (décision du 8 décembre) | **partiellement satisfait** | mesurés : volume avant/après rétention par cycle, plafond et session saturée (cycle 2), preuves écartées encore valides dans le checkout du cycle (2 sur 2 sous chaque variante, soit 100 %). **non mesurés** : nombre et part de sessions saturées, répartition des caractères entre code, chemins, refs et commentaires, concentration par fichier et part du plus gros fichier — l'instrument en est `experiments/scripts/diagnose_knowledge_stock.py` (#111), et cette page ne les invente pas |
+| surveillance de la saturation du digest (décision du 8 décembre) | **partiellement satisfait** | mesurés : volume avant/après rétention par cycle, plafond et session saturée (cycle 2), preuves écartées encore valides dans le checkout du cycle (2 sur 2 sous chaque variante, soit 100 %). **non mesurés** : nombre et part de sessions saturées, répartition des caractères entre code, chemins, refs et commentaires, concentration par fichier et part du plus gros fichier — l'instrument en est `experiments/scripts/diagnose_code_memory_stock.py` (#111), et cette page ne les invente pas |
 | question ouverte : granularité des preuves | nommée, non tranchée | `_entry` n'émet pas de liste de symboles pour une lecture complète ; c'est exactement ce qui bloque I (`recoverable_extract_chars: null`). La mesure par cycle, dépôt et langage que la question demande relève de #136 |
 
 ## Limites de lecture
 
 - **Le volume de prompt publié est le rendu du digest, et rien de plus.** Le fold ne lance aucun
-  proposeur : il n'admet rien, donc le catalogue de Knowledge est vide
-  (`prompt_volume.catalogue_entries: 0`) et le document le déclare. Les 31 089 caractères de A sont
+  proposeur : il n'admet rien, donc le catalogue de Code Memory est vide
+  (`prompt_volume.catalogue_entries: 0`) et le document le déclare. Les 31 179 caractères de A sont
   ce que le digest coûte, jamais ce qu'un tick payant a envoyé, et jamais une économie.
 - **Aucune cadence de tick n'est modélisée.** Chaque cycle est rendu, quatre fois, alors qu'un
-  proposeur réel ne tire qu'à sa cadence : les 31 089 caractères ne sont pas ce qu'une cadence de 5
+  proposeur réel ne tire qu'à sa cadence : les 31 179 caractères ne sont pas ce qu'une cadence de 5
   paierait.
 - **Un débordement de fenêtre, pas une politique de fenêtre.** La fenêtre déborde une fois, au
   cycle 4 d'une fixture déclarée : ce rejeu mesure ce qu'une éviction dépose et ce qu'elle laisse,
@@ -446,14 +446,14 @@ extrait par git arrive en CRLF — et une empreinte calculée sur les octets bru
 reproductible que dans le worktree qui l'a écrite. La règle ci-dessus vaut sans git, sans
 `.gitattributes` et sans `core.autocrlf`, et elle coïncide avec `git cat-file blob HEAD:<chemin>`
 pour les deux fichiers. Les deux valeurs épinglées sont
-`a294f69a00be38eb365b868652f556857227e18826928949b6fca51b9a7a4a85` pour la fixture et
-`2336390aed7b98b006b00693d054ccde3c955d54ddcae9a25135cee2a868643e` pour le manifeste.
+`7e2072a4a74301ef941a49bf7148a2a5b208166feb5004f4819fa76d44dc3d5e` pour la fixture et
+`8be6fb63ef2f5ad47fd0804143209123c1dee18e2a9558c0dfb732c9ab28d7b9` pour le manifeste.
 
 ## Ce que cette page ne conclut pas
 
 - **Elle ne conclut pas qu'une variante vaut mieux qu'une autre.** Sur cinq cycles déclarés, B et F
-  retiennent 525 caractères d'extraits contre 16 411 et rendent un prompt de 30 775 caractères contre
-  31 089 ; elle ne dit pas si c'est mieux, seulement ce que c'est. La décision est #131.
+  retiennent 525 caractères d'extraits contre 16 411 et rendent un prompt de 30 865 caractères contre
+  31 179 ; elle ne dit pas si c'est mieux, seulement ce que c'est. La décision est #131.
 - **Elle ne conclut rien sur du code réel.** Aucune ligne de cette page ne vient d'un dépôt d'agent.
 - **Elle ne conclut pas que la récurrence est un bon signal.** ADR-0003 l'a écartée comme règle
   produit ; le seul chiffre publié ici est ce que F ajoute à G, mesure qu'une décision ultérieure
@@ -462,5 +462,5 @@ pour les deux fichiers. Les deux valeurs épinglées sont
   citer et ce qu'aucune variante ne résout au-delà du matériel complet ; il ne dit rien de la
   qualité des preuves, et une preuve valide n'est pas une preuve utile.
 - **Elle ne conclut pas que H économise.** 687 caractères de commentaires et 1 886 d'indentation sur
-  31 089 : aucun contenu, et aucun effet mesuré sur ce que le proposeur produirait.
+  31 179 : aucun contenu, et aucun effet mesuré sur ce que le proposeur produirait.
 - **Elle ne conclut pas sur I**, qui reste bloquée par un contrat manquant.

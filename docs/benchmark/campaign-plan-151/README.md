@@ -11,7 +11,7 @@
 > benchmark comparatif suit désormais le harnais historique sans plugin
 > ([#154](https://github.com/maurice30120/TokenEconomizer/issues/154)) — quatre bras sur
 > `experiments/scripts/run_experiment.py` + `te_bench/facade.py` +
-> `te_bench/knowledge_stage.py`, **une conversation par tâche, sans retry**, le protocole étant
+> `te_bench/code_memory_stage.py`, **une conversation par tâche, sans retry**, le protocole étant
 > porté par `te_bench/comparative.py` et attesté par la trace de la tâche. Il se **sélectionne**
 > (`--benchmark-protocol historical-no-plugin`, ou `BENCHMARK_PROTOCOL` pour le lancement) : le
 > nom d'un bras ne suffit pas, et les cellules warm-stock et appariées restent inchangées.
@@ -170,7 +170,7 @@ lecteur grep de la même façon, et trace à une phrase de #151 de la même mani
 faits qu'un lecteur peut vérifier dans cet arbre :
 
 - le workload figé et son manifeste : **277 tâches**, les quatre bras `baseline`, `inject-only`,
-  `knowledge-only`, `knowledge-microskills`, les seeds 0/1/2, pointant sur
+  `code-memory-only`, `code-memory-microskills`, les seeds 0/1/2, pointant sur
   [`te-workload-136/manifest.json`](../te-workload-136/manifest.json) — d'où ces valeurs sont lues ;
 - le plafond global de **50 USD** du volet stock chaud (#107), avec ses deux sources citées mot
   pour mot : c'est un plafond existant, pas le plafond de ce plan. `cap.amount_usd` reste `null` :
@@ -209,7 +209,7 @@ PYTHONPATH=experiments:. python -m te_harness.campaign_plan
 # (`--plugin` est l'état du plugin de la VOIE : `unset` = mesurer ce checkout,
 #  `absent` = la voie historique de #154, qui n'en installe aucun)
 PYTHONPATH=experiments:. python -m te_harness.campaign_plan \
-    --arms baseline inject-only knowledge-only knowledge-microskills \
+    --arms baseline inject-only code-memory-only code-memory-microskills \
     --seeds 0 --repository example/project --conversations 1 --plugin unset
 ```
 

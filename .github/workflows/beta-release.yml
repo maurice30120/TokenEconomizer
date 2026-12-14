@@ -1,10 +1,10 @@
 name: beta-release
 
-# Publishes the plugin bundle of feat/knowledge on the rolling `beta` pre-release, with the
+# Publishes the plugin bundle of feat/code-memory on the rolling `beta` pre-release, with the
 # installer next to it: scripts/install-beta.sh is what `curl ... | bash` runs.
 on:
   push:
-    branches: [feat/knowledge]
+    branches: [feat/code-memory]
   workflow_dispatch:
 
 permissions:
@@ -39,4 +39,4 @@ jobs:
           gh release delete beta --cleanup-tag --yes || true
           gh release create beta dist/tokeneconomizer-beta.zip dist/tokeneconomizer-beta.zip.sha256 \
             dist/install.sh --prerelease --target "$GITHUB_SHA" --title "beta (${GITHUB_SHA::7})" \
-            --notes "Rolling build of feat/knowledge at $GITHUB_SHA. Install: \`curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/download/beta/install.sh | bash -s -- --knowledge --microskills\`"
+            --notes "Rolling build of feat/code-memory at $GITHUB_SHA. Install: \`curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/download/beta/install.sh | bash -s -- --code-memory --microskills\`"

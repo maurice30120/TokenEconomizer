@@ -852,7 +852,7 @@ class Distiller(Forgetting):
         return os.path.join(d, repo_filename(repo) + ".json")
 
     def _state_extra(self):
-        """A subclass's own state, written to its state file under its own keys (`Knowledge`
+        """A subclass's own state, written to its state file under its own keys (`CodeMemory`
         keeps its session digest there)."""
         return {}
 
@@ -876,7 +876,7 @@ class Distiller(Forgetting):
             "window": window,
             "raw_cmds": [[c for c, _ in cmds] for cmds in self.raw_window[-WINDOW:]]}
         # Written only by a tick that raised: a state with no failed tick stays byte-identical
-        # to the one an install without Knowledge writes (guardrail suite compares them).
+        # to the one an install without Code Memory writes (guardrail suite compares them).
         if self.last_propose_failure:
             state["last_propose_failure"] = self.last_propose_failure
         state.update(self._state_extra())

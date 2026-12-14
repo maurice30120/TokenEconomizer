@@ -571,7 +571,7 @@ def _pairing(rows, manifest, historical, window_run, native_probe, calculator):
             {
                 "kind": "te-paid-166",
                 "document": "docs/benchmark/swebench-historical-vibe-paid-run-166.md",
-                "workload": "the same ten Django tasks, seed 0, baseline and knowledge-only",
+                "workload": "the same ten Django tasks, seed 0, baseline and code-memory-only",
                 "cells": not_measured(
                     "the twenty conversations' rows are run outputs outside git, and no run "
                     "document for them is committed; this document will not restate a figure it "
@@ -740,8 +740,8 @@ def _criteria(frozen, pairing, grading, accounting, arms, persistence, cycles, r
                 {"code": "vendor-cost",
                  "producer": "a paid run's own reported cost with its model, provider and date"},
                 {"code": "saturation-of-a-cycle",
-                 "producer": "experiments/scripts/diagnose_knowledge_stock.py --calls "
-                             "<optimizer_calls.jsonl> --state <knowledge_state.json>, from a "
+                 "producer": "experiments/scripts/diagnose_code_memory_stock.py --calls "
+                             "<optimizer_calls.jsonl> --state <code_memory_state.json>, from a "
                              "cycle whose proposer actually called a model"},
                 {"code": "admissions-and-deliveries",
                  "producer": "a stream row of a cell whose fold admitted a card and whose later "

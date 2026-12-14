@@ -10,9 +10,9 @@ This module does. One tool result -- a PARTIAL read of one file, which is the ca
 exists for (`observation._claude_reads`: a window is evidence only through the capture taken
 when it returned) -- is handed to both paths through the seam each one really uses:
 
-  * the plugin's hook (`plugin.controller.handle` -> `knowledge.capture.record`, at the instant
+  * the plugin's hook (`plugin.controller.handle` -> `code_memory.capture.record`, at the instant
     the result returns);
-  * the harness's channel (`te_bench.knowledge_stage.KnowledgeStage.record_capture`, keyed by the
+  * the harness's channel (`te_bench.code_memory_stage.CodeMemoryStage.record_capture`, keyed by the
     attested attempt, which is what `te_harness` calls from its tool-call relay).
 
 Then each side folds that one conversation, and what the fold RETAINED is compared: the version
@@ -43,9 +43,9 @@ import pytest
 
 from bench_series import MATH, write_task_transcript
 from te_bench.arms import ARMS
-from te_bench.knowledge_stage import KnowledgeStage
-from tokeneconomizer.knowledge import capture
-from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+from te_bench.code_memory_stage import CodeMemoryStage
+from tokeneconomizer.code_memory import capture
+from tokeneconomizer.code_memory.stage import CodeMemory, workspace_id
 from tokeneconomizer.plugin import fold, hook, hosts
 from tokeneconomizer.plugin.config import write_config
 from tokeneconomizer.plugin.context import LiveContext
@@ -107,9 +107,9 @@ def write_window_transcript(run_dir, checkout, call_id="r0"):
 
 
 def _settings(root):
-    """The plugin's own settings for this arm: Knowledge on, nothing else learning."""
+    """The plugin's own settings for this arm: Code Memory on, nothing else learning."""
     write_config(str(Path(root) / "config.json"),
-                 {"knowledge": True, "microskills": "off", "microskills_propose_every": 5,
+                 {"code_memory": True, "microskills": "off", "microskills_propose_every": 5,
                   "toolprune": "off", "loopguard": "off"})
 
 
@@ -144,7 +144,7 @@ class PluginPath:
         return fold.fold_session(self.ctx, SID, str(transcript))
 
     def stock(self):
-        stage = Knowledge.load(self.ctx.repo.key, self.ctx.mech_dir)
+        stage = CodeMemory.load(self.ctx.repo.key, self.ctx.mech_dir)
         stage.workspace = str(self.repo)
         stage.host = "claude"
         return stage
@@ -159,7 +159,7 @@ class HarnessPath:
         (self.tree / "src").mkdir(parents=True, exist_ok=True)
         (self.tree / FILE).write_text(MATH, encoding="utf-8")
         self.run_dir = Path(tmp_path) / "runs" / name
-        self.stage = KnowledgeStage(ARMS["knowledge-only"].cfg().knowledge, REPO, str(self.cell),
+        self.stage = CodeMemoryStage(ARMS["code-memory-only"].cfg().code_memory, REPO, str(self.cell),
                                     fresh=True, agent="claude")
         self.task = {"instance_id": SID, "_index": 0, "repo": REPO}
         self.stage.run_kwargs(self.task)
@@ -178,14 +178,14 @@ class HarnessPath:
         return capture.load(capture.session_dir(self.stage.store, SID))
 
     def fold(self):
-        row = {"knowledge_after_tool_calls": 0, "knowledge_injected_chars": 0,
-               "knowledge_workspace": str(self.tree)}
+        row = {"code_memory_after_tool_calls": 0, "code_memory_injected_chars": 0,
+               "code_memory_workspace": str(self.tree)}
         srow = {"resolved": True, "instance": SID}
         paid, reason = self.stage.after_task(self.task, row, str(self.run_dir), srow)
         return paid, reason, srow
 
     def stock(self):
-        stage = Knowledge.load(workspace_id(REPO, str(self.cell)), str(self.cell))
+        stage = CodeMemory.load(workspace_id(REPO, str(self.cell)), str(self.cell))
         stage.workspace = str(self.tree)
         stage.host = "claude"
         return stage
@@ -268,9 +268,9 @@ def test_both_folds_retain_the_same_observation_under_the_same_ref(tmp_path):
     harness.attest()
     plugin.read()
     harness.read()
-    assert plugin.fold()["knowledge"]["optimizer_tokens"] == 0.0
+    assert plugin.fold()["code_memory"]["optimizer_tokens"] == 0.0
     _paid, reason, srow = harness.fold()
-    assert reason == "knowledge"
+    assert reason == "code_memory"
 
     mine, theirs = _units(plugin.stock()), _units(harness.stock())
     assert list(mine) == list(theirs) == [f"{SID}/0.0"], (

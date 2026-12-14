@@ -81,8 +81,8 @@ covered digest and size) and refuses any drift, naming the field.
 
 Before `vibe -p` touches `/testbed`, and again after the task's fold, the sequence runs
 `experiments/docker/scripts/native_contract_probe.py` **inside the task's container**. It loads the
-Series' own Knowledge stock and asks the **product's** rule -- `knowledge.stage.Knowledge.
-contract_valid`, the predicate the delivery seam walks, and `Knowledge.selection`, the seam
+Series' own Code Memory stock and asks the **product's** rule -- `code_memory.stage.CodeMemory.
+contract_valid`, the predicate the delivery seam walks, and `CodeMemory.selection`, the seam
 itself -- what would be delivered if a tool call named the covered file. The verdict is the
 product's, on this task's tree; the digests it prints beside each proof are evidence, not the
 rule. Nothing is compared by the harness, no contract is evaluated against a mirror or a copy,
@@ -91,7 +91,7 @@ and no benchmark-specific re-implementation of the rule exists in this repositor
 So the sequence shows, on real trees:
 
 * a covered file whose bytes moved with the task's revision reads **masked** -- no card, no
-  lifecycle transition, nothing erased (`KnowledgeFact.observe`);
+  lifecycle transition, nothing erased (`CodeMemoryFact.observe`);
 * a task that presents the admitting bytes again reads **available**, and the card is delivered
   (the delivery is counted from the provider's own `requests.jsonl`, not from a configuration);
 * an empty stock reads **empty**, which is not a mask.
@@ -103,8 +103,8 @@ So the sequence shows, on real trees:
 | tasks | the sequence's rows, one per pinned task |
 | finished conversations | `folded.json`, the plugin's own record of a finished session |
 | proposer cycles | the provider's `requests.jsonl` (a request carrying a proposer prompt), cross-checked against the ledger rows that charged one |
-| admissions | the Knowledge stock under the Series' state home |
-| deliveries | the provider's `requests.jsonl`, searched for Knowledge's delivery header |
+| admissions | the Code Memory stock under the Series' state home |
+| deliveries | the provider's `requests.jsonl`, searched for Code Memory's delivery header |
 
 **The native scheduler counts folded sessions, not tasks.** `microskills.distiller.update` ticks
 when `now - last_propose >= PROPOSE_EVERY` with `last_propose` starting at -1, so at the attested
@@ -118,7 +118,7 @@ deliveries are counted, not judged.
 
 ## Comparability with the historical results
 
-* The historical SWE-Bench rows come from a **paid** vendor model with the harness's own Knowledge
+* The historical SWE-Bench rows come from a **paid** vendor model with the harness's own Code Memory
   channel; this sequence is answered by a **scripted provider**, so it measures the native lane,
   not a model, and nothing here is comparable to a resolved-rate.
 * The historical workload uses other repositories, other instance sets and the harness's cadence
@@ -137,5 +137,5 @@ deliveries are counted, not judged.
   Verified instances, chosen because their images exist and their grader rows are pinned.
 * It is **not** a budget authorization. Every request was answered by the scripted provider:
   `paid_measurement: false`, no credential, no vendor price.
-* It does **not** promise useful Knowledge, and it does not establish SWE-Bench coverage for any
+* It does **not** promise useful Code Memory, and it does not establish SWE-Bench coverage for any
   other agent: `#143`'s lane is Vibe's, and multi-conversation lanes remain explicitly unqualified.

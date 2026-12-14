@@ -1,7 +1,7 @@
 """What the native Vibe plugin was validated against, and by which proof (#121).
 
 The mother spec asks for an attestation: the Vibe version and the pins, the five hook events,
-the Injected Block at start, the Relevant Knowledge after a relevant read (ADR 0002),
+the Injected Block at start, the Relevant Code Memory after a relevant read (ADR 0002),
 discovery/import without duplication, `TE_DISABLE=1`, Toolprune with the native tool names,
 fold, contract, save and delivery, the native transcript, complete and partial accounting and
 unknown costs, no regression on the other hosts, and no trace rebuilt from stdout.

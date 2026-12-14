@@ -147,38 +147,38 @@
     "admitted": {
       "measured": false,
       "producer": "a stream row from a cell that folded",
-      "reason": "no task of this run finished a fold, so no stream row carries `knowledge.ledger`; with no executed cell there is no proposal to count",
+      "reason": "no task of this run finished a fold, so no stream row carries `code_memory.ledger`; with no executed cell there is no proposal to count",
       "value": null
     },
-    "basis": "te_bench.knowledge_stage.KnowledgeStage.row() -> knowledge.ledger.per_task",
+    "basis": "te_bench.code_memory_stage.CodeMemoryStage.row() -> code_memory.ledger.per_task",
     "delivered_cards": {
       "measured": false,
       "producer": "a stream row from a cell that folded",
-      "reason": "no task of this run finished a fold, so no stream row carries `knowledge.ledger`; with no executed cell there is no proposal to count",
+      "reason": "no task of this run finished a fold, so no stream row carries `code_memory.ledger`; with no executed cell there is no proposal to count",
       "value": null
     },
     "file_vs_symbol": {
       "measured": false,
       "producer": "a per-cycle field naming each Fact's proof kind",
-      "reason": "the ledger counts proposals, admissions and refusals, and carries no field that says whether a proof was a file or a symbol; the proof kind lives on the Fact (tokeneconomizer/knowledge/proof.py) and is never persisted per cycle",
+      "reason": "the ledger counts proposals, admissions and refusals, and carries no field that says whether a proof was a file or a symbol; the proof kind lives on the Fact (tokeneconomizer/code_memory/proof.py) and is never persisted per cycle",
       "value": null
     },
     "injected_tokens": {
       "measured": false,
       "producer": "a stream row from a cell that folded",
-      "reason": "no task of this run finished a fold, so no stream row carries `knowledge.ledger`; with no executed cell there is no proposal to count",
+      "reason": "no task of this run finished a fold, so no stream row carries `code_memory.ledger`; with no executed cell there is no proposal to count",
       "value": null
     },
     "proposals": {
       "measured": false,
       "producer": "a stream row from a cell that folded",
-      "reason": "no task of this run finished a fold, so no stream row carries `knowledge.ledger`; with no executed cell there is no proposal to count",
+      "reason": "no task of this run finished a fold, so no stream row carries `code_memory.ledger`; with no executed cell there is no proposal to count",
       "value": null
     },
     "refused_by_reason": {
       "measured": false,
       "producer": "a stream row from a cell that folded",
-      "reason": "no task of this run finished a fold, so no stream row carries `knowledge.ledger`; with no executed cell there is no proposal to count",
+      "reason": "no task of this run finished a fold, so no stream row carries `code_memory.ledger`; with no executed cell there is no proposal to count",
       "value": null
     },
     "still_valid_at_cycle_instant": {
@@ -225,8 +225,8 @@
   "not_measured": [
     {
       "metric": "code_volume_before_after_retention",
-      "producer": "experiments/scripts/diagnose_knowledge_stock.py --calls <optimizer_calls.jsonl> --state <knowledge_state.json>, from a run where the proposer actually called a model",
-      "reason": "no proposer cycle ran in this run, so no session had a volume to measure before or after retention; the producer's per-tick `before_retention`/`after_retention` blocks live in diagnose_knowledge_stock._tick_rows and need a recorded proposer log",
+      "producer": "experiments/scripts/diagnose_code_memory_stock.py --calls <optimizer_calls.jsonl> --state <code_memory_state.json>, from a run where the proposer actually called a model",
+      "reason": "no proposer cycle ran in this run, so no session had a volume to measure before or after retention; the producer's per-tick `before_retention`/`after_retention` blocks live in diagnose_code_memory_stock._tick_rows and need a recorded proposer log",
       "section": "saturation"
     },
     {
@@ -237,7 +237,7 @@
     },
     {
       "metric": "discarded_observations_and_symbols",
-      "producer": "experiments/scripts/diagnose_knowledge_stock.py --calls <optimizer_calls.jsonl> --state <knowledge_state.json>, from a run where the proposer actually called a model",
+      "producer": "experiments/scripts/diagnose_code_memory_stock.py --calls <optimizer_calls.jsonl> --state <code_memory_state.json>, from a run where the proposer actually called a model",
       "reason": "discarded_observations / discarded_refs / discarded_comment_chars exist in replay_vibe_digest.measures() and need the same replay corpus; no discarded symbol is counted by any producer today",
       "section": "saturation"
     },
@@ -249,56 +249,56 @@
     },
     {
       "metric": "per_file_concentration_and_largest_file_share",
-      "producer": "a new measurement in diagnose_knowledge_stock (none exists)",
+      "producer": "a new measurement in diagnose_code_memory_stock (none exists)",
       "reason": "NO producer: no module in this repository computes per-file volume concentration or the largest file's share of a session, which is the gap docs/benchmark/digest-variants-130/README.md:394 names",
       "section": "saturation"
     },
     {
       "metric": "budget_saturation_vs_prompt_after_dedup",
-      "producer": "experiments/scripts/diagnose_knowledge_stock.py --calls <optimizer_calls.jsonl> --state <knowledge_state.json>, from a run where the proposer actually called a model",
-      "reason": "the two halves are instrumented differently and neither ran: budget saturation comes from replay_vibe_digest.measures(), while the prompt actually sent after deduplication is diagnose_knowledge_stock's per-tick `prompt_chars`",
+      "producer": "experiments/scripts/diagnose_code_memory_stock.py --calls <optimizer_calls.jsonl> --state <code_memory_state.json>, from a run where the proposer actually called a model",
+      "reason": "the two halves are instrumented differently and neither ran: budget saturation comes from replay_vibe_digest.measures(), while the prompt actually sent after deduplication is diagnose_code_memory_stock's per-tick `prompt_chars`",
       "section": "saturation"
     },
     {
       "metric": "stock_validity_at_end_of_series",
-      "producer": "a stream row carrying knowledge.facts",
+      "producer": "a stream row carrying code_memory.facts",
       "reason": "no proposer cycle ran in this run, so no session had a volume to measure before or after retention",
       "section": "saturation"
     },
     {
       "metric": "proposals",
       "producer": "a stream row from a cell that folded",
-      "reason": "no task of this run finished a fold, so no stream row carries `knowledge.ledger`; with no executed cell there is no proposal to count",
+      "reason": "no task of this run finished a fold, so no stream row carries `code_memory.ledger`; with no executed cell there is no proposal to count",
       "section": "granularity"
     },
     {
       "metric": "admitted",
       "producer": "a stream row from a cell that folded",
-      "reason": "no task of this run finished a fold, so no stream row carries `knowledge.ledger`; with no executed cell there is no proposal to count",
+      "reason": "no task of this run finished a fold, so no stream row carries `code_memory.ledger`; with no executed cell there is no proposal to count",
       "section": "granularity"
     },
     {
       "metric": "refused_by_reason",
       "producer": "a stream row from a cell that folded",
-      "reason": "no task of this run finished a fold, so no stream row carries `knowledge.ledger`; with no executed cell there is no proposal to count",
+      "reason": "no task of this run finished a fold, so no stream row carries `code_memory.ledger`; with no executed cell there is no proposal to count",
       "section": "granularity"
     },
     {
       "metric": "delivered_cards",
       "producer": "a stream row from a cell that folded",
-      "reason": "no task of this run finished a fold, so no stream row carries `knowledge.ledger`; with no executed cell there is no proposal to count",
+      "reason": "no task of this run finished a fold, so no stream row carries `code_memory.ledger`; with no executed cell there is no proposal to count",
       "section": "granularity"
     },
     {
       "metric": "injected_tokens",
       "producer": "a stream row from a cell that folded",
-      "reason": "no task of this run finished a fold, so no stream row carries `knowledge.ledger`; with no executed cell there is no proposal to count",
+      "reason": "no task of this run finished a fold, so no stream row carries `code_memory.ledger`; with no executed cell there is no proposal to count",
       "section": "granularity"
     },
     {
       "metric": "file_vs_symbol",
       "producer": "a per-cycle field naming each Fact's proof kind",
-      "reason": "the ledger counts proposals, admissions and refusals, and carries no field that says whether a proof was a file or a symbol; the proof kind lives on the Fact (tokeneconomizer/knowledge/proof.py) and is never persisted per cycle",
+      "reason": "the ledger counts proposals, admissions and refusals, and carries no field that says whether a proof was a file or a symbol; the proof kind lives on the Fact (tokeneconomizer/code_memory/proof.py) and is never persisted per cycle",
       "section": "granularity"
     },
     {
@@ -393,7 +393,7 @@
           "test": "experiments/tests/test_parity_156_sequence.py::test_the_two_paths_reach_the_same_conversation_with_the_same_tick"
         },
         {
-          "claim": "the proposer is asked the same Knowledge question, byte for byte, once each path's series name and minted id are replaced by a placeholder",
+          "claim": "the proposer is asked the same Code Memory question, byte for byte, once each path's series name and minted id are replaced by a placeholder",
           "test": "experiments/tests/test_parity_156_sequence.py::test_the_proposer_is_asked_what_the_same_observations_support"
         },
         {
@@ -409,8 +409,8 @@
           "test": "experiments/tests/test_parity_156_sequence.py::test_the_same_text_is_delivered_after_the_same_cycle"
         },
         {
-          "claim": "the shared proposer's tick is charged once, to the fold that paid it, with Knowledge's own row at 0.0 on both paths",
-          "test": "experiments/tests/test_parity_156_sequence.py::test_the_shared_tick_is_charged_once_and_the_knowledge_fold_charges_nothing"
+          "claim": "the shared proposer's tick is charged once, to the fold that paid it, with Code Memory's own row at 0.0 on both paths",
+          "test": "experiments/tests/test_parity_156_sequence.py::test_the_shared_tick_is_charged_once_and_the_code_memory_fold_charges_nothing"
         },
         {
           "claim": "a resume after an interruption between the eighth and ninth conversation reaches the same observable record as an uninterrupted run of the same twelve",
@@ -451,20 +451,20 @@
   "saturation": {
     "basis": "spec #136, decision of 8 December 2026",
     "budget_cap_chars": {
-      "basis": "tokeneconomizer/knowledge/digest.py::BUDGET, a product constant and not a measurement of this run",
+      "basis": "tokeneconomizer/code_memory/digest.py::BUDGET, a product constant and not a measurement of this run",
       "measured": true,
       "value": 16000
     },
     "budget_saturation_vs_prompt_after_dedup": {
       "measured": false,
-      "producer": "experiments/scripts/diagnose_knowledge_stock.py --calls <optimizer_calls.jsonl> --state <knowledge_state.json>, from a run where the proposer actually called a model",
-      "reason": "the two halves are instrumented differently and neither ran: budget saturation comes from replay_vibe_digest.measures(), while the prompt actually sent after deduplication is diagnose_knowledge_stock's per-tick `prompt_chars`",
+      "producer": "experiments/scripts/diagnose_code_memory_stock.py --calls <optimizer_calls.jsonl> --state <code_memory_state.json>, from a run where the proposer actually called a model",
+      "reason": "the two halves are instrumented differently and neither ran: budget saturation comes from replay_vibe_digest.measures(), while the prompt actually sent after deduplication is diagnose_code_memory_stock's per-tick `prompt_chars`",
       "value": null
     },
     "code_volume_before_after_retention": {
       "measured": false,
-      "producer": "experiments/scripts/diagnose_knowledge_stock.py --calls <optimizer_calls.jsonl> --state <knowledge_state.json>, from a run where the proposer actually called a model",
-      "reason": "no proposer cycle ran in this run, so no session had a volume to measure before or after retention; the producer's per-tick `before_retention`/`after_retention` blocks live in diagnose_knowledge_stock._tick_rows and need a recorded proposer log",
+      "producer": "experiments/scripts/diagnose_code_memory_stock.py --calls <optimizer_calls.jsonl> --state <code_memory_state.json>, from a run where the proposer actually called a model",
+      "reason": "no proposer cycle ran in this run, so no session had a volume to measure before or after retention; the producer's per-tick `before_retention`/`after_retention` blocks live in diagnose_code_memory_stock._tick_rows and need a recorded proposer log",
       "value": null
     },
     "discarded_evidence_still_valid": {
@@ -475,13 +475,13 @@
     },
     "discarded_observations_and_symbols": {
       "measured": false,
-      "producer": "experiments/scripts/diagnose_knowledge_stock.py --calls <optimizer_calls.jsonl> --state <knowledge_state.json>, from a run where the proposer actually called a model",
+      "producer": "experiments/scripts/diagnose_code_memory_stock.py --calls <optimizer_calls.jsonl> --state <code_memory_state.json>, from a run where the proposer actually called a model",
       "reason": "discarded_observations / discarded_refs / discarded_comment_chars exist in replay_vibe_digest.measures() and need the same replay corpus; no discarded symbol is counted by any producer today",
       "value": null
     },
     "per_file_concentration_and_largest_file_share": {
       "measured": false,
-      "producer": "a new measurement in diagnose_knowledge_stock (none exists)",
+      "producer": "a new measurement in diagnose_code_memory_stock (none exists)",
       "reason": "NO producer: no module in this repository computes per-file volume concentration or the largest file's share of a session, which is the gap docs/benchmark/digest-variants-130/README.md:394 names",
       "value": null
     },
@@ -493,7 +493,7 @@
     },
     "stock_validity_at_end_of_series": {
       "measured": false,
-      "producer": "a stream row carrying knowledge.facts",
+      "producer": "a stream row carrying code_memory.facts",
       "reason": "no proposer cycle ran in this run, so no session had a volume to measure before or after retention",
       "value": null
     }

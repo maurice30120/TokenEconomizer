@@ -1,4 +1,4 @@
-"""The warm-stock benchmark mode (ticket #106): restore a frozen Knowledge stock, measure.
+"""The warm-stock benchmark mode (ticket #106): restore a frozen Code Memory stock, measure.
 
 This is the harness side of the opt-in "warm" mode validated on 2026-12-07: a benchmark
 distinct from the historical cold protocol, never a change to it. Everything here lives in
@@ -37,9 +37,9 @@ import os
 import shutil
 import subprocess
 
-from tokeneconomizer.knowledge.distiller import proofs_of
-from tokeneconomizer.knowledge.paths import STATE_SUBDIR, stock_path, workspace_id
-from tokeneconomizer.knowledge.proof import verify_proof
+from tokeneconomizer.code_memory.distiller import proofs_of
+from tokeneconomizer.code_memory.paths import STATE_SUBDIR, stock_path, workspace_id
+from tokeneconomizer.code_memory.proof import verify_proof
 
 # The mode's name and its explicit protocol identity, written into every warm row, stream
 # line and manifest so the reporting can never read warm results as cold ones.
@@ -66,8 +66,8 @@ def _load_stock_file(source):
             return os.path.join(state_dir, found[0])
         if not found:
             raise StockError(
-                f"warm-stock: {source!r} holds no Knowledge stock under {STATE_SUBDIR}/; "
-                "run the learning phase first (tasks 1-16, knowledge-only, --fresh)")
+                f"warm-stock: {source!r} holds no Code Memory stock under {STATE_SUBDIR}/; "
+                "run the learning phase first (tasks 1-16, code-memory-only, --fresh)")
         raise StockError(
             f"warm-stock: {state_dir!r} holds {len(found)} stock files "
             f"({', '.join(found)}); name the exact one instead of the cell root")
@@ -96,7 +96,7 @@ def validate_stock(state, *, repo, root=None, series=None):
     facts = state.get("facts")
     if not isinstance(facts, dict) or not facts:
         raise StockError(
-            "warm-stock: zero Knowledge entries -- the learning phase produced an empty "
+            "warm-stock: zero Code Memory entries -- the learning phase produced an empty "
             "stock; stopping the reuse measurement (diagnosis: empty stock after the fold)")
     stock_series = state.get("repo")
     if not isinstance(stock_series, str) or not stock_series.startswith(repo + "--"):
@@ -106,7 +106,7 @@ def validate_stock(state, *, repo, root=None, series=None):
             f"warm-stock: the stock belongs to series {stock_series!r} {where}; a stock "
             f"learned for another series is unrelated to this stream -- its proofs, its "
             f"proposer clock and its injection counters are that series' own, so measuring "
-            f"it here would attribute one series' Knowledge to another")
+            f"it here would attribute one series' Code Memory to another")
     malformed = []
     for fid, fact in facts.items():
         spec = fact.get("spec") if isinstance(fact, dict) else None

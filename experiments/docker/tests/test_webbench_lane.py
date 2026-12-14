@@ -18,7 +18,7 @@ What is proven here, on a scripted provider and with no paid call:
 * the versions attested from what ran (`vibe --version` in the image, `plugin.json`) rather than
   from the pin;
 * a campaign on this multi-conversation lane staying refused (`TE_WEBBENCH_RETRY` defaults to
-  2), and the harness Knowledge bridge being refused rather than run beside the plugin.
+  2), and the harness Code Memory bridge being refused rather than run beside the plugin.
 
 The official evaluator gets its own test: it runs in a container and announces its first attempt
 for a real Web-Bench project, or the run refuses with the exact blocker. It is never replaced by
@@ -120,9 +120,9 @@ def test_the_fold_and_the_save_landed_for_every_conversation(document):
 
 def test_the_later_model_request_carries_what_the_native_path_delivered(document):
     delivery = document["delivery"]
-    assert delivery["header"] == "# Knowledge from earlier sessions"
+    assert delivery["header"] == "# Code Memory from earlier sessions"
     # The fourth fold is the proposer's own tick, so it is the FIFTH conversation's request
-    # that carries the admitted Knowledge -- once, with no second prefix.
+    # that carries the admitted Code Memory -- once, with no second prefix.
     assert delivery["sessions"] == ["05"], delivery
     assert delivery["requests"] and all(r["occurrences"] == 1 for r in delivery["requests"])
 
@@ -131,7 +131,7 @@ def test_the_proposer_ticked_where_the_plugin_puts_it_not_where_a_shortcut_would
     """Design D7: the cadence is the benchmark's, and the tick is the plugin's own rule."""
     from te_harness.docker_native import webbench as lane
 
-    markers = (lane.KNOWLEDGE_PROPOSER_MARK, lane.FACT_PROPOSER_MARK)
+    markers = (lane.CODE_MEMORY_PROPOSER_MARK, lane.FACT_PROPOSER_MARK)
     ticked = sorted(label for label in proof.labels()
                     if any(mark in proof.series.texts(request)
                            for request in proof.series.requests(label)
@@ -200,13 +200,13 @@ def test_a_campaign_on_this_multi_conversation_lane_stays_refused(runner):
     assert "qualification" in str(refused.value)
 
 
-def test_the_harness_knowledge_bridge_is_refused_even_with_a_daemon(runner):
+def test_the_harness_code_memory_bridge_is_refused_even_with_a_daemon(runner):
     from te_harness.docker_native import webbench as lane
 
     with pytest.raises(lane.WebBenchRefusal) as refused:
-        runner._open_knowledge_channel(object(), runner.agent_home(""), "")
+        runner._open_code_memory_channel(object(), runner.agent_home(""), "")
     assert refused.value.code == "double-learning"
-    assert runner._open_knowledge_channel(None, runner.agent_home(""), "") == (None, False)
+    assert runner._open_code_memory_channel(None, runner.agent_home(""), "") == (None, False)
 
 
 def test_the_lane_refuses_a_missing_evaluator_image_instead_of_running_it_here(runner):
@@ -266,7 +266,7 @@ def test_one_real_attempt_through_the_runner_records_the_lane_and_its_roots(runn
     fake.hash = "stub"
     runner.session_for = lambda label: fake
     task = {"instance_id": "task-1", "repo": f"@web-bench/{project}"}
-    row, out_dir = runner.run_task(task, arm="knowledge-only", injected=None, exclude_tools=[],
+    row, out_dir = runner.run_task(task, arm="code-memory-only", injected=None, exclude_tools=[],
                                    run_dir_path=run_dir, max_turns=6)
     assert row["webbench_lane"] == "webbench-docker-native"
     assert row["webbench_conversations"] == 2 and row["webbench_qualified"] is False
@@ -318,7 +318,7 @@ def test_a_workspace_the_daemon_cannot_carry_is_refused_not_run_empty(runner, im
     run_dir = os.path.join(str(tmp_path), "run")     # system temp: not a daemon mount
     task = {"instance_id": "task-1", "repo": f"@web-bench/{project}"}
     with pytest.raises(NativeRefusal) as refused:
-        runner.run_task(task, arm="knowledge-only", injected=None, exclude_tools=[],
+        runner.run_task(task, arm="code-memory-only", injected=None, exclude_tools=[],
                         run_dir_path=run_dir, max_turns=4)
     assert refused.value.code == "not-a-mount"
     assert os.path.join(run_dir, "ws-attempt1") in str(refused.value)

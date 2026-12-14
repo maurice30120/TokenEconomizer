@@ -2,7 +2,7 @@
 
 `#154` (11 December 2026) returns the main comparison to the historical architecture: the
 benchmark orchestrates the mechanisms through `run_experiment.py` + `facade.py` +
-`knowledge_stage.py`, and the plugin is neither installed nor activated in the agent's lane.
+`code_memory_stage.py`, and the plugin is neither installed nor activated in the agent's lane.
 `#155` wires that. This module pins the two decisions the wiring must not blur:
 
 * the protocol is SELECTED (`--benchmark-protocol`), never inferred from an arm name: a
@@ -44,7 +44,7 @@ class Historical:
     agent = "claude"
 
     def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,
-                 knowledge_after_tool=None, **run_kwargs):
+                 code_memory_after_tool=None, **run_kwargs):
         return {"resolved": None}, run_dir_path
 
     def optimizer_call(self, prompt, model="agent"):
@@ -131,19 +131,19 @@ def test_the_plugin_native_lane_is_refused_for_the_four_arms():
                                      "te_harness.docker_native.swebench:make_runner") is None
 
 
-def test_a_knowledge_arm_needs_a_runner_that_names_the_relay():
+def test_a_code_memory_arm_needs_a_runner_that_names_the_relay():
     with pytest.raises(protocol.ComparativeRefusal) as refused:
-        protocol.require_protocol("knowledge-only", Swallows(),
+        protocol.require_protocol("code-memory-only", Swallows(),
                                   "te_harness.webbench:make_runner")
-    assert refused.value.code == "no-knowledge-relay"
-    # an arm without Knowledge does not need one
+    assert refused.value.code == "no-code-memory-relay"
+    # an arm without Code Memory does not need one
     assert protocol.require_protocol("baseline", Swallows(), "te_harness.webbench:make_runner")
 
 
-def test_a_knowledge_arm_needs_a_lane_that_refuses_a_broken_relay():
+def test_a_code_memory_arm_needs_a_lane_that_refuses_a_broken_relay():
     """A lane that logs a dead channel and runs the task spends it for nothing (#154/#155)."""
     with pytest.raises(protocol.ComparativeRefusal) as refused:
-        protocol.require_protocol("knowledge-only", NoRefusal(),
+        protocol.require_protocol("code-memory-only", NoRefusal(),
                                   "te_harness.webbench:make_runner")
     assert refused.value.code == "relay-not-refusing"
 
@@ -184,7 +184,7 @@ def _attested_row(lane, **overrides):
         "command": "python3 -m pytest experiments/tests/test_comparative_protocol.py",
         "prerequisites": {
             "docker": {"evidence": "the Web-Bench evaluator runs in its own container"},
-            "plugin": {"absent": True, "evidence": "no bundle, no TE_KNOWLEDGE, no hook"},
+            "plugin": {"absent": True, "evidence": "no bundle, no TE_CODE_MEMORY, no hook"},
             "volume": {"evidence": "the attempt workspace is a host tree"},
             "hooks": {"evidence": "the driver registers the relay in the agent's own file"},
             "trace": {"evidence": "transcript.jsonl, read after the run"},

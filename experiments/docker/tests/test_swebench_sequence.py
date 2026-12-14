@@ -3,7 +3,7 @@
 The attestation this ticket asks for: one Series, an ATTESTED order of real SWE-Bench instances,
 each run in its OWN official image from its own `base_commit`, one `vibe -p` per task, the
 plugin's hooks, fold, save and export read off the mount before each container is removed, the
-official grader's answer per task, and the Series' Knowledge contracts evaluated on the code
+official grader's answer per task, and the Series' Code Memory contracts evaluated on the code
 each task presents -- so a changed covered file masks a card and a revised one brings it back.
 
 Two kinds of test live here:
@@ -298,7 +298,7 @@ def test_the_sequence_end_to_end(sequence_run):
         assert contracts["covered"] == sequence_run["sequence"].curriculum.covered
         before = contracts["when"]["before"]
         assert before["workspace"] == "/testbed"
-        assert before["rule"].startswith("knowledge.stage.Knowledge.contract_valid")
+        assert before["rule"].startswith("code_memory.stage.CodeMemory.contract_valid")
         assert contracts["verdict"]["before"] in ("empty", "available", "masked")
 
     # 6. one conversation per task, distinct session ids, and the archive agrees

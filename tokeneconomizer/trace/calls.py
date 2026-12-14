@@ -72,7 +72,7 @@ _tool_roles = ()
 # `file_system.read_file` and `file_system.bash`, while every mechanism reads the bare name:
 # `SHELL_TOOLS`, the edit families and the digest's file counting all compare against `bash`,
 # `edit` and `read_file`. Left namespaced, a Vibe stream folds to zero commands and zero
-# edited files -- the Knowledge arm then bills a proposer that grounds nothing. Only the
+# edited files -- the Code Memory arm then bills a proposer that grounds nothing. Only the
 # local-tool namespace is stripped: a connector keeps its own (`connector_web_search.open_url`).
 TOOL_NAMESPACES = ("file_system.",)
 

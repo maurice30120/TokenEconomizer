@@ -21,9 +21,9 @@
 #   trimech-rtk        all three + rtk                       (SWE-bench only)
 #   trimech-repomap    all three + the repo map              (SWE-bench only)
 #
-# The Knowledge benchmark's four arms (ticket #74) are selectable the same way, and as ONE
-# preset: `ARMS=four-arms` expands to baseline + inject-only + knowledge-only +
-# knowledge-microskills, at one cadence, with tool pruning and the loop guard off. Knowledge
+# The Code Memory benchmark's four arms (ticket #74) are selectable the same way, and as ONE
+# preset: `ARMS=four-arms` expands to baseline + inject-only + code-memory-only +
+# code-memory-microskills, at one cadence, with tool pruning and the loop guard off. Code Memory
 # rides a per-tool-call hook, so those arms need a lane that delivers it (Web-Bench does;
 # `sweep_plan.py` refuses them on sweep-bench rather than planning cells that cannot run).
 #
@@ -46,7 +46,7 @@
 #              It also picks the tree suffix via te_model_tag, so it is REQUIRED to be a
 #              pinned id: `auto`/`agent` gives no tag and no controlled cost basis.
 #   DOMAIN     swebench | webbench                       (default swebench)
-#   ARMS       space-separated arm list, or the preset `four-arms` (the Knowledge
+#   ARMS       space-separated arm list, or the preset `four-arms` (the Code Memory
 #              benchmark's four, ticket #74)   (default: the domain's SWEEP_ARMS)
 #   REPOS      space-separated groups          (default: every group in the workload record)
 #   SEEDS      space-separated seeds           (default "0 1 2")
@@ -57,7 +57,7 @@
 #              row.json is not enough: a superseded run inflates it and a re-run in place
 #              leaves two invocations stitched together)              (default 1)
 #   RESTART    1 = relaunch an interrupted cell from the BEGINNING: its series root (rows,
-#              transcripts, Knowledge state) is moved under <tree>/_restarts/ and the new
+#              transcripts, Code Memory state) is moved under <tree>/_restarts/ and the new
 #              run starts empty, so the compared trajectory is only the new invocation.
 #              The archive stays on disk for diagnosis and out of every index.
 #              0 = the historical in-place re-run (`--fresh` in the same cell root). The
@@ -98,11 +98,11 @@ if [[ "$AGENT" == vibe ]]; then
   MODEL="${MODEL#mistral/}"
   [[ "$DOMAIN" == webbench ]] || { echo "!! Vibe currently supports Web-Bench only." >&2; exit 2; }
   if [[ -z "${ARMS:-}" ]]; then
-    ARMS="baseline inject-only knowledge-only knowledge-microskills"
+    ARMS="baseline inject-only code-memory-only code-memory-microskills"
   fi
   for arm in $ARMS; do
     case "$arm" in
-      baseline|baseline-low|baseline-medium|inject-only|knowledge-only|knowledge-microskills) ;;
+      baseline|baseline-low|baseline-medium|inject-only|code-memory-only|code-memory-microskills) ;;
       *) echo "!! Vibe does not yet support arm '$arm'." >&2; exit 2 ;;
     esac
   done

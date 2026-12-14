@@ -32,7 +32,7 @@ FIRE_MIN_N  = 4      # ...measured over at least this many exercised tasks
 # whose `file_system.` namespace `tool_kind` has already stripped. Vibe rewrites a file with
 # `search_replace` (1 181 calls on the 1 231 native sessions measured for #100) and creates one
 # with `write_file` (351), so both are writes here: read as unknown, a Vibe fold reported 0
-# edited files and the Knowledge arm billed a proposer that grounded nothing.
+# edited files and the Code Memory arm billed a proposer that grounded nothing.
 
 
 def edited_pyfiles(calls):

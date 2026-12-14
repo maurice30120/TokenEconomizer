@@ -4,12 +4,12 @@ Copied into a task container of the sequence and run with the CLI's interpreter
 (`/opt/te/bin/python3`), from the task's checkout, with the Series' homes mounted. It answers
 ONE question, with the product's own rule rather than a benchmark re-implementation of it:
 
-    for each Knowledge the Series admitted in an earlier task, does its contract still hold
+    for each Code Memory the Series admitted in an earlier task, does its contract still hold
     against the bytes THIS task presents, and therefore what would the delivery seam put in
     front of the model if a tool call named the covered file?
 
-The rule is `knowledge.stage.Knowledge.contract_valid` -- the very predicate the delivery seam
-walks in `Knowledge._covering` -- and the delivery is `Knowledge.selection`, the product's own
+The rule is `code_memory.stage.CodeMemory.contract_valid` -- the very predicate the delivery seam
+walks in `CodeMemory._covering` -- and the delivery is `CodeMemory.selection`, the product's own
 selection over a tool call's mentions. Nothing here compares digests to decide anything: the
 digests it prints (`present`) are the evidence that explains the verdict, and `matches` beside
 them is a reading, not the rule.
@@ -19,12 +19,12 @@ Two properties matter to the ticket and are why this runs where it runs:
 * the workspace is the container's own checkout (`/testbed`, as the image presents it for
   THIS task), never a copy the harness carried over from another task and never a mirror the
   harness mutated to make a contract pass;
-* it writes nothing: the store is read through `Knowledge.load`, its state directory is
+* it writes nothing: the store is read through `CodeMemory.load`, its state directory is
   addressed directly rather than through `Store.ensure` (which would create it), and the
   plugin's context is built with `settle=False` so no session is pinned and no key is
   carried over.
 
-`KnowledgeFact.observe` is the product's statement of the rule this probe reports: "A proof
+`CodeMemoryFact.observe` is the product's statement of the rule this probe reports: "A proof
 that stops verifying takes the card away and the restored code brings it back, with no fold
 and no lifecycle transition either way." A sequence task whose covered file differs from the
 one the contract was proved on must therefore read `masked` here, and a task whose bytes
@@ -70,11 +70,11 @@ def context(cwd=None, env=None):
 
 
 def stock_stage(ctx):
-    """The Knowledge stage this Series folded, loaded (never created) from its own home."""
-    from tokeneconomizer.knowledge.stage import Knowledge
+    """The Code Memory stage this Series folded, loaded (never created) from its own home."""
+    from tokeneconomizer.code_memory.stage import CodeMemory
 
     mechanisms = os.path.join(ctx.store.base, "mechanisms")
-    stage = Knowledge.load(ctx.repo.key, mechanisms)
+    stage = CodeMemory.load(ctx.repo.key, mechanisms)
     stage.workspace = ctx.repo.root
     stage.host = ctx.host.name
     return stage
@@ -121,7 +121,7 @@ def probe(covered=(), cwd=None, env=None):
                   "admitted_ids": [e["id"] for e in entries]},
         "entries": entries,
         "delivery": {"text": text, "ids": delivered},
-        "rule": ("knowledge.stage.Knowledge.contract_valid / .selection -- the predicate and "
+        "rule": ("code_memory.stage.CodeMemory.contract_valid / .selection -- the predicate and "
                  "the seam the plugin's delivery path uses, evaluated against this "
                  "container's own checkout"),
     }

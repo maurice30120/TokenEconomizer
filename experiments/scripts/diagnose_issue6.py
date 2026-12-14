@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Issue #6, measured on THIS checkout: is a Knowledge injection lost while a fold holds
+"""Issue #6, measured on THIS checkout: is a Code Memory injection lost while a fold holds
 the `mechanisms` lock?
 
 Ticket #75 has to settle this before a campaign can be called valid: issue #76 says the
@@ -13,12 +13,12 @@ What it measures, and what it does not:
     same file), while the real `PostToolUse` hook runs through the public entry point
     (`tokeneconomizer.plugin.hook.main`). Baseline first: the SAME payload with the lock
     free, which is what a delivery looks like.
-  * **B** -- a REAL `fold.fold_session` in a thread, its Knowledge fold step slowed to 12 s
+  * **B** -- a REAL `fold.fold_session` in a thread, its Code Memory fold step slowed to 12 s
     to stand for the paid side call the fold makes while it holds the lock
     (`sidecall.TIMEOUT_S` is 180 s in production, so 12 s is a mild case), and the same
     `PostToolUse` fired concurrently.
 
-Both use the suite's own fixtures (`learn_knowledge`, `call`, `store_for`, `trap_session`),
+Both use the suite's own fixtures (`learn_code_memory`, `call`, `store_for`, `trap_session`),
 one learned card covering `accounting.py`, and a fake runner: no model is called, no network
 is reached, and everything is written under one `mkdtemp` that is removed at the end.
 
@@ -49,7 +49,7 @@ from tokeneconomizer.plugin.context import LiveContext             # noqa: E402
 from tokeneconomizer.plugin.hosts import HOSTS                     # noqa: E402
 from tokeneconomizer.plugin.paths import state_root               # noqa: E402
 from tokeneconomizer.plugin.store import _try_lock, _unlock        # noqa: E402
-from test_knowledge_workflow import learn_knowledge                # noqa: E402
+from test_code_memory_workflow import learn_code_memory                # noqa: E402
 from test_live_hooks import call, store_for, trap_session          # noqa: E402
 
 CARD = "card for accounting.py"
@@ -60,7 +60,7 @@ SLOW_FOLD_S = 12.0
 
 
 class _Patch:
-    """The one thing `learn_knowledge` asks of pytest's `monkeypatch`: `setattr`."""
+    """The one thing `learn_code_memory` asks of pytest's `monkeypatch`: `setattr`."""
 
     def setattr(self, target, name, value):
         setattr(target, name, value)
@@ -103,12 +103,12 @@ def _repo(tmp):
 
 def _learn(tmp, env, repo):
     """One learned card covering `accounting.py`, through the product's own five-session
-    learning path (the fixture the Knowledge tests use), with a canned proposer."""
-    enabled = learn_knowledge(
+    learning path (the fixture the Code Memory tests use), with a canned proposer."""
+    enabled = learn_code_memory(
         _P(tmp), env, repo, _Patch(), {"accounting.py": "observed\n"},
         [{"id": "acc", "claim": CARD, "source": "accounting.py"}])
-    enabled.update(TE_KNOWLEDGE_MAX_CARDS="3", TE_KNOWLEDGE_MAX_TOKENS="1000")
-    return dict(enabled, TE_KNOWLEDGE="on")
+    enabled.update(TE_CODE_MEMORY_MAX_CARDS="3", TE_CODE_MEMORY_MAX_TOKENS="1000")
+    return dict(enabled, TE_CODE_MEMORY="on")
 
 
 class _P:
@@ -219,14 +219,14 @@ def measure(tmp):
     pending = "slate" in fold.pending_sessions(ctx)
     print(f"[B] one ended, unfolded session is pending={pending}")
 
-    from tokeneconomizer.knowledge import fold as knowledge_fold
-    original = knowledge_fold.fold_knowledge
+    from tokeneconomizer.code_memory import fold as code_memory_fold
+    original = code_memory_fold.fold_code_memory
 
     def slow(*a, **kw):
         time.sleep(SLOW_FOLD_S)
         return original(*a, **kw)
 
-    knowledge_fold.fold_knowledge = slow
+    code_memory_fold.fold_code_memory = slow
     result = {}
 
     def run_fold():
@@ -250,7 +250,7 @@ def measure(tmp):
             out["b"]["error_recorded"] = True
     finally:
         thread.join(timeout=120)
-        knowledge_fold.fold_knowledge = original
+        code_memory_fold.fold_code_memory = original
     out["b"]["fold_completed"] = result.get("record") is not None
     out["b"]["lock_released"] = not _mechanisms_held(store)
     after = json.dumps(_post_tool(enabled, repo, "s-b2", "tu-b2"))

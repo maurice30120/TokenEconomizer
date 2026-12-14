@@ -1,4 +1,4 @@
-"""Seam 1: the Vibe Web-Bench lane delivers a Knowledge, proven offline (#93, step 3).
+"""Seam 1: the Vibe Web-Bench lane delivers a Code Memory, proven offline (#93, step 3).
 
 The ordinary suite here checks the pilot's SCRIPTED decisions -- what the provider answers,
 which ref the proposer cites, which call is meant to name nothing -- because those are what
@@ -109,7 +109,7 @@ def test_the_delivery_task_asks_for_the_card_then_invalidates_its_proof():
         driver.REQUESTS.append(_request(prompt, results=results))
         steps.append(_call(driver.script(_request(prompt, results=results))))
     assert steps[0][1] == {"path": "calc.js"} and steps[0][0].endswith("read_file")
-    assert steps[1][1]["command"] == "ls"                   # names nothing Knowledge covers
+    assert steps[1][1]["command"] == "ls"                   # names nothing Code Memory covers
     assert steps[2][1]["path"] == "calc.js"                 # the proof stops verifying here
     assert steps[3][1]["command"] == "cat calc.js"          # a stale card must not follow it
 
@@ -150,7 +150,7 @@ def _row(run, **kw):
 
 
 def _ledger(charge, task="task-1"):
-    return {task: {"knowledge": {"ledger": {"per_task": {"proposer_tokens": charge}}}}}
+    return {task: {"code_memory": {"ledger": {"per_task": {"proposer_tokens": charge}}}}}
 
 
 def test_the_rows_tokens_are_the_sum_of_its_attempts_native_exports(tmp_path):
@@ -211,8 +211,8 @@ def test_the_digest_before_is_measured_from_the_state_the_pilot_found(tmp_path):
     driver = _driver()
     arm = tmp_path / "calculator_s0"
     assert driver._digest_before(arm) == {"sessions": 0, "reads": 0, "files": 0}
-    (arm / "knowledge_state").mkdir(parents=True)
-    (arm / "knowledge_state" / "series.json").write_text(json.dumps({"digest": {"sessions": [
+    (arm / "code_memory_state").mkdir(parents=True)
+    (arm / "code_memory_state" / "series.json").write_text(json.dumps({"digest": {"sessions": [
         {"id": "task-1#attempt1/0",
          "units": [{"path": "calc.js", "refs": ["task-1#attempt1/0.0", "task-1#attempt1/0.1"]}]}]}}))
     assert driver._digest_before(arm) == {"sessions": 1, "reads": 2, "files": 1}
@@ -221,9 +221,9 @@ def test_the_digest_before_is_measured_from_the_state_the_pilot_found(tmp_path):
 def test_the_card_counter_is_read_once_and_per_task_beside_it():
     """`cards_injected` is a RUNNING TOTAL: read once, never summed, or a series bills twice."""
     driver = _driver()
-    rows = {"init": {"knowledge": {"cards_injected": 1,
+    rows = {"init": {"code_memory": {"cards_injected": 1,
                                    "ledger": {"per_task": {"cards": 0}}}},
-            "task-4": {"knowledge": {"cards_injected": 1,
+            "task-4": {"code_memory": {"cards_injected": 1,
                                      "ledger": {"per_task": {"cards": 1}}}}}
     assert driver._cards(rows) == {"injected": 1, "per_task": {"init": 0, "task-4": 1},
                                    "per_task_total": 1}
@@ -248,7 +248,7 @@ def test_the_web_bench_lane_learns_persists_and_injects_its_exact_text():
     report = json.loads(done.stdout.strip().splitlines()[-1])
     assert report["digest"]["after"]["reads"] > report["digest"]["before"]["reads"]
     assert report["admitted"] == 1 and report["proposals"] == 1
-    card = report["knowledge"][0]
+    card = report["code_memory"][0]
     assert card["state"] == "ACTIVE" and card["injection"] in card["claim"]
     delivery = report["injection"]
     assert delivery["text"] and delivery["text"] not in delivery["request_before"]

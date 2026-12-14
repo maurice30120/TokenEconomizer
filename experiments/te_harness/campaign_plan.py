@@ -103,11 +103,11 @@ PRECEDENCE = (REFUSED, INCONSISTENT, INCOMPLETE)
 # reason a field is missing says which of the two happened ("absent" vs "null").
 MISSING = object()
 
-# The four arms of the Knowledge benchmark (#74), in comparison order. Restated as data
+# The four arms of the Code Memory benchmark (#74), in comparison order. Restated as data
 # because this module imports the standard library only (a property its own suite pins), and
 # `test_the_frozen_four_arms_are_the_benchmark_registry_s_own` holds the two together: a
 # registry that grows a fifth arm fails that test rather than silently refusing every plan.
-FOUR_ARMS = ("baseline", "inject-only", "knowledge-only", "knowledge-microskills")
+FOUR_ARMS = ("baseline", "inject-only", "code-memory-only", "code-memory-microskills")
 # #154's protocol: one task executed is one finished conversation and one learning unit.
 CONVERSATIONS_PER_TASK = 1
 # The pilot runs the first seed. A plan that covers three seeds is a campaign, not a pilot.
@@ -482,7 +482,7 @@ def _scope_not_four_arms(document, findings):
     arms = _scope_arms(document)
     if arms is None or arms == FOUR_ARMS:
         return None
-    return (f"scope.arms is {list(arms)}, and the Knowledge benchmark is the four arms "
+    return (f"scope.arms is {list(arms)}, and the Code Memory benchmark is the four arms "
             f"{list(FOUR_ARMS)} in that order: a plan covering another set, or the same set "
             f"in another order, describes a different measurement")
 

@@ -29,7 +29,7 @@ PYTHONPATH=experiments:. python3 -m te_harness.docker_native.attestation --write
 | 1 | `vibe-version` | yes | proved |
 | 2 | `hook-events` | yes | proved |
 | 3 | `injected-block` | yes | proved |
-| 4 | `relevant-knowledge` | yes | proved |
+| 4 | `relevant-code-memory` | yes | proved |
 | 5 | `discovery-import` | yes | proved |
 | 6 | `te-disable` | yes | proved |
 | 7 | `toolprune` | yes | proved |
@@ -67,13 +67,13 @@ PYTHONPATH=experiments:. python3 -m te_harness.docker_native.attestation --write
 
 **Proof.** `tests/test_vibe_hooks.py::test_vibe_start_injects_full_block_and_native_notice` (test: the block reaches additional_context at session start), `tests/test_vibe_hooks.py::test_captured_vibe_session_replays_all_five_events` (test: the same, replayed from a captured native payload)
 
-### `relevant-knowledge`
+### `relevant-code-memory`
 
-**Claim.** Relevant Knowledge is given after a tool call that names the file or symbol it covers, on Vibe's own channel (ADR 0002).
+**Claim.** Relevant Code Memory is given after a tool call that names the file or symbol it covers, on Vibe's own channel (ADR 0002).
 
-**Observed.** `{"adr": "docs/adr/0002-knowledge-only-where-a-mention-names-it.md", "context_field": "hook_specific_output.additional_context", "rule": "after a tool call explicitly naming a covered file or symbol", "short_notice": true}`
+**Observed.** `{"adr": "docs/adr/0002-code-memory-only-where-a-mention-names-it.md", "context_field": "hook_specific_output.additional_context", "rule": "after a tool call explicitly naming a covered file or symbol", "short_notice": true}`
 
-**Proof.** `tests/test_knowledge_vibe.py::test_a_mention_in_a_later_session_delivers_the_full_relevant_knowledge` (test: a mention in a later session delivers the card), `docs/adr/0002-knowledge-only-where-a-mention-names-it.md` (doc: the one delivery rule across hosts)
+**Proof.** `tests/test_code_memory_vibe.py::test_a_mention_in_a_later_session_delivers_the_full_relevant_code_memory` (test: a mention in a later session delivers the card), `docs/adr/0002-code-memory-only-where-a-mention-names-it.md` (doc: the one delivery rule across hosts)
 
 ### `discovery-import`
 
@@ -109,11 +109,11 @@ PYTHONPATH=experiments:. python3 -m te_harness.docker_native.attestation --write
 
 ### `contract`
 
-**Claim.** Delivery walks a Knowledge Contract evaluated on the code the task presents, never on a copy.
+**Claim.** Delivery walks a Code Memory Contract evaluated on the code the task presents, never on a copy.
 
-**Observed.** `{"predicate": "tokeneconomizer/knowledge/stage.py::Knowledge.contract_valid", "probe": "experiments/docker/scripts/native_contract_probe.py"}`
+**Observed.** `{"predicate": "tokeneconomizer/code_memory/stage.py::CodeMemory.contract_valid", "probe": "experiments/docker/scripts/native_contract_probe.py"}`
 
-**Proof.** `experiments/docker/scripts/native_contract_probe.py` (artifact: the probe that reads the contracts in the container), `tokeneconomizer/knowledge/stage.py` (artifact: the predicate the delivery seam walks), `tests/test_knowledge_workflow.py::test_the_knowledge_contract_calls_prompts_comments_and_results_untrusted` (test: a contract is evaluated on the cited root alone)
+**Proof.** `experiments/docker/scripts/native_contract_probe.py` (artifact: the probe that reads the contracts in the container), `tokeneconomizer/code_memory/stage.py` (artifact: the predicate the delivery seam walks), `tests/test_code_memory_workflow.py::test_the_code_memory_contract_calls_prompts_comments_and_results_untrusted` (test: a contract is evaluated on the cited root alone)
 
 ### `native-transcript`
 
@@ -133,11 +133,11 @@ PYTHONPATH=experiments:. python3 -m te_harness.docker_native.attestation --write
 
 ### `other-hosts`
 
-**Claim.** The native package is one adapter over the shared dispatcher: every other host keeps its own contract, and only Vibe turns the short Knowledge notice on.
+**Claim.** The native package is one adapter over the shared dispatcher: every other host keeps its own contract, and only Vibe turns the short Code Memory notice on.
 
 **Observed.** `{"hosts": ["antigravity", "claude", "codex", "copilot", "cursor", "droid", "grok", "hermes", "opencode", "pi", "vibe"], "short_notice_hosts": ["vibe"]}`
 
-**Proof.** `tests/test_live_hooks.py::test_a_resumed_copilot_session_gets_back_the_facts_it_started_with` (test: another host still gets its own facts back on resume), `tests/test_vibe_hooks.py::test_only_vibe_enables_the_short_knowledge_notice` (test: Vibe alone enables the notice, every other host is off)
+**Proof.** `tests/test_live_hooks.py::test_a_resumed_copilot_session_gets_back_the_facts_it_started_with` (test: another host still gets its own facts back on resume), `tests/test_vibe_hooks.py::test_only_vibe_enables_the_short_code_memory_notice` (test: Vibe alone enables the notice, every other host is off)
 
 ### `raw-traces-out-of-git`
 
@@ -151,7 +151,7 @@ PYTHONPATH=experiments:. python3 -m te_harness.docker_native.attestation --write
 
 **Claim.** The Calculator corpus is a diagnostic: Absent Traces, Valid Series, Total Known Spend and Unreached Tasks are kept apart, and no value verdict follows from it.
 
-**Observed.** `{"reconciliation": "docs/benchmark/vibe-20261206-reconciliation.md", "runs": {"diagnostic": {"absent_traces": 22, "arms": ["baseline", "knowledge-only"], "lines": 42, "proposer_ticks": 7, "tasks": 42, "total_known_spend_usd": 0.417707908, "unreached_tasks": 22, "valid_rows": 20, "valid_series_usd": 0.417707908}, "reference": {"absent_traces": 0, "arms": ["baseline", "knowledge-only"], "lines": 42, "proposer_ticks": 4, "tasks": 42, "total_known_spend_usd": 0.963268988, "unreached_tasks": 0, "valid_rows": 42, "valid_series_usd": 0.963268988}}, "value_verdict": false}`
+**Observed.** `{"reconciliation": "docs/benchmark/vibe-20261206-reconciliation.md", "runs": {"diagnostic": {"absent_traces": 22, "arms": ["baseline", "code-memory-only"], "lines": 42, "proposer_ticks": 7, "tasks": 42, "total_known_spend_usd": 0.417707908, "unreached_tasks": 22, "valid_rows": 20, "valid_series_usd": 0.417707908}, "reference": {"absent_traces": 0, "arms": ["baseline", "code-memory-only"], "lines": 42, "proposer_ticks": 4, "tasks": 42, "total_known_spend_usd": 0.963268988, "unreached_tasks": 0, "valid_rows": 42, "valid_series_usd": 0.963268988}}, "value_verdict": false}`
 
 **Proof.** `docs/benchmark/vibe-20261206/manifest.json` (artifact: the attested counters and tables of both runs), `docs/benchmark/vibe-20261206-reconciliation.md` (doc: what the corpus does and does not support)
 
@@ -182,7 +182,7 @@ PYTHONPATH=experiments:. python3 -m te_harness.docker_native.attestation --write
 - `native-cycle`: no built image of this lane: experiments/docker/pins.json's pinned base is not on this daemon and a new image cannot be pulled here, so no container ran
 - `real-cli-session`: no 3.2.1 binary here: a real session needs a tested 3.2 CLI and the pinned image, and this host installs neither
 
-A fold that finalises is not a Knowledge that learned, and a stubbed window is not a container cycle. Both statements are what `docs/benchmark/qualification-137/validation.md` and `experiments/README.md` already say about this lane.
+A fold that finalises is not a Code Memory that learned, and a stubbed window is not a container cycle. Both statements are what `docs/benchmark/qualification-137/validation.md` and `experiments/README.md` already say about this lane.
 
 ## The Calculator corpus, kept as a diagnostic
 
@@ -193,9 +193,9 @@ The two committed runs of the December 2026 Vibe replay, term by term. Absent Tr
 | diagnostic | 42 | 22 | 0.417708 | 0.417708 | 22 | 7 |
 | reference | 42 | 0 | 0.963269 | 0.963269 | 0 | 4 |
 
-**No value verdict follows from this corpus.** It is a single-file project, its runs are smoke and diagnostic runs, and `calculator` is the workload #136 names as not representative of Knowledge's value. The two figures the ticket quotes for it -- an estimated `0.713719 USD` and `16 proposals` -- are not carried by either run's artifacts; `docs/benchmark/vibe-20261206-reconciliation.md` records what the attested counters do carry, and this page does not repeat the ticket's numbers as if they were measured.
+**No value verdict follows from this corpus.** It is a single-file project, its runs are smoke and diagnostic runs, and `calculator` is the workload #136 names as not representative of Code Memory's value. The two figures the ticket quotes for it -- an estimated `0.713719 USD` and `16 proposals` -- are not carried by either run's artifacts; `docs/benchmark/vibe-20261206-reconciliation.md` records what the attested counters do carry, and this page does not repeat the ticket's numbers as if they were measured.
 
-`#152`'s fold finalisation is the barrier item `fold-save`: the gate waits for the fold's last write, and an errored Knowledge fold is refused as learning evidence rather than reported as a Knowledge that learned.
+`#152`'s fold finalisation is the barrier item `fold-save`: the gate waits for the fold's last write, and an errored Code Memory fold is refused as learning evidence rather than reported as a Code Memory that learned.
 
 ## What an item's status means
 

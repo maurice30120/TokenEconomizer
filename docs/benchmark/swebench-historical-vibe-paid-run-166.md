@@ -2,14 +2,9 @@
 
 This page documents the **first paid run** of the historical SWE-Bench lane on Vibe
 (`experiments/te_harness/vibe_swebench.py`, #166): ten consecutive Django tasks, seed 0,
-`baseline` and `knowledge-only`, one conversation per task, twenty conversations in
+`baseline` and `code-memory-only`, one conversation per task, twenty conversations in
 total. It states what ran, what it measured, what it cost, and — the part that matters
 most — what it does not establish.
-
-Its figures are unchanged since it was written. What changed is the part below the tables: the
-diagnosis of #172, the session-storage fix of #173, the fact that its archives hold no shell
-capture, the later Vibe series that did learn (and the delivery it verified outside the series),
-what the −19.4 % does and does not cover, and what a future effect measurement would need.
 
 > **This is not a qualification and not a benchmark score.** The run is
 > `--development` (#157): every row carries `qualification=development` and stays out of the
@@ -32,9 +27,9 @@ what the −19.4 % does and does not cover, and what a future effect measurement
 ## What it measured
 
 Ten comparable pairs, one conversation per task per arm. `injected` is the number of
-characters the Knowledge relay delivered into the agent's context.
+characters the Code Memory relay delivered into the agent's context.
 
-| task | baseline tokens | knowledge tokens | Δ | baseline $ | knowledge $ | injected |
+| task | baseline tokens | code-memory tokens | Δ | baseline $ | code-memory $ | injected |
 |---|---:|---:|---:|---:|---:|---:|
 | `django__django-7530` | 553 128 | 607 603 | +9.8 % | 0.0233 | 0.0243 | 0 |
 | `django__django-10097` | 888 510 | 797 334 | −10.3 % | 0.0285 | 0.0319 | 0 |
@@ -57,7 +52,7 @@ Spent on the whole exercise, including the passes Docker killed and the cells re
 
 ## Why the −19.4 % is not a saving
 
-The Knowledge arm delivered **nothing**: `knowledge_injected_chars` is 0 on all ten tasks,
+The Code Memory arm delivered **nothing**: `code_memory_injected_chars` is 0 on all ten tasks,
 the series' state ends with `facts: {}`, `extractors: {}`, `opt_tokens: 0.0` and
 `last_propose: 10`. The arm ran as a baseline with the relay attached.
 
@@ -73,16 +68,16 @@ zsh: exec format error
 ```
 
 One binary cannot serve both sides. It is now resolved apart (`TE_VIBE_HOST_BIN`, else the host
-install), and a tick whose call dies records *why* on the row (`knowledge.proposer_failure`)
+install), and a tick whose call dies records *why* on the row (`code_memory.proposer_failure`)
 instead of reading as a mechanism with nothing to say.
 
 The delivery seam itself was never the problem: it works off the call's TEXT, whatever the
 tool. On the real command this run issued (`cat django/core/validators.py | sed -n '1,120p'`),
-the matcher finds no mention with no Knowledge, and exactly one the moment a card covers that
+the matcher finds no mention with no Code Memory, and exactly one the moment a card covers that
 file:
 
 ```console
-no Knowledge                    -> 0 mentions
+no Code Memory                 -> 0 mentions
 a card covering validators.py   -> 1 mention ('validators.py', 'django/core/validators.py', 2, 'file')
 ```
 
@@ -94,145 +89,182 @@ large enough to swallow any effect of this size:
 
 - across arms, per task, from **−81.5 %** to **+58.7 %**;
 - within one arm on one task, across two runs of the same conversation budget:
-  `django__django-7530` in `knowledge-only` took **1 207 509 tokens / 39 turns** on the first
+  `django__django-7530` in `code-memory-only` took **1 207 509 tokens / 39 turns** on the first
   pass and **607 603 tokens / 23 turns** on the second, with nothing delivered in either.
 
 When the transport is fixed and a window does produce facts, the same page has to be rewritten:
 **this run measures the lane, not the mechanism**.
 
-## What was diagnosed afterwards: two defects, not a narrow window (#172, #173)
+## What the arm could read, and what it could capture
 
-The paragraph above ended on a hypothesis — that a window producing facts was what this run was
-waiting for. The re-run of the same ten tasks, seed 0, with `TE_VIBE_HOST_BIN` set, refuted it: the
-proposer DOES run (`last_propose` 4 then 9, `opt_tokens` 12 971, no `proposer_failure` on any row),
-`knowledge_injected_chars` is still 0 on all ten, and `facts`/`extractors` are 0. Two separate
-defects were behind that, and neither of them is the size of a window.
+The section above says nothing had been learned. These are the reasons, in the order the chain lost
+the evidence, and the reason a replay of these archives cannot recover it either.
 
-**The fold digested the session STORE, not the session (#172 defect 1, fixed by #173).** The stage
-attests the store — a task container mints the session id and writes it only at the end — and
-resolves it to the single session inside for validation, then absorbed the store itself.
-`trace.vibe.messages` looked for `CURRENT` at the store, one level above the directory that holds
-it, raised `FileNotFoundError`; `records` fails closed and returned `[]`; `session_unit` returned
-`None` for want of a prompt; `Digest.absorb(None)` did nothing and said nothing. The fingerprint on
-the finished run is `digest: {"sessions": []}` **after ten sessions**, and the proposer was handed
-an empty manual (`Counts: reads 0, sessions 0`) — so `{"extractors": [], "facts": []}` was the
-correct answer to the question it was actually asked. #173 moved that resolution into
-`tokeneconomizer/trace/vibe.py`, the reader every caller shares: a session directory is read as
-itself, a store as the ONE session inside it, and zero or two sessions are refused rather than
-guessed (#73). On the real store of `django__django-11095`, `records` went from 0 to 82 events,
-prompts from 0 to 1 and replies from 0 to 36.
+**The one reader that could learn asked for a tool this lane's agent never called.** The plugin is
+absent from this lane (`historical-no-plugin`, ADR-0006), so the only thing that can inject is the
+harness's own relay (`experiments/te_bench/code_memory_channel.py`) and the only thing that can learn
+is the fold's Vibe reader, `_vibe_reads` in `tokeneconomizer/code_memory/observation.py`. That reader
+keeps a tool effect only when the tool's structured result names both `path` and `content` — Vibe's
+`file_system.read_file`. This lane's agent reads code the way a shell user does: an instrumented
+session of the run called `file_system.bash` 38 times and `file_system.edit` 7, and never
+`file_system.read_file`. `file_system.bash` answers `{command, returncode, stdout, stderr}` — "no
+path, no content, deliberately", appended text being no evidence. So no read was ever attested, no
+candidate could cite one, and admission had nothing to admit
+([#172](https://github.com/maurice30120/TokenEconomizer/issues/172), defect two).
 
-**This lane never produced the evidence the digest retains (#172 defect 2).** With the path fixed,
-the ten units still carried 0 retained observations: `_vibe_reads` keeps a tool effect only when
-its STRUCTURED result names a `path` and returns `content`, which is what `file_system.read_file`
-does — and this agent reads code with the shell. Instrumenting one finished session:
-`tool calls: [('file_system.bash', 38), ('file_system.edit', 7)]`. `file_system.bash` returns
-`{command, returncode, stdout, stderr}` by design, because a result's rendered TEXT is never
-evidence (a hook may append to a rendering). The answer is not a relaxation of that rule but a proof
-taken at the instant the result is returned: the read-time capture of #190.
+**The fold was handed the store, not the session inside it (#172, fixed by #173).** The stage
+attests the store the CLI writes into, because a task container mints the session id and writes it
+only at the end (ADR-0008); the session is the directory inside that store. The fold absorbed the
+store, so the reader looked for `CURRENT` one level above where it is, `records` caught the
+`FileNotFoundError` and returned `[]`, `session_unit` found no prompt, and `Digest.absorb(None)` did
+nothing — silently. The finished run's state says it twice:
 
-So the perimeter is now stated rather than assumed: on THIS run the only reader that could have
-attested a read was `_vibe_reads` (`file_system.read_file`), no capture existed in the binary that
-produced it, and the symbolic proofs it generated are therefore **none**. What that reader and the
-fold do with a symbol is measured off-line on the same archives — see
-[`docs/benchmark/readtime-captures-190/README.md`](readtime-captures-190/README.md) and the
-qualified signal in [ADR 0004](../adr/0004-qualified-knowledge-signal.md).
+```console
+digest: {"sessions": []}      # after ten sessions
+window: 8 entries             # the native fold's window is fine
+```
 
-**No shell capture exists in these archives.** The thirty-six Vibe sessions this run's corpus holds
-were recorded before that capture existed, so they carry none, and the fold names the absence
-(`capture-missing`) instead of going to look for the text in a tree that has moved since. A replay
-of the archives therefore cannot show what a capture would have proved, and the #190 page publishes
-what the hook WOULD have captured on them as an INDICATION — 28 windows and 156 declarations as
-recorded, 31 and 169 with `/testbed` read as the archived tree — under the two limits that decide
-those figures: the archived tree is the END state of the attempt, and these sessions ran in a
-container whose checkout was `/testbed`. It publishes no before/after delta for the same reason, and
-nothing here re-measures it.
+and the proposer was handed a blank manual (`Sessions, oldest first: []`, `Counts: reads 0,
+sessions 0`). [#173](https://github.com/maurice30120/TokenEconomizer/issues/173) resolved the store
+in `tokeneconomizer/trace/vibe.py`, the reader every caller shares, so a session directory, a store
+holding exactly one session, and a refusal for zero or two are decided where the reading happens.
+On the real store of a task of the re-run, `records(store, "vibe")` went from 0 to 82 events, and
+each of the ten runs yields a digest unit with 1–2 sequences. #172's re-run, made after #170's fix
+(merged as #171), shows what survived that repair: the proposer did run (`last_propose` 4 then 9,
+12 971 proposer tokens, never a `proposer_failure`), and delivery was still 0 on all ten tasks.
 
-## The later Vibe series, and the delivery it verified (#138)
+**Nothing was captured, and nothing can be captured after the fact (#190).** A shell window is
+evidence only through a capture taken at the instant the result is returned: the hook locates the
+printed text in the file as it stands then, and keeps the window and the declarations it crosses,
+never the text (`capture.record`). This lane had no such hook. What the capture lane armed at the
+time was Pi's own reader — `capture.record` takes its host as an argument and still defaults to Pi,
+"whose extension is the only one that ever called this without naming itself" — and a shell result
+had no capture shape to be read through. So the archives hold the transcripts and the attempt's
+trees, and no capture.
 
-A series run AFTER this one — the same ten Django tasks and seed, `knowledge-only`, agent Vibe,
-with the read-time capture in place — did learn, and its numbers are its own, not a correction of
-the table above: **9 of 10 resolved, identical to this run**, 60 917 proposer tokens over two real
-ticks (tasks `10914` and `11095`), and **6 Knowledge admitted**. The isolated task it ran first
-yielded one retained symbolic unit: `MigrationExecutor.should_skip_detecting_model`, window 299–312
-of `django/db/migrations/executor.py`, proof `kind: symbol`, ref
-`django__django-7530#attempt1/0.0`.
+**Which is why replaying them recovers nothing.** The
+[#190 replay](readtime-captures-190/README.md) reads all 36 archived sessions of this exercise — the
+paid pass and the re-run #172 measured, the two series `replay_readtime_captures.py --series` names
+— and the fold can only report the absence by name (`capture-missing`): a window with no capture
+proves nothing, and the lane says so instead of re-reading a tree that has moved. What that replay
+answers is the neighbouring question, what the hook *would* have captured on this corpus: 156
+declarations from 1 107 settled results as recorded, 169 when `/testbed` is read as the archived
+tree. Its own page states the two limits that keep those counts an indication: the archived tree is
+the attempt's **end** state and not the file as it stood at each read — which is what the 244
+`text-not-in-file` refusals under the alias are — and the trees as they were at each read are not
+archived at all. Nothing in this repository turns that corpus into a delta for the mechanism.
 
-Its delivery is the case this page has to be careful about. `knowledge_injected_chars` is 0 on all
-ten of its rows, and that is not a delivery failure: no LATER task in the series names the file the
-six cards are about (all six are about `tests/queries/test_qs_combinators.py`, which is a finding
-about the proposer's quality — #122 — and not about delivery). The delivery that WAS verified —
-**958 characters, 4 cards**, on a real tool call naming
-`tests/queries/test_qs_combinators.py` — was made on the state the series actually learned, **outside
-the ten-task series**. A reader must not add it to a per-task row, and must not read this later
-series as a measurement of effect either: same 9/10, zero delivered characters inside the series,
-and one task's variance is larger than any effect (see the two bullets above).
+## The −19.4 %, the hand-written trial, and the #138 series
 
-## The hand-written delivery attempt, and what it does and does not establish
+The total is one number over ten paired conversations, and it is smaller than the spread it sits
+inside. What it covers, and what it does not:
 
-Two different things get read as "delivery was verified", and neither is a measurement of effect.
+- It is a **development** run: ten of 277 tasks, one repository, one seed, one conversation per
+  task, graded through the derived profile of ADR-0007. Nothing here is a qualification.
+- Its Δ is the trajectory of one agent on these tasks. Across arms it ranges from −81.5 % to
+  +58.7 %; within one arm, on one task, two passes of the same budget gave 1 207 509 tokens in 39
+  turns and 607 603 in 23. An effect of this size is not readable inside that spread.
+- It says nothing about Code Memory, because the arm delivered **0** characters on all ten tasks.
+  It measures the lane.
 
-1. The **matcher probe** quoted above, in *Why the −19.4 % is not a saving*: the real command this
-   run issued finds no mention with no Knowledge and exactly one the moment a card covers
-   `django/core/validators.py`. That shows the seam reads the TEXT of a shell call — it says nothing
-   about a card existing, because nothing had been learned.
-2. **#190's second half** — one capture whose inputs are real, taken on a checkout:
-   `sed -n '62,73p' docs/assets/results_overview.py`, the declaration `rounded_bar` at lines 62–73
-   (proof `480e9e2b2883`), one catalogue entry of 736 characters, `admitted` on `symbol`, and **221
-   characters** delivered after a mention of the symbol. The candidate that cites it is
-   HAND-WRITTEN: no model wrote it, and the file, the command and the printed text are a real
-   checkout's while the sessions are not this run's. What it establishes is the shape end to end —
-   capture, fold, admission on a symbol, delivery after a mention, with no model call — and nothing
-   about what a proposer would write, how much of it would be useful, or what it would save.
+**The delivery trial with a hand-written entry.** The console block above — a card conjured by hand
+over `validators.py`, matched against the `cat … | sed -n '1,120p'` this run actually issued — is a
+rehearsal of the seam, not a result of this series. One command, one hand-written entry, no agent,
+no fold, no stock: it establishes that the mention matcher would have delivered had anything been
+there to deliver, which is why "delivered nothing" on these ten tasks reads as a statement about the
+stock and not about the seam.
 
-## What a future effect measurement of a learned and delivered Knowledge needs
+The other hand-written trial is [#190](https://github.com/maurice30120/TokenEconomizer/issues/190)'s
+second half, a shape check for the same reason: a capture whose inputs are real — one declaration of
+`docs/assets/results_overview.py`, printed the way a shell result carries it — folded end to end
+with a **hand-written candidate standing in for the proposer**: one catalogue entry, admitted on a
+symbol proof, 221 characters delivered after a mention. Real file, real payload shape, invented
+proposal, and no claim about what a model would write or about a saving.
 
-#159 keeps its own qualification criteria and #133 its own measurement protocol; nothing here
-shortens either. What this run and its successors make checkable is the evidence CHAIN, so a future
-measurement has to observe, per task, in this order:
+**The paid series [#138](https://github.com/maurice30120/TokenEconomizer/issues/138), and the
+delivery verified after it.** #138 ran the same ten Django tasks again, paid, in the `knowledge-only`
+arm — today's `code-memory-only` — at representation C, once the proposer's transport was fixed: 9
+of 10 resolved, as here; 60 917 proposer tokens over two real ticks, which #138's own record places
+on the `django__django-10914` and `django__django-11095` tasks — the fifth and the tenth of the
+window; **6 entries admitted**. In series the result did not move —
+`knowledge_injected_chars` was 0 on all ten rows, because no later task of the window names the file
+those entries cover.
 
-1. **a capture** — `knowledge.capture.state` is `observed` on the task row (#174). Any other state
-   (`capture-absent`, `capture-refused`, `capture-lost`, `not-in-digest`, `no-eligible-read`,
-   `host-read`, `n/a`) names why the chain stops there and is a reason to fix the lane, never a
-   zero to average.
-2. **a symbolic proof** — `knowledge.capture.symbols` is non-empty and the observation's proof is a
-   declaration's (`kind: symbol`), not a file's.
-3. **an admission citing that unit** — `knowledge.ledger.per_task.admitted` and
-   `knowledge.ledger.per_task.refusals`, by the product's own reason; a refusal here is a different
-   finding from nothing captured.
-4. **retention** — `knowledge.capture.digest.retained` > 0, so the unit reached the digest at all
-   (the per-session budget is 16 000 characters and a session that retains nothing can prove
-   nothing).
-5. **a delivery after a mention** — `knowledge.delivery.state` (#174) with
-   `knowledge.ledger.per_task.cards` and `injected_tokens`, read apart from the four above. It needs
-   a LATER call in the series that names the covered file or symbol: this run had none, and the next
-   series had six admitted cards whose file no later task named. A series of ten tasks may simply
-   have no mention, and that is not an effect of zero. `delivery` names WHICH case a task is —
-   `delivered`, `no-mention`, `nothing-injectable`, `allowance-spent`, `unattributable`, or `n/a`
-   when no call reached the relay at all — because the three silences were previously one zero.
-6. **the version the card was read on** — a read-time proof verifies against the bytes the read
-   returned, so the trees have to be kept (`TE_KEEP_WORKSPACES=1`) and `stale-proof` counts read as
-   what they are.
-7. **a comparison that can see an effect** — both arms, more than one seed, and enough tasks that
-   one agent's trajectory variance (±58.7 %/−81.5 % per task above) cannot stand in for it; the
-   frozen-stock comparison of #120 is that design, and only then does #133 measure cost and value.
+Beside that record, the arithmetic the product's own rule derives, because the two disagree: at
+cadence 5 a tick fires on the **fourth** finished conversation and then every five
+(`tokeneconomizer/microskills/distiller.py`: `Distiller.__init__` starts `last_propose` at -1,
+`Distiller.update` increments `now` and then tests `now - last_propose >= PROPOSE_EVERY`). For this
+window that is `django__django-10880` and `django__django-11087` — the fourth and the ninth — not
+the fifth and the tenth #138 recorded. The off-by-one is #138's, and a paid run has now settled it:
+[the xarray series of #199](xarray-window-174/run-199.md) is the same shape — ten tasks, seed 0,
+cadence 5 — and its proposer ticked on the **fourth** and the **ninth** finished conversations
+(`code_memory.proposer_tokens` 7 891.653 on the fourth, and `last_propose: 9` at `now: 10` in the
+series' state), which is where the rule above puts them. What this page still cannot see is #138's
+own traces, so what it can say is that a real run of the lane agrees with the arithmetic and not
+with the fifth-and-tenth numbering; that the rule is what the code does, and not what this page
+wishes it did, is pinned against the product itself in
+`experiments/tests/test_xarray_window_preflight.py`.
 
-## What a reader no longer has to assume
+The delivery was verified **after** the ten tasks, outside the series, on the state the series had
+really learned: a real tool call naming `tests/queries/test_qs_combinators.py` received 958
+characters in 4 cards. So #138 establishes that an entry can be learned from a read this chain
+proved and then delivered on a mention. It does not establish a delivery *during* a series, and says
+nothing about this page's figures. Its own note is worth carrying: the same arm now produces entries,
+so the cost comparison of #166 no longer measures the same thing.
 
-Before #173 and #174, a row saying `knowledge_injected_chars: 0` had to be read on faith. It could
-be a task that read nothing in a shape Knowledge keeps, a capture the wiring never took, a capture
-that was refused, an observation its session's budget dropped, a cycle that admitted nothing, or a
-delivery that found no mention — and the section above had to be reconstructed by hand from
-symptoms (the proposer's tick against `opt_tokens`, an empty `digest.sessions`, the tool names
-inside one session). Each of those is now its own field, and the task row names the case:
-`knowledge.capture` with its `state`, `observations`, `whole`/`assembled`/`fragments`, `symbols`,
-`refused`, `hook_refusals`, `digest` and the `limits` of its counters; `knowledge.skipped` for a
-task the series could not learn from, with the reason; the fold's own `recovered` record; and
-`knowledge.proposer_failure`, so a tick whose side call died never reads as a mechanism with nothing
-to say. Capture and fold stay apart from admission (`knowledge.ledger`) and from delivery
-(`cards_injected`), which is what makes the four-way question answerable at all. A reader no longer
-has to assume WHY a task delivered nothing — and does not have to assume that −19.4 % is a saving,
-which it is not.
+## Names: the ones this page uses, and the ones its archives carry (#189)
+
+This page is written after [#189](https://github.com/maurice30120/TokenEconomizer/issues/189), which
+renamed Knowledge to **Code Memory** with no alias and no migration: state directories, ledger keys,
+the delivery event type and the arm names all changed, the old files stay on disk untouched, and a
+new stock starts empty (`CLAUDE.md`). So the page says `code-memory-only`,
+`code_memory_injected_chars` and `code_memory.recovered`, while the artifacts of this run say
+`knowledge-only` — the arm directory the #190 replay reads,
+`results-paid/knowledge-only--development/django_s0` — `knowledge_injected_chars` and
+`knowledge.recovered`. The last of those is today the `recovered` key of the fold row
+(`tokeneconomizer/plugin/fold.py`), which is what carries the diagnostics of a composed read: how
+many observations the lane added, how many one window covered (`whole`), how many several covered
+between them (`assembled`), how many windows were weighed as pieces (`fragments`), and one named
+refusal per loss (`cross-root`, `uncovered-line`, `capture-missing`, `no-declaration`,
+`text-not-in-file`, …), as [docs/ARCHITECTURE.md](../ARCHITECTURE.md) states the lane. A reader
+matching a line of the table above to a file on disk maps the two spellings; nothing in the product
+does it for them. The rules the run is read under keep their own pages: [ADR-0004](../adr/0004-qualified-code-memory-signal.md)
+for the name a symbol is signalled by, [ADR-0006](../adr/0006-product-and-benchmark-proposer-cadences.md)
+for the cadence and the counting unit, [ADR-0007](../adr/0007-derived-grading-profile-for-one-instance.md)
+for the derived profile, [ADR-0008](../adr/0008-container-recorded-session-origin.md) for the
+session origin a container lane records.
+
+## What a later series would have to observe
+
+Nothing above measures the effect of a learned and delivered entry, and none of the observations
+below exists for this series. They are what a run has to retain, task by task, for that effect to be
+readable at all:
+
+- **The read.** How many settled tool results a reader answered, how many the presented-result lane
+  captured (the windows, and the declarations they state), and every refusal by name — the stage
+  where this run lost everything.
+- **The fold.** The lane's own record — `observations`, `whole`, `assembled`, `fragments`,
+  `refused` — kept apart so a declaration several windows proved cannot hide behind one a single
+  window did, and what the digest retained of it under the session budget.
+- **The admission.** Proposals, admissions and refusals by reason, against a stock that starts empty
+  and persists between tasks, with the entry's identity and the reads of *this* series it cites.
+- **The delivery.** A natural mention in a later task of the same series, naming the covered path or
+  symbol, with the entry's id and the characters and tokens delivered — and, counted apart, a
+  mention that produced no delivery and a re-read of the covered code afterwards.
+- **The cost and its unit.** Tasks, finished Sessions and proposer cycles counted separately
+  (ADR-0006); the proposer's own tokens; the injected text counted once, and flagged when the agent
+  usage already includes it; `N/A` wherever the traces cannot tell the two cases apart, never a zero.
+- **A variance bound.** At least two passes of the same arm on the same task, on the model and
+  profile the series pins — this page's own bound is 1 207 509 against 607 603 tokens on one task —
+  because an effect smaller than that spread is not one a reader can see.
+- **The archives that make any of it checkable.** The tree as it stood at each read, or the capture
+  taken at that instant; without one, an off-line replay of the series can only state a lower bound
+  (#190).
+
+The chain stood at its first stage when this run ended, and reached the delivery stage only outside a
+series (#138). A run that observes a delivery **during** the series, on an entry whose provenance is
+a read of that same series, is the first whose cost difference would be evidence about Code Memory;
+until one exists, the figures above stay what they were measured as.
 
 ## What this is
 
@@ -240,7 +272,7 @@ A real, paid, end-to-end run of the lane: the official image, the real CLI, a na
 per conversation, the answer-key guard, the official grader, and twenty conversations for
 under a dollar. It is the evidence the matrix row was waiting for, and it found two defects
 the offline tests could not (`#168`: the project env's `-e` flags reaching the CLI's argv, and
-the Knowledge fold refusing a container-recorded session origin, ADR-0008).
+the Code Memory fold refusing a container-recorded session origin, ADR-0008).
 
 ## What this is not
 
@@ -255,7 +287,7 @@ the Knowledge fold refusing a container-recorded session origin, ADR-0008).
 ## Reproducing it
 
 ```bash
-cd /Users/damien/Documents/TokenEconomizer
+cd <this checkout>
 export MISTRAL_API_KEY="$(security find-generic-password -s ai.mistral.vibe -a MISTRAL_API_KEY -w)"
 env PYTHONPATH=experiments:. \
   VIBE_BIN=<linux tree>/bin/vibe \
@@ -263,7 +295,7 @@ env PYTHONPATH=experiments:. \
   TE_SWEBENCH_REPO=<site-packages of swebench 3.0.0> \
   TE_SWEBENCH_MAX_CPUS=8 \
   .venv/bin/python -m te_harness.four_arm_qualification \
-  --repo django/django --tasks 10 --seed 0 --arm baseline --arm knowledge-only \
+  --repo django/django --tasks 10 --seed 0 --arm baseline --arm code-memory-only \
   --cycles 1 --development --agent vibe --runner te_harness.vibe_swebench:make_runner \
   --model deepseek-v4-1-flash-1017 \
   --state-root <state> --results-root <results> \
@@ -279,20 +311,22 @@ overwritten by a pass that never reached the daemon.
 
 This page adds no run output to the repository: no transcript, no row, no stream, and no table
 derived from one. The repository keeps those out of git (`.gitignore`), and the exception list is
-exhaustive — the paper's headline results in `README.md`, the three run outputs re-included by name
-(the December 6 fixture and the two `refusals-113/` streams, each with its reason beside the `!`
-line), the two `docs/benchmark/` artifacts versioned as references and derived tables instead of
-content (`vibe-20261206/manifest.json`, `te-workload-136/consolidation.json`), and the one
-committed `qualification-159` pair.
+exhaustive -- the paper's headline results in `README.md`, the run outputs of
+`docs/benchmark/refusals-113/` and `experiments/tests/fixtures/` re-included by name (the
+December 6 fixture and the two `refusals-113/` streams, each with its reason beside the `!` line),
+the committed `qualification-159` pair, and the `xarray-window-174` selection-and-preflight pair.
+`docs/benchmark/vibe-20261206/manifest.json` is an exception of a different kind, versioned as
+references and derived tables instead of content; `CLAUDE.md` states all of it and is the list this
+section does not restate.
 
-A page is a report, not a run output, and this one says where each figure came from. The two tables
+A page is a report, not a run output, and this one says where each figure came from. The tables
 above are the **paid run's**, read from rows that stay outside git: this page is their record, which
-is the reason it exists and the reason it is not a re-inclusion. The figures in "What was diagnosed
-afterwards" — `last_propose` 4 then 9, `opt_tokens` 12 971, the store's 0 → 82 events, the tool-call
-histogram — are read from the **re-run's** outputs, which also stay outside git and which no
-committed document reproduces: they are the diagnosis's evidence, each one next to the defect it
-located, not a figure a reader recomputes from this tree. Everything else quoted above is either an
-attested counter of the issues it cites or a figure the
+is the reason it exists and the reason it is not a re-inclusion. The figures in "What the arm could
+read, and what it could capture" -- `last_propose` 4 then 9, the 12 971 proposer tokens, the
+store's 0 -> 82 events, the tool-call histogram -- are read from the **re-run's** outputs, which
+also stay outside git and which no committed document reproduces: they are the diagnosis's
+evidence, each one next to the defect it located, not a figure a reader recomputes from this tree.
+Everything else quoted above is either an attested counter of the issues it cites or a figure the
 [#190 page](readtime-captures-190/README.md) publishes with its own provenance and limits.
 
 ## The chain, proven through the lane rather than around it (#174)
@@ -303,7 +337,7 @@ lane actually uses. That is now the shape of the proof
 (`experiments/tests/test_delivery_174.py`), and it is still not a measurement of effect:
 
 - the lane's entry point builds the runner (`te_harness.vibe_swebench:make_runner`);
-- the relay is the one that lane registers — a TCP `KnowledgeChannel` in the Vibe home's
+- the relay is the one that lane registers -- a TCP `CodeMemoryChannel` in the Vibe home's
   `hooks.toml`, `type = "post_tool"`, with a command string that this test executes as the CLI
   would, payload on stdin, block on stdout;
 - the block is produced at the instant the result is presented (`capture.record`), folded by the
@@ -314,21 +348,6 @@ lane actually uses. That is now the shape of the proof
 
 What it establishes is that the delivery half of the chain is wired on the lane this run used, and
 that the earlier failure was "nothing admitted", not "nothing deliverable". What it does not
-establish is unchanged: a proposer's quality, a saving, or an effect.
-
-## The development window this run's successor uses (#174)
-
-The next series on this lane is frozen before any paid call: `pydata/xarray` positions 12 to 21 of
-the TE manifest, in that order, two paired arms (`baseline`, `knowledge-only`), seed 0, protocol
-`historical-no-plugin`, one conversation per task without retry, cadence five with no forced first
-cycle, and each arm in its own cell from an EMPTY stock
-(`experiments/te_harness/development_window.py`). It runs in `--development`, so its rows are filed
-under `<arm>--development` with `qualification=development` and no aggregate can hold them as a
-campaign row; its preflight asks `docker image inspect` (which never pulls) and writes nothing under
-the state root, which is what `four_arm_qualification.main`'s #184 note now guarantees. The window
-is checked against the manifest by name: a substituted task and a reordered window are different
-refusals, because a series whose later task is not later measures nothing.
-
-None of this touches the −19.4 %: it is a different corpus, a different lane arm and a development
-run. What a series on this window could show is whether an entry admitted from one task's read is
-delivered on a later one — the evidence chain above, per task, which this run had no way to state.
+establish is unchanged: a proposer's quality, a saving, or an effect. The window the next series
+runs on is frozen in [`xarray-window-174/`](xarray-window-174/README.md), and its preflight spends
+nothing.

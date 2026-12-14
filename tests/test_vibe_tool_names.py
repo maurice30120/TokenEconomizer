@@ -4,7 +4,7 @@ Vibe spells its own tools with a `file_system.` namespace, and two of the writes
 unknown to the mechanisms: `search_replace` (1 181 calls on the sessions measured here) and
 `write_file` (351). The argument shapes below are the ones a native session emits -- `file_path`
 for `edit` and `search_replace`, `path` for `write_file` -- so the keys are the measured ones,
-not a guess. Left unread, a Vibe fold showed 0 commands and 0 edited files, and the Knowledge
+not a guess. Left unread, a Vibe fold showed 0 commands and 0 edited files, and the Code Memory
 arm billed a proposer that grounded nothing.
 """
 from fixtures import write_claude_transcript

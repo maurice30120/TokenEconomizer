@@ -4,7 +4,7 @@ Status: accepted, 9 December 2026; revised 11 December 2026 (#154/#155 — see "
 
 The native plugin retains its default cadence of three finished conversations. The
 historical benchmark harness retains five tasks for each learning arm in the standard
-four-arm comparison. Both Micro-skills and Knowledge use the shared proposer; baseline
+four-arm comparison. Both Micro-skills and Code Memory use the shared proposer; baseline
 does not propose. This supersedes the earlier requirement in #137 to harmonize the
 product and benchmark at five finished conversations.
 
@@ -32,7 +32,7 @@ suppress hooks or add a competing counter or proposer to force a task-based sche
 This decision does not authorize changes to digest, evidence, admission or locking.
 
 Profiles outside the standard comparison remain unchanged in #137, including Codex
-`envfacts+distiller` at ten. Configuration defaults such as `KnowledgeConfig` at three
+`envfacts+distiller` at ten. Configuration defaults such as `CodeMemoryConfig` at three
 must be distinguished from the effective settings of the compared arms; silent profile
 substitution must be rejected.
 
@@ -46,20 +46,20 @@ retry rule and every counting unit of a usage that does not select this protocol
 
 1. **The comparison no longer runs the plugin on the agent's lane.** The benchmark orchestrates
    the mechanisms through `experiments/scripts/run_experiment.py`, `te_bench/facade.py` and
-   `te_bench/knowledge_stage.py`: the Micro-skills prefix at the start of the conversation,
-   Knowledge after a relevant tool call through the harness relay (`knowledge_after_tool`, the
-   relay of `te_bench/knowledge_channel.py`), and the product's own selection, capture,
+   `te_bench/code_memory_stage.py`: the Micro-skills prefix at the start of the conversation,
+   Code Memory after a relevant tool call through the harness relay (`code_memory_after_tool`,
+   the relay of `te_bench/code_memory_channel.py`), and the product's own selection, capture,
    contracts, admission and proposer underneath. That relay has one implementation and two
    addresses, chosen by the lane: a unix socket where the agent shares the host's filesystem,
    and a loopback TCP port behind the runtime's host alias where it runs in a task container --
    a unix socket bind-mounted into a container carries the path and not the socket, and every
    call comes back `{}`. In the container case the harness also copies the task's tree out and
-   attests that copy as the attempt's root, because Knowledge verifies a proof against real
+   attests that copy as the attempt's root, because Code Memory verifies a proof against real
    bytes and `/testbed` is not a path the driver can open. The plugin is neither installed nor
    activated in the agent's container. It follows that "the Docker integration" no longer names
    the comparison: Docker isolates the agent, the repository and the evaluation, and nothing
    else learns there. The protocol is **selected by name** (`--benchmark-protocol
-   historical-no-plugin`), never inferred from an arm name: `baseline` and `knowledge-only` are
+   historical-no-plugin`), never inferred from an arm name: `baseline` and `code-memory-only` are
    also warm-stock and paired-run arms, and those keep the rules this revision does not touch.
    The absence of the plugin is a **prerequisite of the lane, attested in the qualification
    matrix with its evidence** -- not an exemption from #148, and not a qualification of its own.
@@ -88,7 +88,7 @@ retry rule and every counting unit of a usage that does not select this protocol
    the comparison. A lane with two learners is not a comparison of one.
 
 What this revision does **not** decide: that the two paths are equivalent. Parity of the
-components is pinned on controlled traces (`experiments/tests/test_knowledge_parity.py`,
+components is pinned on controlled traces (`experiments/tests/test_code_memory_parity.py`,
 #74) and the free parity of the native plugin against the harness is #156's own ticket. The
 cadence stays 5 tasks for the three learning arms and the product default stays 3 finished
 conversations; this revision changes neither number.

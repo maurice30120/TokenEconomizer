@@ -21,11 +21,11 @@ import pytest
 
 import manifest_vibe_corpus as corpus_manifest
 import replay_vibe_digest as replay
-from tokeneconomizer.knowledge.digest import BUDGET, session_unit, unit_chars
+from tokeneconomizer.code_memory.digest import BUDGET, session_unit, unit_chars
 
 
 class _StubStage:
-    """The slice of the Knowledge stage `measures` reads: its admitted facts."""
+    """The slice of the Code Memory stage `measures` reads: its admitted facts."""
 
     facts = {}
 
@@ -170,9 +170,9 @@ def test_measures_compute_ranking_signals_from_pre_retention_pressure(tmp_path):
 
 
 def test_a_manifest_loads_the_cell_without_walking_a_directory(tree):
-    """The Knowledge cell's three tasks fold from the manifest, in recorded order.
+    """The Code Memory cell's three tasks fold from the manifest, in recorded order.
 
-    The baseline arm is in the same document and is not folded: it installs no Knowledge
+    The baseline arm is in the same document and is not folded: it installs no Code Memory
     channel, so it has no series and no cadence to advance.
     """
     manifest = corpus_manifest.build([corpus_manifest.run(tree, "reference",
@@ -180,7 +180,7 @@ def test_a_manifest_loads_the_cell_without_walking_a_directory(tree):
     stage, units, cycles, key, corpus = replay.replay_manifest(manifest, str(tree))
     assert key == "calculator--c71ee411"
     assert corpus["state"].endswith("calculator--c71ee411.json")
-    assert corpus["cell"] == "knowledge-only/calculator_s0"
+    assert corpus["cell"] == "code-memory-only/calculator_s0"
     assert [cycle["task"] for cycle in cycles] == ["task-1", "task-2", "task-3"]
     assert len(units) == 3
     # Two roots were released after the run and one survives: the replay says which.
@@ -202,7 +202,7 @@ def test_manifest_replay_rejects_modified_inputs_before_folding(tree, monkeypatc
     manifest = corpus_manifest.build([corpus_manifest.run(tree, "reference")])
     doc = manifest["runs"][0]
     cell = next(cell for cell in doc["cells"] if cell["series"])
-    line = next(line for line in doc["lines"] if line["arm"] == "knowledge-only")
+    line = next(line for line in doc["lines"] if line["arm"] == "code-memory-only")
     reference = {"calls": doc["ledger"]["calls"],
                  "transcript": line["attempts"][0]["transcript"],
                  "state": cell["state"]}[artifact]
@@ -264,7 +264,7 @@ def test_the_manifest_input_is_a_single_document_not_a_second_directory_walk(tmp
     assert report["provenance"]["run"] == "replay-20261206"
     assert report["provenance"]["role"] == "reference"
     assert report["provenance"]["attempts"] == 3
-    assert report["provenance"]["folded_cell"] == "knowledge-only/calculator_s0"
+    assert report["provenance"]["folded_cell"] == "code-memory-only/calculator_s0"
     # One provenance key, not two spellings of the same dict.
     assert "manifest" not in report and "provenance" in report
     # One root survived the run and two were released: the manifest's attempt-relative
@@ -325,7 +325,7 @@ def test_the_run_to_fold_can_be_named_when_a_manifest_attests_several(tmp_path, 
     manifest = corpus_manifest.build([
         corpus_manifest.run(tree, "reference", id="replay-20261206"),
         corpus_manifest.run(diagnostic, "diagnostic", id="vibe-full-20261206")])
-    # Only the reference run attests a Knowledge series, so it is found without --run...
+    # Only the reference run attests a Code Memory series, so it is found without --run...
     corpus = replay.manifest_corpus(manifest, str(tree))
     assert corpus["run"] == "replay-20261206"
     # ...and asking for a run the document does not attest is refused, not defaulted.

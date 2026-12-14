@@ -182,57 +182,57 @@ def test_another_session_s_flag_does_not_satisfy_this_one(tmp_path):
     assert _session(tmp_path).arrivals("s-other")["session"] is True
 
 
-# -- the Knowledge fold's own outcome ---------------------------------------------------------
-# `fold_locked` keeps going when Knowledge cannot: it records `{"error": "knowledge fold
+# -- the Code Memory fold's own outcome ---------------------------------------------------------
+# `fold_locked` keeps going when Code Memory cannot: it records `{"error": "code_memory fold
 # failed"}` on the session's ledger row, and the shared proposer records
-# `counts.knowledge.error` when its own save failed. A session that legitimately proposed and
-# admitted nothing is NOT an error, and a baseline row carries no Knowledge at all.
-def _knowledge_fold(row):
-    from te_harness.docker_native.export import knowledge_fold
-    return knowledge_fold(row)
+# `counts.code_memory.error` when its own save failed. A session that legitimately proposed and
+# admitted nothing is NOT an error, and a baseline row carries no Code Memory at all.
+def _code_memory_fold(row):
+    from te_harness.docker_native.export import code_memory_fold
+    return code_memory_fold(row)
 
 
-def test_a_knowledge_fold_error_is_not_a_completed_fold():
-    """The Knowledge step's exception is on the row, and the session is folded regardless."""
-    state = _knowledge_fold({"kind": "session", "knowledge": {"error": "knowledge fold failed"},
+def test_a_code_memory_fold_error_is_not_a_completed_fold():
+    """The Code Memory step's exception is on the row, and the session is folded regardless."""
+    state = _code_memory_fold({"kind": "session", "code_memory": {"error": "code_memory fold failed"},
                              "injection": {"optimizer_tokens": 0.0}})
-    assert state["error"] == "knowledge fold failed", state
+    assert state["error"] == "code_memory fold failed", state
     assert state["proposed"] is None and state["admitted"] is None, state
 
 
-def test_a_proposal_the_shared_tick_could_not_save_is_a_knowledge_error():
-    """The second internal failure: the tick ran, and its Knowledge half was not saved."""
-    state = _knowledge_fold({
-        "kind": "session", "knowledge": {"optimizer_tokens": 0.0},
+def test_a_proposal_the_shared_tick_could_not_save_is_a_code_memory_error():
+    """The second internal failure: the tick ran, and its Code Memory half was not saved."""
+    state = _code_memory_fold({
+        "kind": "session", "code_memory": {"optimizer_tokens": 0.0},
         "injection": {"optimizer_tokens": 12.5, "shared_proposals": {
             "native": {"proposed": 1, "admitted": 1, "dropped_by_cap": 0, "rejected": {}},
-            "knowledge": {"proposed": 2, "admitted": 0, "dropped_by_cap": 0, "rejected": {},
+            "code_memory": {"proposed": 2, "admitted": 0, "dropped_by_cap": 0, "rejected": {},
                           "error": "proposal not saved"}}}})
     assert state["error"] == "proposal not saved", state
     assert state["proposed"] == 2 and state["admitted"] == 0, state
 
 
 def test_a_complete_fold_with_no_proposal_or_admission_is_not_an_error():
-    """A legitimate session: Knowledge folded it and proposed nothing. That is not a failure."""
-    state = _knowledge_fold({
-        "kind": "session", "knowledge": {"optimizer_tokens": 0.0},
+    """A legitimate session: Code Memory folded it and proposed nothing. That is not a failure."""
+    state = _code_memory_fold({
+        "kind": "session", "code_memory": {"optimizer_tokens": 0.0},
         "injection": {"optimizer_tokens": 0.0, "rendered_chars": 0, "shared_proposals": {
             "native": {"proposed": 0, "admitted": 0, "dropped_by_cap": 0, "rejected": {}},
-            "knowledge": {"proposed": 0, "admitted": 0, "dropped_by_cap": 0, "rejected": {}}}}})
+            "code_memory": {"proposed": 0, "admitted": 0, "dropped_by_cap": 0, "rejected": {}}}}})
     assert state["error"] is None, state
     assert state["proposed"] == 0 and state["admitted"] == 0, state
 
 
-def test_the_baseline_row_gains_no_knowledge_claim():
-    """The product leaves the key off when Knowledge folded nothing; so does this reader."""
-    assert _knowledge_fold({"kind": "session", "input_tokens": 1200, "output_tokens": 300}) is None
-    assert _knowledge_fold({"kind": "session",
+def test_the_baseline_row_gains_no_code_memory_claim():
+    """The product leaves the key off when Code Memory folded nothing; so does this reader."""
+    assert _code_memory_fold({"kind": "session", "input_tokens": 1200, "output_tokens": 300}) is None
+    assert _code_memory_fold({"kind": "session",
                             "injection": {"optimizer_tokens": 0.0, "rendered_chars": 120}}) is None
-    assert _knowledge_fold({}) is None
-    assert _knowledge_fold(None) is None
+    assert _code_memory_fold({}) is None
+    assert _code_memory_fold(None) is None
 
 
-def test_the_export_states_the_knowledge_fold_it_read(tmp_path):
+def test_the_export_states_the_code_memory_fold_it_read(tmp_path):
     """The attestation's own view: one arm's row names the error, the other's names nothing."""
     from te_harness.docker_native import Export
 
@@ -241,49 +241,49 @@ def test_the_export_states_the_knowledge_fold_it_read(tmp_path):
     export = Export(_pins(), run_dir, SESSION, state=os.path.join(run_dir, "state"))
 
     baseline = export.as_dict()
-    assert "knowledge_fold" not in baseline, baseline.get("knowledge_fold")
+    assert "code_memory_fold" not in baseline, baseline.get("code_memory_fold")
 
     os.remove(os.path.join(_home(run_dir), "ledger.jsonl"))
-    _ledger_row(run_dir, knowledge={"error": "knowledge fold failed"},
+    _ledger_row(run_dir, code_memory={"error": "code_memory fold failed"},
                 injection={"optimizer_tokens": 0.0})
-    errored = export.as_dict()["knowledge_fold"]
-    assert errored["error"] == "knowledge fold failed", errored
+    errored = export.as_dict()["code_memory_fold"]
+    assert errored["error"] == "code_memory fold failed", errored
 
 
 # -- the benchmark's own verdict -------------------------------------------------------------
-# A folded session is not a Knowledge that learned. The arm document states the Knowledge
+# A folded session is not a Code Memory that learned. The arm document states the Code Memory
 # fold's own outcome per conversation, and the report refuses to be written as a learning
 # proof while one of them failed inside.
-def _arm_document(knowledge_fold=None, delivered=True):
-    """The smallest arm document `require_attested` can judge, for the Knowledge-fold rule."""
-    return {"arms": {"knowledge-only": {
-        "configuration": {"effective": {"knowledge": True, "microskills": "off"}},
+def _arm_document(code_memory_fold=None, delivered=True):
+    """The smallest arm document `require_attested` can judge, for the Code Memory-fold rule."""
+    return {"arms": {"code-memory-only": {
+        "configuration": {"effective": {"code_memory": True, "microskills": "off"}},
         "trace": {"sessions": [{"label": "01"}]},
-        "expected_delivery": ["knowledge"],
-        "delivered": {"facts": False, "knowledge": delivered},
+        "expected_delivery": ["code_memory"],
+        "delivered": {"facts": False, "code_memory": delivered},
         "cost": {"basis": {"paid_measurement": False}},
-        "knowledge_fold": knowledge_fold or {},
+        "code_memory_fold": code_memory_fold or {},
     }}}
 
 
-def test_the_arm_states_which_conversations_folded_knowledge_in_error():
-    """Per arm: how many conversations folded Knowledge, and which of them failed inside."""
+def test_the_arm_states_which_conversations_folded_code_memory_in_error():
+    """Per arm: how many conversations folded Code Memory, and which of them failed inside."""
     from te_harness.docker_native import arms as arms_mod
 
-    run = arms_mod.ArmRun("knowledge-only", None)
-    state = run.knowledge_fold([
-        {"label": "01", "save": {"knowledge": {"optimizer_tokens": 0.0},
-                                 "injection": {"shared_proposals": {"knowledge": {
+    run = arms_mod.ArmRun("code-memory-only", None)
+    state = run.code_memory_fold([
+        {"label": "01", "save": {"code_memory": {"optimizer_tokens": 0.0},
+                                 "injection": {"shared_proposals": {"code_memory": {
                                      "proposed": 0, "admitted": 0}}}}},
-        {"label": "02", "save": {"knowledge": {"error": "knowledge fold failed"}}},
+        {"label": "02", "save": {"code_memory": {"error": "code_memory fold failed"}}},
         {"label": "03", "save": {"input_tokens": 10, "output_tokens": 2}},
     ])
     assert state["sessions"] == 2, state
-    assert state["errors"] == [{"label": "02", "error": "knowledge fold failed"}], state
+    assert state["errors"] == [{"label": "02", "error": "code_memory fold failed"}], state
     assert state["proposed"] == 0 and state["admitted"] == 0, state
 
 
-def test_an_errored_knowledge_fold_is_written_and_carried_by_the_verdict():
+def test_an_errored_code_memory_fold_is_written_and_carried_by_the_verdict():
     """AC3, and #152's own words: keep the native fallback, let the VERDICT report the error.
 
     `require_attested` gates what an arm cannot prove (no configuration, no trace, no expected
@@ -295,21 +295,21 @@ def test_an_errored_knowledge_fold_is_written_and_carried_by_the_verdict():
     from te_harness.docker_native.arms import ArmRun, _fold_verdict, require_attested
 
     errored = {"sessions": 2, "proposed": 0, "admitted": 0,
-               "errors": [{"label": "02", "error": "knowledge fold failed"}]}
+               "errors": [{"label": "02", "error": "code_memory fold failed"}]}
     document = _arm_document(errored)
     assert require_attested(document) is True, "the report is written, and the verdict speaks"
     verdict = _fold_verdict(errored)
-    assert verdict["code"] == "knowledge-fold-error", verdict
+    assert verdict["code"] == "code-memory-fold-error", verdict
     # The arm's own document carries it: read from the ledger rows, not from the caller's dict.
-    run = ArmRun("knowledge-only", None)
-    arm = run.knowledge_fold([
-        {"label": "01", "save": {"knowledge": {"optimizer_tokens": 0.0}}},
-        {"label": "02", "save": {"knowledge": {"error": "knowledge fold failed"}}},
+    run = ArmRun("code-memory-only", None)
+    arm = run.code_memory_fold([
+        {"label": "01", "save": {"code_memory": {"optimizer_tokens": 0.0}}},
+        {"label": "02", "save": {"code_memory": {"error": "code_memory fold failed"}}},
     ])
     assert arm["verdict"] == verdict, arm["verdict"]
     assert verdict["learning_evidence"] is False
     assert verdict["outcome"] == "error", verdict
-    assert "02" in verdict["detail"] and "knowledge fold failed" in verdict["detail"], verdict
+    assert "02" in verdict["detail"] and "code_memory fold failed" in verdict["detail"], verdict
 
 
 def test_a_fold_that_completed_with_nothing_to_propose_is_not_an_error_either():
@@ -318,22 +318,22 @@ def test_a_fold_that_completed_with_nothing_to_propose_is_not_an_error_either():
 
     silent = _fold_verdict({"sessions": 2, "proposed": 0, "admitted": 0, "errors": []})
     failed = _fold_verdict({"sessions": 2, "proposed": 0, "admitted": 0,
-                            "errors": [{"label": "02", "error": "knowledge fold failed"}]})
-    assert silent["code"] == "knowledge-fold-complete-no-proposal", silent
-    assert failed["code"] == "knowledge-fold-error", failed
+                            "errors": [{"label": "02", "error": "code_memory fold failed"}]})
+    assert silent["code"] == "code-memory-fold-complete-no-proposal", silent
+    assert failed["code"] == "code-memory-fold-error", failed
     assert silent["code"] != failed["code"]
     assert silent["learning_evidence"] is False and failed["learning_evidence"] is False
     completed = _fold_verdict({"sessions": 2, "proposed": 4, "admitted": 1, "errors": []})
-    assert completed["code"] == "knowledge-fold-complete", completed
+    assert completed["code"] == "code-memory-fold-complete", completed
     assert completed["learning_evidence"] is True
 
 
-def test_an_arm_that_folded_no_knowledge_at_all_gains_no_claim():
+def test_an_arm_that_folded_no_code_memory_at_all_gains_no_claim():
     """The baseline's verdict: nothing folded, so nothing is claimed and nothing is wrong."""
     from te_harness.docker_native.arms import _fold_verdict
 
     verdict = _fold_verdict({"sessions": 0, "proposed": None, "admitted": None, "errors": []})
-    assert verdict["code"] == "knowledge-fold-absent", verdict
+    assert verdict["code"] == "code-memory-fold-absent", verdict
     assert verdict["learning_evidence"] is False
 
 
@@ -346,26 +346,26 @@ def test_a_complete_fold_without_admission_is_still_attestable():
 
 
 def test_the_baseline_arm_is_judged_exactly_as_before():
-    """AC3: an arm with no Knowledge fold at all gains no claim and no error."""
+    """AC3: an arm with no Code Memory fold at all gains no claim and no error."""
     from te_harness.docker_native.arms import require_attested
 
     document = _arm_document({"sessions": 0, "proposed": None, "admitted": None, "errors": []})
     assert require_attested(document) is True
-    document["arms"]["knowledge-only"]["knowledge_fold"] = None
+    document["arms"]["code-memory-only"]["code_memory_fold"] = None
     assert require_attested(document) is True
 
 
-def test_the_rendering_states_the_knowledge_fold_and_names_an_error():
+def test_the_rendering_states_the_code_memory_fold_and_names_an_error():
     """What a reader of the report sees: the fold's outcome, and an error named as such."""
     from te_harness.docker_native.arms import render
 
     clean = render(_arm_document({"sessions": 2, "proposed": 4, "admitted": 1, "errors": []}))
-    assert "**Knowledge fold**" in clean and "0 in error" in clean, clean[-800:]
+    assert "**Code Memory fold**" in clean and "0 in error" in clean, clean[-800:]
     assert "admitted 1 of 4 proposed" in clean, clean[-800:]
     errored = render(_arm_document({"sessions": 2, "proposed": 0, "admitted": 0, "errors": [
-        {"label": "02", "error": "knowledge fold failed"}]}))
+        {"label": "02", "error": "code_memory fold failed"}]}))
     assert "1 in error" in errored, errored[-800:]
-    assert "02: knowledge fold failed" in errored, errored[-800:]
+    assert "02: code_memory fold failed" in errored, errored[-800:]
     assert "NOT learning evidence" in errored, errored[-800:]
 
 
@@ -373,8 +373,8 @@ def test_the_run_book_documents_the_proof_and_what_it_cannot_show():
     """AC4: the proof and its limits are in the benchmark's run book, not only in the code.
 
     A reader of `experiments/README.md` has to be able to see which record the barrier waits for,
-    that it is a file rather than a process, that a folded session is not a learned Knowledge, and
-    that an errored Knowledge fold is reported rather than counted as learning.
+    that it is a file rather than a process, that a folded session is not a learned Code Memory, and
+    that an errored Code Memory fold is reported rather than counted as learning.
     """
     readme = os.path.join(_EXPERIMENTS, "README.md")
     with open(readme, encoding="utf-8") as stream:
@@ -383,5 +383,5 @@ def test_the_run_book_documents_the_proof_and_what_it_cannot_show():
     assert "sessions/<session_id>.json` carrying `folded: true" in text, readme
     for limit in ("It is a file, not a process", "It proves finalisation, not learning",
                   "A fold that dies inside the window is a refusal, not a pass",
-                  "is reported, and is not learning evidence", "knowledge-fold-error"):
+                  "is reported, and is not learning evidence", "code-memory-fold-error"):
         assert limit in text, (limit, readme)

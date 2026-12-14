@@ -26,15 +26,15 @@ never a harness-side approximation.
 
 | #156's criterion | Where it is asserted | Verdict |
 | --- | --- | --- |
-| **Selection / admission** — the facts learned, their proofs and provenance | `test_knowledge_parity.py::test_the_learned_state_is_the_products_own_and_its_proofs_verify` | asserted |
-| **Contract** — the block handed to the agent for a given call | `test_knowledge_parity.py::test_the_knowledge_arm_delivers_the_products_own_selection` (byte-for-byte against `Knowledge.selection`) | asserted |
-| **Prompts** — what the paid call is asked, per arm | `test_the_injection_arms_prompt_is_the_products_own_prompt_for_that_state`, `test_the_knowledge_arms_prompt_is_the_products_own_knowledge_prompt` | asserted |
+| **Selection / admission** — the facts learned, their proofs and provenance | `test_code_memory_parity.py::test_the_learned_state_is_the_products_own_and_its_proofs_verify` | asserted |
+| **Contract** — the block handed to the agent for a given call | `test_code_memory_parity.py::test_the_code_memory_arm_delivers_the_products_own_selection` (byte-for-byte against `CodeMemory.selection`) | asserted |
+| **Prompts** — what the paid call is asked, per arm | `test_the_injection_arms_prompt_is_the_products_own_prompt_for_that_state`, `test_the_code_memory_arms_prompt_is_the_products_own_code_memory_prompt` | asserted |
 | **Costs** — one tick, charged once, never as free | `test_the_shared_call_is_counted_once_and_never_as_free` | asserted |
 | **Unknown cost** — a failed side call | `test_a_failed_shared_call_is_reported_not_recorded_as_a_free_one` (`kind: failed`, `tokens: null`) | asserted |
 | **Effective delivery vs legitimate absence vs dead channel** | `test_parity_156.py` (three tests) | asserted, harness side |
-| **`knowledge=off`** — no call, no state, no field | `test_a_knowledge_off_arm_makes_no_call_delivers_nothing_and_writes_no_state` | asserted |
-| **Native lifecycle** — `fold_session` + `hook.run` over the same transcript, the same proposer answer and the same tool call | `test_plugin_lifecycle_parity.py` (4 tests) | asserted |
-| **Cadence** — 5 finished conversations per tick on the benchmark, 3 as the product default | `mechanism_arms.PROPOSE_EVERY` / `KNOWLEDGE`, and ADR-0006's revision | declared divergence, **and see §3** |
+| **`code_memory=off`** — no call, no state, no field | `test_a_code_memory_off_arm_makes_no_call_delivers_nothing_and_writes_no_state` | asserted |
+| **Native lifecycle** — `fold_session` + `hook.run` over the same transcript, the same proposer answer and the same tool call | `test_plugin_lifecycle_parity.py` (4 tests: same admitted contract, same delivered text, a naming-nothing call, two isolated state roots) | asserted |
+| **Cadence** — 5 finished conversations per tick on the benchmark, 3 as the product default | `mechanism_arms.PROPOSE_EVERY` / `CODE_MEMORY`, and ADR-0006's revision | declared divergence, **and see §3** |
 | **Captures** — what the two paths store from a tool call | harness side only (`attest_attempt`, ADR-0005) | **superseded by §2** |
 | **Isolated state and resume** | `docker_native.series` (container lanes) | **superseded by §5** |
 
@@ -44,14 +44,14 @@ The ticket names three cases that a report can easily collapse into one empty bl
 three distinct facts:
 
 - **legitimate absence** — the relay was asked once and answered `""`:
-  `knowledge_after_tool_calls == 1`, `knowledge_injected_chars == 0`;
+  `code_memory_after_tool_calls == 1`, `code_memory_injected_chars == 0`;
 - **dead channel** — the agent never fired the hook the lane armed:
-  `knowledge_after_tool_calls == 0`, and the fold still runs over the task's transcript;
+  `code_memory_after_tool_calls == 0`, and the fold still runs over the task's transcript;
 - **unknown cost** — the proposer's side call raised: `shared_proposer.kind == "failed"` and
   `tokens is None`, never `0.0`.
 
 A refused launch is a fourth case and lives elsewhere: a runner that does not name the relay is
-refused before the first task (`te_bench/comparative.py`, code `no-knowledge-relay`).
+refused before the first task (`te_bench/comparative.py`, code `no-code-memory-relay`).
 
 ## 2. The captures, compared directly on the same read
 
@@ -60,8 +60,8 @@ versions, **including the observations actually retained and their references**.
 
 `test_parity_156_captures.py` (5 tests). One tool result — a **partial** read of one file, the
 one case a capture exists for — is handed to both seams: `plugin.controller.handle` →
-`knowledge.capture.record`, at the instant the result returns, and
-`te_bench.knowledge_stage.KnowledgeStage.record_capture`, keyed by the attested attempt. The
+`code_memory.capture.record`, at the instant the result returns, and
+`te_bench.code_memory_stage.CodeMemoryStage.record_capture`, keyed by the attested attempt. The
 same conversation (`src/math.js`, `startLine=1`, `numLines=3`, `totalLines=8`) is then folded on
 both sides.
 
@@ -103,15 +103,15 @@ answer on both paths, and one candidate citing `calculator-1/0.0` with the symbo
 | Compared | The measurement | Result |
 | --- | --- | --- |
 | **Triggers** | the conversations whose fold paid a call | `calculator-4` and `calculator-9` on **both** paths — the product's own rule (`now - last_propose >= cadence`, `last_propose` starting at `-1`), so two effective cycles and **no cycle on the first conversation**: the test sets the cadence and forces nothing |
-| **Proposer inputs** | the Knowledge half of the one shared prompt (`SharedProposer`), byte for byte | equal on both cycles once each path's own series name and the id admission minted are replaced by a placeholder — and those two are the only things that differ |
-| **Admissions / refusals** | the shared proposer's per-kind counts | `knowledge: {proposed: 1, admitted: 1}` then `{proposed: 1, admitted: 0, rejected: {'out-of-digest': 1}}`, identical on both paths — the second cycle refuses the same candidate for the same reason, because the digest keeps only its eight newest sessions |
+| **Proposer inputs** | the Code Memory half of the one shared prompt (`SharedProposer`), byte for byte | equal on both cycles once each path's own series name and the id admission minted are replaced by a placeholder — and those two are the only things that differ |
+| **Admissions / refusals** | the shared proposer's per-kind counts | `code_memory: {proposed: 1, admitted: 1}` then `{proposed: 1, admitted: 0, rejected: {'out-of-digest': 1}}`, identical on both paths — the second cycle refuses the same candidate for the same reason, because the digest keeps only its eight newest sessions |
 | **Contracts and proofs** | `spec["proof"]` and `spec["provenance"]` of the admitted entry | equal, and each proven in **its own** tree (`verify_proof` on the plugin's checkout and on the arm's task tree); the provenance names the same path, session and symbol |
 | **State** | the digest, by ref | the same eight refs `calculator-5/0.0` … `calculator-12/0.0`, one unit per finished conversation, and one fact after twelve conversations: **no double learning** |
-| **Delivered text** | the block each conversation's read was given | identical on all twelve: `""` four times, then the **same 182-character card** eight times, opening on the product's own header |
-| **The shared proposer's accounting** | the fold's own charge, both sides | 7.0 + 7.0 = 14.0, charged once per tick, to the fold that paid it: the plugin's `injection.optimizer_tokens` and the arm's task `optimizer_tokens`, with Knowledge's own row at `0.0` on both sides and `shared_proposer.kind == "shared"` twice on the arm |
+| **Delivered text** | the block each conversation's read was given | identical on all twelve: `""` four times, then the **same 186-character card** eight times, opening on the product's own header |
+| **The shared proposer's accounting** | the fold's own charge, both sides | 7.0 + 7.0 = 14.0, charged once per tick, to the fold that paid it: the plugin's `injection.optimizer_tokens` and the arm's task `optimizer_tokens`, with Code Memory's own row at `0.0` on both sides and `shared_proposer.kind == "shared"` twice on the arm |
 
 The two shipped numbers are asserted where the test sets its own: `InjectionConfig().propose_every
-== 5` (the benchmark reference), `KnowledgeConfig().propose_every == 3` (the product default),
+== 5` (the benchmark reference), `CodeMemoryConfig().propose_every == 3` (the product default),
 `plugin.config` `microskills_propose_every == 3`, `mechanism_arms.PROPOSE_EVERY == 5`.
 
 ## 4. The resume, at the boundary that matters
@@ -146,9 +146,9 @@ because its fold is event-triggered, and the arm's driver knows which task it is
 | Item | Verdict | Why, and what would produce it |
 | --- | --- | --- |
 | **The transport** | not comparable | the historical block reaches the agent through each CLI's own hook and the harness relay (unix socket on a host lane, loopback TCP behind `host.docker.internal` on a container lane); the plugin delivers in-process. Equivalence is claimed for inputs, state and delivered text only. |
-| **The stored id** | legitimate difference | admission mints a fresh uuid4 per admission (`knowledge.distiller._admit_knowledge`), so no two admissions share one; the comparable identity is the claim and its contract, which is what §3 compares. |
+| **The stored id** | legitimate difference | admission mints a fresh uuid4 per admission (`code_memory.distiller._admit_code_memory`), so no two admissions share one; the comparable identity is the claim and its contract, which is what §3 compares. |
 | **The state-file key** | legitimate difference | the arm names a series `workspace_id(repo, cell)`, the plugin names a checkout `repo.key`; it surfaces only in the proposer's `Repo:` line, which §3 normalizes. |
-| **The attempt counter** | no plugin counterpart | `knowledge_after_tool_calls` is a harness row field; the plugin returns before touching the session when a call names nothing, so it persists no equivalent. The count is taken at the seam both sides share, the product's own mention detection. |
+| **The attempt counter** | no plugin counterpart | `code_memory_after_tool_calls` is a harness row field; the plugin returns before touching the session when a call names nothing, so it persists no equivalent. The count is taken at the seam both sides share, the product's own mention detection. |
 | **The other hosts' read shapes** | not compared | §2 compares the Claude Code payload. Pi, Vibe and Copilot have their own translators and their own tests. |
 | **The container resume** | not measured | `docker_native.series` / `series-diverged` is the native lane's own guard; no test here exercises it, and nothing in this repo runs the plugin in a container on this host (see below). |
 | **Container-level parity** | not measured — **not zero, not parity** | the plugin's container lane is built from the pinned `python:3.12-slim@sha256:5b5fe805…`, which is absent from this host, and new pulls are blocked: `docker image inspect` refuses it. No producer exists here, so no container-level parity figure is published. |
@@ -160,7 +160,7 @@ The short Docker window #159 executed is committed as
 and re-derived byte-for-byte by `experiments/tests/test_qualification_report.py`. Read from that
 file, it establishes, for the **historical lane only** (`lane: historical-no-plugin`):
 
-- 4 cells (baseline, inject-only, knowledge-only, knowledge-microskills on `django/django`, seed
+- 4 cells (baseline, inject-only, `knowledge-only`, `knowledge-microskills` on `django/django`, seed
   0), `cycles: 2`, `window: 10`, `totals.task_cells: 40`, and `conversations.observed == 10` of
   `expected == 10` **in every cell** — 40 conversations, one per task, with the scripted provider;
 - `preflight.present: 10`, `required: 10`, `missing: 0`, `tasks_without_local_image: 0`.
@@ -168,8 +168,9 @@ file, it establishes, for the **historical lane only** (`lane: historical-no-plu
 It does **not** establish a later delivery: every cell carries
 `delivery: {"later_delivered": 0, "later_tasks": 5}` and the run's own refusal says so —
 `later-delivery: no task of a later cycle shows a card delivered: the later-delivery path was not
-exercised, and a cycle that delivered nothing is not evidence of one`. Nor a score: 40 executed
-tasks, 0 grading verdicts (`grading`, `cells-not-executed`).
+exercised, and a cycle that delivered nothing is not evidence of one`. Nor a score: 40 task-runs
+read for a grading verdict and 0 graded (`grading: 40 read, 0 graded`), so no cell qualifies as
+executed (`totals.cells_executed: 0`).
 
 So the later-delivery proof of §3 rests on **this ticket's offline test**, not on that window,
 and no figure is transferred from one to the other. This ticket did not re-run that window: it

@@ -79,8 +79,8 @@
       "value": [
         "baseline",
         "inject-only",
-        "knowledge-only",
-        "knowledge-microskills"
+        "code-memory-only",
+        "code-memory-microskills"
       ]
     },
     "native_probe_arms": {
@@ -243,7 +243,7 @@
         },
         {
           "code": "saturation-of-a-cycle",
-          "producer": "experiments/scripts/diagnose_knowledge_stock.py --calls <optimizer_calls.jsonl> --state <knowledge_state.json>, from a cycle whose proposer actually called a model"
+          "producer": "experiments/scripts/diagnose_code_memory_stock.py --calls <optimizer_calls.jsonl> --state <code_memory_state.json>, from a cycle whose proposer actually called a model"
         },
         {
           "code": "admissions-and-deliveries",
@@ -381,8 +381,8 @@
       "value": [
         "baseline",
         "inject-only",
-        "knowledge-only",
-        "knowledge-microskills"
+        "code-memory-only",
+        "code-memory-microskills"
       ]
     },
     "excluded": {
@@ -469,7 +469,7 @@
         2
       ]
     },
-    "selection_sha256": "59811aca4a2d012aee3fbba5a0c4c279112d18cb04323ecd24866ea4cc7bbb21",
+    "selection_sha256": "6794792acd48770dbe38465bcf7d6ebe04e182a094a00548fe0624c678298b88",
     "tasks": {
       "basis": "manifest.json sequences, every task of the six streams",
       "measured": true,
@@ -505,7 +505,7 @@
       "note": "a run graded through this profile is comparable with another run graded through it and with no published SWE-bench figure; the official lists keep reproducing the anomaly and nothing repairs them in place",
       "official_comparable_score": false,
       "profile_id": "te277-django7530-grading-v1",
-      "selection_sha256": "5253383784f54d98c7bb45fe6a53616c6cec67975ccd57449a6a8886a0367672"
+      "selection_sha256": "31e0f130c64875a4508ff443eb6a4022c3d50401388f44c19a6d8c3dd0f50920"
     },
     "grading_profile_per_row": {
       "measured": false,
@@ -755,7 +755,7 @@
         "kind": "te-paid-166",
         "pairs": false,
         "why": "it was graded through the ADR-0007 derived profile, so its resolves are comparable with another run graded through that profile and with no official figure; it also differs from the window in model, provider and cost accounting",
-        "workload": "the same ten Django tasks, seed 0, baseline and knowledge-only"
+        "workload": "the same ten Django tasks, seed 0, baseline and code-memory-only"
       },
       {
         "document": "experiments/te_bench/workloads.py SWEBENCH_INSTANCES, and docs/benchmark/swebench-cl-136/README.md",

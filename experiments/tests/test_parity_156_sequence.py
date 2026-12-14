@@ -14,11 +14,11 @@ through the seam each path really uses:
   * the plugin: `plugin.fold.fold_session` (what the SessionEnd hook spawns as a `te fold`) and
     `plugin.hook.run` for the call that follows each session;
   * the harness: `te_bench.facade.Economizer` over `bench_series.SeriesRunner`, the arm the
-    benchmark runs (`knowledge-microskills`), which shares ONE proposer between Knowledge and
+    benchmark runs (`code-memory-microskills`), which shares ONE proposer between Code Memory and
     the native Facts exactly as the plugin does.
 
 Nothing here changes the product: the cadence is `LiveContext`'s own settings file on one side
-and `InjectionConfig`/`KnowledgeConfig` on the other, both written from `CADENCE` below, and the
+and `InjectionConfig`/`CodeMemoryConfig` on the other, both written from `CADENCE` below, and the
 two shipped numbers are asserted unchanged at the end of the first test.
 
 What the comparison cannot make equal, and why it is not a gap:
@@ -26,7 +26,7 @@ What the comparison cannot make equal, and why it is not a gap:
   * `Repo:` in the proposer's prompt. The arm names a series `workspace_id(repo, cell)`; the
     plugin names a checkout `repo.key`. Two naming schemes for the same log -- the sequence test
     normalizes exactly that string.
-  * the id of an admitted entry. Admission mints a fresh uuid4 (`distiller._admit_knowledge`), so
+  * the id of an admitted entry. Admission mints a fresh uuid4 (`distiller._admit_code_memory`), so
     the catalogue line of the SECOND cycle names a different id on each side while the claim is
     the same one. The test replaces every minted id by a placeholder and asserts the rest is
     byte-identical.
@@ -47,9 +47,9 @@ import pytest
 from bench_series import MATH, write_task_transcript, SeriesRunner
 from te_bench.arms import ARMS, PROPOSE_EVERY
 from te_bench.facade import Economizer
-from tokeneconomizer.config import InjectionConfig, KnowledgeConfig
-from tokeneconomizer.knowledge.proof import verify_proof
-from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+from tokeneconomizer.config import InjectionConfig, CodeMemoryConfig
+from tokeneconomizer.code_memory.proof import verify_proof
+from tokeneconomizer.code_memory.stage import CodeMemory, workspace_id
 from tokeneconomizer.microskills import distiller
 from tokeneconomizer.plugin import fold, hook, hosts, sidecall
 from tokeneconomizer.plugin.config import write_config
@@ -64,14 +64,14 @@ CANDIDATE = {"id": "mul-scales", "claim": "mul multiplies two numbers",
              "injection": "mul() multiplies the two numbers it is given",
              "sources": [{"ref": REF, "symbol": "mul"}], "detector": {"kind": "proof"}}
 REPLY = json.dumps({"extractors": [], "facts": [CANDIDATE]})
-KNOWLEDGE_MARK = "Knowledge context -- at most 4 Knowledge candidates this cycle:\n"
+CODE_MEMORY_MARK = "Code Memory context -- at most 4 Code Memory candidates this cycle:\n"
 
 
 @pytest.fixture(autouse=True)
 def cadence_global():
     """Put the distiller's cadence back after a fold rewrites it (it is the product's).
 
-    `knowledge.fold.fold_knowledge` sets `microskills.distiller.PROPOSE_EVERY` from the
+    `code_memory.fold.fold_code_memory` sets `microskills.distiller.PROPOSE_EVERY` from the
     install's settings on every fold and leaves it there, which is the product's behaviour;
     without this the next test module would inherit a cadence of five where it expects its own.
     """
@@ -119,7 +119,7 @@ class PluginPath:
     def __init__(self, tmp_path, name="plugin"):
         self.state = Path(tmp_path) / name
         write_config(str(self.state / "config.json"),
-                     {"knowledge": True, "microskills": "distiller",
+                     {"code_memory": True, "microskills": "distiller",
                       "microskills_propose_every": CADENCE, "toolprune": "off",
                       "loopguard": "off"})
         self.repo = Path(tmp_path) / f"{name}-tree" / LABEL
@@ -192,7 +192,7 @@ class PluginPath:
     def ticks(self):
         """The conversations whose fold paid the proposer, and what it charged, in order."""
         return [(sid, record["injection"]["optimizer_tokens"],
-                 record["knowledge"]["optimizer_tokens"])
+                 record["code_memory"]["optimizer_tokens"])
                 for sid, record in self.records
                 if (record.get("injection") or {}).get("optimizer_tokens")]
 
@@ -202,7 +202,7 @@ class PluginPath:
                 if (record.get("injection") or {}).get("shared_proposals")]
 
     def stock(self):
-        stage = Knowledge.load(self.ctx.repo.key, self.ctx.mech_dir)
+        stage = CodeMemory.load(self.ctx.repo.key, self.ctx.mech_dir)
         stage.workspace = str(self.repo)
         stage.host = "claude"
         return stage
@@ -220,7 +220,7 @@ class PluginPath:
 class ArmPath:
     """One benchmark arm over one cell: the same conversations, one task each."""
 
-    def __init__(self, tmp_path, name="arm", arm="knowledge-microskills"):
+    def __init__(self, tmp_path, name="arm", arm="code-memory-microskills"):
         self.root = Path(tmp_path) / name
         self.arm = arm
         self.cell = self.root / f"{arm}_s0"
@@ -262,7 +262,7 @@ class ArmPath:
         return [blocks[0] if blocks else "" for blocks in (row["blocks"] for row in self.rows)]
 
     def stock(self):
-        stage = Knowledge.load(workspace_id(LABEL, str(self.cell)), str(self.cell))
+        stage = CodeMemory.load(workspace_id(LABEL, str(self.cell)), str(self.cell))
         stage.workspace = str(self.runner.tasks[-1][1])
         stage.host = "claude"
         return stage
@@ -296,10 +296,10 @@ def _observable(plugin, arm):
             "delivered": [plugin.blocks[sid] for sid in SIDS], "arm_delivered": arm.blocks()}
 
 
-def _knowledge_half(prompt):
+def _code_memory_half(prompt):
     """The part of a shared proposer prompt this mechanism contributes."""
-    assert KNOWLEDGE_MARK in prompt, "both paths run the product's one shared proposer"
-    return prompt.split(KNOWLEDGE_MARK, 1)[1]
+    assert CODE_MEMORY_MARK in prompt, "both paths run the product's one shared proposer"
+    return prompt.split(CODE_MEMORY_MARK, 1)[1]
 
 
 def _normalized(half, series, ids):
@@ -336,8 +336,8 @@ def test_the_two_paths_reach_the_same_conversation_with_the_same_tick(tmp_path):
 
     # The cadence was set HERE, and the two shipped numbers are what they were.
     assert (plugin.ctx.config.microskills_propose_every, arm.econ.config.injection.propose_every,
-            arm.econ.config.knowledge.propose_every) == (5, 5, 5)
-    assert (InjectionConfig().propose_every, KnowledgeConfig().propose_every) == (5, 3), (
+            arm.econ.config.code_memory.propose_every) == (5, 5, 5)
+    assert (InjectionConfig().propose_every, CodeMemoryConfig().propose_every) == (5, 3), (
         "the benchmark's reference is five and the product's default is three")
     assert PROPOSE_EVERY == 5
 
@@ -345,7 +345,7 @@ def test_the_two_paths_reach_the_same_conversation_with_the_same_tick(tmp_path):
 def test_the_proposer_is_asked_what_the_same_observations_support(tmp_path, proposer):
     """The proposer's input: the same retained observations, under the same references.
 
-    The Knowledge half of the shared prompt is the catalogue of the stock plus the digest view,
+    The Code Memory half of the shared prompt is the catalogue of the stock plus the digest view,
     and it is compared byte for byte once each path's own series name and the ids admission
     minted are replaced. Nothing else may differ: a different ref, a different version or a
     different retention would change this text.
@@ -355,12 +355,12 @@ def test_the_proposer_is_asked_what_the_same_observations_support(tmp_path, prop
         "two effective cycles on both paths, one shared call each")
 
     for index, (asked, other) in enumerate(zip(proposer.prompts, arm.runner.calls)):
-        mine = _normalized(_knowledge_half(asked), plugin.ctx.repo.key,
+        mine = _normalized(_code_memory_half(asked), plugin.ctx.repo.key,
                            sorted(plugin.stock().facts))
-        theirs = _normalized(_knowledge_half(other), _series(arm), sorted(arm.stock().facts))
-        assert mine == theirs, f"tick {index + 1}'s Knowledge context"
+        theirs = _normalized(_code_memory_half(other), _series(arm), sorted(arm.stock().facts))
+        assert mine == theirs, f"tick {index + 1}'s Code Memory context"
 
-    first, second = (_knowledge_half(prompt) for prompt in (proposer.prompts[0],
+    first, second = (_code_memory_half(prompt) for prompt in (proposer.prompts[0],
                                                            proposer.prompts[1]))
     assert REF in first, "the first cycle is shown the observation it may cite"
     assert REF not in second and f"{SIDS[4]}/0.0" in second, (
@@ -368,7 +368,7 @@ def test_the_proposer_is_asked_what_the_same_observations_support(tmp_path, prop
         "no longer shown -- which is exactly why the same candidate is refused `out-of-digest`")
 
     # The SECOND cycle sees the first cycle's stock, and only the minted id tells them apart.
-    assert "Existing Knowledge" in second and CANDIDATE["claim"] in second
+    assert "Existing Code Memory" in second and CANDIDATE["claim"] in second
 
 
 def _series(arm):
@@ -399,8 +399,8 @@ def test_both_paths_admit_the_same_contract_and_refuse_the_next_one_the_same_way
         assert not verify_proof(str(plugin.state), proof), "a proof names one checkout's code"
 
     assert plugin.counts() == arm.counts()
-    assert [count["knowledge"]["admitted"] for count in plugin.counts()] == [1, 0]
-    assert [count["knowledge"]["rejected"] for count in plugin.counts()] == [
+    assert [count["code_memory"]["admitted"] for count in plugin.counts()] == [1, 0]
+    assert [count["code_memory"]["rejected"] for count in plugin.counts()] == [
         {}, {"out-of-digest": 1}]
     assert [count["native"] for count in plugin.counts()] == [
         {"proposed": 0, "admitted": 0, "dropped_by_cap": 0}] * 2, (
@@ -429,9 +429,9 @@ def test_the_state_both_paths_hold_is_the_same_eight_observations(tmp_path):
 def test_the_same_text_is_delivered_after_the_same_cycle(tmp_path):
     """Effective delivery: the four conversations before the cycle give nothing, then all eight do.
 
-    The text is the product's own block (`knowledge.stage.KNOWLEDGE_HEADER` plus one card), and
+    The text is the product's own block (`code_memory.stage.CODE_MEMORY_HEADER` plus one card), and
     it is compared as a string: the transport differs (a `PostToolUse` answer there, the arm's
-    `knowledge_after_tool` return here) and the text does not.
+    `code_memory_after_tool` return here) and the text does not.
     """
     plugin, arm = _both(tmp_path)
 
@@ -440,24 +440,24 @@ def test_the_same_text_is_delivered_after_the_same_cycle(tmp_path):
     assert delivered[:4] == [""] * 4, "nothing was learned before the fourth conversation"
     assert len(set(delivered[4:])) == 1 and delivered[4], "the card, unchanged, eight times"
     assert CANDIDATE["injection"] in delivered[4]
-    assert delivered[4].startswith("# Knowledge from earlier sessions")
-    assert len(delivered[4]) == 182, "the card the report quotes, on both paths"
+    assert delivered[4].startswith("# Code Memory from earlier sessions")
+    assert len(delivered[4]) == 186, "the card the report quotes, on both paths"
 
 
-def test_the_shared_tick_is_charged_once_and_the_knowledge_fold_charges_nothing(tmp_path):
+def test_the_shared_tick_is_charged_once_and_the_code_memory_fold_charges_nothing(tmp_path):
     """The shared proposer's accounting: one call, one charge, in the fold that paid it.
 
     The plugin's fold charges the tick to the micro-skills row (`injection.optimizer_tokens`)
-    and Knowledge's own row reports `0.0`; the arm charges it to the task's `optimizer_tokens`
-    and its Knowledge stage reports `proposer_tokens == 0`. Fourteen tokens for two cycles, not
+    and Code Memory's own row reports `0.0`; the arm charges it to the task's `optimizer_tokens`
+    and its Code Memory stage reports `proposer_tokens == 0`. Fourteen tokens for two cycles, not
     twenty-eight, and never a free tick.
     """
     plugin, arm = _both(tmp_path)
 
-    assert [(charged, knowledge) for _sid, charged, knowledge in plugin.ticks()] == [
+    assert [(charged, code_memory) for _sid, charged, code_memory in plugin.ticks()] == [
         (7.0, 0.0), (7.0, 0.0)]
     assert sum(row["paid"] for row in arm.rows) == 14.0
-    assert [row["srow"]["knowledge"]["proposer_tokens"] for row in arm.rows] == [0.0] * N
+    assert [row["srow"]["code_memory"]["proposer_tokens"] for row in arm.rows] == [0.0] * N
     assert [plugin.records[i][1]["overhead"]["optimizer_tokens"] for i in range(N)] == \
         [row["paid"] for row in arm.rows], (
             "the fold's own overhead row charges the tick once, on both sides")
@@ -519,7 +519,7 @@ def test_a_conversation_already_folded_is_never_folded_proposed_or_charged_twice
     plugin.ended(SIDS[3])
     assert plugin.resume() == [SIDS[3]], "the pending conversation is folded by the resume"
     assert len(proposer.prompts) == 1, "its fold is the fourth, and it reaches the tick"
-    # The shared call is the micro-skills fold's, so Knowledge's own row stays at zero and the
+    # The shared call is the micro-skills fold's, so Code Memory's own row stays at zero and the
     # charge lands on the fold that paid it -- once.
     charged = plugin.records[-1][1]["injection"]["optimizer_tokens"]
     folded = len(plugin.ledger)

@@ -7,7 +7,7 @@
   "short sessions",
   "a cycle where nothing is dropped",
   "a session that saturates the cap",
-  "a group a Knowledge Comment joined",
+  "a group a Code Memory Comment joined",
   "one cycle folding two sessions, so recurrence and novelty can disagree",
   "a cycle whose sessions overflow the eight-session window"
  ],
@@ -28,7 +28,7 @@
   },
   {
    "name": "short-sessions",
-   "cases": ["short sessions", "a group a Knowledge Comment joined", "a cycle where nothing is dropped"],
+   "cases": ["short sessions", "a group a Code Memory Comment joined", "a cycle where nothing is dropped"],
    "sessions": [
     {
      "id": "s1",

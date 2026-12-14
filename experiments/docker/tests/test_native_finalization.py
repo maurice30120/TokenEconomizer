@@ -14,8 +14,8 @@ host's directories. Three things are asserted that a host-only test cannot see:
 * the container is **still running** when the gate returns (nothing was removed early), and the
   nominal path still removes it afterwards;
 * a fold that never makes its last write is an explicit refusal whose state, diagnostics and
-  container are all kept -- and a Knowledge fold that failed inside is reported as an error on a
-  session that folded, never as a Knowledge that learned.
+  container are all kept -- and a Code Memory fold that failed inside is reported as an error on a
+  session that folded, never as a Code Memory that learned.
 
 No model is called: this is the lane's free regression, and the writer stands in for the fold
 rather than replacing the product's own.
@@ -203,34 +203,34 @@ def test_a_fold_that_never_makes_its_last_write_is_refused_and_everything_is_kep
         _tidy(session)
 
 
-def test_a_knowledge_fold_error_is_reported_on_a_session_that_folded(pins, image, repo, run_dir,
+def test_a_code_memory_fold_error_is_reported_on_a_session_that_folded(pins, image, repo, run_dir,
                                                                      docker_bin):
-    """AC3: an errored Knowledge fold is a **completed** fold that failed inside, and says so.
+    """AC3: an errored Code Memory fold is a **completed** fold that failed inside, and says so.
 
-    Three sessions in one state home: one whose Knowledge step recorded
-    `{"error": "knowledge fold failed"}`, one that folded Knowledge and proposed nothing, and one
-    baseline row with no Knowledge at all. The writer names all three in `folded.json` and writes
+    Three sessions in one state home: one whose Code Memory step recorded
+    `{"error": "code_memory fold failed"}`, one that folded Code Memory and proposed nothing, and one
+    baseline row with no Code Memory at all. The writer names all three in `folded.json` and writes
     the record of the session this run was given, so the barrier is asserted on that one -- the id
     the gate reads -- while the other two are read from their own ledger rows. Only the first is
-    an error. The baseline's record gains no Knowledge claim, which is what leaves a baseline
+    an error. The baseline's record gains no Code Memory claim, which is what leaves a baseline
     arm's report exactly what it was.
     """
     from te_harness.docker_native import Export
 
     errored, clean, baseline = "s-152-error", "s-152-clean", "s-152-baseline"
-    session = _container(pins, run_dir, repo, image, docker_bin, "t152-knowledge-fold",
+    session = _container(pins, run_dir, repo, image, docker_bin, "t152-code_memory-fold",
                          deadline=60.0)
     session._start_session_container()
     try:
         rows = [
             {"kind": "session", "session_id": errored, "input_tokens": 1200, "output_tokens": 300,
-             "knowledge": {"error": "knowledge fold failed"},
+             "code_memory": {"error": "code_memory fold failed"},
              "injection": {"optimizer_tokens": 0.0, "rendered_chars": 0}},
             {"kind": "session", "session_id": clean, "input_tokens": 1200, "output_tokens": 300,
-             "knowledge": {"optimizer_tokens": 0.0},
+             "code_memory": {"optimizer_tokens": 0.0},
              "injection": {"optimizer_tokens": 0.0, "shared_proposals": {
                  "native": {"proposed": 0, "admitted": 0},
-                 "knowledge": {"proposed": 0, "admitted": 0, "rejected": {}}}}},
+                 "code_memory": {"proposed": 0, "admitted": 0, "rejected": {}}}}},
             {"kind": "session", "session_id": baseline, "input_tokens": 1200,
              "output_tokens": 300},
         ]
@@ -249,14 +249,14 @@ def test_a_knowledge_fold_error_is_reported_on_a_session_that_folded(pins, image
         document = Export(pins, run_dir, errored, state=session.state_dir,
                           vibe=session.vibe_dir).as_dict()
         assert document["fold"]["session_folded"] is True, document["fold"]
-        assert document["knowledge_fold"]["error"] == "knowledge fold failed", \
-            document["knowledge_fold"]
+        assert document["code_memory_fold"]["error"] == "code_memory fold failed", \
+            document["code_memory_fold"]
 
         settled = Export(pins, run_dir, clean, state=session.state_dir,
                          vibe=session.vibe_dir).as_dict()
-        assert settled["knowledge_fold"] == {"error": None, "proposed": 0, "admitted": 0}, \
-            settled["knowledge_fold"]
-        assert "knowledge_fold" not in Export(pins, run_dir, baseline, state=session.state_dir,
+        assert settled["code_memory_fold"] == {"error": None, "proposed": 0, "admitted": 0}, \
+            settled["code_memory_fold"]
+        assert "code_memory_fold" not in Export(pins, run_dir, baseline, state=session.state_dir,
                                               vibe=session.vibe_dir).as_dict()
     finally:
         _tidy(session)

@@ -1,7 +1,7 @@
 {
   "corpus": {
     "kind": "historical smoke/diagnostic replay",
-    "note": "one mono-file project, run to attest the lane end to end; explicitly not representative of Knowledge's value",
+    "note": "one mono-file project, run to attest the lane end to end; explicitly not representative of Code Memory's value",
     "refs": [
       136
     ],
@@ -24,7 +24,7 @@
             "channel_installed": 0,
             "injected_chars": 0
           },
-          "knowledge_config": null,
+          "code_memory_config": null,
           "ledger": {
             "cumulative_final": {},
             "per_task_totals": {}
@@ -49,15 +49,15 @@
           "stream_stop": null
         },
         {
-          "arm": "knowledge-only",
-          "cell": "knowledge-only/calculator_s0",
+          "arm": "code-memory-only",
+          "cell": "code-memory-only/calculator_s0",
           "delivery": {
             "after_tool_calls": 388,
             "cards_injected": 0,
             "channel_installed": 21,
             "injected_chars": 0
           },
-          "knowledge_config": {
+          "code_memory_config": {
             "enabled": true,
             "max_cards": 4,
             "max_tokens": 300,
@@ -101,14 +101,14 @@
               "now": 21,
               "opt_tokens": 22763.613333333335
             },
-            "path": "knowledge-only/calculator_s0/knowledge_state/calculator--c71ee4119ae75d909b152991cf882a96dbba64ee38cc36542cdbfce40cf2f857.json",
-            "rel": "knowledge_state/calculator--c71ee4119ae75d909b152991cf882a96dbba64ee38cc36542cdbfce40cf2f857.json",
+            "path": "code-memory-only/calculator_s0/code_memory_state/calculator--c71ee4119ae75d909b152991cf882a96dbba64ee38cc36542cdbfce40cf2f857.json",
+            "rel": "code_memory_state/calculator--c71ee4119ae75d909b152991cf882a96dbba64ee38cc36542cdbfce40cf2f857.json",
             "sha256": "1a6374c85087ef1fd5881a2993caf06b80937a26d69451bce916ab80ef2c6e8b"
           },
           "stream": {
             "bytes": 33654,
             "lines": 21,
-            "path": "knowledge-only/calculator_s0/_streams/calculator__standalone__stream.jsonl",
+            "path": "code-memory-only/calculator_s0/_streams/calculator__standalone__stream.jsonl",
             "rel": "_streams/calculator__standalone__stream.jsonl",
             "sha256": "787eda94be2ebfa745c5f9c6d5a84c03a9c9331c77e50521b315c64d81ebff33"
           },
@@ -122,7 +122,7 @@
         "campaign": {
           "arms": [
             "baseline",
-            "knowledge-only"
+            "code-memory-only"
           ],
           "grading_mode": "full/production",
           "project": "calculator",
@@ -159,7 +159,7 @@
               "unreached_tasks": 0,
               "usage_incomplete": 0
             },
-            "knowledge-only": {
+            "code-memory-only": {
               "api_reference_estimate_usd": 0.485641696,
               "configured_tasks": 21,
               "effective_tokens_including_overhead": 1618805.8,
@@ -205,7 +205,7 @@
         "present": true,
         "replies": [
           {
-            "arm": "knowledge-only",
+            "arm": "code-memory-only",
             "candidates": 0,
             "cost_usd": 0.001716196,
             "instance": "task-3",
@@ -213,7 +213,7 @@
             "response_chars": 31
           },
           {
-            "arm": "knowledge-only",
+            "arm": "code-memory-only",
             "candidates": 0,
             "cost_usd": 0.0016990959999999998,
             "instance": "task-8",
@@ -221,7 +221,7 @@
             "response_chars": 31
           },
           {
-            "arm": "knowledge-only",
+            "arm": "code-memory-only",
             "candidates": 0,
             "cost_usd": 0.001702396,
             "instance": "task-13",
@@ -229,7 +229,7 @@
             "response_chars": 31
           },
           {
-            "arm": "knowledge-only",
+            "arm": "code-memory-only",
             "candidates": 0,
             "cost_usd": 0.001711396,
             "instance": "task-18",
@@ -3069,7 +3069,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 2,
             "fully_attached": 0,
@@ -3089,7 +3089,7 @@
                 "bytes": 10639,
                 "cost_usd": 0.009112772,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T111830Z__000__vibe__init__knowledge-only__s0__standalone/vibe-export-be6d0bzz/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T111830Z__000__vibe__init__code-memory-only__s0__standalone/vibe-export-be6d0bzz/export.json",
                 "rel": "vibe-export-be6d0bzz/export.json",
                 "session_id": "c62ba9cc-fa2a-6428-0ce4-b72ab2d15b37",
                 "sha256": "034ce6741a3143aadf3967c5b6858ca4e95f06ffc5fbb99f5340db245508b201",
@@ -3105,7 +3105,7 @@
                 "bytes": 342860,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T111830Z__000__vibe__init__knowledge-only__s0__standalone/vibe-export-be6d0bzz/session",
+                "path": "code-memory-only/calculator_s0/20261206T111830Z__000__vibe__init__code-memory-only__s0__standalone/vibe-export-be6d0bzz/session",
                 "rel": "vibe-export-be6d0bzz/session",
                 "sha256": "66949ccbe82948763fcffc24470ae804e50dcb2119c4f994403149a0690b5ea3"
               },
@@ -3117,7 +3117,7 @@
               },
               "transcript": {
                 "bytes": 14867,
-                "path": "knowledge-only/calculator_s0/20261206T111830Z__000__vibe__init__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T111830Z__000__vibe__init__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "773cba8a7a22f8a076d8ef5ecd6e9b9392c0a5c9fdfb045704c5814149ce3d3d"
               }
@@ -3132,7 +3132,7 @@
                 "bytes": 12982,
                 "cost_usd": 0.006500255999999999,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T111830Z__000__vibe__init__knowledge-only__s0__standalone/vibe-export-ypv0uvug/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T111830Z__000__vibe__init__code-memory-only__s0__standalone/vibe-export-ypv0uvug/export.json",
                 "rel": "vibe-export-ypv0uvug/export.json",
                 "session_id": "671617b2-4b00-d02d-381a-71ee5caf4b55",
                 "sha256": "637c72d99f8887de71cdbd01bdee0fc1a1b07a59bdd8bb2d2d20288d1cc7b2d3",
@@ -3148,7 +3148,7 @@
                 "bytes": 367107,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T111830Z__000__vibe__init__knowledge-only__s0__standalone/vibe-export-ypv0uvug/session",
+                "path": "code-memory-only/calculator_s0/20261206T111830Z__000__vibe__init__code-memory-only__s0__standalone/vibe-export-ypv0uvug/session",
                 "rel": "vibe-export-ypv0uvug/session",
                 "sha256": "2e0c0336bddf63ebe9624c6313348f259c2c0365be2eb0907da5b72b6b900c28"
               },
@@ -3160,7 +3160,7 @@
               },
               "transcript": {
                 "bytes": 18542,
-                "path": "knowledge-only/calculator_s0/20261206T111830Z__000__vibe__init__knowledge-only__s0__standalone/transcript-attempt2.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T111830Z__000__vibe__init__code-memory-only__s0__standalone/transcript-attempt2.jsonl",
                 "rel": "transcript-attempt2.jsonl",
                 "sha256": "e466b93c3b2ebb7a9bd7d1d6b0f2f9e0739e438a41fc7183552a34283851950f"
               }
@@ -3180,7 +3180,7 @@
             "bytes": 12982,
             "cost_usd": 0.006500255999999999,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T111830Z__000__vibe__init__knowledge-only__s0__standalone/vibe-export-ypv0uvug/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T111830Z__000__vibe__init__code-memory-only__s0__standalone/vibe-export-ypv0uvug/export.json",
             "rel": "vibe-export-ypv0uvug/export.json",
             "session_id": "671617b2-4b00-d02d-381a-71ee5caf4b55",
             "sha256": "637c72d99f8887de71cdbd01bdee0fc1a1b07a59bdd8bb2d2d20288d1cc7b2d3",
@@ -3196,7 +3196,7 @@
             "bytes": 367107,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T111830Z__000__vibe__init__knowledge-only__s0__standalone/vibe-export-ypv0uvug/session",
+            "path": "code-memory-only/calculator_s0/20261206T111830Z__000__vibe__init__code-memory-only__s0__standalone/vibe-export-ypv0uvug/session",
             "rel": "vibe-export-ypv0uvug/session",
             "sha256": "2e0c0336bddf63ebe9624c6313348f259c2c0365be2eb0907da5b72b6b900c28"
           },
@@ -3204,7 +3204,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T111830Z__000__vibe__init__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T111830Z__000__vibe__init__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 52043.4,
             "effective": 52043.4,
@@ -3212,7 +3212,7 @@
           },
           "transcript": {
             "bytes": 33409,
-            "path": "knowledge-only/calculator_s0/20261206T111830Z__000__vibe__init__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T111830Z__000__vibe__init__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "ecfb1c1dc7eb6e0d80ddcc1ad6dd4ce31ee2634b91ceeb567fd0ccd49830660d"
           },
@@ -3243,7 +3243,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 1,
             "fully_attached": 0,
@@ -3263,7 +3263,7 @@
                 "bytes": 10645,
                 "cost_usd": 0.009660792,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T111959Z__001__vibe__task-1__knowledge-only__s0__standalone/vibe-export-s9uddomt/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T111959Z__001__vibe__task-1__code-memory-only__s0__standalone/vibe-export-s9uddomt/export.json",
                 "rel": "vibe-export-s9uddomt/export.json",
                 "session_id": "51267bad-f516-d40d-3b6b-65743cdfcd9a",
                 "sha256": "9723ec60be14b1bab7b3f489c2927438a5db45144ed6153b233f666eeb53514e",
@@ -3279,7 +3279,7 @@
                 "bytes": 751556,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T111959Z__001__vibe__task-1__knowledge-only__s0__standalone/vibe-export-s9uddomt/session",
+                "path": "code-memory-only/calculator_s0/20261206T111959Z__001__vibe__task-1__code-memory-only__s0__standalone/vibe-export-s9uddomt/session",
                 "rel": "vibe-export-s9uddomt/session",
                 "sha256": "486708bce6aa1342ecf60ad568149604c7f7096ef82673136332cb3c5aa6cca2"
               },
@@ -3291,7 +3291,7 @@
               },
               "transcript": {
                 "bytes": 25883,
-                "path": "knowledge-only/calculator_s0/20261206T111959Z__001__vibe__task-1__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T111959Z__001__vibe__task-1__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "72c4f79ede5c572e4c8dc833dab0150cd2215bd0d31d9d3327ea914c8105e26a"
               }
@@ -3311,7 +3311,7 @@
             "bytes": 10645,
             "cost_usd": 0.009660792,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T111959Z__001__vibe__task-1__knowledge-only__s0__standalone/vibe-export-s9uddomt/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T111959Z__001__vibe__task-1__code-memory-only__s0__standalone/vibe-export-s9uddomt/export.json",
             "rel": "vibe-export-s9uddomt/export.json",
             "session_id": "51267bad-f516-d40d-3b6b-65743cdfcd9a",
             "sha256": "9723ec60be14b1bab7b3f489c2927438a5db45144ed6153b233f666eeb53514e",
@@ -3327,7 +3327,7 @@
             "bytes": 751556,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T111959Z__001__vibe__task-1__knowledge-only__s0__standalone/vibe-export-s9uddomt/session",
+            "path": "code-memory-only/calculator_s0/20261206T111959Z__001__vibe__task-1__code-memory-only__s0__standalone/vibe-export-s9uddomt/session",
             "rel": "vibe-export-s9uddomt/session",
             "sha256": "486708bce6aa1342ecf60ad568149604c7f7096ef82673136332cb3c5aa6cca2"
           },
@@ -3335,7 +3335,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T111959Z__001__vibe__task-1__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T111959Z__001__vibe__task-1__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 32202.6,
             "effective": 32202.6,
@@ -3343,7 +3343,7 @@
           },
           "transcript": {
             "bytes": 25883,
-            "path": "knowledge-only/calculator_s0/20261206T111959Z__001__vibe__task-1__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T111959Z__001__vibe__task-1__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "72c4f79ede5c572e4c8dc833dab0150cd2215bd0d31d9d3327ea914c8105e26a"
           },
@@ -3373,7 +3373,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 1,
             "fully_attached": 0,
@@ -3393,7 +3393,7 @@
                 "bytes": 10645,
                 "cost_usd": 0.006673828,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T112042Z__002__vibe__task-2__knowledge-only__s0__standalone/vibe-export-q0ahywxr/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T112042Z__002__vibe__task-2__code-memory-only__s0__standalone/vibe-export-q0ahywxr/export.json",
                 "rel": "vibe-export-q0ahywxr/export.json",
                 "session_id": "3121137a-35a4-b453-29cf-76e9a45157dd",
                 "sha256": "763a6d93855b2f4476ab290236e202168dd897df64d8dbbb419117f6eb0dea03",
@@ -3409,7 +3409,7 @@
                 "bytes": 698742,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T112042Z__002__vibe__task-2__knowledge-only__s0__standalone/vibe-export-q0ahywxr/session",
+                "path": "code-memory-only/calculator_s0/20261206T112042Z__002__vibe__task-2__code-memory-only__s0__standalone/vibe-export-q0ahywxr/session",
                 "rel": "vibe-export-q0ahywxr/session",
                 "sha256": "e7d4393f1f9c7c5692d85f3152d71b9043217a541fcf26a852009d0dc9129ccc"
               },
@@ -3421,7 +3421,7 @@
               },
               "transcript": {
                 "bytes": 24982,
-                "path": "knowledge-only/calculator_s0/20261206T112042Z__002__vibe__task-2__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T112042Z__002__vibe__task-2__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "7842dd120065879475444eaf79a6f28dff5f2c2428e9fd98b9db8da3628652f3"
               }
@@ -3441,7 +3441,7 @@
             "bytes": 10645,
             "cost_usd": 0.006673828,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T112042Z__002__vibe__task-2__knowledge-only__s0__standalone/vibe-export-q0ahywxr/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T112042Z__002__vibe__task-2__code-memory-only__s0__standalone/vibe-export-q0ahywxr/export.json",
             "rel": "vibe-export-q0ahywxr/export.json",
             "session_id": "3121137a-35a4-b453-29cf-76e9a45157dd",
             "sha256": "763a6d93855b2f4476ab290236e202168dd897df64d8dbbb419117f6eb0dea03",
@@ -3457,7 +3457,7 @@
             "bytes": 698742,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T112042Z__002__vibe__task-2__knowledge-only__s0__standalone/vibe-export-q0ahywxr/session",
+            "path": "code-memory-only/calculator_s0/20261206T112042Z__002__vibe__task-2__code-memory-only__s0__standalone/vibe-export-q0ahywxr/session",
             "rel": "vibe-export-q0ahywxr/session",
             "sha256": "e7d4393f1f9c7c5692d85f3152d71b9043217a541fcf26a852009d0dc9129ccc"
           },
@@ -3465,7 +3465,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T112042Z__002__vibe__task-2__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T112042Z__002__vibe__task-2__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 22246.1,
             "effective": 22246.1,
@@ -3473,7 +3473,7 @@
           },
           "transcript": {
             "bytes": 24982,
-            "path": "knowledge-only/calculator_s0/20261206T112042Z__002__vibe__task-2__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T112042Z__002__vibe__task-2__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "7842dd120065879475444eaf79a6f28dff5f2c2428e9fd98b9db8da3628652f3"
           },
@@ -3503,7 +3503,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 1,
             "fully_attached": 0,
@@ -3523,7 +3523,7 @@
                 "bytes": 10654,
                 "cost_usd": 0.006745788000000001,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T112119Z__003__vibe__task-3__knowledge-only__s0__standalone/vibe-export-2vz6jkdk/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T112119Z__003__vibe__task-3__code-memory-only__s0__standalone/vibe-export-2vz6jkdk/export.json",
                 "rel": "vibe-export-2vz6jkdk/export.json",
                 "session_id": "7b2882da-6900-6019-f9f6-34420fe5976c",
                 "sha256": "d3890b1628d88ace91888c1cfd361deeae1a81f541ecab8b839132ebe7292370",
@@ -3539,7 +3539,7 @@
                 "bytes": 704322,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T112119Z__003__vibe__task-3__knowledge-only__s0__standalone/vibe-export-2vz6jkdk/session",
+                "path": "code-memory-only/calculator_s0/20261206T112119Z__003__vibe__task-3__code-memory-only__s0__standalone/vibe-export-2vz6jkdk/session",
                 "rel": "vibe-export-2vz6jkdk/session",
                 "sha256": "c835ef2f9f6d974ac64984a4f817ff06e030e8da802a83adf90968a010cadb9a"
               },
@@ -3551,7 +3551,7 @@
               },
               "transcript": {
                 "bytes": 22206,
-                "path": "knowledge-only/calculator_s0/20261206T112119Z__003__vibe__task-3__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T112119Z__003__vibe__task-3__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "fd4936b810c6bafdf31f1788f3f92c21d3646fd459541d384d6c8c0da53d9410"
               }
@@ -3571,7 +3571,7 @@
             "bytes": 10654,
             "cost_usd": 0.006745788000000001,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T112119Z__003__vibe__task-3__knowledge-only__s0__standalone/vibe-export-2vz6jkdk/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T112119Z__003__vibe__task-3__code-memory-only__s0__standalone/vibe-export-2vz6jkdk/export.json",
             "rel": "vibe-export-2vz6jkdk/export.json",
             "session_id": "7b2882da-6900-6019-f9f6-34420fe5976c",
             "sha256": "d3890b1628d88ace91888c1cfd361deeae1a81f541ecab8b839132ebe7292370",
@@ -3587,7 +3587,7 @@
             "bytes": 704322,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T112119Z__003__vibe__task-3__knowledge-only__s0__standalone/vibe-export-2vz6jkdk/session",
+            "path": "code-memory-only/calculator_s0/20261206T112119Z__003__vibe__task-3__code-memory-only__s0__standalone/vibe-export-2vz6jkdk/session",
             "rel": "vibe-export-2vz6jkdk/session",
             "sha256": "c835ef2f9f6d974ac64984a4f817ff06e030e8da802a83adf90968a010cadb9a"
           },
@@ -3595,7 +3595,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T112119Z__003__vibe__task-3__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T112119Z__003__vibe__task-3__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 28206.6,
             "effective": 22486.0,
@@ -3603,7 +3603,7 @@
           },
           "transcript": {
             "bytes": 22206,
-            "path": "knowledge-only/calculator_s0/20261206T112119Z__003__vibe__task-3__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T112119Z__003__vibe__task-3__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "fd4936b810c6bafdf31f1788f3f92c21d3646fd459541d384d6c8c0da53d9410"
           },
@@ -3633,7 +3633,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 1,
             "fully_attached": 0,
@@ -3653,7 +3653,7 @@
                 "bytes": 10653,
                 "cost_usd": 0.006890131999999999,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T112208Z__004__vibe__task-4__knowledge-only__s0__standalone/vibe-export-90fcbi7d/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T112208Z__004__vibe__task-4__code-memory-only__s0__standalone/vibe-export-90fcbi7d/export.json",
                 "rel": "vibe-export-90fcbi7d/export.json",
                 "session_id": "f9978695-ab18-3e6e-9dec-2bfbc56a7e39",
                 "sha256": "790c967ba223881d97bfe80ff58bbd96d26990e291bb7567988e474223da5c10",
@@ -3669,7 +3669,7 @@
                 "bytes": 701038,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T112208Z__004__vibe__task-4__knowledge-only__s0__standalone/vibe-export-90fcbi7d/session",
+                "path": "code-memory-only/calculator_s0/20261206T112208Z__004__vibe__task-4__code-memory-only__s0__standalone/vibe-export-90fcbi7d/session",
                 "rel": "vibe-export-90fcbi7d/session",
                 "sha256": "c568e588cfe8cf9018abf948577c0017d5c02eb960f13e7c0ce549645e9ad384"
               },
@@ -3681,7 +3681,7 @@
               },
               "transcript": {
                 "bytes": 21817,
-                "path": "knowledge-only/calculator_s0/20261206T112208Z__004__vibe__task-4__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T112208Z__004__vibe__task-4__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "a5430b482becc80c808e0547c8b6558166ea084ee3d36b1bcea14a193818af73"
               }
@@ -3701,7 +3701,7 @@
             "bytes": 10653,
             "cost_usd": 0.006890131999999999,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T112208Z__004__vibe__task-4__knowledge-only__s0__standalone/vibe-export-90fcbi7d/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T112208Z__004__vibe__task-4__code-memory-only__s0__standalone/vibe-export-90fcbi7d/export.json",
             "rel": "vibe-export-90fcbi7d/export.json",
             "session_id": "f9978695-ab18-3e6e-9dec-2bfbc56a7e39",
             "sha256": "790c967ba223881d97bfe80ff58bbd96d26990e291bb7567988e474223da5c10",
@@ -3717,7 +3717,7 @@
             "bytes": 701038,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T112208Z__004__vibe__task-4__knowledge-only__s0__standalone/vibe-export-90fcbi7d/session",
+            "path": "code-memory-only/calculator_s0/20261206T112208Z__004__vibe__task-4__code-memory-only__s0__standalone/vibe-export-90fcbi7d/session",
             "rel": "vibe-export-90fcbi7d/session",
             "sha256": "c568e588cfe8cf9018abf948577c0017d5c02eb960f13e7c0ce549645e9ad384"
           },
@@ -3725,7 +3725,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T112208Z__004__vibe__task-4__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T112208Z__004__vibe__task-4__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 22967.1,
             "effective": 22967.1,
@@ -3733,7 +3733,7 @@
           },
           "transcript": {
             "bytes": 21817,
-            "path": "knowledge-only/calculator_s0/20261206T112208Z__004__vibe__task-4__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T112208Z__004__vibe__task-4__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "a5430b482becc80c808e0547c8b6558166ea084ee3d36b1bcea14a193818af73"
           },
@@ -3763,7 +3763,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 2,
             "fully_attached": 0,
@@ -3783,7 +3783,7 @@
                 "bytes": 10645,
                 "cost_usd": 0.008799984,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T112244Z__005__vibe__task-5__knowledge-only__s0__standalone/vibe-export-aadsrgbc/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T112244Z__005__vibe__task-5__code-memory-only__s0__standalone/vibe-export-aadsrgbc/export.json",
                 "rel": "vibe-export-aadsrgbc/export.json",
                 "session_id": "001a02f9-dbf9-6130-d623-91aa6852c704",
                 "sha256": "60969020032a06c9dabff7bfbb0034e42545a61af5e6ff7ea7684b0c48ce65b5",
@@ -3799,7 +3799,7 @@
                 "bytes": 806845,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T112244Z__005__vibe__task-5__knowledge-only__s0__standalone/vibe-export-aadsrgbc/session",
+                "path": "code-memory-only/calculator_s0/20261206T112244Z__005__vibe__task-5__code-memory-only__s0__standalone/vibe-export-aadsrgbc/session",
                 "rel": "vibe-export-aadsrgbc/session",
                 "sha256": "c88ddd6f50848aa54dcb0167db38f06701f9ffbb147b0f125ee80741d95bed6e"
               },
@@ -3811,7 +3811,7 @@
               },
               "transcript": {
                 "bytes": 26944,
-                "path": "knowledge-only/calculator_s0/20261206T112244Z__005__vibe__task-5__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T112244Z__005__vibe__task-5__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "742466b3fcadeab5410fe0ee1b84883156b079ce178ed0f130d443202d016a59"
               }
@@ -3826,7 +3826,7 @@
                 "bytes": 12975,
                 "cost_usd": 0.005812648,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T112244Z__005__vibe__task-5__knowledge-only__s0__standalone/vibe-export-hrmzzbui/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T112244Z__005__vibe__task-5__code-memory-only__s0__standalone/vibe-export-hrmzzbui/export.json",
                 "rel": "vibe-export-hrmzzbui/export.json",
                 "session_id": "ba5e7e95-118d-3be0-c5c8-6a1c54a7b764",
                 "sha256": "f9c8c62fcafeb8fd38078321b3327e02c5fe853a20e68b5c27b9464e15094d47",
@@ -3842,7 +3842,7 @@
                 "bytes": 377042,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T112244Z__005__vibe__task-5__knowledge-only__s0__standalone/vibe-export-hrmzzbui/session",
+                "path": "code-memory-only/calculator_s0/20261206T112244Z__005__vibe__task-5__code-memory-only__s0__standalone/vibe-export-hrmzzbui/session",
                 "rel": "vibe-export-hrmzzbui/session",
                 "sha256": "43091cfee9583a3f977406e7fcfcc4069f3b61053129d7bb67ea70bb3d0875eb"
               },
@@ -3854,7 +3854,7 @@
               },
               "transcript": {
                 "bytes": 22572,
-                "path": "knowledge-only/calculator_s0/20261206T112244Z__005__vibe__task-5__knowledge-only__s0__standalone/transcript-attempt2.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T112244Z__005__vibe__task-5__code-memory-only__s0__standalone/transcript-attempt2.jsonl",
                 "rel": "transcript-attempt2.jsonl",
                 "sha256": "a3bdf685dcd17284ed66d3726c91a51db1045ac6fa248287deeb426515ac2823"
               }
@@ -3874,7 +3874,7 @@
             "bytes": 12975,
             "cost_usd": 0.005812648,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T112244Z__005__vibe__task-5__knowledge-only__s0__standalone/vibe-export-hrmzzbui/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T112244Z__005__vibe__task-5__code-memory-only__s0__standalone/vibe-export-hrmzzbui/export.json",
             "rel": "vibe-export-hrmzzbui/export.json",
             "session_id": "ba5e7e95-118d-3be0-c5c8-6a1c54a7b764",
             "sha256": "f9c8c62fcafeb8fd38078321b3327e02c5fe853a20e68b5c27b9464e15094d47",
@@ -3890,7 +3890,7 @@
             "bytes": 377042,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T112244Z__005__vibe__task-5__knowledge-only__s0__standalone/vibe-export-hrmzzbui/session",
+            "path": "code-memory-only/calculator_s0/20261206T112244Z__005__vibe__task-5__code-memory-only__s0__standalone/vibe-export-hrmzzbui/session",
             "rel": "vibe-export-hrmzzbui/session",
             "sha256": "43091cfee9583a3f977406e7fcfcc4069f3b61053129d7bb67ea70bb3d0875eb"
           },
@@ -3898,7 +3898,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T112244Z__005__vibe__task-5__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T112244Z__005__vibe__task-5__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 48708.8,
             "effective": 48708.8,
@@ -3906,7 +3906,7 @@
           },
           "transcript": {
             "bytes": 49516,
-            "path": "knowledge-only/calculator_s0/20261206T112244Z__005__vibe__task-5__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T112244Z__005__vibe__task-5__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "291d41a2211a9d81eeb6ef3fa53c423e2129a747003629c7aa49022244f81825"
           },
@@ -3937,7 +3937,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 1,
             "fully_attached": 0,
@@ -3957,7 +3957,7 @@
                 "bytes": 10645,
                 "cost_usd": 0.010027912,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T112409Z__006__vibe__task-6__knowledge-only__s0__standalone/vibe-export-budq5x0h/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T112409Z__006__vibe__task-6__code-memory-only__s0__standalone/vibe-export-budq5x0h/export.json",
                 "rel": "vibe-export-budq5x0h/export.json",
                 "session_id": "e39da248-1812-bee1-2985-7a700e6ebb03",
                 "sha256": "feaf7c3827b193e384e02dd4a6e0502fc14a8e2de7ffdedee3e3e371b436da89",
@@ -3973,7 +3973,7 @@
                 "bytes": 783574,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T112409Z__006__vibe__task-6__knowledge-only__s0__standalone/vibe-export-budq5x0h/session",
+                "path": "code-memory-only/calculator_s0/20261206T112409Z__006__vibe__task-6__code-memory-only__s0__standalone/vibe-export-budq5x0h/session",
                 "rel": "vibe-export-budq5x0h/session",
                 "sha256": "e12f4451eab88ff22ea50f4465dcedbd3e279fc216e28a1c625a82d54ec5bc9a"
               },
@@ -3985,7 +3985,7 @@
               },
               "transcript": {
                 "bytes": 41712,
-                "path": "knowledge-only/calculator_s0/20261206T112409Z__006__vibe__task-6__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T112409Z__006__vibe__task-6__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "930c7a727272103f7930b9ca44ac58a060513dacc7e49d2648dcffba57916e0d"
               }
@@ -4005,7 +4005,7 @@
             "bytes": 10645,
             "cost_usd": 0.010027912,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T112409Z__006__vibe__task-6__knowledge-only__s0__standalone/vibe-export-budq5x0h/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T112409Z__006__vibe__task-6__code-memory-only__s0__standalone/vibe-export-budq5x0h/export.json",
             "rel": "vibe-export-budq5x0h/export.json",
             "session_id": "e39da248-1812-bee1-2985-7a700e6ebb03",
             "sha256": "feaf7c3827b193e384e02dd4a6e0502fc14a8e2de7ffdedee3e3e371b436da89",
@@ -4021,7 +4021,7 @@
             "bytes": 783574,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T112409Z__006__vibe__task-6__knowledge-only__s0__standalone/vibe-export-budq5x0h/session",
+            "path": "code-memory-only/calculator_s0/20261206T112409Z__006__vibe__task-6__code-memory-only__s0__standalone/vibe-export-budq5x0h/session",
             "rel": "vibe-export-budq5x0h/session",
             "sha256": "e12f4451eab88ff22ea50f4465dcedbd3e279fc216e28a1c625a82d54ec5bc9a"
           },
@@ -4029,7 +4029,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T112409Z__006__vibe__task-6__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T112409Z__006__vibe__task-6__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 33426.4,
             "effective": 33426.4,
@@ -4037,7 +4037,7 @@
           },
           "transcript": {
             "bytes": 41712,
-            "path": "knowledge-only/calculator_s0/20261206T112409Z__006__vibe__task-6__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T112409Z__006__vibe__task-6__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "930c7a727272103f7930b9ca44ac58a060513dacc7e49d2648dcffba57916e0d"
           },
@@ -4067,7 +4067,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 2,
             "fully_attached": 0,
@@ -4087,7 +4087,7 @@
                 "bytes": 10650,
                 "cost_usd": 0.010149403999999999,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T112459Z__007__vibe__task-7__knowledge-only__s0__standalone/vibe-export-p3nk3vnv/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T112459Z__007__vibe__task-7__code-memory-only__s0__standalone/vibe-export-p3nk3vnv/export.json",
                 "rel": "vibe-export-p3nk3vnv/export.json",
                 "session_id": "8fe879d7-6714-40fc-af5b-757aedfd295a",
                 "sha256": "c819f2f75580504dcd5930c07c0986e07ac8b928701b99be94f7059887f17682",
@@ -4103,7 +4103,7 @@
                 "bytes": 482522,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T112459Z__007__vibe__task-7__knowledge-only__s0__standalone/vibe-export-p3nk3vnv/session",
+                "path": "code-memory-only/calculator_s0/20261206T112459Z__007__vibe__task-7__code-memory-only__s0__standalone/vibe-export-p3nk3vnv/session",
                 "rel": "vibe-export-p3nk3vnv/session",
                 "sha256": "ffc2e4cbb13136242fac4f1ed9f49f33b446daa1c314cb7d6f3806b23b1d474e"
               },
@@ -4115,7 +4115,7 @@
               },
               "transcript": {
                 "bytes": 20391,
-                "path": "knowledge-only/calculator_s0/20261206T112459Z__007__vibe__task-7__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T112459Z__007__vibe__task-7__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "b4e24b4463e3c36376cf885574fd55b496f744e1ec1f93da57c3d58630425890"
               }
@@ -4130,7 +4130,7 @@
                 "bytes": 12979,
                 "cost_usd": 0.016107032,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T112459Z__007__vibe__task-7__knowledge-only__s0__standalone/vibe-export-3k_mz3dr/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T112459Z__007__vibe__task-7__code-memory-only__s0__standalone/vibe-export-3k_mz3dr/export.json",
                 "rel": "vibe-export-3k_mz3dr/export.json",
                 "session_id": "37701a2b-103e-905c-6f82-8d5da7f68716",
                 "sha256": "39b6b00c59c0e32e3407ecae047810974482fbb1a2dc42c96bc314eb837511e5",
@@ -4146,7 +4146,7 @@
                 "bytes": 1266421,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T112459Z__007__vibe__task-7__knowledge-only__s0__standalone/vibe-export-3k_mz3dr/session",
+                "path": "code-memory-only/calculator_s0/20261206T112459Z__007__vibe__task-7__code-memory-only__s0__standalone/vibe-export-3k_mz3dr/session",
                 "rel": "vibe-export-3k_mz3dr/session",
                 "sha256": "f78c8d3ae7cb8f875c2b33afbe399058e48ed2dce2254c83251514279350672e"
               },
@@ -4158,7 +4158,7 @@
               },
               "transcript": {
                 "bytes": 58924,
-                "path": "knowledge-only/calculator_s0/20261206T112459Z__007__vibe__task-7__knowledge-only__s0__standalone/transcript-attempt2.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T112459Z__007__vibe__task-7__code-memory-only__s0__standalone/transcript-attempt2.jsonl",
                 "rel": "transcript-attempt2.jsonl",
                 "sha256": "4314576f61eff8c5bf953cb521982bed34734c7a912cf0c630908f4a2dcbd1ba"
               }
@@ -4178,7 +4178,7 @@
             "bytes": 12979,
             "cost_usd": 0.016107032,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T112459Z__007__vibe__task-7__knowledge-only__s0__standalone/vibe-export-3k_mz3dr/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T112459Z__007__vibe__task-7__code-memory-only__s0__standalone/vibe-export-3k_mz3dr/export.json",
             "rel": "vibe-export-3k_mz3dr/export.json",
             "session_id": "37701a2b-103e-905c-6f82-8d5da7f68716",
             "sha256": "39b6b00c59c0e32e3407ecae047810974482fbb1a2dc42c96bc314eb837511e5",
@@ -4194,7 +4194,7 @@
             "bytes": 1266421,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T112459Z__007__vibe__task-7__knowledge-only__s0__standalone/vibe-export-3k_mz3dr/session",
+            "path": "code-memory-only/calculator_s0/20261206T112459Z__007__vibe__task-7__code-memory-only__s0__standalone/vibe-export-3k_mz3dr/session",
             "rel": "vibe-export-3k_mz3dr/session",
             "sha256": "f78c8d3ae7cb8f875c2b33afbe399058e48ed2dce2254c83251514279350672e"
           },
@@ -4202,7 +4202,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T112459Z__007__vibe__task-7__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T112459Z__007__vibe__task-7__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 87521.5,
             "effective": 87521.5,
@@ -4210,7 +4210,7 @@
           },
           "transcript": {
             "bytes": 79315,
-            "path": "knowledge-only/calculator_s0/20261206T112459Z__007__vibe__task-7__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T112459Z__007__vibe__task-7__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "2b8314e9f7ba121d9a838d7303c9382262ee0aced4b0d75bd5312e02d2947ab1"
           },
@@ -4241,7 +4241,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 1,
             "fully_attached": 0,
@@ -4261,7 +4261,7 @@
                 "bytes": 10642,
                 "cost_usd": 0.013218,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T112859Z__008__vibe__task-8__knowledge-only__s0__standalone/vibe-export-0a7gbnm7/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T112859Z__008__vibe__task-8__code-memory-only__s0__standalone/vibe-export-0a7gbnm7/export.json",
                 "rel": "vibe-export-0a7gbnm7/export.json",
                 "session_id": "da7755a7-7337-b059-31ad-36eeae4e26ef",
                 "sha256": "7c27b3896328f85a0a3b642b3a1ba2e62c36f8da98c7fa1c9630c2e3962357b5",
@@ -4277,7 +4277,7 @@
                 "bytes": 1120952,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T112859Z__008__vibe__task-8__knowledge-only__s0__standalone/vibe-export-0a7gbnm7/session",
+                "path": "code-memory-only/calculator_s0/20261206T112859Z__008__vibe__task-8__code-memory-only__s0__standalone/vibe-export-0a7gbnm7/session",
                 "rel": "vibe-export-0a7gbnm7/session",
                 "sha256": "09dcd40a3f73f1bcca481fcd5a82bd068a1e4f33891ef8526b08294d68e4d8cd"
               },
@@ -4289,7 +4289,7 @@
               },
               "transcript": {
                 "bytes": 38393,
-                "path": "knowledge-only/calculator_s0/20261206T112859Z__008__vibe__task-8__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T112859Z__008__vibe__task-8__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "363ab01f1f6abe1f6e9e449a38f873d46cc0995aa8df639fd52572de3a4d12d2"
               }
@@ -4309,7 +4309,7 @@
             "bytes": 10642,
             "cost_usd": 0.013218,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T112859Z__008__vibe__task-8__knowledge-only__s0__standalone/vibe-export-0a7gbnm7/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T112859Z__008__vibe__task-8__code-memory-only__s0__standalone/vibe-export-0a7gbnm7/export.json",
             "rel": "vibe-export-0a7gbnm7/export.json",
             "session_id": "da7755a7-7337-b059-31ad-36eeae4e26ef",
             "sha256": "7c27b3896328f85a0a3b642b3a1ba2e62c36f8da98c7fa1c9630c2e3962357b5",
@@ -4325,7 +4325,7 @@
             "bytes": 1120952,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T112859Z__008__vibe__task-8__knowledge-only__s0__standalone/vibe-export-0a7gbnm7/session",
+            "path": "code-memory-only/calculator_s0/20261206T112859Z__008__vibe__task-8__code-memory-only__s0__standalone/vibe-export-0a7gbnm7/session",
             "rel": "vibe-export-0a7gbnm7/session",
             "sha256": "09dcd40a3f73f1bcca481fcd5a82bd068a1e4f33891ef8526b08294d68e4d8cd"
           },
@@ -4333,7 +4333,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T112859Z__008__vibe__task-8__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T112859Z__008__vibe__task-8__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 49723.7,
             "effective": 44060.0,
@@ -4341,7 +4341,7 @@
           },
           "transcript": {
             "bytes": 38393,
-            "path": "knowledge-only/calculator_s0/20261206T112859Z__008__vibe__task-8__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T112859Z__008__vibe__task-8__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "363ab01f1f6abe1f6e9e449a38f873d46cc0995aa8df639fd52572de3a4d12d2"
           },
@@ -4371,7 +4371,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 1,
             "fully_attached": 0,
@@ -4391,7 +4391,7 @@
                 "bytes": 10644,
                 "cost_usd": 0.009239408,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T113004Z__009__vibe__task-9__knowledge-only__s0__standalone/vibe-export-j0xr3v83/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T113004Z__009__vibe__task-9__code-memory-only__s0__standalone/vibe-export-j0xr3v83/export.json",
                 "rel": "vibe-export-j0xr3v83/export.json",
                 "session_id": "544ad50b-5bb2-9953-4a92-97238527d9bf",
                 "sha256": "9f63456fdd4f4eaeb0ccafea049f6646d0543410eca6945bfcf34690d462f868",
@@ -4407,7 +4407,7 @@
                 "bytes": 614482,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T113004Z__009__vibe__task-9__knowledge-only__s0__standalone/vibe-export-j0xr3v83/session",
+                "path": "code-memory-only/calculator_s0/20261206T113004Z__009__vibe__task-9__code-memory-only__s0__standalone/vibe-export-j0xr3v83/session",
                 "rel": "vibe-export-j0xr3v83/session",
                 "sha256": "40cc21e00a1eed3b693cbade82fa6c41d94b88a74ce86f23d9c4a356fbb7105d"
               },
@@ -4419,7 +4419,7 @@
               },
               "transcript": {
                 "bytes": 25413,
-                "path": "knowledge-only/calculator_s0/20261206T113004Z__009__vibe__task-9__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T113004Z__009__vibe__task-9__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "979a2a872f3537a73d5230aa295522012032a3374bad15c67ded1e7bcfd562ec"
               }
@@ -4439,7 +4439,7 @@
             "bytes": 10644,
             "cost_usd": 0.009239408,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T113004Z__009__vibe__task-9__knowledge-only__s0__standalone/vibe-export-j0xr3v83/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T113004Z__009__vibe__task-9__code-memory-only__s0__standalone/vibe-export-j0xr3v83/export.json",
             "rel": "vibe-export-j0xr3v83/export.json",
             "session_id": "544ad50b-5bb2-9953-4a92-97238527d9bf",
             "sha256": "9f63456fdd4f4eaeb0ccafea049f6646d0543410eca6945bfcf34690d462f868",
@@ -4455,7 +4455,7 @@
             "bytes": 614482,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T113004Z__009__vibe__task-9__knowledge-only__s0__standalone/vibe-export-j0xr3v83/session",
+            "path": "code-memory-only/calculator_s0/20261206T113004Z__009__vibe__task-9__code-memory-only__s0__standalone/vibe-export-j0xr3v83/session",
             "rel": "vibe-export-j0xr3v83/session",
             "sha256": "40cc21e00a1eed3b693cbade82fa6c41d94b88a74ce86f23d9c4a356fbb7105d"
           },
@@ -4463,7 +4463,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T113004Z__009__vibe__task-9__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T113004Z__009__vibe__task-9__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 30798.0,
             "effective": 30798.0,
@@ -4471,7 +4471,7 @@
           },
           "transcript": {
             "bytes": 25413,
-            "path": "knowledge-only/calculator_s0/20261206T113004Z__009__vibe__task-9__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T113004Z__009__vibe__task-9__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "979a2a872f3537a73d5230aa295522012032a3374bad15c67ded1e7bcfd562ec"
           },
@@ -4501,7 +4501,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 1,
             "fully_attached": 0,
@@ -4521,7 +4521,7 @@
                 "bytes": 12980,
                 "cost_usd": 0.021874512,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T113051Z__010__vibe__task-10__knowledge-only__s0__standalone/vibe-export-rnituqe2/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T113051Z__010__vibe__task-10__code-memory-only__s0__standalone/vibe-export-rnituqe2/export.json",
                 "rel": "vibe-export-rnituqe2/export.json",
                 "session_id": "bc26532d-3ad0-d0da-6d8c-00e2c98dbe6b",
                 "sha256": "e52d1f5ffe100ba1652578329f1a77e3f99a540fc78ee7c722536b339431835a",
@@ -4537,7 +4537,7 @@
                 "bytes": 1543522,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T113051Z__010__vibe__task-10__knowledge-only__s0__standalone/vibe-export-rnituqe2/session",
+                "path": "code-memory-only/calculator_s0/20261206T113051Z__010__vibe__task-10__code-memory-only__s0__standalone/vibe-export-rnituqe2/session",
                 "rel": "vibe-export-rnituqe2/session",
                 "sha256": "3650f1e5ce3f0800099321ae59e5e1d9d41e7c17c736a4fe028480956d0e0b74"
               },
@@ -4549,7 +4549,7 @@
               },
               "transcript": {
                 "bytes": 86504,
-                "path": "knowledge-only/calculator_s0/20261206T113051Z__010__vibe__task-10__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T113051Z__010__vibe__task-10__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "13405d7c3d703bfe133c6be511f40422838bf22ab6d068e9f78fe9fe0870fcf0"
               }
@@ -4569,7 +4569,7 @@
             "bytes": 12980,
             "cost_usd": 0.021874512,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T113051Z__010__vibe__task-10__knowledge-only__s0__standalone/vibe-export-rnituqe2/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T113051Z__010__vibe__task-10__code-memory-only__s0__standalone/vibe-export-rnituqe2/export.json",
             "rel": "vibe-export-rnituqe2/export.json",
             "session_id": "bc26532d-3ad0-d0da-6d8c-00e2c98dbe6b",
             "sha256": "e52d1f5ffe100ba1652578329f1a77e3f99a540fc78ee7c722536b339431835a",
@@ -4585,7 +4585,7 @@
             "bytes": 1543522,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T113051Z__010__vibe__task-10__knowledge-only__s0__standalone/vibe-export-rnituqe2/session",
+            "path": "code-memory-only/calculator_s0/20261206T113051Z__010__vibe__task-10__code-memory-only__s0__standalone/vibe-export-rnituqe2/session",
             "rel": "vibe-export-rnituqe2/session",
             "sha256": "3650f1e5ce3f0800099321ae59e5e1d9d41e7c17c736a4fe028480956d0e0b74"
           },
@@ -4593,7 +4593,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T113051Z__010__vibe__task-10__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T113051Z__010__vibe__task-10__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 72915.0,
             "effective": 72915.0,
@@ -4601,7 +4601,7 @@
           },
           "transcript": {
             "bytes": 86504,
-            "path": "knowledge-only/calculator_s0/20261206T113051Z__010__vibe__task-10__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T113051Z__010__vibe__task-10__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "13405d7c3d703bfe133c6be511f40422838bf22ab6d068e9f78fe9fe0870fcf0"
           },
@@ -4631,7 +4631,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 2,
             "fully_attached": 0,
@@ -4651,7 +4651,7 @@
                 "bytes": 10646,
                 "cost_usd": 0.018682376,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T113214Z__011__vibe__task-11__knowledge-only__s0__standalone/vibe-export-whpc06c0/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T113214Z__011__vibe__task-11__code-memory-only__s0__standalone/vibe-export-whpc06c0/export.json",
                 "rel": "vibe-export-whpc06c0/export.json",
                 "session_id": "f67eb502-017b-872a-703f-8cd29da12479",
                 "sha256": "f060988dc3c1fcefe2038521a05d5e4d6c5293d3c8ee7f0ae7dfa6feecab585c",
@@ -4667,7 +4667,7 @@
                 "bytes": 1392159,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T113214Z__011__vibe__task-11__knowledge-only__s0__standalone/vibe-export-whpc06c0/session",
+                "path": "code-memory-only/calculator_s0/20261206T113214Z__011__vibe__task-11__code-memory-only__s0__standalone/vibe-export-whpc06c0/session",
                 "rel": "vibe-export-whpc06c0/session",
                 "sha256": "a4cb603ce08c3db0f3af35fe2a4b706cacd019e05e9edba8d412d428c9c64975"
               },
@@ -4679,7 +4679,7 @@
               },
               "transcript": {
                 "bytes": 49205,
-                "path": "knowledge-only/calculator_s0/20261206T113214Z__011__vibe__task-11__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T113214Z__011__vibe__task-11__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "00b3bd506f8ec857fe6c91af99033b85fa4c2eb8e741f0c99778c52404942584"
               }
@@ -4694,7 +4694,7 @@
                 "bytes": 12990,
                 "cost_usd": 0.020522512000000003,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T113214Z__011__vibe__task-11__knowledge-only__s0__standalone/vibe-export-2av_03qd/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T113214Z__011__vibe__task-11__code-memory-only__s0__standalone/vibe-export-2av_03qd/export.json",
                 "rel": "vibe-export-2av_03qd/export.json",
                 "session_id": "f432fa31-fff0-1a20-3a21-06749f08b6e1",
                 "sha256": "09a323b97657224e5d612888549b36b9a1b9bda68eeb99dbd8cc9cba874ca7e6",
@@ -4710,7 +4710,7 @@
                 "bytes": 1047241,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T113214Z__011__vibe__task-11__knowledge-only__s0__standalone/vibe-export-2av_03qd/session",
+                "path": "code-memory-only/calculator_s0/20261206T113214Z__011__vibe__task-11__code-memory-only__s0__standalone/vibe-export-2av_03qd/session",
                 "rel": "vibe-export-2av_03qd/session",
                 "sha256": "cfae10a1410d28f1de7bf78a211fbd4be57d0efd4af2697dd60ad33a8ddf7840"
               },
@@ -4722,7 +4722,7 @@
               },
               "transcript": {
                 "bytes": 68378,
-                "path": "knowledge-only/calculator_s0/20261206T113214Z__011__vibe__task-11__knowledge-only__s0__standalone/transcript-attempt2.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T113214Z__011__vibe__task-11__code-memory-only__s0__standalone/transcript-attempt2.jsonl",
                 "rel": "transcript-attempt2.jsonl",
                 "sha256": "a6f64ccf8c96ef75a56feabb366ebe3d7ec0cc92426e0d911c3d3cee390b51bd"
               }
@@ -4742,7 +4742,7 @@
             "bytes": 12990,
             "cost_usd": 0.020522512000000003,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T113214Z__011__vibe__task-11__knowledge-only__s0__standalone/vibe-export-2av_03qd/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T113214Z__011__vibe__task-11__code-memory-only__s0__standalone/vibe-export-2av_03qd/export.json",
             "rel": "vibe-export-2av_03qd/export.json",
             "session_id": "f432fa31-fff0-1a20-3a21-06749f08b6e1",
             "sha256": "09a323b97657224e5d612888549b36b9a1b9bda68eeb99dbd8cc9cba874ca7e6",
@@ -4758,7 +4758,7 @@
             "bytes": 1047241,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T113214Z__011__vibe__task-11__knowledge-only__s0__standalone/vibe-export-2av_03qd/session",
+            "path": "code-memory-only/calculator_s0/20261206T113214Z__011__vibe__task-11__code-memory-only__s0__standalone/vibe-export-2av_03qd/session",
             "rel": "vibe-export-2av_03qd/session",
             "sha256": "cfae10a1410d28f1de7bf78a211fbd4be57d0efd4af2697dd60ad33a8ddf7840"
           },
@@ -4766,7 +4766,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T113214Z__011__vibe__task-11__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T113214Z__011__vibe__task-11__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 130683.0,
             "effective": 130683.0,
@@ -4774,7 +4774,7 @@
           },
           "transcript": {
             "bytes": 117583,
-            "path": "knowledge-only/calculator_s0/20261206T113214Z__011__vibe__task-11__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T113214Z__011__vibe__task-11__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "e18b41ffb0fcf82bfee5d138c90e84905b1b78fb0f590b09d971c4c881e6368a"
           },
@@ -4805,7 +4805,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 2,
             "fully_attached": 0,
@@ -4825,7 +4825,7 @@
                 "bytes": 12980,
                 "cost_usd": 0.018997556,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T113638Z__012__vibe__task-12__knowledge-only__s0__standalone/vibe-export-qhgk639k/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T113638Z__012__vibe__task-12__code-memory-only__s0__standalone/vibe-export-qhgk639k/export.json",
                 "rel": "vibe-export-qhgk639k/export.json",
                 "session_id": "35251664-be8a-f67f-e3f5-b82a7249827e",
                 "sha256": "92714a16c0224b5c8f42e135fbaf8df2e7da1f8a17cfd7c4cb5a97913d768f46",
@@ -4841,7 +4841,7 @@
                 "bytes": 715907,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T113638Z__012__vibe__task-12__knowledge-only__s0__standalone/vibe-export-qhgk639k/session",
+                "path": "code-memory-only/calculator_s0/20261206T113638Z__012__vibe__task-12__code-memory-only__s0__standalone/vibe-export-qhgk639k/session",
                 "rel": "vibe-export-qhgk639k/session",
                 "sha256": "7a54c4c9de638ea4d61e8e0e190c330a574868d9133f30461bff7efc55431842"
               },
@@ -4853,7 +4853,7 @@
               },
               "transcript": {
                 "bytes": 31034,
-                "path": "knowledge-only/calculator_s0/20261206T113638Z__012__vibe__task-12__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T113638Z__012__vibe__task-12__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "430b437cb77062e658bf7382b3726c3f82887c0ef4378642e5bbbe65f99c3e07"
               }
@@ -4868,7 +4868,7 @@
                 "bytes": 12981,
                 "cost_usd": 0.021892376,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T113638Z__012__vibe__task-12__knowledge-only__s0__standalone/vibe-export-86lqp6t_/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T113638Z__012__vibe__task-12__code-memory-only__s0__standalone/vibe-export-86lqp6t_/export.json",
                 "rel": "vibe-export-86lqp6t_/export.json",
                 "session_id": "6d1b0696-9cd0-3cde-b423-9367e89fabc7",
                 "sha256": "75323d95112758e1a092c47e4075677fc97f6b0b4c8025c7a2aae1dd85aed73f",
@@ -4884,7 +4884,7 @@
                 "bytes": 1247674,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T113638Z__012__vibe__task-12__knowledge-only__s0__standalone/vibe-export-86lqp6t_/session",
+                "path": "code-memory-only/calculator_s0/20261206T113638Z__012__vibe__task-12__code-memory-only__s0__standalone/vibe-export-86lqp6t_/session",
                 "rel": "vibe-export-86lqp6t_/session",
                 "sha256": "d2fbe325ddf1b3536d7192aa28b85855f0317466e5cb88bb79a4cb67eb78a312"
               },
@@ -4896,7 +4896,7 @@
               },
               "transcript": {
                 "bytes": 67417,
-                "path": "knowledge-only/calculator_s0/20261206T113638Z__012__vibe__task-12__knowledge-only__s0__standalone/transcript-attempt2.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T113638Z__012__vibe__task-12__code-memory-only__s0__standalone/transcript-attempt2.jsonl",
                 "rel": "transcript-attempt2.jsonl",
                 "sha256": "75558b673082f2ff07da5dfb645a5cc84badfaff094c731753edef51a48cac4a"
               }
@@ -4916,7 +4916,7 @@
             "bytes": 12981,
             "cost_usd": 0.021892376,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T113638Z__012__vibe__task-12__knowledge-only__s0__standalone/vibe-export-86lqp6t_/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T113638Z__012__vibe__task-12__code-memory-only__s0__standalone/vibe-export-86lqp6t_/export.json",
             "rel": "vibe-export-86lqp6t_/export.json",
             "session_id": "6d1b0696-9cd0-3cde-b423-9367e89fabc7",
             "sha256": "75323d95112758e1a092c47e4075677fc97f6b0b4c8025c7a2aae1dd85aed73f",
@@ -4932,7 +4932,7 @@
             "bytes": 1247674,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T113638Z__012__vibe__task-12__knowledge-only__s0__standalone/vibe-export-86lqp6t_/session",
+            "path": "code-memory-only/calculator_s0/20261206T113638Z__012__vibe__task-12__code-memory-only__s0__standalone/vibe-export-86lqp6t_/session",
             "rel": "vibe-export-86lqp6t_/session",
             "sha256": "d2fbe325ddf1b3536d7192aa28b85855f0317466e5cb88bb79a4cb67eb78a312"
           },
@@ -4940,7 +4940,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T113638Z__012__vibe__task-12__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T113638Z__012__vibe__task-12__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 136299.8,
             "effective": 136299.8,
@@ -4948,7 +4948,7 @@
           },
           "transcript": {
             "bytes": 98451,
-            "path": "knowledge-only/calculator_s0/20261206T113638Z__012__vibe__task-12__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T113638Z__012__vibe__task-12__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "5ff01647dd6ddc36cb54b57391fa4169970cb9b20fa90b872a57cb7e7ad06b89"
           },
@@ -4979,7 +4979,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 1,
             "fully_attached": 0,
@@ -4999,7 +4999,7 @@
                 "bytes": 10647,
                 "cost_usd": 0.029495728,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T114128Z__013__vibe__task-13__knowledge-only__s0__standalone/vibe-export-jdh0wzoj/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T114128Z__013__vibe__task-13__code-memory-only__s0__standalone/vibe-export-jdh0wzoj/export.json",
                 "rel": "vibe-export-jdh0wzoj/export.json",
                 "session_id": "58a2b779-c28a-1e9d-6551-36ab3283e663",
                 "sha256": "2156782d9707bf844e2bdc7341c585f26dcc155657e62ef2bd7b320028a3c0f2",
@@ -5015,7 +5015,7 @@
                 "bytes": 1101031,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T114128Z__013__vibe__task-13__knowledge-only__s0__standalone/vibe-export-jdh0wzoj/session",
+                "path": "code-memory-only/calculator_s0/20261206T114128Z__013__vibe__task-13__code-memory-only__s0__standalone/vibe-export-jdh0wzoj/session",
                 "rel": "vibe-export-jdh0wzoj/session",
                 "sha256": "240bff757b1433de6fb8cd152c6c1a5b50960a93c97618faa75ac59f7e398fe6"
               },
@@ -5027,7 +5027,7 @@
               },
               "transcript": {
                 "bytes": 54294,
-                "path": "knowledge-only/calculator_s0/20261206T114128Z__013__vibe__task-13__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T114128Z__013__vibe__task-13__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "6a859f53442fcac09ad40624656d612e1b5d9aaa59356548aa9e72025c096a2e"
               }
@@ -5047,7 +5047,7 @@
             "bytes": 10647,
             "cost_usd": 0.029495728,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T114128Z__013__vibe__task-13__knowledge-only__s0__standalone/vibe-export-jdh0wzoj/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T114128Z__013__vibe__task-13__code-memory-only__s0__standalone/vibe-export-jdh0wzoj/export.json",
             "rel": "vibe-export-jdh0wzoj/export.json",
             "session_id": "58a2b779-c28a-1e9d-6551-36ab3283e663",
             "sha256": "2156782d9707bf844e2bdc7341c585f26dcc155657e62ef2bd7b320028a3c0f2",
@@ -5063,7 +5063,7 @@
             "bytes": 1101031,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T114128Z__013__vibe__task-13__knowledge-only__s0__standalone/vibe-export-jdh0wzoj/session",
+            "path": "code-memory-only/calculator_s0/20261206T114128Z__013__vibe__task-13__code-memory-only__s0__standalone/vibe-export-jdh0wzoj/session",
             "rel": "vibe-export-jdh0wzoj/session",
             "sha256": "240bff757b1433de6fb8cd152c6c1a5b50960a93c97618faa75ac59f7e398fe6"
           },
@@ -5071,7 +5071,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T114128Z__013__vibe__task-13__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T114128Z__013__vibe__task-13__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 103993.7,
             "effective": 98319.1,
@@ -5079,7 +5079,7 @@
           },
           "transcript": {
             "bytes": 54294,
-            "path": "knowledge-only/calculator_s0/20261206T114128Z__013__vibe__task-13__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T114128Z__013__vibe__task-13__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "6a859f53442fcac09ad40624656d612e1b5d9aaa59356548aa9e72025c096a2e"
           },
@@ -5109,7 +5109,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 1,
             "fully_attached": 0,
@@ -5129,7 +5129,7 @@
                 "bytes": 10645,
                 "cost_usd": 0.01169934,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T114415Z__014__vibe__task-14__knowledge-only__s0__standalone/vibe-export-93uf6kv5/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T114415Z__014__vibe__task-14__code-memory-only__s0__standalone/vibe-export-93uf6kv5/export.json",
                 "rel": "vibe-export-93uf6kv5/export.json",
                 "session_id": "d6d9432f-865d-6825-0483-b78de6202071",
                 "sha256": "f4a5c4c68f0497f6b240ad73c911d053a8b486ee80eb33e38ddeb8e8f54f2cde",
@@ -5145,7 +5145,7 @@
                 "bytes": 1334890,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T114415Z__014__vibe__task-14__knowledge-only__s0__standalone/vibe-export-93uf6kv5/session",
+                "path": "code-memory-only/calculator_s0/20261206T114415Z__014__vibe__task-14__code-memory-only__s0__standalone/vibe-export-93uf6kv5/session",
                 "rel": "vibe-export-93uf6kv5/session",
                 "sha256": "f96427c7ce4076062bd761e33bcbb6a2c9510165194a4a69d4b6ac1ab30b2c0b"
               },
@@ -5157,7 +5157,7 @@
               },
               "transcript": {
                 "bytes": 39250,
-                "path": "knowledge-only/calculator_s0/20261206T114415Z__014__vibe__task-14__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T114415Z__014__vibe__task-14__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "d4aaef5d9fc3b09a8f21bd932cc0567fa3dcc5895733d219f90dd58bac0ad907"
               }
@@ -5177,7 +5177,7 @@
             "bytes": 10645,
             "cost_usd": 0.01169934,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T114415Z__014__vibe__task-14__knowledge-only__s0__standalone/vibe-export-93uf6kv5/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T114415Z__014__vibe__task-14__code-memory-only__s0__standalone/vibe-export-93uf6kv5/export.json",
             "rel": "vibe-export-93uf6kv5/export.json",
             "session_id": "d6d9432f-865d-6825-0483-b78de6202071",
             "sha256": "f4a5c4c68f0497f6b240ad73c911d053a8b486ee80eb33e38ddeb8e8f54f2cde",
@@ -5193,7 +5193,7 @@
             "bytes": 1334890,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T114415Z__014__vibe__task-14__knowledge-only__s0__standalone/vibe-export-93uf6kv5/session",
+            "path": "code-memory-only/calculator_s0/20261206T114415Z__014__vibe__task-14__code-memory-only__s0__standalone/vibe-export-93uf6kv5/session",
             "rel": "vibe-export-93uf6kv5/session",
             "sha256": "f96427c7ce4076062bd761e33bcbb6a2c9510165194a4a69d4b6ac1ab30b2c0b"
           },
@@ -5201,7 +5201,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T114415Z__014__vibe__task-14__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T114415Z__014__vibe__task-14__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 38997.8,
             "effective": 38997.8,
@@ -5209,7 +5209,7 @@
           },
           "transcript": {
             "bytes": 39250,
-            "path": "knowledge-only/calculator_s0/20261206T114415Z__014__vibe__task-14__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T114415Z__014__vibe__task-14__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "d4aaef5d9fc3b09a8f21bd932cc0567fa3dcc5895733d219f90dd58bac0ad907"
           },
@@ -5239,7 +5239,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 2,
             "fully_attached": 0,
@@ -5259,7 +5259,7 @@
                 "bytes": 10647,
                 "cost_usd": 0.031446248,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T114503Z__015__vibe__task-15__knowledge-only__s0__standalone/vibe-export-l8axc2im/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T114503Z__015__vibe__task-15__code-memory-only__s0__standalone/vibe-export-l8axc2im/export.json",
                 "rel": "vibe-export-l8axc2im/export.json",
                 "session_id": "04079395-ea49-0106-5466-c572bbc31cb4",
                 "sha256": "5fe41dc7b24c8f98c66434a15fa100d7bbe58deb31c3a8e52e15c6ec2b1c4674",
@@ -5275,7 +5275,7 @@
                 "bytes": 2347966,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T114503Z__015__vibe__task-15__knowledge-only__s0__standalone/vibe-export-l8axc2im/session",
+                "path": "code-memory-only/calculator_s0/20261206T114503Z__015__vibe__task-15__code-memory-only__s0__standalone/vibe-export-l8axc2im/session",
                 "rel": "vibe-export-l8axc2im/session",
                 "sha256": "bdc2697294ffb9c363359e34851b8c5106f0999e4b537d36ed444c75b95aa200"
               },
@@ -5287,7 +5287,7 @@
               },
               "transcript": {
                 "bytes": 69562,
-                "path": "knowledge-only/calculator_s0/20261206T114503Z__015__vibe__task-15__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T114503Z__015__vibe__task-15__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "52896003c5feac18861fef31e44520030ec1e2667549ea2eab9f1e542b827655"
               }
@@ -5302,7 +5302,7 @@
                 "bytes": 12980,
                 "cost_usd": 0.017930564,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T114503Z__015__vibe__task-15__knowledge-only__s0__standalone/vibe-export-so2znxqs/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T114503Z__015__vibe__task-15__code-memory-only__s0__standalone/vibe-export-so2znxqs/export.json",
                 "rel": "vibe-export-so2znxqs/export.json",
                 "session_id": "6210ac95-3155-eb1e-c4f7-3885bda83185",
                 "sha256": "ed2ca71d315bfa95818259e09f7fa94d17a7f9636749f61ef8490c699ef1b9da",
@@ -5318,7 +5318,7 @@
                 "bytes": 1047892,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T114503Z__015__vibe__task-15__knowledge-only__s0__standalone/vibe-export-so2znxqs/session",
+                "path": "code-memory-only/calculator_s0/20261206T114503Z__015__vibe__task-15__code-memory-only__s0__standalone/vibe-export-so2znxqs/session",
                 "rel": "vibe-export-so2znxqs/session",
                 "sha256": "d6ed6e3a2e7a480456caa5583025a7dcdf9adbdb2738990a0a322b337293883d"
               },
@@ -5330,7 +5330,7 @@
               },
               "transcript": {
                 "bytes": 68329,
-                "path": "knowledge-only/calculator_s0/20261206T114503Z__015__vibe__task-15__knowledge-only__s0__standalone/transcript-attempt2.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T114503Z__015__vibe__task-15__code-memory-only__s0__standalone/transcript-attempt2.jsonl",
                 "rel": "transcript-attempt2.jsonl",
                 "sha256": "fdee6ce4591e3bff6a502eadb52dc550ffde146830204916212d18beb005a5b8"
               }
@@ -5350,7 +5350,7 @@
             "bytes": 12980,
             "cost_usd": 0.017930564,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T114503Z__015__vibe__task-15__knowledge-only__s0__standalone/vibe-export-so2znxqs/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T114503Z__015__vibe__task-15__code-memory-only__s0__standalone/vibe-export-so2znxqs/export.json",
             "rel": "vibe-export-so2znxqs/export.json",
             "session_id": "6210ac95-3155-eb1e-c4f7-3885bda83185",
             "sha256": "ed2ca71d315bfa95818259e09f7fa94d17a7f9636749f61ef8490c699ef1b9da",
@@ -5366,7 +5366,7 @@
             "bytes": 1047892,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T114503Z__015__vibe__task-15__knowledge-only__s0__standalone/vibe-export-so2znxqs/session",
+            "path": "code-memory-only/calculator_s0/20261206T114503Z__015__vibe__task-15__code-memory-only__s0__standalone/vibe-export-so2znxqs/session",
             "rel": "vibe-export-so2znxqs/session",
             "sha256": "d6ed6e3a2e7a480456caa5583025a7dcdf9adbdb2738990a0a322b337293883d"
           },
@@ -5374,7 +5374,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T114503Z__015__vibe__task-15__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T114503Z__015__vibe__task-15__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 164589.4,
             "effective": 164589.4,
@@ -5382,7 +5382,7 @@
           },
           "transcript": {
             "bytes": 137891,
-            "path": "knowledge-only/calculator_s0/20261206T114503Z__015__vibe__task-15__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T114503Z__015__vibe__task-15__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "cf2e35ba60385998f9765572902ee08942d14f95172d0a33991714ae8fd30a40"
           },
@@ -5413,7 +5413,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 2,
             "fully_attached": 0,
@@ -5433,7 +5433,7 @@
                 "bytes": 10645,
                 "cost_usd": 0.02200512,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T114836Z__016__vibe__task-16__knowledge-only__s0__standalone/vibe-export-lz727r3l/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T114836Z__016__vibe__task-16__code-memory-only__s0__standalone/vibe-export-lz727r3l/export.json",
                 "rel": "vibe-export-lz727r3l/export.json",
                 "session_id": "00ee6934-3524-063c-0347-8877a0849c4c",
                 "sha256": "b7c8812dcdffd67d7dc775ac858d2d2832c179d6c80264d6bca2e2e9680ee7a7",
@@ -5449,7 +5449,7 @@
                 "bytes": 1960679,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T114836Z__016__vibe__task-16__knowledge-only__s0__standalone/vibe-export-lz727r3l/session",
+                "path": "code-memory-only/calculator_s0/20261206T114836Z__016__vibe__task-16__code-memory-only__s0__standalone/vibe-export-lz727r3l/session",
                 "rel": "vibe-export-lz727r3l/session",
                 "sha256": "4547e988fe301af999e591b3925a62ebca0fb489e8c4a8bd0117b0b2acc5c780"
               },
@@ -5461,7 +5461,7 @@
               },
               "transcript": {
                 "bytes": 62218,
-                "path": "knowledge-only/calculator_s0/20261206T114836Z__016__vibe__task-16__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T114836Z__016__vibe__task-16__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "721c1794faef693a7214820a81ab90e1c2fbc1d1784e59e52962dcbbdd29bd06"
               }
@@ -5476,7 +5476,7 @@
                 "bytes": 13001,
                 "cost_usd": 0.06883081599999999,
                 "outcome": "deadline",
-                "path": "knowledge-only/calculator_s0/20261206T114836Z__016__vibe__task-16__knowledge-only__s0__standalone/vibe-export-fs_r7ams/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T114836Z__016__vibe__task-16__code-memory-only__s0__standalone/vibe-export-fs_r7ams/export.json",
                 "rel": "vibe-export-fs_r7ams/export.json",
                 "session_id": "c07eaff5-3ef3-19e2-483e-bbf4ae35183d",
                 "sha256": "69fac1a04088bc9ff98fbc1c6d48162d83a6b95f7d7773e0f74544d182632238",
@@ -5492,7 +5492,7 @@
                 "bytes": 3698672,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T114836Z__016__vibe__task-16__knowledge-only__s0__standalone/vibe-export-fs_r7ams/session",
+                "path": "code-memory-only/calculator_s0/20261206T114836Z__016__vibe__task-16__code-memory-only__s0__standalone/vibe-export-fs_r7ams/session",
                 "rel": "vibe-export-fs_r7ams/session",
                 "sha256": "275f808dcc0f0b7ec0c4261208e7b7bfbac9eb15a76b69531f05e27ec8ed4e67"
               },
@@ -5504,7 +5504,7 @@
               },
               "transcript": {
                 "bytes": 174499,
-                "path": "knowledge-only/calculator_s0/20261206T114836Z__016__vibe__task-16__knowledge-only__s0__standalone/transcript-attempt2.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T114836Z__016__vibe__task-16__code-memory-only__s0__standalone/transcript-attempt2.jsonl",
                 "rel": "transcript-attempt2.jsonl",
                 "sha256": "613e011d33b1d76bce82d1a791aab4c5260c3fe46e835415ba3f95367806ed87"
               }
@@ -5524,7 +5524,7 @@
             "bytes": 13001,
             "cost_usd": 0.06883081599999999,
             "outcome": "deadline",
-            "path": "knowledge-only/calculator_s0/20261206T114836Z__016__vibe__task-16__knowledge-only__s0__standalone/vibe-export-fs_r7ams/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T114836Z__016__vibe__task-16__code-memory-only__s0__standalone/vibe-export-fs_r7ams/export.json",
             "rel": "vibe-export-fs_r7ams/export.json",
             "session_id": "c07eaff5-3ef3-19e2-483e-bbf4ae35183d",
             "sha256": "69fac1a04088bc9ff98fbc1c6d48162d83a6b95f7d7773e0f74544d182632238",
@@ -5540,7 +5540,7 @@
             "bytes": 3698672,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T114836Z__016__vibe__task-16__knowledge-only__s0__standalone/vibe-export-fs_r7ams/session",
+            "path": "code-memory-only/calculator_s0/20261206T114836Z__016__vibe__task-16__code-memory-only__s0__standalone/vibe-export-fs_r7ams/session",
             "rel": "vibe-export-fs_r7ams/session",
             "sha256": "275f808dcc0f0b7ec0c4261208e7b7bfbac9eb15a76b69531f05e27ec8ed4e67"
           },
@@ -5548,7 +5548,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T114836Z__016__vibe__task-16__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T114836Z__016__vibe__task-16__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 302786.5,
             "effective": 302786.5,
@@ -5556,7 +5556,7 @@
           },
           "transcript": {
             "bytes": 236717,
-            "path": "knowledge-only/calculator_s0/20261206T114836Z__016__vibe__task-16__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T114836Z__016__vibe__task-16__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "c6e34eb36020272eac9ab9eddd016401013adf5f9f7766c18c33237e5fecd91d"
           },
@@ -5587,7 +5587,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 1,
             "fully_attached": 0,
@@ -5607,7 +5607,7 @@
                 "bytes": 12990,
                 "cost_usd": 0.021368303999999998,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T115420Z__017__vibe__task-17__knowledge-only__s0__standalone/vibe-export-ww1jd1i2/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T115420Z__017__vibe__task-17__code-memory-only__s0__standalone/vibe-export-ww1jd1i2/export.json",
                 "rel": "vibe-export-ww1jd1i2/export.json",
                 "session_id": "af6d2209-4f84-2d9c-b1eb-9597744bdd26",
                 "sha256": "846982d901f26f9b54a61b190607e1a2a83267e96fdeb25ec8d6af3d86aef99c",
@@ -5623,7 +5623,7 @@
                 "bytes": 2161299,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T115420Z__017__vibe__task-17__knowledge-only__s0__standalone/vibe-export-ww1jd1i2/session",
+                "path": "code-memory-only/calculator_s0/20261206T115420Z__017__vibe__task-17__code-memory-only__s0__standalone/vibe-export-ww1jd1i2/session",
                 "rel": "vibe-export-ww1jd1i2/session",
                 "sha256": "76688c1be2ac36ff9c965bc323eb9baa4ed94920ff19f08feb1002769fb12177"
               },
@@ -5635,7 +5635,7 @@
               },
               "transcript": {
                 "bytes": 62803,
-                "path": "knowledge-only/calculator_s0/20261206T115420Z__017__vibe__task-17__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T115420Z__017__vibe__task-17__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "c4d28364e71e55b285e37328f9f58d5a4b486b45745012e7d69c2274aa122650"
               }
@@ -5655,7 +5655,7 @@
             "bytes": 12990,
             "cost_usd": 0.021368303999999998,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T115420Z__017__vibe__task-17__knowledge-only__s0__standalone/vibe-export-ww1jd1i2/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T115420Z__017__vibe__task-17__code-memory-only__s0__standalone/vibe-export-ww1jd1i2/export.json",
             "rel": "vibe-export-ww1jd1i2/export.json",
             "session_id": "af6d2209-4f84-2d9c-b1eb-9597744bdd26",
             "sha256": "846982d901f26f9b54a61b190607e1a2a83267e96fdeb25ec8d6af3d86aef99c",
@@ -5671,7 +5671,7 @@
             "bytes": 2161299,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T115420Z__017__vibe__task-17__knowledge-only__s0__standalone/vibe-export-ww1jd1i2/session",
+            "path": "code-memory-only/calculator_s0/20261206T115420Z__017__vibe__task-17__code-memory-only__s0__standalone/vibe-export-ww1jd1i2/session",
             "rel": "vibe-export-ww1jd1i2/session",
             "sha256": "76688c1be2ac36ff9c965bc323eb9baa4ed94920ff19f08feb1002769fb12177"
           },
@@ -5679,7 +5679,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T115420Z__017__vibe__task-17__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T115420Z__017__vibe__task-17__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 71227.7,
             "effective": 71227.7,
@@ -5687,7 +5687,7 @@
           },
           "transcript": {
             "bytes": 62803,
-            "path": "knowledge-only/calculator_s0/20261206T115420Z__017__vibe__task-17__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T115420Z__017__vibe__task-17__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "c4d28364e71e55b285e37328f9f58d5a4b486b45745012e7d69c2274aa122650"
           },
@@ -5717,7 +5717,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 1,
             "fully_attached": 0,
@@ -5737,7 +5737,7 @@
                 "bytes": 12989,
                 "cost_usd": 0.010997403999999999,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T115600Z__018__vibe__task-18__knowledge-only__s0__standalone/vibe-export-jpb8wt7u/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T115600Z__018__vibe__task-18__code-memory-only__s0__standalone/vibe-export-jpb8wt7u/export.json",
                 "rel": "vibe-export-jpb8wt7u/export.json",
                 "session_id": "1d716acd-b1e6-0e14-f131-ad2e528aefaf",
                 "sha256": "2af98b2ee2adf9dbb4edb0354b0a8cf046e23d5b6b35130168a7a2977bcf3975",
@@ -5753,7 +5753,7 @@
                 "bytes": 1773957,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T115600Z__018__vibe__task-18__knowledge-only__s0__standalone/vibe-export-jpb8wt7u/session",
+                "path": "code-memory-only/calculator_s0/20261206T115600Z__018__vibe__task-18__code-memory-only__s0__standalone/vibe-export-jpb8wt7u/session",
                 "rel": "vibe-export-jpb8wt7u/session",
                 "sha256": "a0b1200591d3a84bba67b2d0f710706c5f7c8ce92c18c3afb39b976479c049b3"
               },
@@ -5765,7 +5765,7 @@
               },
               "transcript": {
                 "bytes": 42319,
-                "path": "knowledge-only/calculator_s0/20261206T115600Z__018__vibe__task-18__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T115600Z__018__vibe__task-18__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "033d081b84353f89940cc423fa09cffe9e3742b9a83145c8fb49e31f6e8152aa"
               }
@@ -5785,7 +5785,7 @@
             "bytes": 12989,
             "cost_usd": 0.010997403999999999,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T115600Z__018__vibe__task-18__knowledge-only__s0__standalone/vibe-export-jpb8wt7u/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T115600Z__018__vibe__task-18__code-memory-only__s0__standalone/vibe-export-jpb8wt7u/export.json",
             "rel": "vibe-export-jpb8wt7u/export.json",
             "session_id": "1d716acd-b1e6-0e14-f131-ad2e528aefaf",
             "sha256": "2af98b2ee2adf9dbb4edb0354b0a8cf046e23d5b6b35130168a7a2977bcf3975",
@@ -5801,7 +5801,7 @@
             "bytes": 1773957,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T115600Z__018__vibe__task-18__knowledge-only__s0__standalone/vibe-export-jpb8wt7u/session",
+            "path": "code-memory-only/calculator_s0/20261206T115600Z__018__vibe__task-18__code-memory-only__s0__standalone/vibe-export-jpb8wt7u/session",
             "rel": "vibe-export-jpb8wt7u/session",
             "sha256": "a0b1200591d3a84bba67b2d0f710706c5f7c8ce92c18c3afb39b976479c049b3"
           },
@@ -5809,7 +5809,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T115600Z__018__vibe__task-18__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T115600Z__018__vibe__task-18__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 42362.7,
             "effective": 36658.0,
@@ -5817,7 +5817,7 @@
           },
           "transcript": {
             "bytes": 42319,
-            "path": "knowledge-only/calculator_s0/20261206T115600Z__018__vibe__task-18__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T115600Z__018__vibe__task-18__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "033d081b84353f89940cc423fa09cffe9e3742b9a83145c8fb49e31f6e8152aa"
           },
@@ -5847,7 +5847,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 1,
             "fully_attached": 0,
@@ -5867,7 +5867,7 @@
                 "bytes": 12980,
                 "cost_usd": 0.016422376,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T115708Z__019__vibe__task-19__knowledge-only__s0__standalone/vibe-export-w3y95bl0/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T115708Z__019__vibe__task-19__code-memory-only__s0__standalone/vibe-export-w3y95bl0/export.json",
                 "rel": "vibe-export-w3y95bl0/export.json",
                 "session_id": "7f4102e6-7ad5-6679-8059-0fbf7491f7c6",
                 "sha256": "2fc76b481fd82f8b8e55c9bdb2c1b14561207d9b99f7a5d97e51ad33c96f2510",
@@ -5883,7 +5883,7 @@
                 "bytes": 1951969,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T115708Z__019__vibe__task-19__knowledge-only__s0__standalone/vibe-export-w3y95bl0/session",
+                "path": "code-memory-only/calculator_s0/20261206T115708Z__019__vibe__task-19__code-memory-only__s0__standalone/vibe-export-w3y95bl0/session",
                 "rel": "vibe-export-w3y95bl0/session",
                 "sha256": "1aa0a6115ae62924f7945513467e87c560fbdff37d55e26c9820bb0ff748e141"
               },
@@ -5895,7 +5895,7 @@
               },
               "transcript": {
                 "bytes": 62033,
-                "path": "knowledge-only/calculator_s0/20261206T115708Z__019__vibe__task-19__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T115708Z__019__vibe__task-19__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "288eb85bad7bd63a69b38ebf40d46d723272b1bfda45ea60515530616b09ffd4"
               }
@@ -5915,7 +5915,7 @@
             "bytes": 12980,
             "cost_usd": 0.016422376,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T115708Z__019__vibe__task-19__knowledge-only__s0__standalone/vibe-export-w3y95bl0/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T115708Z__019__vibe__task-19__code-memory-only__s0__standalone/vibe-export-w3y95bl0/export.json",
             "rel": "vibe-export-w3y95bl0/export.json",
             "session_id": "7f4102e6-7ad5-6679-8059-0fbf7491f7c6",
             "sha256": "2fc76b481fd82f8b8e55c9bdb2c1b14561207d9b99f7a5d97e51ad33c96f2510",
@@ -5931,7 +5931,7 @@
             "bytes": 1951969,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T115708Z__019__vibe__task-19__knowledge-only__s0__standalone/vibe-export-w3y95bl0/session",
+            "path": "code-memory-only/calculator_s0/20261206T115708Z__019__vibe__task-19__code-memory-only__s0__standalone/vibe-export-w3y95bl0/session",
             "rel": "vibe-export-w3y95bl0/session",
             "sha256": "1aa0a6115ae62924f7945513467e87c560fbdff37d55e26c9820bb0ff748e141"
           },
@@ -5939,7 +5939,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T115708Z__019__vibe__task-19__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T115708Z__019__vibe__task-19__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 54741.3,
             "effective": 54741.3,
@@ -5947,7 +5947,7 @@
           },
           "transcript": {
             "bytes": 62033,
-            "path": "knowledge-only/calculator_s0/20261206T115708Z__019__vibe__task-19__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T115708Z__019__vibe__task-19__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "288eb85bad7bd63a69b38ebf40d46d723272b1bfda45ea60515530616b09ffd4"
           },
@@ -5977,7 +5977,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 1,
             "fully_attached": 0,
@@ -5997,7 +5997,7 @@
                 "bytes": 10647,
                 "cost_usd": 0.027709424,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T115825Z__020__vibe__task-20__knowledge-only__s0__standalone/vibe-export-kn46n3wo/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T115825Z__020__vibe__task-20__code-memory-only__s0__standalone/vibe-export-kn46n3wo/export.json",
                 "rel": "vibe-export-kn46n3wo/export.json",
                 "session_id": "a78da8ac-64d8-51f0-9c9a-d3f5d5a5c718",
                 "sha256": "76b13204315598af20b42f7f0ca5bc6ee29261de7b9ac190de28d8c6196ab20e",
@@ -6013,7 +6013,7 @@
                 "bytes": 1754290,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T115825Z__020__vibe__task-20__knowledge-only__s0__standalone/vibe-export-kn46n3wo/session",
+                "path": "code-memory-only/calculator_s0/20261206T115825Z__020__vibe__task-20__code-memory-only__s0__standalone/vibe-export-kn46n3wo/session",
                 "rel": "vibe-export-kn46n3wo/session",
                 "sha256": "0ffc0d959c7b73f6ff3071f812ffaca7c6a35c744cee9e722b20aa5fa8d03ffc"
               },
@@ -6025,7 +6025,7 @@
               },
               "transcript": {
                 "bytes": 79830,
-                "path": "knowledge-only/calculator_s0/20261206T115825Z__020__vibe__task-20__knowledge-only__s0__standalone/transcript-attempt1.jsonl",
+                "path": "code-memory-only/calculator_s0/20261206T115825Z__020__vibe__task-20__code-memory-only__s0__standalone/transcript-attempt1.jsonl",
                 "rel": "transcript-attempt1.jsonl",
                 "sha256": "dd31fdad534994d5f708808766cfdbb8aeaab5911dfa974fb67627187159cb8d"
               }
@@ -6045,7 +6045,7 @@
             "bytes": 10647,
             "cost_usd": 0.027709424,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T115825Z__020__vibe__task-20__knowledge-only__s0__standalone/vibe-export-kn46n3wo/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T115825Z__020__vibe__task-20__code-memory-only__s0__standalone/vibe-export-kn46n3wo/export.json",
             "rel": "vibe-export-kn46n3wo/export.json",
             "session_id": "a78da8ac-64d8-51f0-9c9a-d3f5d5a5c718",
             "sha256": "76b13204315598af20b42f7f0ca5bc6ee29261de7b9ac190de28d8c6196ab20e",
@@ -6061,7 +6061,7 @@
             "bytes": 1754290,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T115825Z__020__vibe__task-20__knowledge-only__s0__standalone/vibe-export-kn46n3wo/session",
+            "path": "code-memory-only/calculator_s0/20261206T115825Z__020__vibe__task-20__code-memory-only__s0__standalone/vibe-export-kn46n3wo/session",
             "rel": "vibe-export-kn46n3wo/session",
             "sha256": "0ffc0d959c7b73f6ff3071f812ffaca7c6a35c744cee9e722b20aa5fa8d03ffc"
           },
@@ -6069,7 +6069,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T115825Z__020__vibe__task-20__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T115825Z__020__vibe__task-20__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 92364.7,
             "effective": 92364.7,
@@ -6077,7 +6077,7 @@
           },
           "transcript": {
             "bytes": 79830,
-            "path": "knowledge-only/calculator_s0/20261206T115825Z__020__vibe__task-20__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T115825Z__020__vibe__task-20__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "dd31fdad534994d5f708808766cfdbb8aeaab5911dfa974fb67627187159cb8d"
           },
@@ -6137,7 +6137,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "n_reached": 21,
           "n_tasks": 21,
           "n_total_known_incomplete": 0,
@@ -6177,7 +6177,7 @@
             "channel_installed": 0,
             "injected_chars": 0
           },
-          "knowledge_config": null,
+          "code_memory_config": null,
           "ledger": {
             "cumulative_final": {},
             "per_task_totals": {}
@@ -6202,15 +6202,15 @@
           "stream_stop": "Stopped after task-16 failed both attempts; attempt 1 hit the 240s task deadline and attempt 2 still did not resolve the Web-Bench checks. Tasks 17-20 were unreachable."
         },
         {
-          "arm": "knowledge-only",
-          "cell": "knowledge-only/calculator_s0",
+          "arm": "code-memory-only",
+          "cell": "code-memory-only/calculator_s0",
           "delivery": {
             "after_tool_calls": 46,
             "cards_injected": 0,
             "channel_installed": 3,
             "injected_chars": 0
           },
-          "knowledge_config": {
+          "code_memory_config": {
             "enabled": true,
             "max_cards": 4,
             "max_tokens": 300,
@@ -6240,14 +6240,14 @@
               "now": 21,
               "opt_tokens": 209970.91999999998
             },
-            "path": "knowledge-only/calculator_s0/knowledge_state/calculator--b98bf3aa02cb1063ee82e55dd0f862cd904f69a800a9b1c39750fd66054309db.json",
-            "rel": "knowledge_state/calculator--b98bf3aa02cb1063ee82e55dd0f862cd904f69a800a9b1c39750fd66054309db.json",
+            "path": "code-memory-only/calculator_s0/code_memory_state/calculator--b98bf3aa02cb1063ee82e55dd0f862cd904f69a800a9b1c39750fd66054309db.json",
+            "rel": "code_memory_state/calculator--b98bf3aa02cb1063ee82e55dd0f862cd904f69a800a9b1c39750fd66054309db.json",
             "sha256": "21645a4590412699162005ccd904f70cf01b307135a9ffdbbc190c4c4042c8cf"
           },
           "stream": {
             "bytes": 12409,
             "lines": 21,
-            "path": "knowledge-only/calculator_s0/_streams/calculator__standalone__stream.jsonl",
+            "path": "code-memory-only/calculator_s0/_streams/calculator__standalone__stream.jsonl",
             "rel": "_streams/calculator__standalone__stream.jsonl",
             "sha256": "2322d44bac4709ac1a1b49379b68abace8e1cbf65f0b41b182cea19b6aa11775"
           },
@@ -6261,7 +6261,7 @@
         "full_campaign": {
           "arms": [
             "baseline",
-            "knowledge-only"
+            "code-memory-only"
           ],
           "grading_mode": "full/production",
           "project": "calculator",
@@ -6289,7 +6289,7 @@
               "resolved_tasks": 16,
               "unreached_tasks": 4
             },
-            "knowledge-only": {
+            "code-memory-only": {
               "api_reference_estimate_usd": 0.06073056,
               "attempted_tasks": 3,
               "configured_tasks": 21,
@@ -6303,7 +6303,7 @@
           "provider_quota_error_observed": false,
           "stream_stop_details": {
             "baseline": "Stopped after task-16 failed both attempts; attempt 1 hit the 240s task deadline and attempt 2 still did not resolve the Web-Bench checks. Tasks 17-20 were unreachable.",
-            "knowledge-only": "Stopped after task-2 failed both attempts. The retry feedback reported the -2 squared test failure. Tasks 3-20 were unreachable."
+            "code-memory-only": "Stopped after task-2 failed both attempts. The retry feedback reported the -2 squared test failure. Tasks 3-20 were unreachable."
           }
         },
         "source_code": {
@@ -6344,7 +6344,7 @@
         "present": true,
         "replies": [
           {
-            "arm": "knowledge-only",
+            "arm": "code-memory-only",
             "candidates": 0,
             "cost_usd": 0.008538496,
             "instance": "task-1",
@@ -6352,7 +6352,7 @@
             "response_chars": 4466
           },
           {
-            "arm": "knowledge-only",
+            "arm": "code-memory-only",
             "candidates": 4,
             "cost_usd": 0.010204096,
             "instance": "task-4",
@@ -6360,7 +6360,7 @@
             "response_chars": 3863
           },
           {
-            "arm": "knowledge-only",
+            "arm": "code-memory-only",
             "candidates": 4,
             "cost_usd": 0.010061895999999999,
             "instance": "task-7",
@@ -6368,7 +6368,7 @@
             "response_chars": 3308
           },
           {
-            "arm": "knowledge-only",
+            "arm": "code-memory-only",
             "candidates": 4,
             "cost_usd": 0.007987995999999999,
             "instance": "task-10",
@@ -6376,7 +6376,7 @@
             "response_chars": 3092
           },
           {
-            "arm": "knowledge-only",
+            "arm": "code-memory-only",
             "candidates": 4,
             "cost_usd": 0.010043700000000001,
             "instance": "task-13",
@@ -6384,7 +6384,7 @@
             "response_chars": 3225
           },
           {
-            "arm": "knowledge-only",
+            "arm": "code-memory-only",
             "candidates": 4,
             "cost_usd": 0.008101096,
             "instance": "task-16",
@@ -6392,7 +6392,7 @@
             "response_chars": 3476
           },
           {
-            "arm": "knowledge-only",
+            "arm": "code-memory-only",
             "candidates": 4,
             "cost_usd": 0.008053995999999999,
             "instance": "task-19",
@@ -8883,7 +8883,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 2,
             "fully_attached": 0,
@@ -8903,7 +8903,7 @@
                 "bytes": 10643,
                 "cost_usd": 0.013139196,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T081420Z__000__vibe__init__knowledge-only__s0__standalone/vibe-export-kn00ahzq/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T081420Z__000__vibe__init__code-memory-only__s0__standalone/vibe-export-kn00ahzq/export.json",
                 "rel": "vibe-export-kn00ahzq/export.json",
                 "session_id": "d98c8ff4-3d15-03e5-e356-5dde34def0bb",
                 "sha256": "bfafe2815339ea71c96902a54e0ea688f4ebeadad7010e0c342b29edfc1ff191",
@@ -8919,7 +8919,7 @@
                 "bytes": 530913,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T081420Z__000__vibe__init__knowledge-only__s0__standalone/vibe-export-kn00ahzq/session",
+                "path": "code-memory-only/calculator_s0/20261206T081420Z__000__vibe__init__code-memory-only__s0__standalone/vibe-export-kn00ahzq/session",
                 "rel": "vibe-export-kn00ahzq/session",
                 "sha256": "6ba189523bb461fb13fb3b1e94fe693d051460eaf510d4772a7d2649162db4f4"
               },
@@ -8937,7 +8937,7 @@
                 "bytes": 12989,
                 "cost_usd": 0.010667531999999999,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T081420Z__000__vibe__init__knowledge-only__s0__standalone/vibe-export-8fyglxvl/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T081420Z__000__vibe__init__code-memory-only__s0__standalone/vibe-export-8fyglxvl/export.json",
                 "rel": "vibe-export-8fyglxvl/export.json",
                 "session_id": "4d3e5194-8d6e-ee75-86a8-8df66de49d1a",
                 "sha256": "43b4ddb9a2f0ef061772ddf1004d78a74def8f21269146b98e365d80e6d7e578",
@@ -8953,7 +8953,7 @@
                 "bytes": 729705,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T081420Z__000__vibe__init__knowledge-only__s0__standalone/vibe-export-8fyglxvl/session",
+                "path": "code-memory-only/calculator_s0/20261206T081420Z__000__vibe__init__code-memory-only__s0__standalone/vibe-export-8fyglxvl/session",
                 "rel": "vibe-export-8fyglxvl/session",
                 "sha256": "05d03b6e66d9a574fe5975d3cab680aa313e2d3344681ee7fdd6303abe49a7cd"
               },
@@ -8976,7 +8976,7 @@
             "bytes": 12989,
             "cost_usd": 0.010667531999999999,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T081420Z__000__vibe__init__knowledge-only__s0__standalone/vibe-export-8fyglxvl/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T081420Z__000__vibe__init__code-memory-only__s0__standalone/vibe-export-8fyglxvl/export.json",
             "rel": "vibe-export-8fyglxvl/export.json",
             "session_id": "4d3e5194-8d6e-ee75-86a8-8df66de49d1a",
             "sha256": "43b4ddb9a2f0ef061772ddf1004d78a74def8f21269146b98e365d80e6d7e578",
@@ -8992,7 +8992,7 @@
             "bytes": 729705,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T081420Z__000__vibe__init__knowledge-only__s0__standalone/vibe-export-8fyglxvl/session",
+            "path": "code-memory-only/calculator_s0/20261206T081420Z__000__vibe__init__code-memory-only__s0__standalone/vibe-export-8fyglxvl/session",
             "rel": "vibe-export-8fyglxvl/session",
             "sha256": "05d03b6e66d9a574fe5975d3cab680aa313e2d3344681ee7fdd6303abe49a7cd"
           },
@@ -9000,7 +9000,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T081420Z__000__vibe__init__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T081420Z__000__vibe__init__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 79355.8,
             "effective": 79355.8,
@@ -9008,7 +9008,7 @@
           },
           "transcript": {
             "bytes": 65893,
-            "path": "knowledge-only/calculator_s0/20261206T081420Z__000__vibe__init__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T081420Z__000__vibe__init__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "5086bcb5aa5fe1c713918d5aff796d7812666567a89f291c49e2d6882ead090a"
           },
@@ -9039,7 +9039,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 1,
             "fully_attached": 0,
@@ -9059,7 +9059,7 @@
                 "bytes": 10657,
                 "cost_usd": 0.010940983999999999,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T081831Z__001__vibe__task-1__knowledge-only__s0__standalone/vibe-export-ig877tj1/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T081831Z__001__vibe__task-1__code-memory-only__s0__standalone/vibe-export-ig877tj1/export.json",
                 "rel": "vibe-export-ig877tj1/export.json",
                 "session_id": "9f0489f4-cc9c-76a2-509b-53c43389df25",
                 "sha256": "d9e277e29d5f977922733e8d1d8c3aec18c68e36a6be270a920de783b9bc5be5",
@@ -9075,7 +9075,7 @@
                 "bytes": 820008,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T081831Z__001__vibe__task-1__knowledge-only__s0__standalone/vibe-export-ig877tj1/session",
+                "path": "code-memory-only/calculator_s0/20261206T081831Z__001__vibe__task-1__code-memory-only__s0__standalone/vibe-export-ig877tj1/session",
                 "rel": "vibe-export-ig877tj1/session",
                 "sha256": "357ff4458d2e6beafa22506c1d4552a650dbf351b2583dbd8ff748b9217c685f"
               },
@@ -9098,7 +9098,7 @@
             "bytes": 10657,
             "cost_usd": 0.010940983999999999,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T081831Z__001__vibe__task-1__knowledge-only__s0__standalone/vibe-export-ig877tj1/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T081831Z__001__vibe__task-1__code-memory-only__s0__standalone/vibe-export-ig877tj1/export.json",
             "rel": "vibe-export-ig877tj1/export.json",
             "session_id": "9f0489f4-cc9c-76a2-509b-53c43389df25",
             "sha256": "d9e277e29d5f977922733e8d1d8c3aec18c68e36a6be270a920de783b9bc5be5",
@@ -9114,7 +9114,7 @@
             "bytes": 820008,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T081831Z__001__vibe__task-1__knowledge-only__s0__standalone/vibe-export-ig877tj1/session",
+            "path": "code-memory-only/calculator_s0/20261206T081831Z__001__vibe__task-1__code-memory-only__s0__standalone/vibe-export-ig877tj1/session",
             "rel": "vibe-export-ig877tj1/session",
             "sha256": "357ff4458d2e6beafa22506c1d4552a650dbf351b2583dbd8ff748b9217c685f"
           },
@@ -9122,7 +9122,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T081831Z__001__vibe__task-1__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T081831Z__001__vibe__task-1__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 64931.6,
             "effective": 36469.9,
@@ -9130,7 +9130,7 @@
           },
           "transcript": {
             "bytes": 39434,
-            "path": "knowledge-only/calculator_s0/20261206T081831Z__001__vibe__task-1__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T081831Z__001__vibe__task-1__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "12e53231ed4fd2c7d4a0d46c6c1e6ca2b5d5ae0a22bf62b38d9b5e5204df572b"
           },
@@ -9160,7 +9160,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 2,
             "fully_attached": 0,
@@ -9180,7 +9180,7 @@
                 "bytes": 10656,
                 "cost_usd": 0.006369932000000001,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T081949Z__002__vibe__task-2__knowledge-only__s0__standalone/vibe-export-gbf0x9v7/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T081949Z__002__vibe__task-2__code-memory-only__s0__standalone/vibe-export-gbf0x9v7/export.json",
                 "rel": "vibe-export-gbf0x9v7/export.json",
                 "session_id": "d5b70834-b5cb-d9db-1a94-d843b7e2026d",
                 "sha256": "46d73e44641973337e7ca7f3ccb4f0dbd22ebefea814826c3ce8ae1f591ee5d2",
@@ -9196,7 +9196,7 @@
                 "bytes": 651236,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T081949Z__002__vibe__task-2__knowledge-only__s0__standalone/vibe-export-gbf0x9v7/session",
+                "path": "code-memory-only/calculator_s0/20261206T081949Z__002__vibe__task-2__code-memory-only__s0__standalone/vibe-export-gbf0x9v7/session",
                 "rel": "vibe-export-gbf0x9v7/session",
                 "sha256": "d0ebb2dbd98eabb9c60533d2a6e79ad091a44d2b05869c11fdf078d19ddfcba1"
               },
@@ -9214,7 +9214,7 @@
                 "bytes": 12991,
                 "cost_usd": 0.011074419999999998,
                 "outcome": "finished",
-                "path": "knowledge-only/calculator_s0/20261206T081949Z__002__vibe__task-2__knowledge-only__s0__standalone/vibe-export-n7awtvt1/export.json",
+                "path": "code-memory-only/calculator_s0/20261206T081949Z__002__vibe__task-2__code-memory-only__s0__standalone/vibe-export-n7awtvt1/export.json",
                 "rel": "vibe-export-n7awtvt1/export.json",
                 "session_id": "aab7271d-41c8-45f7-f3ff-d461455a8f1a",
                 "sha256": "5e587d06087792d97dc4e1718e0b8155a5c91192329ac5259b3a725d5f370e90",
@@ -9230,7 +9230,7 @@
                 "bytes": 963307,
                 "digest": "sha256(journal name\\0bytes, sorted)",
                 "journal_files": 2,
-                "path": "knowledge-only/calculator_s0/20261206T081949Z__002__vibe__task-2__knowledge-only__s0__standalone/vibe-export-n7awtvt1/session",
+                "path": "code-memory-only/calculator_s0/20261206T081949Z__002__vibe__task-2__code-memory-only__s0__standalone/vibe-export-n7awtvt1/session",
                 "rel": "vibe-export-n7awtvt1/session",
                 "sha256": "03c362b6f91155f4406704125aeb16a4b90d86a69be5b9c996dcf6ec610bf44a"
               },
@@ -9253,7 +9253,7 @@
             "bytes": 12991,
             "cost_usd": 0.011074419999999998,
             "outcome": "finished",
-            "path": "knowledge-only/calculator_s0/20261206T081949Z__002__vibe__task-2__knowledge-only__s0__standalone/vibe-export-n7awtvt1/export.json",
+            "path": "code-memory-only/calculator_s0/20261206T081949Z__002__vibe__task-2__code-memory-only__s0__standalone/vibe-export-n7awtvt1/export.json",
             "rel": "vibe-export-n7awtvt1/export.json",
             "session_id": "aab7271d-41c8-45f7-f3ff-d461455a8f1a",
             "sha256": "5e587d06087792d97dc4e1718e0b8155a5c91192329ac5259b3a725d5f370e90",
@@ -9269,7 +9269,7 @@
             "bytes": 963307,
             "digest": "sha256(journal name\\0bytes, sorted)",
             "journal_files": 2,
-            "path": "knowledge-only/calculator_s0/20261206T081949Z__002__vibe__task-2__knowledge-only__s0__standalone/vibe-export-n7awtvt1/session",
+            "path": "code-memory-only/calculator_s0/20261206T081949Z__002__vibe__task-2__code-memory-only__s0__standalone/vibe-export-n7awtvt1/session",
             "rel": "vibe-export-n7awtvt1/session",
             "sha256": "03c362b6f91155f4406704125aeb16a4b90d86a69be5b9c996dcf6ec610bf44a"
           },
@@ -9277,7 +9277,7 @@
           "reason_text": null,
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T081949Z__002__vibe__task-2__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T081949Z__002__vibe__task-2__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 58147.8,
             "effective": 58147.8,
@@ -9285,7 +9285,7 @@
           },
           "transcript": {
             "bytes": 70415,
-            "path": "knowledge-only/calculator_s0/20261206T081949Z__002__vibe__task-2__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T081949Z__002__vibe__task-2__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "472857be6e1e63db8b2d0b41a648ded48ba561762362f48f0e7092e09b134ae3"
           },
@@ -9316,7 +9316,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 0,
             "fully_attached": 0,
@@ -9340,7 +9340,7 @@
           "reason_text": "Stopped after task-2 failed both attempts. The retry feedback reported the -2 squared test failure. Tasks 3-20 were unreachable.",
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T082142Z__003__vibe__task-3__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T082142Z__003__vibe__task-3__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 0,
             "effective": 0,
@@ -9348,7 +9348,7 @@
           },
           "transcript": {
             "bytes": 0,
-            "path": "knowledge-only/calculator_s0/20261206T082142Z__003__vibe__task-3__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T082142Z__003__vibe__task-3__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
           },
@@ -9376,7 +9376,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 0,
             "fully_attached": 0,
@@ -9400,7 +9400,7 @@
           "reason_text": "Stopped after task-2 failed both attempts. The retry feedback reported the -2 squared test failure. Tasks 3-20 were unreachable.",
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T082142Z__004__vibe__task-4__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T082142Z__004__vibe__task-4__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 34013.7,
             "effective": 0,
@@ -9408,7 +9408,7 @@
           },
           "transcript": {
             "bytes": 0,
-            "path": "knowledge-only/calculator_s0/20261206T082142Z__004__vibe__task-4__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T082142Z__004__vibe__task-4__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
           },
@@ -9436,7 +9436,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 0,
             "fully_attached": 0,
@@ -9460,7 +9460,7 @@
           "reason_text": "Stopped after task-2 failed both attempts. The retry feedback reported the -2 squared test failure. Tasks 3-20 were unreachable.",
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T082205Z__005__vibe__task-5__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T082205Z__005__vibe__task-5__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 0,
             "effective": 0,
@@ -9468,7 +9468,7 @@
           },
           "transcript": {
             "bytes": 0,
-            "path": "knowledge-only/calculator_s0/20261206T082205Z__005__vibe__task-5__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T082205Z__005__vibe__task-5__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
           },
@@ -9496,7 +9496,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 0,
             "fully_attached": 0,
@@ -9520,7 +9520,7 @@
           "reason_text": "Stopped after task-2 failed both attempts. The retry feedback reported the -2 squared test failure. Tasks 3-20 were unreachable.",
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T082206Z__006__vibe__task-6__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T082206Z__006__vibe__task-6__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 0,
             "effective": 0,
@@ -9528,7 +9528,7 @@
           },
           "transcript": {
             "bytes": 0,
-            "path": "knowledge-only/calculator_s0/20261206T082206Z__006__vibe__task-6__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T082206Z__006__vibe__task-6__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
           },
@@ -9556,7 +9556,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 0,
             "fully_attached": 0,
@@ -9580,7 +9580,7 @@
           "reason_text": "Stopped after task-2 failed both attempts. The retry feedback reported the -2 squared test failure. Tasks 3-20 were unreachable.",
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T082206Z__007__vibe__task-7__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T082206Z__007__vibe__task-7__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 33539.7,
             "effective": 0,
@@ -9588,7 +9588,7 @@
           },
           "transcript": {
             "bytes": 0,
-            "path": "knowledge-only/calculator_s0/20261206T082206Z__007__vibe__task-7__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T082206Z__007__vibe__task-7__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
           },
@@ -9616,7 +9616,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 0,
             "fully_attached": 0,
@@ -9640,7 +9640,7 @@
           "reason_text": "Stopped after task-2 failed both attempts. The retry feedback reported the -2 squared test failure. Tasks 3-20 were unreachable.",
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T082227Z__008__vibe__task-8__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T082227Z__008__vibe__task-8__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 0,
             "effective": 0,
@@ -9648,7 +9648,7 @@
           },
           "transcript": {
             "bytes": 0,
-            "path": "knowledge-only/calculator_s0/20261206T082227Z__008__vibe__task-8__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T082227Z__008__vibe__task-8__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
           },
@@ -9676,7 +9676,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 0,
             "fully_attached": 0,
@@ -9700,7 +9700,7 @@
           "reason_text": "Stopped after task-2 failed both attempts. The retry feedback reported the -2 squared test failure. Tasks 3-20 were unreachable.",
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T082227Z__009__vibe__task-9__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T082227Z__009__vibe__task-9__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 0,
             "effective": 0,
@@ -9708,7 +9708,7 @@
           },
           "transcript": {
             "bytes": 0,
-            "path": "knowledge-only/calculator_s0/20261206T082227Z__009__vibe__task-9__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T082227Z__009__vibe__task-9__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
           },
@@ -9736,7 +9736,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 0,
             "fully_attached": 0,
@@ -9760,7 +9760,7 @@
           "reason_text": "Stopped after task-2 failed both attempts. The retry feedback reported the -2 squared test failure. Tasks 3-20 were unreachable.",
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T082227Z__010__vibe__task-10__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T082227Z__010__vibe__task-10__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 26626.7,
             "effective": 0,
@@ -9768,7 +9768,7 @@
           },
           "transcript": {
             "bytes": 0,
-            "path": "knowledge-only/calculator_s0/20261206T082227Z__010__vibe__task-10__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T082227Z__010__vibe__task-10__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
           },
@@ -9796,7 +9796,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 0,
             "fully_attached": 0,
@@ -9820,7 +9820,7 @@
           "reason_text": "Stopped after task-2 failed both attempts. The retry feedback reported the -2 squared test failure. Tasks 3-20 were unreachable.",
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T082248Z__011__vibe__task-11__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T082248Z__011__vibe__task-11__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 0,
             "effective": 0,
@@ -9828,7 +9828,7 @@
           },
           "transcript": {
             "bytes": 0,
-            "path": "knowledge-only/calculator_s0/20261206T082248Z__011__vibe__task-11__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T082248Z__011__vibe__task-11__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
           },
@@ -9856,7 +9856,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 0,
             "fully_attached": 0,
@@ -9880,7 +9880,7 @@
           "reason_text": "Stopped after task-2 failed both attempts. The retry feedback reported the -2 squared test failure. Tasks 3-20 were unreachable.",
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T082248Z__012__vibe__task-12__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T082248Z__012__vibe__task-12__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 0,
             "effective": 0,
@@ -9888,7 +9888,7 @@
           },
           "transcript": {
             "bytes": 0,
-            "path": "knowledge-only/calculator_s0/20261206T082248Z__012__vibe__task-12__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T082248Z__012__vibe__task-12__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
           },
@@ -9916,7 +9916,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 0,
             "fully_attached": 0,
@@ -9940,7 +9940,7 @@
           "reason_text": "Stopped after task-2 failed both attempts. The retry feedback reported the -2 squared test failure. Tasks 3-20 were unreachable.",
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T082248Z__013__vibe__task-13__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T082248Z__013__vibe__task-13__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 33479.0,
             "effective": 0,
@@ -9948,7 +9948,7 @@
           },
           "transcript": {
             "bytes": 0,
-            "path": "knowledge-only/calculator_s0/20261206T082248Z__013__vibe__task-13__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T082248Z__013__vibe__task-13__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
           },
@@ -9976,7 +9976,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 0,
             "fully_attached": 0,
@@ -10000,7 +10000,7 @@
           "reason_text": "Stopped after task-2 failed both attempts. The retry feedback reported the -2 squared test failure. Tasks 3-20 were unreachable.",
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T082310Z__014__vibe__task-14__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T082310Z__014__vibe__task-14__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 0,
             "effective": 0,
@@ -10008,7 +10008,7 @@
           },
           "transcript": {
             "bytes": 0,
-            "path": "knowledge-only/calculator_s0/20261206T082310Z__014__vibe__task-14__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T082310Z__014__vibe__task-14__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
           },
@@ -10036,7 +10036,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 0,
             "fully_attached": 0,
@@ -10060,7 +10060,7 @@
           "reason_text": "Stopped after task-2 failed both attempts. The retry feedback reported the -2 squared test failure. Tasks 3-20 were unreachable.",
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T082311Z__015__vibe__task-15__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T082311Z__015__vibe__task-15__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 0,
             "effective": 0,
@@ -10068,7 +10068,7 @@
           },
           "transcript": {
             "bytes": 0,
-            "path": "knowledge-only/calculator_s0/20261206T082311Z__015__vibe__task-15__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T082311Z__015__vibe__task-15__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
           },
@@ -10096,7 +10096,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 0,
             "fully_attached": 0,
@@ -10120,7 +10120,7 @@
           "reason_text": "Stopped after task-2 failed both attempts. The retry feedback reported the -2 squared test failure. Tasks 3-20 were unreachable.",
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T082311Z__016__vibe__task-16__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T082311Z__016__vibe__task-16__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 27003.7,
             "effective": 0,
@@ -10128,7 +10128,7 @@
           },
           "transcript": {
             "bytes": 0,
-            "path": "knowledge-only/calculator_s0/20261206T082311Z__016__vibe__task-16__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T082311Z__016__vibe__task-16__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
           },
@@ -10156,7 +10156,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 0,
             "fully_attached": 0,
@@ -10180,7 +10180,7 @@
           "reason_text": "Stopped after task-2 failed both attempts. The retry feedback reported the -2 squared test failure. Tasks 3-20 were unreachable.",
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T082328Z__017__vibe__task-17__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T082328Z__017__vibe__task-17__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 0,
             "effective": 0,
@@ -10188,7 +10188,7 @@
           },
           "transcript": {
             "bytes": 0,
-            "path": "knowledge-only/calculator_s0/20261206T082328Z__017__vibe__task-17__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T082328Z__017__vibe__task-17__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
           },
@@ -10216,7 +10216,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 0,
             "fully_attached": 0,
@@ -10240,7 +10240,7 @@
           "reason_text": "Stopped after task-2 failed both attempts. The retry feedback reported the -2 squared test failure. Tasks 3-20 were unreachable.",
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T082329Z__018__vibe__task-18__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T082329Z__018__vibe__task-18__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 0,
             "effective": 0,
@@ -10248,7 +10248,7 @@
           },
           "transcript": {
             "bytes": 0,
-            "path": "knowledge-only/calculator_s0/20261206T082329Z__018__vibe__task-18__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T082329Z__018__vibe__task-18__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
           },
@@ -10276,7 +10276,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 0,
             "fully_attached": 0,
@@ -10300,7 +10300,7 @@
           "reason_text": "Stopped after task-2 failed both attempts. The retry feedback reported the -2 squared test failure. Tasks 3-20 were unreachable.",
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T082329Z__019__vibe__task-19__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T082329Z__019__vibe__task-19__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 26846.7,
             "effective": 0,
@@ -10308,7 +10308,7 @@
           },
           "transcript": {
             "bytes": 0,
-            "path": "knowledge-only/calculator_s0/20261206T082329Z__019__vibe__task-19__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T082329Z__019__vibe__task-19__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
           },
@@ -10336,7 +10336,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "attachment": {
             "attempts": 0,
             "fully_attached": 0,
@@ -10360,7 +10360,7 @@
           "reason_text": "Stopped after task-2 failed both attempts. The retry feedback reported the -2 squared test failure. Tasks 3-20 were unreachable.",
           "repo": "calculator",
           "seed": 0,
-          "source_path": "knowledge-only/calculator_s0/20261206T082347Z__020__vibe__task-20__knowledge-only__s0__standalone/row.json",
+          "source_path": "code-memory-only/calculator_s0/20261206T082347Z__020__vibe__task-20__code-memory-only__s0__standalone/row.json",
           "tokens": {
             "cost_effective": 0,
             "effective": 0,
@@ -10368,7 +10368,7 @@
           },
           "transcript": {
             "bytes": 0,
-            "path": "knowledge-only/calculator_s0/20261206T082347Z__020__vibe__task-20__knowledge-only__s0__standalone/transcript.jsonl",
+            "path": "code-memory-only/calculator_s0/20261206T082347Z__020__vibe__task-20__code-memory-only__s0__standalone/transcript.jsonl",
             "rel": "transcript.jsonl",
             "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
           },
@@ -10426,7 +10426,7 @@
           }
         },
         {
-          "arm": "knowledge-only",
+          "arm": "code-memory-only",
           "n_reached": 3,
           "n_tasks": 21,
           "n_total_known_incomplete": 0,

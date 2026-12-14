@@ -21,9 +21,9 @@ container see what the first learned::
 
 `state/` and `vibe/` are mounted at the same absolute container paths in every container of
 the Series (`/state`, `/vibe`), which is what the product requires: `Vibe.session_state`
-records `$VIBE_HOME` inside `sessions/<sid>.json` and the fold re-reads it, and the Knowledge
+records `$VIBE_HOME` inside `sessions/<sid>.json` and the fold re-reads it, and the Code Memory
 stock is filed under the repository's native identity inside `$TOKENECONOMIZER_HOME`, which
-does not follow a container's path (`plugin.paths`, `knowledge.paths.stock_path`).
+does not follow a container's path (`plugin.paths`, `code_memory.paths.stock_path`).
 
 `TOKENECONOMIZER_REPO` names the repository for a checkout that carries no git metadata --
 an export of a checkout, which is what a container mounts -- so every container of the
@@ -53,16 +53,16 @@ TICKET = 141
 # Design D3/D7: the cadence is the benchmark's own (`te_bench.mechanism_arms.PROPOSE_EVERY`),
 # read from that one source of truth rather than restated here; a series that ran another
 # cadence is another configuration and cannot be resumed as this one.
-# The Knowledge lane's native settings, written to `<state>/config.json` so that every
+# The Code Memory lane's native settings, written to `<state>/config.json` so that every
 # container of the Series reads the same attested configuration:
-#   knowledge              -- the read-time capture and the delivery seam are on;
-#   microskills=distiller  -- the native shared proposer runs (Knowledge is proposed on its
-#                             tick, `knowledge.fold.shared_for`);
+#   Code Memory              -- the read-time capture and the delivery seam are on;
+#   microskills=distiller  -- the native shared proposer runs (Code Memory is proposed on its
+#                             tick, `code_memory.fold.shared_for`);
 #   microskills_propose_every -- the benchmark cadence;
 #   vibe_sidecall          -- the proposer's call runs `vibe -p`, the one model call.
 # Nothing here sets `TE_PROPOSE_EVERY`, and nothing lowers the cadence: a run at 1 would
 # prove nothing about the cadence the arms are compared at (design D7, risk R2).
-NATIVE_CONFIG = {"knowledge": True, "microskills": "distiller", "vibe_sidecall": True}
+NATIVE_CONFIG = {"code_memory": True, "microskills": "distiller", "vibe_sidecall": True}
 
 # The seven fields a resume compares; a divergence is refused under the field's own name.
 IDENTITY_FIELDS = ("workload", "agent", "model", "arm", "seed", "versions", "configuration")
@@ -113,7 +113,7 @@ def versions_of(pins):
 class Identity:
     """What a Series is, and what a resume must find unchanged."""
 
-    def __init__(self, workload, agent="vibe", model="", arm="knowledge-only", seed=0,
+    def __init__(self, workload, agent="vibe", model="", arm="code-memory-only", seed=0,
                  versions=None, configuration=None):
         self.workload = str(workload or "")
         self.agent = str(agent or "")
@@ -172,7 +172,7 @@ class Series:
 
     # -- construction ---------------------------------------------------------------------
     @classmethod
-    def launch(cls, results_root=None, *, workload, agent="vibe", model="", arm="knowledge-only",
+    def launch(cls, results_root=None, *, workload, agent="vibe", model="", arm="code-memory-only",
                seed=0, repo_remote="", checkout=None, pins=None, propose_every=None,
                config=None, resume="", log=print):
         """Launch a fresh Series, or -- with `resume` -- continue the one that run names.
@@ -470,16 +470,16 @@ class Series:
         return os.path.join(self.state_dir, "repos", keys[0], "vibe") if keys else ""
 
     def stock(self):
-        """The Knowledge stock this Series' state holds, as the plugin saved it.
+        """The Code Memory stock this Series' state holds, as the plugin saved it.
 
-        Read from the state file the fold writes (`knowledge.paths.stock_path`) rather than
+        Read from the state file the fold writes (`code_memory.paths.stock_path`) rather than
         from a harness record: an entry here is one the native engine admitted, with the
-        proofs it verified at admission (`ACTIVE` for a Knowledge).
+        proofs it verified at admission (`ACTIVE` for a Code Memory).
         """
         store = self.store_dir()
         if not store:
             return []
-        directory = os.path.join(store, "mechanisms", "knowledge_state")
+        directory = os.path.join(store, "mechanisms", "code_memory_state")
         try:
             names = sorted(name for name in os.listdir(directory) if name.endswith(".json"))
         except OSError:

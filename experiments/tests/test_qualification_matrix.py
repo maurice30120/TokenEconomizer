@@ -450,8 +450,8 @@ def test_reading_the_matrix_changes_no_protocol_and_no_profile():
     assert "TE_PROPOSE_EVERY" not in os.environ
     assert mechanism_arms.PROPOSE_EVERY == 5
     assert LiveConfig.microskills_propose_every == 3
-    assert mechanism_arms.FOUR_ARMS == ("baseline", "inject-only", "knowledge-only",
-                                        "knowledge-microskills")
+    assert mechanism_arms.FOUR_ARMS == ("baseline", "inject-only", "code-memory-only",
+                                        "code-memory-microskills")
 
 
 # ---- the development mode (#157): one decision point, two questions ----------------------

@@ -23,7 +23,7 @@ the model/reasoning variables of whatever session launched the sweep. Left alone
 task-run would attach to the operator's session. `run_env` therefore DROPS every `PI_*`
 variable, and `build_argv` pins `--agent-dir` (settings, extensions, auth) at a per-task
 directory, `--no-session` (nothing to attach to) and `--no-mcp`. The ONE caller that wants
-pi's own session is the Knowledge lane: it passes `persist=True` and names the file it reads
+pi's own session is the Code Memory lane: it passes `persist=True` and names the file it reads
 in `PI_SESSION_FILE`, so an attempt's transcript is the one pi wrote, never a reconstruction
 of the events it printed.
 
@@ -194,7 +194,7 @@ def build_argv(prompt, *, binary="pi", agent_dir_path, model, provider=None, thi
     """The one invocation: headless, JSON, isolated config dir, and -- with `persist` -- a
     session of its own.
 
-    `persist` is for the Knowledge lane alone, which sets `PI_SESSION_FILE` to a file it
+    `persist` is for the Code Memory lane alone, which sets `PI_SESSION_FILE` to a file it
     names per attempt and then folds pi's own recording of that attempt. Every other caller
     keeps `--no-session`: there is nothing to attach to, and a lane that attached to the
     operator's session would write into it.

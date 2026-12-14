@@ -9,8 +9,8 @@ Deux runs du même jour, projet `calculator`, seed 0, Vibe 3.2.1, `deepseek-v4-1
 
 > **Corpus de diagnostic, explicitement non représentatif** (#136). `calculator` est un projet
 > mono-fichier, et ces runs sont des runs de fumée historiques : ils attestent que la chaîne
-> Vibe → Web-Bench → Knowledge tourne et que ses compteurs se réconcilient. **Ils ne mesurent pas la
-> valeur de Knowledge, et aucune figure de ce rapport ne doit être lue comme un gain.** Sur un
+> Vibe → Web-Bench → Code Memory tourne et que ses compteurs se réconcilient. **Ils ne mesurent pas la
+> valeur du Code Memory, et aucune figure de ce rapport ne doit être lue comme un gain.** Sur un
 > projet dont l'unique source est le fichier que chaque tâche réécrit, « 0 fait admis » est le
 > résultat attendu (`experiments/README.md:497`), pas un échec du run.
 
@@ -88,7 +88,7 @@ relatif, le `sha256` et le nombre d'octets de sa session native (le digest porte
 
 Ce que cela veut dire, sans arrondir :
 
-* **Baseline (29 tentatives du rejeu).** Le bras n'installe aucun canal Knowledge, donc le harnais
+* **Baseline (29 tentatives du rejeu).** Le bras n'installe aucun canal Code Memory, donc le harnais
   n'atteste aucune identité de tentative : aucun des 21 `row.json` ne porte `knowledge_attempts`.
   Les exports existent et sont hachés, mais **quel export appartient à quelle tentative n'est pas
   enregistré** — seul l'ordre des mtime les sépare, d'où `attribution: mtime-order` et
@@ -181,13 +181,13 @@ désormais un champ du manifeste, pas une note de bas de page.
 
 | forme du même montant | valeur (tokens) | source |
 |---|---:|---|
-| Σ `optimizer_tokens` des lignes | 22763,613333 | `runs[replay].cells[knowledge-only].proposer_tokens.rows` |
+| Σ `optimizer_tokens` des lignes | 22763,613333 | `runs[replay].cells[code-memory-only].proposer_tokens.rows` |
 | compteur cumulé du flux, **valeur finale** | 22763,613 | `…proposer_tokens.stream_final` |
 | Σ `ledger.per_task.proposer_tokens` | 22763,612 | `…proposer_tokens.ledger_per_task_total` |
-| `knowledge_state → opt_tokens` | 22763,613333 | `runs[replay].cells[knowledge-only].state.counters.opt_tokens` |
+| `code_memory_state → opt_tokens` | 22763,613333 | `runs[replay].cells[code-memory-only].state.counters.opt_tokens` |
 
 Les trois formes s'accordent à 0,001 token près : les compteurs du flux sont arrondis au millième,
-les lignes ne le sont pas. **Aucune n'est sommée sur les autres** : `knowledge.proposer_tokens` est
+les lignes ne le sont pas. **Aucune n'est sommée sur les autres** : `code_memory.proposer_tokens` est
 un total courant, écrit à l'identique sur chaque ligne de la série ; l'additionner facturerait la
 dépense de la première tâche une fois par tâche suivante (`experiments/scripts/aggregate.py:466`, et
 le commentaire de `stream_snapshots`).
@@ -279,14 +279,14 @@ cela, pour elle-même.
 | coût du proposeur | 0,006829084 USD | `runs[replay].ledger.cost_usd` |
 | forme des réponses | **1 empreinte distincte** pour 4 ticks, 31 caractères chacune (les quatre réponses sont la même) | `runs[replay].ledger.reply_summary.{distinct_digests,ticks,min_chars,max_chars}`, `ledger.replies[].reply_sha256` |
 | candidats proposés | 0 | `runs[replay].ledger.reply_summary.candidates_total` |
-| propositions soumises à l'admission | 0 | `runs[replay].cells[knowledge-only].ledger.per_task_totals.proposals` |
+| propositions soumises à l'admission | 0 | `runs[replay].cells[code-memory-only].ledger.per_task_totals.proposals` |
 | propositions admises | 0 | `…per_task_totals.admitted` |
 | refus | `{}` | `…per_task_totals.refusals` |
-| faits admis dans l'état | 0 (`facts: {}`) | `runs[replay].cells[knowledge-only].state.counters.facts` |
+| faits admis dans l'état | 0 (`facts: {}`) | `runs[replay].cells[code-memory-only].state.counters.facts` |
 | sessions retenues par le digest | 0 | `…state.counters.digest_sessions` |
 | cartes livrées | 0 | `runs[replay].cells[].delivery.cards_injected` |
 | caractères livrés | 0 | `…delivery.injected_chars` |
-| appels de hook répondus | **388** | `runs[replay].cells[knowledge-only].delivery.after_tool_calls` |
+| appels de hook répondus | **388** | `runs[replay].cells[code-memory-only].delivery.after_tool_calls` |
 | lignes avec le canal installé | 21 / 21 | `runs[replay].cells[].delivery.channel_installed` |
 | racines d'attempt présentes | 0 / 28 | `replay_vibe_digest.py --manifest` → `measures.roots_missing` |
 
@@ -298,15 +298,15 @@ admis ; la livraison était active (388 appels de hook répondus) et n'a rien li
 Il ne faut **pas** écrire « l'admission a tout refusé ». `ledger.per_task.refusals` vaut `{}` : aucune
 proposition ne lui a été présentée. La chaîne, sur le code de cette branche :
 
-1. les 28 tentatives sont attestées, donc `KnowledgeStage._fold_attempts` les replie une à une ;
-2. chacune est absorbée par `Knowledge.absorb` → `Digest.absorb(session_unit(...))`, et la preuve de
+1. les 28 tentatives sont attestées, donc `CodeMemoryStage._fold_attempts` les replie une à une ;
+2. chacune est absorbée par `CodeMemory.absorb` → `Digest.absorb(session_unit(...))`, et la preuve de
    chaque lecture se vérifie contre la racine de la tentative — **disparue** (§4) ;
 3. le digest reste `{"sessions": []}`, donc le prompt du proposeur ne porte aucune observation
    citable ;
 4. le proposeur, payé quatre fois, répond `{"extractors": [], "facts": []}` — 31 caractères, une
    seule empreinte (`reply_summary.distinct_digests: 1`) ;
 5. `_apply_proposals` n'admet rien : `facts` reste `{}`, `proposals = admitted = 0` ;
-6. `after_tool` n'a aucune Knowledge à sélectionner : 0 carte, 0 caractère, sur 21 / 21 tâches.
+6. `after_tool` n'a aucun Code Memory à sélectionner : 0 carte, 0 caractère, sur 21 / 21 tâches.
 
 ### 6.3 Le contre-contrôle, sans lequel on conclurait à tort
 
@@ -324,8 +324,8 @@ du même échec de valeur, à des prix différents.
 
 Aucune n'est tirée, et aucune ne pourrait l'être :
 
-* 0 carte livrée ⇒ rien de Knowledge n'a pu modifier le travail de l'agent ; l'écart de 1,68 %
-  mesure un proposeur payé à vide, pas la valeur de Knowledge ;
+* 0 carte livrée ⇒ rien du Code Memory n'a pu modifier le travail de l'agent ; l'écart de 1,68 %
+  mesure un proposeur payé à vide, pas la valeur du Code Memory ;
 * 21/21 résolutions dans les deux bras ⇒ aucun effet qualité à comparer ;
 * le projet est mono-fichier et chaque tâche réécrit ce fichier : « 0 fait admis » y est le résultat
   attendu (`experiments/README.md:497`), donc un corpus négatif par construction, pas un échec.
@@ -416,7 +416,7 @@ trace.
 
 * **Aucun gain.** Ni en tokens, ni en dollars, ni en qualité. 0 carte livrée ne peut pas produire de
   gain, et 21/21 résolutions dans les deux bras ne laisse aucune marge à mesurer.
-* **Aucune valeur de Knowledge en général.** `calculator` est un projet mono-fichier, ces runs sont
+* **Aucune valeur du Code Memory en général.** `calculator` est un projet mono-fichier, ces runs sont
   des runs de fumée, et « 0 fait admis » y est attendu (#136).
 * **Aucune preuve que l'admission fonctionne.** Elle n'a jamais été atteinte sur le rejeu ; sur le
   run de diagnostic, 24 candidats n'ont laissé aucun fait et le ledger qui compterait les refus

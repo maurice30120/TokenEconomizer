@@ -10,8 +10,8 @@ comprise** — et chacune de ses tentatives à la trace native dont elle vient :
 
 > **Corpus de diagnostic, explicitement non représentatif** (#136). Les deux runs sont des runs de
 > fumée historiques sur `calculator`, un projet mono-fichier : ils attestent que la chaîne
-> Vibe → Web-Bench → Knowledge tourne et que ses compteurs se réconcilient. Aucun ne mesure la
-> valeur de Knowledge et aucune de leurs figures ne s'y prête.
+> Vibe → Web-Bench → Code Memory tourne et que ses compteurs se réconcilient. Aucun ne mesure la
+> valeur du Code Memory et aucune de leurs figures ne s'y prête.
 
 ## Pourquoi ce fichier est dans le dépôt
 
@@ -94,7 +94,7 @@ refusé plutôt qu'inventé :
 * `schema` — la version du document ; un lecteur refuse ce qu'il ne connaît pas.
 * `generator` — le script et la raison de l'absence d'horodatage.
 * `corpus` — l'arbitrage, valable pour la campagne entière : run de fumée historique,
-  `representative: false`, mono-fichier, explicitement non représentatif de la valeur de Knowledge
+  `representative: false`, mono-fichier, explicitement non représentatif de la valeur du Code Memory
   (#136). Il voyage avec l'artefact pour qu'un lecteur qui n'ouvre que le manifeste l'apprenne aussi.
 * `runs[]` — un run par arborescence de résultats : `id`, `role`, `cell` (le nom du répertoire de la
   cellule, sous l'enveloppe), `envelope`, `ledger`, `cells[]`, `summary[]`, `lines[]`. Deux runs
@@ -103,7 +103,7 @@ refusé plutôt qu'inventé :
   version de Vibe, `source_code.{head, worktree_sha256}`, révision Web-Bench, campagne, tarif,
   `status`, et `recorded_results` (le résumé **écrit à côté du run** — ce n'est pas la source de
   vérité des figures, qui viennent des lignes via `experiments/scripts/aggregate.py`).
-* `runs[].cells[]` — une entrée par (bras, projet, seed) : `series`, `knowledge_config`,
+* `runs[].cells[]` — une entrée par (bras, projet, seed) : `series`, `code_memory_config`,
   `stream_stop` (la phrase du run sur l'arrêt de ce bras, ou `null`), `state` (chemin, `sha256`,
   compteurs lus), `stream` (chemin, `sha256`, lignes), `ledger` (`per_task_totals` sommé,
   `cumulative_final` lu en **valeur finale**), `delivery`, et `proposer_tokens` sous ses trois formes.
@@ -144,10 +144,10 @@ il n'y en a aucune :
 | `vibe-full-20261206` | 27 | 0 | 27 | 0 | 0 |
 
 Une **ligne** peut aussi être `unreached` : le run de diagnostic en compte 22 (4 baseline, 18
-knowledge-only), et chacune porte `reason: unreached` et le `reason_text` que le run a écrit
+code-memory-only), et chacune porte `reason: unreached` et le `reason_text` que le run a écrit
 lui-même dans `run_manifest.json → results.stream_stop_details.<bras>` — « *Stopped after task-16
 failed both attempts; …* » pour la baseline, « *Stopped after task-2 failed both attempts. …* »
-pour knowledge-only. Le manifeste ne paraphrase pas cette phrase, il la recopie.
+pour code-memory-only. Le manifeste ne paraphrase pas cette phrase, il la recopie.
 
 ## Ce que le manifeste ne contient pas
 
@@ -163,7 +163,7 @@ lecteur tient **déjà**, et c'est vrai de **tous**, `root` compris :
 
 * pour une tentative (transcript, export, session native, **workspace**) : le répertoire de la
   tentative, celui que `source_path` nomme. `root.rel` vaut donc `ws-attempt1`, pas
-  `knowledge-only/calculator_s0/<…>/ws-attempt1` ;
+  `code-memory-only/calculator_s0/<…>/ws-attempt1` ;
 * pour une cellule (`state`, `stream`) : la cellule ;
 * pour le log du proposeur : l'enveloppe.
 

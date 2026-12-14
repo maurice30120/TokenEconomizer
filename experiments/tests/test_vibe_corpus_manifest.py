@@ -56,14 +56,14 @@ def test_a_cell_becomes_a_schema_versioned_manifest_with_one_line_per_row(tree):
     assert [line["source_path"] for line in run["lines"]] == [
         "baseline/calculator_s0/20261206T010000Z__001__vibe__task-1__baseline__s0__standalone/row.json",
         "baseline/calculator_s0/20261206T020000Z__002__vibe__task-2__baseline__s0__standalone/row.json",
-        "knowledge-only/calculator_s0/20261206T010000Z__001__vibe__task-1__knowledge-only__s0__standalone/row.json",
-        "knowledge-only/calculator_s0/20261206T020000Z__002__vibe__task-2__knowledge-only__s0__standalone/row.json",
-        "knowledge-only/calculator_s0/20261206T030000Z__003__vibe__task-3__knowledge-only__s0__standalone/row.json",
+        "code-memory-only/calculator_s0/20261206T010000Z__001__vibe__task-1__code-memory-only__s0__standalone/row.json",
+        "code-memory-only/calculator_s0/20261206T020000Z__002__vibe__task-2__code-memory-only__s0__standalone/row.json",
+        "code-memory-only/calculator_s0/20261206T030000Z__003__vibe__task-3__code-memory-only__s0__standalone/row.json",
     ]
     assert [(line["arm"], line["instance"]) for line in run["lines"]] == [
         ("baseline", "task-1"), ("baseline", "task-2"),
-        ("knowledge-only", "task-1"), ("knowledge-only", "task-2"),
-        ("knowledge-only", "task-3")]
+        ("code-memory-only", "task-1"), ("code-memory-only", "task-2"),
+        ("code-memory-only", "task-3")]
 
 
 def test_every_attempt_is_either_attached_or_listed_with_its_reason(tree):
@@ -79,7 +79,7 @@ def test_every_attempt_is_either_attached_or_listed_with_its_reason(tree):
     assert stopped["attempts"] == []
     assert stopped["reason"] == "unreached"
 
-    # Baseline installs no Knowledge channel, so nothing attests an attempt: two exports,
+    # Baseline installs no Code Memory channel, so nothing attests an attempt: two exports,
     # two unattributed attempts, each still pointing at the export it might have been.
     baseline = lines[("baseline", "task-1")]
     assert len(baseline["attempts"]) == 2
@@ -88,19 +88,19 @@ def test_every_attempt_is_either_attached_or_listed_with_its_reason(tree):
     assert all(a["native_export"] and a["native_trace"] for a in baseline["attempts"])
 
     # Attested, traced, transcript kept -- but the workspace was released after the run.
-    released = lines[("knowledge-only", "task-1")]["attempts"]
+    released = lines[("code-memory-only", "task-1")]["attempts"]
     assert [(a["id"], a["reason"]) for a in released] == [
         ("task-1#attempt1", "root-released")]
     assert released[0]["root"]["present"] is False
 
     # Attested AND the workspace is still on disk: the only reason value that is null.
-    attached = lines[("knowledge-only", "task-2")]["attempts"]
+    attached = lines[("code-memory-only", "task-2")]["attempts"]
     assert [(a["id"], a["reason"], a["attested"]) for a in attached] == [
         ("task-2#attempt1", None, True)]
     assert attached[0]["root"]["present"] is True
 
     # Attested and named, but the run left no native session behind.
-    absent = lines[("knowledge-only", "task-3")]["attempts"]
+    absent = lines[("code-memory-only", "task-3")]["attempts"]
     assert [(a["id"], a["reason"], a["native_trace"], a["native_export"])
             for a in absent] == [("task-3#attempt1", "trace-absent", None, None)]
 
@@ -114,7 +114,7 @@ def test_the_manifest_names_traces_by_relative_path_and_pins_them_by_sha256(tree
     """AC4 in one assertion: a reader can verify a trace it is not given, and no home
     directory leaks into the versioned file."""
     line = next(l for l in run_doc(tree)["lines"]
-                if l["arm"] == "knowledge-only" and l["instance"] == "task-2")
+                if l["arm"] == "code-memory-only" and l["instance"] == "task-2")
     attempt = line["attempts"][0]
     attempt_dir = (tree / os.path.dirname(line["source_path"]))
 
@@ -163,24 +163,24 @@ def test_the_document_carries_the_envelope_the_two_cost_bases_and_the_ledger(tre
     assert envelope["pricing"]["verified_on"] == "2026-12-06"
 
     cells = {c["arm"]: c for c in manifest["cells"]}
-    assert set(cells) == {"baseline", "knowledge-only"}
+    assert set(cells) == {"baseline", "code-memory-only"}
     assert cells["baseline"]["series"] is None
-    assert cells["baseline"]["knowledge_config"] is None
-    knowledge = cells["knowledge-only"]
-    assert knowledge["series"] == "calculator--c71ee411"
-    assert knowledge["knowledge_config"]["propose_every"] == 1
-    assert knowledge["state"]["path"] == (
-        "knowledge-only/calculator_s0/knowledge_state/calculator--c71ee411.json")
-    assert knowledge["stream"]["lines"] == 3
+    assert cells["baseline"]["code_memory_config"] is None
+    code_memory = cells["code-memory-only"]
+    assert code_memory["series"] == "calculator--c71ee411"
+    assert code_memory["code_memory_config"]["propose_every"] == 1
+    assert code_memory["state"]["path"] == (
+        "code-memory-only/calculator_s0/code_memory_state/calculator--c71ee411.json")
+    assert code_memory["stream"]["lines"] == 3
 
     # The gate, as the stream's ledger states it: per-task shares that add up to the
     # cumulative final value, which must never be summed line by line.
-    ledger = knowledge["ledger"]
+    ledger = code_memory["ledger"]
     assert ledger["per_task_totals"] == {"proposals": 0, "admitted": 0, "refusals": {},
                                         "cards": 0, "injected_tokens": 0,
                                         "proposer_tokens": 0.0}
     assert ledger["cumulative_final"] == ledger["per_task_totals"]
-    assert knowledge["delivery"] == {"after_tool_calls": 3, "injected_chars": 0,
+    assert code_memory["delivery"] == {"after_tool_calls": 3, "injected_chars": 0,
                                      "cards_injected": 0, "channel_installed": 3}
 
     # The proposer's paid ticks: counters and a reply hash, never the reply.
@@ -225,10 +225,10 @@ def test_two_runs_of_the_same_tree_render_identical_bytes(tree, tmp_path):
 
 
 def test_each_row_reconciles_against_the_native_exports_it_was_priced_from(tree, tmp_path):
-    """Two exports under one row, one under each Knowledge task: three sources, one price.
+    """Two exports under one row, one under each Code Memory task: three sources, one price.
 
     The figures are the synthetic session's, priced by hand: 0.000277 + 0.0001385 for the
-    two-attempt baseline task, 0.000277 for each single-attempt Knowledge task.
+    two-attempt baseline task, 0.000277 for each single-attempt Code Memory task.
     """
     manifest = build(tree)
     report = native_export_check.reconcile(manifest, str(tree))
@@ -285,7 +285,7 @@ def test_a_tampered_export_is_reported_rather_than_believed(tree):
 def test_a_changed_native_journal_is_reported_even_when_its_usage_still_matches(tree, change):
     manifest = build(tree)
     line = next(line for line in manifest["runs"][0]["lines"]
-                if line["arm"] == "knowledge-only" and line["instance"] == "task-2")
+                if line["arm"] == "code-memory-only" and line["instance"] == "task-2")
     session = tree / line["attempts"][0]["native_trace"]["path"]
     journal = next((session / "journal").iterdir())
     if change == "append":
@@ -308,7 +308,7 @@ def test_an_incomplete_native_journal_is_named_and_not_priced(tree):
     `partial`, and an estimate on incomplete counters would be an invented figure."""
     manifest = build(tree)
     line = next(l for l in manifest["runs"][0]["lines"]
-                if l["arm"] == "knowledge-only" and l["instance"] == "task-2")
+                if l["arm"] == "code-memory-only" and l["instance"] == "task-2")
     session = tree / line["attempts"][0]["native_trace"]["path"]
     journal = sorted((session / "journal").iterdir())[0]
     kept = [l for l in journal.read_text(encoding="utf-8").splitlines()
@@ -371,8 +371,8 @@ def test_the_committed_manifest_attests_both_december_six_runs(committed):
         "vibe_webbench_deepseekv41flash1017"}
     for run in runs.values():
         assert len(run["lines"]) == 42, run["id"]
-        assert {line["arm"] for line in run["lines"]} == {"baseline", "knowledge-only"}
-        assert [cell["arm"] for cell in run["cells"]] == ["baseline", "knowledge-only"]
+        assert {line["arm"] for line in run["lines"]} == {"baseline", "code-memory-only"}
+        assert [cell["arm"] for cell in run["cells"]] == ["baseline", "code-memory-only"]
         assert run["envelope"]["model"] == MODEL
         assert run["envelope"]["vibe_version"] == "3.2.1"
         assert run["envelope"]["webbench_revision"].startswith("7b31ca2")
@@ -389,8 +389,8 @@ def test_the_committed_manifest_reconciles_to_the_published_dollars(committed):
     figures are the literals `test_vibe_row_reconciliation.py` pins the index to, imported
     from there rather than copied here: one campaign has one set of published dollars.
     """
-    from test_vibe_row_reconciliation import (BASELINE_AGENT_USD, KNOWLEDGE_AGENT_USD,
-                                             KNOWLEDGE_PROPOSER_USD, KNOWLEDGE_TOTAL_USD)
+    from test_vibe_row_reconciliation import (BASELINE_AGENT_USD, CODE_MEMORY_AGENT_USD,
+                                             CODE_MEMORY_PROPOSER_USD, CODE_MEMORY_TOTAL_USD)
     run = committed[0][REPLAY]
     agent, proposer = {}, {}
     for line in run["lines"]:
@@ -398,19 +398,19 @@ def test_the_committed_manifest_reconciles_to_the_published_dollars(committed):
         proposer[line["arm"]] = (proposer.get(line["arm"], 0.0)
                                  + line["cost"]["proposer_usd"])
     assert agent["baseline"] == pytest.approx(BASELINE_AGENT_USD, abs=5e-7)
-    assert agent["knowledge-only"] == pytest.approx(KNOWLEDGE_AGENT_USD, abs=5e-7)
+    assert agent["code-memory-only"] == pytest.approx(CODE_MEMORY_AGENT_USD, abs=5e-7)
     assert proposer["baseline"] == 0.0
-    assert proposer["knowledge-only"] == pytest.approx(KNOWLEDGE_PROPOSER_USD, abs=5e-7)
-    assert (agent["knowledge-only"] + proposer["knowledge-only"]
-            == pytest.approx(KNOWLEDGE_TOTAL_USD, abs=5e-7))
+    assert proposer["code-memory-only"] == pytest.approx(CODE_MEMORY_PROPOSER_USD, abs=5e-7)
+    assert (agent["code-memory-only"] + proposer["code-memory-only"]
+            == pytest.approx(CODE_MEMORY_TOTAL_USD, abs=5e-7))
     assert sum(agent.values()) + sum(proposer.values()) == pytest.approx(0.963269, abs=5e-7)
 
     # ...and the summary says the same thing without re-summing a line.
     summary = {cell["arm"]: cell for cell in run["summary"]}
     assert summary["baseline"]["total_known_usd"]["agent"] == pytest.approx(
         BASELINE_AGENT_USD, abs=5e-7)
-    assert summary["knowledge-only"]["valid_series_usd"]["total"] == pytest.approx(
-        KNOWLEDGE_TOTAL_USD, abs=5e-7)
+    assert summary["code-memory-only"]["valid_series_usd"]["total"] == pytest.approx(
+        CODE_MEMORY_TOTAL_USD, abs=5e-7)
 
 
 def test_the_committed_manifest_attaches_every_attempt_and_names_what_is_missing(committed):
@@ -455,7 +455,7 @@ def test_the_committed_manifest_states_the_unreached_tasks_and_the_unattributed_
     run = committed[0][DIAGNOSTIC]
     unreached = [line for line in run["lines"] if line["reason"] == "unreached"]
     assert len(unreached) == 22
-    assert {line["arm"] for line in unreached} == {"baseline", "knowledge-only"}
+    assert {line["arm"] for line in unreached} == {"baseline", "code-memory-only"}
     assert sum(1 for line in unreached if line["arm"] == "baseline") == 4
     cells = {cell["arm"]: cell for cell in run["cells"]}
     for line in unreached:
@@ -463,28 +463,28 @@ def test_the_committed_manifest_states_the_unreached_tasks_and_the_unattributed_
         assert line["reason_text"] == cells[line["arm"]]["stream_stop"]
         assert line["reason_text"].startswith("Stopped after task-")
     assert cells["baseline"]["stream_stop"].startswith("Stopped after task-16 failed")
-    assert cells["knowledge-only"]["stream_stop"].startswith("Stopped after task-2 failed")
+    assert cells["code-memory-only"]["stream_stop"].startswith("Stopped after task-2 failed")
 
     summary = {cell["arm"]: cell for cell in run["summary"]}
-    baseline, knowledge = summary["baseline"], summary["knowledge-only"]
+    baseline, code_memory = summary["baseline"], summary["code-memory-only"]
     assert (baseline["n_reached"], baseline["n_unreached"], baseline["n_valid"],
             baseline["n_trials_total_known"]) == (17, 4, 17, 21)
-    assert (knowledge["n_reached"], knowledge["n_unreached"], knowledge["n_valid"],
-            knowledge["n_trials_total_known"]) == (3, 18, 3, 21)
+    assert (code_memory["n_reached"], code_memory["n_unreached"], code_memory["n_valid"],
+            code_memory["n_trials_total_known"]) == (3, 18, 3, 21)
     assert baseline["total_known_usd"]["agent"] == pytest.approx(0.356977348, abs=5e-9)
-    assert knowledge["total_known_usd"]["agent"] == pytest.approx(0.052192064, abs=5e-9)
-    assert knowledge["total_known_usd"]["proposer"] == pytest.approx(0.008538496, abs=5e-9)
-    assert knowledge["proposer"] == {"ticks": 7, "ticks_on_unreached": 6,
+    assert code_memory["total_known_usd"]["agent"] == pytest.approx(0.052192064, abs=5e-9)
+    assert code_memory["total_known_usd"]["proposer"] == pytest.approx(0.008538496, abs=5e-9)
+    assert code_memory["proposer"] == {"ticks": 7, "ticks_on_unreached": 6,
                                      "paid_usd": pytest.approx(0.062991276, abs=5e-9),
                                      "unattributed_usd": pytest.approx(0.054452780,
                                                                        abs=5e-9)}
     # The sentence the report quotes: 86.4 % of what the proposer was paid is unattributed.
-    share = knowledge["proposer"]["unattributed_usd"] / knowledge["proposer"]["paid_usd"]
+    share = code_memory["proposer"]["unattributed_usd"] / code_memory["proposer"]["paid_usd"]
     assert round(share * 100, 1) == 86.4
     # The reference run has nothing to attribute: every tick landed on a reached task.
-    replay_knowledge = {cell["arm"]: cell for cell in committed[0][REPLAY]["summary"]}[
-        "knowledge-only"]
-    assert replay_knowledge["proposer"] == {"ticks": 4, "ticks_on_unreached": 0,
+    replay_code_memory = {cell["arm"]: cell for cell in committed[0][REPLAY]["summary"]}[
+        "code-memory-only"]
+    assert replay_code_memory["proposer"] == {"ticks": 4, "ticks_on_unreached": 0,
                                             "paid_usd": pytest.approx(0.006829084,
                                                                       abs=5e-9),
                                             "unattributed_usd": 0.0}
@@ -507,15 +507,15 @@ def test_the_committed_manifest_pins_the_gate_with_one_reply_shape(committed):
     assert len({reply["reply_sha256"] for reply in ledger["replies"]}) == 1
     assert ledger["cost_usd"] == pytest.approx(0.006829084, abs=5e-9)
 
-    knowledge = next(cell for cell in run["cells"] if cell["arm"] == "knowledge-only")
-    assert knowledge["ledger"]["per_task_totals"]["proposals"] == 0
-    assert knowledge["ledger"]["per_task_totals"]["admitted"] == 0
-    assert knowledge["ledger"]["per_task_totals"]["refusals"] == {}
-    assert knowledge["state"]["counters"]["facts"] == 0
-    assert knowledge["state"]["counters"]["digest_sessions"] == 0
-    assert knowledge["state"]["counters"]["opt_tokens"] == pytest.approx(22763.613333,
+    code_memory = next(cell for cell in run["cells"] if cell["arm"] == "code-memory-only")
+    assert code_memory["ledger"]["per_task_totals"]["proposals"] == 0
+    assert code_memory["ledger"]["per_task_totals"]["admitted"] == 0
+    assert code_memory["ledger"]["per_task_totals"]["refusals"] == {}
+    assert code_memory["state"]["counters"]["facts"] == 0
+    assert code_memory["state"]["counters"]["digest_sessions"] == 0
+    assert code_memory["state"]["counters"]["opt_tokens"] == pytest.approx(22763.613333,
                                                                         abs=1e-5)
-    assert knowledge["delivery"] == {"after_tool_calls": 388, "injected_chars": 0,
+    assert code_memory["delivery"] == {"after_tool_calls": 388, "injected_chars": 0,
                                      "cards_injected": 0, "channel_installed": 21}
     # The diagnostic run's proposer did return candidates -- 24 of them, on 6 of 7 ticks.
     assert committed[0][DIAGNOSTIC]["ledger"]["reply_summary"]["candidates_total"] == 24

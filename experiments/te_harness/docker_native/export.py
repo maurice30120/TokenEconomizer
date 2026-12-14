@@ -13,7 +13,7 @@ save    `<run>/state/repos/<key>/vibe/ledger.jsonl`                       the fo
 export  `<run>/exports/session-<n>/{export.json,session/}`                 the CLI (`--output-dir`)
 ======  =================================================================  ==================
 
-The plugin's read-time capture (`knowledge_captures/<sid>-<digest>/index.json`) is a sixth,
+The plugin's read-time capture (`code_memory_captures/<sid>-<digest>/index.json`) is a sixth,
 and it is **ephemeral by design**: `capture.discard` removes it once the fold has taken what
 it can ("the fold has taken what it can from them"), so a completed session normally has none
 left. What survives is the fold's digest: when a read's proof is in the digest, the plugin read
@@ -133,33 +133,33 @@ def used_tokens(row):
         return 0
 
 
-def knowledge_fold(row):
-    """The Knowledge fold's own outcome for one session, from the save row it wrote (#152).
+def code_memory_fold(row):
+    """Code Memory's own fold outcome for one session, from the save row it wrote (#152).
 
-    The fold does not stop when Knowledge cannot: `plugin/fold.py::fold_locked` catches the
-    Knowledge step's exception and records `{"error": "knowledge fold failed"}` on the row, and
-    `knowledge/fold.py::SharedProposer` records `counts.knowledge.error` when its own save
-    failed. Both are internal failures, and both are recorded on a row whose session is folded
-    anyway -- so a folded session is not, by itself, a Knowledge that learned.
+    The fold does not stop when Code Memory cannot: `plugin/fold.py::fold_locked` catches the
+    Code Memory step's exception and records `{"error": "code_memory fold failed"}` on the row,
+    and `code_memory/fold.py::SharedProposer` records `counts.code_memory.error` when its own
+    save failed. Both are internal failures, and both are recorded on a row whose session is
+    folded anyway -- so a folded session is not, by itself, a Code Memory that learned.
 
     A session that legitimately proposed and admitted **nothing** is not a failure: its row
-    states `{"error": None}` with its counts. And a row that carries no `knowledge` key at all
-    -- the baseline arm, and an install with Knowledge off -- returns None, so the baseline's
-    record gains no Knowledge claim: the product leaves the key off, and this reader does the
-    same rather than writing a null placeholder.
+    states `{"error": None}` with its counts. And a row that carries no `code_memory` key at
+    all -- the baseline arm, and an install with Code Memory off -- returns None, so the
+    baseline's record gains no Code Memory claim: the product leaves the key off, and this
+    reader does the same rather than writing a null placeholder.
     """
     if not isinstance(row, dict):
         return None
-    knowledge = row.get("knowledge")
-    if knowledge is None:
+    code_memory = row.get("code_memory")
+    if code_memory is None:
         return None
-    if not isinstance(knowledge, dict):
-        return {"error": f"not a record: {knowledge!r}"[:200], "proposed": None,
+    if not isinstance(code_memory, dict):
+        return {"error": f"not a record: {code_memory!r}"[:200], "proposed": None,
                 "admitted": None}
     counts = (((row.get("injection") or {}).get("shared_proposals") or {})
-              .get("knowledge") or {})
+              .get("code_memory") or {})
     counts = counts if isinstance(counts, dict) else {}
-    errors = [str(value) for value in (knowledge.get("error"), counts.get("error")) if value]
+    errors = [str(value) for value in (code_memory.get("error"), counts.get("error")) if value]
     return {"error": "; ".join(errors) or None,
             "proposed": counts.get("proposed"),
             "admitted": counts.get("admitted")}
@@ -182,7 +182,7 @@ def read_observations(pins, run_dir, state=None):
     except OSError:
         return []
     for name in names:
-        if not name.startswith("knowledge_state"):
+        if not name.startswith("code_memory_state"):
             continue
         directory = os.path.join(mechanisms, name)
         for entry in sorted(os.listdir(directory)):
@@ -202,7 +202,7 @@ def read_observations(pins, run_dir, state=None):
 def captures(pins, run_dir, state=None):
     """The read-time captures still on disk (normally none: the fold consumed them)."""
     home = repo_state(pins, run_dir, state)
-    root = os.path.join(home, "knowledge_captures") if home else ""
+    root = os.path.join(home, "code_memory_captures") if home else ""
     if not root or not os.path.isdir(root):
         return []
     found = []
@@ -308,11 +308,11 @@ class Export:
             "config": (export_json or {}).get("config") or {},
             "plugin_config": getattr(self, "plugin_config", None) or {},
         }
-        # The Knowledge fold's own outcome, added only when the row states one: a baseline row
-        # carries no Knowledge at all, and this attestation then says nothing about it (#152).
-        knowledge = knowledge_fold(row)
-        if knowledge is not None:
-            document["knowledge_fold"] = knowledge
+        # Code Memory's own fold outcome, added only when the row states one: a baseline row
+        # carries no Code Memory at all, and this attestation then says nothing about it (#152).
+        outcome = code_memory_fold(row)
+        if outcome is not None:
+            document["code_memory_fold"] = outcome
         return document
 
     def export_dir(self):

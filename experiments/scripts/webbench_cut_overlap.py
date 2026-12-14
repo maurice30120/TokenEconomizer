@@ -33,7 +33,7 @@ and 34/65 (52 %), which are the SAME token set under two route-matching rules. B
 into three tokens, and scored the shared helpers as if they were product interface.
 
 What this does NOT say: whether a proof still verifies on the tree after task 16 (that needs the
-tree, and is read off `knowledge.invalid`/`skipped`/`facts` in a run), and whether reuse saves
+tree, and is read off `code_memory.invalid`/`skipped`/`facts` in a run), and whether reuse saves
 anything (that is the paired run's business, never this script's input).
 
 Usage:
@@ -369,7 +369,7 @@ def pct(part, whole):
 
 # Every figure below is READ OFF the one paid run of this workload (2026-12-08, seed 0, Vibe,
 # deepseek-v4-1-flash-1017), and the ledger that records it:
-#   <results>/vibe_webbench_deepseekv41flash1017/knowledge-only/expressjs_s0/*/row.json
+#   <results>/vibe_webbench_deepseekv41flash1017/code-memory-only/expressjs_s0/*/row.json
 #   -> sum of `api_cost_estimate.usd`, per task, for the learning phase;
 #   /tmp/te-107-20261208/cost-ledger.md -> the 0.6337 learning total and the 0.4884 pair.
 # The ledger also carries a 0.0247 USD/task average over the 42 historical Vibe Web-Bench rows.

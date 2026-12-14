@@ -1,6 +1,6 @@
 # TokenEconomizer: Experience-Driven Black-Box Cost Control for Coding Agents
 
-> **Try the beta (Pi and Copilot CLI, with Knowledge and micro-skills):** `curl -fsSL https://github.com/maurice30120/TokenEconomizer/releases/download/beta/install.sh | bash -s -- --knowledge --microskills`
+> **Try the beta (Pi and Copilot CLI, with Code Memory and micro-skills):** `curl -fsSL https://github.com/maurice30120/TokenEconomizer/releases/download/beta/install.sh | bash -s -- --code-memory --microskills`
 
 <p align="center">
   Aaron J. Li<sup>1</sup>,
@@ -45,6 +45,20 @@
     <img src="docs/assets/teaser.gif" width="100%" alt="An animation that opens on a title card: TokenEconomizer, experience-driven black-box cost control for coding agents, with its three mechanisms (micro-skills, tool pruning, failure-loop intervention), the agents it works with (Claude Code, Codex, GitHub Copilot CLI, Pi) and the UC Berkeley and Microsoft logos. Then a schematic of six sessions in one repository, each a bar of what it cost: the work itself plus three kinds of waste, namely re-learning the repo, tools never used, and getting stuck in loops. Each of the first three sessions teaches TokenEconomizer one thing, in order: 1 micro-skills remember how the repo works (run tests with python -m pytest), 2 tool pruning skips tools never used here (Read and Edit kept, Notebook and Browser left out), and 3 failure-loop intervention spots loops and steps in (the same error three times meets a nudge to try another way). In the session after each lesson that waste shrinks, so the bars step down below a dashed line marking the cost without TokenEconomizer. It ends on results measured on SWE-Bench tasks: 18.4–30.9% lower mean cost across five agent–model combinations, cheaper than default in 30 of 30 repository × combination cells, and Pass@1 up in 4 of 5; per combination, cost 23.6% lower and Pass@1 +1.3 for Claude Code with Sonnet 5, 30.9% and −1.0 with Opus 4.8, 24.7% and +0.9 for Codex with GPT-5.6 Terra, 26.1% and +1.6 with GPT-5.6 Sol, and 18.4% and +2.6 for Copilot CLI with Sonnet 5.">
   </picture>
 </p>
+
+## Code Memory vision (experimental)
+
+Coding agents repeatedly explore the same code symbols to rediscover how a repository works.
+Code Memory aims to retain concise, evidence-backed knowledge about useful symbols and their
+relationships, so later tasks can avoid unnecessary searches and re-reads.
+
+The goal is not to remember everything. What is worth retaining depends on how likely the
+knowledge is to be reused, the cost of rediscovering it, and the cost of creating and delivering
+the memory. Recurring exploration patterns may help identify promising candidates, but their
+predictive value remains to be tested.
+
+This is a research goal, **not a demonstrated token-saving result for Code Memory**. The
+existing published benchmark results below concern TokenEconomizer's original mechanisms.
 
 TokenEconomizer makes coding agents cheaper to run in the repositories you work in often,
 without changing the agent itself. It learns from the sessions an agent has already run in a
@@ -360,7 +374,7 @@ commands. They have the same names on every agent; only the way you type them di
 | `toolprune restore` | give them back; they will not be removed again |
 | `config` | every setting in effect |
 | `config set microskills=on` | turn a mechanism on (or `=off`) in this repository; add `--global` for every repository |
-| `config set knowledge=on` | enable experimental file-backed Knowledge independently; see [Knowledge](tokeneconomizer/knowledge/README.md) |
+| `config set code_memory=on` | enable experimental file-backed Code Memory independently; see [Code Memory](tokeneconomizer/code_memory/README.md) |
 
 Inside an agent, a command costs one model turn; from a terminal it is free. The other commands
 (`repos`, `doctor`, `config unset`, ...) and each agent's permission prompts are listed under
@@ -520,7 +534,7 @@ agent's own limits; afterwards, `te status` counts the redirects and "still stuc
 | [`tests`](tests/) | Offline tests for the package and the plugin |
 
 The core mechanisms use only the standard library and need Python 3.10 or later; experimental
-Knowledge also uses the tree-sitter dependencies. From a checkout, install it editable into a venv
+Code Memory also uses the tree-sitter dependencies. From a checkout, install it editable into a venv
 (`python3 -m venv .venv && . .venv/bin/activate && pip install -e '.[test]'`): that is what puts
 `te` and `pytest` on PATH, and Homebrew's Python refuses a system-wide install. Without a venv,
 `plugin/scripts/te` runs the command from the checkout. Run the tests with
@@ -575,15 +589,15 @@ micro-skills cycle across sessions -- four exercised sessions whose folds feed t
 session receives in its first request, with the proposer charged separately from the sessions'
 own usage, and a control run with the switch off makes no side call and learns nothing;
 forced write and shell calls in a side call are denied; then
-the Knowledge phases: a session's observed read becomes a Knowledge that a later session's
-naming call delivers in full, and the verified compaction limit -- a compacted turn drops the
-delivered card and Vibe tells no hook, so it is not re-given in that session; a fresh session
+the Code Memory phases: a session's observed read becomes a Code Memory entry that a later
+session's naming call delivers in full, and the verified compaction limit -- a compacted turn
+drops the delivered entry and Vibe tells no hook, so it is not re-given in that session; a fresh session
 gets it again. Contributors run the same phases through the driver the command wraps,
 `tests/drivers/vibe_local.py`. The ordinary tests (`pytest tests/test_vibe_hooks.py
 tests/test_vibe_history.py`) do not require Vibe.
 
-When a Knowledge card is delivered after a tool call, Vibe shows the hook's `system_message` — a
-line naming the files the card is about and the tool whose result named them — so the injection is
+When a Code Memory entry is delivered after a tool call, Vibe shows the hook's `system_message` — a
+line naming the files the entry is about and the tool whose result named them — so the injection is
 visible in the CLI instead of only in the model's context.
 
 Vibe history import reads the native session store. Usage is marked complete only when recorded

@@ -139,8 +139,8 @@ class PrefixStage(Stage):
 def _saved_layers(repo, root, vocab=None):
     """The distillers with state saved under `root`, loaded: the environment layer first.
 
-    The micro-skill layers alone: Knowledge keeps its own entries, with their own ids, in its
-    own state, and `te knowledge` forgets them."""
+    The micro-skill layers alone: Code Memory keeps its own entries, with their own ids, in its
+    own state, and `te code-memory` forgets them."""
     from . import envfacts
     out = []
     for cls, sub in ((envfacts.EnvFactsDistiller, envfacts.STATE_SUBDIR),

@@ -87,12 +87,12 @@ def _plan():
         # below pins the two together instead of letting one define the other).
         "estimate": {"task_runs": 4, "usd": 12.0},
         "scope": {
-            "arms": ["baseline", "inject-only", "knowledge-only", "knowledge-microskills"],
+            "arms": ["baseline", "inject-only", "code-memory-only", "code-memory-microskills"],
             "seeds": [0],
             "conversations_per_task": 1,
             "order": [{"arm": arm, "repository": "example/project", "seed": 0}
-                      for arm in ("baseline", "inject-only", "knowledge-only",
-                                  "knowledge-microskills")],
+                      for arm in ("baseline", "inject-only", "code-memory-only",
+                                  "code-memory-microskills")],
         },
     }
 
@@ -676,8 +676,8 @@ def test_an_estimate_that_overflows_to_infinity_is_refused(tmp_path):
 
 def test_a_scope_that_is_not_the_four_arms_in_frozen_order_authorizes_nothing():
     """`four-arms` is one preset, in comparison order: a plan covering three is another plan."""
-    for arms in (["baseline", "inject-only", "knowledge-only"],
-                 ["knowledge-only", "baseline", "inject-only", "knowledge-microskills"]):
+    for arms in (["baseline", "inject-only", "code-memory-only"],
+                 ["code-memory-only", "baseline", "inject-only", "code-memory-microskills"]):
         verdict = c.assess(_put(_plan(), "scope.arms", arms))
         assert verdict.verdict == c.REFUSED, arms
         assert "scope-not-four-arms" in _codes(verdict), arms
@@ -708,7 +708,7 @@ def test_a_frozen_order_that_does_not_name_the_declared_cells_is_refused():
     moves = (
         # one arm missing
         [{"arm": a, "repository": "example/project", "seed": 0}
-         for a in ("baseline", "inject-only", "knowledge-only")],
+         for a in ("baseline", "inject-only", "code-memory-only")],
         # another repository
         [{"arm": "baseline", "repository": "other/project", "seed": 0}],
         # another seed
@@ -717,7 +717,7 @@ def test_a_frozen_order_that_does_not_name_the_declared_cells_is_refused():
         [{"arm": "spiral-only", "repository": "example/project", "seed": 0}],
         # the right cells, in a different order
         [{"arm": a, "repository": "example/project", "seed": 0}
-         for a in ("knowledge-microskills", "knowledge-only", "inject-only", "baseline")],
+         for a in ("code-memory-microskills", "code-memory-only", "inject-only", "baseline")],
     )
     for order in moves:
         verdict = c.assess(_put(_plan(), "scope.order", order))
@@ -766,7 +766,7 @@ def test_each_requested_fact_that_disagrees_with_the_plan_refuses_the_execution(
 def test_the_scope_the_plan_names_is_what_an_execution_inside_it_gets(tmp_path):
     path = tmp_path / "plan.json"
     path.write_text(json.dumps(_plan()), encoding="utf-8")
-    verdict = c.require(str(path), arms=["baseline", "knowledge-only"], seeds=[0],
+    verdict = c.require(str(path), arms=["baseline", "code-memory-only"], seeds=[0],
                         repository="example/project", conversations=1, plugin="0.0.1")
     assert verdict.verdict == c.APPROVED
 

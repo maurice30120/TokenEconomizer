@@ -7,13 +7,13 @@ See `README.md` for the overview and the method, `docs/PLUGIN.md` for the design
 agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
 
 ## Layout
-- `tokeneconomizer/` — the one Python package (Tree-sitter supports Knowledge symbol proofs)
+- `tokeneconomizer/` — the one Python package (Tree-sitter supports Code Memory symbol proofs)
   - `microskills/` — learn repository facts from finished sessions; render the injected block
   - `toolprune/` — unused-tool evidence and the deny-list proposal; Codex capability packages
   - `loopguard/` — the per-call failure-loop guard and its per-repository envelope
-  - `knowledge/` — Knowledge (experimental, off by default): what sessions verifiably read, the
-    evidence-backed Knowledge proposed from it, and the injection of Relevant Knowledge after a
-    tool call names a covered file or symbol (symbol or file contracts)
+  - `code_memory/` — Code Memory (experimental, off by default): what sessions verifiably read,
+    the evidence-backed entries proposed from it, and the injection of Relevant Code Memory
+    after a tool call names a covered file or symbol (symbol or file contracts)
   - `trace/` — each agent's session-log format (Claude Code, Codex, Copilot CLI, Pi, opencode,
     Cursor, Grok Build, Hermes Agent, Antigravity CLI, Factory Droid)
   - `plugin/` — the runtime: hook dispatch, per-repository state, settings, the `te` CLI
@@ -35,22 +35,28 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
 - `tests/` — offline tests for the package and the plugin
 
 ## Conventions
-- The mechanisms (`microskills`, `toolprune`, `loopguard`, `knowledge`, `trace`) never import
+- The mechanisms (`microskills`, `toolprune`, `loopguard`, `code_memory`, `trace`) never import
   `tokeneconomizer.plugin`, and nothing under `tokeneconomizer/` imports `experiments/`; both
   are pinned by `tests/test_plugin_package.py`.
-- Python >= 3.10; standard library only except the Tree-sitter dependencies used for Knowledge symbol proofs; proof falls back to file-level when the parser is unavailable. A hook must start fast and fail open: any exception in
+- Python >= 3.10; standard library only except the Tree-sitter dependencies used for Code Memory symbol proofs; proof falls back to file-level when the parser is unavailable. A hook must start fast and fail open: any exception in
   a hook becomes `{}` and a line in `~/.tokeneconomizer/errors.log`.
 - On-disk state names (`injection.json`, `untool.json`, `envelope.json`, event kinds) are a
-  compatibility surface; renaming them strands what users have learned.
+  compatibility surface; renaming them strands what users have learned. Code Memory is the one
+  exception, because spec #189 chose the break: its state directories (`code_memory_state/`,
+  `code_memory_captures/`), its ledger keys (`code_memory_*`) and its delivery event type
+  (`code_memory`) carry no alias and no migration. The old names are retired, the old files stay
+  on disk untouched, and nothing reads them: a new stock starts empty.
 - Settings keep their earlier names as aliases (`inject`, `untool`, `spiral`, ...; see
-  `tokeneconomizer/plugin/config.py`); write new code against the current names.
+  `tokeneconomizer/plugin/config.py`); write new code against the current names. Code Memory's
+  settings are the exception for the same reason: `code_memory`, `code_memory_max_cards`,
+  `code_memory_max_tokens` and their `TE_CODE_MEMORY*` variables replaced the old names outright,
+  so an old file's key is reported as unknown and turns nothing on.
 - No run outputs in the repository: transcripts, rows, streams, figures rendered from runs and
   tables derived from them stay out of git (`.gitignore`). The exception list is exhaustive and
-  has four entries, all named below: the paper's headline results, the three run outputs
-  re-included by name, the two artifacts versioned as references and derived tables instead of
-  content (one run-derived, one document-derived), and the one qualification pair. The first is
-  the paper's headline results in `README.md` (the line under the badges, the Results section, and
-  the teaser's closing results, which read `docs/assets/results_overview.py`'s `ROWS`; that script
+  has four entries: the paper's headline results, the run outputs of `docs/benchmark/refusals-113/`
+  and `experiments/tests/fixtures/` named below, the qualification pair named below, and the
+  preflight pair named below. The first is the
+  paper's headline results in `README.md` (the line under the badges, the Results section, and
   also draws `results_overview.*`, which the README no longer shows): quoted from the paper's
   Table 1 and attributed to it. Change them only with the paper, and redraw both figures with
   `python docs/assets/results_overview.py` and `python docs/assets/teaser.py --plex FONTS`
@@ -67,15 +73,15 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   the maintainer asked for: that pair lives in its own `docs/benchmark/` package with a README
   that says why it is in the tree and how to revert (delete the directory), and the fixture's
   provenance is in the README beside it.
-- The fourth exception is `docs/benchmark/qualification-159/qualification-run.json` and its
+- The third exception is `docs/benchmark/qualification-159/qualification-run.json` and its
   `report.json` — the one committed **qualification** pair, never a row, a transcript or a stream.
   It is committed because #159's answer IS the data, and the run in it really executed: **4 cells**
   and **40 task-cells** (`totals.cells`, `totals.task_cells`) over the ten first Django tasks of
   the frozen order, **40 conversations** one per task with no retry, `cells_executed: 0` because
   no grader scored a single one of them (`grading: 40 read, 0 graded`), the preflight's
   `10 present / 10 required / 0 missing`, the proposer's two observed cycles per learning arm, the
-  later delivery that never happened, the **23** figures published as `measured: false` with the
-  producer each one lacks, and the **second verdict** #159's last checkbox asks for (parity with
+  later delivery that never happened, the **23** holes published as `not_measured`, each with the
+  producer it lacks, and the **second verdict** #159's last checkbox asks for (parity with
   the native plugin, `offline-only`, its container-level gap named as not measured). Quoting that
   in prose would be a summary nobody can check. Both files are generated, byte-stable and
   regenerable: the [page beside them](docs/benchmark/qualification-159/README.md) carries the two
@@ -87,6 +93,19 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   `experiments/te_harness/corpus_qualification.py`, which re-reads figures from both into
   `docs/benchmark/te-workload-136/consolidation.json` (its `sources` map names the two paths) and
   is itself re-derived byte-for-byte by `experiments/tests/test_corpus_qualification.py`.
+- The fourth exception is `docs/benchmark/xarray-window-174/selection.json` and its
+  `preflight.json` — the frozen window and the free preflight of spec #174's short series, never a
+  row, a transcript or a stream (nothing ran: every task is `pending`, `spent` is 0). It is
+  committed because the maintainer approves the paid series from that package, and a window nobody
+  can check byte for byte is a window a reader has to trust. The two documents are not the same kind
+  of thing, and the package says which is which: `selection.json` is a **regeneration target** —
+  generated from the frozen manifest alone, timestamp-free, and
+  `experiments/tests/test_xarray_window_preflight.py` re-derives it and asserts the bytes are
+  identical — while `preflight.json` is a **dated record of one host**, because it embeds the Docker
+  version the probe asked, which of the ten task images that host holds, and the roots the
+  preflight wrote under; what is pinned about it is its window, its structure and its figures, never
+  its bytes on another host. Editing either by hand is the same error as editing a generated table;
+  delete the directory to revert the exception, and nothing outside it reads them.
 - `docs/benchmark/vibe-20261206/manifest.json` is a documented exception of a different kind,
   and the first of the two artifacts this repository versions as **references and
   derived tables instead of content** — the **run-derived** one, since it is read off the run's own
@@ -97,32 +116,33 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   reply. It exists because those traces are gitignored by design and a reader still has to be
   able to verify which one belongs to which line, and what it cost (#129). Nothing is
   re-included for it -- `*.json` was never excluded, and a `!` line would suggest otherwise --
-  which is why it is not one of the three run outputs above. Regenerate it with
+  which is why it is not one of the four above. Regenerate it with
   `experiments/scripts/manifest_vibe_corpus.py` (the only writer, timestamp-free so the
   committed file stays byte-identical), and read `docs/benchmark/vibe-20261206/README.md` before
   changing its schema. The runs it describes are historical smoke/diagnostic runs on
-  `calculator`, explicitly not representative of Knowledge's value (#136).
+  `calculator`, explicitly not representative of Code Memory's value (#136).
   Five pages may quote these attested counters and tables, with their provenance and limitations:
   the companion `docs/benchmark/vibe-20261206-reconciliation.md` report, the directory's README,
   the generated `docs/benchmark/vibe-plugin-validation-121/README.md` (whose
-  `calculator-diagnostic` item recomputes the same counters — `0.417707908` and
-  `0.417707908 USD` — and the same Valid Series table from this manifest, never from a run), and
+  `calculator-diagnostic` item recomputes the same counters -- `0.417707908` and
+  `0.417707908 USD` -- and the same Valid Series table from this manifest, never from a run), and
   the two pages that quote one attested figure with its date: `docs/benchmark/README.md`
   (`0.963268988 USD`) and `docs/benchmark/digest-variants-130/README.md` (`0.477627292 USD` for
   21 mono-file tasks).
 - The second artifact of that kind is
   `docs/benchmark/te-workload-136/consolidation.json`: what each of #136's three remaining
   criteria is settled by, an artefact per claim, and every figure it cannot derive with the
-  producer that figure lacks. It is the **document-derived** one — every value is read off a
-  document in this tree, never off a run — and it holds no row, no transcript and no stream. Each
+  producer that figure lacks. It is the **document-derived** one -- every value is read off a
+  document in this tree, never off a run -- and it holds no row, no transcript and no stream. Each
   value is either re-read from a committed document that its own `sources` map names, or recomputed
   from them (the freeze fingerprint, the 229/49/1 provenance split, the per-repository ranks), so it
-  never restates a figure that lives only in a run output — it publishes the hole instead.
+  never restates a figure that lives only in a run output -- it publishes the hole instead.
   Regenerate it from `experiments/` with
   `python -m te_harness.corpus_qualification --out ../docs/benchmark/te-workload-136/consolidation.json`;
   `experiments/tests/test_corpus_qualification.py` re-derives the bytes from the committed
-  documents and asserts they are identical. Editing it by hand is the same error as editing a
-  generated table, and nothing outside that test reads it.
+  documents and asserts they are identical, and the page beside it carries the same command.
+  Editing it by hand is the same error as editing a generated table, and nothing outside that test
+  reads it.
 - A `docs/benchmark/` page is a report, not a run output: it may quote a figure whose producer is
   a script in this tree and whose input is a run output that stays outside git, provided it names
   where the figure was read and what it does not establish. Three pages do:

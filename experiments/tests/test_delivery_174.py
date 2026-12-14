@@ -11,9 +11,9 @@ So nothing here builds the relay by hand at the driver's side. The path is the l
 
   * **the entry point** is `te_harness.vibe_swebench:make_runner` -- the factory the driver's
     `--runner` names, and the only supported way to build the historical Vibe runner;
-  * **the relay** is a `te_bench.knowledge_channel.KnowledgeChannel` built the way
-    `VibeHistoricalSwebenchRunner._open_knowledge_channel` builds it (TCP, the container's own
-    script path, the tree mounted at the lane's `KNOWLEDGE_ROOT`), registered in the Vibe home by
+  * **the relay** is a `te_bench.code_memory_channel.CodeMemoryChannel` built the way
+    `VibeHistoricalSwebenchRunner._open_code_memory_channel` builds it (TCP, the container's own
+    script path, the tree mounted at the lane's `CODE_MEMORY_ROOT`), registered in the Vibe home by
     the lane's own `write_hooks` under Vibe's own `[[hooks]]` shape;
   * **the delivery** is what THAT registered command prints when it is handed a Vibe `post_tool`
     payload -- the real hook script, over a real socket, answered by the driver-side hook. Its
@@ -45,8 +45,8 @@ import test_capture_diagnostics_174 as fixtures                     # noqa: E402
 
 from fixtures import unified_session                                 # noqa: E402
 from te_bench.arms import ARMS                                       # noqa: E402
-from te_bench.knowledge_channel import KnowledgeChannel               # noqa: E402
-from te_bench.knowledge_stage import KnowledgeStage                   # noqa: E402
+from te_bench.code_memory_channel import CodeMemoryChannel               # noqa: E402
+from te_bench.code_memory_stage import CodeMemoryStage                   # noqa: E402
 from te_harness import swebench as base                              # noqa: E402
 from te_harness import vibe                                          # noqa: E402
 from te_harness import vibe_swebench as lane                         # noqa: E402
@@ -95,10 +95,10 @@ def test_the_entry_point_is_the_historical_lane_and_it_installs_a_learning_free_
 def _relay(runner, home, hook, python, tmp_path):
     """The channel and the registered command, built the way the lane builds them.
 
-    This mirrors `VibeHistoricalSwebenchRunner._open_knowledge_channel`'s three decisions and
+    This mirrors `VibeHistoricalSwebenchRunner._open_code_memory_channel`'s three decisions and
     nothing else: a TCP channel (the agent is in another process), the script the lane installs
     (copied by the lane's own `_install_guard_scripts`, so it is the same `vibe_hook.py`), and
-    the attested tree mounted at the lane's own `KNOWLEDGE_ROOT` so a `/testbed/...` path played
+    the attested tree mounted at the lane's own `CODE_MEMORY_ROOT` so a `/testbed/...` path played
     back from the container is the host tree this test can actually open. The ONE thing collapsed
     is the bind mount: offline there is no container, so the home this test writes IS the path the
     registered command names -- the same command string, one mount closer.
@@ -106,18 +106,18 @@ def _relay(runner, home, hook, python, tmp_path):
     tree = str(tmp_path / "tree")
     installed = runner._install_guard_scripts(home)          # the lane's own copy, to the home
     script = os.path.join(str(home), os.path.basename(installed))
-    channel = KnowledgeChannel(hook, runner.agent, tcp=True, script=script,
-                               mounts={runner.KNOWLEDGE_ROOT: tree}).start()
+    channel = CodeMemoryChannel(hook, runner.agent, tcp=True, script=script,
+                               mounts={runner.CODE_MEMORY_ROOT: tree}).start()
     command = channel.hook_command(python, channel.target)
-    lane.write_hooks(home, python=python, guard=False, knowledge_command=command)
+    lane.write_hooks(home, python=python, guard=False, code_memory_command=command)
     return channel, command
 
 
 def _deliver(command, payload, target):
     """Run the REGISTERED command exactly as the CLI runs it: the payload on stdin, its stdout
-    back. The endpoint travels in `TE_VIBE_KNOWLEDGE_SOCKET`, which is what the CLI passes down
+    back. The endpoint travels in `TE_VIBE_CODE_MEMORY_SOCKET`, which is what the CLI passes down
     to the hook it spawns."""
-    env = dict(os.environ, **{lane.KNOWLEDGE_ENV: target})
+    env = dict(os.environ, **{lane.CODE_MEMORY_ENV: target})
     done = subprocess.run(command, shell=True, input=json.dumps(payload), capture_output=True,
                           text=True, timeout=60, env=env, cwd=payload.get("cwd") or None)
     assert done.returncode == 0, done.stderr[-2000:]
@@ -137,7 +137,7 @@ def _wire(payload):
 
 def vouch(stage):
     """The ids the stock currently holds, as one string -- what a delivery can be traced to."""
-    return json.dumps(sorted(stage.knowledge.facts))
+    return json.dumps(sorted(stage.code_memory.facts))
 
 
 def requested(command):
@@ -169,10 +169,10 @@ def _first_task(tmp_path, stage, runner, hook):
 
 def _stage(tmp_path, runner):
     """The driver's stage for the Code Memory arm on the lane's own agent, from an EMPTY stock."""
-    stage = KnowledgeStage(ARMS["knowledge-only"].cfg().knowledge, "pydata/xarray",
+    stage = CodeMemoryStage(ARMS["code-memory-only"].cfg().code_memory, "pydata/xarray",
                            str(tmp_path / "cell"), fresh=True, runner=runner,
                            optimizer_model="agent", agent=runner.agent)
-    assert stage.knowledge.digest.view()["excerpts"] == [], "the series starts from nothing"
+    assert stage.code_memory.digest.view()["excerpts"] == [], "the series starts from nothing"
     return stage
 
 
@@ -189,7 +189,7 @@ def test_a_declaration_read_on_task_one_is_delivered_on_task_two_by_the_lanes_re
     stage = _stage(tmp_path, runner)
     home = tmp_path / "vibe-home"
     home.mkdir()
-    hook = stage.run_kwargs({"instance_id": "pydata__xarray-6798"})["knowledge_after_tool"]
+    hook = stage.run_kwargs({"instance_id": "pydata__xarray-6798"})["code_memory_after_tool"]
     channel, command = _relay(runner, home, hook, sys.executable, tmp_path)
     try:
         tree, session, task = _first_task(tmp_path, stage, runner, hook)
@@ -200,23 +200,23 @@ def test_a_declaration_read_on_task_one_is_delivered_on_task_two_by_the_lanes_re
         assert empty.strip() in ("{}", ""), "nothing was admitted yet, so nothing is delivered"
         srow = {}
         stage.after_task(task, {}, str(tmp_path / "run1"), srow)
-        capture = srow["knowledge"]["capture"]
+        capture = srow["code_memory"]["capture"]
         assert capture["state"] == "observed" and capture["symbols"] == ["beta"]
         assert capture["digest"]["retained"] == 1
 
         # --- the proposer's answer, simulated: the ticket requires no model call
-        (entry,) = stage.knowledge.digest.view()["excerpts"]
+        (entry,) = stage.code_memory.digest.view()["excerpts"]
         answer = {"id": "readtime-declaration", "claim": "beta is declared in source.py",
                   "injection": "source.py's beta returns value * 2", "detector": {"kind": "proof"},
                   "sources": [{"ref": entry["refs"][0], "symbol": "beta"}]}
-        held = set(stage.knowledge.facts)
-        admitted, outcome = stage.knowledge._admit(answer)
+        held = set(stage.code_memory.facts)
+        admitted, outcome = stage.code_memory._admit(answer)
         assert (admitted, outcome) == (True, "admitted"), \
             "the entry the read proved must be admissible"
-        (identity,) = set(stage.knowledge.facts) - held   # minted by admission: its identity
-        fact = stage.knowledge.facts[identity]
+        (identity,) = set(stage.code_memory.facts) - held   # minted by admission: its identity
+        fact = stage.code_memory.facts[identity]
         assert fact.injection == "source.py's beta returns value * 2"
-        refused, why = stage.knowledge._admit({
+        refused, why = stage.code_memory._admit({
             "id": "unproved-declaration", "claim": "gamma is declared in source.py",
             "injection": "NEVER-DELIVERED: gamma is declared in source.py",
             "detector": {"kind": "proof"},
@@ -226,7 +226,7 @@ def test_a_declaration_read_on_task_one_is_delivered_on_task_two_by_the_lanes_re
 
         # --- task two: a LATER task that names the file in a natural call
         later = {"instance_id": "pydata__xarray-6804"}
-        hook = stage.run_kwargs(later)["knowledge_after_tool"]
+        hook = stage.run_kwargs(later)["code_memory_after_tool"]
         hook.attests_attempts()
         hook.attest_attempt(attempt_id="attempt-2", index=1, root=str(tree),
                             transcript=str(session))
@@ -248,14 +248,14 @@ def test_a_declaration_read_on_task_one_is_delivered_on_task_two_by_the_lanes_re
 
         srow = {}
         stage.after_task(later, {}, str(tmp_path / "run2"), srow)
-        delivery = srow["knowledge"]["delivery"]
+        delivery = srow["code_memory"]["delivery"]
         assert delivery["state"] == "delivered"
         assert delivery["cards"] >= 1 and delivery["chars"] > 0
         assert delivery["mentions"] >= 1 and delivery["calls"] >= 1
         # the row keeps the halves apart: this task's call was WEIGHED and carried no capture,
         # so `capture` names the absence, while `delivery` says a card was handed over. Neither
         # number can be read out of the other.
-        capture = srow["knowledge"]["capture"]
+        capture = srow["code_memory"]["capture"]
         assert capture["state"] == "capture-absent" and capture["observations"] == 0
         assert "cards" not in capture and delivery["cards"] >= 1
         assert capture["state"] != delivery["state"]
@@ -284,7 +284,7 @@ def test_the_registered_command_is_the_one_the_lane_writes_into_the_vibe_home(ru
         # and this is that seam, one container closer.
         def host_hook(argv, payload):
             done = subprocess.run(argv, input=payload, capture_output=True, text=True,
-                                  env=dict(os.environ, **{lane.KNOWLEDGE_ENV: channel.target}))
+                                  env=dict(os.environ, **{lane.CODE_MEMORY_ENV: channel.target}))
             return done.returncode, done.stdout
 
         assert channel.probe(sys.executable, channel.target, run=host_hook) is True
