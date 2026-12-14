@@ -283,19 +283,58 @@ def test_the_arm_states_which_conversations_folded_knowledge_in_error():
     assert state["proposed"] == 0 and state["admitted"] == 0, state
 
 
-def test_the_report_refuses_to_present_an_errored_knowledge_fold_as_learning():
-    """AC3: the error is named with its arm and its conversation, and no report is written."""
-    from te_harness.docker_native import NativeRefusal
-    from te_harness.docker_native.arms import require_attested
+def test_an_errored_knowledge_fold_is_written_and_carried_by_the_verdict():
+    """AC3, and #152's own words: keep the native fallback, let the VERDICT report the error.
 
-    document = _arm_document({"sessions": 2, "proposed": 0, "admitted": 0,
-                              "errors": [{"label": "02", "error": "knowledge fold failed"}]})
-    with pytest.raises(NativeRefusal) as found:
-        require_attested(document)
-    assert found.value.code == "knowledge-fold-error", str(found.value)
-    assert "knowledge-only" in str(found.value), str(found.value)
-    assert "02" in str(found.value) and "knowledge fold failed" in str(found.value), \
-        str(found.value)
+    `require_attested` gates what an arm cannot prove (no configuration, no trace, no expected
+    delivery). A fold that died inside is not that: `fold_locked` keeps going on purpose, the
+    session is folded anyway, and refusing to write the report would hide the very run that
+    shows it. The report is written and the arm's verdict names the error, its conversation and
+    the code -- distinctly from a fold that completed with nothing to propose.
+    """
+    from te_harness.docker_native.arms import ArmRun, _fold_verdict, require_attested
+
+    errored = {"sessions": 2, "proposed": 0, "admitted": 0,
+               "errors": [{"label": "02", "error": "knowledge fold failed"}]}
+    document = _arm_document(errored)
+    assert require_attested(document) is True, "the report is written, and the verdict speaks"
+    verdict = _fold_verdict(errored)
+    assert verdict["code"] == "knowledge-fold-error", verdict
+    # The arm's own document carries it: read from the ledger rows, not from the caller's dict.
+    run = ArmRun("knowledge-only", None)
+    arm = run.knowledge_fold([
+        {"label": "01", "save": {"knowledge": {"optimizer_tokens": 0.0}}},
+        {"label": "02", "save": {"knowledge": {"error": "knowledge fold failed"}}},
+    ])
+    assert arm["verdict"] == verdict, arm["verdict"]
+    assert verdict["learning_evidence"] is False
+    assert verdict["outcome"] == "error", verdict
+    assert "02" in verdict["detail"] and "knowledge fold failed" in verdict["detail"], verdict
+
+
+def test_a_fold_that_completed_with_nothing_to_propose_is_not_an_error_either():
+    """The distinction #152 asks for: an error, and a legitimate silence, are two verdicts."""
+    from te_harness.docker_native.arms import _fold_verdict
+
+    silent = _fold_verdict({"sessions": 2, "proposed": 0, "admitted": 0, "errors": []})
+    failed = _fold_verdict({"sessions": 2, "proposed": 0, "admitted": 0,
+                            "errors": [{"label": "02", "error": "knowledge fold failed"}]})
+    assert silent["code"] == "knowledge-fold-complete-no-proposal", silent
+    assert failed["code"] == "knowledge-fold-error", failed
+    assert silent["code"] != failed["code"]
+    assert silent["learning_evidence"] is False and failed["learning_evidence"] is False
+    completed = _fold_verdict({"sessions": 2, "proposed": 4, "admitted": 1, "errors": []})
+    assert completed["code"] == "knowledge-fold-complete", completed
+    assert completed["learning_evidence"] is True
+
+
+def test_an_arm_that_folded_no_knowledge_at_all_gains_no_claim():
+    """The baseline's verdict: nothing folded, so nothing is claimed and nothing is wrong."""
+    from te_harness.docker_native.arms import _fold_verdict
+
+    verdict = _fold_verdict({"sessions": 0, "proposed": None, "admitted": None, "errors": []})
+    assert verdict["code"] == "knowledge-fold-absent", verdict
+    assert verdict["learning_evidence"] is False
 
 
 def test_a_complete_fold_without_admission_is_still_attestable():

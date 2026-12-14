@@ -276,8 +276,18 @@ overwritten by a pass that never reached the daemon.
 
 This page adds no run output to the repository: no transcript, no row, no stream, and no table
 derived from one. The repository keeps those out of git (`.gitignore`), and the exception list is
-exhaustive — the paper's headline results in `README.md`, the two `docs/benchmark/` packages that
-carry their own streams with the reason beside each `!` line, and the one committed
-`qualification-159` pair. Everything quoted above is either a figure already on this page, an
-attested counter of the issues it cites, or a figure the
+exhaustive — the paper's headline results in `README.md`, the three run outputs re-included by name
+(the December 6 fixture and the two `refusals-113/` streams, each with its reason beside the `!`
+line), the two `docs/benchmark/` artifacts versioned as references and derived tables instead of
+content (`vibe-20261206/manifest.json`, `te-workload-136/consolidation.json`), and the one
+committed `qualification-159` pair.
+
+A page is a report, not a run output, and this one says where each figure came from. The two tables
+above are the **paid run's**, read from rows that stay outside git: this page is their record, which
+is the reason it exists and the reason it is not a re-inclusion. The figures in "What was diagnosed
+afterwards" — `last_propose` 4 then 9, `opt_tokens` 12 971, the store's 0 → 82 events, the tool-call
+histogram — are read from the **re-run's** outputs, which also stay outside git and which no
+committed document reproduces: they are the diagnosis's evidence, each one next to the defect it
+located, not a figure a reader recomputes from this tree. Everything else quoted above is either an
+attested counter of the issues it cites or a figure the
 [#190 page](readtime-captures-190/README.md) publishes with its own provenance and limits.

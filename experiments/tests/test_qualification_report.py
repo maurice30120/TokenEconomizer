@@ -381,10 +381,69 @@ def test_a_report_built_without_a_run_document_is_not_qualified_and_says_why(tmp
     assert [reason["code"] for reason in document["campaign_reasons"]] == ["no-run-document"]
 
 
+# --- the second verdict: parity with the native plugin (#156, absorbed by #159) ---------------
+# #159's last checkbox asks for a parity verdict DISTINCT from the technical one, published in the
+# same ticket. These four tests hold the two apart: one word of parity is claimed nowhere, the
+# offline proofs are named by test node id, and the half that was not measured says so with the
+# instrument that is missing -- never as parity, never as a zero.
+
+_REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def test_a_parity_verdict_is_published_beside_the_technical_one_and_not_as_one_of_them():
+    document = report.build("", {})
+    parity = document["parity"]
+    technical = document["verdict"]
+    assert parity["verdict"] == "offline-only", parity["verdict"]
+    assert parity["parity_established"] is False
+    assert [reason["code"] for reason in parity["reasons"]] == ["container-level-not-measured"]
+    # It is a second verdict: alongside the technical one, not replacing it, not equal to it.
+    assert parity["verdict"] != technical
+    assert document["verdict"] == technical
+    assert document["campaign_qualified"] is False
+    assert parity["page"] == "docs/benchmark/parity-156/README.md"
+    assert parity["ticket"] == 156 and parity["absorbed_by"] == 159
+
+
+def test_the_parity_verdict_names_every_offline_proof_by_test_node_id():
+    """A verdict that names a test a reader can run, and that really is there."""
+    parity = report.build("", {})["parity"]
+    proofs = parity["established"]["proofs"]
+    assert parity["established"]["measured"] is True
+    assert parity["established"]["value"] == len(proofs) == 13
+    assert {proof["test"].split("::")[0] for proof in proofs} == {
+        "experiments/tests/test_parity_156_captures.py",
+        "experiments/tests/test_parity_156_sequence.py"}
+    for proof in proofs:
+        path, _, name = proof["test"].partition("::")
+        with open(os.path.join(_REPO, path), encoding="utf-8") as stream:
+            source = stream.read()
+        assert f"def {name}(" in source, proof["test"]
+        assert proof["claim"], proof
+
+
+def test_the_parity_verdict_states_container_level_parity_as_not_measured_with_its_producer():
+    parity = report.build("", {})["parity"]
+    gap = parity["not_measured"]["container_level"]
+    assert gap["measured"] is False and gap["value"] is None
+    # The producer is the pinned base image this host does not hold, named exactly.
+    assert "python:3.12-slim@sha256:5b5fe805" in gap["producer"], gap["producer"]
+    # And it is a hole with a reason, never a zero and never a parity claim.
+    assert gap["reason"], gap
+    assert "not measured" in gap["reason"] or "no container" in gap["reason"], gap["reason"]
+
+
+def test_the_parity_verdict_reads_the_lane_the_window_executed_instead_of_assuming_one():
+    """The executed window ran the historical lane only: the report says which lane it read."""
+    parity = report.build("", {"lane": "historical-no-plugin"})["parity"]
+    assert "historical-no-plugin" in parity["executed_window_lane"]
+    absent = report.build("", {})["parity"]
+    assert "no run document" in absent["executed_window_lane"]
+
+
 # --- the committed documents must regenerate from the committed inputs ------------------------
 
-_COMMITTED = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
-    os.path.abspath(__file__)))), "docs", "benchmark", "qualification-159")
+_COMMITTED = os.path.join(_REPO, "docs", "benchmark", "qualification-159")
 
 
 def test_the_committed_report_is_reproducible_from_the_committed_run_document(tmp_path):
@@ -400,6 +459,10 @@ def test_the_committed_report_is_reproducible_from_the_committed_run_document(tm
     assert report.render(regenerated) == report.render(genuine)
     assert genuine["campaign_qualified"] is False
     assert genuine["campaign_reasons"], "a refusal with no reason is not a finding"
+    # #159's last checkbox: the second verdict is in the committed document, not only in the code.
+    assert genuine["parity"]["verdict"] == "offline-only"
+    assert genuine["parity"]["established"]["value"] == 13
+    assert genuine["parity"]["not_measured"]["container_level"]["measured"] is False
 
 
 # --- the synthetic cell, end to end ----------------------------------------------------------

@@ -362,6 +362,88 @@
       "section": "marking"
     }
   ],
+  "parity": {
+    "absorbed_by": 159,
+    "established": {
+      "basis": "13 offline tests, one per claim, run by `python -m pytest experiments/tests -q` with no daemon, no model and no Docker image",
+      "measured": true,
+      "proofs": [
+        {
+          "claim": "one tool result is captured to the same entry on both paths: the same path, offset, lines, total_lines, the version the read was taken on, the result fingerprint and the same symbols map",
+          "test": "experiments/tests/test_parity_156_captures.py::test_the_same_read_is_captured_to_the_same_entry"
+        },
+        {
+          "claim": "each store's root is the tree its read really happened in, and the only difference -- which root is named at all -- is asserted rather than waved through",
+          "test": "experiments/tests/test_parity_156_captures.py::test_each_store_names_the_tree_its_read_really_happened_in"
+        },
+        {
+          "claim": "both folds retain the same observation under the same ref (calculator-1/0.0), which is what a proposer is shown and what a citation resolves through",
+          "test": "experiments/tests/test_parity_156_captures.py::test_both_folds_retain_the_same_observation_under_the_same_ref"
+        },
+        {
+          "claim": "the negative control: a store armed and never written retains nothing on either path, so the comparisons above are a claim and not a tautology",
+          "test": "experiments/tests/test_parity_156_captures.py::test_a_read_with_no_capture_is_retained_by_neither_path"
+        },
+        {
+          "claim": "a replayed hook is answered once: one stored entry per tool_use_id",
+          "test": "experiments/tests/test_parity_156_captures.py::test_the_same_capture_answers_a_replayed_hook_once"
+        },
+        {
+          "claim": "twelve common conversations at cadence 5 tick on conversations 4 and 9 on both paths, with no cycle forced on the first conversation",
+          "test": "experiments/tests/test_parity_156_sequence.py::test_the_two_paths_reach_the_same_conversation_with_the_same_tick"
+        },
+        {
+          "claim": "the proposer is asked the same Knowledge question, byte for byte, once each path's series name and minted id are replaced by a placeholder",
+          "test": "experiments/tests/test_parity_156_sequence.py::test_the_proposer_is_asked_what_the_same_observations_support"
+        },
+        {
+          "claim": "both paths admit the same contract and then refuse the same candidate for the same reason (out-of-digest), with the same per-kind counts",
+          "test": "experiments/tests/test_parity_156_sequence.py::test_both_paths_admit_the_same_contract_and_refuse_the_next_one_the_same_way"
+        },
+        {
+          "claim": "the state both paths hold is the same eight observations by ref after twelve conversations: one fact, so nothing was learned twice",
+          "test": "experiments/tests/test_parity_156_sequence.py::test_the_state_both_paths_hold_is_the_same_eight_observations"
+        },
+        {
+          "claim": "the delivered text is identical on all twelve conversations -- the same empty block four times, then the same 182-character card eight times",
+          "test": "experiments/tests/test_parity_156_sequence.py::test_the_same_text_is_delivered_after_the_same_cycle"
+        },
+        {
+          "claim": "the shared proposer's tick is charged once, to the fold that paid it, with Knowledge's own row at 0.0 on both paths",
+          "test": "experiments/tests/test_parity_156_sequence.py::test_the_shared_tick_is_charged_once_and_the_knowledge_fold_charges_nothing"
+        },
+        {
+          "claim": "a resume after an interruption between the eighth and ninth conversation reaches the same observable record as an uninterrupted run of the same twelve",
+          "test": "experiments/tests/test_parity_156_sequence.py::test_a_resume_after_an_interruption_reaches_the_same_observable_result"
+        },
+        {
+          "claim": "a conversation already folded is never folded, proposed or charged twice on resume",
+          "test": "experiments/tests/test_parity_156_sequence.py::test_a_conversation_already_folded_is_never_folded_proposed_or_charged_twice"
+        }
+      ],
+      "value": 13
+    },
+    "executed_window_lane": "historical-no-plugin: the window executed the historical lane, one conversation per task and no plugin installed, so the plugin's half of a container-level comparison does not exist",
+    "issue": "https://github.com/maurice30120/TokenEconomizer/issues/156",
+    "not_measured": {
+      "container_level": {
+        "measured": false,
+        "producer": "a host holding the pinned base image (python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 (`experiments/docker/pins.json`)): `docker image inspect` present, then `te_harness.docker_native.image.build()` and the same twelve-conversation sequence run in both container lanes",
+        "reason": "no container of the plugin's lane ran here, so the two container lanes were never compared: this is a hole, not a parity and not a zero. The plugin's lane is built from the pinned base image, the pin set's `docker image inspect` answers `No such image` on this host, and a new pull is blocked -- historical-no-plugin: the window executed the historical lane, one conversation per task and no plugin installed, so the plugin's half of a container-level comparison does not exist",
+        "value": null
+      }
+    },
+    "page": "docs/benchmark/parity-156/README.md",
+    "parity_established": false,
+    "reasons": [
+      {
+        "code": "container-level-not-measured",
+        "detail": "the offline proofs compare the two paths on the same saved state and the same transcripts, which is what they establish; a container-level comparison of the plugin's lane against the harness's lane was not run, so no parity figure is published and this verdict is not one"
+      }
+    ],
+    "ticket": 156,
+    "verdict": "offline-only"
+  },
   "results": {
     "present": false,
     "reason": "the results root this report was given does not exist, so no cell directory and no row could be read: that is the absence of a run, not a run with no effect"

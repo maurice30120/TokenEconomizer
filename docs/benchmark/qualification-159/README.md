@@ -16,9 +16,10 @@ comme un zéro. Un chiffre **mesuré** est calculé sur un artefact qui existe, 
 cet artefact est nommé.
 
 Documents machine : [`qualification-run.json`](qualification-run.json) (plan, préflight,
-conversations, refus, cycles, livraison, grading et les deux verdicts) et
-[`report.json`](report.json) (mesuré / non mesuré), tous deux générés, sans horodatage et
-reproductibles (§8). Aucune figure n'y est écrite à la main.
+conversations, refus, cycles, livraison, grading, et les deux verdicts de campagne et technique) et
+[`report.json`](report.json) (mesuré / non mesuré, et le **second verdict** — la parité avec le
+plugin natif, §8), tous deux générés, sans horodatage et
+reproductibles (§9). Aucune figure n'y est écrite à la main.
 
 ## 1. Ce que l'hôte sait faire — établi dans cet ordre, avant d'exécuter
 
@@ -189,7 +190,44 @@ disponible (verdict officiel par tâche), un module scripté qui fonderait une c
 dans le cycle tardif, et une exécution hors mode développement. Les trois sont des faits sur
 l'hôte et sur le module, pas des réglages.
 
-## 8. Reproduire
+Ce verdict-là est le verdict **technique** de la fenêtre. #159 en demande un second, de nature
+différente, pour la parité harnais / plugin natif : il est au §8, il ne le remplace pas et il ne
+s'en déduit pas.
+
+## 8. Le second verdict : la parité avec le plugin natif (#156, absorbé ici)
+
+Le dernier point de #159 absorbe #156 — sans considérer ses preuves comme acquises — et demande un
+verdict de parité **distinct** du verdict technique, publié dans ce même paquet, sur une seule
+séquence commune. Il est dans `report.json → parity` : `verdict: "offline-only"`,
+`parity_established: false`, motif `container-level-not-measured`. Ce n'est ni une parité, ni un
+zéro : c'est le verdict de ce qui est établi hors ligne et de ce qui n'a pas été mesuré.
+
+**Établi hors ligne, par treize tests**, nommés un par un par leur *node id* dans
+`report.json → parity.established.proofs` — pour qu'un lecteur les exécute au lieu de croire le
+verdict :
+
+| Ce que les tests comparent | Les tests |
+| --- | --- |
+| Les **captures** des deux chemins sur la même lecture : même entrée stockée (chemin, offset, lignes, version lue, empreinte du résultat, même table de symboles), même observation retenue sous la même `ref` (`calculator-1/0.0`), même racine attestée, le contrôle négatif d'un stock armé jamais écrit, et un `tool_use_id` répondu une seule fois | `experiments/tests/test_parity_156_captures.py` (5 tests) |
+| **Une séquence commune** de douze conversations (`calculator-1` … `calculator-12`), cadence réglée à 5 **dans le test seul** : ticks aux conversations 4 et 9 des deux côtés, entrée du proposeur identique octet pour octet, mêmes admissions puis même refus (`out-of-digest`), même état par `ref` (aucun double apprentissage), même texte livré sur les douze, tick partagé payé une fois | `experiments/tests/test_parity_156_sequence.py` (8 tests) |
+| La **reprise** après interruption entre la 8ᵉ et la 9ᵉ conversation, comparée comme résultats observables à un run ininterrompu, et une conversation déjà pliée jamais repliée, reproposée ni repayée | les deux derniers tests du même fichier |
+
+**Non mesuré, avec le producteur qui lui manque** : la parité au niveau **conteneur**. La voie
+conteneur du plugin se construit depuis l'image de base épinglée
+`python:3.12-slim@sha256:5b5fe805…` (`experiments/docker/pins.json`), que cet hôte n'a pas
+(`docker image inspect` → `No such image`) et qu'il ne peut pas tirer. La fenêtre exécutée est la
+voie historique (`lane: historical-no-plugin`, `plugin: absent` sur les 40 lignes), donc la moitié
+« plugin » d'une comparaison au niveau conteneur n'existe pas ici. Producteur manquant : un hôte qui
+détient cette image épinglée, `te_harness.docker_native.image.build()`, puis la même séquence de
+douze conversations dans les deux voies conteneur. C'est un trou nommé, publié comme tel.
+
+Les deux défauts de cadence restent ce qu'ils sont : la référence benchmark vaut 5 et le défaut
+produit 3, et le test règle 5 sans toucher ni l'un ni l'autre. Le rapport de parité complet, avec ses
+écarts légitimes (UUID, transport, clés d'état, structures de reprise) et ses limites, est
+[`docs/benchmark/parity-156/README.md`](../parity-156/README.md) : cette page ne le réécrit pas, elle
+porte le verdict que #159 doit publier, à côté du verdict technique et non à sa place.
+
+## 9. Reproduire
 
 Le run de cette page (`--tasks 10 --cycles 2`, une conversation par tâche) :
 
@@ -230,15 +268,16 @@ ci-dessus le produit à l'identique.
 demandent cet hôte (l'arbre Linux, les dix images, le démon), et le run n'est pas payé deux
 fois pour être rejoué. Le document de run dit ce qui a été trouvé là où il a tourné.
 
-La suite complète, mesurée **sur l'hôte dans le worktree `t159`** :
+La suite complète, mesurée **sur l'hôte dans ce worktree** :
 `python -m pytest tests experiments/tests -q -o addopts=""` →
-**4 094 passed, 49 skipped** (durée machine-dépendante : 359,65 s puis 641,22 s pour deux
-passes identiques, dont une après la fusion de `integration/ordre1-qualification`). Pour la faire tourner dans un **conteneur** monté en
+**4 157 passed, 49 skipped** (durée machine-dépendante : 154,73 s ici ; 359,65 s puis 641,22 s
+pour deux passes identiques de la vague précédente, dont une après la fusion de
+`integration/ordre1-qualification`). Pour la faire tourner dans un **conteneur** monté en
 lecture seule, il faut un vrai clone : un *worktree* n'en est pas un valide, son `.git` étant
 un fichier pointeur qui sort du montage. Les deux fichiers de la machinerie
-(`test_four_arm_qualification.py`, `test_qualification_report.py`) totalisent **70 passed**.
+(`test_four_arm_qualification.py`, `test_qualification_report.py`) totalisent **74 passed**.
 
-## 9. Ce que cette page ne dit pas
+## 10. Ce que cette page ne dit pas
 
 - Elle **ne qualifie pas** 277 tâches : le scope est une fenêtre de dix, sur un dépôt, un seed.
   Les 72 cellules et 3 324 cellules-tâches de la campagne restent hors de ce run.
@@ -252,5 +291,8 @@ un fichier pointeur qui sort du montage. Les deux fichiers de la machinerie
   leur motif, jamais exclues du dénominateur.
 - Elle **n'invente aucun chiffre** : 23 trous nommés dans `report.json`, chacun avec le
   producteur qui lui manque, et aucune valeur écrite à la main dans les deux documents.
+- Elle **ne publie aucune parité** : le second verdict (§8) est `offline-only` et
+  `parity_established: false`, et la moitié conteneur de la comparaison n'est pas mesurée — son
+  producteur manquant est nommé, jamais remplacé par un zéro.
 - Elle **ne prétend pas que la livraison fonctionne** : les cycles du proposeur sont observés,
   la livraison ne l'est pas, et c'est un motif du verdict.

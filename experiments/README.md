@@ -478,12 +478,16 @@ The proof is deliberately minimal, and it is bounded by the product it reads:
 - **A Knowledge fold that failed inside is reported, and is not learning evidence.**
   `fold_locked` keeps going when the Knowledge step raises (`knowledge.error =
   "knowledge fold failed"`), and `SharedProposer` records `counts.knowledge.error` when its own
-  save failed; both leave a session that is folded anyway. `export.knowledge_fold(row)` reads
-  those two records, `native-export.json` carries the result as `knowledge_fold`, the arm's
-  document states it per conversation, and `require_attested` refuses a report
-  (`knowledge-fold-error`) rather than presenting an errored fold as a Knowledge that learned. A
-  session that legitimately proposed and admitted **nothing** is not an error; a baseline row
-  carries no `knowledge` key, so its attestation gains no `knowledge_fold` at all.
+  save failed; both leave a session that is folded anyway, and that fallback is the product's: the
+  harness keeps it rather than refusing the run. `export.knowledge_fold(row)` reads those two
+  records, `native-export.json` carries the result as `knowledge_fold`, the arm's document states
+  it per conversation, and the arm's **verdict** carries the outcome. The report is still written —
+  withholding it would hide the run that shows the error — and the verdict names which of four
+  cases this arm is: `knowledge-fold-error` (a conversation failed inside, with its label and the
+  error's own text), `knowledge-fold-complete-no-proposal` (folded with no error and nothing to
+  propose: a legitimate silence, never an error), `knowledge-fold-complete` (a proposal or an
+  admission to show), or `knowledge-fold-absent` (a baseline row, which carries no `knowledge` key
+  and so gains no claim at all).
 
 `experiments/tests/test_native_finalization.py` reproduces the window on the host (no daemon, no
 model) and is collected by `python -m pytest`; `experiments/docker/tests/test_native_finalization.py`
