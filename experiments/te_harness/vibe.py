@@ -182,10 +182,13 @@ def export_usage(data, model):
 
 
 def invoke(prompt, *, binary, home, model, workspace, output_dir, timeout,
-           max_turns=80, thinking="high", exclude_tools=(), no_tools=False, env=None):
+           max_turns=80, thinking="high", exclude_tools=(), no_tools=False, env=None,
+           max_price=None):
     argv = build_argv(prompt, binary=binary, model=model, output_dir=output_dir,
                       timeout=timeout, max_turns=max_turns, thinking=thinking,
                       exclude_tools=exclude_tools, no_tools=no_tools)
+    if max_price is not None:
+        argv += ["--max-price", max_price]
     proc = subprocess.Popen(argv, cwd=workspace, env=env if env is not None else run_env(home), stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True, start_new_session=True)

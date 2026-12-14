@@ -206,6 +206,34 @@ EXPORT_KEYS = ("session_id", "outcome", "exit_code", "stop_reason", "steps",
 UNRUNNABLE_OUTCOMES = ("config_error", "usage_error", "infrastructure_failure")
 
 
+def reserve_price(kind):
+    """Optionally reserve the entire CLI allowance before launch, even on a crash.
+
+    TE_VIBE_BUDGET_FILE is shared by the sequential drivers. Supply remaining_cents
+    after prior spend and task_cents / optimizer_cents per invocation. Vibe checks
+    --max-price between requests, so leave a margin for the final request.
+    """
+    path = os.environ.get("TE_VIBE_BUDGET_FILE")
+    if not path:
+        return None
+    import fcntl
+
+    with open(path, "r+", encoding="utf-8") as ledger:
+        fcntl.flock(ledger, fcntl.LOCK_EX)
+        budget = json.load(ledger)
+        cents = budget[kind + "_cents"]
+        left = budget["remaining_cents"]
+        if type(cents) is not int or type(left) is not int or not 0 < cents <= left:
+            raise VibeSwebenchRefusal("Insufficient Vibe budget", code="budget")
+        budget["remaining_cents"] -= cents
+        ledger.seek(0)
+        json.dump(budget, ledger)
+        ledger.truncate()
+        ledger.flush()
+        os.fsync(ledger.fileno())
+    return f"{cents / 100:.2f}"
+
+
 class VibeSwebenchRefusal(RuntimeError):
     """This lane cannot run as asked, and the reason has a stable name.
 
@@ -993,6 +1021,16 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
         if errors:
             raise VibeSwebenchRefusal("Grading preflight failed: " + "; ".join(errors),
                                       code="grading-preflight")
+        # A readable table does not prove that the runner can load the grader's
+        # native dependencies. Check before spending the first conversation.
+        if tasks:
+            try:
+                self.grader.eval_script(tasks[0]["instance_id"])
+            except Exception as exc:
+                raise VibeSwebenchRefusal(
+                    f"Grading preflight failed for {tasks[0]['instance_id']} "
+                    f"(check TE_SWEBENCH_REPO against Python {sys.version.split()[0]}): {exc}",
+                    code="grading-preflight") from exc
         self.grading_profile = derived["grading_profile"]["profile_id"] if local else None
 
     # ---- 1. the paid optimizer call the mechanisms make between tasks -------------------
@@ -1020,6 +1058,7 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
                 prompt, binary=self.optimizer_bin, home=home, model=self.model, workspace=root,
                 output_dir=os.path.join(root, "export"), timeout=self.task_timeout,
                 max_turns=1, thinking=self.effort, no_tools=True,
+                max_price=reserve_price("optimizer"),
                 env=dict(vibe.run_env(home), **{KEY_ENV: self.api_key}))
             text = assistant_text(os.path.join(root, "export", "session"))
             base._log_optimizer_call(self.model, prompt, text, usage)
@@ -1266,6 +1305,9 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
                                output_dir=CONTAINER_EXPORT, timeout=self.task_timeout,
                                max_turns=max_turns, thinking=self.effort,
                                exclude_tools=tuple(exclude_tools or ()))
+        price = reserve_price("task")
+        if price:
+            argv += ["--max-price", price]
         env = {"HOME": AGENT_HOME, "VIBE_HOME": CONTAINER_HOME, "TE_DISABLE": "1",
                net_guard.LOG_ENV: self.NET_GUARD_LOG}
         if self._code_memory_target:
@@ -1292,9 +1334,8 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
           * a non-zero exit with no export at all, which is a configuration that cannot run
             here and is refused (`cli-refused`) instead of repeating on every task.
 
-        The deadline is checked between lines, as on the inherited lane; the segment still
-        cannot hang for ever on a silent CLI, because the argv carries Vibe's own
-        `--time-limit` with the same number, and that CLI exits on its own.
+        Stream directly to disk so the host deadline also bounds a silent CLI.
+        Allow 15 seconds after Vibe's own time limit to finish its export.
         """
         if guard is not None:
             raise VibeSwebenchRefusal(
@@ -1312,17 +1353,13 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
         stopped, reason = False, ""
         with open(stdout_path, "w", encoding="utf-8") as out, \
                 open(stderr_path, "w", encoding="utf-8") as err:
-            proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                    stderr=err, text=True, bufsize=1, env=cenv)
-            deadline = time.time() + self.task_timeout
-            for line in proc.stdout:
-                out.write(line)
-                out.flush()
-                if time.time() > deadline:
-                    base._log("segment hit TE_TASK_TIMEOUT; stopping the agent")
-                    stopped, reason = True, "task_timeout"
-                    break
-            if stopped:
+            proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out,
+                                    stderr=err, env=cenv)
+            try:
+                proc.wait(timeout=self.task_timeout + 15)
+            except subprocess.TimeoutExpired:
+                base._log("segment exceeded TE_TASK_TIMEOUT and export grace period")
+                stopped, reason = True, "task_timeout"
                 # Kill INSIDE the container: terminating the `docker exec` client leaves the
                 # CLI running and still billing. The pattern is the mounted path, which is
                 # what the container's process table carries.
