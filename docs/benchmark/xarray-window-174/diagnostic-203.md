@@ -80,3 +80,41 @@ ses outils, puis a atteint les 12 tours sans produire de patch. Aucune
 conclusion sur la résolution de ce suivi, l'utilité des cartes, la fréquence
 naturelle de réutilisation ou les économies de tokens. Le total estimé pour
 les trois étapes payantes est de 0,030471540 USD au tarif du dépôt.
+
+## Série Django de développement, dix tâches appariées
+
+Les lignes finales de `run-203/results` donnent 10/10 résolutions par bras.
+La baseline inclut des patchs réévalués après incident du grader. Ne pas
+additionner les sauvegardes de tentatives aux résultats finaux. La somme de
+`tokens_total` passe de 4 127 897 à 4 785 179 (+15,9 %). Les lignes du bras
+mémoire indiquent séparément environ 43 511 `optimizer_tokens`. Le delta brut
+ne mesure ni le coût isolé des cartes ni l'effet causal du proposeur.
+
+Pour reproduire hors ligne, trier les dix répertoires de tentatives
+`code-memory-only--development/django_s0` par position, à partir de 1.
+Pour chaque fiche du JSON de `code_memory_state`, prendre les seules positions
+strictement postérieures à `life.promoted_at`. Chercher sans distinction de
+casse dans les arguments des blocs `tool_use` de `transcript.jsonl` le chemin
+relatif complet, le dernier composant du symbole et le nom de fichier de
+`spec.proof`. Exclure les réponses, qui peuvent déjà contenir les cartes.
+
+| Preuve | Admission après la tâche | Tâches suivantes | Chemin complet ou nom de méthode | Nom de fichier seul |
+|---|---:|---:|---:|---:|
+| DatabaseClient.runshell | 4 | 6 | 0 | 0 |
+| Model._save_parents | 9 | 1 | 0 | 1 |
+| Model._save_table | 9 | 1 | 0 | 1 |
+
+Sur huit couples fiche–tâche possibles avant contrôle de validité, aucune
+mention directe manquée n'est visible. Dans `django__django-11119`, l'appel
+`chatcmpl-tool-b50dfea9e719fcda` lit `django/template/backends/base.py`.
+Son résultat dans `vibe-trace.jsonl` contient les deux textes d'injection
+des fiches de `django/db/models/base.py` (909 caractères comptés sur la tâche).
+Le signal faible de `match_strength` accepte le nom commun `base.py`.
+La tâche porte sur l'autoéchappement des templates. Les deux livraisons
+semblent hors sujet.
+
+Cette mesure ignore les alias, les symboles vus seulement dans les résultats
+et les connaissances qui auraient pu être admises plus tôt. Elle ne permet
+pas d'estimer le recouvrement global des tâches. La spec autonome qui évalue
+ces trois populations est #209 ; le déclenchement par homonymie de nom de
+fichier, distinct de cette mesure, y fait l'objet d'un ticket dédié.
