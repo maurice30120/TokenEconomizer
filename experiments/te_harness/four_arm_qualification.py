@@ -1087,10 +1087,13 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
         tasks = selection.tasks_of(cell.repo)
         return tasks[:int(window)] if window else tasks
 
+    recorded = {}
     for cell in chosen:
         expected = expected_tasks(cell)
         state = RunState.load(os.path.join(state_root, cell.arm,
                                            f"{cell.repo_tag}_s{cell.seed}.json"))
+        if isinstance(state.document.get("preflight"), dict) and state.document["preflight"]:
+            recorded[cell.key] = state.document["preflight"]
         state.document.setdefault("arm", cell.arm)
         state.document.setdefault("repo", cell.repo)
         state.document.setdefault("seed", cell.seed)
@@ -1142,6 +1145,11 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
             # previous invocation must be a refusal, not a silent pull.
             preflight = image_preflight(selection, probe=probe, instances=pending)
             preflights[cell.key] = preflight.as_document()
+            # Written to the cell's own state so a later invocation can republish what was
+            # MEASURED here. Without it a resume owes no preflight -- correctly, nothing can be
+            # attempted -- and then had no figure to publish and published one anyway.
+            state.document["preflight"] = preflight.as_document()
+            state.save()
             if preflight.missing:
                 # Progressive attestation: a task whose image is absent spends nothing and is
                 # recorded as such, so a later invocation can prepare that image and resume it.
@@ -1212,9 +1220,11 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
             cell_document.update(verdict="insufficient_evidence",
                                  reason=str(refusal), code=refusal.code,
                                  missing_images=refusal.missing)
-    return _document(selection, planned, preflights, state_root, results_root,
+    # A resume that owed no preflight republishes the one its state recorded, and says so.
+    return _document(selection, planned, preflights or recorded, state_root, results_root,
                      tasks_file, execute is None, development=development, cycles=cycles,
-                     window=window, dry_run=dry_run)
+                     window=window, dry_run=dry_run, preflight_recorded=bool(
+                         not preflights and recorded))
 
 
 def _missing_reason(preflight):
@@ -1249,7 +1259,8 @@ def results_cell_dir(results_root, cell):
 
 
 def _document(selection, documents_, preflights, state_root, results_root, tasks_file,
-              real, development=False, cycles=1, window=0, dry_run=False):
+              real, development=False, cycles=1, window=0, dry_run=False,
+              preflight_recorded=False):
     executed = [cell for cell in documents_ if cell.get("verdict") == "executed"]
     refused = [cell for cell in documents_ if cell.get("verdict") != "executed"]
     missing = sorted({instance for document in refused
@@ -1304,7 +1315,11 @@ def _document(selection, documents_, preflights, state_root, results_root, tasks
         "preflight": {
             "probe": (next(iter(preflights.values()), {}) or {}).get("probe", ""),
             "docker": (next(iter(preflights.values()), {}) or {}).get("docker", ""),
-            "cells_preflighted": len(preflights),
+            # True when these figures come from the state of an earlier invocation, because
+            # THIS one ran no preflight: a resume owes none, and inventing `present` from
+            # `required - missing` would publish a count nobody asked the daemon for.
+            "recorded": bool(preflight_recorded),
+            "cells_preflighted": 0 if preflight_recorded else len(preflights),
             "required": len(scoped),
             "present": len(set(scoped) - set(missing)),
             "missing": len(set(missing)),
