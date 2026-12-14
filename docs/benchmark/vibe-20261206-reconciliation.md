@@ -181,13 +181,13 @@ désormais un champ du manifeste, pas une note de bas de page.
 
 | forme du même montant | valeur (tokens) | source |
 |---|---:|---|
-| Σ `optimizer_tokens` des lignes | 22763,613333 | `runs[replay].cells[knowledge-only].proposer_tokens.rows` |
+| Σ `optimizer_tokens` des lignes | 22763,613333 | `runs[replay].cells[code-memory-only].proposer_tokens.rows` |
 | compteur cumulé du flux, **valeur finale** | 22763,613 | `…proposer_tokens.stream_final` |
 | Σ `ledger.per_task.proposer_tokens` | 22763,612 | `…proposer_tokens.ledger_per_task_total` |
-| `knowledge_state → opt_tokens` | 22763,613333 | `runs[replay].cells[knowledge-only].state.counters.opt_tokens` |
+| `code_memory_state → opt_tokens` | 22763,613333 | `runs[replay].cells[code-memory-only].state.counters.opt_tokens` |
 
 Les trois formes s'accordent à 0,001 token près : les compteurs du flux sont arrondis au millième,
-les lignes ne le sont pas. **Aucune n'est sommée sur les autres** : `knowledge.proposer_tokens` est
+les lignes ne le sont pas. **Aucune n'est sommée sur les autres** : `code_memory.proposer_tokens` est
 un total courant, écrit à l'identique sur chaque ligne de la série ; l'additionner facturerait la
 dépense de la première tâche une fois par tâche suivante (`experiments/scripts/aggregate.py:466`, et
 le commentaire de `stream_snapshots`).
@@ -279,14 +279,14 @@ cela, pour elle-même.
 | coût du proposeur | 0,006829084 USD | `runs[replay].ledger.cost_usd` |
 | forme des réponses | **1 empreinte distincte** pour 4 ticks, 31 caractères chacune (les quatre réponses sont la même) | `runs[replay].ledger.reply_summary.{distinct_digests,ticks,min_chars,max_chars}`, `ledger.replies[].reply_sha256` |
 | candidats proposés | 0 | `runs[replay].ledger.reply_summary.candidates_total` |
-| propositions soumises à l'admission | 0 | `runs[replay].cells[knowledge-only].ledger.per_task_totals.proposals` |
+| propositions soumises à l'admission | 0 | `runs[replay].cells[code-memory-only].ledger.per_task_totals.proposals` |
 | propositions admises | 0 | `…per_task_totals.admitted` |
 | refus | `{}` | `…per_task_totals.refusals` |
-| faits admis dans l'état | 0 (`facts: {}`) | `runs[replay].cells[knowledge-only].state.counters.facts` |
+| faits admis dans l'état | 0 (`facts: {}`) | `runs[replay].cells[code-memory-only].state.counters.facts` |
 | sessions retenues par le digest | 0 | `…state.counters.digest_sessions` |
 | cartes livrées | 0 | `runs[replay].cells[].delivery.cards_injected` |
 | caractères livrés | 0 | `…delivery.injected_chars` |
-| appels de hook répondus | **388** | `runs[replay].cells[knowledge-only].delivery.after_tool_calls` |
+| appels de hook répondus | **388** | `runs[replay].cells[code-memory-only].delivery.after_tool_calls` |
 | lignes avec le canal installé | 21 / 21 | `runs[replay].cells[].delivery.channel_installed` |
 | racines d'attempt présentes | 0 / 28 | `replay_vibe_digest.py --manifest` → `measures.roots_missing` |
 
