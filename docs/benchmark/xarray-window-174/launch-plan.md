@@ -140,3 +140,38 @@ série ne pourra être présenté comme une qualification.
 - Estimation acceptée (0,469108 USD, ordre de grandeur) : oui / non
 - Plafond approuvé : __________ USD (demandé : 5,00 USD)
 - Date et référence de l'accord : ______________________
+
+## 9. La révision soumise, et ce que cette soumission ne fait pas
+
+C'est la partie que le ticket #199 demande : épingler une révision qui contient #138, #189 et les
+diagnostics requis, et soumettre ce plan à l'accord. **Rien n'a été exécuté : 0 appel modèle, 0 image
+téléchargée, 0 USD.**
+
+| Élément | Valeur |
+| --- | --- |
+| Révision épinglée | `2a4c2d697e183d92503c48fd3870ebc7a2814796` (`2a4c2d6`), tête de `integration/174-shell-reads` au moment de la soumission |
+| #138, preuve symbolique obligatoire | `ea1c447` est un ancêtre de la révision épinglée |
+| #189, Knowledge devient Code Memory | `cfdd462` est un ancêtre |
+| #190, capture à l'instant de la lecture | `7194fee` est un ancêtre, et `tokeneconomizer/code_memory/capture.py` y est présent |
+| #196, diagnostics de la chaîne | `experiments/scripts/replay_code_memory_chain.py` y est présent |
+| #197, préflight et ce plan | `experiments/te_harness/window_preflight.py` y est présent, avec ce paquet |
+| Dépense de la soumission | **0 USD**, **0** appel modèle |
+
+Ces quatre faits se vérifient hors ligne, sans réseau et sans exécuter quoi que ce soit :
+
+```bash
+git merge-base --is-ancestor ea1c447 2a4c2d6 && echo "#138: ancêtre"
+git merge-base --is-ancestor cfdd462 2a4c2d6 && echo "#189: ancêtre"
+git merge-base --is-ancestor 7194fee 2a4c2d6 && echo "#190: ancêtre"
+git cat-file -e 2a4c2d6:experiments/scripts/replay_code_memory_chain.py && echo "#196: présent"
+```
+
+Un document ne peut pas nommer dans son propre contenu la révision que son commit crée : la révision
+épinglée est donc celle sur laquelle le plan a été vérifié, et la section que vous lisez a été
+ajoutée par le commit immédiatement au-dessus d'elle, sans toucher au plan ni au code. Une révision
+épinglée ne se remplace pas toute seule : elle ne change qu'avec un nouvel accord.
+
+**Ce que cette soumission ne fait pas** : elle n'exécute aucune tâche, ne tire aucune image, ne
+modifie ni le modèle, ni la fenêtre, ni les bras, ni le plafond. Les quatre prérequis du §4 restent
+absents de cet hôte, et chacun demande une décision qui n'est pas la mienne. La série reste en mode
+développement : aucun résultat ne pourra être présenté comme une qualification.
