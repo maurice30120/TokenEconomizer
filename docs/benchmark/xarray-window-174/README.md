@@ -51,7 +51,11 @@ Aucun mécanisme existant ne savait nommer cette fenêtre :
   uniquement** — il refuse explicitement un `--task-range` sur SWE-bench.
 
 Le plus petit mécanisme correct est donc un sélecteur de **positions gelées** :
-`--positions 12-21` sur le runner (et `Selection.positions` derrière). Il refuse un document dont
+`--positions 12-21` sur le runner (et `Selection.positions` derrière). C'est **lui, et lui seul,** qui
+rend la fenêtre gelée exécutable : sans ce sélecteur, les positions 12 à 21 n'ont aucun chemin
+d'exécution. #197 l'a choisi pour cela et n'élargit rien d'autre — `--tasks N` reste le préfixe de
+#159 (`test_a_window_is_the_repo_s_first_consecutive_tasks_and_nothing_after_them`), `--limit N`
+reste le préfixe de `run_experiment`, et ces deux chemins n'ont pas changé. Il refuse un document dont
 les positions ne sont pas 1..N, un dépôt absent de la sélection, une fenêtre inversée ou qui sort
 de la sélection : une fenêtre silencieusement plus courte évaluerait moins de tâches que
 l'opérateur ne le croit, exactement ce que `--task-range` refuse de son côté.
