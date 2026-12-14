@@ -33,6 +33,15 @@ The snapshot itself is prepared independently of both arms (learning phase over 
 builds it and never reads future tasks into it. No campaign has been run with this
 driver yet -- it is offline preparation only.
 
+`--benchmark-protocol NAME` puts the pair on the comparative benchmark's historical lane
+(ticket #183), which is the one lane the tickets #125/#126 authorise: both arms carry the
+selection (arm A as the lane's control, arm B with `--warm-stock` as its frozen measurement),
+neither carries `--protocol-tag` any more, and `pair_manifest.json` states the protocol, the
+lane and the mode instead of this driver's own warm-stock identity. The lane is stated once and
+checked once (`te_bench.comparative.frozen_fields`): a frozen pair named for another lane is
+refused there, naming that lane, before the snapshot is fingerprinted. Without the flag the
+pair keeps the warm-stock-v1 identity it always had.
+
 Usage (offline smoke with the stub runner; evaluate the warm range, not a prefix):
 
     python scripts/warm_pair.py --snapshot /path/to/snap --stock /path/to/learn-cell \
@@ -53,6 +62,7 @@ import sys
 _EXPERIMENTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [_EXPERIMENTS, os.path.dirname(_EXPERIMENTS)]
 
+from te_bench import comparative                                    # noqa: E402
 from te_bench import warm_stock                                     # noqa: E402
 from te_bench.warm_stock import (PairLaunchError, PROTOCOL,  # noqa: E402,F401
                                  _load_stock_file, arm_entry, check_launch_boundary,
@@ -67,25 +77,45 @@ DRIVER = os.path.join(_EXPERIMENTS, "scripts", "run_experiment.py")
 PAIR_ARMS = (("A", "baseline", False), ("B", "knowledge-only", True))
 
 
+def _lane_statement(args):
+    """The lane this pair states (`--benchmark-protocol`), or '' when it states none (#183).
+
+    Read with `getattr` on purpose: `run_pair` is also called with an arguments object a caller
+    built itself -- the warm-stock tests do -- and an object that carries no lane statement
+    means this pair keeps the warm-stock-v1 identity it always had, exactly like a CLI
+    invocation without the flag.
+    """
+    return getattr(args, "benchmark_protocol", "") or ""
+
+
 def _load_stock_state(stock_source):
     with open(_load_stock_file(stock_source), encoding="utf-8") as fh:
         return json.load(fh)
 
 
-def build_manifest(args, snapshot_id, stock_diagnosis):
+def build_manifest(args, snapshot_id, stock_diagnosis, frozen=None):
     """The pair manifest's skeleton: explicit protocol identity, the snapshot's identity,
-    the frozen stock's provenance and diagnosis, and the empty per-arm records."""
-    return {"protocol": PROTOCOL, "mode": warm_stock.MODE,
-            "snapshot": {"path": os.path.abspath(args.snapshot), "id": snapshot_id},
-            "stock": {"source": os.path.abspath(args.stock),
-                      "sha256": _file_sha256(_load_stock_file(args.stock)),
-                      "diagnosis": stock_diagnosis},
-            "task": {"repo": args.repo, "seed": args.seed, "adapter": args.adapter,
-                     "agent": args.agent, "runner": args.runner, "order": args.order,
-                     "tasks_file": os.path.abspath(args.tasks_file),
-                     "workload": os.path.abspath(args.workload) if args.workload else None,
-                     "limit": args.limit, "task_range": args.task_range},
-            "arms": [], "pair_valid": None, "problems": []}
+    the frozen stock's provenance and diagnosis, and the empty per-arm records.
+
+    `frozen` is the declaration `te_bench.comparative.frozen_fields` returned for the lane the
+    pair states (#183): a pair launched on the historical no-plugin lane files its protocol,
+    its lane and the MODE it applied, instead of this driver's own warm-stock identity.
+    """
+    manifest = {"protocol": PROTOCOL, "mode": warm_stock.MODE,
+                "snapshot": {"path": os.path.abspath(args.snapshot), "id": snapshot_id},
+                "stock": {"source": os.path.abspath(args.stock),
+                          "sha256": _file_sha256(_load_stock_file(args.stock)),
+                          "diagnosis": stock_diagnosis},
+                "task": {"repo": args.repo, "seed": args.seed, "adapter": args.adapter,
+                         "agent": args.agent, "runner": args.runner, "order": args.order,
+                         "tasks_file": os.path.abspath(args.tasks_file),
+                         "workload": os.path.abspath(args.workload) if args.workload else None,
+                         "limit": args.limit, "task_range": args.task_range},
+                "arms": [], "pair_valid": None, "problems": []}
+    if frozen:
+        manifest.update({"protocol": comparative.PROTOCOL, "lane": frozen["lane"],
+                         "mode": comparative.FROZEN})
+    return manifest
 
 
 def _file_sha256(path):
@@ -101,6 +131,12 @@ def _arm_command(args, label, arm, warm, results_root, seed_tree):
     recorded fingerprint attests the code the agent sees. Both arms carry the pair's
     protocol tag -- the baseline arm via `--protocol-tag`, the warm arm via
     `--warm-stock` -- so neither is filed under a cold-named arm dir.
+
+    `--benchmark-protocol` (#183) replaces that tag on BOTH arms: a pair on the historical
+    no-plugin lane states the lane once, for the arm that measures a frozen stock and for the
+    control that must run beside it on the same one, and the driver's own protocol fields are
+    what identify the cell. The warm arm keeps `--warm-stock`: the stock, not the name, is
+    what makes its stock frozen.
     """
     cmd = [sys.executable, DRIVER,
            "--arm", arm, "--agent", args.agent, "--repo", args.repo,
@@ -115,9 +151,12 @@ def _arm_command(args, label, arm, warm, results_root, seed_tree):
         cmd += ["--task-range", args.task_range]
     elif args.limit:
         cmd += ["--limit", str(args.limit)]
+    lane = _lane_statement(args)
+    if lane:
+        cmd += ["--benchmark-protocol", lane]
     if warm:
         cmd += ["--warm-stock", args.stock]
-    else:
+    elif not lane:
         cmd += ["--protocol-tag", PROTOCOL]
     return cmd
 
@@ -132,6 +171,12 @@ def run_pair(args, between_arms=None):
     if not os.path.isdir(args.snapshot):
         raise warm_stock.StockError(f"warm pair: no snapshot tree at {args.snapshot!r}")
 
+    # The lane this pair states, when it states one (#183): a frozen pair on the historical
+    # no-plugin lane. `frozen_fields` is the module that owns the rule, so a pair named for
+    # another lane is refused there -- naming the lane -- before any snapshot or stock is read.
+    lane = _lane_statement(args)
+    frozen = comparative.frozen_fields(lane) if lane else None
+
     snapshot_id = fingerprint_tree(args.snapshot)
     # The stock gate, against the actual starting tree: a zero/invalid/unrelated stock
     # (including one whose contracts do not hold on this code) stops the pair here.
@@ -143,7 +188,7 @@ def run_pair(args, between_arms=None):
     if sorted(order) != ["A", "B"]:
         raise SystemExit(f"--order must be a permutation of AB, got {args.order!r}")
 
-    manifest = build_manifest(args, snapshot_id, stock_diagnosis)
+    manifest = build_manifest(args, snapshot_id, stock_diagnosis, frozen=frozen)
     manifest_path = os.path.join(args.results_root, "pair_manifest.json")
     os.makedirs(args.results_root, exist_ok=True)
 
@@ -212,6 +257,12 @@ def main():
     ap.add_argument("--max-turns", type=int, default=80)
     ap.add_argument("--order", default="AB",
                     help="arm order for this pair: AB or BA (alternate across seeds)")
+    ap.add_argument("--benchmark-protocol", metavar="NAME", default="",
+                    help="run the pair on the comparative benchmark's historical lane "
+                         "(ticket #183), whose one name is the frozen mode's only home: both "
+                         "arms carry it, arm A without a stock and arm B with --warm-stock "
+                         "frozen. Without it the pair keeps the warm-stock-v1 identity it had "
+                         "(`--protocol-tag` on A, `--warm-stock` on B).")
     ap.add_argument("--results-root", required=True,
                     help="the pair's root; each arm gets <root>/<label>/{tree,results} and "
                          "the manifest is <root>/pair_manifest.json")

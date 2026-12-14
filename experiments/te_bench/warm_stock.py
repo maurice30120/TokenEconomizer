@@ -74,7 +74,7 @@ def _load_stock_file(source):
     raise StockError(f"warm-stock: no stock snapshot at {source!r}")
 
 
-def validate_stock(state, *, repo, root=None):
+def validate_stock(state, *, repo, root=None, series=None):
     """Is this stock a usable warm stock for `repo` (and for the tree at `root`, if given)?
 
     Returns a diagnosis dict, or raises StockError with the reason. The checks are the
@@ -84,6 +84,12 @@ def validate_stock(state, *, repo, root=None):
     carry the proofs admission built, and -- when the evaluation tree is known -- at least
     one entry's contract must verify against it. An empty, malformed or unrelated stock is
     a result to publish, not something to pad: the measurement stops here.
+
+    `series` is the destination series the stock would be restored under
+    (`workspace_id(repo, cell_root)`), when the caller knows it: the refusal then names the
+    stock's own series AND this cell's, so a reader of the diagnosis knows which stock was
+    offered and which series it was offered to (#183) instead of comparing two repository
+    names that are equal by construction.
     """
     if not isinstance(state, dict):
         raise StockError("warm-stock: the stock snapshot is not a state object")
@@ -92,11 +98,15 @@ def validate_stock(state, *, repo, root=None):
         raise StockError(
             "warm-stock: zero Knowledge entries -- the learning phase produced an empty "
             "stock; stopping the reuse measurement (diagnosis: empty stock after the fold)")
-    series = state.get("repo")
-    if not isinstance(series, str) or not series.startswith(repo + "--"):
+    stock_series = state.get("repo")
+    if not isinstance(stock_series, str) or not stock_series.startswith(repo + "--"):
+        where = (f"and this cell's own series is {series!r}" if series
+                 else f"not to this repository ({repo!r})")
         raise StockError(
-            f"warm-stock: the stock belongs to series {series!r}, not to this repository "
-            f"({repo!r}); an unrelated stock must not be measured on this stream")
+            f"warm-stock: the stock belongs to series {stock_series!r} {where}; a stock "
+            f"learned for another series is unrelated to this stream -- its proofs, its "
+            f"proposer clock and its injection counters are that series' own, so measuring "
+            f"it here would attribute one series' Knowledge to another")
     malformed = []
     for fid, fact in facts.items():
         spec = fact.get("spec") if isinstance(fact, dict) else None
@@ -117,7 +127,7 @@ def validate_stock(state, *, repo, root=None):
                 f"warm-stock: none of the {len(facts)} entries' contracts verify against "
                 f"{root!r}; the stock is unrelated to the code under evaluation -- "
                 "stopping the measurement")
-    return {"series": series, "facts": len(facts), "contracts_valid_on_root": valid,
+    return {"series": stock_series, "facts": len(facts), "contracts_valid_on_root": valid,
             "opt_tokens": state.get("opt_tokens", 0.0), "now": state.get("now", 0)}
 
 
@@ -149,7 +159,8 @@ def _evaluation_root(seed_tree=None, *, repo="", adapter="swebench", environ=Non
     return src_init, f"the Web-Bench project's own src-init ({src_init})"
 
 
-def restore_stock_snapshot(source, cell_root, repo, root=None):
+def restore_stock_snapshot(source, cell_root, repo, root=None, *, protocol=None, mode=None,
+                           lane=None):
     """Validate the stock snapshot at `source` and copy it under `cell_root`'s series key.
 
     The destination key is derived from THIS cell (`workspace_id(repo, cell_root)`), so
@@ -161,6 +172,11 @@ def restore_stock_snapshot(source, cell_root, repo, root=None):
     `root`, when given, is the evaluation tree the stock's contracts are re-verified
     against (see `_evaluation_root`); `diagnosis.contracts_valid_on_root` in the manifest
     records how many entries held, or None when no tree was knowable.
+
+    `protocol`, `mode` and `lane` are the identity of the RUN that restores the stock, and
+    their defaults are this module's own (#106). Ticket #183's launch passes the comparative
+    lane's: the same restore and the same freeze, declared in the cell as what it is, so a
+    reader of one cell reads protocol, lane and mode without inferring them from a path.
     """
     stock_file = _load_stock_file(source)
     with open(stock_file, "rb") as fh:
@@ -169,18 +185,21 @@ def restore_stock_snapshot(source, cell_root, repo, root=None):
         state = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, ValueError) as exc:
         raise StockError(f"warm-stock: {stock_file!r} is not readable JSON: {exc}") from exc
-    diagnosis = validate_stock(state, repo=repo, root=root)
     series = workspace_id(repo, cell_root)
+    diagnosis = validate_stock(state, repo=repo, root=root, series=series)
     dest = stock_path(cell_root, series)
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     with open(dest, "wb") as fh:
         fh.write(raw)
-    manifest = {"protocol": PROTOCOL, "mode": MODE, "source": os.path.abspath(stock_file),
+    manifest = {"protocol": protocol or PROTOCOL, "mode": mode or MODE,
+                "source": os.path.abspath(stock_file),
                 "source_sha256": hashlib.sha256(raw).hexdigest(),
                 "cell_root": os.path.abspath(cell_root), "series": series,
                 "restored_stock": dest, "diagnosis": diagnosis,
                 "learning": "frozen: after_task never proposes, learns or saves; "
                             "delivery (after_tool) stays active"}
+    if lane:
+        manifest["lane"] = lane
     with open(os.path.join(cell_root, MANIFEST_NAME), "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, indent=2)
     return manifest

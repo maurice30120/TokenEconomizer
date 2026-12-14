@@ -88,6 +88,19 @@ the Web-Bench project's own `src-init` under `TOKENECONOMIZER_WEBBENCH_PROJECTS`
 tree can be resolved the run says so on stdout instead of skipping the check silently. The
 paired evaluation driver is `scripts/warm_pair.py`.
 
+A frozen stock is ALSO this benchmark's mode on the historical no-plugin lane (ticket #183):
+`--benchmark-protocol historical-no-plugin --warm-stock PATH` restores the same supplied stock
+and freezes it the same way, and the run then declares the protocol, the lane and the mode it
+APPLIED (`[frozen-stock] protocol=... lane=... mode=...` on stdout, the same three words in the
+cell's `warm_stock_manifest.json`, and `benchmark_protocol` + `knowledge_frozen` + `lane` on
+every row and stream line). No hand-written state in the cell is needed or allowed: the stock
+is validated (structure, admission proofs, series, and the contracts against the tree when it is
+knowable) and copied under the cell's own series key before the first task. The frozen cell is
+filed under `<arm>--historical-no-plugin/` -- a directory identity, not a protocol: the row's
+`protocol` field stays the warm-stock measurement's (#106). A frozen stock on any other lane is
+refused naming that lane (`frozen-lane`), and the lane is asked of the qualification matrix
+(#148) BEFORE the stock is written, so a lane that may not run leaves no restored state behind.
+
 Three more opt-in flags serve the paired evaluation (ticket #106, risk 2 of #107):
 
   `--seed-tree PATH` (webbench only) makes the evaluator seed every task of this run from
@@ -403,7 +416,7 @@ def require_campaign_plan(arm, seed=None, repository="", protocol=None, developm
 
 
 def load_runner(spec, agent, model=None, scaffold=None, arm=None, protocol=None, seed=None,
-                repo="", development=False, plan_path=None):
+                repo="", development=False, plan_path=None, lane_checked=False):
     """`spec` is 'stub' or 'module.path:factory' -> AgentRunner.
 
     The factory is offered the `--agent` label first and called zero-arg only if it does
@@ -425,9 +438,15 @@ def load_runner(spec, agent, model=None, scaffold=None, arm=None, protocol=None,
     answers for that lane, and only then is a runner built. The comparative protocol of
     #154/#155 is a lane like any other: `te_bench.comparative` never decides whether a lane may
     run, and nothing here is exempt from the matrix.
+
+    `lane_checked` says the caller already asked THIS lane of the same gate, before doing
+    something the refusal has to come before: a frozen stock is restored into a cell (#183),
+    and a lane that may not run must leave no restored state behind. Asked once, then -- and
+    never skipped, since the caller that passes it holds the verdict already.
     """
     configuration = lane_configuration(protocol)
-    gate_qualified_lane(agent, spec, configuration, development=development)
+    if not lane_checked:
+        gate_qualified_lane(agent, spec, configuration, development=development)
     if spec == "stub":
         if scaffold:
             # The stub runs no agent and installs nothing, so a "scaffold" row from it
@@ -699,7 +718,8 @@ def stream_line(srow, row):
         "input_tokens", "cache_read_input_tokens",
         "cache_creation_input_tokens", "output_tokens", "tokens_total",
         "optimizer_tokens", "codex_spiral_nudges", "protocol",
-        "benchmark_protocol", "conversations", "learned") + ledger.OVERHEAD_KEYS
+        "benchmark_protocol", "conversations", "learned",
+        "knowledge_frozen", "lane") + ledger.OVERHEAD_KEYS
         if row.get(k) is not None or k in srow}}
 
 
@@ -722,6 +742,9 @@ def main():
     # anything already exported in the shell wins. Harmless for --runner stub, which needs
     # no credentials at all.
     load_env()
+    # The module that states the comparative protocol and its lanes (#154/#183): bound once
+    # here, because the run's declaration outlives the branch that selected it.
+    from te_bench import comparative
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--arm", required=True, choices=sorted(ARMS),
@@ -767,8 +790,12 @@ def main():
                          "all learning for the measurement (delivery stays active), and "
                          "file the results under <arm>--warm-stock-v1 with protocol identity "
                          "in every row. Refuses --fresh; a zero/invalid/unrelated stock "
-                         "stops the run with a diagnosis before any task. Without this "
-                         "flag nothing changes: same cold defaults as always.")
+                         "stops the run with a diagnosis before any task. Beside "
+                         "--benchmark-protocol it is that lane's FROZEN mode (ticket #183): "
+                         "the same restore and freeze, filed under "
+                         "<arm>--historical-no-plugin and declared with protocol, lane and "
+                         "mode. Without this flag nothing changes: same cold defaults as "
+                         "always.")
     ap.add_argument("--protocol-tag", metavar="TAG", default=None,
                     help="EXPERIMENTAL opt-in label (ticket #106): file results under "
                          "<arm>--<TAG> and stamp every row with protocol: TAG, without "
@@ -851,25 +878,33 @@ def main():
             "the frozen stock: pass --warm-stock PATH with it. Without the flag the "
             "product's header is delivered, as always")
     # The protocol identity a run carries: the warm mode's own, an explicit opt-in tag
-    # (the pair mode's baseline arm), or none -- the historical cold default.
-    protocol_tag = warm_stock.PROTOCOL if warm else args.protocol_tag
+    # (the pair mode's baseline arm), or none -- the historical cold default. A FROZEN run on
+    # the comparative lane carries none: its protocol is stated by that lane's own fields
+    # (#154), and the mode by `knowledge_frozen` (#183).
+    protocol_tag = (warm_stock.PROTOCOL
+                    if warm and not args.benchmark_protocol else args.protocol_tag)
 
     # The comparative protocol (#154/#155) is SELECTED, never inferred from the arm name: a
     # `baseline`/`knowledge-only` cell also exists in the warm-stock and paired runs, and those
-    # keep every rule they had. Two protocols on one run would file a measurement that is
-    # neither, so the combination is refused rather than resolved.
+    # keep every rule they had. A `--protocol-tag` beside it would file the run under a second
+    # protocol identity, so the two are refused rather than resolved -- while `--warm-stock`
+    # is the frozen MODE of that one lane (#183): the stock is supplied, restored into the cell
+    # and frozen, and the run states the protocol, the lane and the mode it applied.
     protocol = args.benchmark_protocol
+    frozen = None
     if protocol:
-        from te_bench import comparative
-
-        if warm or protocol_tag:
+        if args.protocol_tag:
             raise SystemExit(
                 f"--benchmark-protocol {protocol!r} is the comparative benchmark's own protocol "
-                f"and cannot be combined with "
-                f"{'--warm-stock' if warm else '--protocol-tag'}: a run is one protocol, and the "
-                f"warm-stock and paired measurements keep their rules unchanged.")
+                f"and cannot be combined with --protocol-tag: a run is one protocol, and the "
+                f"warm-stock and paired measurements keep their rules unchanged. A frozen stock "
+                f"is this lane's own mode: pass --warm-stock PATH beside the selection instead.")
         try:
             protocol = comparative.require_selection(args.arm, protocol)
+            if warm:
+                # The declaration and the lane rule come from one function: a lane that may not
+                # host a frozen stock is refused here, naming it, before anything is written.
+                frozen = comparative.frozen_fields(lane_configuration(protocol))
         except comparative.ComparativeRefusal as refused:
             raise SystemExit(f"{refused.code}: {refused}")
         # The lane's own retry rule is what makes a task more than one conversation, and it is
@@ -915,8 +950,14 @@ def main():
     cell = f"{repo_tag}_s{args.seed}"
     # Warm-mode (or explicitly tagged) results, state and manifests live under their own
     # arm subdir, so the aggregator indexes them as a separate arm and never mixes them
-    # with the cold cells of the same arm name.
-    arm_dir = f"{args.arm}--{protocol_tag}" if protocol_tag else args.arm
+    # with the cold cells of the same arm name. A FROZEN cell is filed under its lane's own
+    # name (`<arm>--historical-no-plugin`) for the same reason (#183): a learning cell and a
+    # frozen one of one arm must never be one cell, one series and one stock directory. That
+    # is a DIRECTORY identity only -- the row's `protocol` field stays the warm-stock
+    # measurement's (#106), and the mode is stated by `knowledge_frozen`.
+    lane_tag = frozen["lane"] if frozen else ""
+    arm_dir = (f"{args.arm}--{protocol_tag or lane_tag}"
+               if (protocol_tag or lane_tag) else args.arm)
     if args.development:
         # The development mark comes LAST so the markers compose: a tagged run stacks them
         # (`<arm>--warm-stock-v1--development`) and `aggregate.is_development_arm` reads the
@@ -936,31 +977,51 @@ def main():
             print("[restart] the series starts from task 0 with empty state; the old "
                   "trials stay on disk, outside the compared trajectory")
 
+    lane_checked = False
     if warm:
         # The stock gate fires BEFORE any runner is built (a paid preflight must not run
         # for a measurement that will not happen): a zero, invalid or unrelated stock
         # stops here with its diagnosis.
+        if frozen:
+            # ... and the LANE is asked before the stock is restored (#183): a frozen run
+            # writes the stock into its cell, so a lane that may not run is refused while
+            # the cell is still empty. `load_runner` is told the verdict was already given.
+            gate_qualified_lane(args.agent, args.runner, frozen["lane"],
+                                development=args.development)
+            lane_checked = True
         os.makedirs(arm_root, exist_ok=True)
         # Each contract is re-verified against the tree the evaluator will actually seed
         # from, when that tree is knowable here (--seed-tree, else the Web-Bench project's
         # own src-init). When no tree can be resolved the gap is announced, not skipped:
         # the rest of the gate (structure, provenance, series) still runs, and the
         # delivery-time revalidation in after_tool still fails closed.
+        label = comparative.FROZEN if frozen else warm_stock.PROTOCOL
         eval_root, root_reason = warm_stock._evaluation_root(
             args.seed_tree, repo=args.repo or repo_tag, adapter=args.adapter)
         if eval_root is None:
-            print(f"[warm-stock] contracts not re-verified on a tree: {root_reason}")
+            print(f"[{label}] contracts not re-verified on a tree: {root_reason}")
+        declaration = {}
+        if frozen:
+            # The cell states the identity of the RUN that restored it (#183), not this
+            # module's default: the comparative lane's protocol, its lane, and the mode.
+            declaration = {"protocol": comparative.PROTOCOL, "mode": comparative.FROZEN,
+                           "lane": frozen["lane"]}
         manifest = warm_stock.restore_stock_snapshot(
-            args.warm_stock, arm_root, args.repo or repo_tag, root=eval_root)
-        print(f"[warm-stock] protocol={warm_stock.PROTOCOL} series={manifest['series']} "
+            args.warm_stock, arm_root, args.repo or repo_tag, root=eval_root, **declaration)
+        print(f"[{label}] protocol={manifest['protocol']} series={manifest['series']} "
               f"stock={manifest['source']} facts={manifest['diagnosis']['facts']} "
               f"contracts_valid_on_root={manifest['diagnosis']['contracts_valid_on_root']} "
               f"learning=frozen -> {arm_root}")
+        if frozen:
+            print(f"[{label}] lane={manifest['lane']} mode={manifest['mode']} "
+                  f"(the stock is supplied and frozen: this run delivers it and never "
+                  f"proposes, learns or saves)")
 
     adapter = load_adapter(args.adapter, args.tasks_file, args.repo)
     runner = load_runner(args.runner, args.agent, args.model, arm.scaffold,
                          arm=args.arm, protocol=protocol, seed=args.seed, repo=args.repo,
-                         development=args.development, plan_path=args.campaign_plan)
+                         development=args.development, plan_path=args.campaign_plan,
+                         lane_checked=lane_checked)
     if config.knowledge.enabled:
         # Before the first paid task: a runner with no delivery channel would file this
         # arm's rows as a Knowledge cell that never injected anything.
@@ -968,8 +1029,6 @@ def main():
     # The comparative benchmark's own protocol (#154/#155), asked in the same place and for
     # the same reason: the four arms are the historical harness, one conversation per task,
     # and no plugin on the lane. Refused here, before any container or model call.
-    from te_bench import comparative
-
     protocol_fields = require_comparative_protocol(args.arm, protocol, runner, args.runner)
     synthetic = args.runner == "stub"
     tasks = load_tasks(args.tasks_file, args.repo, args.limit, args.workload,
@@ -1077,6 +1136,10 @@ def main():
                     # its own counting unit and the plugin's absence, so a report reads the
                     # effective protocol off the row instead of assuming one.
                     row.update(protocol_fields)
+                if frozen:
+                    # The frozen MODE this run applied, and the lane it applied it on (#183):
+                    # a row that carries it was measured on a restored stock, never learned.
+                    row.update(frozen)
                 if attestation is not None:
                     # What the trace attests: conversations started, and whether this task is
                     # a learning unit at all. `learned: false` cannot be mistaken for a fold.
@@ -1101,7 +1164,11 @@ def main():
 
     print(f"arm={args.arm} agent={args.agent} repo={args.repo or repo_tag} "
           f"seed={args.seed} tasks={len(tasks)} resolved={n_resolved} -> {arm_root}")
-    if warm:
+    if frozen:
+        print(f"protocol={comparative.PROTOCOL} lane={frozen['lane']} mode={comparative.FROZEN} "
+              f"(the historical lane with a supplied, frozen stock: restored, delivery active, "
+              f"nothing proposed, learned or saved)")
+    elif warm:
         print(f"protocol={warm_stock.PROTOCOL} (warm-stock mode: stock restored, "
               f"learning frozen, delivery active)")
     print(f"stream -> {stream_path}")
