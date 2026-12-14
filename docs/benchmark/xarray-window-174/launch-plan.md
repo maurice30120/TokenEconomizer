@@ -26,8 +26,9 @@ remplace pas.
 | Ticks attendus dans le bras Code Memory | **2**, aux 4ᵉ et 9ᵉ conversations terminées | `window_preflight.proposer_ticks` |
 
 La fenêtre est celle que la spec a choisie pour que les énoncés se recoupent autour des index et
-des MultiIndex : les tâches 4 et 9 de la fenêtre tombent après le premier tick du proposeur, donc
-une entrée admise tôt peut être délivrée plus tard dans la même série.
+des MultiIndex : le premier tick du proposeur tombe sur la **4ᵉ** conversation terminée, donc les
+tâches **5 à 10** de la fenêtre lui sont postérieures, et une entrée admise là peut être délivrée
+plus tard dans la même série. (La tâche 4 est celle du premier tick, pas une tâche qui le suit.)
 
 ## 2. Estimation de dépense
 
