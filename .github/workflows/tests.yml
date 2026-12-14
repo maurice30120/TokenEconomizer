@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
-      # The Knowledge tests parse code with tree-sitter, the package's one runtime dependency.
+      # The Code Memory tests parse code with tree-sitter, the package's one runtime dependency.
       # These mirror `[project] dependencies` in pyproject.toml; installing the project itself
       # (`pip install -e .`) would put the core package in site-packages, where the plugin's
       # install-copy tests (tests/test_plugin_package.py) assert it must NOT be found.

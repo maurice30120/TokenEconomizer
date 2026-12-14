@@ -13,7 +13,7 @@
  *                                             `tokeneconomizer` system-prompt section, on every
  *                                             prompt, because Pi diffs sections between runs and
  *                                             an omitted one would be recorded as removed
- *   tool_result         -> PostToolUse        the guard, and the Relevant Knowledge the call
+ *   tool_result         -> PostToolUse        the guard, and the Relevant Code Memory the call
  *                                             named, delivered as a steering message so the
  *                                             section and the cached prefix stay as they were
  *   agent_end           -> Stop               closes the turn
@@ -157,7 +157,7 @@ export function carriedSection(entries: any[]): string {
 export const TE_COMMANDS: Record<string, { actions: string[]; flags: string[] }> = {
   status: { actions: [], flags: ["--json", "--explain"] },
   microskills: { actions: ["show", "forget", "unforget"], flags: [] },
-  knowledge: { actions: ["show", "forget", "unforget"], flags: [] },
+  "code-memory": { actions: ["show", "forget", "unforget"], flags: [] },
   toolprune: {
     actions: ["show", "apply", "restore", "refresh-catalog", "measure", "apply-pending"],
     flags: [],
@@ -242,7 +242,7 @@ export default function tokeneconomizer(pi: ExtensionAPI) {
       return id ? [id] : [];
     });
     await hook({ ...base(ctx), hook_event_name: "SessionStart", source: "compact",
-                 retained_knowledge_reads: retained }, ctx.mode);
+                 retained_code_memory_reads: retained }, ctx.mode);
   });
 
   pi.on("tool_result", async (event, ctx) => {

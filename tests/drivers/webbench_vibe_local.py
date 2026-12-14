@@ -12,7 +12,7 @@ benchmark's own entry points, unchanged:
     lane's documented `TE_VIBE_API_BASE` override. No key, no remote call, no spend.
 
 What it proves, with the artifacts to show for it: a session's observed read of one file
-lands in the fold's digest, the proposer proposes a Knowledge on it, admission accepts it,
+lands in the fold's digest, the proposer proposes a Code Memory on it, admission accepts it,
 the state file keeps it, and a LATER task's tool call naming that file gets the card's exact
 text appended AFTER `post_tool` -- visible in the request the model receives. Two negative
 controls run in the same stream: a call that names nothing, and a call whose proof the agent
@@ -58,7 +58,7 @@ INJECTION = ("calc.js funnels every operator button through calculate()'s OPERAT
              "so a new operator is one entry in OPERATORS that applyOperator() resolves.")
 CLAIM = INJECTION
 FACT_ID = "calculator-operators"
-PROPOSER = "Mine repository-specific Knowledge"
+PROPOSER = "Mine repository-specific Code Memory"
 
 CALC_JS = """// The calculator's one dispatch point.
 const OPERATORS = {
@@ -386,7 +386,7 @@ def _run(root, port, vision):
                                         / "export_webbench_tasks.py")],
                    env=env, check=True, capture_output=True, text=True, timeout=120)
     arm_root = root / "results" / ARM / "calculator_s0"
-    if list(arm_root.glob("knowledge_state/*.json")):
+    if list(arm_root.glob("code_memory_state/*.json")):
         raise SystemExit(f"{arm_root} is not a fresh series; the pilot starts from empty state")
     # The digest the fold starts FROM, read off the state before the first task runs: the
     # report never states a `before` it did not measure.
@@ -425,9 +425,9 @@ def _stream_rows(arm_root):
 
 
 def _state(arm_root):
-    paths = sorted(arm_root.glob("knowledge_state/*.json"))
+    paths = sorted(arm_root.glob("code_memory_state/*.json"))
     if not paths:
-        raise SystemExit(f"no Knowledge state was written under {arm_root}")
+        raise SystemExit(f"no Code Memory state was written under {arm_root}")
     return json.loads(paths[-1].read_text(encoding="utf-8")), str(paths[-1])
 
 
@@ -448,7 +448,7 @@ def _digest_before(arm_root):
     A figure nobody measured is a claim: if a run ever started from a kept series, this reads
     that series' digest and the report's after/before comparison sees it.
     """
-    paths = sorted(arm_root.glob("knowledge_state/*.json"))
+    paths = sorted(arm_root.glob("code_memory_state/*.json"))
     state = json.loads(paths[-1].read_text(encoding="utf-8")) if paths else {}
     return _digest_counts((state or {}).get("digest") or {})
 
@@ -456,18 +456,18 @@ def _digest_before(arm_root):
 def _cards(rows):
     """The product's own injection counter, on both bases it keeps, from the stream's rows.
 
-    `knowledge.cards_injected` is a RUNNING TOTAL of the series, so it is read once -- the last
-    line's -- and never summed; `knowledge.ledger.per_task.cards` is the task's own share and
+    `code_memory.cards_injected` is a RUNNING TOTAL of the series, so it is read once -- the last
+    line's -- and never summed; `code_memory.ledger.per_task.cards` is the task's own share and
     adds up to it. Both are the product's counters: the model's requests only say what a call
     DELIVERED, which is what the negative controls check.
 
     `DELIVERY_TASK` is where both controls run and where its one card is due: five tool calls,
     one card, so its own share settling on 1 is what says neither control injected anything.
     """
-    per_task = {task: ((((row.get("knowledge") or {}).get("ledger") or {})
+    per_task = {task: ((((row.get("code_memory") or {}).get("ledger") or {})
                         .get("per_task") or {}).get("cards"))
                 for task, row in rows.items()}
-    total = max([(row.get("knowledge") or {}).get("cards_injected") or 0
+    total = max([(row.get("code_memory") or {}).get("cards_injected") or 0
                  for row in rows.values()] or [0])
     return {"injected": total, "per_task": per_task,
             "per_task_total": sum(value or 0 for value in per_task.values())}
@@ -534,7 +534,7 @@ def _reconcile(full, stream):
                 facts["token_gaps"].append(
                     f"{instance}: row {key}={mine[key]}, its {len(exports)} native export(s) "
                     f"sum to {native[key]}")
-        ledger = (stream.get(instance) or {}).get("knowledge") or {}
+        ledger = (stream.get(instance) or {}).get("code_memory") or {}
         charge = ((ledger.get("ledger") or {}).get("per_task") or {}).get("proposer_tokens")
         charged = round(float(row.get("optimizer_tokens") or 0), 3)
         if charge is None:
@@ -557,8 +557,8 @@ def _reconcile(full, stream):
 
 def _card_text(injection):
     """The block the product renders for one card (the stage's own header and shape)."""
-    from tokeneconomizer.knowledge.stage import knowledge_block
-    return knowledge_block(["- " + json.dumps(injection, ensure_ascii=False)])
+    from tokeneconomizer.code_memory.stage import code_memory_block
+    return code_memory_block(["- " + json.dumps(injection, ensure_ascii=False)])
 
 
 def _tool_results(request):
@@ -650,7 +650,7 @@ def _report(arm_root, vision, port, before):
     rows = _stream_rows(arm_root)
     full = _task_rows(arm_root)
     state, state_path = _state(arm_root)
-    knowledge = [{"id": fid, "rev": (fact.get("spec") or {}).get("rev"),
+    code_memory = [{"id": fid, "rev": (fact.get("spec") or {}).get("rev"),
                   "state": (fact.get("life") or {}).get("state"),
                   "claim": (fact.get("spec") or {}).get("claim"),
                   "injection": (fact.get("spec") or {}).get("injection"),
@@ -670,12 +670,12 @@ def _report(arm_root, vision, port, before):
                               "refs": unit.get("refs"), "version": unit.get("version")}
                              for session in (digest.get("sessions") or [])
                              for unit in (session.get("units") or [])]},
-        "knowledge": knowledge,
-        "proposals": sum((row.get("knowledge") or {}).get("ledger", {}).get(
+        "code_memory": code_memory,
+        "proposals": sum((row.get("code_memory") or {}).get("ledger", {}).get(
             "per_task", {}).get("proposals", 0) for row in rows.values()),
-        "admitted": sum((row.get("knowledge") or {}).get("ledger", {}).get(
+        "admitted": sum((row.get("code_memory") or {}).get("ledger", {}).get(
             "per_task", {}).get("admitted", 0) for row in rows.values()),
-        "refusals": {task: (row.get("knowledge") or {}).get("ledger", {}).get(
+        "refusals": {task: (row.get("code_memory") or {}).get("ledger", {}).get(
             "per_task", {}).get("refusals") for task, row in rows.items()},
         "optimizer_tokens": sum(row.get("optimizer_tokens") or 0 for row in rows.values()),
         "injection": delivery, "negatives": controls, "cards": _cards(rows),
@@ -683,7 +683,7 @@ def _report(arm_root, vision, port, before):
         "attempts": {task: {"attempts": row.get("webbench_attempts"),
                             "verdicts": row.get("webbench_attempt_results"),
                             "resolved": row.get("resolved"),
-                            "cards": (rows.get(task) or {}).get("knowledge", {}).get(
+                            "cards": (rows.get(task) or {}).get("code_memory", {}).get(
                                 "cards_injected"),
                             "proposer_tokens": row.get("optimizer_tokens")}
                      for task, row in full.items()},
@@ -698,7 +698,7 @@ def _report(arm_root, vision, port, before):
 def _checks(report):
     """The chain as pass/fail facts. A pilot that silently delivers nothing is exactly the
     bug this ticket exists to catch, so every step is named rather than implied."""
-    card = report["knowledge"][0] if report["knowledge"] else {}
+    card = report["code_memory"][0] if report["code_memory"] else {}
     delivery = report["injection"]
     reconciliation = report["reconciliation"]
     proofs = card.get("proof") or [{}]

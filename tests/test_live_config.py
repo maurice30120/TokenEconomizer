@@ -41,20 +41,20 @@ def test_a_guard_threshold_is_typed_and_range_checked():
     assert len(cfg.warnings) == 4
 
 
-def test_the_knowledge_representation_is_an_obsolete_setting_a_file_may_still_name():
-    """Knowledge is symbols only (#192), so `knowledge_variant` is obsolete: an install that still
-    names it -- in a config file, or through `TE_KNOWLEDGE_VARIANT` -- is read without complaint,
+def test_the_code_memory_representation_is_an_obsolete_setting_a_file_may_still_name():
+    """Code Memory is symbols only (#192), so `code_memory_variant` is obsolete: an install that still
+    names it -- in a config file, or through `TE_CODE_MEMORY_VARIANT` -- is read without complaint,
     and there is no field left for a name to select, so nothing a person writes can fold under
     another representation."""
     cfg = LiveConfig()
-    assert not hasattr(cfg, "knowledge_variant")
-    assert cfg.set("knowledge_variant", "C")                 # absorbed, not an unknown key
+    assert not hasattr(cfg, "code_memory_variant")
+    assert cfg.set("code_memory_variant", "C")                 # absorbed, not an unknown key
     assert not cfg.warnings
-    assert "knowledge_variant" in OBSOLETE and "symbols only" in OBSOLETE["knowledge_variant"]
-    # `TE_KNOWLEDGE_VARIANT` is not read either: no name reaches a field that no longer exists, and
+    assert "code_memory_variant" in OBSOLETE and "symbols only" in OBSOLETE["code_memory_variant"]
+    # `TE_CODE_MEMORY_VARIANT` is not read either: no name reaches a field that no longer exists, and
     # an environment that still carries it loads without a complaint.
-    loaded = load_config("/nonexistent", env={"TE_KNOWLEDGE_VARIANT": "C"})
-    assert not hasattr(loaded, "knowledge_variant") and not loaded.warnings
+    loaded = load_config("/nonexistent", env={"TE_CODE_MEMORY_VARIANT": "C"})
+    assert not hasattr(loaded, "code_memory_variant") and not loaded.warnings
 
 
 def test_set_and_unset_keep_thresholds_in_their_own_object(tmp_path):

@@ -8,8 +8,8 @@
                       in the background
     UserPromptSubmit  open a prompt-turn for the loop guard; on a session's first prompt, add
                       the repository map (`repomap=on`)
-    PostToolUse       with `knowledge=on`, when the call names a Knowledge's file or one of its
-                      symbols, add the Knowledge that mention makes relevant (once per session,
+    PostToolUse       with `code_memory=on`, when the call names a Code Memory's file or one of its
+                      symbols, add the Code Memory that mention makes relevant (once per session,
                       after the result: no host accepts context before); fold the call into the
                       turn's guard; keep the bytes a Pi `read` returned, for the fold; a redirect
                       when it first says the turn is stuck, then a notice to the person saying
@@ -56,7 +56,7 @@ class LiveController:
         self.cfg = ctx.config
         self.sid = self.host.session_id(self.p)
         self.replaying = False      # a queued event applied later: no one reads its answer
-        self._knowledge_ctl = None  # built only where Knowledge is on (see `_knowledge`)
+        self._code_memory_ctl = None  # built only where Code Memory is on (see `_code_memory`)
 
     # ---- plumbing -----------------------------------------------------------------------
     def _sess_name(self):
@@ -108,12 +108,12 @@ class LiveController:
         self.ctx.settle()
         self.cfg = self.ctx.config
         event = self.p.get("hook_event_name") or ""
-        if event == "PostToolUse" and self.cfg.knowledge:
+        if event == "PostToolUse" and self.cfg.code_memory:
             # At the instant of the read, and only then: the file may change before the fold.
-            # Imported here, as the rest of the Knowledge code is: a host with Knowledge off
-            # never pays for it. Which hosts have a measured read-time lane is the Knowledge
+            # Imported here, as the rest of the Code Memory code is: a host with Code Memory off
+            # never pays for it. Which hosts have a measured read-time lane is the Code Memory
             # package's to say (`capture.captures`), not a host name spelled out here.
-            from ..knowledge import capture
+            from ..code_memory import capture
             if capture.captures(self.host.name):
                 try:
                     capture.record(self.store, self.sid, self.ctx, self.p,
@@ -128,42 +128,42 @@ class LiveController:
         handler = self.handler(event)
         return hookqueue.run(self, event, handler) if handler else {}
 
-    # ---- Knowledge ------------------------------------------------------------------------
-    def _knowledge(self):
-        """The Knowledge controller of this hook call, imported and built only where Knowledge
-        is on, so a Knowledge-off session loads none of it. It owns this event's mention
+    # ---- Code Memory ------------------------------------------------------------------------
+    def _code_memory(self):
+        """The Code Memory controller of this hook call, imported and built only where Code Memory
+        is on, so a session with Code Memory off loads none of it. It owns this event's mention
         detection, reused by everything that asks (the queue decision, the `files_named`
-        record, the injection) while the Knowledge state holds."""
-        if self._knowledge_ctl is None:
-            from ..knowledge.controller import KnowledgeController, NativeSeams
-            self._knowledge_ctl = KnowledgeController(
+        record, the injection) while the Code Memory state holds."""
+        if self._code_memory_ctl is None:
+            from ..code_memory.controller import CodeMemoryController, NativeSeams
+            self._code_memory_ctl = CodeMemoryController(
                 self.ctx, self.host, self.cfg, self.p,
                 NativeSeams(session=self._session, save=self._save, log=self._log,
                             record_error=self._record_error,
                             replaying=lambda: self.replaying))
-        return self._knowledge_ctl
+        return self._code_memory_ctl
 
-    def knowledge_on_tool(self):
-        """Does this tool hook bring Knowledge? Only when the call names a covered file or
+    def code_memory_on_tool(self):
+        """Does this tool hook bring Code Memory? Only when the call names a covered file or
         symbol, on a host verified to put its context after the result without rewriting the
         cached prefix."""
-        if not (self.cfg.knowledge and not self.cfg.shadow and self.host.tool_context
+        if not (self.cfg.code_memory and not self.cfg.shadow and self.host.tool_context
                 and self.p.get("hook_event_name") == "PostToolUse"):
             return False
-        return self._knowledge().reports_named()
+        return self._code_memory().reports_named()
 
     # ---- SessionStart -----------------------------------------------------------------
     def session_start(self):
         source = self.p.get("source") or "startup"
-        retained = self.p.get("retained_knowledge_reads")
+        retained = self.p.get("retained_code_memory_reads")
         if (source == "compact" and self.host.name == "pi" and isinstance(retained, list)
-                and self.cfg.knowledge):
-            return self._knowledge().compact_pi(retained)
+                and self.cfg.code_memory):
+            return self._code_memory().compact_pi(retained)
         fresh = source in ("startup", "new", "clear", "compact")
         s = self._session()
         s["source"] = source
-        if fresh and self.cfg.knowledge:
-            self._knowledge().reset(s)
+        if fresh and self.cfg.code_memory:
+            self._code_memory().reset(s)
         s.setdefault("cwd", self.host.cwd(self.p, self.ctx.env))
         outputs = []
         seen = self.store.read("notices.json") or {}
@@ -470,8 +470,8 @@ class LiveController:
         if self.host.is_subagent(self.p):
             return {}
         out = {}
-        if self.cfg.knowledge and self.p.get("hook_event_name") == "PostToolUse":
-            out = self._knowledge().on_tool()
+        if self.cfg.code_memory and self.p.get("hook_event_name") == "PostToolUse":
+            out = self._code_memory().on_tool()
         return merge_outputs(out, self._guard_tool()) if out else self._guard_tool()
 
     def _guard_tool(self):
