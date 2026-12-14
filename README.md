@@ -46,6 +46,20 @@
   </picture>
 </p>
 
+## Code Memory vision (experimental)
+
+Coding agents repeatedly explore the same code symbols to rediscover how a repository works.
+Code Memory aims to retain concise, evidence-backed knowledge about useful symbols and their
+relationships, so later tasks can avoid unnecessary searches and re-reads.
+
+The goal is not to remember everything. What is worth retaining depends on how likely the
+knowledge is to be reused, the cost of rediscovering it, and the cost of creating and delivering
+the memory. Recurring exploration patterns may help identify promising candidates, but their
+predictive value remains to be tested.
+
+This is a research goal, **not a demonstrated token-saving result for Code Memory**. The
+existing published benchmark results below concern TokenEconomizer's original mechanisms.
+
 TokenEconomizer makes coding agents cheaper to run in the repositories you work in often,
 without changing the agent itself. It learns from the sessions an agent has already run in a
 repository, and uses that experience to cut waste in the sessions that follow. It has three
