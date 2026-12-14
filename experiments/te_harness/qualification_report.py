@@ -38,7 +38,7 @@ the ONE base this report sums -- the top-level `cards_injected`/`proposer_tokens
 totals of the series, so adding them across a stream double-counts (`code_memory_stage.py:604`).
 
     python -m te_harness.qualification_report --results-root <tree> --run <run.json>
-        [--out report.json] [--page docs/benchmark/qualification-159/README.md]
+        [--out report.json]
 """
 import argparse
 import glob
