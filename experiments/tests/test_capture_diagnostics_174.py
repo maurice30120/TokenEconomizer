@@ -477,3 +477,44 @@ def test_the_benchmarks_measures_name_the_symbols_of_units_the_budget_evicted(tm
     assert measured["retained"] == 0 and measured["units"] == 1   # nothing fits the budget
     assert measured["symbols"] == ["beta"]
     assert measured["evicted"] == ["s1/0.0"]
+
+
+def test_vibe_shell_container_paths_are_attested_at_read_time(tmp_path):
+    from te_bench.code_memory_channel import CodeMemoryChannel
+
+    tree = _tree(tmp_path)
+    calls = [("a", "sed -n '9,10p' /testbed/source.py", BETA_HEAD + "\n"),
+             ("b", "sed -n '11,12p' /testbed/source.py", BETA_TAIL + "\n"),
+             ("c", "cat /elsewhere/source.py", BETA + "\n"),
+             ("d", "cat /testbed-other/source.py", BETA + "\n"),
+             ("e", "cat /testbed/../source.py", BETA + "\n"),
+             ("f", "cat /testbed/link.py", BETA + "\n")]
+    (tmp_path / "source.py").write_text(SOURCE)
+    (tree / "link.py").symlink_to(tmp_path / "source.py")
+    session = _session(calls, "what does beta do?", tree, tmp_path)
+    stage = CodeMemoryStage(ARMS["code-memory-only"].cfg().code_memory, "django/django",
+                            str(tmp_path / "cell"), fresh=True, runner=None,
+                            optimizer_model="agent", agent="vibe")
+    task = {"instance_id": "django__django-7530"}
+    hook = stage.run_kwargs(task)["code_memory_after_tool"]
+    hook.attest_attempt(attempt_id="attempt-1", index=1, root=str(tree),
+                        transcript=str(session), container_root="/testbed")
+    channel = CodeMemoryChannel(hook, "vibe", mounts={"/testbed": str(tree)})
+    for call in calls:
+        channel.answer(dict(_payload(_effect(*call), "s1"), cwd="/testbed"))
+    (tree / "source.py").write_text("pass\n")
+    row = {}
+    stage.after_task(task, {}, str(tmp_path / "run"), row)
+    result = _capture(row)
+    assert result["assembled"] == 1, result
+    assert result["symbols"] == ["beta"]
+    assert result["digest"]["retained"] == 1
+    assert result["refused"] == {"unattested-path": 4}
+
+
+def test_vibe_long_session_preserves_named_refusals(tmp_path):
+    calls = [(f"g{i}", "grep -n beta source.py", "9:def beta(value):\n") for i in range(13)]
+    calls.append(("read", "cat source.py", SOURCE))
+    _, row = _folded(tmp_path, calls=calls)
+    assert _capture(row)["refused"] == {"text-not-in-file": 13}
+    assert _capture(row)["observations"] > 0

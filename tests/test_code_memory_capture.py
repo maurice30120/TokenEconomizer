@@ -477,7 +477,7 @@ import hashlib
 import pytest
 
 from tokeneconomizer.code_memory import capture as capture_module
-from tokeneconomizer.code_memory.capture import (MAX_CAPTURES, load, record, refusals, session_dir)
+from tokeneconomizer.code_memory.capture import (MAX_REFUSALS, load, record, refusals, session_dir)
 from tokeneconomizer.code_memory.proof import symbol_proof
 from tokeneconomizer.plugin.hosts import Vibe
 from tokeneconomizer.plugin.store import Store
@@ -677,12 +677,12 @@ def test_the_occurrences_a_result_did_not_name_are_bounded_and_never_crowd_out_a
     window that did, and a replayed hook statement about a call is never replaced."""
     presented_root(tmp_path)
     store = store_of(tmp_path)
-    for number in range(MAX_CAPTURES + 3):
+    for number in range(MAX_REFUSALS + 3):
         capture_of(tmp_path, shell_payload("cat source.py", f"nothing {number}\n",
                                            call_id=f"n{number}"), store=store)
     directory = session_dir(store, "s1")
-    assert len(refusals(directory)) == MAX_CAPTURES and load(directory) == {}
+    assert len(refusals(directory)) == MAX_REFUSALS and load(directory) == {}
     capture_of(tmp_path, shell_payload("sed -n '9,12p' source.py", PRESENTED_BETA + "\n"),
                store=store)
     assert sorted(load(session_dir(store, "s1"))) == ["call_1"]
-    assert len(refusals(directory)) == MAX_CAPTURES
+    assert len(refusals(directory)) == MAX_REFUSALS

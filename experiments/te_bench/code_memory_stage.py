@@ -370,7 +370,8 @@ class CodeMemoryStage(Stage):
             return None
         try:
             _capture.record(self.store, attempt.id, _CaptureContext(attempt.root), payload,
-                            scope=Scope(None, (attempt.root,)), host=self.agent)
+                            scope=Scope(None, (attempt.root,)), host=self.agent,
+                            container_root=attempt.container_root)
         except Exception:                       # a hook must never fail the agent's call
             return None
         return attempt

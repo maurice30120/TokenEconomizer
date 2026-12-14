@@ -58,7 +58,7 @@ range, the result's fingerprint and the proofs computed at read time -- never a 
 file. They live under `code_memory_captures/<session>-<digest>/` in the store as one
 `index.json`; captures written by the earlier whole-file layout are ignored cleanly. Treat
 that name and layout as a compatibility surface. The reasons a presented result proved nothing
-are kept in the same document, under `refusals`, bounded by the same 12 apiece: a refusal is a
+are kept in the same document, under `refusals`, bounded separately at 128 per session: a refusal is a
 diagnostic and a capture is evidence, so a session that printed a lot of text no file holds still
 keeps the window that located. Several partial reads of one file add up only
 when they were captured on the same version of the file; after a change in between, the later

@@ -45,6 +45,7 @@ from .proof import crossed_symbols, file_proof, printed, symbol_proofs_in, windo
 from .provenance import Scope
 
 MAX_CAPTURE_BYTES = 8 * 1024 * 1024   # one captured file
+MAX_REFUSALS = 128                    # small diagnostic records, independent of proof slots
 MAX_CAPTURES = 12                     # captured reads kept per session
 MAX_SESSION_BYTES = 8 * 1024 * 1024   # captured metadata kept per session
 EXPIRE_SECONDS = 7 * 24 * 3600        # older session directories go
@@ -368,7 +369,7 @@ def read_shape(data):
             and isinstance(data.get("path"), str))
 
 
-def record(store, session_id, ctx, payload, scope=None, host="pi"):
+def record(store, session_id, ctx, payload, scope=None, host="pi", *, container_root=None):
     """Keep the proofs and metadata this tool result yielded; the hook is where a failure is
     logged.
 
@@ -396,6 +397,14 @@ def record(store, session_id, ctx, payload, scope=None, host="pi"):
     shape = _PRESENTED.get(host)
     shown = shape(payload) if shape is not None else None
     if shown is not None:
+        # Translate only complete hints under the attested guest checkout. Never
+        # rewrite the command or the returned text used for the fingerprint.
+        if container_root and host == "vibe":
+            prefix = container_root.rstrip("/") + "/"
+            shown = shown._replace(hints=[
+                os.path.join(ctx.repo.root, hint[len(prefix):].lstrip("/"))
+                if hint.startswith(prefix) and ".." not in hint.split("/") else hint
+                for hint in shown.hints])
         _record_presented(store, session_id, ctx, shown, scope)
 
 
@@ -787,8 +796,8 @@ def _store_refusal(store, session_id, call_id, text, reason):
     """Add the named reason one presented result proved nothing to the session's index.
 
     A refusal is a diagnostic and a capture is evidence, so the two lists are bounded apart
-    (`MAX_CAPTURES` each): a session that printed a lot of text no file holds still keeps the one
-    window that located. The first statement about a call is kept, as for a capture.
+    (`MAX_CAPTURES` and `MAX_REFUSALS`). A session that printed text no file holds still keeps
+    the window that located. The first statement about a call is kept, as for a capture.
     """
     with store.locked(CAPTURES_SUBDIR) as got:
         if not got:
@@ -797,7 +806,7 @@ def _store_refusal(store, session_id, call_id, text, reason):
         _expire(store)
         index, refused = _document(directory)
         if call_id in refused or any(c.get("tool_use_id") == call_id for c in index) \
-                or len(refused) >= MAX_CAPTURES:
+                or len(refused) >= MAX_REFUSALS:
             return
         refused[call_id] = {"tool_use_id": call_id, "result": result_fingerprint(text),
                             "reason": reason}
