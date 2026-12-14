@@ -1,0 +1,164 @@
+# Where the Code Memory chain stops, per task (#196)
+
+One offline replay of a recorded series through the whole chain -- read-time capture, the fold,
+admission into the stock, delivery after a mention -- and a report that says, task by task, which
+rung produced nothing and why. The script is
+`experiments/scripts/replay_code_memory_chain.py`; it writes a `report.json` under `--out` and
+commits nothing. No model is called anywhere: the proposer's answer is the reply the run logged.
+
+> **What this page does not establish.** It publishes no figure. No recorded corpus is replayed
+> on this page, and the traces this report reads are out of git by design: what is pinned is the
+> machinery, on the synthetic trace of
+> `experiments/tests/test_code_memory_chain_196.py`. So what the page fixes is the diagnostic's
+> vocabulary and what each column counts -- not a measurement of a saving, a quality or a
+> resolution, and certainly not the paid series #199, which is what this report is a reading
+> instrument FOR. And a `N/A` is never a zero: where the recorded traces cannot decide a column,
+> the document says so with its reason instead of printing one.
+
+## Why a second offline replay
+
+#190 (#190's page: [`readtime-captures-190`](../readtime-captures-190/README.md)) replays the hook
+and one capture whose inputs are real. It answers "what would the capture have pinned?". It does
+not answer the question #199's series raises once per task -- **a task learned nothing: which
+rung threw the evidence away, and was it even there?** The four answers differ in what a
+maintainer would do next, and today all four read as the same zero:
+
+| the task's evidence | what a reader must conclude |
+| --- | --- |
+| no eligible read | the session settled no result that could be a read: nothing to prove, nothing to fix |
+| capture absent or lost | code was shown and nothing pinned it: the hook did not run, was not installed, or the store is gone |
+| capture refused, by name | the hook ran and the window did not locate (`text-not-in-file`, `no-path-hint`, `unattested-path`, `unsupported-language`, `ambiguous-declaration`, ...) |
+| observation dropped from the digest | the window located and the fold built it, and the session's own budget dropped it before the proposer ever read it |
+
+The reason strings are the product's own (`tokeneconomizer/code_memory/capture.py`,
+`observation._vibe_recovered`, `digest._retain`). None is invented here.
+
+## What it composes
+
+Nothing in the chain is restated. The script drives the objects the harness's own per-task cycle
+drives, and reads the records they leave:
+
+| rung | what the report reads | whose record |
+| --- | --- | --- |
+| read | the session's settled tool results | `trace.vibe.tool_effects`, the session's own projection |
+| capture | the capture store, **before** the fold discards it | `capture.load` / `capture.refusals` |
+| fold | the observations `session_unit` handed to `_retain` | `replay_vibe_digest._RetentionProbe` (the #95 measurement seam) |
+| digest | what the session's budget kept, and whether it is citable | `Digest.sessions`, `digest.citable` |
+| admission | the per-task ledger and the row | `CodeMemoryStage.ledger()["per_task"]` / `row()` |
+| delivery | the cards this task's calls were given | `CodeMemoryStage`'s `_given`, and `mentions.named_files` on the same call |
+
+The hook is replayed by `replay_readtime_captures.post_tool` on the attempt's archived `tree`; the
+proposer is `replay_vibe_digest.RecordedProposer`; the fold, the ledger and the row are
+`CodeMemoryStage`'s. Two trusts follow from that and are worth stating: the capture store is read
+before `after_task` because the product discards it once the fold has taken what it can, and the
+mention list is asked of the same seam the gate asks, on the same call and a stock the gate did not
+change.
+
+## What a line says
+
+`render()` prints one line per task and the unit of every column above it. Each column is one
+figure in its own unit -- declarations, observations, digest units, proposals, cards -- and no
+figure is ever summed with another column's:
+
+```
+task      case              verdict     reached    stopped   read capt decl obs asm kept drop prop adm cards reason
+<task-2>  capture-refused   delivered   delivery   -         1    0    0    0   0   0    0    0    0   1     -
+```
+
+That block, and the `followed entries` one below, are the shape the synthetic trace of
+`experiments/tests/test_code_memory_chain_196.py` produces, with the figures left as
+placeholders: this page publishes no run.
+
+That line is the whole point: the task's own capture was refused, AND it was given the card an
+earlier task earned. `case` answers "what became of this task's own evidence"; `verdict`,
+`stopped_at` and `reason` answer "where did this task's chain end". Masking either behind the
+other would misname what happened, so the report states both.
+
+Two read columns keep "code was shown" precise: `read.presented` counts the results that put text
+in front of the model, and `read.reader` the ones that name their file and show its text -- a
+window the host's own read reader answers for, which is evidence only through a capture. So the
+absent-capture case can say whether the code was shown as a window or as a printed result, which
+are not the same failure.
+
+Two more figures keep a line honest at the cadence the paid series runs. `admission.ticked` says
+whether this task's fold made the proposer call at all -- the product ticks when
+`now - last_propose` reaches the cadence, and `last_propose` starts at -1, so a short series can
+end with no cycle ever having run. Without it, "nothing was admitted" would be a false reason: the
+proposer was never asked, and the line says so (`no-proposer-tick`). `delivery.injectable` counts
+the entries the stock held when this task's calls ran, which separates "nothing was deliverable"
+from "nothing named what was there".
+
+`stopped_at` is the rung AFTER the last one that produced anything, and `reason` is why it
+produced nothing -- one of the product's own strings, the row's own `proposer_failure`, or a count.
+A task whose admission an earlier task's later mention completed has `stopped_at: null`: its chain
+did not stop, it continued.
+
+## One entry, from admission to delivery
+
+The report also follows entries, not just tasks, because "delivered" is only worth reading if you
+can say WHAT was delivered and where it came from. Each followed entry carries its claim, its
+injection, its contracts (path, symbol and the proof's own `sha256`), the task that admitted it,
+and every call that was given it, with the mention that earned that (`signal`, `path`, `strength`,
+`kind`):
+
+```
+followed entries:
+  '<the entry's claim>' on <path> <symbol>@<proof sha256>: admitted in <task>, delivered in
+  <task> on a <tool> call
+```
+
+An entry is identified by its claim and its contracts, **never** by the id it carries in the
+stock: that id is a `uuid4` minted at admission, so it differs between two replays of one trace.
+That is also what makes the report reproduce: replaying the same trace twice writes byte-identical
+`report.json`, which `experiments/tests/test_code_memory_chain_196.py` asserts, together with the
+fact that no model is called.
+
+## What is `N/A`, and why it is not a bug
+
+Two kinds of `N/A`, neither computed a second way:
+
+- `fold.fragments` -- how many windows were weighed as pieces -- is counted by
+  `observation._recovered` into a recovery record that the harness's fold never asks for. The
+  `assembled` column beside it is the digest's own record of the same assembly (an observation
+  whose `observed.reads` lists more than one range), so the number of assembled observations IS
+  established and the number of pieces weighed is not.
+- Per task, a column is `None` when the rung was never reached at all -- a fold the stage refused,
+  for instance. The report then carries the reason in `not_established` and prints `N/A` with it.
+  A `0` there would read as a rung that ran and found nothing, which is a different fact.
+
+## Reproducing this
+
+```
+# a recorded series, and the proposer replies the run logged (both out of git, by design)
+python experiments/scripts/replay_code_memory_chain.py \
+    --series CORPUS/results/<bench>/code-memory-only--development/<repo>_s<seed> \
+    --calls CORPUS/results/logs/optimizer_calls.jsonl --out /tmp/chain-196
+
+# the same, at the cadence the paid series runs at, or with a container's checkout aliased
+python experiments/scripts/replay_code_memory_chain.py --series … --calls … --propose-every 3 …
+python experiments/scripts/replay_code_memory_chain.py --series … --calls … --alias /testbed …
+```
+
+`--propose-every` defaults to 1 so that every task of a short trace reaches admission; the paid
+series ticks at its own cadence, and the report prints the one it replayed at.
+`experiments/tests/test_code_memory_chain_196.py` pins the machinery on a fabricated trace of two
+to six tasks -- a declaration captured and delivered, a task that read nothing, a capture that is
+absent, a capture refused by name, and an observation the budget dropped -- so the script cannot
+rot silently while the corpus stays out of git.
+
+## Reading the next paid series with it
+
+For each task of #199, read the line left to right and stop at `stopped_at`:
+
+- `read` -- the agent's calls presented nothing to prove. Check the transcript before blaming the
+  mechanism: a series whose shell results are empty or unstructured has no evidence to capture.
+- `capture` -- the evidence existed and did not survive. `reason` names which of the three ways
+  (absent, lost, refused by name), and a refusal string is the one to search for in the product.
+- `fold` or `digest` -- the capture located and the observation was built, and either the fold
+  refused it or the session's budget dropped it. The `drop` column says how much the budget took.
+- `admission` -- the proposer was shown evidence and nothing was admitted: `reason` is the
+  admission's own refusal, or `proposer_failure` if the call raised, or the cadence if the fold
+  never reached the tick (`no-proposer-tick`).
+- `delivery` -- this task admitted an entry and no later call of the series named it. That is a
+  fact about the tasks chosen and their statements, not about the mechanism, and the `followed
+  entries` block says which entry it was.

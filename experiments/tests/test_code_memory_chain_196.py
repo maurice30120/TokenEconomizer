@@ -1,0 +1,450 @@
+"""The Code Memory chain replayed end to end, offline, on one recorded trace (#196).
+
+Ticket #196 asks the question the paid series of #199 cannot answer cheaply: when a task learns
+nothing, WHICH rung of the chain produced nothing? The order is fixed -- read-time capture, the
+fold, admission into the stock, delivery after a mention -- and every rung already has a name in
+the product (`capture.refusals`, `observation._recovered`, `distiller.rejected`,
+`stage.selection`). What did not exist is a report that follows ONE entry along them and says,
+per task, where the chain stopped and why.
+
+The trace these tests build is the smallest one that reaches the end: tasks of one series, the
+first printing a declaration (`sed -n '9,12p' source.py`) with the tree it ran in archived, a
+later one naming that declaration in an ordinary call (`grep -n 'def beta' source.py`). The
+proposer's answer is RECORDED, one reply per task, so no model is called anywhere: every figure
+below is what the engine does with a capture and a reply, never what a model would write.
+
+What these tests deliberately do not do: measure a saving, grade a task, or replay a corpus that
+is not in git. The Vibe sessions are written by the shared `fixtures.unified_session` and the
+trees are copies of one file, which is all the chain reads.
+"""
+import hashlib
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPTS = os.path.join(os.path.dirname(HERE), "scripts")
+if SCRIPTS not in sys.path:
+    sys.path.insert(0, SCRIPTS)
+
+import replay_code_memory_chain as replay  # noqa: E402
+from fixtures import unified_session  # noqa: E402
+
+SOURCE = ("import os\n"
+          "\n"
+          "\n"
+          "def alpha(value):\n"
+          "    \"\"\"First.\"\"\"\n"
+          "    return value + 1\n"
+          "\n"
+          "\n"
+          "def beta(value):\n"
+          "    \"\"\"Second, and the one this chain learns.\"\"\"\n"
+          "    total = value * 2\n"
+          "    return total\n")
+
+# Lines 9-12 of `SOURCE`, which is what `sed -n '9,12p' source.py` prints.
+BETA = ("def beta(value):\n"
+        "    \"\"\"Second, and the one this chain learns.\"\"\"\n"
+        "    total = value * 2\n"
+        "    return total\n")
+
+CLAIM = "beta doubles the number it is given"
+INJECTION = "beta() doubles the number it is given"
+VERSION = hashlib.sha256(SOURCE.encode("utf-8")).hexdigest()
+
+# One task's session, as the chain reads it: the effects the CLI recorded, and the messages that
+# returned them. A builder takes the call id and the tree the task ran in, so a `read` can name
+# the file it opened.
+
+
+def shell(command, stdout):
+    """A settled shell result, and the tool message that returned it."""
+    def build(call_id, tree):
+        return ({"type": "effect", "toolCallId": call_id,
+                 "detail": {"kind": "tool", "toolName": "file_system.bash",
+                            "input": {"command": command}},
+                 "state": {"status": "completed",
+                           "output": {"type": "success", "content": [],
+                                      "structured_content": {
+                                          "command": command, "returncode": 0, "stderr": "",
+                                          "stdout": stdout, "timed_out": False,
+                                          "was_truncated": False}}}},
+                {"role": "tool", "content": [{"type": "text", "text": ""}],
+                 "tool_call_id": call_id, "outcome": "success"})
+    return build
+
+
+def window(offset, lines, name="source.py"):
+    """A Vibe `read` that returned lines `offset+1..offset+lines` of `source.py`.
+
+    It names the file and shows its text, so the host's own read reader answers for it -- and a
+    window is evidence only through a capture taken when it returned. Nothing captures it here,
+    which is the shape of a session recorded before that hook existed (the #166 case).
+    """
+    def build(call_id, tree):
+        text = "\n".join(SOURCE.splitlines()[offset:offset + lines])
+        data = {"path": str(tree / name), "content": text, "offset": offset,
+                "lines_read": lines, "total_lines": len(SOURCE.splitlines()),
+                "was_truncated": False, "next_offset": offset + lines,
+                "file_size_bytes": len(SOURCE.encode("utf-8"))}
+        return ({"type": "effect", "toolCallId": call_id,
+                 "detail": {"kind": "tool", "toolName": "file_system.read",
+                            "input": {"path": str(tree / name), "offset": offset,
+                                      "limit": lines}},
+                 "state": {"status": "completed",
+                           "output": {"type": "success", "content": [],
+                                      "structured_content": data}}},
+                {"role": "tool", "content": [{"type": "text", "text": ""}],
+                 "tool_call_id": call_id, "outcome": "success"})
+    return build
+
+
+def _session(attempt, tree, prompt, calls):
+    """The Vibe session one task recorded: its prompt, and each call's effect and tool message."""
+    sid = f"session-{os.path.basename(str(attempt))}"
+    messages = [{"message": {"role": "user", "content": [{"type": "text", "text": prompt}]}}]
+    effects = []
+    for index, build in enumerate(calls):
+        call_id = f"c{index}"
+        effect, message = build(call_id, tree)
+        messages.append({"message": {"role": "assistant", "content": [
+            {"type": "tool_call", "id": call_id, "name": "tool",
+             "arguments": {"value": effect["detail"].get("input") or {}}}]}})
+        messages.append({"message": message})
+        effects.append(effect)
+    return unified_session(attempt / "vibe-home" / "logs" / "session" / "unified" / sid,
+                           messages, effects=effects, sid=sid, cwd=str(tree))
+
+
+def _attempt(series, stamp, slot, task, calls, name, source):
+    """One task of a recorded series: the tree it ran in, and the session it wrote."""
+    attempt = series / f"{stamp}__{slot:03d}__vibe__{task}__code-memory-only__s0"
+    tree = attempt / "tree"
+    tree.mkdir(parents=True)
+    (tree / name).write_text(source, encoding="utf-8")
+    _session(attempt, tree, f"task {task}", calls)
+    return attempt
+
+
+def recorded_series(tmp_path, calls_of=None, files=None):
+    """The trace: tasks of one series, and the proposer's answers as the run logged them.
+
+    `calls_of` maps a task id to the calls its session made, so one series can hold a task that
+    read a window, one that read nothing and one that printed text no file holds -- which is what
+    makes the four cases comparable at last. The default is the two-task trace: the first task
+    reads the declaration with a shell result, the second names it in a grep.
+    """
+    files = files or {}
+    calls_of = calls_of or {
+        "calculator-1": [shell("sed -n '9,12p' source.py", BETA)],
+        "calculator-2": [shell("grep -n 'def beta' source.py", "9:def beta(value):\n")],
+    }
+    series = tmp_path / "series" / "code-memory-only" / "calculator_s0"
+    order = list(calls_of)
+    for index, task in enumerate(order):
+        name, source = files.get(task, ("source.py", SOURCE))
+        _attempt(series, f"20261212T10{index:02d}00Z", index, task, calls_of[task],
+                 name, source)
+    replies = {order[0]: json.dumps({"extractors": [], "facts": [
+        {"id": "beta-doubles", "claim": CLAIM, "injection": INJECTION,
+         "sources": [{"ref": f"{order[0]}#attempt1/0.0", "symbol": "beta"}],
+         "detector": {"kind": "proof"}}]})}
+    for task in order[1:]:
+        replies[task] = json.dumps({"extractors": [], "facts": []})
+    calls = tmp_path / "logs" / "optimizer_calls.jsonl"
+    calls.parent.mkdir(parents=True)
+    with open(calls, "w", encoding="utf-8") as stream:
+        for task, reply in replies.items():
+            stream.write(json.dumps({"instance_id": task, "arm": "code-memory-only",
+                                     "response": reply}) + "\n")
+    return str(series), str(calls)
+
+
+def replayed(tmp_path, calls_of=None, files=None, out="out"):
+    """The report, from the script's own entry point."""
+    series, calls = recorded_series(tmp_path, calls_of, files)
+    return replay.main(["--series", series, "--calls", calls, "--out", str(tmp_path / out)])
+
+
+def test_a_task_line_states_the_declaration_its_capture_attested(tmp_path):
+    """The first rung, as the line must show it: the declaration the read-time capture proved,
+    with the file's version at that instant and the proof over the declaration's own tokens.
+
+    Nothing here is re-derived at fold time. The version is the sha256 of the bytes the file
+    holds, which is what ties the declaration to the tree the task ran in.
+    """
+    report = replayed(tmp_path)
+    assert [task["task"] for task in report["tasks"]] == ["calculator-1", "calculator-2"]
+    first = report["tasks"][0]
+    (declared,) = first["capture"]["declarations"]
+    assert declared["path"] == "source.py"
+    assert (declared["symbol"], declared["offset"], declared["lines"]) == ("beta", 9, 4)
+    assert declared["version"] == VERSION
+    assert re.fullmatch(r"[0-9a-f]{64}", declared["proof"])
+    assert first["read"]["results"] == 1 and first["read"]["presented"] == 1
+
+
+def wide_source():
+    """A source whose two declarations cannot both fit one session's digest budget.
+
+    `digest.BUDGET` is 16 000 characters of observations per session, and `_retain` stops at the
+    first unit that would cross it. Each declaration here is a little under 10 000 characters, so
+    the second is dropped -- the fourth case, built from the product's own budget rather than
+    from a patched constant.
+    """
+    def body(number):
+        return "".join(f"    step_{number}_{n} = value + {n}\n" for n in range(320))
+
+    blocks = [("wide", body(1)), ("wider", body(2))]
+    text = SOURCE
+    firsts = {}
+    for name, lines in blocks:
+        firsts[name] = len(text.splitlines()) + 2
+        text += f"\n\ndef {name}(value):\n    \"\"\"A wide declaration.\"\"\"\n" + lines
+    return text, firsts, {name: f"def {name}(value):\n    \"\"\"A wide declaration.\"\"\"\n" + body
+                          for name, body in ((blocks[0][0], blocks[0][1]),
+                                             (blocks[1][0], blocks[1][1]))}
+
+
+def test_one_entry_is_followed_from_admission_to_delivery_on_a_later_mention(tmp_path):
+    """AC3: the entry's identity, from the admission that wrote it to the call that was given it.
+
+    Task 1 prints `beta` and its reply proposes a Code Memory on that observation; task 2 makes an
+    ordinary `grep` that names `beta`. The report follows the SAME entry across the two, states
+    the contract it stands on, the task that admitted it, the later task that was given it, and
+    the mention that earned the delivery. Its identity is the claim and the contract, never the
+    `uuid4` admission minted -- which is what lets the same trace replay to the same document.
+    """
+    report = replayed(tmp_path)
+    first, second = report["tasks"]
+    (entry,) = report["entries"]
+    assert entry["entry"]["claim"] == CLAIM
+    assert entry["entry"]["injection"] == INJECTION
+    (contract,) = entry["entry"]["contract"]
+    assert (contract["path"], contract["symbol"]) == ("source.py", "beta")
+    # The proof's own sha256: the contract the entry stands on, and never the id the stock gave it.
+    assert re.fullmatch(r"[0-9a-f]{64}", contract["version"])
+    assert "id" not in entry["entry"]
+    assert entry["admitted_in"] == "calculator-1"
+    assert [where["task"] for where in entry["delivered_in"]] == ["calculator-2"]
+    assert second["order"] > first["order"]
+    delivery = entry["delivered_in"][0]
+    assert delivery["tool"] == "file_system.bash"
+    # The mention is the gate's own answer, on the same call: the symbol named as a whole name,
+    # stronger than the file it belongs to.
+    assert {"signal": "beta", "path": "source.py", "strength": 3, "kind": "symbol"} in \
+        delivery["mentions"]
+    assert first["admission"]["admitted"] == 1 and second["delivery"]["cards"] == 1
+    assert first["verdict"] == "admitted" and first["stopped_at"] is None
+    assert second["verdict"] == "delivered" and second["stopped_at"] is None
+
+
+def test_the_report_tells_the_four_cases_apart_and_states_each_columns_unit(tmp_path):
+    """The distinction the ticket exists for: a task that read nothing eligible, one whose
+    capture is absent, one whose capture was refused by name, and one whose observation the
+    digest dropped -- four different losses a bare zero makes indistinguishable.
+
+    Each is asserted on its own task of ONE series, because that is how a maintainer reads the
+    report: the same columns, the same units, four different verdicts. The unit of each column is
+    stated once, so `capture.declarations` (declarations), `fold.observations` (observations) and
+    `digest.retained` (digest units) are never read as each other.
+    """
+    source, firsts, texts = wide_source()
+    report = replayed(tmp_path, {
+        "calculator-1": [shell("sed -n '9,12p' source.py", BETA)],
+        "calculator-2": [shell("grep -n 'def beta' source.py", "9:def beta(value):\n")],
+        "calculator-3": [],
+        # `notes.py`, not `source.py`: a call naming the file the first task's entry covers is
+        # given that card, and the case this task is here to show would be masked by a delivery
+        # that worked. Reading another file keeps the two facts separate -- which is the whole
+        # point of reporting `case` beside `verdict`.
+        "calculator-4": [window(8, 4, name="notes.py")],
+        "calculator-5": [shell("sed -n '1,2p' notes.py", "printed by another build\n")],
+        # Another file, so this task's chain is the one being read: a call naming `source.py`
+        # would be given the card the first task earned, and the drop would hide behind a
+        # delivery that worked.
+        "calculator-6": [shell(f"sed -n '{firsts['wide']},+321p' other.py", texts["wide"]),
+                         shell(f"sed -n '{firsts['wider']},+321p' other.py", texts["wider"])],
+    }, files={"calculator-4": ("notes.py", SOURCE),
+              "calculator-5": ("notes.py", SOURCE),
+              "calculator-6": ("other.py", source)})
+    assert report["columns"]["capture.declarations"] == \
+        "one (path, symbol, version) a capture states"
+    assert report["columns"]["fold.observations"] == \
+        "one code observation the fold built from this task's results"
+    # The four cases the ticket names, in the chain's own order: a reader of another series does
+    # not have to read the module to know what a line is allowed to say.
+    assert report["vocabulary"]["cases"] == ["no-eligible-read", "capture-absent-or-lost",
+                                             "capture-refused", "observation-dropped-from-digest"]
+    assert report["columns"]["digest.retained"] == \
+        "one digest unit (one declaration) the session's budget kept"
+    lines = {task["task"]: task for task in report["tasks"]}
+    assert lines["calculator-3"]["case"] == "no-eligible-read"
+    assert lines["calculator-3"]["stopped_at"] == "read"
+    assert lines["calculator-4"]["case"] == "capture-absent-or-lost"
+    assert lines["calculator-4"]["stopped_at"] == "capture"
+    # A window and a printed result are two ways to have shown code: the report says which, since
+    # a window is evidence only through a capture and a printed result is evidence without one.
+    assert (lines["calculator-4"]["read"]["reader"],
+            lines["calculator-4"]["read"]["presented"]) == (1, 1)
+    assert lines["calculator-5"]["read"]["reader"] == 0
+    assert "read reader answers for" in lines["calculator-4"]["reason"]
+    assert lines["calculator-5"]["case"] == "capture-refused"
+    assert lines["calculator-5"]["reason"] == "text-not-in-file"
+    assert lines["calculator-6"]["fold"]["observations"] == 2
+    assert lines["calculator-6"]["digest"]["retained"] == 1
+    assert lines["calculator-6"]["case"] == "observation-dropped-from-digest"
+    assert lines["calculator-6"]["stopped_at"] == "admission"
+    # The one sentence a maintainer reads names both facts of that line: admission refused, and
+    # the evidence the budget had already taken away before it.
+    assert "1 of 2 consolidated observation(s) never reached it" in \
+        lines["calculator-6"]["reason"]
+    # The two facts a task can carry at once: the first task's own chain continued (its entry
+    # was given to the second), and the second's own capture was refused while it delivered.
+    assert lines["calculator-1"]["verdict"] == "admitted"
+    assert lines["calculator-1"]["stopped_at"] is None
+    assert lines["calculator-2"]["verdict"] == "delivered"
+    assert lines["calculator-2"]["case"] == "capture-refused"
+
+
+BETA_HEAD = ("def beta(value):\n"
+             "    \"\"\"Second, and the one this chain learns.\"\"\"\n")
+
+BETA_TAIL = ("    total = value * 2\n"
+             "    return total")
+
+
+def test_one_observation_assembled_from_two_results_of_one_session(tmp_path):
+    """AC1's third clause: where the traces establish it, the line shows the observations a
+    session's results were assembled into.
+
+    Two shell results each printed part of `beta`; together they cover all of it, so the fold
+    makes ONE observation from two fragments, and the digest's own record of that observation
+    names the ranges it came from. This is not a diagnostic curiosity: it is the evidence the
+    entry is admitted on and the later task is given, which the last two assertions state.
+    """
+    report = replayed(tmp_path, {
+        "calculator-1": [shell("sed -n '9,10p' source.py", BETA_HEAD),
+                         shell("sed -n '11,12p' source.py", BETA_TAIL)],
+        "calculator-2": [shell("grep -n 'def beta' source.py", "9:def beta(value):\n")],
+    })
+    first = report["tasks"][0]
+    assert (first["fold"]["observations"], first["fold"]["whole"],
+            first["fold"]["assembled"]) == (1, 0, 1)
+    (assembled,) = first["fold"]["assembled_declarations"]
+    assert assembled["symbols"] == ["beta"]
+    assert assembled["reads"] == [{"offset": 9, "lines": 2}, {"offset": 11, "lines": 2}]
+    assert assembled["refs"] == ["calculator-1#attempt1/0.0"]
+    assert first["admission"]["admitted"] == 1
+    assert report["tasks"][1]["delivery"]["cards"] == 1
+
+
+def test_a_rung_the_traces_cannot_decide_is_marked_not_established(tmp_path):
+    """AC2's other half: what the trace cannot decide is N/A, never a zero.
+
+    Two different N/A's. The first is permanent: how many windows were weighed as pieces is
+    recorded by `observation._recovered`, which the harness's fold never asks for, so the report
+    says so instead of recomputing the lane its own way. The second is per task: a recording whose
+    session names a checkout it did not run in is refused by the fold, so no observation was ever
+    built -- and `None` with the reason beats a 0 that reads as a fold which found nothing.
+    """
+    series, calls = recorded_series(tmp_path, {
+        "calculator-1": [shell("sed -n '9,12p' source.py", BETA)],
+        "calculator-2": [shell("grep -n 'def beta' source.py", "9:def beta(value):\n")],
+    })
+    # Rewrite the second task's session so its recorded origin is not the tree it ran in: the
+    # stage refuses to fold an attribution it cannot establish (ADR-0008).
+    session = os.path.join(series, sorted(os.listdir(series))[1], "vibe-home", "logs",
+                           "session", "unified")
+    (sid,) = os.listdir(session)
+    meta = os.path.join(session, sid, "meta.json")
+    with open(meta, encoding="utf-8") as stream:
+        document = json.load(stream)
+    document["origin_directory"] = os.path.join(str(tmp_path), "another-checkout")
+    with open(meta, "w", encoding="utf-8") as stream:
+        json.dump(document, stream)
+    report = replay.main(["--series", series, "--calls", calls,
+                          "--out", str(tmp_path / "out")])
+    first, second = report["tasks"]
+    assert "_recovered" in report["not_established"]["fold.fragments"]
+    assert second["verdict"] == "refused-to-fold"
+    assert second["stopped_at"] == "fold"
+    assert "does not match" in second["reason"]
+    assert second["fold"]["observations"] is None
+    assert "fold.observations" in second["not_established"]
+    assert any(f"N/A {second['task']} fold.observations" in line
+               for line in replay.render(report))
+
+
+def test_replaying_one_trace_twice_writes_the_same_bytes_with_no_model_call(tmp_path):
+    """AC4: the report is a function of the trace, and nothing else -- no clock, no minted id, no
+    model.
+
+    The two runs write different output directories from the same trace, and the bytes are
+    identical: an entry is identified by its claim and its contracts, never by the `uuid4` that
+    admission minted for it, and no temporary path reaches the document. The proposer is the
+    run's own log and nothing else, so `paid_model_calls` is 0 and every tick is answered from
+    the record.
+    """
+    series, calls = recorded_series(tmp_path)
+    first = replay.main(["--series", series, "--calls", calls, "--out", str(tmp_path / "a")])
+    second = replay.main(["--series", series, "--calls", calls, "--out", str(tmp_path / "b")])
+    assert (tmp_path / "a" / "report.json").read_bytes() == \
+        (tmp_path / "b" / "report.json").read_bytes()
+    assert first["tasks"] == second["tasks"]
+    assert first["proposer"] == {"ticks": 2, "answered_from_record": 2, "paid_model_calls": 0}
+    assert second["proposer"]["paid_model_calls"] == 0
+
+
+def test_a_tick_the_log_has_no_reply_for_fails_on_the_row_instead_of_calling_a_model(tmp_path):
+    """The other half of AC4: there is no path from this replay to a paid call.
+
+    The proposer is the run's own log, so a task whose reply the log lacks raises inside the
+    product's tick -- which records it on the row (`proposer_failure`, the #170 fingerprint)
+    rather than proposing nothing. The line then says admission refused and why, and the report
+    still spent nothing.
+    """
+    series, calls = recorded_series(tmp_path)
+    lines = [json.loads(line) for line in open(calls, encoding="utf-8") if line.strip()]
+    with open(calls, "w", encoding="utf-8") as stream:
+        stream.write(json.dumps(lines[0]) + "\n")
+    report = replay.main(["--series", series, "--calls", calls,
+                          "--out", str(tmp_path / "out")])
+    second = report["tasks"][1]
+    assert second["verdict"] == "delivered"      # it was given the first task's card
+    assert second["admission"]["proposer_failure"].startswith("LookupError")
+    assert report["proposer"]["paid_model_calls"] == 0
+    assert report["proposer"]["answered_from_record"] == 1
+
+
+def test_a_fold_that_made_no_tick_says_so_instead_of_claiming_a_refusal(tmp_path):
+    """The cadence the paid series runs at, on a trace too short to reach it.
+
+    The product ticks when `now - last_propose` reaches the cadence, and `last_propose` starts at
+    -1: at cadence 3 a two-task trace ticks once, at cadence 4 it never does. On such a trace
+    "nothing was admitted" would be a false reason -- the proposer was never asked -- so the line
+    says the tick did not happen, and `delivery.injectable` says there was nothing to deliver.
+    """
+    series, calls = recorded_series(tmp_path)
+    report = replay.main(["--series", series, "--calls", calls, "--propose-every", "4",
+                          "--out", str(tmp_path / "out")])
+    assert report["propose_every"] == 4
+    assert report["proposer"] == {"ticks": 0, "answered_from_record": 0, "paid_model_calls": 0}
+    first, second = report["tasks"]
+    for line in report["tasks"]:
+        assert line["admission"]["ticked"] is False
+        assert line["delivery"]["injectable"] == 0 and line["delivery"]["cards"] == 0
+    # The first task's evidence reached the digest and only the proposer was missing.
+    assert first["verdict"] == "no-proposer-tick"
+    assert first["stopped_at"] == "admission"
+    assert "did not reach the cadence it replayed at (4)" in first["reason"]
+    # The second task's own capture was refused, so ITS chain ended there: the missing tick is on
+    # its line too, but it is not what stopped that task.
+    assert second["case"] == "capture-refused" and second["stopped_at"] == "capture"
+    # At the cadence the paid series actually runs the same trace DOES tick, once: the arithmetic
+    # is the product's, not this script's.
+    again = replay.main(["--series", series, "--calls", calls, "--propose-every", "3",
+                         "--out", str(tmp_path / "third")])
+    assert again["proposer"]["ticks"] == 1
