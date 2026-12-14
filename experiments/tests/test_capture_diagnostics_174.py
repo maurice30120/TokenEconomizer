@@ -11,7 +11,9 @@ all read the same, and the report had to be written by hand from a grab-bag of s
 The row now carries `knowledge -> capture`: the observations the lane proved (whole and assembled
 apart, since a declaration read in pieces is the same evidence as one read whole), the refusals by
 the product's own reason, the one state that says WHICH of those cases the task is, and the limits
-of the counters it was read from. It is deliberately separate from `knowledge -> ledger` (what
+of the counters it was read from. Its other half is `knowledge -> delivery` (same ticket): what the
+task's CALLS were given, by case -- `delivered`, `no-mention`, `nothing-injectable`,
+`allowance-spent`, `unattributable`, and N/A when no call reached the relay at all. It is deliberately separate from `knowledge -> ledger` (what
 admission did) and from `cards_injected` (what delivery did after a mention): a capture that folded
 into an observation is evidence, never a delivery, and the two are read apart.
 

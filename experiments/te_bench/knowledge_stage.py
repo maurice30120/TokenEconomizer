@@ -629,7 +629,9 @@ class KnowledgeStage(Stage):
         digest kept of them.
 
         `recovery` is the additive lane's own record (`observation._recovered`) and is absent when
-        the lane attempted nothing at all; `measures` is `session_unit`'s retention report. The
+        the lane attempted nothing at all; `measures` is this benchmark's report of the same fold
+        (`te_bench.knowledge_measures`): the product's retention figures plus the declarations the
+        fold stated, which the product does not state (#121/#152). The
         two kinds of observation are counted apart -- one window covered a declaration, or several
         of one version covered it between them -- so neither can hide behind the other.
         """

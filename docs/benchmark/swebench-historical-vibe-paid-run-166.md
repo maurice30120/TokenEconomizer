@@ -203,10 +203,13 @@ measurement has to observe, per task, in this order:
 4. **retention** — `knowledge.capture.digest.retained` > 0, so the unit reached the digest at all
    (the per-session budget is 16 000 characters and a session that retains nothing can prove
    nothing).
-5. **a delivery after a mention** — `knowledge.ledger.per_task.cards` and `injected_tokens`, read
-   apart from the four above. It needs a LATER call in the series that names the covered file or
-   symbol: this run had none, and the next series had six admitted cards whose file no later task
-   named. A series of ten tasks may simply have no mention, and that is not an effect of zero.
+5. **a delivery after a mention** — `knowledge.delivery.state` (#174) with
+   `knowledge.ledger.per_task.cards` and `injected_tokens`, read apart from the four above. It needs
+   a LATER call in the series that names the covered file or symbol: this run had none, and the next
+   series had six admitted cards whose file no later task named. A series of ten tasks may simply
+   have no mention, and that is not an effect of zero. `delivery` names WHICH case a task is —
+   `delivered`, `no-mention`, `nothing-injectable`, `allowance-spent`, `unattributable`, or `n/a`
+   when no call reached the relay at all — because the three silences were previously one zero.
 6. **the version the card was read on** — a read-time proof verifies against the bytes the read
    returned, so the trees have to be kept (`TE_KEEP_WORKSPACES=1`) and `stale-proof` counts read as
    what they are.
@@ -281,3 +284,41 @@ carry their own streams with the reason beside each `!` line, and the one commit
 `qualification-159` pair. Everything quoted above is either a figure already on this page, an
 attested counter of the issues it cites, or a figure the
 [#190 page](readtime-captures-190/README.md) publishes with its own provenance and limits.
+
+## The chain, proven through the lane rather than around it (#174)
+
+The two attempts above are a matcher probe and a hand-written candidate on a captured checkout. What
+neither of them did was go through the HISTORICAL VIBE LANE itself, which is what a series on this
+lane actually uses. That is now the shape of the proof
+(`experiments/tests/test_delivery_174.py`), and it is still not a measurement of effect:
+
+- the lane's entry point builds the runner (`te_harness.vibe_swebench:make_runner`);
+- the relay is the one that lane registers — a TCP `KnowledgeChannel` in the Vibe home's
+  `hooks.toml`, `type = "post_tool"`, with a command string that this test executes as the CLI
+  would, payload on stdin, block on stdout;
+- the block is produced at the instant the result is presented (`capture.record`), folded by the
+  product, admitted on a symbol by a HAND-WRITTEN candidate, and delivered on a LATER task's
+  ordinary `grep`. The admitted entry's own id and its own text are what come back; a second
+  candidate is refused by name (`symbol-not-observed`) and never delivered;
+- no container, no CLI, no model call, and the stock starts EMPTY.
+
+What it establishes is that the delivery half of the chain is wired on the lane this run used, and
+that the earlier failure was "nothing admitted", not "nothing deliverable". What it does not
+establish is unchanged: a proposer's quality, a saving, or an effect.
+
+## The development window this run's successor uses (#174)
+
+The next series on this lane is frozen before any paid call: `pydata/xarray` positions 12 to 21 of
+the TE manifest, in that order, two paired arms (`baseline`, `knowledge-only`), seed 0, protocol
+`historical-no-plugin`, one conversation per task without retry, cadence five with no forced first
+cycle, and each arm in its own cell from an EMPTY stock
+(`experiments/te_harness/development_window.py`). It runs in `--development`, so its rows are filed
+under `<arm>--development` with `qualification=development` and no aggregate can hold them as a
+campaign row; its preflight asks `docker image inspect` (which never pulls) and writes nothing under
+the state root, which is what `four_arm_qualification.main`'s #184 note now guarantees. The window
+is checked against the manifest by name: a substituted task and a reordered window are different
+refusals, because a series whose later task is not later measures nothing.
+
+None of this touches the −19.4 %: it is a different corpus, a different lane arm and a development
+run. What a series on this window could show is whether an entry admitted from one task's read is
+delivered on a later one — the evidence chain above, per task, which this run had no way to state.
