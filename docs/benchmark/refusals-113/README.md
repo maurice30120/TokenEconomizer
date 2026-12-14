@@ -1,4 +1,4 @@
-# Paquet d'étude — refus de Knowledge, seeds 1 et 2 (#113)
+# Paquet d'étude — refus de Code Memory, seeds 1 et 2 (#113)
 
 Tout ce qui est nécessaire pour comprendre, vérifier et rejouer le diagnostic des refus de la suite
 de #107. Établi le 2026-12-08, base `integration/96-vibe-stabilization` @ `52733a9`.
@@ -61,7 +61,7 @@ cd docs/benchmark/refusals-113
 "$R/.venv/bin/python" build_debrief.py          # régénère les fichiers de données
 
 # contrôle gratuit : la seed 0 a gardé son journal, le rejeu doit reproduire ses 9 refus
-"$R/.venv/bin/python" "$R/experiments/scripts/diagnose_knowledge_refusals.py" \
+"$R/.venv/bin/python" "$R/experiments/scripts/diagnose_code_memory_refusals.py" \
   --series ~/te_data/results/vibe_webbench_deepseekv41flash1017/knowledge-only/expressjs_s0 \
   --calls ~/te_data/results/logs/optimizer_calls.jsonl --out /tmp/s0
 ```
