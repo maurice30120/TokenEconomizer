@@ -97,8 +97,14 @@ def resolve_api_key(binary):
                        "before launching. The benchmark never writes credentials to disk.")
 
 
-def write_config(home, model):
-    """Only the benchmark's configuration. Credentials stay in the environment."""
+def write_config(home, model, base_url=None):
+    """Only the benchmark's configuration. Credentials stay in the environment.
+
+    `base_url` names the endpoint THIS config should route to, when it is not the one the host
+    processes use. One lane can need both: the task container reads a scripted provider by its
+    container-network name while the mechanisms call the same provider on loopback (#159), and
+    one global value cannot be both. Unset, it is `api_base()` -- the host answer.
+    """
     home = Path(home)
     home.mkdir(parents=True, exist_ok=True)
     rates = api_pricing.MISTRAL_RATES[model]
@@ -108,7 +114,7 @@ def write_config(home, model):
         'disabled_plugins = ["*"]\n'
         '[session_logging]\ngenerate_titles = false\n'
         '[[providers]]\nname = "te-mistral"\n'
-        f'api_base = "{api_base()}"\napi_key_env_var = "MISTRAL_API_KEY"\n'
+        f'api_base = "{base_url or api_base()}"\napi_key_env_var = "MISTRAL_API_KEY"\n'
         'api_style = "openai"\nbackend = "mistral"\npreserve_api_base = true\n'
         f'[[models]]\nname = {json.dumps(model)}\nalias = {json.dumps(model)}\n'
         'provider = "te-mistral"\n'
