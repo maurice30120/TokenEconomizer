@@ -41,6 +41,11 @@ _ISSUES = (138, 172, 173, 189, 190)
 
 _LINK = re.compile(r"\]\(([^)\s]+)\)")
 
+# A home directory in a committed command is one operator's tree written into everybody's: the
+# command is meant to be run from wherever a reader checked the repository out (`<this checkout>`,
+# as `te_harness.window_preflight.launch_plan` spells it), and it names a person besides.
+_HOME_PATH = re.compile(r"/(?:Users|home|private)/[\w.-]+")
+
 
 @pytest.fixture(autouse=True)
 def _anchored():
@@ -104,3 +109,11 @@ def test_every_relative_link_the_page_carries_resolves():
         if not os.path.exists(path):
             broken.append(target)
     assert broken == []
+
+
+def test_the_reproduction_command_names_no_home_directory():
+    """The one command a reader copies may not carry somebody's home path or a username in it."""
+    assert _HOME_PATH.findall(_page()) == []
+def test_the_reproduction_command_names_no_home_directory():
+    """The one command a reader copies may not carry somebody's home path or a username in it."""
+    assert _HOME_PATH.findall(_page()) == []
