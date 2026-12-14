@@ -173,7 +173,7 @@ def test_a_duplicate_comment_is_one_entry_with_its_occurrences(tmp_path):
     assert row["current"]["comments"] == 1                # one entry, not two
     assert row["current"]["comment_occurrences"] == 2
     assert row["current"]["comment_refs"] == ["s0/0.0", "s0/0.1"]
-    assert row["independent"][10]["comment_occurrences"] == 1   # only the first fits the cap
+    assert row["independent"][10]["comment_occurrences"] == 2   # identical text costs once
 
 
 def test_a_comment_about_no_retained_observation_is_left_out(tmp_path):
@@ -254,3 +254,51 @@ def test_a_measurement_of_no_comment_is_na_never_zero():
     assert measure["length"]["median"] is None and measure["length"]["p95"] is None
     assert measure["per_session"]["max"] == 0          # measured: the sessions exist, and hold none
     assert budget.proposed_cap(measure) is None        # a cap cannot be proposed from nothing
+
+
+def test_replayed_windows_distinguish_recovered_and_stale_proofs(tmp_path):
+    import replay_digest_variants as corpus
+    before = "def f():\n    return 1\n"
+    lines = corpus.materialise({"cycles": [
+        {"name": "first", "sessions": [{"id": "s0", "reads": [
+            {"path": "old.py", "content": before},
+            {"path": "new.py", "content": before, "comment": "x" * 16_000}]}]},
+        {"name": "next", "sessions": [{"id": "s1", "reads": [
+            {"path": "other.py", "content": before, "comment": "y" * 5_000}]}]}
+    ]}, tmp_path)
+    (tmp_path / "repo/old.py").write_text("def f():\n    return 2\n")
+    report = budget.compare_windows(lines, "claude", every=1)
+    first, next_cycle = report["cycles"]
+    assert first["current"]["proofs"] == {"stale-proof": 1}
+    recovered = first["code-first"]
+    assert recovered["proofs"] == {"stale-proof": 1, "valid": 1}
+    assert recovered["gained"]["refs"] == ["s0/0.1"]
+    assert recovered["prompt_chars"] > first["current"]["prompt_chars"]
+    assert next_cycle["4000"]["lost"]["relations"] == 1
+    assert next_cycle["8000"]["lost"]["relations"] == 0
+    assert report["measurement"]["deduplicated_per_session"]["median"] == 5000
+
+
+def test_comment_diagnostic_preserves_cadence_and_per_session_allowances(tmp_path):
+    import replay_digest_variants as corpus
+    lines = corpus.materialise({"cycles": [
+        {"name": str(n), "sessions": [{"id": f"s{n}", "reads": [
+            {"path": "f.py", "content": "def f(): pass\n", "comment": "same"}]}]}
+        for n in range(10)]}, tmp_path)
+    report = budget.compare_windows(lines, "claude", every=5)
+    assert [row["task"] for row in report["cycles"]] == ["4", "9"]
+    assert report["cycles"][1]["4000"]["kept"] == {
+        "observations": 1, "refs": 8, "comments": 1, "relations": 8}
+    assert report["measurement"]["deduplicated_per_session"]["median"] == 4
+
+
+def test_historical_export_with_empty_capture_index_is_not_a_zero_gain(tmp_path):
+    import pytest
+    transcript = tmp_path / "session.jsonl"
+    transcript.write_text("")
+    (tmp_path / "index.json").write_text('{"captures":[]}')
+    lines = [{"task": "missing", "run_dir": str(tmp_path), "attempts": [
+        {"id": "s0", "root": str(tmp_path), "transcript": transcript.name,
+         "captures": str(tmp_path)}]}]
+    with pytest.raises(ValueError, match="missing captures"):
+        budget.compare_windows(lines, "vibe", every=1)
