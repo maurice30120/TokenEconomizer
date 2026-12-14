@@ -53,7 +53,7 @@ directement — et c'est `session["units"]`, jamais `_shown`, que ce rejeu inter
 | --- | --- |
 | A | chronologie, c'est-à-dire le `_retain` du produit : le contrôle, jamais une réécriture |
 | B | récurrence seule (lectures et sessions par `(chemin, version)`, les compteurs du produit) |
-| C | groupes : ce qu'**une** Knowledge Comment a joint, entier et contigu |
+| C | groupes : ce qu'**un** Code Memory Comment a joint, entier et contigu |
 | D | signaux de compréhension : lecture complète, lecture partielle recoupée, commentaire présent |
 | E | nouveauté : le code qu'une proposition antérieure a déjà montré passe en dernier, jamais exclu |
 | F | les quatre combinés, rangs moyens, aucune lecture de l'ordre de lecture comme cinquième vote |
@@ -346,7 +346,7 @@ Le document écrit alors ne contient **aucun** chiffre A–G : `cycles: []`, `to
 28 tentatives attestées, 0 transcription présente, 28 manquantes, 0 racine présente, 28 manquantes.
 Ces 28 tentatives sont celles du run `replay-20261206` (21 tâches, 4 ticks de proposeur,
 0 candidat) ; le corpus est mono-fichier et **explicitement non représentatif** de la valeur de
-Knowledge ([`vibe-20261206/README.md`](../vibe-20261206/README.md)).
+Code Memory ([`vibe-20261206/README.md`](../vibe-20261206/README.md)).
 
 Aucun chiffre A–G de cette page ne porte donc sur un dépôt réel : la seule chose que le corpus
 attesté établit ici est son absence.
@@ -361,7 +361,7 @@ qualification #136.
 
 | quoi | valeur proposée | base |
 | --- | --- | --- |
-| bras | `knowledge-only` | les quatre bras de [`../README.md`](../README.md) ; c'est le seul qui remplit un digest |
+| bras | `code-memory-only` | les quatre bras de [`../README.md`](../README.md) ; c'est le seul qui remplit un digest |
 | dépôts | `django` (40 tâches) et `sphinx` (44 tâches) | les deux plus gros groupes des **277** tâches figées ([`te-workload-136`](../te-workload-136/README.md)) |
 | Series | **2** — un dépôt, un bras, seed 0, un ordre figé | [Benchmark Series](../../../GLOSSARY.md) |
 | tâches | **84** (40 + 44) | ci-dessus |
@@ -388,16 +388,16 @@ n'ayant besoin que de traces gardées, pas de quatre bras.
 | 3. A–G sur les mêmes entrées, fenêtre et plafond identiques, sélection seulement en cas de dépassement | satisfait sur ces cinq cycles | 15 sessions vérifiées, 0 divergente ; contrôle identique au produit sur 0 cycle près ; fenêtre 8 et plafond 16 000 par session ; les cycles 0, 1 et **4** ne perdent rien à la rétention, et le cycle 4 fait déborder la **fenêtre**, identique sous les sept variantes ([mesure](#quand-la-fenêtre-déborde-lautre-sélection)) |
 | 4. Par variante et par cycle : observations, refs et symboles retenus, perdus et récupérés, volume d'extraits et volume de prompt **réellement rendu** | satisfait, avec la réserve du volume | tableaux ci-dessus, 35 lignes ; le volume est le rendu **du digest**, pas un prompt de tick payant (voir les limites) |
 | 5. Bilan démarrage à froid / cycles ultérieurs et comparaison F contre G | satisfait sur ces cinq cycles | sections dédiées ; 1 cycle sur 5 où F et G retiennent des refs différentes |
-| 6. Les cas limites de la spec couverts par des fixtures de sessions courtes | satisfait | sept cas déclarés dans la fixture (démarrage à froid, sessions courtes, cycle sans perte, session qui sature le plafond, groupe joint par une Knowledge Comment, cycle à deux sessions, cycle dont les sessions font déborder la fenêtre) ; 21 tests |
+| 6. Les cas limites de la spec couverts par des fixtures de sessions courtes | satisfait | sept cas déclarés dans la fixture (démarrage à froid, sessions courtes, cycle sans perte, session qui sature le plafond, groupe joint par un Code Memory Comment, cycle à deux sessions, cycle dont les sessions font déborder la fenêtre) ; 21 tests |
 | 7. Aucune variante ne rend citable une preuve écartée ou périmée, vérifié par des tests | satisfait sur ce corpus | tableau du garde : 0 ref écarté résoluble, 0 résolution au-delà du matériel complet, 0 périmée ; `test_no_variant_makes_a_dropped_ref_citable`, `test_no_variant_resolves_a_symbol_the_digest_would_not`, `test_a_stale_proof_stays_unadmittable_under_every_variant` |
 | 8. Le rapport se termine par une recommandation motivée et le coût de calcul et de stockage de chaque variante | **non satisfait** | **aucune recommandation** : elle demanderait un corpus représentatif, et la décision appartient à #131 ; les coûts sont donnés en caractères (stockage = extraits, calcul = prompt rendu) et **aucun dollar par variante n'existe**, faute de run payant |
-| surveillance de la saturation du digest (décision du 8 décembre) | **partiellement satisfait** | mesurés : volume avant/après rétention par cycle, plafond et session saturée (cycle 2), preuves écartées encore valides dans le checkout du cycle (2 sur 2 sous chaque variante, soit 100 %). **non mesurés** : nombre et part de sessions saturées, répartition des caractères entre code, chemins, refs et commentaires, concentration par fichier et part du plus gros fichier — l'instrument en est `experiments/scripts/diagnose_knowledge_stock.py` (#111), et cette page ne les invente pas |
+| surveillance de la saturation du digest (décision du 8 décembre) | **partiellement satisfait** | mesurés : volume avant/après rétention par cycle, plafond et session saturée (cycle 2), preuves écartées encore valides dans le checkout du cycle (2 sur 2 sous chaque variante, soit 100 %). **non mesurés** : nombre et part de sessions saturées, répartition des caractères entre code, chemins, refs et commentaires, concentration par fichier et part du plus gros fichier — l'instrument en est `experiments/scripts/diagnose_code_memory_stock.py` (#111), et cette page ne les invente pas |
 | question ouverte : granularité des preuves | nommée, non tranchée | `_entry` n'émet pas de liste de symboles pour une lecture complète ; c'est exactement ce qui bloque I (`recoverable_extract_chars: null`). La mesure par cycle, dépôt et langage que la question demande relève de #136 |
 
 ## Limites de lecture
 
 - **Le volume de prompt publié est le rendu du digest, et rien de plus.** Le fold ne lance aucun
-  proposeur : il n'admet rien, donc le catalogue de Knowledge est vide
+  proposeur : il n'admet rien, donc le catalogue de Code Memory est vide
   (`prompt_volume.catalogue_entries: 0`) et le document le déclare. Les 31 089 caractères de A sont
   ce que le digest coûte, jamais ce qu'un tick payant a envoyé, et jamais une économie.
 - **Aucune cadence de tick n'est modélisée.** Chaque cycle est rendu, quatre fois, alors qu'un

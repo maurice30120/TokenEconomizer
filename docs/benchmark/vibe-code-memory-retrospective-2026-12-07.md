@@ -1,4 +1,4 @@
-# Rétrospective des essais Knowledge sur Vibe
+# Rétrospective des essais Code Memory sur Vibe
 
 7 décembre 2026 · Vibe 3.2.1, DeepSeek V4.1 Flash · TokenEconomizer `8f8aa3b`
 
@@ -7,7 +7,7 @@
 Dans les trois paires où des cartes ont été livrées (T2, T3 et T5), Vibe a lu les mêmes
 fichiers dans les deux bras. Les prompts imposaient ces lectures. Le bilan en tokens
 des sessions principales monte légèrement, avant même le coût de création des cartes.
-Le bras Knowledge est passé en second et a reçu davantage de tokens depuis le cache.
+Le bras Code Memory est passé en second et a reçu davantage de tokens depuis le cache.
 Cela rend son coût API estimé plus bas sur ces paires et empêche d'attribuer cet écart
 aux cartes.
 
@@ -19,8 +19,8 @@ laissaient peu de place à ces économies. L'essai Pi cité dans l'ADR 0002 avai
 la livraison après l'appel parmi les variantes d'injection comparées. Le cas où nous
 avons déjà vu du travail évité mérite d'être reproduit avec le même agent, la même tâche
 et le même stock si ces éléments sont encore disponibles.
-[Livraison](../../tokeneconomizer/knowledge/README.md#when-knowledge-is-injected) ·
-[Essai Pi](../adr/0002-knowledge-only-where-a-mention-names-it.md)
+[Livraison](../../tokeneconomizer/code_memory/README.md#when-code-memory-is-injected) ·
+[Essai Pi](../adr/0002-code-memory-only-where-a-mention-names-it.md)
 
 ## Priorités pour obtenir un gain
 
@@ -33,23 +33,23 @@ et le même stock si ces éléments sont encore disponibles.
    Le premier résultat doit réussir et nommer le fichier dans les deux bras. Vibe exige
    une lecture complète pour **apprendre** une carte. Une lecture courte peut déclencher
    la **livraison** d'une carte déjà prouvée.
-   [Lecture Vibe](../../tokeneconomizer/knowledge/observation.py) ·
-   [Déclencheur](../../tokeneconomizer/knowledge/mentions.py)
+   [Lecture Vibe](../../tokeneconomizer/code_memory/observation.py) ·
+   [Déclencheur](../../tokeneconomizer/code_memory/mentions.py)
 
 2. **Apprendre des relations qui donnent la suite du parcours.** Les huit cartes ont des
    preuves valides dans le checkout inspecté. Chaque carte reste dans un seul fichier et
-   celles sur `Knowledge.named` et `Knowledge.nameable` répètent en partie la même règle.
+   celles sur `CodeMemory.named` et `CodeMemory.nameable` répètent en partie la même règle.
    Une preuve valide ancre la carte dans le code cité. Pour rapporter des tokens, la phrase
    injectée doit répondre à une question probable ou dire où regarder ensuite. Exemple
-   à essayer demain avec les preuves de chaque source utilisée : « `fold_knowledge`
+   à essayer demain avec les preuves de chaque source utilisée : « `fold_code_memory`
    transmet les racines attestées. Pour Vibe, `_vibe_reads` utilise `Scope.origin` avant
    de construire la preuve. Un chemin réel hors de ces racines ou dans un checkout
    imbriqué non attesté ne produit pas de preuve. » Une lecture courte de `fold.py`
    peut alors suffire à orienter le diagnostic. Comparer cette carte à une carte actuelle
    sur la même tâche et vérifier quelles lectures elle remplace.
-   [Inventaire](../KNOWLEDGE_INVENTORY.md) ·
-   [Pliage](../../tokeneconomizer/knowledge/fold.py) ·
-   [Racines attestées](../../tokeneconomizer/knowledge/provenance.py)
+   [Inventaire](../CODE_MEMORY_INVENTORY.md) ·
+   [Pliage](../../tokeneconomizer/code_memory/fold.py) ·
+   [Racines attestées](../../tokeneconomizer/code_memory/provenance.py)
 
 3. **Réduire le coût de création après avoir vu un gain à la réutilisation.** Les appels
    du proposeur se paient aussi lorsqu'ils n'admettent rien. Si le stock chaud fait
@@ -73,7 +73,7 @@ et le même stock si ces éléments sont encore disponibles.
    y compris les appels du proposeur. `cost_usd` à zéro dans Vibe ne permet pas de
    suivre une dépense API. [Harnais](../../plugin/vibe/README.md)
 
-2. **Comparer des sessions fraîches avec et sans livraison.** Pour le bras Knowledge,
+2. **Comparer des sessions fraîches avec et sans livraison.** Pour le bras Code Memory,
    restaurer une copie du même stock prouvé avant chaque essai et couper les appels du
    proposeur avec `TE_VIBE_SIDECALL=0`. Isoler l'état des deux bras avec
    `TOKENECONOMIZER_HOME`. Alterner l'ordre A/B et B/A pour réduire le biais de cache
@@ -104,8 +104,8 @@ contrôle par une mesure après consolidation et avant `_retain`. Faire passer d
 hors ligne dans le rapport : une session qui tient et une qui perd une observation. Pour
 le rejeu d'admission Web-Bench, garder les racines originales avec `TE_KEEP_WORKSPACES=1`.
 [Rapport du rejeu](https://github.com/maurice30120/TokenEconomizer/commit/56355a6) ·
-[Coupe du digest](../../tokeneconomizer/knowledge/digest.py) ·
-[Conservation des racines](../../experiments/README.md#knowledge-on-the-historical-benchmark-ticket-29)
+[Coupe du digest](../../tokeneconomizer/code_memory/digest.py) ·
+[Conservation des racines](../../experiments/README.md)
 
 Les exports locaux de l'essai sont dans `te-vibe-rough-20261207/` sous le dossier
 temporaire. Pour T2, T3 et T5 après livraison, les contrôles sont `baseline/t2-low`,
