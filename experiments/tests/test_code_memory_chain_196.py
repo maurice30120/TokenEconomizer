@@ -22,6 +22,7 @@ import http.client
 import json
 import os
 import re
+import shutil
 import socket
 import sys
 import urllib.request
@@ -299,6 +300,12 @@ def test_the_report_tells_the_four_cases_apart_and_states_each_columns_unit(tmp_
     assert "read reader answers for" in lines["calculator-4"]["reason"]
     assert lines["calculator-5"]["case"] == "capture-refused"
     assert lines["calculator-5"]["reason"] == "text-not-in-file"
+    # `reason` carries three kinds of string, and the line says whose each one is: a refusal the
+    # PRODUCT recorded (`text-not-in-file`), the harness stage's own row sentence, or a sentence
+    # this report writes out of the columns. A reader cannot tell them apart from the text alone.
+    assert lines["calculator-5"]["reason_source"] == "product"
+    assert lines["calculator-4"]["reason_source"] == "report"
+    assert lines["calculator-3"]["reason_source"] == "report"
     # The lane's refusal is on the row by name, so the report publishes it by name rather than
     # leaving the reader to infer it from a zero (`fold.fragments` was N/A before this).
     assert lines["calculator-5"]["recovery"]["refused"] == {"text-not-in-file": 1}
@@ -358,6 +365,85 @@ def test_one_observation_assembled_from_two_results_of_one_session(tmp_path):
     assert assembled["refs"] == ["calculator-1#attempt1/0.0"]
     assert first["admission"]["admitted"] == 1
     assert report["tasks"][1]["delivery"]["cards"] == 1
+
+
+def test_a_capture_store_lost_before_the_fold_is_not_a_capture_never_taken(tmp_path, monkeypatch):
+    """The fourth case's two shapes, on one series: absent, and lost.
+
+    `CodeMemoryStage.attest_attempt` creates the capture directory before the agent runs, so at
+    fold time a missing directory is a store the WIRING lost, not one the hook never wrote. The
+    product cannot see the difference -- `_recovered` finds no captures either way -- but the
+    harness stage can, and says so on the row (`skipped: capture-lost: attempt 1's captures are
+    gone from ...`). The report keeps the case (the evidence existed and did not survive), and
+    puts the difference in `reason`, whose `reason_source` is the harness, not the product.
+    """
+    series, calls = recorded_series(tmp_path, {
+        # A window nobody captured: the absent shape.
+        "calculator-1": [window(8, 4)],
+        # A declaration the hook DID capture, whose store is deleted before the fold.
+        "calculator-2": [shell("sed -n '9,12p' source.py", BETA)],
+    })
+    original = CodeMemoryStage.after_task
+
+    def losing(self, task, row, run_dir_path, srow):
+        """One task's capture store, deleted by the wiring before the fold reads it."""
+        if task.get("instance_id") == "calculator-2":
+            for attempt in self.attempts.attempts:
+                if attempt.captures and os.path.isdir(attempt.captures):
+                    shutil.rmtree(attempt.captures)
+        return original(self, task, row, run_dir_path, srow)
+
+    monkeypatch.setattr(CodeMemoryStage, "after_task", losing)
+    report = replay.main(["--series", series, "--calls", calls, "--out", str(tmp_path / "out")])
+    absent, lost = report["tasks"]
+    # Read before the fold, so the captures are on the line even though they are gone: what was
+    # lost is the fold's chance to use them, and the case is the same one -- named for both.
+    assert (absent["case"], lost["case"]) == ("capture-absent-or-lost",
+                                              "capture-absent-or-lost")
+    assert lost["capture"]["declaration_count"] == 1
+    assert lost["verdict"] == "capture-absent-or-lost" and lost["stopped_at"] == "fold"
+    assert "no capture and no named refusal" in absent["reason"]
+    assert lost["reason"].startswith("capture-lost: ")
+    assert lost["reason_source"] == "harness" and absent["reason_source"] == "report"
+    # The fold was reached and refused to learn from a store that was gone: the columns are N/A
+    # with the row's own sentence beside them, never a 0 that reads as a fold finding nothing.
+    assert lost["fold"]["observations"] is None
+    assert "capture-lost" in lost["not_established"]["fold.observations"]
+    # A series whose evidence was lost learns nothing: no entry follows it.
+    assert report["entries"] == []
+
+
+def test_a_refused_fold_says_which_rung_it_reached(tmp_path):
+    """`stage_reached` is derived, not assumed: the refused-to-fold branch once said "read".
+
+    A fold can refuse a task whose capture DID hold -- here the recording's own origin names
+    another checkout (ADR-0008) -- and then the chain reaches the capture, not the read. The
+    verdict is one word either way; the position has to be the trace's.
+    """
+    series, calls = recorded_series(tmp_path, {
+        "calculator-1": [shell("sed -n '9,12p' source.py", BETA)],
+        "calculator-2": [shell("grep -n 'def beta' source.py", "9:def beta(value):\n")],
+    })
+    session = os.path.join(series, sorted(os.listdir(series))[0], "vibe-home", "logs",
+                           "session", "unified")
+    (sid,) = os.listdir(session)
+    meta = os.path.join(session, sid, "meta.json")
+    with open(meta, encoding="utf-8") as stream:
+        document = json.load(stream)
+    document["origin_directory"] = os.path.join(str(tmp_path), "another-checkout")
+    with open(meta, "w", encoding="utf-8") as stream:
+        json.dump(document, stream)
+    report = replay.main(["--series", series, "--calls", calls, "--out", str(tmp_path / "out")])
+    refused = report["tasks"][0]
+    assert refused["verdict"] == "refused-to-fold"
+    assert refused["capture"]["declaration_count"] == 1
+    assert refused["stage_reached"] == "capture", "the fold ran, and the capture before it held"
+    assert refused["stopped_at"] == "fold"
+    assert refused["reason"].startswith("calculator-1#attempt1: Vibe session origin")
+    assert refused["reason_source"] == "harness"
+    # The chain stopped at the fold whatever the task's evidence was; the position says how far
+    # the evidence itself got, which is the fact a maintainer reads it for.
+    assert refused["fold"]["observations"] is None
 
 
 def test_the_harness_row_carries_the_lane_s_own_record(tmp_path):
