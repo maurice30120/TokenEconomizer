@@ -102,11 +102,14 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   committed file stays byte-identical), and read `docs/benchmark/vibe-20261206/README.md` before
   changing its schema. The runs it describes are historical smoke/diagnostic runs on
   `calculator`, explicitly not representative of Knowledge's value (#136).
-  Three pages may quote these attested counters and tables, with their provenance and limitations:
+  Five pages may quote these attested counters and tables, with their provenance and limitations:
   the companion `docs/benchmark/vibe-20261206-reconciliation.md` report, the directory's README,
-  and the generated `docs/benchmark/vibe-plugin-validation-121/README.md` (whose
+  the generated `docs/benchmark/vibe-plugin-validation-121/README.md` (whose
   `calculator-diagnostic` item recomputes the same counters — `0.417707908` and
-  `0.417707908 USD` — and the same Valid Series table from this manifest, never from a run).
+  `0.417707908 USD` — and the same Valid Series table from this manifest, never from a run), and
+  the two pages that quote one attested figure with its date: `docs/benchmark/README.md`
+  (`0.963268988 USD`) and `docs/benchmark/digest-variants-130/README.md` (`0.477627292 USD` for
+  21 mono-file tasks).
 - The second artifact of that kind is
   `docs/benchmark/te-workload-136/consolidation.json`: what each of #136's three remaining
   criteria is settled by, an artefact per claim, and every figure it cannot derive with the
