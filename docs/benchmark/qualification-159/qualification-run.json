@@ -118,7 +118,7 @@
         }
       },
       "key": "baseline/django_s0",
-      "pending": 0,
+      "pending": 10,
       "refusals": [
         {
           "code": "later-delivery",
@@ -177,7 +177,6 @@
         }
       ],
       "repo": "django/django",
-      "resumed": "already complete",
       "seed": 0,
       "tasks": 10,
       "verdict": "insufficient_evidence"
@@ -273,7 +272,7 @@
         }
       },
       "key": "inject-only/django_s0",
-      "pending": 0,
+      "pending": 10,
       "refusals": [
         {
           "code": "later-delivery",
@@ -332,7 +331,6 @@
         }
       ],
       "repo": "django/django",
-      "resumed": "already complete",
       "seed": 0,
       "tasks": 10,
       "verdict": "insufficient_evidence"
@@ -428,7 +426,7 @@
         }
       },
       "key": "knowledge-only/django_s0",
-      "pending": 0,
+      "pending": 10,
       "refusals": [
         {
           "code": "later-delivery",
@@ -487,7 +485,6 @@
         }
       ],
       "repo": "django/django",
-      "resumed": "already complete",
       "seed": 0,
       "tasks": 10,
       "verdict": "insufficient_evidence"
@@ -583,7 +580,7 @@
         }
       },
       "key": "knowledge-microskills/django_s0",
-      "pending": 0,
+      "pending": 10,
       "refusals": [
         {
           "code": "later-delivery",
@@ -642,7 +639,6 @@
         }
       ],
       "repo": "django/django",
-      "resumed": "already complete",
       "seed": 0,
       "tasks": 10,
       "verdict": "insufficient_evidence"
@@ -665,11 +661,12 @@
   "mode": "development",
   "note": "`campaign_qualified` is the campaign's claim and `technical_qualified` the short sequence's; neither implies the other, and no run qualifies a lane by itself. `campaign_reasons` and `technical_reasons` name every missing piece of evidence. In development mode the driver marks every row qualification=development and the report keeps those rows out of the official aggregate",
   "preflight": {
-    "cells_preflighted": 0,
-    "docker": "",
+    "cells_preflighted": 4,
+    "docker": "29.10.1",
     "missing": 0,
     "present": 10,
-    "probe": "",
+    "probe": "docker image inspect (never pulls)",
+    "recorded": false,
     "required": 10
   },
   "results_root": "experiments/.native-runs/t159/window/run/results",

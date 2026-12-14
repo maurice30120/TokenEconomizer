@@ -52,6 +52,7 @@ bras, **deux cycles consécutifs de 5 + 5**. Une conversation par tâche, sans s
 | Tâches à plus d'une conversation | **0** (aucun `second-attempt`) | `cells[].conversations.per_task` |
 | Cellules exécutées (verdict du runner) | **0** | `totals.cells_executed` |
 | Tâches gradées | **0** sur 40 lues | `grading` |
+| Requêtes auxquelles le fournisseur a répondu | **126** = 40 × 3 (conversations) + 6 (ticks) | `provider/requests.jsonl` du run |
 
 Une conversation = **3 tours et 3 requêtes** au fournisseur (`requests.jsonl` par run) : un
 `file_system.bash` réel qui écrit un marqueur dans `/testbed`, une lecture réelle d'un fichier
@@ -131,7 +132,7 @@ l'usage d'un modèle : aucun appel payant, aucune clé réelle, et `run_config.j
 | **Isolation** | Une `vibe-home` et une `vibe-export` par tâche, montées sur `/tmp/vibe-home` et `/tmp/vibe-export`, créées par `vibe.write_config` seul : un provider, un modèle, `disabled_plugins = ["*"]`, télémétrie et mises à jour à `false` — et **aucun plugin installé** (`plugin: absent` sur les 40 lignes, qui est la voie #154). |
 | **Persistance entre tâches** | L'état d'apprentissage est celui du driver, à la racine de la cellule : `manual_state/`, `knowledge_state/` (le stock persistant), `knowledge_captures/` (#174/#190). Il survit d'une tâche à la suivante et d'un cycle au suivant. |
 | **Reset structurel du code** | Une tâche = un conteneur, créé neuf depuis l'image officielle à son `base_commit` ; aucun patch ne survit. `require_code_reset` n'a rien refusé (aucun `patch-accumulation`). |
-| **Reprise** | Relancer la même commande sur les mêmes racines d'état donne `resumed: "already complete"` sur les **4 cellules**, **0 nouvelle conversation** et **40 lignes avant comme après** : une tâche qui a dépensé sa conversation est terminale, quel que soit le refus qui l'a arrêtée. |
+| **Reprise** | Relancer la même commande sur les mêmes racines d'état donne `resumed: "already complete"` sur les **4 cellules**, **0 nouvelle conversation** et **40 lignes avant comme après** : une tâche qui a dépensé sa conversation est terminale, quel que soit le refus qui l'a arrêtée. Cette seconde invocation n'a **rien** demandé au démon (elle n'avait rien à tenter, donc rien à tirer) : son document republie le préflight que l'état a enregistré, avec `recorded: true` et `cells_preflighted: 0`. |
 
 ## 6. Saturation, couverture des déclarations, comptabilité
 
@@ -220,14 +221,21 @@ python -m te_harness.qualification_report --run qualification-run.json \
 `qualification-run.json` commité **et l'absence de la racine de résultats** ;
 `experiments/tests/test_qualification_report.py` le reconstruit et compare les octets.
 
+La seconde invocation de la même commande sur les mêmes racines écrit
+`qualification-resume.json` (sortie de run, hors de git) : c'est l'artefact des quatre lignes
+« reprise » du §5, et le seul document que cette page cite sans le commiter. La commande
+ci-dessus le produit à l'identique.
+
 **Ce qui ne se reproduit pas ailleurs, et pourquoi :** les conversations elles-mêmes. Elles
 demandent cet hôte (l'arbre Linux, les dix images, le démon), et le run n'est pas payé deux
 fois pour être rejoué. Le document de run dit ce qui a été trouvé là où il a tourné.
 
-Un *worktree* n'est pas un clone valide pour la suite de tests : son `.git` est un fichier
-pointeur qui sort du montage en lecture seule. Mesuré ici, sur le worktree `t159` :
-**4 093 passed, 49 skipped en 185 s**. Et **69 passed** pour les deux fichiers de la
-machinerie (`test_four_arm_qualification.py`, `test_qualification_report.py`).
+La suite complète, mesurée **sur l'hôte dans le worktree `t159`** :
+`python -m pytest tests experiments/tests -q -o addopts=""` →
+**4 094 passed, 49 skipped en 359,65 s**. Pour la faire tourner dans un **conteneur** monté en
+lecture seule, il faut un vrai clone : un *worktree* n'en est pas un valide, son `.git` étant
+un fichier pointeur qui sort du montage. Les deux fichiers de la machinerie
+(`test_four_arm_qualification.py`, `test_qualification_report.py`) totalisent **70 passed**.
 
 ## 9. Ce que cette page ne dit pas
 
