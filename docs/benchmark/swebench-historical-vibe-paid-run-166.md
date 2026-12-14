@@ -195,9 +195,14 @@ cadence 5 a tick fires on the **fourth** finished conversation and then every fi
 (`tokeneconomizer/microskills/distiller.py`: `Distiller.__init__` starts `last_propose` at -1,
 `Distiller.update` increments `now` and then tests `now - last_propose >= PROPOSE_EVERY`). For this
 window that is `django__django-10880` and `django__django-11087` — the fourth and the ninth — not
-the fifth and the tenth #138 recorded. One of the two is an off-by-one, and this page cannot see
-#138's traces, so it states both and chooses neither; that the rule is what the code does, and not
-what this page wishes it did, is pinned against the product itself in
+the fifth and the tenth #138 recorded. The off-by-one is #138's, and a paid run has now settled it:
+[the xarray series of #199](xarray-window-174/run-199.md) is the same shape — ten tasks, seed 0,
+cadence 5 — and its proposer ticked on the **fourth** and the **ninth** finished conversations
+(`code_memory.proposer_tokens` 7 891.653 on the fourth, and `last_propose: 9` at `now: 10` in the
+series' state), which is where the rule above puts them. What this page still cannot see is #138's
+own traces, so what it can say is that a real run of the lane agrees with the arithmetic and not
+with the fifth-and-tenth numbering; that the rule is what the code does, and not what this page
+wishes it did, is pinned against the product itself in
 `experiments/tests/test_xarray_window_preflight.py`.
 
 The delivery was verified **after** the ten tasks, outside the series, on the state the series had

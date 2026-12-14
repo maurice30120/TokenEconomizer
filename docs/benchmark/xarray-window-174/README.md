@@ -1,7 +1,10 @@
 # Préflight gratuit de la série xarray courte (#197, spec #174)
 
-Statut : **fenêtre figée, deux portes interrogées, dix images absentes de cet hôte, 0 tâche
-exécutée, 0 appel modèle payant.**
+Statut **de ce préflight, à sa date et sur cet hôte** : **fenêtre figée, deux portes interrogées,
+dix images absentes de cet hôte, 0 tâche exécutée, 0 appel modèle payant.** La série payante a
+depuis été exécutée : son rapport est [`run-199.md`](run-199.md) (#199). Cette page reste le
+**dossier du préflight** — elle n'est pas réécrite après coup : les mesures du §1 sont celles de son
+hôte et de son horodatage, et le §7 dit ce qui bloquait alors, pas ce qui bloque aujourd'hui.
 
 Cette page est celle depuis laquelle un mainteneur approuve — ou refuse — le plan de
 `launch-plan.md`. Elle publie ce que le préflight a réellement mesuré, ce qu'il a refusé de
@@ -139,6 +142,11 @@ et ce que l'accord ne couvre pas. En résumé : `deepseek-v4-1-flash-1017` (le s
 sans retry), une estimation de **0,47 USD** (ordre de grandeur) et un plafond demandé de
 **5 USD**. Le préflight lui-même a dépensé **0**.
 
+L'accord a été donné le **14 décembre 2026** (référence [issue #199](https://github.com/maurice30120/TokenEconomizer/issues/199)),
+et le §8 du plan en porte désormais la trace. La série a été exécutée sous ce plafond : son rapport
+est [`run-199.md`](run-199.md), et c'est là que se lisent la dépense constatée, les écarts
+d'exécution (4 CPU, émulation) et ce que la chaîne Code Memory a — ou n'a pas — produit.
+
 ## 7. Ce qui bloque l'exécution sur cet hôte, et ce que cela ne dit pas
 
 Mesuré ici, à la date de cette page :
@@ -207,3 +215,7 @@ nature, et la différence est tenue par les tests plutôt que par cette phrase :
 Les deux sont écrits par la commande du §8, et le préflight est gratuit. Supprimer le répertoire
 suffit à revenir en arrière — `CLAUDE.md` nomme ce paquet parmi les exceptions à « aucun résultat de
 run dans le dépôt » — et rien en dehors n'y lit.
+
+Le rapport de la série payante ([`run-199.md`](run-199.md), #199) n'ajoute **aucun** résultat de run
+à ce paquet, et pour la même raison : ses vingt lignes, ses transcriptions et son flux restent hors
+du dépôt. C'est de la prose, et son §8 dit où chaque chiffre vit et comment le relire.
