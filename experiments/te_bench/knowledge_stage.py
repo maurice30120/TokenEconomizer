@@ -44,6 +44,15 @@ proposer with micro-skills: `BenchmarkSharedProposer` wraps
 the micro-skills fold's single call proposes both kinds. Its `ledger` states what each task's
 cycle proposed, admitted, refused and delivered -- per task, and for the series -- so a report
 never has to sum a running total.
+
+The row also carries `capture`: what this task's READ-TIME CAPTURE and its fold actually produced
+(issue #174). A report must never confuse three questions, and they are three keys: `capture` says
+what the hook kept and what the fold made of it (observations, whole and assembled apart, and the
+refusals by the product's own reason), `ledger.per_task` says what admission did with a proposal,
+and `cards_injected` says what delivery did after a mention. A task is then one of a closed set of
+states -- `observed`, `not-in-digest`, `capture-refused`, `capture-absent`, `capture-lost`,
+`no-eligible-read`, `host-read`, `n/a` -- and where the counters cannot tell two cases apart the
+record says so in `limits` instead of publishing a zero that reads as a finding.
 """
 import os
 
@@ -58,6 +67,11 @@ from tokeneconomizer.plugin.store import Store
 from tokeneconomizer.stage import Stage
 
 from .attempt_context import AttemptContext
+
+# The one refusal that means a capture was never MADE for a result the lane weighed, as opposed to
+# a capture that was made and refused it: `observation` names it, and the row reports the two
+# cases apart (`capture-absent` / `capture-refused`).
+ABSENT_CAPTURE = "capture-missing"
 
 
 # The delivery header of ticket #115's A/B, and the experiment's own text: it describes the
@@ -287,6 +301,10 @@ class KnowledgeStage(Stage):
         # keeps them beside its own: one store, one lock, the existing layout.
         self.store = Store(results_root)
         self.hook = KnowledgeHook(self)
+        # What this task's read-time capture and its fold produced (issue #174), accumulated as
+        # the task folds and reported by `row()`. It is built during the fold because a successful
+        # fold DISCARDS the capture store: the row is the record, and nothing re-reads it later.
+        self._capture_row = self._empty_capture()
 
     # ---- what the harness attests -----------------------------------------------------------
     def attests_attempts(self):
@@ -357,6 +375,8 @@ class KnowledgeStage(Stage):
         self.attempts = AttemptContext(self.series,
                                        task.get("instance_id") if isinstance(task, dict) else None)
         self.attests, self.invalid, self.skipped, self._open = False, None, None, None
+        # A new task reports its OWN capture, never the previous one's (#174).
+        self._capture_row = self._empty_capture()
         self._close_task()
         if self.shared is not None:
             # A row states this task's tick: the previous task's stock and outcome are not
@@ -439,6 +459,8 @@ class KnowledgeStage(Stage):
         call, which is the whole point of the reuse measurement.
         """
         if self.frozen:
+            self._capture_not_folded("frozen: the measurement phase folds nothing, so there is "
+                                     "no capture to read")
             srow["knowledge"] = self.row()
             return 0, "knowledge-frozen"
         if self.attempts.attested:
@@ -447,8 +469,13 @@ class KnowledgeStage(Stage):
             # The runner attests its attempts and this task had none: the stream broke before
             # it ran (an unreached Web-Bench task). It is not a task the series executed, so
             # it learns nothing and the cadence does not move for it.
+            self._capture_not_folded("no-executed-attempt: the stream stopped before this task")
             paid = self._skip(srow, "no-executed-attempt: the stream stopped before this task")
         else:
+            # No attestation at all (the offline stub): nothing armed a capture store, so this
+            # row cannot say anything about a read-time capture (#174).
+            self._capture_not_folded("the runner attested no attempt, so no capture store was "
+                                     "armed for this task: N/A, never a zero")
             paid = self._fold_unattested(task, row, run_dir_path, srow)
         srow["knowledge"] = self.row()
         return paid, "knowledge"
@@ -467,11 +494,19 @@ class KnowledgeStage(Stage):
         self.knowledge.final_root = final.root
         if not final.usable():
             reason = f"no-usable-final-root: attempt {final.index} ran in {final.root}, which is gone"
+            self._capture_not_folded(f"the task did not fold: {reason}")
             if self.agent == "vibe":
                 raise RuntimeError(reason)
             return self._skip(srow, reason)
         lost = [a for a in attempts if a.captures and not os.path.isdir(a.captures)]
         if lost:
+            # The harness's own loss diagnostic, and the one case where a capture is LOST rather
+            # than absent: the store was armed for this attempt and is gone, so what it held can
+            # never be told from what was never captured -- `capture` says which (#174).
+            self._capture_row["state"] = "capture-lost"
+            self._capture_row["limits"] = [
+                "the store the harness armed for this attempt is gone, so its captures are lost "
+                "rather than absent: the row cannot say what it held"]
             return self._skip(srow, "capture-lost: " + ", ".join(
                 f"attempt {a.index}'s captures are gone from {a.captures}" for a in lost))
         # An attempt's transcript is the one its own agent wrote (ticket #73: a native
@@ -485,7 +520,9 @@ class KnowledgeStage(Stage):
             elif not (a.transcript and os.path.isfile(a.transcript)):
                 unrecorded.append(f"attempt {a.index} recorded no session at {a.transcript}")
         if unrecorded:
-            return self._skip(srow, "native-transcript-lost: " + ", ".join(unrecorded))
+            reason = "native-transcript-lost: " + ", ".join(unrecorded)
+            self._capture_not_folded(f"the task did not fold: {reason}")
+            return self._skip(srow, reason)
         transcript = os.path.join(run_dir_path, "transcript.jsonl")
         before = self.knowledge.opt_tokens
         previous = _distiller.PROPOSE_EVERY
@@ -493,11 +530,18 @@ class KnowledgeStage(Stage):
         try:
             for attempt in attempts:
                 self.knowledge.workspace = attempt.root
+                # What the hook kept for this attempt, before the fold is handed it: the captures
+                # it stored and the reasons it recorded instead, so a task whose results were never
+                # relayed is told apart from one nobody weighed (#174).
+                self._note_capture_store(attempt)
+                recovery, measures = {}, {}
                 self.knowledge.absorb(attempt.transcript, iid=attempt.id,
                                       captures=attempt.captures,
                                       # Only this attempt's tree: an observation keeps the root
                                       # it was read in, never the one that happens to be current.
-                                      scope=Scope(None, (attempt.root,)))
+                                      scope=Scope(None, (attempt.root,)),
+                                      recovery=recovery, measures=measures)
+                self._note_capture_fold(recovery, measures)
             self.knowledge.workspace = final.root
             # One task, one fold: the cadence advances once and the proposer ticks at most
             # once, however many attempts the task took.
@@ -512,7 +556,128 @@ class KnowledgeStage(Stage):
                 # The fold has taken what it can from them; a failed fold keeps them, as the
                 # plugin's does, because only a read-time capture is evidence.
                 _capture.discard(attempt.captures)
+        self._close_capture()
         return self.knowledge.opt_tokens - before
+
+    # ---- what the read-time capture and the fold actually did (issue #174) -------------------
+    @staticmethod
+    def _empty_capture():
+        """The capture record of a task before anything is known about it.
+
+        `unit` is what every count in the record is in: ONE OBSERVATION -- one declaration of one
+        file version, covered by one stored window or by several between them -- so a reader never
+        has to guess whether a number is reads, windows, declarations or units. `state` is filled
+        when the task's fold closes, and starts at `n/a` because a stage that has not folded has
+        nothing to report and must not look like a fold that found nothing.
+        """
+        return {"unit": "observation", "state": "n/a",
+                "observations": 0, "whole": 0, "assembled": 0, "fragments": 0,
+                "symbols": set(), "refused": {}, "captures": 0, "hook_refusals": {},
+                "digest": {"reads": 0, "units": 0, "retained": 0, "evicted": 0},
+                "limits": []}
+
+    def _capture_not_folded(self, limit):
+        """This task reached no fold of a capture lane: N/A, with the reason beside it."""
+        self._capture_row["state"] = "n/a"
+        self._capture_row["limits"] = [limit]
+
+    def _note_capture_store(self, attempt):
+        """What the HOOK left for one attempt: the captures it stored, and the reasons it
+        recorded instead of one.
+
+        Both come from the store the harness armed before the attempt ran, and both are read
+        BEFORE the fold is given them, because a successful fold discards the store. A store that
+        holds nothing for a result is the diagnostic the fold needs: no capture and no refusal
+        means the relay never called the hook, which is not the same fact as a hook that weighed
+        the result and refused it by name.
+        """
+        if not attempt.captures:
+            return
+        stored = _capture.load(attempt.captures)
+        missed = _capture.refusals(attempt.captures)
+        self._capture_row["captures"] += len(stored)
+        for reason in missed.values():
+            self._capture_row["hook_refusals"][reason] = (
+                self._capture_row["hook_refusals"].get(reason, 0) + 1)
+
+    def _note_capture_fold(self, recovery, measures):
+        """What the FOLD made of that store: the observations, the refusals by name, and what the
+        digest kept of them.
+
+        `recovery` is the additive lane's own record (`observation._recovered`) and is absent when
+        the lane attempted nothing at all; `measures` is `session_unit`'s retention report. The
+        two kinds of observation are counted apart -- one window covered a declaration, or several
+        of one version covered it between them -- so neither can hide behind the other.
+        """
+        row = self._capture_row
+        row["observations"] += int(recovery.get("observations") or 0)
+        row["whole"] += int(recovery.get("whole") or 0)
+        row["assembled"] += int(recovery.get("assembled") or 0)
+        row["fragments"] += int(recovery.get("fragments") or 0)
+        for reason, count in (recovery.get("refused") or {}).items():
+            row["refused"][reason] = row["refused"].get(reason, 0) + int(count)
+        row["symbols"].update(measures.get("symbols") or ())
+        for key in ("reads", "units", "retained"):
+            row["digest"][key] += int(measures.get(key) or 0)
+        row["digest"]["evicted"] += len(measures.get("evicted") or ())
+
+    def _close_capture(self):
+        """Say WHICH case this task is, and what its counters could not settle.
+
+        The four cases #174 exists to tell apart, in precedence order: an observation that reached
+        the digest, an observation the digest did not retain, a capture the hook refused by name,
+        and a capture that was never made for a result the lane weighed. Two more are reported
+        rather than folded into those: the host's OWN reader answering every read (no capture was
+        needed, so the absence of one proves nothing) and a task nothing was weighed in at all.
+        """
+        row = self._capture_row
+        refusals = row["refused"]
+        # Both sources count: the fold reports the reasons it read out of the store, and the store
+        # itself is the hook's own record -- the second is all a row can say when the recording
+        # itself could not be read, and neither can be read as an absence of a capture.
+        named = set(refusals) | set(row["hook_refusals"])
+        other = sorted(reason for reason in named if reason != ABSENT_CAPTURE)
+        retain = row["digest"]["retained"]
+        if row["observations"] and retain:
+            row["state"] = "observed"
+        elif row["observations"]:
+            row["state"] = "not-in-digest"
+        elif other:
+            row["state"] = "capture-refused"
+        elif ABSENT_CAPTURE in refusals:
+            row["state"] = "capture-absent"
+        elif row["digest"]["reads"]:
+            row["state"] = "host-read"
+        else:
+            row["state"] = "no-eligible-read"
+        row["limits"] = self._capture_limits(row)
+
+    @staticmethod
+    def _capture_limits(row):
+        """What this record cannot say, stated where it is read rather than left to a footnote.
+
+        One general limit applies to every folded task: the counts are those the fold had at the
+        row, because a successful fold discards the capture store and the digest keeps only its
+        eight newest sessions, so a session retained here can be dropped later. The rest are the
+        limits of the state itself.
+        """
+        limits = ["counted when the task folded: a successful fold discards its capture store and "
+                  "the digest keeps only its 8 newest sessions, so this record is what the fold "
+                  "had, not what the store holds now"]
+        if row["state"] == "not-in-digest":
+            limits.append("the observation was built and dropped by its session's own 16 000-"
+                          "character budget, so nothing of this task could be cited")
+        elif row["state"] == "capture-absent":
+            limits.append("no capture and no refusal is stored for the results the lane weighed: "
+                          "the relay did not record them, and the store cannot say why")
+        elif row["state"] == "host-read":
+            limits.append("this record counts the recovery lane only: the host's own reader "
+                          "answered these reads, so no capture was needed and none was made")
+        elif row["state"] == "no-eligible-read":
+            limits.append("no result of this task was weighed and no read reached the digest: the "
+                          "counters cannot say whether the agent read nothing or read in a shape "
+                          "neither lane sees")
+        return limits
 
     @staticmethod
     def _validate_vibe_transcript(attempt):
@@ -685,6 +850,23 @@ class KnowledgeStage(Stage):
         return 0
 
     # ---- what the row says -----------------------------------------------------------------
+    def capture_row(self):
+        """This task's read-time capture and fold, as the row carries them (issue #174).
+
+        Every key is a COPY: the row is a read a report may take as often as it likes, and asking
+        it twice yields the same record however deep the caller inspects it. What the record never
+        carries is an admission (`knowledge.ledger`) or a delivery (`cards_injected`): a capture
+        that became an observation is evidence, which is a different claim from a card a call was
+        given, and #166 was unreadable precisely because the two were read as one.
+        """
+        row = self._capture_row
+        return {"unit": row["unit"], "state": row["state"],
+                "observations": row["observations"], "whole": row["whole"],
+                "assembled": row["assembled"], "fragments": row["fragments"],
+                "symbols": sorted(row["symbols"]), "refused": dict(row["refused"]),
+                "captures": row["captures"], "hook_refusals": dict(row["hook_refusals"]),
+                "digest": dict(row["digest"]), "limits": list(row["limits"])}
+
     def row(self):
         """This series' Knowledge, as the row carries it: the state it is keyed by, how much
         it holds, what the tasks' calls were given, and what the proposer cost."""
@@ -699,6 +881,7 @@ class KnowledgeStage(Stage):
                "proposer_tokens": round(self.knowledge.opt_tokens, 3),
                "workspace": self.workspace,
                "attempts": self.attempts.row(),
+               "capture": self.capture_row(),
                "ledger": self.ledger()}
         if self.shared is not None:
             # No second attribution and no zero-as-free: this stage made no paid call, and the
