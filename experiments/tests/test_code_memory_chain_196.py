@@ -591,6 +591,23 @@ def test_replaying_one_trace_twice_writes_the_same_bytes_with_no_model_call(tmp_
     assert second["proposer"]["paid_model_calls"] == 0
 
 
+def test_a_proposer_failure_is_read_by_its_exception_name_not_by_a_prefix():
+    """The product reports a failed tick as TEXT, so the report parses the name out of it.
+
+    `last_propose_failure` is `f"{type(exc).__name__}: {exc}"`: there is no structured field for
+    the exception. A prefix test (`startswith("LookupError")`) would have counted a failure whose
+    message merely began that way, and would have missed a qualified name -- the two things this
+    asserts. A row with no failure, or a message with no name, is not evidence that a reply was
+    missing, so it is not subtracted.
+    """
+    assert replay._failure_name("LookupError: no recorded proposer reply for 'calculator-1'") \
+        == "LookupError"
+    assert replay._failure_name("builtins.LookupError: gone") == "LookupError"
+    assert replay._failure_name("TimeoutError") == "TimeoutError"
+    assert replay._failure_name("LookupError-ish: not a name") == "LookupError-ish"
+    assert replay._failure_name("") == "" and replay._failure_name(None) == ""
+
+
 def test_a_tick_the_log_has_no_reply_for_fails_on_the_row_instead_of_calling_a_model(tmp_path):
     """The other half of AC4: there is no path from this replay to a paid call.
 

@@ -161,16 +161,33 @@ def chain(series, replies, workdir, alias=None, propose_every=1):
     for order, attempt in enumerate(sorted(_attempts(series), key=slot_of), 1):
         tasks.append(_task(stage, runner, attempt, order, workdir, alias, entries))
     followed = _followed(entries)
+    # A tick the log cannot answer is not an answered tick. Which ones those are is on the row
+    # (`proposer_failure`, the product's own last_propose_failure), and the product records it as
+    # TEXT -- `f"{type(exc).__name__}: {exc}"` -- so the exception's name is parsed out of it.
+    unanswered = sum(1 for task in tasks
+                     if _failure_name(task.get("admission", {}).get("proposer_failure"))
+                     == "LookupError")
     return {"tasks": judged(tasks, followed, propose_every), "entries": followed,
             "proposer": {"ticks": len(runner.prompts),
-                         "answered_from_record": len(runner.prompts) - sum(
-                             1 for task in tasks
-                             if str(task.get("admission", {}).get("proposer_failure", ""))
-                             .startswith("LookupError")),
+                         "answered_from_record": len(runner.prompts) - unanswered,
                          # There is no path from this module to a model: the only runner the
                          # stage is given is the recorded log, and a tick it cannot answer
                          # raises inside the product's own call (`proposer_failure`).
                          "paid_model_calls": 0}}
+
+
+def _failure_name(text):
+    """The exception NAME a proposer failure records, out of the text the product writes.
+
+    `microskills.distiller` records a failed tick as `f"{type(exc).__name__}: {exc}"`
+    (`last_propose_failure`, surfaced on the row as `proposer_failure`). There is no structured
+    field for the exception -- the product reports it as text -- so the name is read from the
+    text: everything before the first colon, unqualified if it is dotted. Anything else (an empty
+    row, a message with no name) yields "" and is counted as answered, because a failure this
+    cannot recognise is not evidence that a reply was missing.
+    """
+    head = str(text or "").split(":", 1)[0].strip()
+    return head.rsplit(".", 1)[-1] if head else ""
 
 
 def _attempts(series):
