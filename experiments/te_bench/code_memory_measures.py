@@ -64,7 +64,8 @@ def declared(transcript, root, iid="", host="claude", captures=None, scope=None)
     return sorted(names)
 
 
-def fold_measures(transcript, root, iid="", host="claude", captures=None, scope=None):
+def fold_measures(transcript, root, iid="", host="claude", captures=None, scope=None,
+                  ordered=None):
     """`{reads, units, retained, evicted, charged, symbols}` for one finished session.
 
     The first five are the product's own retention report (`digest.session_unit`'s `measures`),
@@ -73,8 +74,11 @@ def fold_measures(transcript, root, iid="", host="claude", captures=None, scope=
     with `{}` rather than with five zeros beside an empty list: there was no fold.
     """
     measured = {}
-    digest.session_unit(transcript, root, iid, host=host, captures=captures, scope=scope,
-                        measures=measured)
+    session = digest.session_unit
+    if ordered is not None:
+        from .code_memory_artifacts import measure_session
+        session = measure_session(ordered)
+    session(transcript, root, iid, host=host, captures=captures, scope=scope, measures=measured)
     if not measured:
         return {}
     measured["symbols"] = declared(transcript, root, iid, host=host, captures=captures,

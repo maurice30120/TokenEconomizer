@@ -67,6 +67,7 @@ from tokeneconomizer.plugin.store import Store
 from tokeneconomizer.stage import Stage
 
 from .attempt_context import AttemptContext
+from .code_memory_artifacts import recorder
 from . import code_memory_measures as _measures
 
 # The one refusal that means a capture was never MADE for a result the lane weighed, as opposed to
@@ -307,6 +308,7 @@ class CodeMemoryStage(Stage):
         # Read-time captures belong to the series, beside its state, exactly as the plugin
         # keeps them beside its own: one store, one lock, the existing layout.
         self.store = Store(results_root)
+        self.artifacts = recorder(self.series, results_root, self.code_memory)
         self.hook = CodeMemoryHook(self)
         # What this task's read-time capture and its fold produced (issue #174), accumulated as
         # the task folds and reported by `row()`. It is built during the fold because a successful
@@ -369,6 +371,9 @@ class CodeMemoryStage(Stage):
         if attempt is None or not attempt.captures:
             return None
         try:
+            if self.artifacts:
+                self.artifacts.calls.setdefault(attempt.id, []).append(
+                    payload.get("tool_call_id") or payload.get("tool_use_id"))
             _capture.record(self.store, attempt.id, _CaptureContext(attempt.root), payload,
                             scope=Scope(None, (attempt.root,)), host=self.agent,
                             container_root=attempt.container_root)
@@ -390,6 +395,8 @@ class CodeMemoryStage(Stage):
         # A new task reports its OWN capture and delivery, never the previous one's (#174).
         self._capture_row = self._empty_capture()
         self._delivery_row = self._empty_delivery()
+        if self.artifacts:
+            self.artifacts.begin(self.attempts.task)
         self._close_task()
         if self.shared is not None:
             # A row states this task's tick: the previous task's stock and outcome are not
@@ -453,6 +460,8 @@ class CodeMemoryStage(Stage):
             self.injected_tokens += cost
             self.injected += len(chosen)
             self._delivery_row["cards"] += len(chosen)
+            if self.artifacts:
+                self.artifacts.observe(self.artifacts.delivery, chosen, self._delivery_row["calls"])
             self._delivery_row["chars"] += len(text)
         else:
             self._note_delivery("nothing-injectable")
@@ -560,6 +569,8 @@ class CodeMemoryStage(Stage):
                 # What the hook kept for this attempt, before the fold is handed it: the captures
                 # it stored and the reasons it recorded instead, so a task whose results were never
                 # relayed is told apart from one nobody weighed (#174).
+                if self.artifacts:
+                    self.artifacts.snapshot(attempt)
                 self._note_capture_store(attempt)
                 record = {}
                 self.code_memory.absorb(attempt.transcript, iid=attempt.id,
@@ -577,9 +588,13 @@ class CodeMemoryStage(Stage):
                 # Measured HERE, not asked of the product: what this fold cost the digest and
                 # which declarations its reads stated is the benchmark's question, and #121/#152
                 # keep it out of the product (`te_bench.code_memory_measures`).
-                self._note_capture_fold(record, _measures.fold_measures(
+                ordered = [] if self.artifacts else None
+                stats = _measures.fold_measures(
                     attempt.transcript, attempt.root, attempt.id, host=self.code_memory.host,
-                    captures=attempt.captures, scope=Scope(None, (attempt.root,))))
+                    captures=attempt.captures, scope=Scope(None, (attempt.root,)), ordered=ordered)
+                self._note_capture_fold(record, stats)
+                if self.artifacts:
+                    self.artifacts.observe(self.artifacts.measured, attempt, ordered, stats)
             self.code_memory.workspace = final.root
             # One task, one fold: the cadence advances once and the proposer ticks at most
             # once, however many attempts the task took.
