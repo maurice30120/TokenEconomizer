@@ -370,7 +370,8 @@ class CodeMemoryStage(Stage):
             return None
         try:
             _capture.record(self.store, attempt.id, _CaptureContext(attempt.root), payload,
-                            scope=Scope(None, (attempt.root,)), host=self.agent)
+                            scope=Scope(None, (attempt.root,)), host=self.agent,
+                            container_root=attempt.container_root)
         except Exception:                       # a hook must never fail the agent's call
             return None
         return attempt
@@ -429,7 +430,7 @@ class CodeMemoryStage(Stage):
         self.code_memory.workspace = root
         call = HarnessCall(tool, args, output, ok)
         named = mentions.named_files(call, call.payload, self.code_memory.nameable(),
-                                     cwd=root, root=root)
+                                     cwd=_real(workspace) or root, root=root)
         # What this call brought, counted where it is decided (issue #174): a call that named
         # nothing, one the allowance had nothing left for and one nothing injectable covered are
         # three different silences, and the delivery half keeps them apart.

@@ -291,7 +291,7 @@ def test_a_task_the_host_could_not_grade_records_that_instead_of_dying(tmp_path,
     assert resolved is False and report == {"empty_patch": True}
 
     resolved, report = grade(stub, "c", "django__django-7530", "diff --git a b\n", str(tmp_path))
-    assert resolved is False, "a task nobody graded must not read as resolved"
+    assert resolved is None
     assert set(report) == {"grading_unavailable"}, report
     assert "TE_SWEBENCH_REPO" in report["grading_unavailable"]
 

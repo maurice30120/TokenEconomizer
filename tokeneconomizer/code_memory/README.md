@@ -58,7 +58,7 @@ range, the result's fingerprint and the proofs computed at read time -- never a 
 file. They live under `code_memory_captures/<session>-<digest>/` in the store as one
 `index.json`; captures written by the earlier whole-file layout are ignored cleanly. Treat
 that name and layout as a compatibility surface. The reasons a presented result proved nothing
-are kept in the same document, under `refusals`, bounded by the same 12 apiece: a refusal is a
+are kept in the same document, under `refusals`, bounded separately at 128 per session: a refusal is a
 diagnostic and a capture is evidence, so a session that printed a lot of text no file holds still
 keeps the window that located. Several partial reads of one file add up only
 when they were captured on the same version of the file; after a change in between, the later
@@ -269,6 +269,11 @@ a host tool with its own name for reading, or the file-reading tools themselves 
 `view`). It runs on `PostToolUse`, with `code_memory=on`, also when the loop guard is off, and only
 on a host verified to put that context after the tool's result (`tool_context`: Claude Code,
 Copilot, Pi). A host not verified gets nothing.
+
+Structured paths and explicit paths in a command resolve against the call's working
+directory inside the workspace. For example, `./base.py` in `db` can name
+`db/base.py` only. An unqualified filename in free text remains a weak signal.
+The matcher does not execute shell expansions or follow a preceding `cd`.
 
 What a mention makes eligible follows what it names. A file named by its path or its bare name
 makes every entry covering that file eligible, including the entries about its symbols. A symbol

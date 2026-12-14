@@ -1751,7 +1751,7 @@ class ClaudeSwebenchRunner:
                     fh.write(f"[te_harness] not graded: {e}\n")
             except OSError:
                 pass
-            return False, {"grading_unavailable": str(e)}
+            return None, {"grading_unavailable": str(e)}
         host_log = os.path.join(run_dir_path, "eval.log")
         # A hung eval must not take the STREAM down with it: a TimeoutExpired from these
         # docker execs propagating out of run_task would kill the launcher mid-stream, and
@@ -1798,7 +1798,7 @@ class ClaudeSwebenchRunner:
             return self.grader.score(instance_id, patch, host_log)
         except GradingUnavailable as e:
             _log(f"{instance_id}: NO GRADING VERDICT -- {e}")
-            return False, {"grading_unavailable": str(e)}
+            return None, {"grading_unavailable": str(e)}
         except Exception as e:
             _log(f"{instance_id}: grading failed: {e}")
             return False, {"grading_error": str(e)}

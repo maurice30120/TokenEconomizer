@@ -1117,6 +1117,21 @@ does not expand variables):
 | `TE_SWEBENCH_REPO` | `$DATA/SWE-bench` |
 | `TOKENECONOMIZER_WEBBENCH_PROJECTS`, `TOKENECONOMIZER_WEBBENCH_TASKS` | as exported in step 3 |
 
+For Vibe on SWE-bench, use a grader compatible with the Python interpreter running
+the driver. If `TE_SWEBENCH_REPO` points to another environment's `site-packages`,
+check the Python minor version and CPU architecture of its native extensions.
+The driver builds the first evaluation script before calling Vibe. An unavailable
+grader during evaluation leaves `resolved` null. The host allows 15 seconds for
+Vibe to export after `TE_TASK_TIMEOUT` expires before stopping it in Docker.
+
+To share a budget across Vibe SWE-bench drivers on a Unix host, set
+`TE_VIBE_BUDGET_FILE` to an existing writable JSON file, for example
+`{"remaining_cents":355,"task_cents":18,"optimizer_cents":2}`.
+Each invocation reserves its full allowance under a file lock and passes that
+amount to Vibe's `--max-price`. Unused reservations stay deducted, including on
+restart. Subtract earlier spending and leave a margin for in-flight requests
+when choosing the initial balance. Vibe checks estimated costs between calls.
+
 **5. One paid task.** Before a full run, check that one task produces a graded row:
 
 ```bash

@@ -104,6 +104,18 @@ def test_preflight_refuses_missing_grading_before_vibe(runner):
     assert error.value.code == "grading-preflight"
 
 
+def test_preflight_refuses_incompatible_grader_before_vibe(runner):
+    runner.grader.rows = {}
+
+    def incompatible(key):
+        raise base.GradingUnavailable("incompatible NumPy extension")
+
+    runner.grader.eval_script = incompatible
+    with pytest.raises(lane.VibeSwebenchRefusal, match="incompatible NumPy") as error:
+        runner.begin_stream([{"instance_id": "outside-manifest"}])
+    assert error.value.code == "grading-preflight"
+
+
 def test_the_factory_builds_the_historical_runner(runner):
     assert isinstance(runner, lane.VibeHistoricalSwebenchRunner)
     # It IS the Claude runner's lifecycle: the lane inherits, it does not fork.
@@ -768,3 +780,34 @@ def test_without_a_scripted_provider_the_endpoint_stays_the_hosts(installed, mon
     monkeypatch.setenv("TE_VIBE_API_BASE", "http://127.0.0.1:8123/v1")
     monkeypatch.delenv(lane.PROVIDER_SCRIPT_ENV, raising=False)
     assert lane.make_runner(agent="vibe", model=MODEL).routing_base == "http://127.0.0.1:8123/v1"
+
+
+def test_budget_reserves_task_and_optimizer_before_launch(tmp_path, monkeypatch):
+    path = tmp_path / "budget.json"
+    path.write_text(json.dumps(dict(remaining_cents=21, task_cents=20, optimizer_cents=1)))
+    monkeypatch.setenv("TE_VIBE_BUDGET_FILE", str(path))
+    assert lane.reserve_price("task") == "0.20"
+    assert lane.reserve_price("optimizer") == "0.01"
+    with pytest.raises(lane.VibeSwebenchRefusal, match="budget"):
+        lane.reserve_price("task")
+    assert json.loads(path.read_text())["remaining_cents"] == 0
+
+
+def test_silent_cli_is_stopped_inside_container(runner, monkeypatch, tmp_path):
+    from unittest.mock import Mock
+
+    runner._run_dir = str(tmp_path)
+    proc = Mock()
+    proc.wait.side_effect = [lane.subprocess.TimeoutExpired("docker", 315), -9]
+    monkeypatch.setattr(lane.subprocess, "Popen", Mock(return_value=proc))
+    monkeypatch.setattr(runner, "_segment_command", lambda *args: (["docker"], []))
+    monkeypatch.setattr(runner, "_convert_trace", lambda *args: None)
+    monkeypatch.setattr(lane.time, "sleep", lambda seconds: None)
+    commands = []
+    monkeypatch.setattr(base, "_run", commands.append)
+    row = runner._segment("cell", "prompt", None, (), 80, None)
+    assert proc.wait.call_args_list[0].kwargs["timeout"] == runner.task_timeout + 15
+    assert commands == [["docker", "exec", "cell", "pkill", signal, "-f", runner.vibe]
+                        for signal in ("-TERM", "-KILL")]
+    assert row["vibe_missing_export"] == "task_timeout"
+    assert row["usage_incomplete"]
