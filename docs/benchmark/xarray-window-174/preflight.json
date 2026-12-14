@@ -1,0 +1,1340 @@
+{
+  "executed_tasks": [],
+  "gates": {
+    "campaign_plan": {
+      "codes": [
+        "missing-analysis-avoided_work_gain",
+        "missing-analysis-frozen_at",
+        "missing-analysis-method",
+        "missing-analysis-resolution_margin",
+        "missing-effective-model",
+        "missing-effective-provider",
+        "missing-estimate-task_runs",
+        "missing-estimate-usd",
+        "missing-parameters-attempt",
+        "missing-parameters-generation",
+        "missing-pilot-repository",
+        "missing-scope-arms",
+        "missing-scope-conversations_per_task",
+        "missing-scope-order",
+        "missing-scope-seeds",
+        "missing-stop-conditions",
+        "missing-versions-cli",
+        "missing-versions-image_digests",
+        "missing-versions-model",
+        "missing-versions-plugin",
+        "missing-versions-provider_revision",
+        "no-cap",
+        "no-reference-control",
+        "no-resume-condition"
+      ],
+      "consulted": false,
+      "path": "docs/benchmark/campaign-plan-151/plan.json",
+      "verdict": "refused",
+      "why": "a development run does not consult the campaign plan: run_experiment.require_campaign_plan returns early and prints that no plan authorizes it (#157). Its verdict is recorded here as what a campaign would be told today"
+    },
+    "lane": {
+      "agent": "vibe",
+      "asked": "te_bench.qualification.decide(development=True)",
+      "campaign": false,
+      "code": "unqualified-lane",
+      "configuration": "historical-no-plugin",
+      "conversations": 1,
+      "detail": "unqualified-lane: lane 'vibe/te_harness.vibe_swebench:make_runner/historical-no-plugin' has no proof in the Docker perimeter (tracker #166). UNQUALIFIED, and stated so it cannot read as an omission. This is the historical SWE-bench lane on Vibe (#166, the free half): the real CLI inside the instance's official image, the official grader, the plugin ABSENT rather than installed and silenced, and no scaffold. Wiring is now proven in a container: Vibe 3.2.1 ran on django__django-7530, made one tool call, left a real diff, and the official grader applied and scored it (patch_successfully_applied: true). That session attempted no fix, and the resolved:true it produced is the pinned row's known defect -- it scores a test that already passes (ADR-0007) -- not a fix. Ten paid Django tasks have since run in two arms (seed 0, --development): 9 of 10 resolved in each, 20 conversations, 0.65 USD, graded through the derived profile of ADR-0007 -- and the Code Memory arm delivered no card at all, so its cost difference is variance, not effect (docs/benchmark/swebench-historical-vibe-paid-run-166.md). A development run is still not a qualification: nothing here is attested and a launch is refused (unqualified-lane). What would qualify it is a run outside development mode over the whole frozen selection.",
+      "development": true,
+      "development_authorized": true,
+      "lane": "vibe/te_harness.vibe_swebench:make_runner/historical-no-plugin",
+      "proof_strength": "none",
+      "qualified": false,
+      "runner": "te_harness.vibe_swebench:make_runner",
+      "source": "experiments/qualification.json"
+    }
+  },
+  "grading": {
+    "adr": "docs/adr/0007-derived-grading-profile-for-one-instance.md",
+    "binding": "TE_SWEBENCH_GRADING",
+    "changed_instances": [
+      "django__django-7530"
+    ],
+    "changes": [
+      {
+        "added": [
+          "test_makemigrations_consistency_checks_respect_routers (migrations.test_commands.MakeMigrationsTests)"
+        ],
+        "field": "FAIL_TO_PASS",
+        "removed": [
+          "test_squashmigrations_initial_attribute (migrations.test_commands.SquashMigrationsTests)"
+        ]
+      },
+      {
+        "added": [
+          "test_squashmigrations_initial_attribute (migrations.test_commands.SquashMigrationsTests)"
+        ],
+        "field": "PASS_TO_PASS",
+        "removed": []
+      }
+    ],
+    "derived_manifest": "docs/benchmark/te-workload-136/manifest-derived-v1.json",
+    "in_window": [],
+    "kind": "local_derived_grading_protocol",
+    "limits": {
+      "execution_qualified": false,
+      "is_corrected_official_data": false,
+      "is_official_data": false,
+      "official_comparable_score": false,
+      "source": "docs/adr/0007-derived-grading-profile-for-one-instance.md"
+    },
+    "note": "the derived profile's changed scored lists concern django__django-7530, outside this window; the ten tasks' grader digests are identical in the official and the derived manifest, so binding the profile changes no grading row here",
+    "outside_window": true,
+    "pin": "docs/benchmark/te-workload-136/grading-control-derived-v1.json",
+    "profile": "te277-django7530-grading-v1"
+  },
+  "lane": {
+    "agent": "vibe",
+    "campaign": false,
+    "configuration": "historical-no-plugin",
+    "mode": "development",
+    "protocol": "historical-no-plugin",
+    "qualified": false,
+    "runner": "te_harness.vibe_swebench:make_runner"
+  },
+  "note": "a preflight is not a run: no task is executed, no image is pulled and no model is called. `insufficient_evidence` here means the ten images are absent from this host, so nothing was attempted -- not that the series failed",
+  "pending_tasks": [
+    "pydata__xarray-6798",
+    "pydata__xarray-6804",
+    "pydata__xarray-6823",
+    "pydata__xarray-6857",
+    "pydata__xarray-6882",
+    "pydata__xarray-6889",
+    "pydata__xarray-6938",
+    "pydata__xarray-6971",
+    "pydata__xarray-6992",
+    "pydata__xarray-6999"
+  ],
+  "plan": {
+    "approval": {
+      "covers": "this model, this window, these two arms, one seed, one pass, this cap",
+      "does_not_cover": "a retry, a second cycle, another repository, another arm, a prolongation or a relaunch: each needs its own agreement",
+      "requested_from": "the maintainer, before the first paid call"
+    },
+    "arms": [
+      "baseline",
+      "code-memory-only"
+    ],
+    "cap": {
+      "amount_usd": 5.0,
+      "basis": "ten times the estimate above, and far under the 15 USD cap #166 spent 0.6502 USD of; a cap is a ceiling on what a surprising run may cost, not a prediction"
+    },
+    "command": [
+      "<python>",
+      "-m",
+      "te_harness.four_arm_qualification",
+      "--repo",
+      "pydata/xarray",
+      "--positions",
+      "12-21",
+      "--seed",
+      "0",
+      "--arm",
+      "baseline",
+      "--arm",
+      "code-memory-only",
+      "--cycles",
+      "1",
+      "--development",
+      "--agent",
+      "vibe",
+      "--runner",
+      "te_harness.vibe_swebench:make_runner",
+      "--model",
+      "deepseek-v4-1-flash-1017",
+      "--state-root",
+      "/tmp/te174-run/state",
+      "--results-root",
+      "/tmp/te174-run/results",
+      "--tasks-file",
+      "<data>/swebench/swebench_tasks.json",
+      "--out",
+      "<data>/xarray-window-174-run.json"
+    ],
+    "environment": {
+      "MISTRAL_API_KEY": "read from the keychain at launch; never written to disk",
+      "PYTHONPATH": "experiments:.",
+      "TE_SWEBENCH_GRADING": "<data>/te136-derived/grading.json",
+      "TE_SWEBENCH_MAX_CPUS": "8",
+      "TE_SWEBENCH_REPO": "<the site-packages holding swebench==3.0.0>",
+      "VIBE_BIN": "<the Linux Vibe tree whose `--version` is in vibe.VERIFIED_VERSIONS>"
+    },
+    "estimate": {
+      "agent": {
+        "basis": "measured per-task agent spend on this lane and model in experiments/tests/fixtures/vibe-20261206-rows.jsonl (21 finished task-runs per arm, priced there by tokeneconomizer.api_pricing)",
+        "per_task_usd": {
+          "baseline": 0.022744,
+          "code-memory-only": 0.022801
+        },
+        "usd": 0.45545
+      },
+      "cross_check": {
+        "agent_usd": 0.413,
+        "basis": "the same lane and model on ten Django tasks, two arms: 0.2180 USD baseline and 0.1950 USD code-memory-only, measured there. That page also publishes 0.6502 USD of total spend of a 15 USD cap, which this module does not decompose",
+        "source": "docs/benchmark/swebench-historical-vibe-paid-run-166.md"
+      },
+      "limits": [
+        "the corpus is Web-Bench `calculator` smoke work: a SWE-bench task is larger, which is why the total is a lower bound to read as an order of magnitude",
+        "cache-read rates apply to the corpus rows as they were recorded; a different cache mix moves the agent figure",
+        "grading, image pulls and the Docker daemon are not model spend and are not in this figure"
+      ],
+      "order_of_magnitude": true,
+      "proposer": {
+        "at_conversations": [
+          4,
+          9
+        ],
+        "basis": "the corpus's mean per-tick proposer volume at MISTRAL_RATES['deepseek-v4-1-flash-1017']['output'] (1.2 USD/M), the dearest published rate: an upper bound",
+        "per_tick_tokens": 5690.9033,
+        "ticks": 2,
+        "usd": 0.013658
+      },
+      "task_runs": 20,
+      "task_runs_per_arm": 10,
+      "unit": "USD per task-run (one task, one conversation, one arm) and per finished conversation for the proposer",
+      "usd": 0.469108
+    },
+    "model": "deepseek-v4-1-flash-1017",
+    "placeholders": {
+      "<data>": "one directory outside the checkout holding the exported tasks file, the grading table, the run document and the pulled images",
+      "<python>": "an interpreter carrying the harness's pins, not this checkout's venv path: a committed command may not name somebody's home directory"
+    },
+    "positions": [
+      12,
+      21
+    ],
+    "prerequisites": [
+      "the ten official task images, absent on this host; `docker run` would pull them, and pulling is the execution ticket's decision, not the preflight's",
+      "the tasks file the driver reads (`{instance_id, repo, problem_statement}`): `experiments/scripts/export_swebench_tasks.py --out-dir <data>/swebench`, which needs the `datasets` package and the two pinned SWE-bench splits",
+      "the grading table `TE_SWEBENCH_GRADING` points at: the derived one is written by `experiments/scripts/derive_te_grading.py` from the two pinned exports"
+    ],
+    "protocol": {
+      "conversations_per_task": 1,
+      "cycles": 1,
+      "mode": "development",
+      "name": "historical-no-plugin",
+      "proposer": {
+        "at_conversations": [
+          4,
+          9
+        ],
+        "first_tick": "the fourth finished conversation (last_propose starts at -1)",
+        "note": "the cycles actually observed are reported by the run, not forced here: a preflight that has finished no conversation has no tick to report",
+        "propose_every": 5,
+        "source": "te_bench.mechanism_arms.PROPOSE_EVERY",
+        "ticks_expected": 2,
+        "ticks_observed": 0
+      },
+      "retry": {
+        "env": "TE_WEBBENCH_RETRY",
+        "note": "the driver sets it from comparative.CONVERSATIONS_PER_TASK and require_one_conversation reads `runner.retry` back, never the variable",
+        "per_task": 1
+      },
+      "stock": {
+        "initial": "empty",
+        "isolated_per_arm": true,
+        "persists_between_tasks": true,
+        "root_rule": "<results-root>/<arm>--development/<repo_tag>_s<seed>/",
+        "why": "a new results root holds no `code_memory_state/`, `--fresh` and `--warm-stock` are both absent from the driver command, and #189's rename left no alias that could read a pre-rename stock"
+      }
+    },
+    "resume": "the runner's state file resumes a cell that spent nothing; a task that consumed its conversation is terminal and is never retried",
+    "seed": 0,
+    "spent": {
+      "paid_model_calls": 0,
+      "usd": 0.0
+    },
+    "stop": [
+      "at the end of the ten-task window, whatever the arms produced",
+      "at the first sign that a task spent more than one conversation",
+      "if the spend approaches the cap: the run stops rather than borrowing"
+    ],
+    "task_runs": 20,
+    "tasks": [
+      "pydata__xarray-6798",
+      "pydata__xarray-6804",
+      "pydata__xarray-6823",
+      "pydata__xarray-6857",
+      "pydata__xarray-6882",
+      "pydata__xarray-6889",
+      "pydata__xarray-6938",
+      "pydata__xarray-6971",
+      "pydata__xarray-6992",
+      "pydata__xarray-6999"
+    ],
+    "thinking": {
+      "level": "high",
+      "source": "te_harness.vibe_swebench reads TE_EFFORT_LEVEL and defaults it to `high`; neither arm of this window overrides it"
+    },
+    "working_directory": "."
+  },
+  "roots": {
+    "distinct": true,
+    "execution": {
+      "results_root": "/tmp/te174-run/results",
+      "state_root": "/tmp/te174-run/state"
+    },
+    "preflight": {
+      "results_root": "/tmp/te174-preflight/results",
+      "state_root": "/tmp/te174-preflight/state"
+    },
+    "why": "#184 does not yet guarantee that execution state survives a preflight, so this preflight writes only under its own roots and leaves the execution roots untouched"
+  },
+  "runner_document": {
+    "campaign_qualified": false,
+    "campaign_reasons": [
+      {
+        "code": "short-window",
+        "detail": "this run covers positions 12-21 of each selected repo: a qualified campaign is the whole frozen selection, and #159's short sequence is a technical qualification reported under `technical_qualified`"
+      },
+      {
+        "code": "development-mode",
+        "detail": "the run was made in #157's development mode, which exercises a lane and does not qualify it: every row carries qualification=development and stays out of the official aggregate"
+      },
+      {
+        "code": "partial-selection",
+        "detail": "this run holds 2 of the campaign's 72 cell(s): a qualified campaign is the whole frozen selection, so a narrower run reports what it measured and no more"
+      },
+      {
+        "code": "images-absent",
+        "detail": "10 task image(s) are not present locally (pydata__xarray-6798, pydata__xarray-6804, pydata__xarray-6823, pydata__xarray-6857, pydata__xarray-6882, pydata__xarray-6889, \u2026 (+4 more)); `docker run` would pull them, so no cell holding one of them was attempted"
+      },
+      {
+        "code": "cells-not-executed",
+        "detail": "2 of 2 cell(s) are not executed (baseline/xarray_s0, code-memory-only/xarray_s0)"
+      },
+      {
+        "code": "grading",
+        "detail": "0 executed task(s) were read for a grading verdict and 0 carry none: grading is what the ticket asks the official grader for, and a task nobody graded is unresolved, not resolved"
+      },
+      {
+        "code": "single-cycle",
+        "detail": "the campaign ran 1 cycle(s); #159 asks for several, and a later cycle is the only place a delivery can be measured"
+      }
+    ],
+    "cells": [
+      {
+        "arm": "baseline",
+        "key": "baseline/xarray_s0",
+        "missing_images": [
+          "pydata__xarray-6798",
+          "pydata__xarray-6804",
+          "pydata__xarray-6823",
+          "pydata__xarray-6857",
+          "pydata__xarray-6882",
+          "pydata__xarray-6889",
+          "pydata__xarray-6938",
+          "pydata__xarray-6971",
+          "pydata__xarray-6992",
+          "pydata__xarray-6999"
+        ],
+        "pending": 10,
+        "reason": "10 of 10 image(s) are not present locally (pydata__xarray-6798, pydata__xarray-6804, pydata__xarray-6823, pydata__xarray-6857, pydata__xarray-6882, pydata__xarray-6889, \u2026 (+4 more)); `docker run` would pull them silently, so the cell was not attempted",
+        "repo": "pydata/xarray",
+        "seed": 0,
+        "tasks": 10,
+        "verdict": "insufficient_evidence"
+      },
+      {
+        "arm": "code-memory-only",
+        "key": "code-memory-only/xarray_s0",
+        "missing_images": [
+          "pydata__xarray-6798",
+          "pydata__xarray-6804",
+          "pydata__xarray-6823",
+          "pydata__xarray-6857",
+          "pydata__xarray-6882",
+          "pydata__xarray-6889",
+          "pydata__xarray-6938",
+          "pydata__xarray-6971",
+          "pydata__xarray-6992",
+          "pydata__xarray-6999"
+        ],
+        "pending": 10,
+        "reason": "10 of 10 image(s) are not present locally (pydata__xarray-6798, pydata__xarray-6804, pydata__xarray-6823, pydata__xarray-6857, pydata__xarray-6882, pydata__xarray-6889, \u2026 (+4 more)); `docker run` would pull them silently, so the cell was not attempted",
+        "repo": "pydata/xarray",
+        "seed": 0,
+        "tasks": 10,
+        "verdict": "insufficient_evidence"
+      }
+    ],
+    "cycles": 1,
+    "dry_run": true,
+    "executor": "none (preflight: nothing was attempted)",
+    "grading": {
+      "development_marked": 0,
+      "graded": 0,
+      "graded_by_official_grader": 0,
+      "resolved": 0,
+      "stated_only": 0,
+      "tasks_read": 0,
+      "ungraded": 0
+    },
+    "lane": "historical-no-plugin",
+    "missing_instance_ids": [
+      "pydata__xarray-6798",
+      "pydata__xarray-6804",
+      "pydata__xarray-6823",
+      "pydata__xarray-6857",
+      "pydata__xarray-6882",
+      "pydata__xarray-6889",
+      "pydata__xarray-6938",
+      "pydata__xarray-6971",
+      "pydata__xarray-6992",
+      "pydata__xarray-6999"
+    ],
+    "mode": "development",
+    "note": "`campaign_qualified` is the campaign's claim and `technical_qualified` the short sequence's; neither implies the other, and no run qualifies a lane by itself. `campaign_reasons` and `technical_reasons` name every missing piece of evidence. In development mode the driver marks every row qualification=development and the report keeps those rows out of the official aggregate",
+    "positions": [
+      12,
+      21
+    ],
+    "preflight": {
+      "cells_preflighted": 2,
+      "docker": "29.5.2",
+      "missing": 10,
+      "present": 0,
+      "probe": "docker image inspect (never pulls)",
+      "required": 10
+    },
+    "results_root": "/tmp/te174-preflight/results",
+    "schema": 1,
+    "scope": "technical-short",
+    "selection": {
+      "arms": [
+        "baseline",
+        "inject-only",
+        "code-memory-only",
+        "code-memory-microskills"
+      ],
+      "by_repo": {
+        "django/django": [
+          "django__django-7530",
+          "django__django-10097",
+          "django__django-10554",
+          "django__django-10880",
+          "django__django-10914",
+          "django__django-10973",
+          "django__django-10999",
+          "django__django-11066",
+          "django__django-11087",
+          "django__django-11095",
+          "django__django-11099",
+          "django__django-11119",
+          "django__django-11133",
+          "django__django-11138",
+          "django__django-11149",
+          "django__django-11163",
+          "django__django-11179",
+          "django__django-11206",
+          "django__django-11211",
+          "django__django-11239",
+          "django__django-11265",
+          "django__django-11276",
+          "django__django-11292",
+          "django__django-11299",
+          "django__django-11333",
+          "django__django-11400",
+          "django__django-11433",
+          "django__django-11451",
+          "django__django-11477",
+          "django__django-11490",
+          "django__django-11532",
+          "django__django-11551",
+          "django__django-11555",
+          "django__django-11603",
+          "django__django-11728",
+          "django__django-11734",
+          "django__django-11740",
+          "django__django-11749",
+          "django__django-11790",
+          "django__django-11820"
+        ],
+        "matplotlib/matplotlib": [
+          "matplotlib__matplotlib-13989",
+          "matplotlib__matplotlib-14623",
+          "matplotlib__matplotlib-20488",
+          "matplotlib__matplotlib-20676",
+          "matplotlib__matplotlib-20826",
+          "matplotlib__matplotlib-20859",
+          "matplotlib__matplotlib-21568",
+          "matplotlib__matplotlib-22719",
+          "matplotlib__matplotlib-22865",
+          "matplotlib__matplotlib-22871",
+          "matplotlib__matplotlib-23299",
+          "matplotlib__matplotlib-23314",
+          "matplotlib__matplotlib-23412",
+          "matplotlib__matplotlib-23476",
+          "matplotlib__matplotlib-24026",
+          "matplotlib__matplotlib-24149",
+          "matplotlib__matplotlib-24177",
+          "matplotlib__matplotlib-24570",
+          "matplotlib__matplotlib-24627",
+          "matplotlib__matplotlib-24637",
+          "matplotlib__matplotlib-24870",
+          "matplotlib__matplotlib-24970",
+          "matplotlib__matplotlib-25122",
+          "matplotlib__matplotlib-25287",
+          "matplotlib__matplotlib-25311",
+          "matplotlib__matplotlib-25332",
+          "matplotlib__matplotlib-25479",
+          "matplotlib__matplotlib-25775",
+          "matplotlib__matplotlib-25960",
+          "matplotlib__matplotlib-26113",
+          "matplotlib__matplotlib-26208",
+          "matplotlib__matplotlib-26291",
+          "matplotlib__matplotlib-26342",
+          "matplotlib__matplotlib-26466"
+        ],
+        "pydata/xarray": [
+          "pydata__xarray-4879",
+          "pydata__xarray-6386",
+          "pydata__xarray-6394",
+          "pydata__xarray-6400",
+          "pydata__xarray-6461",
+          "pydata__xarray-6548",
+          "pydata__xarray-6598",
+          "pydata__xarray-6599",
+          "pydata__xarray-6601",
+          "pydata__xarray-6721",
+          "pydata__xarray-6744",
+          "pydata__xarray-6798",
+          "pydata__xarray-6804",
+          "pydata__xarray-6823",
+          "pydata__xarray-6857",
+          "pydata__xarray-6882",
+          "pydata__xarray-6889",
+          "pydata__xarray-6938",
+          "pydata__xarray-6971",
+          "pydata__xarray-6992",
+          "pydata__xarray-6999",
+          "pydata__xarray-7003",
+          "pydata__xarray-7019",
+          "pydata__xarray-7052",
+          "pydata__xarray-7089",
+          "pydata__xarray-7101",
+          "pydata__xarray-7105",
+          "pydata__xarray-7112",
+          "pydata__xarray-7120",
+          "pydata__xarray-7147",
+          "pydata__xarray-7150",
+          "pydata__xarray-7203",
+          "pydata__xarray-7229",
+          "pydata__xarray-7233",
+          "pydata__xarray-7347",
+          "pydata__xarray-7391",
+          "pydata__xarray-7393",
+          "pydata__xarray-7400",
+          "pydata__xarray-7444"
+        ],
+        "scikit-learn/scikit-learn": [
+          "scikit-learn__scikit-learn-9288",
+          "scikit-learn__scikit-learn-10297",
+          "scikit-learn__scikit-learn-10844",
+          "scikit-learn__scikit-learn-10908",
+          "scikit-learn__scikit-learn-11310",
+          "scikit-learn__scikit-learn-11578",
+          "scikit-learn__scikit-learn-12585",
+          "scikit-learn__scikit-learn-12682",
+          "scikit-learn__scikit-learn-12973",
+          "scikit-learn__scikit-learn-13124",
+          "scikit-learn__scikit-learn-13135",
+          "scikit-learn__scikit-learn-13142",
+          "scikit-learn__scikit-learn-13328",
+          "scikit-learn__scikit-learn-13439",
+          "scikit-learn__scikit-learn-13496",
+          "scikit-learn__scikit-learn-13779",
+          "scikit-learn__scikit-learn-14053",
+          "scikit-learn__scikit-learn-14087",
+          "scikit-learn__scikit-learn-14141",
+          "scikit-learn__scikit-learn-14496",
+          "scikit-learn__scikit-learn-14629",
+          "scikit-learn__scikit-learn-14894",
+          "scikit-learn__scikit-learn-14983",
+          "scikit-learn__scikit-learn-15100",
+          "scikit-learn__scikit-learn-25102",
+          "scikit-learn__scikit-learn-25232",
+          "scikit-learn__scikit-learn-25747",
+          "scikit-learn__scikit-learn-25931",
+          "scikit-learn__scikit-learn-25973",
+          "scikit-learn__scikit-learn-26194",
+          "scikit-learn__scikit-learn-26323",
+          "scikit-learn__scikit-learn-3840",
+          "scikit-learn__scikit-learn-7760",
+          "scikit-learn__scikit-learn-9274",
+          "scikit-learn__scikit-learn-10459",
+          "scikit-learn__scikit-learn-10577",
+          "scikit-learn__scikit-learn-10803",
+          "scikit-learn__scikit-learn-11496",
+          "scikit-learn__scikit-learn-11585",
+          "scikit-learn__scikit-learn-11596",
+          "scikit-learn__scikit-learn-12421",
+          "scikit-learn__scikit-learn-12758",
+          "scikit-learn__scikit-learn-12827",
+          "scikit-learn__scikit-learn-12989",
+          "scikit-learn__scikit-learn-13010",
+          "scikit-learn__scikit-learn-13046",
+          "scikit-learn__scikit-learn-13363",
+          "scikit-learn__scikit-learn-13467",
+          "scikit-learn__scikit-learn-13618",
+          "scikit-learn__scikit-learn-13628",
+          "scikit-learn__scikit-learn-13864",
+          "scikit-learn__scikit-learn-13910",
+          "scikit-learn__scikit-learn-14237",
+          "scikit-learn__scikit-learn-14464",
+          "scikit-learn__scikit-learn-14544",
+          "scikit-learn__scikit-learn-14704",
+          "scikit-learn__scikit-learn-14806",
+          "scikit-learn__scikit-learn-14999",
+          "scikit-learn__scikit-learn-23099",
+          "scikit-learn__scikit-learn-25744"
+        ],
+        "sphinx-doc/sphinx": [
+          "sphinx-doc__sphinx-7440",
+          "sphinx-doc__sphinx-7454",
+          "sphinx-doc__sphinx-7462",
+          "sphinx-doc__sphinx-7590",
+          "sphinx-doc__sphinx-7748",
+          "sphinx-doc__sphinx-7757",
+          "sphinx-doc__sphinx-7889",
+          "sphinx-doc__sphinx-7910",
+          "sphinx-doc__sphinx-7985",
+          "sphinx-doc__sphinx-8035",
+          "sphinx-doc__sphinx-8056",
+          "sphinx-doc__sphinx-8120",
+          "sphinx-doc__sphinx-8265",
+          "sphinx-doc__sphinx-8269",
+          "sphinx-doc__sphinx-8459",
+          "sphinx-doc__sphinx-8475",
+          "sphinx-doc__sphinx-8548",
+          "sphinx-doc__sphinx-8551",
+          "sphinx-doc__sphinx-8593",
+          "sphinx-doc__sphinx-8595",
+          "sphinx-doc__sphinx-8621",
+          "sphinx-doc__sphinx-8638",
+          "sphinx-doc__sphinx-8721",
+          "sphinx-doc__sphinx-9229",
+          "sphinx-doc__sphinx-9230",
+          "sphinx-doc__sphinx-9258",
+          "sphinx-doc__sphinx-9281",
+          "sphinx-doc__sphinx-9320",
+          "sphinx-doc__sphinx-9367",
+          "sphinx-doc__sphinx-9461",
+          "sphinx-doc__sphinx-9591",
+          "sphinx-doc__sphinx-9602",
+          "sphinx-doc__sphinx-9658",
+          "sphinx-doc__sphinx-9673",
+          "sphinx-doc__sphinx-9698",
+          "sphinx-doc__sphinx-9711",
+          "sphinx-doc__sphinx-10323",
+          "sphinx-doc__sphinx-10435",
+          "sphinx-doc__sphinx-10449",
+          "sphinx-doc__sphinx-10466",
+          "sphinx-doc__sphinx-10614",
+          "sphinx-doc__sphinx-10673",
+          "sphinx-doc__sphinx-11445",
+          "sphinx-doc__sphinx-11510"
+        ],
+        "sympy/sympy": [
+          "sympy__sympy-11618",
+          "sympy__sympy-12096",
+          "sympy__sympy-12419",
+          "sympy__sympy-12481",
+          "sympy__sympy-12489",
+          "sympy__sympy-13031",
+          "sympy__sympy-13091",
+          "sympy__sympy-13372",
+          "sympy__sympy-13480",
+          "sympy__sympy-13551",
+          "sympy__sympy-13615",
+          "sympy__sympy-13647",
+          "sympy__sympy-13757",
+          "sympy__sympy-13798",
+          "sympy__sympy-13852",
+          "sympy__sympy-13877",
+          "sympy__sympy-13878",
+          "sympy__sympy-13974",
+          "sympy__sympy-14248",
+          "sympy__sympy-14531",
+          "sympy__sympy-14711",
+          "sympy__sympy-14976",
+          "sympy__sympy-15017",
+          "sympy__sympy-15345",
+          "sympy__sympy-15349",
+          "sympy__sympy-15599",
+          "sympy__sympy-15809",
+          "sympy__sympy-15875",
+          "sympy__sympy-15976",
+          "sympy__sympy-16450",
+          "sympy__sympy-16597",
+          "sympy__sympy-16766",
+          "sympy__sympy-16792",
+          "sympy__sympy-16886",
+          "sympy__sympy-17139",
+          "sympy__sympy-17318",
+          "sympy__sympy-17630",
+          "sympy__sympy-17655",
+          "sympy__sympy-18189",
+          "sympy__sympy-18763",
+          "sympy__sympy-11862",
+          "sympy__sympy-11989",
+          "sympy__sympy-13259",
+          "sympy__sympy-13265",
+          "sympy__sympy-13301",
+          "sympy__sympy-13988",
+          "sympy__sympy-14308",
+          "sympy__sympy-15225",
+          "sympy__sympy-15304",
+          "sympy__sympy-15555",
+          "sympy__sympy-15586",
+          "sympy__sympy-16781",
+          "sympy__sympy-17194",
+          "sympy__sympy-17313",
+          "sympy__sympy-17340",
+          "sympy__sympy-17394",
+          "sympy__sympy-18199",
+          "sympy__sympy-18256",
+          "sympy__sympy-18477",
+          "sympy__sympy-19201"
+        ]
+      },
+      "cells": 72,
+      "manifest": "docs/benchmark/te-workload-136/manifest.json",
+      "order": [
+        "django__django-7530",
+        "django__django-10097",
+        "django__django-10554",
+        "django__django-10880",
+        "django__django-10914",
+        "django__django-10973",
+        "django__django-10999",
+        "django__django-11066",
+        "django__django-11087",
+        "django__django-11095",
+        "django__django-11099",
+        "django__django-11119",
+        "django__django-11133",
+        "django__django-11138",
+        "django__django-11149",
+        "django__django-11163",
+        "django__django-11179",
+        "django__django-11206",
+        "django__django-11211",
+        "django__django-11239",
+        "django__django-11265",
+        "django__django-11276",
+        "django__django-11292",
+        "django__django-11299",
+        "django__django-11333",
+        "django__django-11400",
+        "django__django-11433",
+        "django__django-11451",
+        "django__django-11477",
+        "django__django-11490",
+        "django__django-11532",
+        "django__django-11551",
+        "django__django-11555",
+        "django__django-11603",
+        "django__django-11728",
+        "django__django-11734",
+        "django__django-11740",
+        "django__django-11749",
+        "django__django-11790",
+        "django__django-11820",
+        "matplotlib__matplotlib-13989",
+        "matplotlib__matplotlib-14623",
+        "matplotlib__matplotlib-20488",
+        "matplotlib__matplotlib-20676",
+        "matplotlib__matplotlib-20826",
+        "matplotlib__matplotlib-20859",
+        "matplotlib__matplotlib-21568",
+        "matplotlib__matplotlib-22719",
+        "matplotlib__matplotlib-22865",
+        "matplotlib__matplotlib-22871",
+        "matplotlib__matplotlib-23299",
+        "matplotlib__matplotlib-23314",
+        "matplotlib__matplotlib-23412",
+        "matplotlib__matplotlib-23476",
+        "matplotlib__matplotlib-24026",
+        "matplotlib__matplotlib-24149",
+        "matplotlib__matplotlib-24177",
+        "matplotlib__matplotlib-24570",
+        "matplotlib__matplotlib-24627",
+        "matplotlib__matplotlib-24637",
+        "matplotlib__matplotlib-24870",
+        "matplotlib__matplotlib-24970",
+        "matplotlib__matplotlib-25122",
+        "matplotlib__matplotlib-25287",
+        "matplotlib__matplotlib-25311",
+        "matplotlib__matplotlib-25332",
+        "matplotlib__matplotlib-25479",
+        "matplotlib__matplotlib-25775",
+        "matplotlib__matplotlib-25960",
+        "matplotlib__matplotlib-26113",
+        "matplotlib__matplotlib-26208",
+        "matplotlib__matplotlib-26291",
+        "matplotlib__matplotlib-26342",
+        "matplotlib__matplotlib-26466",
+        "scikit-learn__scikit-learn-9288",
+        "scikit-learn__scikit-learn-10297",
+        "scikit-learn__scikit-learn-10844",
+        "scikit-learn__scikit-learn-10908",
+        "scikit-learn__scikit-learn-11310",
+        "scikit-learn__scikit-learn-11578",
+        "scikit-learn__scikit-learn-12585",
+        "scikit-learn__scikit-learn-12682",
+        "scikit-learn__scikit-learn-12973",
+        "scikit-learn__scikit-learn-13124",
+        "scikit-learn__scikit-learn-13135",
+        "scikit-learn__scikit-learn-13142",
+        "scikit-learn__scikit-learn-13328",
+        "scikit-learn__scikit-learn-13439",
+        "scikit-learn__scikit-learn-13496",
+        "scikit-learn__scikit-learn-13779",
+        "scikit-learn__scikit-learn-14053",
+        "scikit-learn__scikit-learn-14087",
+        "scikit-learn__scikit-learn-14141",
+        "scikit-learn__scikit-learn-14496",
+        "scikit-learn__scikit-learn-14629",
+        "scikit-learn__scikit-learn-14894",
+        "scikit-learn__scikit-learn-14983",
+        "scikit-learn__scikit-learn-15100",
+        "scikit-learn__scikit-learn-25102",
+        "scikit-learn__scikit-learn-25232",
+        "scikit-learn__scikit-learn-25747",
+        "scikit-learn__scikit-learn-25931",
+        "scikit-learn__scikit-learn-25973",
+        "scikit-learn__scikit-learn-26194",
+        "scikit-learn__scikit-learn-26323",
+        "scikit-learn__scikit-learn-3840",
+        "scikit-learn__scikit-learn-7760",
+        "scikit-learn__scikit-learn-9274",
+        "scikit-learn__scikit-learn-10459",
+        "scikit-learn__scikit-learn-10577",
+        "scikit-learn__scikit-learn-10803",
+        "scikit-learn__scikit-learn-11496",
+        "scikit-learn__scikit-learn-11585",
+        "scikit-learn__scikit-learn-11596",
+        "scikit-learn__scikit-learn-12421",
+        "scikit-learn__scikit-learn-12758",
+        "scikit-learn__scikit-learn-12827",
+        "scikit-learn__scikit-learn-12989",
+        "scikit-learn__scikit-learn-13010",
+        "scikit-learn__scikit-learn-13046",
+        "scikit-learn__scikit-learn-13363",
+        "scikit-learn__scikit-learn-13467",
+        "scikit-learn__scikit-learn-13618",
+        "scikit-learn__scikit-learn-13628",
+        "scikit-learn__scikit-learn-13864",
+        "scikit-learn__scikit-learn-13910",
+        "scikit-learn__scikit-learn-14237",
+        "scikit-learn__scikit-learn-14464",
+        "scikit-learn__scikit-learn-14544",
+        "scikit-learn__scikit-learn-14704",
+        "scikit-learn__scikit-learn-14806",
+        "scikit-learn__scikit-learn-14999",
+        "scikit-learn__scikit-learn-23099",
+        "scikit-learn__scikit-learn-25744",
+        "sphinx-doc__sphinx-7440",
+        "sphinx-doc__sphinx-7454",
+        "sphinx-doc__sphinx-7462",
+        "sphinx-doc__sphinx-7590",
+        "sphinx-doc__sphinx-7748",
+        "sphinx-doc__sphinx-7757",
+        "sphinx-doc__sphinx-7889",
+        "sphinx-doc__sphinx-7910",
+        "sphinx-doc__sphinx-7985",
+        "sphinx-doc__sphinx-8035",
+        "sphinx-doc__sphinx-8056",
+        "sphinx-doc__sphinx-8120",
+        "sphinx-doc__sphinx-8265",
+        "sphinx-doc__sphinx-8269",
+        "sphinx-doc__sphinx-8459",
+        "sphinx-doc__sphinx-8475",
+        "sphinx-doc__sphinx-8548",
+        "sphinx-doc__sphinx-8551",
+        "sphinx-doc__sphinx-8593",
+        "sphinx-doc__sphinx-8595",
+        "sphinx-doc__sphinx-8621",
+        "sphinx-doc__sphinx-8638",
+        "sphinx-doc__sphinx-8721",
+        "sphinx-doc__sphinx-9229",
+        "sphinx-doc__sphinx-9230",
+        "sphinx-doc__sphinx-9258",
+        "sphinx-doc__sphinx-9281",
+        "sphinx-doc__sphinx-9320",
+        "sphinx-doc__sphinx-9367",
+        "sphinx-doc__sphinx-9461",
+        "sphinx-doc__sphinx-9591",
+        "sphinx-doc__sphinx-9602",
+        "sphinx-doc__sphinx-9658",
+        "sphinx-doc__sphinx-9673",
+        "sphinx-doc__sphinx-9698",
+        "sphinx-doc__sphinx-9711",
+        "sphinx-doc__sphinx-10323",
+        "sphinx-doc__sphinx-10435",
+        "sphinx-doc__sphinx-10449",
+        "sphinx-doc__sphinx-10466",
+        "sphinx-doc__sphinx-10614",
+        "sphinx-doc__sphinx-10673",
+        "sphinx-doc__sphinx-11445",
+        "sphinx-doc__sphinx-11510",
+        "sympy__sympy-11618",
+        "sympy__sympy-12096",
+        "sympy__sympy-12419",
+        "sympy__sympy-12481",
+        "sympy__sympy-12489",
+        "sympy__sympy-13031",
+        "sympy__sympy-13091",
+        "sympy__sympy-13372",
+        "sympy__sympy-13480",
+        "sympy__sympy-13551",
+        "sympy__sympy-13615",
+        "sympy__sympy-13647",
+        "sympy__sympy-13757",
+        "sympy__sympy-13798",
+        "sympy__sympy-13852",
+        "sympy__sympy-13877",
+        "sympy__sympy-13878",
+        "sympy__sympy-13974",
+        "sympy__sympy-14248",
+        "sympy__sympy-14531",
+        "sympy__sympy-14711",
+        "sympy__sympy-14976",
+        "sympy__sympy-15017",
+        "sympy__sympy-15345",
+        "sympy__sympy-15349",
+        "sympy__sympy-15599",
+        "sympy__sympy-15809",
+        "sympy__sympy-15875",
+        "sympy__sympy-15976",
+        "sympy__sympy-16450",
+        "sympy__sympy-16597",
+        "sympy__sympy-16766",
+        "sympy__sympy-16792",
+        "sympy__sympy-16886",
+        "sympy__sympy-17139",
+        "sympy__sympy-17318",
+        "sympy__sympy-17630",
+        "sympy__sympy-17655",
+        "sympy__sympy-18189",
+        "sympy__sympy-18763",
+        "sympy__sympy-11862",
+        "sympy__sympy-11989",
+        "sympy__sympy-13259",
+        "sympy__sympy-13265",
+        "sympy__sympy-13301",
+        "sympy__sympy-13988",
+        "sympy__sympy-14308",
+        "sympy__sympy-15225",
+        "sympy__sympy-15304",
+        "sympy__sympy-15555",
+        "sympy__sympy-15586",
+        "sympy__sympy-16781",
+        "sympy__sympy-17194",
+        "sympy__sympy-17313",
+        "sympy__sympy-17340",
+        "sympy__sympy-17394",
+        "sympy__sympy-18199",
+        "sympy__sympy-18256",
+        "sympy__sympy-18477",
+        "sympy__sympy-19201",
+        "pydata__xarray-4879",
+        "pydata__xarray-6386",
+        "pydata__xarray-6394",
+        "pydata__xarray-6400",
+        "pydata__xarray-6461",
+        "pydata__xarray-6548",
+        "pydata__xarray-6598",
+        "pydata__xarray-6599",
+        "pydata__xarray-6601",
+        "pydata__xarray-6721",
+        "pydata__xarray-6744",
+        "pydata__xarray-6798",
+        "pydata__xarray-6804",
+        "pydata__xarray-6823",
+        "pydata__xarray-6857",
+        "pydata__xarray-6882",
+        "pydata__xarray-6889",
+        "pydata__xarray-6938",
+        "pydata__xarray-6971",
+        "pydata__xarray-6992",
+        "pydata__xarray-6999",
+        "pydata__xarray-7003",
+        "pydata__xarray-7019",
+        "pydata__xarray-7052",
+        "pydata__xarray-7089",
+        "pydata__xarray-7101",
+        "pydata__xarray-7105",
+        "pydata__xarray-7112",
+        "pydata__xarray-7120",
+        "pydata__xarray-7147",
+        "pydata__xarray-7150",
+        "pydata__xarray-7203",
+        "pydata__xarray-7229",
+        "pydata__xarray-7233",
+        "pydata__xarray-7347",
+        "pydata__xarray-7391",
+        "pydata__xarray-7393",
+        "pydata__xarray-7400",
+        "pydata__xarray-7444"
+      ],
+      "repos": [
+        "django/django",
+        "matplotlib/matplotlib",
+        "scikit-learn/scikit-learn",
+        "sphinx-doc/sphinx",
+        "sympy/sympy",
+        "pydata/xarray"
+      ],
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "task_cells": 3324,
+      "total_tasks": 277,
+      "workload": "experiments/workloads/swebench.json"
+    },
+    "state_root": "/tmp/te174-preflight/state",
+    "tasks_file": "",
+    "technical_qualified": false,
+    "technical_reasons": [
+      {
+        "code": "not-four-arms",
+        "detail": "this run covers 2 arm(s) (baseline, code-memory-only); #159 asks for the four arms `te_bench.mechanism_arms.FOUR_ARMS` names"
+      },
+      {
+        "code": "single-cycle",
+        "detail": "the run made 1 cycle(s); a later cycle is the only place a delivery can be measured"
+      },
+      {
+        "code": "images-absent",
+        "detail": "10 task image(s) are not present locally (pydata__xarray-6798, pydata__xarray-6804, pydata__xarray-6823, pydata__xarray-6857, pydata__xarray-6882, pydata__xarray-6889, \u2026 (+4 more)); they were not attempted, so the sequence is not complete"
+      },
+      {
+        "code": "cells-not-executed",
+        "detail": "2 of 2 cell(s) are not executed (baseline/xarray_s0, code-memory-only/xarray_s0)"
+      },
+      {
+        "code": "grading",
+        "detail": "0 executed task(s) were read for a grading verdict and 0 carry none: a task nobody graded is unresolved, not resolved"
+      },
+      {
+        "code": "later-delivery",
+        "detail": "no task of a later cycle shows a card delivered: the later-delivery path was not exercised, and a cycle that delivered nothing is not evidence of one"
+      }
+    ],
+    "ticket": 159,
+    "totals": {
+      "cells": 2,
+      "cells_executed": 0,
+      "cells_insufficient_evidence": 2,
+      "task_cells": 20,
+      "task_cells_executed": 0,
+      "tasks_without_local_image": 10
+    },
+    "verdict": "insufficient_evidence",
+    "window": 10
+  },
+  "schema": 1,
+  "series": [
+    {
+      "arms": {
+        "baseline": {
+          "reason": "insufficient_evidence",
+          "state": "pending"
+        },
+        "code-memory-only": {
+          "reason": "insufficient_evidence",
+          "state": "pending"
+        }
+      },
+      "instance_id": "pydata__xarray-6798",
+      "position": 12,
+      "reason": "insufficient_evidence",
+      "state": "pending"
+    },
+    {
+      "arms": {
+        "baseline": {
+          "reason": "insufficient_evidence",
+          "state": "pending"
+        },
+        "code-memory-only": {
+          "reason": "insufficient_evidence",
+          "state": "pending"
+        }
+      },
+      "instance_id": "pydata__xarray-6804",
+      "position": 13,
+      "reason": "insufficient_evidence",
+      "state": "pending"
+    },
+    {
+      "arms": {
+        "baseline": {
+          "reason": "insufficient_evidence",
+          "state": "pending"
+        },
+        "code-memory-only": {
+          "reason": "insufficient_evidence",
+          "state": "pending"
+        }
+      },
+      "instance_id": "pydata__xarray-6823",
+      "position": 14,
+      "reason": "insufficient_evidence",
+      "state": "pending"
+    },
+    {
+      "arms": {
+        "baseline": {
+          "reason": "insufficient_evidence",
+          "state": "pending"
+        },
+        "code-memory-only": {
+          "reason": "insufficient_evidence",
+          "state": "pending"
+        }
+      },
+      "instance_id": "pydata__xarray-6857",
+      "position": 15,
+      "reason": "insufficient_evidence",
+      "state": "pending"
+    },
+    {
+      "arms": {
+        "baseline": {
+          "reason": "insufficient_evidence",
+          "state": "pending"
+        },
+        "code-memory-only": {
+          "reason": "insufficient_evidence",
+          "state": "pending"
+        }
+      },
+      "instance_id": "pydata__xarray-6882",
+      "position": 16,
+      "reason": "insufficient_evidence",
+      "state": "pending"
+    },
+    {
+      "arms": {
+        "baseline": {
+          "reason": "insufficient_evidence",
+          "state": "pending"
+        },
+        "code-memory-only": {
+          "reason": "insufficient_evidence",
+          "state": "pending"
+        }
+      },
+      "instance_id": "pydata__xarray-6889",
+      "position": 17,
+      "reason": "insufficient_evidence",
+      "state": "pending"
+    },
+    {
+      "arms": {
+        "baseline": {
+          "reason": "insufficient_evidence",
+          "state": "pending"
+        },
+        "code-memory-only": {
+          "reason": "insufficient_evidence",
+          "state": "pending"
+        }
+      },
+      "instance_id": "pydata__xarray-6938",
+      "position": 18,
+      "reason": "insufficient_evidence",
+      "state": "pending"
+    },
+    {
+      "arms": {
+        "baseline": {
+          "reason": "insufficient_evidence",
+          "state": "pending"
+        },
+        "code-memory-only": {
+          "reason": "insufficient_evidence",
+          "state": "pending"
+        }
+      },
+      "instance_id": "pydata__xarray-6971",
+      "position": 19,
+      "reason": "insufficient_evidence",
+      "state": "pending"
+    },
+    {
+      "arms": {
+        "baseline": {
+          "reason": "insufficient_evidence",
+          "state": "pending"
+        },
+        "code-memory-only": {
+          "reason": "insufficient_evidence",
+          "state": "pending"
+        }
+      },
+      "instance_id": "pydata__xarray-6992",
+      "position": 20,
+      "reason": "insufficient_evidence",
+      "state": "pending"
+    },
+    {
+      "arms": {
+        "baseline": {
+          "reason": "insufficient_evidence",
+          "state": "pending"
+        },
+        "code-memory-only": {
+          "reason": "insufficient_evidence",
+          "state": "pending"
+        }
+      },
+      "instance_id": "pydata__xarray-6999",
+      "position": 21,
+      "reason": "insufficient_evidence",
+      "state": "pending"
+    }
+  ],
+  "spec": 174,
+  "spent": {
+    "paid_model_calls": 0,
+    "usd": 0.0
+  },
+  "ticket": 197,
+  "title": "Pr\u00e9flight gratuit de la s\u00e9rie xarray courte, et le plan soumis (spec #174, positions 12 \u00e0 21)",
+  "verdict": "insufficient_evidence",
+  "window": {
+    "count": 10,
+    "note": "Generated from the frozen selection by `python -m te_harness.window_preflight`; the ids are the manifest's, never hand-typed. Regenerate it rather than editing it.",
+    "order": [
+      "pydata__xarray-6798",
+      "pydata__xarray-6804",
+      "pydata__xarray-6823",
+      "pydata__xarray-6857",
+      "pydata__xarray-6882",
+      "pydata__xarray-6889",
+      "pydata__xarray-6938",
+      "pydata__xarray-6971",
+      "pydata__xarray-6992",
+      "pydata__xarray-6999"
+    ],
+    "positions": [
+      12,
+      21
+    ],
+    "repository": "pydata/xarray",
+    "schema": 1,
+    "selection": {
+      "manifest": "docs/benchmark/te-workload-136/manifest.json",
+      "manifest_selection_sha256": "6794792acd48770dbe38465bcf7d6ebe04e182a094a00548fe0624c678298b88",
+      "selector": "four_arm_qualification.Selection.positions",
+      "workload": "experiments/workloads/swebench.json",
+      "workload_slice": "groups['pydata/xarray'][11:21]"
+    },
+    "spec": 174,
+    "tasks": [
+      {
+        "base_commit": "9f8d47c8acfaa925b3499e824a0807d7f20424c7",
+        "dataset": "full",
+        "grader_fields_sha256": "256f9ca8e6ad41b4657e6d481add2754491f8e80e2ae05024526b422b74bb595",
+        "image_tag": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6798:latest",
+        "instance_id": "pydata__xarray-6798",
+        "position": 12,
+        "problem_statement_sha256": "2e22cfe331fe65a2ec7dbd6a8beb28e9c7b061afc0716bf1235f1d449aaa1aab"
+      },
+      {
+        "base_commit": "f045401ca79ecd1b80a0da67f44404c4e208fe31",
+        "dataset": "full",
+        "grader_fields_sha256": "66f1e4776228c2f0424d5f0e9430cbbe40fbb831593f5b9380c19b8cadaacbb3",
+        "image_tag": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6804:latest",
+        "instance_id": "pydata__xarray-6804",
+        "position": 13,
+        "problem_statement_sha256": "39ce8d93b74d46f689b97a830e0ca5cc96cbd39c96f85c102056e73dcec929ba"
+      },
+      {
+        "base_commit": "a17a00f8f95195838e1d7360426454c8ed0570ea",
+        "dataset": "full",
+        "grader_fields_sha256": "00a36025adc866d5a0d25bb10da0df2f18bcf61da516b787d1252196342cc41a",
+        "image_tag": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6823:latest",
+        "instance_id": "pydata__xarray-6823",
+        "position": 14,
+        "problem_statement_sha256": "cd02bbd024415f2573e7b5e7a6eaf85d8a59590d46e0cc24949d1ee610b46a35"
+      },
+      {
+        "base_commit": "434f9e8929942afc2380eab52a07e77d30cc7885",
+        "dataset": "full",
+        "grader_fields_sha256": "d1d2653f77f4e682d44d6f90d4cef3fb8fa6e6b7ffd6a9c2be585296d66edb48",
+        "image_tag": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6857:latest",
+        "instance_id": "pydata__xarray-6857",
+        "position": 15,
+        "problem_statement_sha256": "742f80f6647da4a85dddbd1f4319729da72aa1bb47ba99a4eb3a1628127b0725"
+      },
+      {
+        "base_commit": "3c8ce0f4f6fd287bcd1bc3783d51d4ce5a6bc55d",
+        "dataset": "full",
+        "grader_fields_sha256": "3efb32c76f9f662d2778666c60235a52acfb37438f8ac5e6f6e335eea835e2e3",
+        "image_tag": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6882:latest",
+        "instance_id": "pydata__xarray-6882",
+        "position": 16,
+        "problem_statement_sha256": "6341674be089b1fe235e49e02c23d3606cc941e0ca0654d87d7187768776d434"
+      },
+      {
+        "base_commit": "790a444b11c244fd2d33e2d2484a590f8fc000ff",
+        "dataset": "full",
+        "grader_fields_sha256": "17a8bf0cc1e357d7b760a91e0a2899f445e339615e7d2eafe6be56ff262ee5ad",
+        "image_tag": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6889:latest",
+        "instance_id": "pydata__xarray-6889",
+        "position": 17,
+        "problem_statement_sha256": "ebdf68c1c3f0ffad2168e5ee6ee0549fb438644bbf0322bac0b3c26fdbd7ad8b"
+      },
+      {
+        "base_commit": "c4e40d991c28be51de9ac560ce895ac7f9b14924",
+        "dataset": "Verified",
+        "grader_fields_sha256": "c703c68c0601cc7a09046f88d065f3138bb187d1ae91d65ff9e8e21d03b5d4f6",
+        "image_tag": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6938:latest",
+        "instance_id": "pydata__xarray-6938",
+        "position": 18,
+        "problem_statement_sha256": "59e7df7b98e8208b1611317a2733efa06d35b9ddc6a4b8c44c8c7a16c458f23b"
+      },
+      {
+        "base_commit": "a042ae69c0444912f94bb4f29c93fa05046893ed",
+        "dataset": "full",
+        "grader_fields_sha256": "b14950695ae48cffe72f028e39bfc420648c3f4575e237940edfc29d6aa2b246",
+        "image_tag": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6971:latest",
+        "instance_id": "pydata__xarray-6971",
+        "position": 19,
+        "problem_statement_sha256": "999aae985cb68a8a6fdf6ed47b175827bf443eddb5bd1f77c2a2ddd0957adad8"
+      },
+      {
+        "base_commit": "45c0a114e2b7b27b83c9618bc05b36afac82183c",
+        "dataset": "Verified",
+        "grader_fields_sha256": "75deae3a4cb2a027c2078d4da31719b03af2ad0fd75bb64679ec37495152dd4a",
+        "image_tag": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6992:latest",
+        "instance_id": "pydata__xarray-6992",
+        "position": 20,
+        "problem_statement_sha256": "484070c20e6af3abe13c5a18437967fde637d20ec5ac1af486c372323f896cab"
+      },
+      {
+        "base_commit": "1f4be33365573da19a684dd7f2fc97ace5d28710",
+        "dataset": "full",
+        "grader_fields_sha256": "80f2a2aba3c89bf89c254733e6419bac69e4f9bb2f319d525dc73e79f774abb2",
+        "image_tag": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6999:latest",
+        "instance_id": "pydata__xarray-6999",
+        "position": 21,
+        "problem_statement_sha256": "059913786a177ed08beb96a9bde057ec77744f87a4a5d25f371bc8b39f14540a"
+      }
+    ],
+    "ticket": 197
+  }
+}

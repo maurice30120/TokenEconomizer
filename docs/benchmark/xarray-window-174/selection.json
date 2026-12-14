@@ -1,0 +1,123 @@
+{
+  "count": 10,
+  "note": "Generated from the frozen selection by `python -m te_harness.window_preflight`; the ids are the manifest's, never hand-typed. Regenerate it rather than editing it.",
+  "order": [
+    "pydata__xarray-6798",
+    "pydata__xarray-6804",
+    "pydata__xarray-6823",
+    "pydata__xarray-6857",
+    "pydata__xarray-6882",
+    "pydata__xarray-6889",
+    "pydata__xarray-6938",
+    "pydata__xarray-6971",
+    "pydata__xarray-6992",
+    "pydata__xarray-6999"
+  ],
+  "positions": [
+    12,
+    21
+  ],
+  "repository": "pydata/xarray",
+  "schema": 1,
+  "selection": {
+    "manifest": "docs/benchmark/te-workload-136/manifest.json",
+    "manifest_selection_sha256": "6794792acd48770dbe38465bcf7d6ebe04e182a094a00548fe0624c678298b88",
+    "selector": "four_arm_qualification.Selection.positions",
+    "workload": "experiments/workloads/swebench.json",
+    "workload_slice": "groups['pydata/xarray'][11:21]"
+  },
+  "spec": 174,
+  "tasks": [
+    {
+      "base_commit": "9f8d47c8acfaa925b3499e824a0807d7f20424c7",
+      "dataset": "full",
+      "grader_fields_sha256": "256f9ca8e6ad41b4657e6d481add2754491f8e80e2ae05024526b422b74bb595",
+      "image_tag": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6798:latest",
+      "instance_id": "pydata__xarray-6798",
+      "position": 12,
+      "problem_statement_sha256": "2e22cfe331fe65a2ec7dbd6a8beb28e9c7b061afc0716bf1235f1d449aaa1aab"
+    },
+    {
+      "base_commit": "f045401ca79ecd1b80a0da67f44404c4e208fe31",
+      "dataset": "full",
+      "grader_fields_sha256": "66f1e4776228c2f0424d5f0e9430cbbe40fbb831593f5b9380c19b8cadaacbb3",
+      "image_tag": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6804:latest",
+      "instance_id": "pydata__xarray-6804",
+      "position": 13,
+      "problem_statement_sha256": "39ce8d93b74d46f689b97a830e0ca5cc96cbd39c96f85c102056e73dcec929ba"
+    },
+    {
+      "base_commit": "a17a00f8f95195838e1d7360426454c8ed0570ea",
+      "dataset": "full",
+      "grader_fields_sha256": "00a36025adc866d5a0d25bb10da0df2f18bcf61da516b787d1252196342cc41a",
+      "image_tag": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6823:latest",
+      "instance_id": "pydata__xarray-6823",
+      "position": 14,
+      "problem_statement_sha256": "cd02bbd024415f2573e7b5e7a6eaf85d8a59590d46e0cc24949d1ee610b46a35"
+    },
+    {
+      "base_commit": "434f9e8929942afc2380eab52a07e77d30cc7885",
+      "dataset": "full",
+      "grader_fields_sha256": "d1d2653f77f4e682d44d6f90d4cef3fb8fa6e6b7ffd6a9c2be585296d66edb48",
+      "image_tag": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6857:latest",
+      "instance_id": "pydata__xarray-6857",
+      "position": 15,
+      "problem_statement_sha256": "742f80f6647da4a85dddbd1f4319729da72aa1bb47ba99a4eb3a1628127b0725"
+    },
+    {
+      "base_commit": "3c8ce0f4f6fd287bcd1bc3783d51d4ce5a6bc55d",
+      "dataset": "full",
+      "grader_fields_sha256": "3efb32c76f9f662d2778666c60235a52acfb37438f8ac5e6f6e335eea835e2e3",
+      "image_tag": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6882:latest",
+      "instance_id": "pydata__xarray-6882",
+      "position": 16,
+      "problem_statement_sha256": "6341674be089b1fe235e49e02c23d3606cc941e0ca0654d87d7187768776d434"
+    },
+    {
+      "base_commit": "790a444b11c244fd2d33e2d2484a590f8fc000ff",
+      "dataset": "full",
+      "grader_fields_sha256": "17a8bf0cc1e357d7b760a91e0a2899f445e339615e7d2eafe6be56ff262ee5ad",
+      "image_tag": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6889:latest",
+      "instance_id": "pydata__xarray-6889",
+      "position": 17,
+      "problem_statement_sha256": "ebdf68c1c3f0ffad2168e5ee6ee0549fb438644bbf0322bac0b3c26fdbd7ad8b"
+    },
+    {
+      "base_commit": "c4e40d991c28be51de9ac560ce895ac7f9b14924",
+      "dataset": "Verified",
+      "grader_fields_sha256": "c703c68c0601cc7a09046f88d065f3138bb187d1ae91d65ff9e8e21d03b5d4f6",
+      "image_tag": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6938:latest",
+      "instance_id": "pydata__xarray-6938",
+      "position": 18,
+      "problem_statement_sha256": "59e7df7b98e8208b1611317a2733efa06d35b9ddc6a4b8c44c8c7a16c458f23b"
+    },
+    {
+      "base_commit": "a042ae69c0444912f94bb4f29c93fa05046893ed",
+      "dataset": "full",
+      "grader_fields_sha256": "b14950695ae48cffe72f028e39bfc420648c3f4575e237940edfc29d6aa2b246",
+      "image_tag": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6971:latest",
+      "instance_id": "pydata__xarray-6971",
+      "position": 19,
+      "problem_statement_sha256": "999aae985cb68a8a6fdf6ed47b175827bf443eddb5bd1f77c2a2ddd0957adad8"
+    },
+    {
+      "base_commit": "45c0a114e2b7b27b83c9618bc05b36afac82183c",
+      "dataset": "Verified",
+      "grader_fields_sha256": "75deae3a4cb2a027c2078d4da31719b03af2ad0fd75bb64679ec37495152dd4a",
+      "image_tag": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6992:latest",
+      "instance_id": "pydata__xarray-6992",
+      "position": 20,
+      "problem_statement_sha256": "484070c20e6af3abe13c5a18437967fde637d20ec5ac1af486c372323f896cab"
+    },
+    {
+      "base_commit": "1f4be33365573da19a684dd7f2fc97ace5d28710",
+      "dataset": "full",
+      "grader_fields_sha256": "80f2a2aba3c89bf89c254733e6419bac69e4f9bb2f319d525dc73e79f774abb2",
+      "image_tag": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6999:latest",
+      "instance_id": "pydata__xarray-6999",
+      "position": 21,
+      "problem_statement_sha256": "059913786a177ed08beb96a9bde057ec77744f87a4a5d25f371bc8b39f14540a"
+    }
+  ],
+  "ticket": 197
+}
