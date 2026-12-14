@@ -142,7 +142,7 @@ def _session_dir(path):
     attests the STORE the CLI writes into -- hands the store. Both are answered here, in the
     reader every caller shares, rather than by each caller resolving the store itself: a store
     holding zero or two sessions is refused instead of guessed, because "this recording" would
-    otherwise be a guess (see `experiments/te_bench/knowledge_stage.py::_native_session_dir`).
+    otherwise be a guess (see `experiments/te_bench/code_memory_stage.py::_native_session_dir`).
     """
     if not os.path.isdir(path) or _recorded(path):
         return path

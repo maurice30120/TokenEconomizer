@@ -2,7 +2,7 @@
 from types import SimpleNamespace
 
 from tokeneconomizer import EconomizerConfig
-from tokeneconomizer.config import (InjectionConfig, KnowledgeConfig, SpiralConfig,
+from tokeneconomizer.config import (InjectionConfig, CodeMemoryConfig, SpiralConfig,
                                     ToolingConfig)
 
 
@@ -40,15 +40,15 @@ def test_propose_every_defaults_when_zero():
     assert cfg.injection.propose_every == InjectionConfig.propose_every
 
 
-def test_from_args_maps_the_knowledge_settings_and_no_representation():
-    """Knowledge's settings are the allowance and the cadence, and nothing else (#192): there is one
-    representation, so no argument can name another one -- a `--knowledge-variant` a stale command
+def test_from_args_maps_the_code_memory_settings_and_no_representation():
+    """Code Memory's settings are the allowance and the cadence, and nothing else (#192): there is one
+    representation, so no argument can name another one -- a `--code-memory-variant` a stale command
     line still passes is not read, and the config object carries no field to hold it."""
-    assert not hasattr(KnowledgeConfig(), "variant")
-    cfg = EconomizerConfig.from_args(SimpleNamespace(knowledge=True, knowledge_variant="C"))
-    assert (cfg.knowledge.enabled, cfg.knowledge.max_cards, cfg.knowledge.max_tokens) == (
-        True, KnowledgeConfig.max_cards, KnowledgeConfig.max_tokens)
-    assert not hasattr(cfg.knowledge, "variant")
+    assert not hasattr(CodeMemoryConfig(), "variant")
+    cfg = EconomizerConfig.from_args(SimpleNamespace(code_memory=True, code_memory_variant="C"))
+    assert (cfg.code_memory.enabled, cfg.code_memory.max_cards, cfg.code_memory.max_tokens) == (
+        True, CodeMemoryConfig.max_cards, CodeMemoryConfig.max_tokens)
+    assert not hasattr(cfg.code_memory, "variant")
 
 
 def test_partial_args_default_off():

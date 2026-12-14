@@ -563,10 +563,11 @@ def test_a_pi_run_reports_the_tools_it_actually_loaded(tmp_path):
     assert cat == {"read": "Read file contents", "bash": "Execute bash commands"}
 
 
-def test_the_package_surface_carries_no_knowledge_only_reader():
-    """The trace package exports only what the native mechanisms call: Knowledge reads its
+def test_the_package_surface_carries_no_code_memory_only_reader():
+    """The trace package exports only what the native mechanisms call: Code Memory reads its
     sessions through the reader modules directly (`trace.claude`, `trace.copilot`, `trace.pi`),
-    so a Knowledge-only reader with no native caller never joins the package surface (#43)."""
+    so a reader that only serves Code Memory, with no native caller, never joins the package
+    surface (#43)."""
     for name in ("claude_prompt_text", "claude_prompts", "claude_replies", "copilot_prompts",
                  "copilot_replies", "pi_prompts", "pi_replies", "pi_positions", "epoch"):
         assert not hasattr(trace, name), name

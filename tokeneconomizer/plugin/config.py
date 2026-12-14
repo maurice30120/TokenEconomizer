@@ -2,7 +2,7 @@
 
 The defaults:
 
-  * knowledge   = False      -- optional file-backed Knowledge, injected after a tool call that
+  * code_memory = False      -- optional file-backed Code Memory, injected after a tool call that
                                 names a file or symbol it covers, on Pi, Copilot and Claude Code;
                                 independent of microskills;
   * microskills = "off"      -- nothing is learned or injected. `on` is "envfacts+distiller":
@@ -34,7 +34,7 @@ Each mechanism also takes a plain `on` / `off` (`on` = the value above), and has
 person can tune by hand:
 
   * microskills_max_facts, microskills_max_tokens -- caps on the injected block;
-  * knowledge_max_cards, knowledge_max_tokens -- total Knowledge allowance per conversation;
+  * code_memory_max_cards, code_memory_max_tokens -- total Code Memory allowance per conversation;
   * microskills_propose_every   -- sessions between proposer runs;
   * toolprune_evidence          -- prompts a never-used tool must have stayed unused through,
                                    over at least toolprune_min_sessions sessions, before it is
@@ -148,15 +148,15 @@ OBSOLETE = {
     "paid": "the loop guard always asks its judge (`loopguard=off` turns it off), and "
             "micro-skills' proposer runs whenever micro-skills is on (`microskills=envfacts` "
             "keeps only the facts that need no model call)",
-    "knowledge_injection": "Knowledge is given only after a tool call that names a covered file "
-                           "or symbol, on Pi, Copilot and Claude Code: `knowledge=on` is the "
-                           "switch and `knowledge=off` turns it off",
-    "knowledge_startup_share": "Knowledge is given only after a tool call, so no share is "
-                               "reserved at startup: every conversation has the whole "
-                               "`knowledge_max_cards` and `knowledge_max_tokens` allowance",
-    "knowledge_variant": "Knowledge folds and proves symbols only: a declaration is the unit of "
-                         "evidence, on every host, so there is no representation to select and "
-                         "`TE_KNOWLEDGE_VARIANT` is read as this same obsolete name",
+    "code_memory_injection": "Code Memory is given only after a tool call that names a covered file "
+                             "or symbol, on Pi, Copilot and Claude Code: `code_memory=on` is the "
+                             "switch and `code_memory=off` turns it off",
+    "code_memory_startup_share": "Code Memory is given only after a tool call, so no share is "
+                                 "reserved at startup: every conversation has the whole "
+                                 "`code_memory_max_cards` and `code_memory_max_tokens` allowance",
+    "code_memory_variant": "Code Memory folds and proves symbols only: a declaration is the unit of "
+                           "evidence, on every host, so there is no representation to select and "
+                           "`TE_CODE_MEMORY_VARIANT` is read as this same obsolete name",
 }
 
 # The loop guard's thresholds a person may pin (`loopguard.<name>=<value>`), with their type
@@ -198,9 +198,9 @@ def _threshold_name(key):
 @dataclass
 class LiveConfig:
     enabled: bool = True
-    knowledge: bool = False
-    knowledge_max_cards: int = 4
-    knowledge_max_tokens: int = 300
+    code_memory: bool = False
+    code_memory_max_cards: int = 4
+    code_memory_max_tokens: int = 300
     mode: str = "auto"
     microskills: str = "off"
     microskills_max_facts: int = 4
@@ -366,9 +366,9 @@ class LiveConfig:
 
 
 # Environment variables, old names first so that a new name set alongside its old one wins.
-_ENV = {"TE_MODE": "mode", "TE_SHADOW": "shadow", "TE_KNOWLEDGE": "knowledge",
-        "TE_KNOWLEDGE_MAX_CARDS": "knowledge_max_cards",
-        "TE_KNOWLEDGE_MAX_TOKENS": "knowledge_max_tokens",
+_ENV = {"TE_MODE": "mode", "TE_SHADOW": "shadow", "TE_CODE_MEMORY": "code_memory",
+        "TE_CODE_MEMORY_MAX_CARDS": "code_memory_max_cards",
+        "TE_CODE_MEMORY_MAX_TOKENS": "code_memory_max_tokens",
         "TE_PAID_MODEL": "paid_model", "TE_VOCABULARY": "vocabulary",
         **{f"TE_{a.upper()}_PAID_MODEL": f"{a}_paid_model" for a in (
             "claude", "codex", "copilot", "pi", "opencode", "cursor", "grok", "hermes", "droid",

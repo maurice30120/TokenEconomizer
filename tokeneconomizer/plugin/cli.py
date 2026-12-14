@@ -7,10 +7,10 @@
                                       `te microskills`); they are not learned again
                                       under that id or from the same evidence
     te microskills unforget ID ...    bring forgotten facts back, as they were
-    te knowledge                      the Knowledge entries learned here, with their proofs
-    te knowledge forget ID ...        stop injecting those entries, and never learn them again
+    te code-memory                    the Code Memory entries learned here, with their proofs
+    te code-memory forget ID ...      stop injecting those entries, and never learn them again
                                       under that id; `unforget` brings one back as it was
-    te knowledge unforget ID ...      bring forgotten Knowledge entries back
+    te code-memory unforget ID ...    bring forgotten Code Memory entries back
     te toolprune show                 the proposed deny list, and the evidence behind it
     te toolprune apply [ITEM ...]     write the proposal (or the named items) to the repository's
                                       settings: tools (Claude Code), capabilities (Codex) or
@@ -22,7 +22,7 @@
     te toolprune apply-pending        write a pending `auto` deny list once the repository has
                                       been idle long enough (the fold starts it, detached)
     te config show                    each mechanism on or off, its settings, the guard's thresholds
-    te config set KEY=VALUE ...       e.g. `loopguard=off`, `microskills=on`, `knowledge=on`,
+    te config set KEY=VALUE ...       e.g. `loopguard=off`, `microskills=on`, `code_memory=on`,
                                       `loopguard.min_turns=12` (this repository; `--global` for
                                       every repository)
     te config unset KEY ...           back to the next source down (the global file, then default)
@@ -215,7 +215,7 @@ def _status_explanations(ctx, inj, unt, tracker, applied):
 def cmd_status(args):
     ctx = _ctx(args)
     cfg = ctx.config
-    from ..knowledge import cli as knowledge_cli
+    from ..code_memory import cli as code_memory_cli
     out = {"repo": ctx.repo.label, "repo_root": ctx.repo.root, "repo_key": ctx.repo.key,
            "identified_by": ctx.repo.how, "host": ctx.host.name,
            "state": ctx.store.base, "config": cfg.as_dict(), "warnings": cfg.warnings,
@@ -254,8 +254,8 @@ def cmd_status(args):
                                                       ctx.host.name)},
         "loopguard": {"mode": cfg.loopguard, "envelope": env_tracker.envelope,
                       "ended_green_turns": len(env_tracker.resolved_turns)},
-        "knowledge": knowledge_cli.status_row(cfg.knowledge, ledger, ctx.repo.key,
-                                              ctx.mech_dir),
+        "code_memory": code_memory_cli.status_row(cfg.code_memory, ledger, ctx.repo.key,
+                                                  ctx.mech_dir),
         "history": history.summary(ctx),
         "ledger": ledger})
     if getattr(args, "explain", False):
@@ -306,8 +306,8 @@ def cmd_status(args):
           f"({i['sessions_folded']} sessions learned from"
           + (f", +{i['imported_sessions']} from earlier history" if i["imported_sessions"]
              else "") + ")")
-    k = out["knowledge"]
-    print("  knowledge    " + knowledge_cli.status_line(k))
+    k = out["code_memory"]
+    print("  code_memory  " + code_memory_cli.status_line(k))
     u = out["toolprune"]
     if not denylist.supports(ctx.host.name) and ctx.host.name != "vibe":
         print("  toolprune    not available on this host")
@@ -363,24 +363,24 @@ def cmd_microskills(args):
     return 0
 
 
-def cmd_knowledge(args):
-    """`te knowledge`: the entries learned here, each with its proofs, and `forget`/`unforget`
-    for one of them. The Knowledge package does the work; this registers the command and holds
+def cmd_code_memory(args):
+    """`te code-memory`: the entries learned here, each with its proofs, and `forget`/`unforget`
+    for one of them. The Code Memory package does the work; this registers the command and holds
     the mechanisms lock, as the fold does.
 
-    An inspection reads a state Knowledge already has -- with Knowledge on or off -- and
+    An inspection reads a state Code Memory already has -- with Code Memory on or off -- and
     creates nothing."""
-    from ..knowledge import cli as knowledge_cli
+    from ..code_memory import cli as code_memory_cli
     if args.ids and args.action == "show":
-        print(f"`knowledge` takes no ids; did you mean `knowledge forget "
+        print(f"`code-memory` takes no ids; did you mean `code-memory forget "
               f"{' '.join(args.ids)}`?")
         return 2
     ctx = _ctx(args)
     mechanism_dir = os.path.join(ctx.store.base, "mechanisms")
     if args.action == "show":
-        return knowledge_cli.show(ctx.repo.key, ctx.repo.root, mechanism_dir)
+        return code_memory_cli.show(ctx.repo.key, ctx.repo.root, mechanism_dir)
     if not args.ids:
-        print(f"`knowledge {args.action}` needs the id of at least one entry; `knowledge` "
+        print(f"`code-memory {args.action}` needs the id of at least one entry; `code-memory` "
               f"lists them")
         return 2
     refused = _refuse_unwritable(ctx.root)
@@ -390,8 +390,8 @@ def cmd_knowledge(args):
         with ctx.store.locked("mechanisms") as got:
             if not got:
                 raise fold.Busy("a fold of this repository's sessions holds its state")
-            return knowledge_cli.forget(ctx.repo.key, mechanism_dir,
-                                        args.ids, undo=args.action == "unforget")
+            return code_memory_cli.forget(ctx.repo.key, mechanism_dir,
+                                          args.ids, undo=args.action == "unforget")
     except fold.Busy as e:
         print(f"not changed: {e}; try again in a moment")
         return 1
@@ -1103,14 +1103,14 @@ def build_parser():
                         "them again; unforget: bring forgotten facts back")
     p.add_argument("ids", nargs="*", metavar="ID", help="fact ids, as `te microskills` lists them")
     p.set_defaults(fn=cmd_microskills)
-    p = add("knowledge")
+    p = add("code-memory")
     p.add_argument("action", nargs="?", default="show",
                    choices=("show", "forget", "unforget"),
-                   help="show the Knowledge entries (default); forget: stop injecting them and "
+                   help="show the Code Memory entries (default); forget: stop injecting them and "
                         "never learn them again; unforget: bring forgotten entries back")
     p.add_argument("ids", nargs="*", metavar="ID",
-                   help="entry ids, as `te knowledge` lists them")
-    p.set_defaults(fn=cmd_knowledge)
+                   help="entry ids, as `te code-memory` lists them")
+    p.set_defaults(fn=cmd_code_memory)
     p = add("toolprune", "untool")
     p.add_argument("action", nargs="?", default="show",
                    choices=("show", "apply", "restore", "refresh-catalog", "measure",

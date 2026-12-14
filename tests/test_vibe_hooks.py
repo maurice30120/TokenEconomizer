@@ -236,30 +236,30 @@ def test_captured_event_disabled_and_unknown_are_nonblocking(tmp_path):
             assert not state.exists()
 
 
-def test_only_vibe_enables_the_short_knowledge_notice():
+def test_only_vibe_enables_the_short_code_memory_notice():
     """Vibe displays the short notice through the hook's `system_message`."""
     from tokeneconomizer.plugin import hosts
-    assert hosts.Vibe().knowledge_notice is True
+    assert hosts.Vibe().code_memory_notice is True
     for name, cls in hosts.HOSTS.items():
         if name != "vibe":
-            assert cls().knowledge_notice is False, name
+            assert cls().code_memory_notice is False, name
 
 
-def test_a_knowledge_notice_names_the_files_and_the_tool():
-    from tokeneconomizer.knowledge.controller import notice_text
+def test_a_code_memory_notice_names_the_files_and_the_tool():
+    from tokeneconomizer.code_memory.controller import notice_text
     files = [("s1", "/repo/pkg/a.py", 1.0, "file"), ("s2", "/repo/pkg/a.py", 1.0, "symbol"),
              ("s3", "/repo/b.py", 1.0, "file"), ("s4", "/repo/c.py", 1.0, "file")]
     assert notice_text(files, "file_system.read_file") == (
-        "TokenEconomizer: injected Relevant Knowledge for a.py, b.py (+1 more) "
+        "TokenEconomizer: injected Relevant Code Memory for a.py, b.py (+1 more) "
         "after file_system.read_file")
     assert notice_text([], "read_file") == (
-        "TokenEconomizer: injected Relevant Knowledge after read_file")
+        "TokenEconomizer: injected Relevant Code Memory after read_file")
 
 
 def test_a_call_that_spells_its_input_tool_args_is_still_that_call():
     """Vibe spells a call's result `tool_output` and, on the same payload, its input `toolArgs`.
 
-    The adapter read only `tool_input`, so such a call reached Knowledge with no arguments at
+    The adapter read only `tool_input`, so such a call reached Code Memory with no arguments at
     all: the mention detection it feeds then names no file, the hook answers on every call, and
     the arm delivers nothing while its counters climb -- measured over 78 calls on one task
     (#174). Both spellings are read here, as the channel already rewrites both.

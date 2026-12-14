@@ -105,7 +105,7 @@ def _is_notification(ev):
 
 
 def _prompt_entries(events):
-    """The user's model-facing prompts and their positions, shared by counting and Knowledge."""
+    """The user's model-facing prompts and their positions, shared by counting and Code Memory."""
     caveats = set()
     for position, event in enumerate(events):
         if not isinstance(event, dict):
@@ -121,7 +121,7 @@ def _prompt_entries(events):
 def claude_prompts(events):
     """Every model-facing prompt as `(position, emitted_at, text)` in log order.
 
-    Position is the index in `events`, shared with Knowledge's read and reply extraction.
+    Position is the index in `events`, shared with Code Memory's read and reply extraction.
     """
     return [(position, epoch(event.get("timestamp")), claude_prompt_text(event))
             for position, event in _prompt_entries(events)]
@@ -133,7 +133,7 @@ def claude_replies(events):
     per content block of one message, so the entries sharing a message id are one message -- its
     text and its calls are read together, which is what tells the digest that the text belongs to
     the series before it. `position` is the index of the message's first entry in `events`, the
-    same index `claude_prompts` and `knowledge.observation.reads` report."""
+    same index `claude_prompts` and `code_memory.observation.reads` report."""
     order, by_id = [], {}
     for position, event in enumerate(events):
         if not isinstance(event, dict) or event.get("type") != "assistant":
@@ -170,7 +170,7 @@ def _is_local_command_caveat(ev):
 
 
 def claude_prompt_count(transcript_path):
-    """Count the same model-facing prompts that Knowledge extracts."""
+    """Count the same model-facing prompts that Code Memory extracts."""
     return sum(1 for _ in _prompt_entries(_records(transcript_path)))
 
 

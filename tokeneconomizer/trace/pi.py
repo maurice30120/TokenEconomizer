@@ -60,7 +60,7 @@ def pi_prompts(entries):
     `customType` (and the `custom` role), so it opens nothing. `emitted_at` is the entry's own
     timestamp in epoch seconds, else its message's (milliseconds), None when neither is there;
     `position` is the entry's index in `entries` -- the same index
-    `knowledge.observation.reads` reports."""
+    `code_memory.observation.reads` reports."""
     positions = pi_positions(entries)
     out = []
     for entry in pi_active_branch(entries):
@@ -81,7 +81,7 @@ def pi_replies(entries):
     """Every message the agent itself wrote, in branch order, as `(position, calls, text)`:
     the `text` blocks of an assistant message joined, and how many `toolCall` blocks it carried.
     `position` is the entry's index in `entries` -- the same index `pi_prompts` and
-    `knowledge.observation.reads` report, so a comment is placed against the reads it followed.
+    `code_memory.observation.reads` report, so a comment is placed against the reads it followed.
     An abandoned branch stays out; a `system`, `custom` or `toolResult` message is not the
     agent's own writing."""
     positions = pi_positions(entries)
