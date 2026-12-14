@@ -195,6 +195,44 @@ class Selection:
         return [task.get("instance_id") for task in self.tasks
                 if task.get("repo") == repo]
 
+    def positions(self, repo, first, last):
+        """The tasks of `repo` whose frozen `position` lies in `[first, last]`, in that order.
+
+        `position` is the field `experiments/scripts/qualify_te_workload.py` assigns and then
+        asserts (1-based, per repository), so a window in the MIDDLE of a repo's order is named
+        by the frozen document instead of by an offset into whichever list a caller holds --
+        which is what #197 needs: positions 12..21 of `pydata/xarray` are ten tasks no prefix
+        can name.
+
+        A selection whose positions are not `1..N`, a repository the selection does not hold,
+        and a window partially or wholly outside it are all refused: a silently shortened
+        window would evaluate fewer tasks than the caller believes, the same failure
+        `--task-range` refuses on the driver's side.
+        """
+        held = [task for task in self.tasks if task.get("repo") == repo]
+        if not held:
+            raise SelectionDrift(f"selection-drift: {repo!r} is not a repository of the frozen "
+                                 f"selection ({_named(self.repos)})")
+        numbered = {int(task.get("position") or index): task.get("instance_id")
+                    for index, task in enumerate(held, 1)}
+        if sorted(numbered) != list(range(1, len(held) + 1)):
+            raise SelectionDrift(
+                f"selection-drift: {repo}'s frozen positions are not 1..{len(held)} "
+                f"({sorted(numbered)[:6]} …); a window read by position would select the "
+                f"wrong tasks")
+        first, last = int(first), int(last)
+        if first < 1 or last < first:
+            raise SelectionDrift(f"selection-drift: positions {first}-{last} of {repo} name no "
+                                 f"window; a position is 1-based and a window runs forwards")
+        window = [numbered[position] for position in range(first, last + 1)
+                  if position in numbered]
+        if len(window) != last - first + 1:
+            raise SelectionDrift(
+                f"selection-drift: positions {first}-{last} of {repo} are not all in the frozen "
+                f"selection, which holds 1..{len(held)} be they consecutive or not; the window "
+                f"would be shorter than the caller believes")
+        return window
+
     def by_repo(self):
         """The selection as `{repo: [instance_id, ...]}`, in the manifest's own order.
 
@@ -218,6 +256,19 @@ class Selection:
             "cells": len(self.repos) * len(self.arms) * len(self.seeds),
             "task_cells": len(self.order) * len(self.arms) * len(self.seeds),
         }
+
+
+def window_tasks(selection, repo, window=0, positions=None):
+    """The tasks of `repo` this run is about: a position window, a first-N prefix, or all.
+
+    One function, so the cells, the preflight's denominator and the document's `window` can
+    never be cut three different ways. `positions` wins when it is given; the prefix is what
+    #159 asked for and keeps its meaning.
+    """
+    if positions:
+        return selection.positions(repo, *positions)
+    tasks = selection.tasks_of(repo)
+    return tasks[:int(window)] if window else tasks
 
 
 def require_agreement(manifest, workload):
@@ -958,13 +1009,17 @@ def technical_qualification(documents_, window=0, cycles=1, missing=()):
 
 
 def campaign_verdict(documents_, missing=(), development=False, cycles=1, campaign_cells=None,
-                     window=0):
+                     window=0, positions=()):
     """Whether this run may be called a qualified campaign, and why not when it may not.
 
     This is the whole of the "no-go" (#159): it is a list of the evidence that is absent, so
     the same document says `true` on the day the preconditions hold. The preconditions are
     the ticket's own: every task image present locally, every cell executed, every task graded
     by the official grader, no development marking, and several cycles with a later delivery.
+
+    `positions` is the same short window under the other selector (#197), and it changes the
+    sentence that names the window -- never the verdict: a window is a window whichever field
+    named it, and a run that covers ten tasks is not the campaign.
     """
     reasons = []
 
@@ -972,8 +1027,10 @@ def campaign_verdict(documents_, missing=(), development=False, cycles=1, campai
         reasons.append({"code": code, "detail": detail})
 
     if window:
+        covered = (f"positions {int(positions[0])}-{int(positions[1])} of each selected repo"
+                   if positions else f"the first {int(window)} task(s) of each selected repo")
         refuse("short-window",
-               f"this run covers the first {int(window)} task(s) of each selected repo: a "
+               f"this run covers {covered}: a "
                f"qualified campaign is the whole frozen selection, and #159's short sequence "
                f"is a technical qualification reported under `technical_qualified`")
     if development:
@@ -1020,7 +1077,7 @@ def campaign_verdict(documents_, missing=(), development=False, cycles=1, campai
 def run(selection, state_root, results_root, tasks_file=None, execute=None, probe=None,
         arms=None, seeds=None, repos=None, limit=0, agent="claude",
         runner="te_harness.swebench:make_runner", model="agent", echo=True,
-        development=False, cycles=1, read_row=None, window=0):
+        development=False, cycles=1, read_row=None, window=0, positions=None):
     """Plan the campaign, preflight it, then resume every cell as far as it can go.
 
     Returns the run document. Nothing in it is estimated: a cell is `executed` only when the
@@ -1029,11 +1086,20 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
 
     `window` narrows each selected repo to its first N tasks **in the frozen order** -- the
     short consecutive sequence #159's arbitration asks for (one repo, four arms, seed 0).
-    Images are admitted one task at a time: a task whose image is absent stays `pending` with
-    its reason recorded, and its neighbours run. That is the difference between "prepare and
-    attest progressively" and "refuse the whole cell because one image is missing"; the cell
-    still cannot report `executed` while one of its tasks was never attempted.
+    `positions` narrows it to the frozen `position` range `(first, last)` instead, which is the
+    only way to name a window in the MIDDLE of a repo's order (#197, spec #174's positions
+    12..21 of `pydata/xarray`); the two name different selections, so asking for both is
+    refused rather than resolved in one direction. Images are admitted one task at a time: a
+    task whose image is absent stays `pending` with its reason recorded, and its neighbours
+    run. That is the difference between "prepare and attest progressively" and "refuse the
+    whole cell because one image is missing"; the cell still cannot report `executed` while one
+    of its tasks was never attempted.
     """
+    positions = tuple(int(value) for value in positions) if positions else ()
+    if positions and window:
+        raise SelectionDrift("selection-drift: `window` is a prefix and `positions` is a range "
+                             "of the frozen positions; they name two different selections, so "
+                             "say one")
     chosen = cells(selection, arms=arms, repos=repos, seeds=seeds)
     if limit:
         chosen = chosen[:int(limit)]
@@ -1060,8 +1126,7 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
         comparable to the campaign's: the manifest's order is the only order in which a task
         can sit "later" than another.
         """
-        tasks = selection.tasks_of(cell.repo)
-        return tasks[:int(window)] if window else tasks
+        return window_tasks(selection, cell.repo, window=window, positions=positions)
 
     for cell in chosen:
         expected = expected_tasks(cell)
@@ -1167,7 +1232,7 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
                                  missing_images=refusal.missing)
     return _document(selection, planned, preflights, state_root, results_root,
                      tasks_file, execute is None, development=development, cycles=cycles,
-                     window=window)
+                     window=window, positions=positions)
 
 
 def _missing_reason(preflight):
@@ -1202,23 +1267,26 @@ def results_cell_dir(results_root, cell):
 
 
 def _document(selection, documents_, preflights, state_root, results_root, tasks_file,
-              real, development=False, cycles=1, window=0):
+              real, development=False, cycles=1, window=0, positions=()):
     executed = [cell for cell in documents_ if cell.get("verdict") == "executed"]
     refused = [cell for cell in documents_ if cell.get("verdict") != "executed"]
     missing = sorted({instance for document in refused
                       for instance in (document.get("missing_images") or [])})
+    # A position window is a width like a prefix is, so the two claims below read one number
+    # whichever selector named the tasks.
+    width = (int(positions[1]) - int(positions[0]) + 1) if positions else int(window)
     campaign_cells = (len(selection.repos) * len(selection.arms) * len(selection.seeds))
     qualified, reasons = campaign_verdict(documents_, missing, development, cycles,
-                                          campaign_cells=campaign_cells, window=window)
-    technical, technical_reasons = technical_qualification(documents_, window=window,
+                                          campaign_cells=campaign_cells, window=width,
+                                          positions=positions)
+    technical, technical_reasons = technical_qualification(documents_, window=width,
                                                            cycles=cycles, missing=missing)
-    # The tasks THIS run asked about: the campaign's 277, or the short window's prefix. The
+    # The tasks THIS run asked about: the campaign's 277, or the short window's tasks. The
     # preflight is per task, so its `required` must count the tasks of the run, never the
     # reference selection -- reading 277 there while ten ran would be a wrong denominator.
     scoped = []
     for repo in sorted({cell.get("repo") for cell in documents_}):
-        tasks = selection.tasks_of(repo)
-        scoped.extend(tasks[:int(window)] if window else tasks)
+        scoped.extend(window_tasks(selection, repo, window=window, positions=positions))
     # The scope of THIS run, counted from the cells it planned: 72 cells over the six repos is
     # the campaign's 3324 task-cells, and a narrower run reports its own smaller number rather
     # than the campaign's.
@@ -1228,8 +1296,9 @@ def _document(selection, documents_, preflights, state_root, results_root, tasks
         "ticket": 159,
         "lane": comparative.PROTOCOL,
         "mode": "development" if development else "campaign",
-        "scope": "campaign" if not window else "technical-short",
-        "window": int(window),
+        "scope": "campaign" if not width else "technical-short",
+        "window": int(width),
+        "positions": [int(positions[0]), int(positions[1])] if positions else [],
         "cycles": int(cycles),
         "campaign_qualified": qualified,
         "campaign_reasons": reasons,
@@ -1281,6 +1350,26 @@ def write(path, document):
     return documents.write(path, document)
 
 
+def _parse_positions(text):
+    """`A-B` -> `(A, B)`. A malformed window is an error, never a prefix.
+
+    The same spelling the frozen selection uses (`position`, 1-based inside one repository),
+    and a blanket refusal rather than a guess: a window a caller mistyped would otherwise run a
+    different ten tasks and still publish ten rows.
+    """
+    text = str(text or "").strip()
+    if not text:
+        return None
+    first, _, last = text.partition("-")
+    try:
+        first, last = int(first), int(last)
+    except ValueError:
+        raise ValueError(f"{text!r} is not a window; write it `A-B`, e.g. `12-21`")
+    if first < 1 or last < first:
+        raise ValueError(f"{text!r} names no window; positions are 1-based and run forwards")
+    return (first, last)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Plan and preflight the four-arm TE qualification (#159).")
@@ -1294,6 +1383,10 @@ def main(argv=None):
     parser.add_argument("--tasks", type=int, default=0,
                         help="first N consecutive tasks of each selected repo, in the frozen "
                              "order: the short technical sequence of #159, not the campaign")
+    parser.add_argument("--positions", default="",
+                        help="a window of the frozen `position`s, `A-B` inclusive and 1-based "
+                             "as docs/benchmark/te-workload-136/manifest.json numbers them: a "
+                             "window in the MIDDLE of a repo's order, which --tasks cannot name")
     parser.add_argument("--agent", default="claude")
     parser.add_argument("--runner", default="te_harness.swebench:make_runner")
     parser.add_argument("--model", default="agent")
@@ -1309,6 +1402,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     try:
+        positions = _parse_positions(args.positions)
+    except ValueError as error:
+        parser.error(f"--positions: {error}")
+    try:
         selection = load_selection(args.manifest, args.workload)
     except SelectionDrift as drift:
         print(f"{drift}", file=sys.stderr)
@@ -1322,7 +1419,8 @@ def main(argv=None):
                        arms=args.arm, seeds=args.seed, repos=args.repo,
                        limit=args.limit, agent=args.agent, runner=args.runner,
                        development=args.development, cycles=args.cycles,
-                       window=args.tasks, execute=lambda cell, pending: None)
+                       window=args.tasks, positions=positions,
+                       execute=lambda cell, pending: None)
         document["executor"] = "none (dry run: nothing was attempted)"
         document["dry_run"] = True
         write(out, document)
@@ -1333,7 +1431,8 @@ def main(argv=None):
     document = run(selection, args.state_root, args.results_root, tasks_file=args.tasks_file,
                    arms=args.arm, seeds=args.seed, repos=args.repo, limit=args.limit,
                    agent=args.agent, runner=args.runner, model=args.model,
-                   development=args.development, cycles=args.cycles, window=args.tasks)
+                   development=args.development, cycles=args.cycles, window=args.tasks,
+                   positions=positions)
     if args.out:
         write(args.out, document)
     print(render(document))
