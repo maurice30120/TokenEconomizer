@@ -1,0 +1,74 @@
+{
+  "instance_id": "django__django-10097",
+  "official_image_id": "sha256:faf07f1d70370e9a4f76dac2cab0758300018f0eb4346b28aa55ac13630b873a",
+  "grader_image": "host-swebench-3.0.0",
+  "selection_sha256": "31e0f130c64875a4508ff443eb6a4022c3d50401388f44c19a6d8c3dd0f50920",
+  "grading_profile_id": "te277-django7530-grading-v1",
+  "grading_rows_sha256": "1af473800f3e968d7f8ad6dbb37add1de8318e967e2b10cc360011ff523f68fc",
+  "artifact_sha256": {
+    "eval.sh": "6c1635c7dd7a9f8ad723934c5aaf8c95f8930c1902e76492bd9e3b6015a8c132",
+    "gold.diff": "6a3f90e1cd4c886a22787c9388683d57ce177ad4fbb2144dc51db8b6bb0edab4",
+    "probe.diff": "47012b2cb1c5ff64d7e854410f82fb823e46cf7fa23106c5323951b102bc5877",
+    "no-fix.log": "4af363d0c16185096ed56c6897b32e08e00994a0fec981044a8b1f23f2dcff9d",
+    "gold.log": "51ab334c3c105b0d0bddf3cd4434f048625d205c5579320e2ae199aaa1400316",
+    "reports.json": "07d50286e874dbf2629ce4213b080f0c19f6f1ea9b878bd1031ca95e62abb037"
+  },
+  "controls_passed": false,
+  "verdict": "metadata_inconsistent",
+  "no-fix": {
+    "resolved": false,
+    "summary": [
+      "Ran 12317 tests in 413.698s",
+      "FAILED (failures=53, errors=264, skipped=884, expected failures=4)"
+    ],
+    "counts": {
+      "FAIL_TO_PASS": {
+        "success": 438,
+        "failure": 0
+      },
+      "PASS_TO_PASS": {
+        "success": 1427,
+        "failure": 5
+      }
+    },
+    "failed_pass_to_pass": [
+      "test_add (generic_inline_admin.tests.GenericInlineAdminWithUniqueTogetherTest)",
+      "test_delete (generic_inline_admin.tests.GenericInlineAdminWithUniqueTogetherTest)",
+      "test_no_param (generic_inline_admin.tests.GenericInlineAdminParametersTest)",
+      "test_basic_add_GET (generic_inline_admin.tests.GenericAdminViewTest)",
+      "test_basic_edit_GET (generic_inline_admin.tests.GenericAdminViewTest)"
+    ]
+  },
+  "gold": {
+    "resolved": false,
+    "summary": [
+      "Ran 12317 tests in 412.000s",
+      "FAILED (failures=47, errors=264, skipped=884, expected failures=4)"
+    ],
+    "counts": {
+      "FAIL_TO_PASS": {
+        "success": 438,
+        "failure": 0
+      },
+      "PASS_TO_PASS": {
+        "success": 1427,
+        "failure": 5
+      }
+    },
+    "failed_pass_to_pass": [
+      "test_add (generic_inline_admin.tests.GenericInlineAdminWithUniqueTogetherTest)",
+      "test_delete (generic_inline_admin.tests.GenericInlineAdminWithUniqueTogetherTest)",
+      "test_no_param (generic_inline_admin.tests.GenericInlineAdminParametersTest)",
+      "test_basic_add_GET (generic_inline_admin.tests.GenericAdminViewTest)",
+      "test_basic_edit_GET (generic_inline_admin.tests.GenericAdminViewTest)"
+    ]
+  },
+  "unscored_regressions": [
+    "test_URLValidator_raises_error_352 (validators.tests.TestSimpleValidators)",
+    "test_URLValidator_raises_error_353 (validators.tests.TestSimpleValidators)",
+    "test_URLValidator_raises_error_354 (validators.tests.TestSimpleValidators)",
+    "test_URLValidator_raises_error_355 (validators.tests.TestSimpleValidators)",
+    "test_URLValidator_raises_error_356 (validators.tests.TestSimpleValidators)",
+    "test_URLValidator_raises_error_357 (validators.tests.TestSimpleValidators)"
+  ]
+}

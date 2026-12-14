@@ -122,6 +122,14 @@ def _graded_task(cell_root, instance, arm="baseline", seed=0, index=1, conversat
 
 # --- the selection, and the assertion that the two documents agree ---------------------------
 
+def test_derived_scores_do_not_qualify_as_official():
+    record = qualification.read_grading({
+        "resolved": True, "eval_report": {"tests_status": {}, "derived_grading_profile": "local"}})
+    assert record["by"] == "derived" and record["profile"] == "local"
+    summary = qualification.grading_summary([{"grading": {"task": record}}])
+    assert summary["graded"] == 1 and summary["graded_by_official_grader"] == 0
+
+
 def test_the_frozen_selection_is_the_277_task_campaign():
     selection = qualification.load_selection()
     assert len(selection) == 277

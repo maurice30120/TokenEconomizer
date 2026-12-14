@@ -35,6 +35,7 @@ from te_bench.workloads import swebench_image_tag
 # Python merged the two directories into one implicit namespace package -- the file that won was
 # decided by which root came first on the path, not by anything written here.
 from experiments.scripts.derive_te_grading import verify_grading_binding
+from te_harness.diagnostic_grading import NO_FIX_PATCH  # noqa: E402
 from te_harness.grading_control import (control_document, controls_passed, decide,  # noqa: E402
                                         exit_code, report_statuses, run_summary)
 
@@ -47,10 +48,8 @@ row=dict(row, instance_id=sys.argv[1])
 out=pathlib.Path('/control')
 (out/'eval.sh').write_text(make_test_spec(row).eval_script)
 (out/'gold.diff').write_text(row['patch'])
-(out/'probe.diff').write_text('diff --git a/TE_NATIVE_PROBE.md b/TE_NATIVE_PROBE.md\\n'
-    'new file mode 100644\\n--- /dev/null\\n+++ b/TE_NATIVE_PROBE.md\\n'
-    '@@ -0,0 +1 @@\\n+No source fix attempted.\\n')
-'''
+(out/'probe.diff').write_text({probe})
+'''.format(probe=repr(NO_FIX_PATCH))
 
 SCORE = '''
 import json, pathlib, sys

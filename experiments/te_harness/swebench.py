@@ -495,6 +495,20 @@ class _Grader:
     def eval_script(self, instance_id):
         return self.make_test_spec(self.instance(instance_id)).eval_script
 
+    def control_statuses(self, instance_id, logs):
+        """Parse observed statuses before the scorer counts missing tests as failures."""
+        from swebench.harness.grading import get_logs_eval
+        from swebench.harness.test_spec.test_spec import make_test_spec
+
+        spec = make_test_spec(self.instance(instance_id))
+        statuses = {}
+        for half, log in logs.items():
+            observed, applied = get_logs_eval(spec, log)
+            if not applied or not observed:
+                raise ValueError(f"{half}: no usable test output")
+            statuses[half] = observed
+        return statuses
+
     def score(self, instance_id, model_patch, log_path):
         spec = self.make_test_spec(self.instance(instance_id))
         pred = {"instance_id": instance_id, "model_patch": model_patch,

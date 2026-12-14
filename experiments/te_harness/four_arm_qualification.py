@@ -652,6 +652,10 @@ def read_grading(row):
     if not isinstance(resolved, bool):
         return {"graded": False, "resolved": None, "by": "", "mark": mark}
     official = any(key in report for key in OFFICIAL_GRADER_KEYS)
+    profile = row.get("derived_grading_profile") or report.get("derived_grading_profile")
+    if official and profile:
+        return {"graded": True, "resolved": resolved, "by": "derived",
+                "profile": profile, "mark": mark}
     return {"graded": True, "resolved": resolved,
             "by": "official" if official else "stated", "mark": mark}
 
