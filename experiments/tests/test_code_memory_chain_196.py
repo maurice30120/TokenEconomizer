@@ -208,6 +208,39 @@ def wide_source():
                                              (blocks[1][0], blocks[1][1]))}
 
 
+def test_one_entry_is_followed_from_admission_to_delivery_on_a_later_mention(tmp_path):
+    """AC3: the entry's identity, from the admission that wrote it to the call that was given it.
+
+    Task 1 prints `beta` and its reply proposes a Code Memory on that observation; task 2 makes an
+    ordinary `grep` that names `beta`. The report follows the SAME entry across the two, states
+    the contract it stands on, the task that admitted it, the later task that was given it, and
+    the mention that earned the delivery. Its identity is the claim and the contract, never the
+    `uuid4` admission minted -- which is what lets the same trace replay to the same document.
+    """
+    report = replayed(tmp_path)
+    first, second = report["tasks"]
+    (entry,) = report["entries"]
+    assert entry["entry"]["claim"] == CLAIM
+    assert entry["entry"]["injection"] == INJECTION
+    (contract,) = entry["entry"]["contract"]
+    assert (contract["path"], contract["symbol"]) == ("source.py", "beta")
+    # The proof's own sha256: the contract the entry stands on, and never the id the stock gave it.
+    assert re.fullmatch(r"[0-9a-f]{64}", contract["version"])
+    assert "id" not in entry["entry"]
+    assert entry["admitted_in"] == "calculator-1"
+    assert [where["task"] for where in entry["delivered_in"]] == ["calculator-2"]
+    assert second["order"] > first["order"]
+    delivery = entry["delivered_in"][0]
+    assert delivery["tool"] == "file_system.bash"
+    # The mention is the gate's own answer, on the same call: the symbol named as a whole name,
+    # stronger than the file it belongs to.
+    assert {"signal": "beta", "path": "source.py", "strength": 3, "kind": "symbol"} in \
+        delivery["mentions"]
+    assert first["admission"]["admitted"] == 1 and second["delivery"]["cards"] == 1
+    assert first["verdict"] == "admitted" and first["stopped_at"] is None
+    assert second["verdict"] == "delivered" and second["stopped_at"] is None
+
+
 def test_the_report_tells_the_four_cases_apart_and_states_each_columns_unit(tmp_path):
     """The distinction the ticket exists for: a task that read nothing eligible, one whose
     capture is absent, one whose capture was refused by name, and one whose observation the
