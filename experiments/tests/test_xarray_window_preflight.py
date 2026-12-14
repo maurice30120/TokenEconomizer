@@ -19,6 +19,10 @@ from te_bench import comparative, mechanism_arms
 from te_harness import campaign_plan
 from te_harness import four_arm_qualification as runner
 from te_harness import window_preflight as preflight
+from tokeneconomizer.microskills import Distiller
+from tokeneconomizer.microskills import distiller as distiller_module
+
+from fixtures import write_claude_transcript
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 COMMITTED = os.path.join(ROOT, "docs", "benchmark", "xarray-window-174")
@@ -158,6 +162,60 @@ def test_the_proposer_ticks_follow_the_code_s_own_counter():
     assert preflight.proposer_ticks(10, 5) == [4, 9]
     assert preflight.proposer_ticks(21, 5) == [4, 9, 14, 19]
     assert preflight.proposer_ticks(10, 3) == [2, 5, 8]
+
+
+def _folded_by_the_product(tmp_path, conversations, every):
+    """The conversations at which the PRODUCT's distiller proposes, over `conversations` folds.
+
+    `tokeneconomizer.microskills.distiller` is driven itself -- `CodeMemory` inherits the clock
+    from it -- one synthetic finished conversation per fold, and the runner records the clock it
+    was asked at. A change to the rule there (`last_propose` starting at 0, the increment moved
+    after the test) moves these positions, which is the whole point: the literals above pin this
+    module against itself, this pins it against the code whose arithmetic the plan publishes.
+    """
+    asked, holder = [], {}
+
+    def runner(prompt, model="agent"):
+        asked.append(holder["d"].now)          # the clock AFTER the fold, 1-based
+        return json.dumps({"extractors": [], "facts": []}), 1.0
+
+    distiller_ = Distiller("acme/widget", runner=runner)
+    holder["d"] = distiller_
+    saved = distiller_module.PROPOSE_EVERY
+    distiller_module.PROPOSE_EVERY = every
+    try:
+        for index in range(conversations):
+            transcript = str(tmp_path / f"t{index}.jsonl")
+            write_claude_transcript(transcript, [("bash", {"command": "pytest"}, "1 passed")])
+            distiller_.update(transcript, iid=f"w-{index}", resolved=True)
+    finally:
+        distiller_module.PROPOSE_EVERY = saved
+    return asked, distiller_
+
+
+@pytest.mark.parametrize("conversations,every",
+                         [(1, 5), (3, 5), (4, 5), (5, 5), (10, 5), (21, 5), (10, 3)])
+def test_the_tick_positions_this_module_predicts_are_the_product_s_own(tmp_path, conversations,
+                                                                      every):
+    """`proposer_ticks` is a copy of a rule the product owns: the copy is checked against it."""
+    asked, folded = _folded_by_the_product(tmp_path, conversations, every)
+    assert folded.now == conversations, "one fold, one tick of the product's clock"
+    assert asked == preflight.proposer_ticks(conversations, every)
+    assert folded.last_propose == (asked[-1] if asked else -1)
+
+
+def test_the_corpus_the_estimate_is_priced_from_ticks_where_the_rule_says():
+    """The committed corpus is a second, independent witness of the same arithmetic.
+
+    Its four non-zero `optimizer_tokens` rows are conversations 4, 9, 14 and 19 of 21 at cadence
+    5 -- the positions `proposer_ticks(21, 5)` computes -- and each tick spends on its own row,
+    one conversation per task-run, which is what makes the mean a per-TICK volume.
+    """
+    rows = preflight._corpus_rows()
+    spent = [index for index, row in enumerate(rows["code-memory-only"], 1)
+             if float(row.get("optimizer_tokens") or 0) > 0]
+    assert spent == preflight.proposer_ticks(21, 5)
+    assert {row["code_memory_config"]["propose_every"] for row in rows["code-memory-only"]} == {5}
 
 
 # --- nothing executed, nothing pulled, no root shared ----------------------------------------
