@@ -12,6 +12,8 @@ from tokeneconomizer.code_memory import digest
 from tokeneconomizer.code_memory.distiller import DIGEST_HEADER, EXCERPTS_HEADER, proofs_of
 from tokeneconomizer.plugin.store import Store
 
+from .code_memory_paths import category
+
 
 def revision(root):
     try:
@@ -177,14 +179,3 @@ def describe(unit, rank, retained):
             "chars": digest.unit_chars(unit),
             "excluded": None if rank < retained else
             "budget-cap" if rank == retained else "after-cap"}
-
-
-def category(path, symbol):
-    if not path or not symbol:
-        return "unknown"
-    *dirs, name = path.lower().replace("\\", "/").split("/")
-    if (set(dirs) & {"test", "tests", "testing", "spec", "specs", "__tests__"}
-            or name in {"tests.py", "test.py", "conftest.py"} or name.startswith("test_")
-            or name.endswith(("_test.py", "_tests.py")) or ".test." in name or ".spec." in name):
-        return "test"
-    return "production"

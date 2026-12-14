@@ -93,3 +93,84 @@ def test_no_tick_is_distinct_from_an_empty_batch(tmp_path, monkeypatch):
     assert first["candidates"] is None
     assert second["presented"] and second["candidates"] == []
     assert first["attempts"][0]["charged"] == 0
+
+
+def test_both_replays_join_verified_indexes_after_purge(tmp_path, monkeypatch):
+    from pathlib import Path
+    import sys
+    import pytest
+    import replay_comment_budget as comments
+    import replay_digest_variants as variants
+    from tokeneconomizer.code_memory.paths import workspace_id
+    from manifest_vibe_corpus import native_trace_fingerprint
+
+    series, log = recorded_series(tmp_path, {
+        "calculator-1": [shell("sed -n '9,12p' conftest.py", BETA)]},
+        {"calculator-1": ("conftest.py", SOURCE)})
+    work = tmp_path / "work"
+    attempt, = Path(series).iterdir()
+    session, = replay.unified_sessions(str(attempt))
+    transcript = Path(session)
+    record = dict(id="calculator-1#attempt1", index=1, attested=True, root=dict(rel="tree"),
+                  native_trace=dict(path=str(transcript.relative_to(tmp_path)),
+                                    rel=str(transcript.relative_to(attempt)),
+                                    **native_trace_fingerprint(session)))
+    line = dict(instance="calculator-1", attempts=[record],
+                source_path=str(attempt.relative_to(tmp_path) / "row.json"))
+    cell = dict(cell="series", series=workspace_id(replay.REPO_SLUG, str(work)),
+                code_memory_config=dict(propose_every=1))
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps(dict(runs=[dict(id="r", role="fixture",
+                                                   cells=[cell], lines=[line])])))
+    private = tmp_path / "private"
+    monkeypatch.setenv("TE_CODE_MEMORY_ARTIFACTS", str(private))
+    monkeypatch.setenv("TE_CODE_MEMORY_MANIFEST", str(manifest))
+    replay.chain(series, replay.recorded_replies(log), str(work))
+    assert not list(work.rglob("index.json"))
+    archive, = private.iterdir()
+    args = ["--manifest", str(manifest), "--artifacts", str(archive), "--out", str(work)]
+    variants.main(args)
+    monkeypatch.setattr(sys, "argv", ["comments", *args])
+    comments.main()
+    window = json.loads((work / "comment_windows.json").read_text())
+    assert window["cycles"][0]["current"]["kept"]["refs"] == 1
+    report = json.loads((work / "report.json").read_text())
+    assert report["cycles"][0]["consolidated"]["symbols"] == 1
+    cycle, = report["saturation"]["A"]["cycles"]
+    assert cycle["pool"]["test_symbols"] == cycle["render"]["test_symbols"] == 1
+    assert json.loads(next(archive.rglob("cycle.json")).read_text())[
+        "attempts"][0]["units"][0]["category"] == "test"
+    index, = archive.rglob("index.json")
+    index.write_bytes(index.read_bytes() + b" ")
+    with pytest.raises(ValueError, match="index"):
+        comments.main()
+    manifest.write_bytes(manifest.read_bytes() + b" ")
+    with pytest.raises(ValueError, match="manifest"):
+        variants.main(args)
+
+
+def test_deferred_shared_tick_preserves_prompt_and_both_verdicts(tmp_path, monkeypatch):
+    from bench_series import code_memory_candidate, native_candidate, run_series
+
+    reply = json.dumps({"extractors": [], "facts": [
+        native_candidate(["calculator-1", "calculator-2"]),
+        code_memory_candidate("calculator-1/0.0"),
+        dict(code_memory_candidate("absent"), id="bad")]})
+    monkeypatch.delenv("TE_CODE_MEMORY_ARTIFACTS", raising=False)
+    _, baseline, original, _ = run_series(tmp_path, "code-memory-microskills", [reply])
+    private = tmp_path / "private"
+    monkeypatch.setenv("TE_CODE_MEMORY_ARTIFACTS", str(private))
+    _, observed, rows, _ = run_series(tmp_path, "code-memory-microskills", [reply])
+    assert observed.calls == baseline.calls
+    prompt, = observed.calls
+    shared = rows[-1]["srow"]["shared_proposer"]
+    assert shared == original[-1]["srow"]["shared_proposer"]
+    assert shared["counts"]["native"]["admitted"] == 1
+    assert shared["counts"]["code_memory"]["admitted"] == 1
+    cycle, = private.rglob("cycle.json")
+    tick = json.loads(cycle.read_text())
+    assert tick["task"] == "calculator-4"
+    assert tick["presented"] in prompt
+    good, bad = tick["candidates"]
+    assert good["admitted"] and good["sources"][0]["ref"] == "calculator-1/0.0"
+    assert not bad["admitted"] and bad["reason"]

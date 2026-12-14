@@ -458,18 +458,25 @@ def _difference(left, right):
 
 
 def compare_windows(lines, host, every):
-    """Replay once, branching only at retention. Render with a fixed empty stock."""
+    """Replay once, branching only at retention. Render with a fixed empty stock.
+
+    A window is rendered where the product would ask the proposer, not every `every` tasks: the
+    ticks come from `proposal_ticks`, the same rule the digest replay folds with, so one cadence
+    has one owner.
+    """
     if every < 1:
         raise ValueError("positive proposal cadence required")
     stages = {name: CodeMemory("comments", runner=None, model="replay")
               for name in ("current", "code-first", "4000", "8000")}
+    ticks = corpus.proposal_ticks(lines, every)
     roots, inputs, cycles = {}, [], []
-    for index, line in enumerate(lines, 1):
+    for index, line in enumerate(lines):
         for attempt in line["attempts"]:
             root, iid = attempt["root"], attempt["id"]
             path = os.path.join(line["run_dir"], attempt["transcript"])
             captures = attempt.get("captures")
-            if not os.path.isfile(path) or not os.path.isdir(root):
+            present = os.path.isdir(path) if attempt.get("native") else os.path.isfile(path)
+            if not attempt["transcript"] or not present or not os.path.isdir(root):
                 raise ValueError(f"{iid}: missing transcript or checkout")
             if host == "vibe" and (not captures or not capture.load(captures)):
                 raise ValueError(f"{iid}: missing captures")
@@ -486,7 +493,7 @@ def compare_windows(lines, host, every):
                 if name == "current" and kept != session["units"]:
                     raise ValueError("control diverges from native retention")
                 stage.digest.absorb(dict(session, units=kept))
-        if index % every:
+        if index not in ticks:
             continue
         row = {"task": line["task"], "cold_start": not cycles}
         control, row["current"] = _window(stages["current"], roots)
@@ -507,6 +514,7 @@ def main():
     inputs = ap.add_mutually_exclusive_group(required=True)
     inputs.add_argument("--fixtures")
     inputs.add_argument("--manifest")
+    ap.add_argument("--artifacts", help="private #217 series directory for this manifest")
     ap.add_argument("--run")
     ap.add_argument("--root")
     ap.set_defaults(workdir=None)

@@ -696,3 +696,16 @@ def test_each_batch_verifies_its_own_version_without_a_future_checkout(tmp_path)
             ref = f"s{i}/0.0"
             assert digest.evidence({"ref": ref, "symbol": "go"}, root)[-1] == "symbol-ambiguous"
             assert digest.evidence({"ref": ref, "symbol": "A.go"}, root)[0]
+
+
+def test_novelty_changes_only_after_a_proposal_tick(tmp_path):
+    old = ("read", "src/old.py", "x" * 15900)
+    overflow = [old, ("read", "src/new.py", "y" * 900)]
+    lines = _corpus(tmp_path, [
+        (str(i), [(f"s{i}", overflow if i in (2, 5) else [old])])
+        for i in range(1, 10)])
+    report = variants.report(lines, source={"every": 5})
+    cycles = report["cycles"]
+    assert cycles[1]["variants"]["E"]["kept"]["extract_chars"] > 15000
+    assert cycles[4]["variants"]["E"]["kept"]["extract_chars"] < 1000
+    assert [c["name"] for c in cycles if c["proposal_tick"]] == ["4", "9"]

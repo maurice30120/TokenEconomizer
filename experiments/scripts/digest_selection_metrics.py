@@ -2,14 +2,8 @@
 from collections import Counter
 import os
 
+from te_bench.code_memory_paths import category
 from tokeneconomizer.code_memory.digest import BUDGET, Digest, unit_chars
-
-
-def _test_file(path):
-    parts = path.lower().split("/")
-    return (bool({"test", "tests", "__tests__"} & set(parts)) or
-            parts[-1].startswith("test_") or parts[-1].endswith("_test.py") or
-            ".test." in parts[-1] or ".spec." in parts[-1])
 
 
 def _distribution(rows):
@@ -19,7 +13,7 @@ def _distribution(rows):
         by_file[path] += chars
         by_extension[os.path.splitext(path)[1] or "(none)"] += symbols
         total += symbols
-        if _test_file(path):
+        if category(path, symbols) == "test":
             tests += symbols
     volume = sum(by_file.values())
     return {"code_chars": volume, "by_file": dict(by_file),
@@ -56,7 +50,8 @@ def saturation(fold, symbols):
                  "render": _distribution((path, len(f["text"]), len(f["symbols"]))
                                           for path, _, f in entries),
                  "repeated_declarations": len(previous & shown), "sessions": []}
-        previous = shown
+        if row["proposal_tick"]:
+            previous = shown
         for sid in row["sessions"]:
             def belongs(unit):
                 return unit["refs"][0].rsplit("/", 1)[0] == sid.rsplit("/", 1)[0]

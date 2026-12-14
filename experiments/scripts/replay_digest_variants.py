@@ -77,6 +77,7 @@ sys.path.insert(0, REPO)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import replay_vibe_digest as replay
+from manifest_vibe_corpus import native_trace_fingerprint
 from digest_selection_metrics import saturation, subgroup
 import tokeneconomizer.code_memory.digest as digest_engine
 from tokeneconomizer.code_memory import capture
@@ -472,7 +473,16 @@ def _held_figures(sessions, roots):
     return out
 
 
-def fold_cycles(lines, variant, host="claude", key="replay", shown=None):
+def proposal_ticks(lines, every):
+    """Zero-based task positions. A recorded call wins over the cold-start schedule."""
+    if every < 1:
+        raise ValueError("positive proposal cadence required")
+    recorded = {i for i, line in enumerate(lines) if line.get("reply") is not None}
+    # Native last_propose starts at -1, now at 0 before the first task.
+    return recorded or set(range(max(0, every - 2), len(lines), every))
+
+
+def fold_cycles(lines, variant, host="claude", key="replay", shown=None, ticks=None):
     """Fold a corpus's cycles with one selection variant installed, rendering each cycle.
 
     One cycle is one line of the fold's own shape -- a task, the sessions it ran -- exactly as
@@ -500,6 +510,7 @@ def fold_cycles(lines, variant, host="claude", key="replay", shown=None):
     stage = CodeMemory(key, runner=None, model="replay")
     stage.digest = digest
     already = set(shown or ())
+    cold = True
     cycles, inputs, kept_units, windows, by_session = [], [], [], [], []
     # Which checkout each absorbed session was read in, so a session the window drops is measured
     # against the root it really came from and not against the cycle that evicted it.
@@ -527,8 +538,9 @@ def fold_cycles(lines, variant, host="claude", key="replay", shown=None):
         consolidated_units = figures(consolidated, root)
         kept = figures(mine, root)
         prompt = stage._proposal_prompt()
+        tick = ticks is None or index in ticks
         cycles.append({
-            "cycle": index, "name": line["task"], "cold_start": index == 0,
+            "cycle": index, "name": line["task"], "cold_start": cold, "proposal_tick": tick,
             "sessions": [session["id"] for session in sessions],
             "window": len(digest.sessions),
             # The window, measured: the sessions it dropped this cycle and what they carried,
@@ -547,11 +559,11 @@ def fold_cycles(lines, variant, host="claude", key="replay", shown=None):
         inputs.append(consolidated)
         kept_units.append(mine)
         windows.append(list(digest.sessions))
-        # The last proposal (story 11): what the NEXT cycle treats as already shown is this cycle's
-        # prompt, and nothing older -- an accumulator would demote code for good, which the ADR's
-        # own option never said.
-        already = _showing([unit for session in digest.sessions
-                            for unit in session["units"] if citable(unit)], root)
+        # Diagnostic renders between proposals never change the novelty baseline.
+        if tick:
+            cold = False
+            already = _showing([unit for session in digest.sessions
+                                for unit in session["units"] if citable(unit)], root)
     return {"variant": variant, "cycles": cycles, "digest": digest, "stage": stage,
             "inputs": inputs, "inputs_by_session": by_session, "kept": kept_units,
             "windows": windows, "roots": session_root}
@@ -586,7 +598,7 @@ def _recovered(kept, control, root):
     return out
 
 
-def compare(lines, names=VARIANTS, host="claude", key="replay", shown=None):
+def compare(lines, names=VARIANTS, host="claude", key="replay", shown=None, ticks=None):
     """Every variant's fold of the same cycles, and the two checks that make the table readable.
 
     `inputs_differing` must be 0: the consolidated observations a variant was handed are compared
@@ -602,9 +614,9 @@ def compare(lines, names=VARIANTS, host="claude", key="replay", shown=None):
     folds = {}
     for name in names:
         start = time.process_time_ns()
-        folds[name] = fold_cycles(lines, name, host=host, key=key, shown=shown)
+        folds[name] = fold_cycles(lines, name, host=host, key=key, shown=shown, ticks=ticks)
         folds[name]["cpu_ns"] = time.process_time_ns() - start
-    plain = fold_cycles(lines, None, host=host, key=key, shown=shown)
+    plain = fold_cycles(lines, None, host=host, key=key, shown=shown, ticks=ticks)
     differing = sum(1 for name in names
                     if [[_identity(unit) for unit in units]
                         for units in folds[name]["inputs_by_session"]]
@@ -690,7 +702,8 @@ def report(lines, host="claude", key="replay", source=None, shown=None, archive=
     the cycles after it, and what recurrence alone adds to a combination that already has the rest
     (F against G). Whether that is worth a product change is #131's question, not this script's.
     """
-    compared = compare(lines, host=host, key=key, shown=shown)
+    ticks = proposal_ticks(lines, (source or {}).get("every", 1))
+    compared = compare(lines, host=host, key=key, shown=shown, ticks=ticks)
     folds = compared["folds"]
     if archive:
         _archive(archive, folds, lines)
@@ -707,7 +720,7 @@ def report(lines, host="claude", key="replay", source=None, shown=None, archive=
         "control_differs_from_the_product": compared["control_differs"],
         "cycles": [{"cycle": cycle["cycle"], "name": cycle["name"],
                     "cold_start": cycle["cold_start"], "window": cycle["window"],
-                    "sessions": cycle["sessions"],
+                    "sessions": cycle["sessions"], "proposal_tick": cycle["proposal_tick"],
                     "consolidated": cycle["consolidated"],
                     # The window is not a variant: what it dropped and what it holds are
                     # reported on every variant alike, so a table cannot blame an order for
@@ -728,6 +741,11 @@ def report(lines, host="claude", key="replay", source=None, shown=None, archive=
         "render": "once per batch, no proposer", "declared_cadence": (source or {}).get("every"),
         "proposals_admissions_delivery": None,
         "reason": "no proposal or admission generated during replay"}
+    if (source or {}).get("every"):
+        document["protocol"].update(
+            render="diagnostic per task, novelty advances only at proposal ticks",
+            ticks="recorded calls" if any(line.get("reply") is not None for line in lines)
+            else "simulated from cold-start cadence")
     # What the rendered prompt volume is, and is not: this fold runs no proposer, so it admits
     # nothing and `proposer_catalogue()` is empty in every variant. The volume below is the DIGEST
     # the product would render, not a prompt a paid tick ever sent -- the catalogue it would also
@@ -1171,7 +1189,8 @@ def corpus_presence(lines):
         for attempt in line["attempts"]:
             counts["attempts"] += 1
             path = os.path.join(line["run_dir"], attempt["transcript"] or "")
-            if attempt["transcript"] and os.path.isfile(path):
+            if attempt["transcript"] and (os.path.isdir(path) if attempt.get("native")
+                                          else os.path.isfile(path)):
                 counts["transcripts_present"] += 1
             else:
                 counts["transcripts_missing"] += 1
@@ -1182,6 +1201,27 @@ def corpus_presence(lines):
     return counts
 
 
+def _saved_indexes(directory, manifest_sha, series):
+    """Join one private #217 series to its unchanged input manifest."""
+    indexes = {}
+    for path in Path(directory).glob("*/*/attempt.json"):
+        row = json.loads(path.read_bytes())
+        if row.get("manifest_sha256") != manifest_sha or row["series"] != series:
+            raise ValueError(f"manifest or series mismatch: {path}")
+        key = (row["task"], row["attempt"], Path(row["root"]).resolve())
+        if key in indexes:
+            raise ValueError(f"duplicate archived attempt: {path}")
+        index = path.with_name("index.json")
+        if row.get("index_sha256") is None:
+            indexes[key] = None
+        elif (not index.is_file()
+              or hashlib.sha256(index.read_bytes()).hexdigest() != row["index_sha256"]):
+            raise ValueError(f"index integrity mismatch: {index}")
+        else:
+            indexes[key] = str(path.parent)
+    return indexes
+
+
 def _manifest_corpus(args):
     """The attested corpus behind the absence block: `--manifest`, and `--root`/`--run` if named.
 
@@ -1189,19 +1229,40 @@ def _manifest_corpus(args):
     the same transcripts and roots: the publish mode's absence is a measurement of this manifest,
     never a sentence about it.
     """
-    with open(args.manifest, encoding="utf-8") as fh:
-        manifest = json.load(fh)
+    raw = Path(args.manifest).read_bytes()
+    manifest = json.loads(raw)
     root = args.root or os.path.dirname(os.path.abspath(args.manifest))
     corpus = replay.manifest_corpus(manifest, root, args.run)
+    saved = (_saved_indexes(args.artifacts, hashlib.sha256(raw).hexdigest(), corpus["key"])
+             if getattr(args, "artifacts", None) else None)
     run = next(run for run in manifest["runs"] if run["id"] == corpus["run"])
     selected = [line for line in run["lines"]
                 if line["source_path"].startswith(corpus["cell"] + "/")]
     for source, line in zip(selected, corpus["lines"], strict=True):
         records = [a for a in source["attempts"] if a.get("attested")]
         for record, attempt in zip(records, line["attempts"], strict=True):
+            # Vibe reads the native journal. The converted task JSONL lacks tool effects.
+            trace = record.get("native_trace")
+            attempt["transcript"] = ""
+            if trace:
+                session = Path(root, trace["path"])
+                if session.is_dir():
+                    pins = native_trace_fingerprint(str(session))
+                    if not pins["journal_files"] or any(trace.get(k) != v for k, v in pins.items()):
+                        raise ValueError(f"native trace integrity mismatch: {session}")
+                    attempt["transcript"] = str(session.resolve())
+                    attempt["native"] = True
+            if saved is not None:
+                key = (line["task"], attempt["id"], Path(attempt["root"]).resolve())
+                if key not in saved:
+                    raise ValueError(f"missing archived attempt or root mismatch: {key}")
+                attempt["captures"] = saved.pop(key)
+                continue
             path = replay.verified_file_path(root, record.get("captures"))
             attempt["captures"] = (os.path.dirname(path) if path and os.path.isfile(path)
                                    and os.path.basename(path) == "index.json" else None)
+    if saved:
+        raise ValueError("unmatched archived attempts")
     return corpus, root
 
 
@@ -1546,6 +1607,7 @@ def publish(args):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--fixtures", help="a declarative fixture document to materialise and fold")
+    ap.add_argument("--artifacts", help="private #217 series directory for this manifest")
     ap.add_argument("--manifest", help="the attested corpus manifest to fold (needs its traces)")
     ap.add_argument("--root", help="where the manifest's corpus lives on this machine")
     ap.add_argument("--run", help="which run of the manifest to fold, when it names several")

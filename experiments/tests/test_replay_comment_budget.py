@@ -286,7 +286,7 @@ def test_comment_diagnostic_preserves_cadence_and_per_session_allowances(tmp_pat
             {"path": "f.py", "content": "def f(): pass\n", "comment": "same"}]}]}
         for n in range(10)]}, tmp_path)
     report = budget.compare_windows(lines, "claude", every=5)
-    assert [row["task"] for row in report["cycles"]] == ["4", "9"]
+    assert [row["task"] for row in report["cycles"]] == ["3", "8"]
     assert report["cycles"][1]["4000"]["kept"] == {
         "observations": 1, "refs": 8, "comments": 1, "relations": 8}
     assert report["measurement"]["deduplicated_per_session"]["median"] == 4
