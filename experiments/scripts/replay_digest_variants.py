@@ -24,8 +24,8 @@ What is measured, per variant and per cycle: the observations, refs and symbols 
 recovered; the extract volume; and the RENDERED prompt volume, re-rendered through the product's
 own `_proposal_prompt` -- never through a copy of it. Cold-start cycles are split from later ones,
 F is compared with G (the marginal contribution of recurrence), and before/after examples are
-kept. H is measured as the render it would remove; I is reported as blocked, with the counts that
-say why, because a complete read carries no per-declaration map for a split to cite.
+kept. H is measured as the render it would remove; I compares projections of resolved declarations
+without exposing another citation API.
 
 Two things this replay refuses to do. It will not read a corpus that is not there: the attested
 Vibe traces are out of git (#129 AC4), so a run over the manifest reports a named absence -- how
@@ -38,7 +38,7 @@ B and E were declined for the product in `docs/adr/0003`: recurrence and novelty
 as an offline comparison only, with no product consequence.
 
 Usage:
-    # the committed synthetic fixtures: four edge-case cycles, no corpus needed
+    # the committed synthetic fixtures: five edge-case cycles, no corpus needed
     python experiments/scripts/replay_digest_variants.py \
         --fixtures experiments/tests/fixtures/digest-variants-cycles.json --out /tmp/replay-130
 
@@ -67,14 +67,19 @@ import hashlib
 import json
 import os
 import sys
+import shutil
 import tempfile
+import time
+from pathlib import Path
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import replay_vibe_digest as replay
+from digest_selection_metrics import saturation, subgroup
 import tokeneconomizer.code_memory.digest as digest_engine
+from tokeneconomizer.code_memory import capture
 from tokeneconomizer.code_memory.digest import (BUDGET, SESSIONS, Digest, _entry, _retain,
                                               citable, session_unit, unit_chars)
 from tokeneconomizer.code_memory.distiller import (COMMENTS_HEADER, DIGEST_HEADER, EXCERPTS_HEADER,
@@ -89,7 +94,7 @@ VARIANTS = ("A", "B", "C", "D", "E", "F", "G")
 NAMES = {"A": "chronology (current)", "B": "recurrence alone", "C": "groups",
          "D": "comprehension signals", "E": "novelty", "F": "the four combined",
          "G": "the four combined, without recurrence"}
-# Measured and published apart: H changes the render, I needs a product change, and neither may
+# Measured and published apart: H changes the render, I projects resolved names, and neither may
 # be read as an eighth member of the A-G table (#130).
 SEPARATE = ("H", "I")
 # What a variant can gain or lose against the control, in the counters the report publishes.
@@ -116,12 +121,6 @@ DIGEST_RULE = ("sha256 of the bytes with CRLF folded to LF: the bytes git stores
                "checkout's line endings (core.autocrlf=true makes those a property of how the "
                "file reached the disk); equals `git cat-file blob HEAD:<path>` and needs no git "
                "to verify")
-# I's absence, stated once: the reason a blocked split has no recoverable volume, in the harness's
-# own document and in the published one, so the two cannot tell a reader different stories.
-SPLIT_REASON = ("a complete read is one file proof with no per-declaration map, and "
-                "`Digest.evidence` has no contract for citing a sub-range of it, so a split by "
-                "symbol needs a product change before it can be measured as a variant (#130's "
-                "open question)")
 # The missing corpus, stated once, for the same reason.
 MISSING_MESSAGE = ("the attested traces are not on this machine, so no variant saw an input: the "
                    "counters are absent, not zero")
@@ -134,25 +133,21 @@ NO_TOKENS = ("no model call: the fold runs no proposer, so no token count was me
              "in this replay")
 NO_DOLLARS = ("no paid run per variant exists; the page publishes the measured characters "
               "(extraits retenus, prompt rendu) and no dollar")
-# The collection estimate of the page's "Un chiffrage de collecte" section, restated as the
-# document's own counters so the two cannot disagree: two Benchmark Series (django 40 + sphinx 44,
-# seed 0, one arm), 84 tasks, and the 17 proposer ticks a cadence of 5 finished conversations
-# schedules over them (ADR-0006, first tick at the 4th conversation).
 COLLECTION = {"status": "proposal_only", "authorises": None,
-              "authorises_reason": "a proposal in a report authorises nothing: the plan must be "
-                                   "approved, the lane qualified (#136) and the budget estimated "
-                                   "before any call",
-              "series": 2, "tasks": 84, "repos": ["django", "sphinx"], "proposer_ticks": 17,
-              "cost_usd_floor": None,
-              "cost_usd_floor_reason": "the only attested unit price is a mono-file calculator "
-                                       "task; a TE task reads a multi-file repository, so the "
-                                       "floor is estimated in the page and never measured here"}
+              "authorises_reason": "prefer attested #160 traces; separate collection needs consent",
+              "cost_usd_floor": None, "cost_usd_floor_reason": "no approved collection budget"}
 
 
 def _key(unit):
-    """What makes two observations of one file the same code: the product's own version key, so
-    recurrence and novelty are counted over the same identity `_catalogue` groups by."""
+    """A retained observation stays atomic even when it carries several declarations."""
     return unit["path"], digest_engine._version(unit)
+
+
+def _declarations(unit):
+    names = (unit.get("symbols") if unit.get("partial") else
+             digest_engine._declared(unit["path"], unit["content"])["symbols"])
+    # The catalogue also renders refs for complete reads with no declarations.
+    return {(*_key(unit), name) for name in names or (None,)}
 
 
 def selection_context(digest, units, shown=()):
@@ -161,7 +156,7 @@ def selection_context(digest, units, shown=()):
     `recurrence` is the product's own count of reads and sessions per `(path, version)`, taken
     from `_entry` over the units already folded plus the ones this session would keep: it is the
     catalogue the proposer would read, not a second counting of the same material. `shown` names
-    the `(path, version)` pairs an earlier cycle's prompt carried -- the harness's record of what
+    the `(path, version, symbol)` keys an earlier cycle's prompt carried -- the harness's record of what
     the proposer has already been shown, because the product stores none (ADR-0003 declined it,
     so E and F approximate it here rather than pretending the digest knows).
 
@@ -172,7 +167,10 @@ def selection_context(digest, units, shown=()):
     pairs = [(session, unit) for session in digest.sessions
              for unit in session.get("units") or () if citable(unit)]
     pairs += [(shadow, unit) for unit in units if citable(unit)]
-    return {"recurrence": recurrence_counts(pairs), "shown": set(shown)}
+    relations = _relations(units)
+    return {"recurrence": recurrence_counts(pairs), "shown": set(shown),
+            "new_relations": {id(units[i]) for relation, members in relations
+                              if relation not in shown for i in members}}
 
 
 def recurrence_counts(pairs):
@@ -198,50 +196,59 @@ def _recurrence(unit, context):
 
 def _novel(unit, context):
     """Whether the proposer has not been shown this code yet, as `shown` records it."""
-    return _key(unit) not in (context.get("shown") or ())
+    return (id(unit) in context.get("new_relations", ()) or
+            bool(_declarations(unit).difference(context.get("shown") or ())))
 
 
-def _comprehension(unit):
-    """How much of a unit the session demonstrably understood, from what the product records: a
-    complete read (the whole file, not a window), a **Code Memory Comment** on it, and a partial
-    read whose declarations were crossed (`citable`).
+def _edits(transcript, root):
+    """Claude successful Edit/Write calls only. Never infer edits from prose."""
+    pending, edits = {}, {}
+    for position, event in enumerate(digest_engine.records(transcript, "claude")):
+        blocks = (event.get("message") or {}).get("content")
+        if not isinstance(blocks, list):
+            continue
+        for block in blocks:
+            if not isinstance(block, dict):
+                continue
+            if (event.get("type") == "assistant" and block.get("type") == "tool_use"
+                    and block.get("name") in ("Edit", "Write") and block.get("id")):
+                path = (block.get("input") or {}).get("file_path")
+                if isinstance(path, str):
+                    pending[block["id"]] = (os.path.relpath(os.path.join(root, path), root),
+                                            position)
+            if event.get("type") == "user" and block.get("type") == "tool_result":
+                call = pending.pop(block.get("tool_use_id"), None)
+                if call and not block.get("is_error"):
+                    edits[call[0]] = call[1]
+    return edits
 
-    The third state #122 story 9 names -- read, commented, then modified -- has no data source:
-    `observation.py` recognises read tools only, and nothing under `code_memory/` detects an Edit or
-    a Write. So it scores nothing here, and the report says so rather than scoring it zero.
-    """
-    return (1 if citable(unit) else 0, 0 if unit.get("partial") else 1,
-            1 if unit.get("comments") else 0)
+
+def _comprehension(unit, context):
+    return context.get("signals", {}).get(id(unit), int(bool(unit.get("comments")))),
 
 
 def grouped(units):
-    """The units each Code Memory Comment joined, as lists of positions in read order.
-
-    A group is what ONE comment joined -- the reads its call series returned -- and never the
-    closure of several: a unit two comments name stays in the first group it was named by, so no
-    transitive merge can grow a group past its own evidence (#122 story 7). A comment naming fewer
-    than two units joins nothing: it is a remark about one read, which the digest already shows.
-    """
-    position = {unit["refs"][0]: index for index, unit in enumerate(units)}
-    groups, claimed = [], set()
+    """Each comment defines one group. Shared reads never merge two groups."""
+    position = {ref: index for index, unit in enumerate(units) for ref in unit["refs"]}
+    groups = []
     for unit in units:
         for comment in unit.get("comments") or ():
-            members = sorted({position[ref] for ref in comment["refs"] if ref in position}
-                             - claimed)
-            if len(members) < 2:
-                continue
-            claimed.update(members)
-            groups.append(members)
+            members = sorted({position[ref] for ref in comment["refs"] if ref in position})
+            if len(members) >= 2:
+                groups.append(members)
     return groups
 
 
+def _relations(units):
+    for members in grouped(units):
+        yield frozenset(key for i in members for key in _declarations(units[i])), members
+
+
 def _by_groups(units):
-    """The units in group order: each comment's group whole and contiguous, in the order its
-    first read was made, then the units no comment joined, in read order -- so a group the budget
-    cannot hold is dropped whole rather than half shown."""
+    """Order by comment group, then ungrouped reads. The cap still stops at a unit."""
     groups = grouped(units)
     claimed = {index for group in groups for index in group}
-    order = [index for group in groups for index in group]
+    order = list(dict.fromkeys(index for group in groups for index in group))
     order += [index for index in range(len(units)) if index not in claimed]
     return [units[index] for index in order]
 
@@ -259,7 +266,7 @@ def _signal_keys(units, context):
         "recurrence": {id(unit): tuple(-value for value in _recurrence(unit, context))
                        for unit in units},
         "group": {id(unit): (0 if position[id(unit)] in inside else 1,) for unit in units},
-        "comprehension": {id(unit): tuple(-value for value in _comprehension(unit))
+        "comprehension": {id(unit): tuple(-value for value in _comprehension(unit, context))
                           for unit in units},
         # Novelty is a preference, never an exclusion: code an earlier proposal carried is shown
         # LAST, not dropped, so a unique discovery is never denied (story 5) and nothing leaves the
@@ -311,7 +318,7 @@ def _preferred(units, variant, context):
     if variant == "C":
         return _by_groups(units)
     if variant == "D":
-        return sorted(units, key=lambda unit: tuple(-value for value in _comprehension(unit)))
+        return sorted(units, key=lambda unit: tuple(-value for value in _comprehension(unit, context)))
     if variant == "E":
         return sorted(units, key=lambda unit: 0 if _novel(unit, context) else 1)
     if variant == "F":
@@ -345,9 +352,8 @@ def unit_symbols(unit, root):
     """The declarations one unit proves, by their qualified names, sorted.
 
     A partial read already carries them: `_fragment` is what renders them, and `evidence` refuses a
-    partial read without one. A COMPLETE read carries none -- `_entry` emits the file's text and no
-    symbol map, which is #130's own open question -- so they are computed here from the content the
-    unit holds, through the product's own `symbol_proofs_in`: the same proofs admission would
+    partial read without one. For complete reads use the original bytes with the product's
+    `symbol_proofs_in`: the same proofs admission would
     build, never a second notion of what a declaration is. A file whose declarations cannot be read
     (no grammar, no parser, unparseable text) proves no symbol, exactly as the catalogue renders it.
     """
@@ -419,13 +425,23 @@ def _absorb(run_dir, attempt, variant, digest, shown, host):
         captured.append(list(units))
         if variant is None:
             return _retain(units)
-        return retained(list(units), variant, selection_context(digest, units, shown))
+        context = selection_context(digest, units, shown)
+        if variant in ("D", "F", "G") and sum(map(unit_chars, units)) > BUDGET:
+            edits = _edits(transcript, attempt["root"]) if host == "claude" else {}
+            comments = [c for u in units for c in u.get("comments", [])]
+            signals = {}
+            for unit in units:
+                related = [c for c in comments if set(c["refs"]).intersection(unit["refs"])]
+                edited = any(edits.get(unit["path"], -1) > c["position"] for c in related)
+                signals[id(unit)] = int(bool(related)) + int(edited)
+            context["signals"] = signals
+        return retained(list(units), variant, context)
 
     original = digest_engine._retain
     digest_engine._retain = _selected
     try:
         session = session_unit(transcript, attempt["root"], attempt["id"], host=host,
-                               scope=Scope(attempt["root"]))
+                               captures=attempt.get("captures"), scope=Scope(attempt["root"]))
     finally:
         digest_engine._retain = original
     if session is not None and len(captured) != 1:
@@ -436,11 +452,12 @@ def _absorb(run_dir, attempt, variant, digest, shown, host):
 
 
 def _showing(units, root):
-    """What the prompt of one cycle carried, as the `(path, version)` pairs the next cycle has to
+    """What the prompt of one cycle carried, as the `(path, version, symbol)` keys the next cycle has to
     treat as already shown: the approximation of "déjà montré" the spec names, the LAST proposal
     and not a permanent record. The product keeps none of this (ADR-0003 declined it), so it is
     the harness's own bookkeeping, and it is why E and F are an offline comparison only."""
-    return {_key(unit) for unit in units}
+    return ({key for unit in units for key in _declarations(unit)} |
+            {relation for relation, _ in _relations(units)})
 
 
 def _held_figures(sessions, roots):
@@ -497,7 +514,7 @@ def fold_cycles(lines, variant, host="claude", key="replay", shown=None):
             if session is not None:
                 held = list(digest.sessions)
                 digest.absorb(session)
-                session_root[session["session"]] = root
+                session_root[session["session"]] = attempt["root"]
                 window = {retained_session["session"] for retained_session in digest.sessions}
                 left += [gone for gone in held if gone["session"] not in window]
                 # A session can also leave on ARRIVAL, when its newest message is older than
@@ -537,13 +554,13 @@ def fold_cycles(lines, variant, host="claude", key="replay", shown=None):
                             for unit in session["units"] if citable(unit)], root)
     return {"variant": variant, "cycles": cycles, "digest": digest, "stage": stage,
             "inputs": inputs, "inputs_by_session": by_session, "kept": kept_units,
-            "windows": windows}
+            "windows": windows, "roots": session_root}
 
 
 def _identity(unit):
     """What makes two consolidated units the same input: the refs, the path and the code. The
     variants only ever reorder these objects, so the comparison is of what the product built."""
-    return (tuple(unit["refs"]), unit["path"], unit.get("content"),
+    return (tuple(unit["refs"]), _key(unit), unit.get("origin"), unit.get("content"),
             bool(unit.get("partial")), tuple(sorted(unit.get("symbols") or ())),
             tuple(comment["text"] for comment in unit.get("comments") or ()))
 
@@ -582,7 +599,11 @@ def compare(lines, names=VARIANTS, host="claude", key="replay", shown=None):
     control did not. A variant can gain observations and lose symbols in one cycle, so the report
     never lets a table of totals stand in for a per-cycle reading.
     """
-    folds = {name: fold_cycles(lines, name, host=host, key=key, shown=shown) for name in names}
+    folds = {}
+    for name in names:
+        start = time.process_time_ns()
+        folds[name] = fold_cycles(lines, name, host=host, key=key, shown=shown)
+        folds[name]["cpu_ns"] = time.process_time_ns() - start
     plain = fold_cycles(lines, None, host=host, key=key, shown=shown)
     differing = sum(1 for name in names
                     if [[_identity(unit) for unit in units]
@@ -590,7 +611,8 @@ def compare(lines, names=VARIANTS, host="claude", key="replay", shown=None):
                     != [[_identity(unit) for unit in units]
                         for units in plain["inputs_by_session"]])
     control = sum(1 for left, right in zip(folds["A"]["cycles"], plain["cycles"])
-                  if left["kept"] != right["kept"] or left["lost"] != right["lost"])
+                  if left["kept"] != right["kept"] or left["lost"] != right["lost"]
+                  or left["prompt"] != right["prompt"])
     roots = [line["attempts"][0]["root"] if line["attempts"] else "" for line in lines]
     for name in names:
         for index, cycle in enumerate(folds[name]["cycles"]):
@@ -643,7 +665,24 @@ def _block(cycles, folds):
     return block
 
 
-def report(lines, host="claude", key="replay", source=None, shown=None):
+def _archive(directory, folds, lines):
+    target = Path(directory).resolve()
+    if target.is_relative_to(Path(REPO)):
+        raise ValueError("private replay archive must be outside this checkout")
+    target.mkdir(mode=0o700, parents=True, exist_ok=False)
+    costs = {}
+    for name, fold in folds.items():
+        records = [{"digest": Digest(window).state(), "prompt": cycle["prompt"],
+                    "proposal": None, "historical_task_reply": line.get("reply")}
+                   for window, cycle, line in zip(fold["windows"], fold["cycles"], lines)]
+        (target / f"{name}.json").write_text(json.dumps(records), encoding="utf-8")
+        sizes = [len(json.dumps(r["digest"], ensure_ascii=False,
+                                separators=(",", ":")).encode()) for r in records]
+        costs[name] = {"cpu_ns": fold["cpu_ns"], "peak_digest_bytes": max(sizes, default=0)}
+    (target / "costs.json").write_text(json.dumps(costs, indent=2), encoding="utf-8")
+
+
+def report(lines, host="claude", key="replay", source=None, shown=None, archive=None):
     """The comparison as one JSON document: counters and examples, never transcript content.
 
     It carries no merit claim. What it states is what each order would have kept, lost and
@@ -653,6 +692,8 @@ def report(lines, host="claude", key="replay", source=None, shown=None):
     """
     compared = compare(lines, host=host, key=key, shown=shown)
     folds = compared["folds"]
+    if archive:
+        _archive(archive, folds, lines)
     cycles = folds["A"]["cycles"]
     document = {
         "window": SESSIONS, "budget": BUDGET,
@@ -682,6 +723,11 @@ def report(lines, host="claude", key="replay", source=None, shown=None):
     }
     document["schema"] = SCHEMA
     document["absence"] = None
+    document["protocol"] = {
+        "cycle": "fixture batch" if (source or {}).get("synthetic") else "historical task",
+        "render": "once per batch, no proposer", "declared_cadence": (source or {}).get("every"),
+        "proposals_admissions_delivery": None,
+        "reason": "no proposal or admission generated during replay"}
     # What the rendered prompt volume is, and is not: this fold runs no proposer, so it admits
     # nothing and `proposer_catalogue()` is empty in every variant. The volume below is the DIGEST
     # the product would render, not a prompt a paid tick ever sent -- the catalogue it would also
@@ -693,8 +739,12 @@ def report(lines, host="claude", key="replay", source=None, shown=None):
         "read_as": "characters of prompt the digest costs, never tokens and never a saving"}
     document["recurrence_marginal"] = marginal(folds)
     document["guard"] = {name: refusal_guard(lines, folds, name) for name in VARIANTS}
+    def symbols(unit):
+        return [name for _, _, name in _declarations(unit) if name is not None]
+
+    document["saturation"] = {name: saturation(folds[name], symbols) for name in VARIANTS}
     document["examples"] = examples(folds)
-    # Apart from the table, never in it: H is a render and I is a product change (#130).
+    # Apart from the table, never in it: H is a render and I is a projection (#130).
     document["slimming"] = slimming(folds)
     document["symbolic_split"] = symbolic_split(folds, lines)
     return document
@@ -777,18 +827,42 @@ def refusal_guard(lines, folds, variant):
               "stale_kept": 0 if cycles else None, "roots_present": 0, "violations": [],
               "dropped_refs_valid": 0, "dropped_refs_unverifiable": 0,
               "dropped_refs_valid_fraction": None, "dropped_validity": []}
+    for field in ("dropped_symbols", "dropped_symbols_valid", "dropped_symbols_resolving",
+                  "dropped_symbols_unverifiable", "previous_refs_evicted"):
+        counts[field] = 0
     for index, cycle in enumerate(cycles):
         here = roots[index]
         digest = Digest(folds[variant]["windows"][index])
-        full = _session_digest(folds[variant]["inputs"][index])
+        previous = folds[variant]["windows"][index - 1] if index else []
+        evicted = [unit for session in previous if session["session"] in
+                   cycle["window_dropped"]["sessions"] for unit in session["units"]]
+        material = folds[variant]["inputs"][index] + evicted
+        full = _session_digest(material)
         held = {ref for session in digest.sessions for unit in session["units"]
                 for ref in unit["refs"]}
-        validity = {"cycle": cycle["cycle"], "dropped": 0, "valid": 0, "unverifiable": 0}
-        for unit in folds[variant]["inputs"][index]:
-            proof_root = unit.get("origin") or here
-            proof_available = bool(proof_root and os.path.isdir(proof_root))
+        validity = {"cycle": cycle["cycle"], "dropped": 0, "valid": 0, "unverifiable": 0,
+                    "symbols": 0, "valid_symbols": 0, "unverifiable_symbols": 0}
+        for unit in material:
             for ref in unit["refs"]:
                 if ref in held:
+                    continue
+                proof_root = unit.get("origin") or folds[variant]["roots"].get(
+                    ref.rsplit("/", 1)[0], here)
+                proof_available = bool(proof_root and os.path.isdir(proof_root))
+                for symbol in unit_symbols(unit, proof_root):
+                    source = {"ref": ref, "symbol": symbol}
+                    proof = full.evidence(source, proof_root)[0]
+                    validity["symbols"] += 1
+                    if not proof_available or proof is None:
+                        validity["unverifiable_symbols"] += 1
+                    elif verify_proof(proof_root, proof):
+                        validity["valid_symbols"] += 1
+                    if digest.evidence(source, proof_root)[-1] != "out-of-digest":
+                        counts["dropped_symbols_resolving"] += 1
+                        counts["violations"].append(dict(source, cycle=index,
+                                                         what="dropped declaration visible"))
+                if unit in evicted:
+                    counts["previous_refs_evicted"] += 1
                     continue
                 counts["dropped_refs"] += 1
                 validity["dropped"] += 1
@@ -796,18 +870,20 @@ def refusal_guard(lines, folds, variant):
                     validity["unverifiable"] += 1
                 elif verify_proof(proof_root, unit.get("proof") or {}):
                     validity["valid"] += 1
-                evidence = digest.evidence({"ref": ref}, here)[0]
-                if evidence is not None:
+                reason = digest.evidence({"ref": ref}, here)[-1]
+                if reason != "out-of-digest":
                     counts["dropped_refs_resolving"] += 1
                     counts["violations"].append({"cycle": cycle["cycle"], "ref": ref,
                                                  "what": "a dropped ref still resolves"})
             for ref in unit["refs"]:
                 if ref not in held:
                     continue
-                for symbol in _candidate_symbols(unit, here):
+                current = unit.get("origin") or folds[variant]["roots"].get(
+                    ref.rsplit("/", 1)[0], here)
+                for symbol in _candidate_symbols(unit, current):
                     counts["symbols_checked"] += 1
-                    mine = digest.evidence({"ref": ref, "symbol": symbol}, here)
-                    whole = full.evidence({"ref": ref, "symbol": symbol}, here)
+                    mine = digest.evidence({"ref": ref, "symbol": symbol}, current)
+                    whole = full.evidence({"ref": ref, "symbol": symbol}, current)
                     if mine[0] is not None and whole[0] is None:
                         counts["resolved_more_than_the_digest_would"] += 1
                         counts["violations"].append({"cycle": cycle["cycle"], "ref": ref,
@@ -819,18 +895,34 @@ def refusal_guard(lines, folds, variant):
         validity["unavailable_reason"] = ("a dropped proof's checkout is absent"
                                           if validity["unverifiable"] else
                                           "no ref was dropped" if not validity["dropped"] else None)
+        counts["dropped_symbols"] += validity["symbols"]
+        counts["dropped_symbols_valid"] += validity["valid_symbols"]
+        counts["dropped_symbols_unverifiable"] += validity["unverifiable_symbols"]
+        validity["symbol_valid_fraction"] = (
+            validity["valid_symbols"] / validity["symbols"]
+            if validity["symbols"] and not validity["unverifiable_symbols"] else None)
+        validity["symbol_na_reason"] = ("no omitted declaration" if not validity["symbols"]
+                                        else "missing checkout or unresolved declaration"
+                                        if validity["unverifiable_symbols"] else None)
         counts["dropped_validity"].append(validity)
         counts["dropped_refs_valid"] += validity["valid"]
         counts["dropped_refs_unverifiable"] += validity["unverifiable"]
         if here and os.path.isdir(here):
             counts["roots_present"] += 1
             if counts["stale_kept"] is not None:
-                counts["stale_kept"] += sum(1 for unit in folds[variant]["kept"][index]
-                                            if not verify_proof(unit.get("origin") or here,
-                                                                unit.get("proof") or {}))
+                for unit in folds[variant]["kept"][index]:
+                    ref = unit["refs"][0]
+                    origin = unit.get("origin") or folds[variant]["roots"][ref.rsplit("/", 1)[0]]
+                    proofs = [full.evidence({"ref": ref, "symbol": name}, origin)[0]
+                              for name in unit_symbols(unit, origin)]
+                    if any(proof and not verify_proof(origin, proof) for proof in proofs):
+                        counts["stale_kept"] += 1
         else:
             # A cycle whose tree is gone cannot say whether its proofs are stale. N/A, never 0.
             counts["stale_kept"] = None
+    counts["dropped_symbols_valid_fraction"] = (
+        counts["dropped_symbols_valid"] / counts["dropped_symbols"]
+        if counts["dropped_symbols"] and not counts["dropped_symbols_unverifiable"] else None)
     if counts["dropped_refs"] and not counts["dropped_refs_unverifiable"]:
         counts["dropped_refs_valid_fraction"] = counts["dropped_refs_valid"] / counts["dropped_refs"]
     return counts
@@ -853,7 +945,12 @@ def slimming(folds):
     """
     stage = CodeMemory(folds["A"]["stage"].repo, runner=None, model="replay")
     cycles = []
+    previous = set()
     for index, cycle in enumerate(folds["A"]["cycles"]):
+        window = folds["A"]["windows"][index]
+        stage.digest = Digest([session for session in window if session["session"] not in previous])
+        fresh_chars = len(stage._proposal_prompt())
+        previous = {session["session"] for session in window}
         lean_digest = Digest()
         lean_digest.sessions = [
             dict(session, units=[{key: value for key, value in unit.items() if key != "comments"}
@@ -864,15 +961,16 @@ def slimming(folds):
         cycles.append({"cycle": cycle["cycle"], "cold_start": cycle["cold_start"],
                        "prompt_chars": cycle["prompt_chars"], "sections": cycle["sections"],
                        "indent_chars": _indent(cycle["prompt"]),
+                       "fresh_sessions_only": fresh_chars,
                        "comments_not_rendered": len(lean),
                        "saved_by_dropping_comments": cycle["prompt_chars"] - len(lean)})
     total = {"prompt_chars": 0, "comments_not_rendered": 0, "saved_by_dropping_comments": 0,
-             "indent_chars": 0,
+             "indent_chars": 0, "fresh_sessions_only": 0,
              "sections": {name: 0 for name in (cycles[0]["sections"] if cycles
                                                else [name for name, _header in SECTIONS])}}
     for cycle in cycles:
         for field in ("prompt_chars", "comments_not_rendered", "saved_by_dropping_comments",
-                      "indent_chars"):
+                      "indent_chars", "fresh_sessions_only"):
             total[field] += cycle[field]
         for name in total["sections"]:
             total["sections"][name] += cycle["sections"][name]
@@ -882,16 +980,9 @@ def slimming(folds):
 
 
 def symbolic_split(folds, lines):
-    """I, measured apart and reported as BLOCKED rather than as an eighth variant.
+    """Compare only the first overflowing whole observation per session.
 
-    The split #122 story 13 names would keep the declarations of a group that does not fit. It
-    cannot be expressed through the retention seam: a COMPLETE read is one file proof with no
-    per-declaration map (`_entry` emits its text and no symbol list -- #130's open question), and
-    `Digest.evidence` has no contract for citing a sub-range of a complete read, so a split could
-    only ever widen or narrow what a proof means. What is measured is therefore what a split would
-    have had to work on: the units the cap dropped, how many are complete reads, how many
-    declarations they hold and how many characters they cost. The volume a split could recover is
-    `None` -- not 0, which would read as a measurement.
+    Earlier units keep their charge. Do not spend the same headroom twice.
     """
     cycles = []
     for index, cycle in enumerate(folds["A"]["cycles"]):
@@ -900,19 +991,30 @@ def symbolic_split(folds, lines):
         dropped = [unit for unit in folds["A"]["inputs"][index]
                    if not any(ref in held for ref in unit["refs"])]
         complete = [unit for unit in dropped if not unit.get("partial")]
+        groups = []
+        seen = set()
+        for unit in dropped:
+            sid = unit["refs"][0].rsplit("/", 1)[0]
+            if sid in seen:
+                continue
+            seen.add(sid)
+            if unit.get("partial"):
+                continue
+            used = sum(unit_chars(u) for u in folds["A"]["kept"][index]
+                       if u["refs"][0].rsplit("/", 1)[0] == sid)
+            groups.append(subgroup(unit, BUDGET - used, _session_digest([unit]),
+                                   folds["A"]["roots"].get(sid, here)))
         cycles.append({
-            "cycle": cycle["cycle"], "cold_start": cycle["cold_start"],
+            "cycle": index, "groups": groups,
             "dropped_units": len(dropped), "dropped_complete_units": len(complete),
             "dropped_extract_chars": sum(len(unit.get("content") or "") for unit in dropped),
             "dropped_declarations": sum(len(unit_symbols(unit, here)) for unit in complete),
-            "recoverable_extract_chars": None})
-    total = {"dropped_units": 0, "dropped_complete_units": 0, "dropped_extract_chars": 0,
-             "dropped_declarations": 0, "recoverable_extract_chars": None}
-    for cycle in cycles:
-        for field in ("dropped_units", "dropped_complete_units", "dropped_extract_chars",
-                      "dropped_declarations"):
-            total[field] += cycle[field]
-    return {"status": "blocked", "reason": SPLIT_REASON, "cycles": cycles, "total": total}
+            "no_coherent_fit": sum(group["no_coherent_fit"] for group in groups),
+            "recoverable_extract_chars": sum(g["recoverable_extract_chars"] for g in groups)})
+    total = {field: sum(row[field] for row in cycles)
+             for field in ("dropped_units", "dropped_complete_units", "dropped_extract_chars",
+                           "dropped_declarations", "no_coherent_fit", "recoverable_extract_chars")}
+    return {"status": "projection", "cycles": cycles, "total": total}
 
 
 def _refs(units):
@@ -1005,7 +1107,7 @@ def _read_events(root, prefix, reads):
 def materialise(document, workdir):
     """Turn a declarative fixture into the corpus the fold reads, under `workdir`.
 
-    One directory per cycle (a task), one transcript per session (an attempt) and one shared root
+    One directory per cycle (a task), one transcript per session (an attempt) and a snapshot per cycle
     holding the files the reads return -- the shape `series_lines` and `manifest_corpus` both
     project, so a fixture fold is the same loop as an attested one rather than a second mechanism.
     A session is a list of steps: a single read (`{"path", "content"|"chars"}`), a call series
@@ -1017,11 +1119,17 @@ def materialise(document, workdir):
     workdir = str(workdir)
     if (document.get("host") or "claude") != "claude":
         raise ValueError("the fixture adapter writes Claude transcripts only")
-    root = os.path.join(workdir, document.get("root") or "repo")
+    previous_root = None
     lines = []
     for index, cycle in enumerate(document["cycles"]):
         run_dir = os.path.join(workdir, f"cycle-{index:02d}")
         os.makedirs(run_dir, exist_ok=True)
+        root = os.path.join(run_dir if index else workdir, document.get("root") or "repo")
+        if previous_root:
+            shutil.copytree(previous_root, root, dirs_exist_ok=True)
+        else:
+            os.makedirs(root, exist_ok=True)
+        previous_root = root
         attempts = []
         for session in cycle["sessions"]:
             prompt = {"type": "user",
@@ -1084,7 +1192,17 @@ def _manifest_corpus(args):
     with open(args.manifest, encoding="utf-8") as fh:
         manifest = json.load(fh)
     root = args.root or os.path.dirname(os.path.abspath(args.manifest))
-    return replay.manifest_corpus(manifest, root, args.run), root
+    corpus = replay.manifest_corpus(manifest, root, args.run)
+    run = next(run for run in manifest["runs"] if run["id"] == corpus["run"])
+    selected = [line for line in run["lines"]
+                if line["source_path"].startswith(corpus["cell"] + "/")]
+    for source, line in zip(selected, corpus["lines"], strict=True):
+        records = [a for a in source["attempts"] if a.get("attested")]
+        for record, attempt in zip(records, line["attempts"], strict=True):
+            path = replay.verified_file_path(root, record.get("captures"))
+            attempt["captures"] = (os.path.dirname(path) if path and os.path.isfile(path)
+                                   and os.path.basename(path) == "index.json" else None)
+    return corpus, root
 
 
 def load_corpus(args):
@@ -1107,7 +1225,7 @@ def load_corpus(args):
     corpus, root = _manifest_corpus(args)
     source = {"kind": "manifest", "path": os.path.abspath(args.manifest), "root": root,
               "run": corpus["run"], "role": corpus["role"], "cell": corpus["cell"],
-              "series": corpus["key"], "declared": corpus["declared"],
+              "every": corpus["every"], "series": corpus["key"], "declared": corpus["declared"],
               "calls": corpus["calls"], "replies_present": corpus["replies_present"],
               "what": "the counters the document attests; the traces themselves are out of git"}
     return corpus["lines"], source, "vibe"
@@ -1213,6 +1331,7 @@ def published(measured, presence, fixture, manifest):
                   "manifest": _relative(manifest)},
         "digests": {"rule": DIGEST_RULE, "fixture": _file_digest(fixture),
                     "manifest": _file_digest(manifest)},
+        "protocol": measured["protocol"],
         "window": measured["window"],
         "budget": measured["budget"],
         "separate": measured["separate"],
@@ -1247,11 +1366,9 @@ def published(measured, presence, fixture, manifest):
         "recurrence_marginal": _counted(measured["recurrence_marginal"],
                                         ("delta", "per_cycle", "total", "cycles_differing")),
         "guard": measured["guard"],
+        "saturation": measured["saturation"],
         "slimming": _counted(measured["slimming"], ("cycles", "total")),
-        # I stays blocked and its null keeps its reason, in the key that names the counter.
-        "symbolic_split": {"status": measured["symbolic_split"]["status"],
-                           "total": dict(measured["symbolic_split"]["total"],
-                                         recoverable_extract_chars_reason=SPLIT_REASON)},
+        "symbolic_split": measured["symbolic_split"],
         "prompt_volume": measured["prompt_volume"],
         "examples": measured["examples"],
         # The two counters this replay could not measure, each null with the reason beside it: a
@@ -1409,11 +1526,16 @@ def publish(args):
     publishing an absence nobody looked at.
     """
     lines, source, host = load_corpus(args)
-    measured = report(lines, host=host, key=(source.get("series") or "replay"), source=source)
+    measured = report(lines, host=host, key=(source.get("series") or "replay"), source=source,
+                      archive=args.archive)
     _refuse_a_void_comparison(measured)
     absence, _root = _manifest_corpus(args)
     presence = corpus_presence(absence["lines"])
+    if presence["transcripts_present"] or presence["roots_present"]:
+        raise SystemExit("use diagnostic mode for restored or partial corpora")
     document = published(measured, presence, args.fixtures, args.manifest)
+    document["absence"]["declared_cadence"] = absence["every"]
+    document["absence"]["declared"] = absence["declared"]
     path = write_published(document, args.publish)
     print(f"published {path}: {document['source']['cycles']} cycles folded, "
           f"{presence['transcripts_missing']} of {presence['attempts']} attested transcripts "
@@ -1428,6 +1550,7 @@ def main(argv=None):
     ap.add_argument("--root", help="where the manifest's corpus lives on this machine")
     ap.add_argument("--run", help="which run of the manifest to fold, when it names several")
     ap.add_argument("--workdir", help="where a fixture corpus is written (default: a temp dir)")
+    ap.add_argument("--archive", help="new private directory outside the checkout for prompts, states and local costs")
     ap.add_argument("--out", help="directory for report.json (default: stdout)")
     ap.add_argument("--publish", metavar="DIR",
                     help="write the PUBLISHED document to DIR/report.json; needs --fixtures and "
@@ -1456,7 +1579,14 @@ def main(argv=None):
             f"no variant saw an input, so no A-G figure is published (remedy: "
             f"TE_KEEP_WORKSPACES=1, #129 AC4)")
 
-    document = report(lines, host=host, key=(source.get("series") or "replay"), source=source)
+    if host == "vibe" and any(not a.get("captures") or not capture.load(a["captures"])
+                              for line in lines for a in line["attempts"]):
+        missing = absent_document(source, presence)
+        missing["absence"] = "N/A: missing attested read-time capture index"
+        write_document(missing, args.out)
+        raise SystemExit(missing["absence"])
+    document = report(lines, host=host, key=(source.get("series") or "replay"), source=source,
+                      archive=args.archive)
     path = write_document(document, args.out)
     _print(document, stream=sys.stdout if args.out else sys.stderr)
     if path:
