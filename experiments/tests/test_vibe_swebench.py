@@ -735,3 +735,29 @@ def test_a_new_provider_does_not_wipe_the_requests_its_predecessors_answered(mon
     # The stale liveness file is removed; the server writes its own once the port is bound.
     assert not (evidence / lane.PROVIDER_READY).exists()
     assert "--name" in calls[1] and "t159-provider" in calls[1]
+
+
+def test_the_endpoint_the_row_records_is_the_one_the_container_read(installed, monkeypatch,
+                                                                    tmp_path):
+    """`run_config.json`'s `routing.base_url` is what the CLI resolved, not the host's answer.
+
+    Measured on the first window (#159): with a scripted provider the container reads
+    `http://provider:<port>/v1` while the host processes read loopback, and the lane recorded
+    the HOST value -- an endpoint the container never resolved, on the very file a reader
+    consults to know where a row was routed.
+    """
+    script = tmp_path / "probe.py"
+    script.write_text("def respond(request):\n    return None, 'stop'\n", encoding="utf-8")
+    monkeypatch.setenv(lane.PROVIDER_SCRIPT_ENV, str(script))
+    monkeypatch.setenv(lane.PROVIDER_IMAGE_ENV, "te-provider:test")
+    monkeypatch.setenv(lane.PROVIDER_EVIDENCE_ENV, str(tmp_path / "evidence"))
+    monkeypatch.setenv(lane.CONTAINER_BASE_ENV, "http://provider:8000/v1")
+    monkeypatch.setenv("TE_VIBE_API_BASE", "http://127.0.0.1:8000/v1")
+    runner = lane.make_runner(agent="vibe", model=MODEL)
+    assert runner.routing_base == "http://provider:8000/v1"
+
+
+def test_without_a_scripted_provider_the_endpoint_stays_the_hosts(installed, monkeypatch):
+    monkeypatch.setenv("TE_VIBE_API_BASE", "http://127.0.0.1:8123/v1")
+    monkeypatch.delenv(lane.PROVIDER_SCRIPT_ENV, raising=False)
+    assert lane.make_runner(agent="vibe", model=MODEL).routing_base == "http://127.0.0.1:8123/v1"

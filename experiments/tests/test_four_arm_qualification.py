@@ -1096,3 +1096,25 @@ def test_the_campaign_claim_and_the_technical_one_are_answered_separately():
         _qualified_cells(), window=10, cycles=1, missing=())
     assert qualified is False
     assert [reason["code"] for reason in reasons] == ["single-cycle"]
+
+
+# --- the driver's own bookkeeping is not a task attempt --------------------------------------
+#
+# Measured on the first real window (#159, 14 December 2026): every cell root the driver writes
+# holds `_streams/` (the run's stream index) and `manual_state/` (its cross-task state), and
+# `directories_by_task` counted both as run directories naming no task. Each cell therefore
+# carried an `unattributed-run` refusal it could never clear -- a refusal about the harness's
+# own bookkeeping, sitting in front of the ones the cell had actually earned.
+
+def test_the_drivers_own_directories_are_not_counted_as_unattributed_runs(tmp_path):
+    tasks = [("django__django-7530", "django/django")]
+    cell_root = tmp_path / "results" / "baseline" / "django_s0"
+    _graded_task(cell_root, "django__django-7530")
+    for name in qualification.DRIVER_DIRS:
+        (cell_root / name).mkdir(parents=True, exist_ok=True)
+    (cell_root / qualification.DRIVER_DIRS[0] / "x__stream.jsonl").write_text("", encoding="utf-8")
+
+    accounting = qualification.account_conversations(cell_root, ["django__django-7530"])
+    assert accounting.unattributed == []
+    assert accounting.per_task["django__django-7530"] == 1
+    assert [problem["code"] for problem in accounting.problems()] == []

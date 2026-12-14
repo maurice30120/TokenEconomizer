@@ -56,7 +56,7 @@ from . import documents
 __all__ = [
     "SCHEMA", "MANIFEST", "WORKLOAD", "ARMS", "SEEDS", "TASK_STATES",
     "TERMINAL_TASK_STATES", "VERDICTS", "OFFICIAL_GRADER_KEYS", "UNGRADED_MARKERS",
-    "SelectionDrift", "PreflightRefusal", "StateRefusal",
+    "DRIVER_DIRS", "SelectionDrift", "PreflightRefusal", "StateRefusal",
     "Selection", "Cell", "Preflight", "Accounting", "RunState", "DockerProbe", "RowReader",
     "load_selection", "require_agreement", "image_preflight", "cells",
     "account_conversations", "require_code_reset", "driver_command", "run",
@@ -512,6 +512,20 @@ def _attribute(name, known):
     return max(matches, key=len)
 
 
+# The driver's own bookkeeping under a cell root, and NOT task attempts:
+#
+#   `_streams`           the run's stream index
+#   `manual_state`       the driver's cross-task state
+#   `knowledge_state`    the arm's persistent learning stock (what makes a later cycle later)
+#   `knowledge_captures` the read-time capture diagnostic (#174/#190)
+#
+# Measured on the first real window (#159, 14 December 2026): counting any of them as a run
+# directory gave the cell an `unattributed-run` refusal it could never clear -- a refusal about
+# the harness's own files, standing in front of the ones the cell had actually earned. The list
+# is the driver's, so it is named here rather than inferred from a name's shape.
+DRIVER_DIRS = ("_streams", "manual_state", "knowledge_state", "knowledge_captures")
+
+
 def directories_by_task(cell_root, expected):
     """`({instance: [run-dir name, ...]}, [unattributed names])` under one cell root."""
     known = set(expected)
@@ -519,6 +533,8 @@ def directories_by_task(cell_root, expected):
     root = str(cell_root)
     if os.path.isdir(root):
         for name in sorted(os.listdir(root)):
+            if name in DRIVER_DIRS:
+                continue
             if not os.path.isdir(os.path.join(root, name)):
                 continue
             instance = _attribute(name, known)

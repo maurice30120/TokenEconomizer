@@ -910,7 +910,12 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
         # The endpoint this lane actually WROTE into the isolated config: the pinned Mistral
         # endpoint, unless the local pilot pointed it at loopback (`vibe.api_base`). Recorded
         # as written, so a row cannot claim a route it did not take.
-        self.routing_base = vibe.api_base()
+        # What the CLI in the task container actually reads. With a scripted provider (#159)
+        # that is the container alias, NOT the host's `TE_VIBE_API_BASE`: the same provider
+        # answers on two names, and recording the host one would state an endpoint the
+        # container never resolved. The row's `run_config.json` must say what was read.
+        self.routing_base = (ScriptedProvider.from_environment().container_base
+                             if scripted_provider_requested() else vibe.api_base())
         self.optimizer_transport = "vibe-cli"
         self.scaffold = self.scaffold_name = None
         self.optimizer_max_tokens = int(os.environ.get("TE_OPTIMIZER_MAX_TOKENS", "16384"))
@@ -1416,7 +1421,9 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
                         "source": api_pricing.SOURCE, "verified_on": api_pricing.VERIFIED_ON,
                         "basis": "mistral_standard_api_reference"},
         }
-        provider = self._provider
+        provider = (self._provider if self._provider is not None
+                    else (ScriptedProvider.from_environment()
+                          if scripted_provider_requested() else None))
         if provider is not None:
             # What the CLI actually READ, not what a tariff says it should have read: the task
             # container reached a container on the run's own network, and the mechanisms
