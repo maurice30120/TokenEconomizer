@@ -10,8 +10,11 @@ The second is the BUDGET of claims around a preflight that has spent nothing: no
 no image pulled, no model called, execution roots untouched, and a spend estimate whose basis a
 reader can recompute from the committed corpus. Everything here is offline and free.
 """
+import http.client
 import json
 import os
+import socket
+import urllib.request
 
 import pytest
 
@@ -245,6 +248,42 @@ def test_the_preflight_marks_no_task_executed_and_leaves_the_execution_roots_alo
     assert document["roots"]["execution"] == {"state_root": execution_state,
                                               "results_root": execution_results}
     assert document["roots"]["distinct"] is True
+
+
+def _refuse_the_network(monkeypatch):
+    """Close every way out of this process, so "spends nothing" is checked and not asserted."""
+    def refuse(*args, **kwargs):
+        raise AssertionError("this path constructed a network client")
+
+    for module, name in ((socket, "socket"), (socket, "create_connection"),
+                         (http.client, "HTTPConnection"), (http.client, "HTTPSConnection"),
+                         (urllib.request, "urlopen")):
+        monkeypatch.setattr(module, name, refuse)
+
+
+def test_the_preflight_build_cannot_construct_a_paid_client(tmp_path, monkeypatch):
+    """`paid_model_calls: 0` is a literal in `build`, so a test that reads it can never fail.
+
+    Here the build path is made unable to spend: every socket raises, and the driver executor --
+    the only object in this package that owns a paid lane -- raises if it is constructed at all.
+    The record still says 0 calls and 0 USD, and that is a fact about the code path now rather
+    than a sentence about it.
+    """
+    _refuse_the_network(monkeypatch)
+
+    def off_limits(*args, **kwargs):
+        raise AssertionError("the preflight constructed a driver executor")
+
+    monkeypatch.setattr(runner, "DriverExecutor", off_limits)
+    document = preflight.build(
+        str(tmp_path / "preflight" / "state"), str(tmp_path / "preflight" / "results"),
+        str(tmp_path / "execution" / "state"), str(tmp_path / "execution" / "results"),
+        probe=type("Probe", (), {"available": lambda self: "test",
+                                 "present": lambda self, tag: False})())
+    assert document["spent"] == {"paid_model_calls": 0, "usd": 0.0}
+    assert document["plan"]["spent"] == {"paid_model_calls": 0, "usd": 0.0}
+    assert document["runner_document"]["totals"]["task_cells_executed"] == 0
+    assert document["executed_tasks"] == []
 
 
 def test_two_roots_that_share_a_directory_are_refused(tmp_path):

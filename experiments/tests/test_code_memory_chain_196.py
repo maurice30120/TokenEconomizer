@@ -18,10 +18,13 @@ is not in git. The Vibe sessions are written by the shared `fixtures.unified_ses
 trees are copies of one file, which is all the chain reads.
 """
 import hashlib
+import http.client
 import json
 import os
 import re
+import socket
 import sys
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.join(os.path.dirname(HERE), "scripts")
@@ -445,6 +448,41 @@ def test_a_rung_the_traces_cannot_decide_is_marked_not_established(tmp_path):
     rendered = replay.render(report)
     assert any(f"N/A {second['task']} fold.observations" in line for line in rendered)
     assert any(f"N/A {second['task']} fold.fragments" in line for line in rendered)
+
+
+def _refuse_the_network(monkeypatch):
+    """Make every way out of this process raise, so "no paid call" is checked and not asserted."""
+    def refuse(*args, **kwargs):
+        raise AssertionError("this path constructed a network client")
+
+    for module, name in ((socket, "socket"), (socket, "create_connection"),
+                         (http.client, "HTTPConnection"), (http.client, "HTTPSConnection"),
+                         (urllib.request, "urlopen")):
+        monkeypatch.setattr(module, name, refuse)
+
+
+def test_the_replay_cannot_reach_a_model_even_when_it_tries_to(tmp_path, monkeypatch):
+    """AC4's `paid_model_calls: 0` is a literal, so a test that only reads it can never fail.
+
+    Here the process cannot open a socket at all, and the stage the replay builds is inspected:
+    its proposer is the run's own log, and the report still says 0 calls, 2 ticks and 2 ticks
+    answered from the record. A live client smuggled into the fold, or a tick that went to a
+    provider, would either raise or leave a different runner on the stage.
+    """
+    series, calls = recorded_series(tmp_path)
+    _refuse_the_network(monkeypatch)
+    built = []
+    original = replay.CodeMemoryStage.__init__
+
+    def recording(self, *args, **kwargs):
+        original(self, *args, **kwargs)
+        built.append(self)
+
+    monkeypatch.setattr(replay.CodeMemoryStage, "__init__", recording)
+    report = replay.main(["--series", series, "--calls", calls, "--out", str(tmp_path / "out")])
+    (stage,) = built
+    assert isinstance(stage.code_memory.runner, replay.RecordedProposer)
+    assert report["proposer"] == {"ticks": 2, "answered_from_record": 2, "paid_model_calls": 0}
 
 
 def test_replaying_one_trace_twice_writes_the_same_bytes_with_no_model_call(tmp_path):
