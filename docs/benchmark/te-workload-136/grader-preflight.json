@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "selection_sha256": "59811aca4a2d012aee3fbba5a0c4c279112d18cb04323ecd24866ea4cc7bbb21",
+  "selection_sha256": "6794792acd48770dbe38465bcf7d6ebe04e182a094a00548fe0624c678298b88",
   "scope": "Docker eval-script construction; official grader may fetch setup requirements; no task tests or native agent run",
   "grader_version": "3.0.0",
   "python_version": "3.12.16",
@@ -2228,24 +2228,24 @@
   ],
   "declared_native_arms": {
     "baseline": {
-      "knowledge": false,
+      "code_memory": false,
       "microskills": "off",
       "vibe_sidecall": false
     },
     "inject-only": {
-      "knowledge": false,
+      "code_memory": false,
       "microskills": "distiller",
       "vibe_sidecall": true,
       "microskills_propose_every": 5
     },
-    "knowledge-only": {
-      "knowledge": true,
+    "code-memory-only": {
+      "code_memory": true,
       "microskills": "off",
       "vibe_sidecall": true,
       "microskills_propose_every": 5
     },
-    "knowledge-microskills": {
-      "knowledge": true,
+    "code-memory-microskills": {
+      "code_memory": true,
       "microskills": "distiller",
       "vibe_sidecall": true,
       "microskills_propose_every": 5
