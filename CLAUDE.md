@@ -78,8 +78,8 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   error as editing a generated table; delete the directory to revert the exception, and nothing
   outside it reads them.
 - `docs/benchmark/vibe-20261206/manifest.json` is a documented exception of a different kind,
-  and the only run-derived artifact this repository versions as **references and derived tables
-  instead of content**. For each run's 42 rows and its attempts it records a relative path, a
+  and the first of the two run-derived artifacts this repository versions as **references and
+  derived tables instead of content**. For each run's 42 rows and its attempts it records a relative path, a
   `sha256` and a byte count, and the counters and tables a reader needs to check a figure
   without the tree: `verdicts`, `usage`, `cost`, `tokens`, the mechanism `ledger` and the paid
   proposer ticks, and each export's own accounting. Never a transcript, a prompt or a model
@@ -93,6 +93,18 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   `calculator`, explicitly not representative of Knowledge's value (#136).
   The companion `docs/benchmark/vibe-20261206-reconciliation.md` report and the directory's
   README may quote these attested counters and tables, with their provenance and limitations.
+- The second artifact of that kind is
+  `docs/benchmark/te-workload-136/consolidation.json`: what each of #136's three remaining
+  criteria is settled by, an artefact per claim, and every figure it cannot derive with the
+  producer that figure lacks. It holds no row, no transcript and no stream. Each value is
+  either re-read from a committed document that its own `sources` map names, or recomputed from
+  them (the freeze fingerprint, the 229/49/1 provenance split, the per-repository ranks), so it
+  never restates a figure that lives only in a run output — it publishes the hole instead.
+  Regenerate it from `experiments/` with
+  `python -m te_harness.corpus_qualification --out ../docs/benchmark/te-workload-136/consolidation.json`;
+  `experiments/tests/test_corpus_qualification.py` re-derives the bytes from the committed
+  documents and asserts they are identical. Editing it by hand is the same error as editing a
+  generated table, and nothing outside that test reads it.
 - The plugin's own text (`plugin/`, its manifests, slash commands and skills, and what the
   hooks print) makes no claims of effect.
 - Tests: `python -m pytest tests experiments/tests`. A change to what the plugin learns or
