@@ -369,7 +369,7 @@ Offline and deterministic, at the entry points the repo already uses. No test he
 | The registered entry is invoked and its answer delivered | the channel + a scripted agent, as in `code_memory_copilot_probe.py` with its paid half replaced by a fake CLI | delivery, not registration |
 | A dead channel is not a Code Memory result | the three row counters (`webbench.py:1520-1522` shape) | `installed: false` vs `calls: 0` |
 | Path mapping accepts the mount and rejects an external read | `mentions.named_files` (`tokeneconomizer/code_memory/mentions.py:20`) through `CodeMemoryStage.after_tool` (`experiments/tests/test_code_memory_wiring.py:72`, `:235`) | #68's external-read rule |
-| A proof whose file moved is refused at delivery; a valid one is delivered | `verify_file` through `Code Memory.selection` (`proof.py:20-28`) | the stale-proof rule |
+| A proof whose file moved is refused at delivery; a valid one is delivered | `verify_file` through `CodeMemory.selection` (`proof.py:20-28`) | the stale-proof rule |
 | The stock persists across tasks and starts empty per series | facade + `code_memory_state/` under the cell (`code_memory_stage.py:91-95`) | isolation |
 | Rows are unchanged for baseline and inject-only | `aggregate.py` on synthetic trees (`experiments/tests/test_aggregate_index.py`) | historical compatibility |
 | A task that never reached grading is not a zero-cost evaluation | `aggregate.py` de-dup and denominators (`:219-299`) | report honesty, as #72 requires |
