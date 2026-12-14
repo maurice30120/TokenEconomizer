@@ -17,14 +17,14 @@ original launches used:
     trimech         inject-only + untool-only + spiral-only         (Claude / Copilot)
     trimech-web     trimech + --spiral-nudge-llm --spiral-frozen-envelope 30
                                                                     (short Web-Bench streams)
-    knowledge-only  Knowledge alone; tool pruning and loop guard off (ticket #29)
-    knowledge-microskills  knowledge-only + inject-only (tool pruning and loop guard off)
+    code-memory-only  Code Memory alone; tool pruning and loop guard off (ticket #29)
+    code-memory-microskills  code-memory-only + inject-only (tool pruning and loop guard off)
                     These two and `inject-only` are the three LEARNING arms: they tick
                     at ONE cadence (`te_bench.mechanism_arms.PROPOSE_EVERY`), and the
                     combined arm proposes through the product's ONE SharedProposer, so
                     its single call is charged once (ticket #74). The four arms of the
-                    Knowledge benchmark -- `baseline`, `inject-only`, `knowledge-only`,
-                    `knowledge-microskills` -- are `te_bench.arms.FOUR_ARMS`, which the
+                    Code Memory benchmark -- `baseline`, `inject-only`, `code-memory-only`,
+                    `code-memory-microskills` -- are `te_bench.arms.FOUR_ARMS`, which the
                     launcher resolves from the preset `ARMS=four-arms`.
     codex-untool    --codex-recent-adaptive-untool-v7               (Codex untooling)
     codex-spiral    --codex-spiral-resume --codex-spiral-profile defensive
@@ -40,13 +40,13 @@ original launches used:
     trimech-rtk / -repomap     trimech co-activated with one of them
 
 The single-mechanism arms use the SAME parameters trimech co-activates, so each is a true
-ablation of it rather than a separately tuned arm. The Knowledge arms are the same idea
-against the naive cell: `knowledge-only` is `baseline` plus Knowledge, and
-`knowledge-microskills` is `knowledge-only` plus `inject-only`'s own settings. Knowledge does
-not ride the `injected` prefix -- it is delivered by a `knowledge_after_tool` hook that a
+ablation of it rather than a separately tuned arm. The Code Memory arms are the same idea
+against the naive cell: `code-memory-only` is `baseline` plus Code Memory, and
+`code-memory-microskills` is `code-memory-only` plus `inject-only`'s own settings. Code Memory does
+not ride the `injected` prefix -- it is delivered by a `code_memory_after_tool` hook that a
 runner calls after an executed tool call -- so a runner without that parameter is REFUSED for
 these arms instead of running as a baseline under their name (see
-`require_knowledge_channel`). The external tool scaffolds are
+`require_code_memory_channel`). The external tool scaffolds are
 implemented in `experiments/te_bench/baselines/` and install into the task container; a
 misconfigured one fails at runner construction rather than producing rows that merely look
 like a scaffold result.
@@ -77,7 +77,7 @@ adapters + harness separately read the dataset roots (_WEBBENCH_PROJECTS / _CRED
 _REPOSVUL_ROOT). See README.md. The results root is git-ignored.
 
 Warm-stock mode (ticket #106, experimental and opt-in): `--warm-stock PATH` restores the
-Knowledge stock snapshot at PATH into this series' own cell and freezes the proposer and
+Code Memory stock snapshot at PATH into this series' own cell and freezes the proposer and
 all learning for the measurement (delivery after a tool call stays active). Results are
 filed under `<arm>--warm-stock-v1/` and every row carries `protocol: warm-stock-v1`, so the
 warm mode is never aggregated with the historical cold cells. `--warm-stock` refuses
@@ -111,7 +111,7 @@ rule it had. It is not a qualification: the lane is still gated by `te_bench.qua
 is refused until a real run attests it.
 
 One flag serves the delivery-header A/B of ticket #115, and only on the frozen stock:
-`--knowledge-trust-header` delivers Knowledge's block under the header that experiment names
+`--code-memory-trust-header` delivers Code Memory's block under the header that experiment names
 (the sources' contracts were re-verified against this checkout before the block was handed
 over) instead of the product's. It requires `--warm-stock` and is refused without it: the
 variant exists inside that A/B's arms, is not a setting, and changes nothing else -- the same
@@ -141,7 +141,7 @@ from te_bench.facade import Economizer                              # noqa: E402
 from tokeneconomizer import EconomizerConfig                        # noqa: E402
 from tokeneconomizer import ledger                                  # noqa: E402
 from tokeneconomizer.config import needs_optimizer               # noqa: E402
-from te_bench.knowledge_stage import TRUST_HEADER                # noqa: E402
+from te_bench.code_memory_stage import TRUST_HEADER                # noqa: E402
 
 
 # ---- arm registry ------------------------------------------------------------------------
@@ -205,7 +205,7 @@ class StubRunner:
             fh.write("\n".join(json.dumps(x) for x in lines))
 
     def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,
-                 knowledge_after_tool=None, **run_kwargs):
+                 code_memory_after_tool=None, **run_kwargs):
         os.makedirs(run_dir_path, exist_ok=True)
         self._write_transcript(run_dir_path)
         idx = int(task.get("_index", 0))
@@ -227,14 +227,14 @@ class StubRunner:
             "model": billed,
             "codex_spiral_nudges": 0,
         }
-        if knowledge_after_tool is not None:
+        if code_memory_after_tool is not None:
             # Delivered the way a real runner delivers it: after a call the transcript shows.
-            # No checkout is named, so a Knowledge arm runs its hook and injects nothing --
+            # No checkout is named, so a Code Memory arm runs its hook and injects nothing --
             # the stub proves the CHANNEL, never a delivery.
-            block = knowledge_after_tool("Read", {"file_path": "setup.py"}, "...",
+            block = code_memory_after_tool("Read", {"file_path": "setup.py"}, "...",
                                          workspace=None, ok=True)
-            row["knowledge_after_tool_calls"] = 1
-            row["knowledge_injected_chars"] = len(block or "")
+            row["code_memory_after_tool_calls"] = 1
+            row["code_memory_injected_chars"] = len(block or "")
         return row, run_dir_path
 
 
@@ -474,14 +474,14 @@ def load_runner(spec, agent, model=None, scaffold=None, arm=None, protocol=None,
     return factory(**kw) if kw else factory()
 
 
-def require_knowledge_channel(runner, spec):
-    """Refuse a runner that cannot deliver Knowledge after a tool call.
+def require_code_memory_channel(runner, spec):
+    """Refuse a runner that cannot deliver Code Memory after a tool call.
 
     The hook rides in `run_kwargs`, so a runner that takes only `**run_kwargs` would swallow
-    it and run exactly as a baseline while its rows are filed under a Knowledge arm's name --
+    it and run exactly as a baseline while its rows are filed under a Code Memory arm's name --
     the same class of error as a harness that ignores `--agent`, and the same answer
     `load_runner` gives a scaffold it cannot install: refuse, before the first paid task. A
-    runner delivers Knowledge by naming `knowledge_after_tool` in its `run_task` signature,
+    runner delivers Code Memory by naming `code_memory_after_tool` in its `run_task` signature,
     which is the only proof that it calls the hook.
 
     The rule itself lives in `te_bench.comparative` (#154/#155) so the comparative protocol has
@@ -505,7 +505,7 @@ def require_comparative_protocol(arm, protocol, runner, spec):
     Asked once, before the first paid task, next to the other lane gates: the four arms run on
     the historical harness with one conversation per task and no plugin on the lane, and a lane
     that would break that is refused rather than run. Returns the fields every row of the run
-    then carries, and binds the lane so that a Knowledge relay that cannot be armed refuses the
+    then carries, and binds the lane so that a Code Memory relay that cannot be armed refuses the
     task before the agent's CLI starts.
 
     Whether the lane may be launched at all is NOT answered here: that is
@@ -635,7 +635,7 @@ def restart_cell(cell, results_root, stamp=None):
     (the historical resume: `--fresh` in place) therefore leaves the new rows of tasks 0..k
     beside the previous invocation's rows for k+1..n -- a trajectory no single stream
     produced, in which task k+1 is graded on files the current trajectory never built. The
-    cell also still holds the series' Knowledge state, so the relaunch would learn on top
+    cell also still holds the series' Code Memory state, so the relaunch would learn on top
     of it.
 
     `--restart` moves the whole cell root -- rows, transcripts, run configs and state --
@@ -688,7 +688,7 @@ def lift_overhead(row, srow):
 
 def stream_line(srow, row):
     """One task's stream row: the caller's record -- where a mechanism attaches its own
-    telemetry, the per-task Knowledge ledger included -- and the cost fields the row carries,
+    telemetry, the per-task Code Memory ledger included -- and the cost fields the row carries,
     so a report reads both bases off the same line.
 
     The comparative protocol's own fields travel too (`benchmark_protocol`, `conversations`,
@@ -708,7 +708,7 @@ def write_stream_line(stream, srow, row):
 
     The driver keeps the stream open for the whole cell, and a text file is block-buffered:
     an unflushed line lives in the process's own buffer and goes when the process does. The
-    2026-12-07 Knowledge cell finished 18 tasks and left a 0-byte stream, taking every
+    2026-12-07 Code Memory cell finished 18 tasks and left a 0-byte stream, taking every
     per-task ledger with it -- and `row.json` carries no ledger, so nothing else could say
     why admission had refused. A flushed line outlives the process; the task whose line is
     being written is the most an abrupt end can cost.
@@ -762,7 +762,7 @@ def main():
                     help="ignore any saved cross-task state (start the stream cold)")
     ap.add_argument("--warm-stock", metavar="PATH", default=None,
                     help="EXPERIMENTAL opt-in warm-stock mode (ticket #106): restore the "
-                         "Knowledge stock snapshot at PATH (a learning cell root or a "
+                         "Code Memory stock snapshot at PATH (a learning cell root or a "
                          "stock JSON) into this series' own cell, freeze the proposer and "
                          "all learning for the measurement (delivery stays active), and "
                          "file the results under <arm>--warm-stock-v1 with protocol identity "
@@ -775,8 +775,8 @@ def main():
                          "restoring any stock -- the paired mode's baseline arm, so both "
                          "arms of a pair are isolated and identified. --warm-stock sets "
                          "the tag to warm-stock-v1 by itself.")
-    ap.add_argument("--knowledge-trust-header", action="store_true",
-                    help="EXPERIMENTAL, ticket #115: deliver Knowledge's block under the "
+    ap.add_argument("--code-memory-trust-header", action="store_true",
+                    help="EXPERIMENTAL, ticket #115: deliver Code Memory's block under the "
                          "delivery header of that ticket's A/B instead of the product's. "
                          "Requires --warm-stock (the variant lives only on the frozen "
                          "stock); it changes no proof, admission, trigger, budget, storage "
@@ -843,11 +843,11 @@ def main():
             "cannot be combined with --fresh; the historical cold path (with or without "
             "--fresh) is unchanged and stays the default")
     # The delivery header of ticket #115 belongs to the warm-stock A/B, and to nothing else:
-    # a cold run (learning, or no Knowledge at all) keeps the product's header, so the flag
+    # a cold run (learning, or no Code Memory at all) keeps the product's header, so the flag
     # is refused there rather than allowed to dress a cell that the experiment never measures.
-    if args.knowledge_trust_header and not warm:
+    if args.code_memory_trust_header and not warm:
         raise SystemExit(
-            "--knowledge-trust-header is ticket #115's delivery-header A/B and runs ONLY on "
+            "--code-memory-trust-header is ticket #115's delivery-header A/B and runs ONLY on "
             "the frozen stock: pass --warm-stock PATH with it. Without the flag the "
             "product's header is delivered, as always")
     # The protocol identity a run carries: the warm mode's own, an explicit opt-in tag
@@ -855,7 +855,7 @@ def main():
     protocol_tag = warm_stock.PROTOCOL if warm else args.protocol_tag
 
     # The comparative protocol (#154/#155) is SELECTED, never inferred from the arm name: a
-    # `baseline`/`knowledge-only` cell also exists in the warm-stock and paired runs, and those
+    # `baseline`/`code-memory-only` cell also exists in the warm-stock and paired runs, and those
     # keep every rule they had. Two protocols on one run would file a measurement that is
     # neither, so the combination is refused rather than resolved.
     protocol = args.benchmark_protocol
@@ -897,8 +897,8 @@ def main():
               " ".join(f"{k}={v}" for k, v in sorted(arm.env.items())))
     if arm.scaffold:
         print(f"[arm {args.arm}] external tool scaffold: {arm.scaffold}")
-    if args.knowledge_trust_header:
-        print("[knowledge] delivery header: trust (#115 experimental A/B, frozen stock only)")
+    if args.code_memory_trust_header:
+        print("[Code Memory] delivery header: trust (#115 experimental A/B, frozen stock only)")
     config = cfg_factory()
     # Tell the harness whether any mechanism on this arm will make a paid between-task
     # call, BEFORE the runner is built. A harness whose mechanism transport needs a live
@@ -906,7 +906,7 @@ def main():
     # one, for `baseline` -- which never calls it. Same launcher->harness seam as TE_AGENT
     # / TE_SCAFFOLD / TE_EFFORT_APPLIES; unset means "assume it might", which is the safe
     # default for any caller that does not set it. The warm measurement is the exception:
-    # its Knowledge stage is frozen, so it makes NO proposer call and must not even pay
+    # its Code Memory stage is frozen, so it makes NO proposer call and must not even pay
     # the endpoint preflight -- hence "0" whenever --warm-stock is active.
     os.environ["TE_OPTIMIZER_PREFLIGHT"] = (
         "1" if needs_optimizer(config) and not warm else "0")
@@ -961,10 +961,10 @@ def main():
     runner = load_runner(args.runner, args.agent, args.model, arm.scaffold,
                          arm=args.arm, protocol=protocol, seed=args.seed, repo=args.repo,
                          development=args.development, plan_path=args.campaign_plan)
-    if config.knowledge.enabled:
+    if config.code_memory.enabled:
         # Before the first paid task: a runner with no delivery channel would file this
-        # arm's rows as a Knowledge cell that never injected anything.
-        require_knowledge_channel(runner, args.runner)
+        # arm's rows as a Code Memory cell that never injected anything.
+        require_code_memory_channel(runner, args.runner)
     # The comparative benchmark's own protocol (#154/#155), asked in the same place and for
     # the same reason: the four arms are the historical harness, one conversation per task,
     # and no plugin on the lane. Refused here, before any container or model call.
@@ -982,9 +982,9 @@ def main():
     econ = Economizer(config, agent=args.agent, repo=args.repo or repo_tag,
                       results_root=arm_root, fresh=args.fresh,
                       optimizer_model=args.optimizer_model, max_turns=args.max_turns,
-                      runner=runner, adapter=adapter, frozen_knowledge=warm,
-                      knowledge_delivery_header=(
-                          TRUST_HEADER if args.knowledge_trust_header else None))
+                      runner=runner, adapter=adapter, frozen_code_memory=warm,
+                      code_memory_delivery_header=(
+                          TRUST_HEADER if args.code_memory_trust_header else None))
 
     # Optional stream-level seam. Most harnesses own nothing beyond a single task, but
     # some own the whole stream: Web-Bench's evaluator drives its project's 20 sequentially
@@ -997,7 +997,7 @@ def main():
     stream_path = os.path.join(streams_dir, f"{repo_tag}__{mode}__stream.jsonl")
     if args.development:
         # Here, and not a line earlier: what authorized this cell (#157) is written only
-        # once the cell is ADMITTED -- the qualification gate, the plan gate, the Knowledge
+        # once the cell is ADMITTED -- the qualification gate, the plan gate, the Code Memory
         # channel, the comparative protocol and the task list have all passed. A run that
         # was refused in development mode therefore leaves no marker claiming it happened;
         # the announcement on stderr is the refusal's own record, and the marker is the
@@ -1082,11 +1082,11 @@ def main():
                     # a learning unit at all. `learned: false` cannot be mistaken for a fold.
                     row.update(attestation)
                 row["optimizer_tokens"] = row.get("optimizer_tokens", 0) + (opt_tokens or 0)
-                if config.knowledge.enabled:
+                if config.code_memory.enabled:
                     # The parameters ACTUALLY used, in the artifact a reader and the
                     # aggregator see: run_config.json is the harness's, and it knows nothing
                     # of a mechanism the harness does not implement.
-                    row["knowledge_config"] = asdict(config.knowledge)
+                    row["code_memory_config"] = asdict(config.code_memory)
                 lift_overhead(row, srow)
 
                 with open(os.path.join(saved_dir, "row.json"), "w", encoding="utf-8") as fh:

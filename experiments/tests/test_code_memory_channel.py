@@ -1,13 +1,13 @@
-"""The hook an agent lane runs, and the driver's Knowledge behind it.
+"""The hook an agent lane runs, and the driver's Code Memory behind it.
 
 The agent runs in its own process, so nothing it does can call the driver's Python hook: the
-CLI executes `guards/knowledge_hook.py`, and that script's only job is to carry one
+CLI executes `guards/code_memory_hook.py`, and that script's only job is to carry one
 `PostToolUse` payload to the channel the driver serves and print back the answer. What these
 tests pin:
 
   * the answer is in THIS agent's shape (the plugin's own host adapter), so the CLI puts it
     after the tool's result the way it puts the plugin's live hook's answer;
-  * a call that names nothing Knowledge covers answers `{}` -- and so does a dead channel, so
+  * a call that names nothing Code Memory covers answers `{}` -- and so does a dead channel, so
     a broken socket can never look like a delivery;
   * the hook is bounded and always exits 0: it sits between the tool's result and the model's
     next turn, so it may not become the agent's latency or its crash;
@@ -24,17 +24,17 @@ import time
 
 import pytest
 
-from te_bench.knowledge_channel import KnowledgeChannel, default_path
+from te_bench.code_memory_channel import CodeMemoryChannel, default_path
 from te_harness import webbench as wb
-from te_harness.guards import knowledge_hook
+from te_harness.guards import code_memory_hook
 
-BLOCK = "# Knowledge from earlier sessions\n- concat() joins the arrays it is given\n"
+BLOCK = "# Code Memory from earlier sessions\n- concat() joins the arrays it is given\n"
 
 
 def _channel(block=BLOCK, seen=None, agent="claude", path=None):
     """A channel over a recording stand-in for the driver's hook.
 
-    The rule itself is Knowledge's and is pinned in `test_knowledge_wiring.py`; what this file
+    The rule itself is Code Memory's and is pinned in `test_code_memory_wiring.py`; what this file
     pins is the transport around it, so the hook here records what it was handed and answers
     `block`.
     """
@@ -43,7 +43,7 @@ def _channel(block=BLOCK, seen=None, agent="claude", path=None):
             seen.append({"tool": tool, "args": args, "output": output,
                          "workspace": workspace, "ok": ok})
         return block
-    return KnowledgeChannel(after_tool, agent, path=path)
+    return CodeMemoryChannel(after_tool, agent, path=path)
 
 
 def _claude(path, cwd):
@@ -77,7 +77,7 @@ def test_the_answer_is_in_the_agents_own_hook_shape(tmp_path):
 
 
 def test_the_hook_is_asked_about_the_workspace_the_agent_reports(tmp_path):
-    """Proofs are verified against the revision the agent sees, so the call reaches Knowledge
+    """Proofs are verified against the revision the agent sees, so the call reaches Code Memory
     with the CLI's own `cwd` and its own reading of the result -- a failed call is reported as
     failed, exactly as the plugin's live hook reads it."""
     seen = []
@@ -100,7 +100,7 @@ def test_the_hook_is_asked_about_the_workspace_the_agent_reports(tmp_path):
 
 
 def test_a_call_that_names_nothing_answers_empty(tmp_path):
-    """Nothing is delivered before a tool call or for a call Knowledge has nothing for: the
+    """Nothing is delivered before a tool call or for a call Code Memory has nothing for: the
     answer is an empty object, which the CLI reads as "no extra context"."""
     channel = _channel(block="")
     assert channel.answer(_claude(tmp_path / "concat.py", tmp_path)) == {}
@@ -157,7 +157,7 @@ def test_a_hung_up_driver_is_also_an_empty_answer(tmp_path):
     srv.bind(path)
     srv.listen(1)
     try:
-        assert knowledge_hook.main(["knowledge_hook", path],
+        assert code_memory_hook.main(["code_memory_hook", path],
                                    _Stdin(json.dumps({"tool_name": "Read"}))) == "{}"
     finally:
         srv.close()
@@ -166,9 +166,9 @@ def test_a_hung_up_driver_is_also_an_empty_answer(tmp_path):
 def test_a_malformed_payload_is_an_empty_answer():
     """A script that raises on an unexpected event would be reported by the CLI on every turn
     of the run, so anything unreadable is simply "nothing this call brought"."""
-    assert knowledge_hook.main(["knowledge_hook", "/nonexistent/hook.sock"],
+    assert code_memory_hook.main(["code_memory_hook", "/nonexistent/hook.sock"],
                                _Stdin("{not json")) == "{}"
-    assert knowledge_hook.main([], _Stdin("{}")) == "{}"
+    assert code_memory_hook.main([], _Stdin("{}")) == "{}"
 
 
 class _Stdin:
@@ -184,18 +184,18 @@ class _Stdin:
 def test_the_script_is_stdlib_only():
     """It is executed as a loose file with the agent's workspace as cwd, where this repository
     is not importable -- the net guard's constraint, and the reason both are plain scripts."""
-    source = open(knowledge_hook.__file__, encoding="utf-8").read()
+    source = open(code_memory_hook.__file__, encoding="utf-8").read()
     imported = {line.split()[1].split(".")[0] for line in source.splitlines()
                 if line.startswith("import ")}
     assert imported <= set(sys.stdlib_module_names), imported
 
 
 @pytest.mark.parametrize("agent", ["claude", "copilot"])
-def test_both_knowledge_hosts_have_a_channel(agent, tmp_path):
-    """Knowledge is documented for Claude Code and Copilot on this lane. A host with no
+def test_both_code_memory_hosts_have_a_channel(agent, tmp_path):
+    """Code Memory is documented for Claude Code and Copilot on this lane. A host with no
     adapter is refused rather than served with a guessed shape."""
     assert _channel(agent=agent).answer(_claude(tmp_path / "a.py", tmp_path))
-    with pytest.raises(RuntimeError, match="no Knowledge delivery channel"):
+    with pytest.raises(RuntimeError, match="no Code Memory delivery channel"):
         _channel(agent="codex")
 
 
@@ -212,27 +212,27 @@ def _stub(agent="claude", cls=None):
 
 
 def _hook_in(settings_path, key="PostToolUse"):
-    """The Knowledge entries a lane registered, under the event key THAT agent spells."""
+    """The Code Memory entries a lane registered, under the event key THAT agent spells."""
     settings = json.loads(open(settings_path, encoding="utf-8").read())
-    return [entry for entry in settings["hooks"][key] if "knowledge_hook" in json.dumps(entry)]
+    return [entry for entry in settings["hooks"][key] if "code_memory_hook" in json.dumps(entry)]
 
 
 def test_the_lane_registers_the_hook_in_the_file_the_agent_reads(tmp_path):
-    """The whole point of the wiring: on a Knowledge arm the task's settings file carries a
+    """The whole point of the wiring: on a Code Memory arm the task's settings file carries a
     `PostToolUse` entry, and running that entry -- as the CLI does, payload on stdin -- brings
-    back the block the driver's Knowledge answered with."""
+    back the block the driver's Code Memory answered with."""
     home, run_dir = tmp_path / "home", tmp_path / "run"
     run_dir.mkdir()
     checkout = tmp_path / "checkout"
     checkout.mkdir()
     runner = _stub()
-    channel, installed = runner._open_knowledge_channel(
+    channel, installed = runner._open_code_memory_channel(
         _channel().after_tool, str(home), str(run_dir))
     try:
         assert installed is True
         entries = _hook_in(home / ".claude" / "settings.json")
         assert len(entries) == 1
-        # no matcher: every tool call reaches Knowledge, not only the shell ones
+        # no matcher: every tool call reaches Code Memory, not only the shell ones
         assert "matcher" not in entries[0]
         done = _run_hook(entries[0]["hooks"][0]["command"],
                          _claude(checkout / "concat.py", checkout))
@@ -243,7 +243,7 @@ def test_the_lane_registers_the_hook_in_the_file_the_agent_reads(tmp_path):
 
 
 def test_the_lanes_hook_does_not_evict_one_already_there(tmp_path):
-    """A scaffold (rtk, say) registers its own `PostToolUse`. The Knowledge entry is appended
+    """A scaffold (rtk, say) registers its own `PostToolUse`. The Code Memory entry is appended
     beside it, and a re-registration replaces only its own -- two entries would run two hooks,
     one of them always answering nothing."""
     home, run_dir = tmp_path / "home", tmp_path / "run"
@@ -254,8 +254,8 @@ def test_the_lanes_hook_does_not_evict_one_already_there(tmp_path):
     settings_path.write_text(json.dumps({"hooks": {"PostToolUse": [scaffold_entry]}}))
 
     runner = _stub()
-    first, _ = runner._open_knowledge_channel(_channel().after_tool, str(home), str(run_dir))
-    second, _ = runner._open_knowledge_channel(_channel().after_tool, str(home), str(run_dir))
+    first, _ = runner._open_code_memory_channel(_channel().after_tool, str(home), str(run_dir))
+    second, _ = runner._open_code_memory_channel(_channel().after_tool, str(home), str(run_dir))
     try:
         calls = json.loads(settings_path.read_text())["hooks"]["PostToolUse"]
         assert calls[0] == scaffold_entry, "the scaffold's hook must survive untouched"
@@ -273,7 +273,7 @@ def test_the_copilot_lane_registers_where_that_cli_reads(tmp_path):
     home, run_dir = tmp_path / "home", tmp_path / "run"
     run_dir.mkdir()
     runner = _stub(agent="copilot", cls=wb.CopilotWebBenchRunner)
-    channel, installed = runner._open_knowledge_channel(
+    channel, installed = runner._open_code_memory_channel(
         _channel(agent="copilot").after_tool, str(home), str(run_dir))
     try:
         assert installed is True
@@ -283,17 +283,17 @@ def test_the_copilot_lane_registers_where_that_cli_reads(tmp_path):
         channel.stop()
 
 
-def test_an_arm_without_knowledge_starts_no_channel_and_writes_nothing(tmp_path):
+def test_an_arm_without_code_memory_starts_no_channel_and_writes_nothing(tmp_path):
     """Every historical arm takes this path: no listener, no settings file, no new row field."""
     home, run_dir = tmp_path / "home", tmp_path / "run"
     run_dir.mkdir()
-    assert _stub()._open_knowledge_channel(None, str(home), str(run_dir)) == (None, False)
+    assert _stub()._open_code_memory_channel(None, str(home), str(run_dir)) == (None, False)
     assert not (home / ".claude" / "settings.json").exists()
 
 
 def test_a_channel_that_cannot_answer_is_reported_not_assumed(tmp_path):
     """A hook that does not answer its probe delivers nothing, and the row must say so rather
-    than read like an arm whose Knowledge was simply never relevant. The script answers `{}`
+    than read like an arm whose Code Memory was simply never relevant. The script answers `{}`
     on a dead socket, so a probe that settled for that would call every broken lane healthy."""
     channel = _channel()                 # never started
     assert channel.probe(sys.executable) is False
@@ -303,19 +303,19 @@ def test_a_channel_that_cannot_answer_is_reported_not_assumed(tmp_path):
 
 
 # ---- the driver's own gate ----------------------------------------------------------------
-def test_the_driver_accepts_both_lanes_that_deliver_knowledge():
-    """`require_knowledge_channel` exists so a runner that swallows the hook cannot wear an
+def test_the_driver_accepts_both_lanes_that_deliver_code_memory():
+    """`require_code_memory_channel` exists so a runner that swallows the hook cannot wear an
     arm's name. Both historical lanes now name it: Web-Bench relays over a unix socket on the
     host, SWE-bench over a loopback TCP port behind the container's host alias (#154/#155)."""
     driver = _driver_module()
-    driver.require_knowledge_channel(_stub(), "te_harness.webbench:make_runner")
-    driver.require_knowledge_channel(_swebench_runner(),
+    driver.require_code_memory_channel(_stub(), "te_harness.webbench:make_runner")
+    driver.require_code_memory_channel(_swebench_runner(),
                                     "te_harness.swebench:make_runner")
 
 
 def test_the_driver_still_refuses_a_runner_that_swallows_the_hook():
     """A `**run_kwargs` signature is what a harness that drops the hook looks like: the arm
-    would file rows that read like a Knowledge cell with nothing injected."""
+    would file rows that read like a Code Memory cell with nothing injected."""
     driver = _driver_module()
 
     class _Swallows:
@@ -324,16 +324,16 @@ def test_the_driver_still_refuses_a_runner_that_swallows_the_hook():
         def run_task(self, task, *, arm, injected, **run_kwargs):
             return {}, ""
 
-    with pytest.raises(SystemExit, match="knowledge_after_tool"):
-        driver.require_knowledge_channel(_Swallows(), "te_harness.swebench:make_runner")
+    with pytest.raises(SystemExit, match="code_memory_after_tool"):
+        driver.require_code_memory_channel(_Swallows(), "te_harness.swebench:make_runner")
 
 
-def test_the_driver_refuses_an_agent_with_no_knowledge_channel():
-    """Knowledge is documented for a list of hosts and answers in each agent's own shape, so
+def test_the_driver_refuses_an_agent_with_no_code_memory_channel():
+    """Code Memory is documented for a list of hosts and answers in each agent's own shape, so
     a lane on another agent cannot deliver it however its hooks are registered."""
     driver = _driver_module()
-    with pytest.raises(SystemExit, match="no Knowledge delivery channel"):
-        driver.require_knowledge_channel(_stub(agent="codex"),
+    with pytest.raises(SystemExit, match="no Code Memory delivery channel"):
+        driver.require_code_memory_channel(_stub(agent="codex"),
                                         "te_harness.swebench:make_runner")
 
 
@@ -362,7 +362,7 @@ def test_the_copilot_lane_speaks_copilot_hook_shapes(tmp_path):
     checkout = tmp_path / "checkout"
     checkout.mkdir()
     runner = _stub(agent="copilot", cls=wb.CopilotWebBenchRunner)
-    channel, installed = runner._open_knowledge_channel(
+    channel, installed = runner._open_code_memory_channel(
         _channel(agent="copilot").after_tool, str(home), str(run_dir))
     try:
         assert installed is True
@@ -383,11 +383,11 @@ def test_the_copilot_lane_speaks_copilot_hook_shapes(tmp_path):
 
 
 # ---- what the fold reads afterwards ---------------------------------------------------------
-def test_a_knowledge_task_keeps_the_revision_the_fold_must_verify(tmp_path):
+def test_a_code_memory_task_keeps_the_revision_the_fold_must_verify(tmp_path):
     """The fold runs AFTER `run_task` returns and verifies every proof against a revision root.
     Deleting the attempt's checkout at the verdict -- the default -- leaves it verifying against
     a path that is gone: every proof refused, nothing learned, nothing delivered for the rest of
-    the series, and no field on the row to say why. So a Knowledge task keeps its attempts and
+    the series, and no field on the row to say why. So a Code Memory task keeps its attempts and
     states the last one for the fold, which re-verifies an earlier attempt's refs against it."""
     workspace = tmp_path / "ws-attempt1"
     workspace.mkdir()
@@ -395,7 +395,7 @@ def test_a_knowledge_task_keeps_the_revision_the_fold_must_verify(tmp_path):
 
     historical = {}
     _stub()._discard_workspace(historical, None, str(workspace))
-    assert not workspace.exists(), "an arm without Knowledge still deletes its checkout"
+    assert not workspace.exists(), "an arm without Code Memory still deletes its checkout"
     assert historical == {}, "and records nothing new"
 
     row = {}
@@ -403,13 +403,13 @@ def test_a_knowledge_task_keeps_the_revision_the_fold_must_verify(tmp_path):
     kept.mkdir()
     (kept / "app.ts").write_text("export const a = 2\n")
     _stub()._discard_workspace(row, _channel(), str(kept))
-    assert (kept / "app.ts").is_file(), "a Knowledge task keeps the tree its fold must read"
-    assert row["knowledge_workspace"] == str(kept)
+    assert (kept / "app.ts").is_file(), "a Code Memory task keeps the tree its fold must read"
+    assert row["code_memory_workspace"] == str(kept)
 
 
 def test_a_shell_call_whose_command_is_only_in_its_result_still_reaches_the_driver(tmp_path):
     """A host whose only record of a shell command is the tool's own structured result would
-    make every such call nameless: the channel answers, the counters climb, and Knowledge is
+    make every such call nameless: the channel answers, the counters climb, and Code Memory is
     handed a call that names nothing -- 78 calls and one injectable stock delivered zero
     characters on a measured task (#174).
 

@@ -1,6 +1,6 @@
 """Focused tests for the refused-candidate diagnosis's measurement seams (#107 follow-up).
 
-The diagnosis answers one question about a Knowledge run that kept no proposer journal: were the
+The diagnosis answers one question about a Code Memory run that kept no proposer journal: were the
 cards admission refused true in the tree the task ended in? Three of its answers can be wrong in a
 way that still reads plausible:
 
@@ -23,8 +23,8 @@ _SCRIPTS = os.path.join(os.path.dirname(_TESTS), "scripts")
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 
-import diagnose_knowledge_refusals as diagnosis
-from tokeneconomizer.knowledge.proof import file_proof
+import diagnose_code_memory_refusals as diagnosis
+from tokeneconomizer.code_memory.proof import file_proof
 
 
 def _stream(*entries):
@@ -37,7 +37,7 @@ def _cell(task, per_task=None, cumulative=None):
         ledger["per_task"] = {"refusals": per_task}
     if cumulative is not None:
         ledger["cumulative"] = {"refusals": cumulative}
-    return {"instance": task, "knowledge": {"ledger": ledger}}
+    return {"instance": task, "code_memory": {"ledger": ledger}}
 
 
 def _file(root, rel, content):

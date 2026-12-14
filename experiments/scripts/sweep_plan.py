@@ -98,14 +98,14 @@ SWEEP_ARMS_WEBBENCH_OUT_OF_SCOPE = ("inject-only", "untool-only", "spiral-only-w
 # Generic arms only: this planner enumerates the Claude / Copilot sweep. The Codex arms
 # are launched by codex_ab.sh, and its Web-Bench list already leaves out the two repomap-bearing arms for the same reason as here.
 SWEEP_ARMS_WEBBENCH_UNAVAILABLE = ("serena", "repomap", "trimech-repomap")
-# The Knowledge benchmark's four arms (ticket #74), selectable as ONE preset so a campaign
+# The Code Memory benchmark's four arms (ticket #74), selectable as ONE preset so a campaign
 # cannot enumerate three of them and call it a comparison. `--arms four-arms` (or
 # `ARMS=four-arms` through the launcher) expands to the registry's own tuple, in order.
 ARM_PRESETS = {"four-arms": tuple(FOUR_ARMS)}
-# There is deliberately no such list for the Knowledge arms. The SWE-bench lane relays
-# Knowledge out of the task container (`te_harness.swebench`, a loopback TCP port behind the
+# There is deliberately no such list for the Code Memory arms. The SWE-bench lane relays
+# Code Memory out of the task container (`te_harness.swebench`, a loopback TCP port behind the
 # runtime's host alias), so both domains can host all four; whether a lane MAY run them is the
-# qualification matrix's answer (#148), and an agent with no Knowledge host adapter is refused
+# qualification matrix's answer (#148), and an agent with no Code Memory host adapter is refused
 # by the driver itself, before the first paid task -- not by a second list in this planner.
 SWEEP_SEEDS = (0, 1, 2)   # the paper's three seeds
 
@@ -207,8 +207,8 @@ def resolve_arms(domain, arms, agent=None, runner=None, protocol=None, developme
     """The arm names a plan should use: presets expanded, and lanes that cannot host an arm
     refused BEFORE any cell is enumerated.
 
-    A refusal is not a caution: `run_experiment.py` exits non-zero for a Knowledge arm on the
-    SWE-bench lane (`require_knowledge_channel`), so a plan that quietly listed those cells
+    A refusal is not a caution: `run_experiment.py` exits non-zero for a Code Memory arm on the
+    SWE-bench lane (`require_code_memory_channel`), so a plan that quietly listed those cells
     would produce a sweep that fails once per cell, paid for up to the first refusal.
 
     `agent`/`runner` name the lane the plan is FOR. When they are given the plan is a
@@ -326,7 +326,7 @@ def main():
     ap.add_argument("--domain", default="swebench", choices=sorted(SWEEP_ARMS))
     ap.add_argument("--arms", nargs="*", default=None,
                     help="default: the domain's SWEEP_ARMS; `four-arms` expands to the "
-                         "Knowledge benchmark's four arms (ticket #74), in comparison order")
+                         "Code Memory benchmark's four arms (ticket #74), in comparison order")
     ap.add_argument("--repos", nargs="*", default=None,
                     help="default: every group in the domain's workload record")
     ap.add_argument("--seeds", nargs="*", type=int, default=None,

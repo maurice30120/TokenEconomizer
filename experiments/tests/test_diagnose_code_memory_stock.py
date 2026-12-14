@@ -21,14 +21,14 @@ _SCRIPTS = os.path.join(os.path.dirname(_TESTS), "scripts")
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 
-import diagnose_knowledge_stock as diagnosis
-from tokeneconomizer.knowledge.distiller import (COMMENTS_HEADER, DIGEST_HEADER,
+import diagnose_code_memory_stock as diagnosis
+from tokeneconomizer.code_memory.distiller import (COMMENTS_HEADER, DIGEST_HEADER,
                                                  EXCERPTS_HEADER, SIGNALS_HEADER)
 
 
 def _prompt(sessions, excerpts, comments, counts):
     """A proposer prompt carrying the four digest sections, exactly as the product builds it."""
-    return ("Mine repository-specific Knowledge: one mechanism per candidate.\n"
+    return ("Mine repository-specific Code Memory: one mechanism per candidate.\n"
             + DIGEST_HEADER + json.dumps(sessions, indent=1)
             + EXCERPTS_HEADER + json.dumps(excerpts, indent=1)
             + COMMENTS_HEADER + json.dumps(comments, indent=1)
@@ -68,7 +68,7 @@ def test_digest_view_refuses_a_prompt_it_cannot_read_rather_than_reporting_an_em
     # A truncated or reshaped prompt must fail loudly: reporting "the digest was empty" would
     # turn a collection gap into a finding about the digest.
     try:
-        diagnosis.digest_view("Mine repository-specific Knowledge: " + DIGEST_HEADER + "[]")
+        diagnosis.digest_view("Mine repository-specific Code Memory: " + DIGEST_HEADER + "[]")
     except ValueError:
         pass
     else:                                   # pragma: no cover - the failure this test forbids

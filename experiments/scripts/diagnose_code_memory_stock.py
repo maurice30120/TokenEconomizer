@@ -1,7 +1,7 @@
-"""Per-proposer-tick diagnosis of a Knowledge stock that stayed thin (#111).
+"""Per-proposer-tick diagnosis of a Code Memory stock that stayed thin (#111).
 
 #106 asks for an explicit diagnosis when a warm pilot yields almost no stock. This script answers
-it from what a paid run left behind -- its rows, its saved Knowledge state and the proposer calls
+it from what a paid run left behind -- its rows, its saved Code Memory state and the proposer calls
 it logged -- without a model call, a state write or a product change:
 
   * **the ticks**: for each proposer cycle, the sessions in the window, the observations and
@@ -22,10 +22,10 @@ captures each proposer prompt by installing a recording subclass of the replayer
 uses -- so no second fold exists to drift from the first.
 
 Usage:
-    python experiments/scripts/diagnose_knowledge_stock.py \
-        --series CORPUS/results/<bench>/knowledge-only/expressjs_s0 \
+    python experiments/scripts/diagnose_code_memory_stock.py \
+        --series CORPUS/results/<bench>/code-memory-only/expressjs_s0 \
         --calls CORPUS/results/logs/optimizer_calls.jsonl \
-        --state CORPUS/results/<bench>/knowledge-only/expressjs_s0/knowledge_state/<series>.json \
+        --state CORPUS/results/<bench>/code-memory-only/expressjs_s0/code_memory_state/<series>.json \
         --out /tmp/diagnose-111
 
 Diagnostic only: nothing here writes into a run's directories and nothing is committed.
@@ -45,9 +45,9 @@ for _path in (REPO, _SCRIPTS):
 
 import replay_vibe_digest as replay
 from tokeneconomizer import pricing
-from tokeneconomizer.knowledge.distiller import (COMMENTS_HEADER, DIGEST_HEADER,
+from tokeneconomizer.code_memory.distiller import (COMMENTS_HEADER, DIGEST_HEADER,
                                                  EXCERPTS_HEADER, SIGNALS_HEADER)
-from tokeneconomizer.knowledge.proof import verify_proof
+from tokeneconomizer.code_memory.proof import verify_proof
 
 # The digest sections a proposer prompt carries, in the order `_proposal_prompt` writes them.
 _SECTIONS = ((DIGEST_HEADER, "sessions"), (EXCERPTS_HEADER, "excerpts"),
@@ -62,7 +62,7 @@ def digest_view(prompt):
     This reads the material that went over the wire, not a reconstruction: the sections are the
     product's own headers and the payloads are the JSON it serialised. A prompt that does not
     carry all four sections is refused rather than read as an empty digest -- "the digest held
-    nothing" and "the prompt is not a Knowledge prompt" are different findings, and only the
+    nothing" and "the prompt is not a Code Memory prompt" are different findings, and only the
     first one is about the run.
     """
     spans, cursor = [], 0
@@ -70,7 +70,7 @@ def digest_view(prompt):
         try:
             at = prompt.index(header, cursor)
         except ValueError:
-            raise ValueError(f"the prompt carries no {key!r} section: not a Knowledge digest")
+            raise ValueError(f"the prompt carries no {key!r} section: not a Code Memory digest")
         cursor = at + len(header)
         spans.append((at, cursor, key))
     view = {}
@@ -189,7 +189,7 @@ def task_roots(series):
     for run_dir in replay.task_dirs(series):
         with open(os.path.join(run_dir, "row.json"), encoding="utf-8") as fh:
             row = json.load(fh)
-        attested = row.get("knowledge_attempts") or {}
+        attested = row.get("code_memory_attempts") or {}
         task = attested.get("task") or os.path.basename(run_dir).split("__")[3]
         for attempt in attested.get("attempts") or []:
             roots.append((task, f"attempt{attempt['index']}", attempt["root"]))
@@ -241,7 +241,7 @@ def catalogue_before_tick(stock, now):
 
     Strictly before: a cycle's own admissions land after the prompt is built, so the card a tick
     admits is never in the catalogue that tick read. Reading the post-tick stock instead would
-    credit every tick with knowledge it could not have used.
+    credit every tick with Code Memory it could not have used.
     """
     return sorted(fid for fid, promoted in stock.items() if promoted < now)
 
@@ -252,7 +252,7 @@ def attempt_index(series):
     for run_dir in replay.task_dirs(series):
         with open(os.path.join(run_dir, "row.json"), encoding="utf-8") as fh:
             row = json.load(fh)
-        for attempt in ((row.get("knowledge_attempts") or {}).get("attempts") or []):
+        for attempt in ((row.get("code_memory_attempts") or {}).get("attempts") or []):
             out[attempt["id"]] = (run_dir, attempt)
     return out
 
@@ -392,7 +392,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--series", required=True, help="the cell the run wrote, e.g. .../expressjs_s0")
     ap.add_argument("--calls", required=True, help="the run's optimizer_calls.jsonl")
-    ap.add_argument("--state", required=True, help="the series' saved knowledge_state file")
+    ap.add_argument("--state", required=True, help="the series' saved code_memory_state file")
     ap.add_argument("--snapshot", help="the attested tree at the cutoff (default: last attempt root)")
     ap.add_argument("--out", required=True, help="where diagnosis.json goes")
     args = ap.parse_args()

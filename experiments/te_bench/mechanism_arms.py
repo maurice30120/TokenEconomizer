@@ -11,24 +11,24 @@ imports nothing from `te_bench.baselines`.
 mechanism active (`rtk`, `serena`, `repomap`).
 """
 from ._armspec import arm, cfg
-from tokeneconomizer.config import InjectionConfig, KnowledgeConfig, SpiralConfig, ToolingConfig
+from tokeneconomizer.config import CodeMemoryConfig, InjectionConfig, SpiralConfig, ToolingConfig
 
-__all__ = ["MECHANISM_ARMS", "INJECT", "KNOWLEDGE", "PROPOSE_EVERY", "FOUR_ARMS",
+__all__ = ["MECHANISM_ARMS", "INJECT", "CODE_MEMORY", "PROPOSE_EVERY", "FOUR_ARMS",
            "LEARNING_ARMS", "ENVFACTS", "ENVFACTS_PLUS", "UNTOOL",
            "SPIRAL", "SPIRAL_WEB", "CODEX_UNTOOL", "CODEX_SPIRAL", "CODEX_SPIRAL_POSTGREEN"]
 
 # ---- the benchmark's ONE proposer cadence (ticket #74) ------------------------------------
 # The plugin has a single cadence knob, `microskills_propose_every`, and it ticks BOTH kinds
-# of proposal (ticket #74 / `knowledge.fold.SharedProposer`). The benchmark's arms therefore
+# of proposal (ticket #74 / `code_memory.fold.SharedProposer`). The benchmark's arms therefore
 # state one number, here, and every arm that learns reads it: `inject-only` as it always did,
-# and the Knowledge arms, whose `KnowledgeConfig.propose_every` used to carry the plugin's
+# and the Code Memory arms, whose `CodeMemoryConfig.propose_every` used to carry the plugin's
 # default of 3 while micro-skills ticked at 5 -- two cadences in one comparison.
 #
 # The value is the HISTORICAL benchmark cadence of five, which the ticket keeps when it stays
 # configurable and compatible: it is an ordinary integer of the same native knob, and a
 # 20-21-task Web-Bench stream still fires it four times. The deviation this records is
 # against the PLUGIN's default (3, one real session per tick), and experiments/README.md
-# states it: a Knowledge arm measured at 3 is not comparable to one measured at 5, so the
+# states it: a Code Memory arm measured at 3 is not comparable to one measured at 5, so the
 # references are re-run with the common parameter rather than stitched together.
 PROPOSE_EVERY = 5
 
@@ -84,23 +84,23 @@ SPIRAL = dict(guard=True, judge=True, nudge=True)  # spiral guard -> judge -> nu
 SPIRAL_WEB = dict(SPIRAL, nudge_llm=True, frozen_envelope=30.0)
 
 
-# ---- Knowledge, on the same harness ------------------------------------------------------
-# The two arms of the Knowledge comparison (ticket #29). Both read THIS one dict, so the two
-# arms that activate Knowledge can never disagree about a Knowledge parameter, and neither
+# ---- Code Memory, on the same harness ------------------------------------------------------
+# The two arms of the Code Memory comparison (ticket #29). Both read THIS one dict, so the two
+# arms that activate Code Memory can never disagree about a Code Memory parameter, and neither
 # turns tool pruning or the loop guard back on: against `baseline` the only difference is
-# Knowledge, and `knowledge-microskills` adds the micro-skills arm (`inject-only`) on top.
+# Code Memory, and `code-memory-microskills` adds the micro-skills arm (`inject-only`) on top.
 # The cadence is the benchmark's one cadence (see PROPOSE_EVERY), not the plugin's own 3.
-KNOWLEDGE = dict(enabled=True, propose_every=PROPOSE_EVERY)
+CODE_MEMORY = dict(enabled=True, propose_every=PROPOSE_EVERY)
 
 # ---- the four selectable arms (ticket #74) ------------------------------------------------
 # The comparison the benchmark exists to make, in the order a plan lists it: nothing, the
-# micro-skill prefix alone, Knowledge alone, and both. `scripts/sweep_plan.py` resolves the
+# micro-skill prefix alone, Code Memory alone, and both. `scripts/sweep_plan.py` resolves the
 # preset `four-arms` to exactly this tuple, so a campaign cannot silently drop one of them,
 # and `arms.py` refuses a name here that the tables do not define.
-FOUR_ARMS = ("baseline", "inject-only", "knowledge-only", "knowledge-microskills")
+FOUR_ARMS = ("baseline", "inject-only", "code-memory-only", "code-memory-microskills")
 # The three of them that LEARN: each makes a paid proposer call, and each ticks at
 # PROPOSE_EVERY. `baseline` makes none, which is why the cadence comparison excludes it.
-LEARNING_ARMS = ("inject-only", "knowledge-only", "knowledge-microskills")
+LEARNING_ARMS = ("inject-only", "code-memory-only", "code-memory-microskills")
 
 
 def _trimech(spiral=SPIRAL, **kw):
@@ -156,20 +156,20 @@ MECHANISM_ARMS = {
         "standalone",
         lambda: cfg(spiral=SpiralConfig(**SPIRAL_WEB))),
 
-    # ---- Knowledge, alone and with micro-skills ------------------------------------------
-    # `knowledge-only` is naive plus Knowledge, with tool pruning and the loop guard inert:
-    # the arm that isolates Knowledge's own effect against `baseline`. Injection stays off, so
+    # ---- Code Memory, alone and with micro-skills ------------------------------------------
+    # `code-memory-only` is naive plus Code Memory, with tool pruning and the loop guard inert:
+    # the arm that isolates Code Memory's own effect against `baseline`. Injection stays off, so
     # `mode` stays `standalone` -- the micro-skill prefix is not what this arm delivers.
-    "knowledge-only": arm(
+    "code-memory-only": arm(
         "standalone",
-        lambda: cfg(knowledge=KnowledgeConfig(**KNOWLEDGE))),
-    # Knowledge plus the micro-skills arm, at `inject-only`'s own parameters (never retuned
+        lambda: cfg(code_memory=CodeMemoryConfig(**CODE_MEMORY))),
+    # Code Memory plus the micro-skills arm, at `inject-only`'s own parameters (never retuned
     # here: an arm that moved both would not attribute a difference to either). `manual4` is
     # the mode label injection carries, exactly as on `inject-only` and `trimech`.
-    "knowledge-microskills": arm(
+    "code-memory-microskills": arm(
         "manual4",
         lambda: cfg(injection=InjectionConfig(**INJECT),
-                    knowledge=KnowledgeConfig(**KNOWLEDGE))),
+                    code_memory=CodeMemoryConfig(**CODE_MEMORY))),
 
     # ---- all three active ----------------------------------------------------------------
     # trimech = manual4 injection + evidence untooling(3)+judge + spiral guard/judge/nudge

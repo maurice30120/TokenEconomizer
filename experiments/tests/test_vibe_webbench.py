@@ -144,8 +144,8 @@ def test_baseline_accepts_the_drivers_absent_tool_mask():
     assert 'web_fetch' in argv
 
 
-def test_native_pre_tool_hook_refuses_answer_keys_and_post_tool_delivers_knowledge(tmp_path):
-    from te_bench.knowledge_channel import KnowledgeChannel
+def test_native_pre_tool_hook_refuses_answer_keys_and_post_tool_delivers_code_memory(tmp_path):
+    from te_bench.code_memory_channel import CodeMemoryChannel
     hook = Path(webbench.net_guard.__file__).with_name('vibe_hook.py')
     done = subprocess.run([sys.executable, str(hook)], input=json.dumps({
         'hook_event_name': 'pre_tool', 'tool_name': 'file_system.bash',
@@ -156,15 +156,15 @@ def test_native_pre_tool_hook_refuses_answer_keys_and_post_tool_delivers_knowled
 
     def after(tool, args, output, **kwargs):
         calls.append((tool, args, output, kwargs))
-        return 'Complete Knowledge block'
+        return 'Complete Code Memory block'
 
-    with KnowledgeChannel(after, 'vibe') as channel:
+    with CodeMemoryChannel(after, 'vibe') as channel:
         done = subprocess.run([sys.executable, str(hook)], input=json.dumps({
             'hook_event_name': 'post_tool', 'cwd': str(tmp_path), 'tool_name': 'read_file',
             'tool_input': {'path': 'src.ts'}, 'tool_output': {'content': 'observed source'}}),
-            env=dict(os.environ, TE_VIBE_KNOWLEDGE_SOCKET=channel.path),
+            env=dict(os.environ, TE_VIBE_CODE_MEMORY_SOCKET=channel.path),
             capture_output=True, text=True, timeout=10)
-    assert json.loads(done.stdout)['hook_specific_output']['additional_context'] == 'Complete Knowledge block'
+    assert json.loads(done.stdout)['hook_specific_output']['additional_context'] == 'Complete Code Memory block'
     assert calls[0][2] == 'observed source'
 
 
@@ -175,7 +175,7 @@ def test_vibe_factory_and_unsupported_arms_do_not_fall_back_to_claude(tmp_path, 
     assert isinstance(runner, webbench.VibeWebBenchRunner)
     assert runner.routing_base == vibe.ENDPOINT and runner.optimizer_model == MODEL
     import inspect
-    assert 'knowledge_after_tool' in inspect.signature(runner.run_task).parameters
+    assert 'code_memory_after_tool' in inspect.signature(runner.run_task).parameters
     with pytest.raises(RuntimeError, match='not implemented'):
         runner.run_task({}, arm='trimech-web')
     with pytest.raises(RuntimeError, match='scaffold'):
@@ -262,9 +262,9 @@ def test_a_vibe_row_keeps_its_agent_and_duration_so_the_generic_dollar_basis_sta
 
 
 @pytest.mark.parametrize('attested', [False, True])
-def test_knowledge_fold_reads_native_vibe_evidence_instead_of_the_converted_trace(tmp_path, attested):
+def test_code_memory_fold_reads_native_vibe_evidence_instead_of_the_converted_trace(tmp_path, attested):
     from fixtures import unified_session
-    from tests.test_knowledge_vibe import read_session, OBSERVED
+    from tests.test_code_memory_vibe import read_session, OBSERVED
     from te_bench.arms import ARMS
     from te_bench.facade import Economizer
     from tokeneconomizer.trace.vibe import to_claude
@@ -277,24 +277,24 @@ def test_knowledge_fold_reads_native_vibe_evidence_instead_of_the_converted_trac
     run = tmp_path / 'run'
     run.mkdir()
     to_claude(str(native), str(run / 'transcript.jsonl'))
-    econ = Economizer(ARMS['knowledge-only'].cfg(), agent='vibe', repo='calculator',
+    econ = Economizer(ARMS['code-memory-only'].cfg(), agent='vibe', repo='calculator',
                      results_root=str(tmp_path / 'series'), fresh=True,
                      runner=lambda *args: ('{"facts":[]}', 1))
     task = {'instance_id': 'task-1'}
     econ.injection_prefix(task)
-    hook = econ.run_kwargs(task)['knowledge_after_tool']
+    hook = econ.run_kwargs(task)['code_memory_after_tool']
     if attested:
         hook.attests_attempts()
         hook.attest_attempt(attempt_id='task-1#attempt1', index=1, root=str(workspace),
                             transcript=str(native))
-    econ.after_task(task, {'knowledge_workspace': str(workspace),
-                           'knowledge_observed_transcript': str(native)}, str(run), {'resolved': True})
-    assert econ.knowledge.knowledge.digest.retained()
+    econ.after_task(task, {'code_memory_workspace': str(workspace),
+                           'code_memory_observed_transcript': str(native)}, str(run), {'resolved': True})
+    assert econ.code_memory.code_memory.digest.retained()
 
 
 def test_the_series_folds_what_the_lane_collected_with_no_representation_to_name(tmp_path):
-    """The benchmark lane used to select A, B or C in its CONFIG (`KnowledgeConfig.variant`), and
-    the harness builds that config object directly (the arm tables' `KnowledgeConfig(**KNOWLEDGE)`).
+    """The benchmark lane used to select A, B or C in its CONFIG (`CodeMemoryConfig.variant`), and
+    the harness builds that config object directly (the arm tables' `CodeMemoryConfig(**CODE_MEMORY)`).
 
     There is one representation now (#192), so the field is gone and the recovery lane runs on
     every fold: one recorded Vibe session whose shell printed a whole declaration becomes the
@@ -304,9 +304,9 @@ def test_the_series_folds_what_the_lane_collected_with_no_representation_to_name
     """
     from fixtures import unified_session
     from te_bench.facade import Economizer
-    from tests.test_knowledge_recovery import (BETA, COMMAND, SOURCE, bash_effect,
+    from tests.test_code_memory_recovery import (BETA, COMMAND, SOURCE, bash_effect,
                                                post_tool, session_entries)
-    from tokeneconomizer.config import EconomizerConfig, KnowledgeConfig
+    from tokeneconomizer.config import CodeMemoryConfig, EconomizerConfig
 
     workspace = tmp_path / 'workspace'
     workspace.mkdir()
@@ -318,17 +318,17 @@ def test_the_series_folds_what_the_lane_collected_with_no_representation_to_name
     run.mkdir()
     (run / 'transcript.jsonl').write_text('')
 
-    def excerpts(**knowledge):
+    def excerpts(**code_memory):
         """The whole catalogue one series' fold leaves, under the representation its config names."""
         def propose(*_args, **_kwargs):
             return '{"extractors": [], "facts": []}', 0
-        econ = Economizer(EconomizerConfig(knowledge=KnowledgeConfig(
-            enabled=True, propose_every=5, **knowledge)),
-            agent='vibe', repo='calculator', results_root=str(tmp_path / str(knowledge)),
+        econ = Economizer(EconomizerConfig(code_memory=CodeMemoryConfig(
+            enabled=True, propose_every=5, **code_memory)),
+            agent='vibe', repo='calculator', results_root=str(tmp_path / str(code_memory)),
             fresh=True, runner=propose)
         task = {'instance_id': 'task-1'}
         econ.injection_prefix(task)
-        hook = econ.run_kwargs(task)['knowledge_after_tool']
+        hook = econ.run_kwargs(task)['code_memory_after_tool']
         hook.attests_attempts()
         hook.attest_attempt(attempt_id='task-1#attempt1', index=1, root=str(workspace),
                             transcript=str(native))
@@ -338,11 +338,11 @@ def test_the_series_folds_what_the_lane_collected_with_no_representation_to_name
         payload = dict(post_tool(printed, 's0'), cwd=str(workspace))
         hook.record_capture(payload)
         econ.after_task(task, {}, str(run), {'resolved': True})
-        return econ.knowledge.knowledge.digest.view()['excerpts']
+        return econ.code_memory.code_memory.digest.view()['excerpts']
 
     (entry,) = excerpts()
     assert (entry['path'], entry['symbols'], entry['text']) == ('source.py', ['beta'], BETA)
-    # No series can name a representation any more: the field is not `KnowledgeConfig`'s, so a
+    # No series can name a representation any more: the field is not `CodeMemoryConfig`'s, so a
     # caller that still passes one is refused by the config object itself.
     with pytest.raises(TypeError):
         excerpts(variant='C')
@@ -357,7 +357,7 @@ def test_a_container_recorded_origin_is_accepted_when_the_runner_declares_it(tmp
     the same recording is still refused.
     """
     from fixtures import unified_session
-    from tests.test_knowledge_vibe import OBSERVED, read_session
+    from tests.test_code_memory_vibe import OBSERVED, read_session
     from te_bench.arms import ARMS
     from te_bench.facade import Economizer
 
@@ -374,25 +374,25 @@ def test_a_container_recorded_origin_is_accepted_when_the_runner_declares_it(tmp
     def propose(*args):
         return '{"facts":[]}', 0
 
-    econ = Economizer(ARMS['knowledge-only'].cfg(), agent='vibe', repo='calculator',
+    econ = Economizer(ARMS['code-memory-only'].cfg(), agent='vibe', repo='calculator',
                       results_root=str(tmp_path / 'series'), fresh=True, runner=propose)
     task = {'instance_id': 'task-1'}
     econ.injection_prefix(task)
-    hook = econ.run_kwargs(task)['knowledge_after_tool']
+    hook = econ.run_kwargs(task)['code_memory_after_tool']
     hook.attests_attempts()
     hook.attest_attempt(attempt_id='task-1#attempt1', index=1, root=str(workspace),
                         transcript=str(native_path), container_root='/testbed')
     row = {'resolved': True}
     econ.after_task(task, {}, str(run), row)
     # The fold ran on the recording: it read the session and absorbed what it saw.
-    assert 'skipped' not in row['knowledge']
-    assert econ.knowledge.knowledge.digest.retained()
+    assert 'skipped' not in row['code_memory']
+    assert econ.code_memory.code_memory.digest.retained()
 
 
 def test_a_store_holding_two_sessions_is_refused_rather_than_picked(tmp_path):
     """"This attempt's recording" must be one recording; two would make the fold a guess."""
     from fixtures import unified_session
-    from tests.test_knowledge_vibe import OBSERVED, read_session
+    from tests.test_code_memory_vibe import OBSERVED, read_session
     from te_bench.arms import ARMS
     from te_bench.facade import Economizer
 
@@ -410,11 +410,11 @@ def test_a_store_holding_two_sessions_is_refused_rather_than_picked(tmp_path):
     def propose(*args):
         return '{"facts":[]}', 0
 
-    econ = Economizer(ARMS['knowledge-only'].cfg(), agent='vibe', repo='calculator',
+    econ = Economizer(ARMS['code-memory-only'].cfg(), agent='vibe', repo='calculator',
                       results_root=str(tmp_path / 'series'), fresh=True, runner=propose)
     task = {'instance_id': 'task-1'}
     econ.injection_prefix(task)
-    hook = econ.run_kwargs(task)['knowledge_after_tool']
+    hook = econ.run_kwargs(task)['code_memory_after_tool']
     hook.attests_attempts()
     hook.attest_attempt(attempt_id='task-1#attempt1', index=1, root=str(workspace),
                         transcript=str(store))
@@ -431,7 +431,7 @@ def test_a_store_holding_two_sessions_is_refused_rather_than_picked(tmp_path):
 ])
 def test_attested_vibe_transcript_diagnostics_stop_before_proposing(tmp_path, fault, reason):
     from fixtures import unified_session
-    from tests.test_knowledge_vibe import OBSERVED, message, read_session
+    from tests.test_code_memory_vibe import OBSERVED, message, read_session
     from te_bench.arms import ARMS
     from te_bench.facade import Economizer
 
@@ -459,11 +459,11 @@ def test_attested_vibe_transcript_diagnostics_stop_before_proposing(tmp_path, fa
         calls.append(args)
         return '{"facts":[]}', 0
 
-    econ = Economizer(ARMS['knowledge-only'].cfg(), agent='vibe', repo='calculator',
+    econ = Economizer(ARMS['code-memory-only'].cfg(), agent='vibe', repo='calculator',
                      results_root=str(tmp_path / 'series'), fresh=True, runner=propose)
     task = {'instance_id': 'task-1'}
     econ.injection_prefix(task)
-    hook = econ.run_kwargs(task)['knowledge_after_tool']
+    hook = econ.run_kwargs(task)['code_memory_after_tool']
     hook.attests_attempts()
     hook.attest_attempt(attempt_id='task-1#attempt1', index=1, root=str(workspace),
                         transcript=str(native_path))
@@ -474,5 +474,5 @@ def test_attested_vibe_transcript_diagnostics_stop_before_proposing(tmp_path, fa
         assert not calls
     else:
         econ.after_task(task, {}, str(run), row)
-        assert not econ.knowledge.knowledge.digest.retained()
-        assert 'skipped' not in row['knowledge']
+        assert not econ.code_memory.code_memory.digest.retained()
+        assert 'skipped' not in row['code_memory']

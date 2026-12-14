@@ -1,4 +1,4 @@
-"""Offline comparison of the Knowledge Digest selection variants A-I (#130, parent #122).
+"""Offline comparison of the Code Memory Digest selection variants A-I (#130, parent #122).
 
 The digest selects twice and ranks never: `Digest.absorb` keeps the `SESSIONS` newest sessions,
 and `_retain` keeps one session's observations in read order while they fit `BUDGET` characters,
@@ -74,14 +74,14 @@ sys.path.insert(0, REPO)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import replay_vibe_digest as replay
-import tokeneconomizer.knowledge.digest as digest_engine
-from tokeneconomizer.knowledge.digest import (BUDGET, SESSIONS, Digest, _entry, _retain,
+import tokeneconomizer.code_memory.digest as digest_engine
+from tokeneconomizer.code_memory.digest import (BUDGET, SESSIONS, Digest, _entry, _retain,
                                               citable, session_unit, unit_chars)
-from tokeneconomizer.knowledge.distiller import (COMMENTS_HEADER, DIGEST_HEADER, EXCERPTS_HEADER,
+from tokeneconomizer.code_memory.distiller import (COMMENTS_HEADER, DIGEST_HEADER, EXCERPTS_HEADER,
                                                  SIGNALS_HEADER)
-from tokeneconomizer.knowledge.proof import symbol_proofs_in, verify_proof
-from tokeneconomizer.knowledge.provenance import Scope
-from tokeneconomizer.knowledge.stage import Knowledge
+from tokeneconomizer.code_memory.proof import symbol_proofs_in, verify_proof
+from tokeneconomizer.code_memory.provenance import Scope
+from tokeneconomizer.code_memory.stage import CodeMemory
 
 # The seven selection variants, compared on identical inputs, in report order. A is the control:
 # the product's own `_retain`, so a reader can tell what changed against today.
@@ -203,11 +203,11 @@ def _novel(unit, context):
 
 def _comprehension(unit):
     """How much of a unit the session demonstrably understood, from what the product records: a
-    complete read (the whole file, not a window), a **Knowledge Comment** on it, and a partial
+    complete read (the whole file, not a window), a **Code Memory Comment** on it, and a partial
     read whose declarations were crossed (`citable`).
 
     The third state #122 story 9 names -- read, commented, then modified -- has no data source:
-    `observation.py` recognises read tools only, and nothing under `knowledge/` detects an Edit or
+    `observation.py` recognises read tools only, and nothing under `code_memory/` detects an Edit or
     a Write. So it scores nothing here, and the report says so rather than scoring it zero.
     """
     return (1 if citable(unit) else 0, 0 if unit.get("partial") else 1,
@@ -215,7 +215,7 @@ def _comprehension(unit):
 
 
 def grouped(units):
-    """The units each Knowledge Comment joined, as lists of positions in read order.
+    """The units each Code Memory Comment joined, as lists of positions in read order.
 
     A group is what ONE comment joined -- the reads its call series returned -- and never the
     closure of several: a unit two comments name stays in the first group it was named by, so no
@@ -480,7 +480,7 @@ def fold_cycles(lines, variant, host="claude", key="replay", shown=None):
     window that overflows would be invisible in a table of totals.
     """
     digest = Digest()
-    stage = Knowledge(key, runner=None, model="replay")
+    stage = CodeMemory(key, runner=None, model="replay")
     stage.digest = digest
     already = set(shown or ())
     cycles, inputs, kept_units, windows, by_session = [], [], [], [], []
@@ -688,7 +688,7 @@ def report(lines, host="claude", key="replay", source=None, shown=None):
     # carry is #95/#111's subject and is identical across variants by construction.
     document["prompt_volume"] = {
         "states": "the product's own render of the digest this variant keeps",
-        "excludes": "the admitted Knowledge catalogue, empty here because no proposer runs",
+        "excludes": "the admitted Code Memory catalogue, empty here because no proposer runs",
         "catalogue_entries": sum(len(fold["stage"].facts) for fold in folds.values()) // len(folds),
         "read_as": "characters of prompt the digest costs, never tokens and never a saving"}
     document["recurrence_marginal"] = marginal(folds)
@@ -851,7 +851,7 @@ def slimming(folds):
     the comments not rendered at all -- the one slimming this harness can render EXACTLY, because
     its seam is the digest the product renders, never the renderer, which no experiment may copy.
     """
-    stage = Knowledge(folds["A"]["stage"].repo, runner=None, model="replay")
+    stage = CodeMemory(folds["A"]["stage"].repo, runner=None, model="replay")
     cycles = []
     for index, cycle in enumerate(folds["A"]["cycles"]):
         lean_digest = Digest()
@@ -1009,7 +1009,7 @@ def materialise(document, workdir):
     holding the files the reads return -- the shape `series_lines` and `manifest_corpus` both
     project, so a fixture fold is the same loop as an attested one rather than a second mechanism.
     A session is a list of steps: a single read (`{"path", "content"|"chars"}`), a call series
-    (`{"series": [...]}`) which is what a **Knowledge Comment** can join into a group, and an
+    (`{"series": [...]}`) which is what a **Code Memory Comment** can join into a group, and an
     optional `comment` the digest attaches to the step before it. A session may also carry
     `at`, an ISO time: the eight-session window keeps the newest by it, so only a dated
     session can show the window ordering anything.

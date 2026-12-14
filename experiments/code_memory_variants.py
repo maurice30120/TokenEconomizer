@@ -1,10 +1,10 @@
-"""What one finished session costs Knowledge, measured from one fold (#187, re-framed by #192).
+"""What one finished session costs Code Memory, measured from one fold (#187, re-framed by #192).
 
 This is the measurement that compared three representations of one session -- A, the native
 pipeline, B, the same observations shown and proved symbols only, and C, B plus the recovery lane
 of #185/#186/#190 -- and it is kept because the #188 report
 (`docs/benchmark/symbolic-variants-188/`) is reproduced from it. What changed is the product, not
-the measurement's job: the owner decided that Knowledge is symbols only, so A and B no longer
+the measurement's job: the owner decided that Code Memory is symbols only, so A and B no longer
 exist as paths and C is what every installation now runs. The module therefore folds ONCE and
 measures that one pipeline, and the name it publishes the row under is `"C"` -- the name the page's
 own tables already used for the representation that survived.
@@ -23,21 +23,21 @@ are gone with the paths they compared. Nothing here calls a model, reads a clock
 set: one session measures the same twice, and no number is a claim about a model's quality or about
 a saving a real run would produce.
 
-A representation is not the stock's variant of a mechanism (`distiller._admit_knowledge`): that one
+A representation is not the stock's variant of a mechanism (`distiller._admit_code_memory`): that one
 is another version of the code an entry explains, and it is untouched by any of this.
 
-`measure` at the bottom is the operator's command that was `te knowledge variants`: it left the
+`measure` at the bottom is the operator's command that was `te Code Memory variants`: it left the
 product CLI for the same reason and is run from here
-(`python3 experiments/knowledge_variants.py SESSION`).
+(`python3 experiments/code_memory_variants.py SESSION`).
 """
 import json
 import os
 import re
 
-from tokeneconomizer.knowledge.digest import BUDGET, Digest, session_unit
-from tokeneconomizer.knowledge.distiller import digest_sections, proposal_instructions
-from tokeneconomizer.knowledge.proof import declarations_of
-from tokeneconomizer.knowledge.stage import knowledge_tokens
+from tokeneconomizer.code_memory.digest import BUDGET, Digest, session_unit
+from tokeneconomizer.code_memory.distiller import digest_sections, proposal_instructions
+from tokeneconomizer.code_memory.proof import declarations_of
+from tokeneconomizer.code_memory.stage import code_memory_tokens
 
 # The name the #188 page publishes this one row under: the representation that survived the
 # switch, spelled as its own tables already spelled it. Nothing selects it -- it is a label.
@@ -63,7 +63,7 @@ def measurement(transcript, root, iid="s0", host="claude", captures=None, scope=
     - `prompt_chars`/`prompt_tokens`: the COMPLETE proposal prompt the proposer would receive --
       the instructions `distiller.proposal_instructions` writes and the digest
       `distiller.digest_sections` renders -- with the characters turned into tokens the way
-      `stage.knowledge_tokens` estimates them;
+      `stage.code_memory_tokens` estimates them;
     - `code_chars`, `comment_chars`, `ref_chars`: the volume of the catalogue's code, of the
       agent's own comments, and of the paths and refs the catalogue names;
     - `saturation`: the session's budget, the reads it made, the units they became, the units it
@@ -109,7 +109,7 @@ def _measured(session, measured, repo, catalogue, refusals):
     prompt = proposal_instructions(repo, list(catalogue)) + digest_sections(view)
     reads = measured.get("reads", 0)
     shown = sum(len(entry["refs"]) for entry in view["excerpts"])
-    return {"prompt_chars": len(prompt), "prompt_tokens": knowledge_tokens(prompt),
+    return {"prompt_chars": len(prompt), "prompt_tokens": code_memory_tokens(prompt),
             "code_chars": _code(view), "comment_chars": _comments(view),
             "ref_chars": _refs(view),
             "saturation": {"budget": BUDGET, "reads": reads,
@@ -206,7 +206,7 @@ def summary(report):
 def measure(transcript, workspace, host="claude", sid="s0", repo=""):
     """This experiment's operator command: what one recorded session costs, printed.
 
-    It was `te knowledge variants`, and it left the product CLI with the module it renders: the
+    It was `te Code Memory variants`, and it left the product CLI with the module it renders: the
     product has one representation, so a command whose subject is the comparison of three has no
     business in `te`. It reads a session already on disk and measures it (`measurement`) with no
     model call, so an operator can see what a symbols-only digest would send -- its prompt, its
@@ -219,7 +219,7 @@ def measure(transcript, workspace, host="claude", sid="s0", repo=""):
               f"session, as the fold reads it")
         return 2
     report = measurement(transcript, workspace, sid, host=host, repo=repo)
-    print(f"This session, as Knowledge sends it -- {report['session']['transcript']} "
+    print(f"This session, as Code Memory sends it -- {report['session']['transcript']} "
           f"(host {host}, root {workspace}):")
     print("One representation: a declaration is the unit of evidence, and the recovery lane "
           "always runs. No model call, and no state read or written.")
@@ -240,6 +240,6 @@ def measure(transcript, workspace, host="claude", sid="s0", repo=""):
     return 0
 
 
-if __name__ == "__main__":            # python3 experiments/knowledge_variants.py SESSION
+if __name__ == "__main__":            # python3 experiments/code_memory_variants.py SESSION
     import sys
     sys.exit(measure(*sys.argv[1:]))

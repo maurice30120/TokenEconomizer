@@ -20,8 +20,8 @@ import sys
 
 import pytest
 
-from te_bench.knowledge_stage import TRUST_HEADER
-from tokeneconomizer.knowledge.stage import KNOWLEDGE_HEADER
+from te_bench.code_memory_stage import TRUST_HEADER
+from tokeneconomizer.code_memory.stage import CODE_MEMORY_HEADER
 
 _EXPERIMENTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SCRIPTS = os.path.join(_EXPERIMENTS, "scripts")
@@ -57,14 +57,14 @@ GREP_OUT = "12:handle(req, res)\n"
 CARD_TEXT = ("Wrapping that db.run callback in an arrow function would lose the statement "
              "binding and make this.lastID undefined, so the inserted id could no longer be "
              "reported; keep the function form for any handler that returns the new row id.")
-BLOCK = KNOWLEDGE_HEADER + '\n- "' + CARD_TEXT + '"\n'
+BLOCK = CODE_MEMORY_HEADER + '\n- "' + CARD_TEXT + '"\n'
 CARD = {"id": "card-db-run", "injection": CARD_TEXT, "claim": "routes/products/api.js ...",
         "proof": [{"path": COVERED, "sha256": "0" * 64}]}
 
 
 def _stock(root):
     """A learning cell root holding exactly one stock file, as the loader expects."""
-    state = os.path.join(root, "knowledge_state")
+    state = os.path.join(root, "code_memory_state")
     os.makedirs(state, exist_ok=True)
     path = os.path.join(state, "expressjs--deadbeef.json")
     with open(path, "w") as f:
@@ -174,7 +174,7 @@ def _shape_reread(root, ws):
         _call("t5", "file_system.bash", {"command": f"cd {ws} && grep -n missing src/other.js"},
               "no match"),
     ]
-    return _row(root, "knowledge-only", "task-17", calls, turns=6, ws=ws)
+    return _row(root, "code-memory-only", "task-17", calls, turns=6, ws=ws)
 
 
 def test_delivery_followed_by_rereads_counts_before_and_after_the_injection(tmp_path):
@@ -223,7 +223,7 @@ def test_delivery_followed_by_no_reread_reports_zero_after(tmp_path):
                                          "new_string": "b"}, "edited"),
         _call("t4", "file_system.bash", {"command": f"cd {ws} && cat src/app.js"}, APP_TOO),
     ]
-    row = _row(str(tmp_path / "B"), "knowledge-only", "task-18", calls, turns=4, ws=ws,
+    row = _row(str(tmp_path / "B"), "code-memory-only", "task-18", calls, turns=4, ws=ws,
                text_only_turns=0)
     c = wa.run_counters(row, cards)
 
@@ -248,13 +248,13 @@ def test_the_variant_header_of_115_is_read_as_a_delivered_block(tmp_path):
         _call("t2", "file_system.read_file", {"path": "/ws/src/app.js"},
               APP_TOO + "\n" + variant_block),
     ]
-    row = _row(str(tmp_path / "B"), "knowledge-only", "task-17", calls, turns=3, ws="/ws")
+    row = _row(str(tmp_path / "B"), "code-memory-only", "task-17", calls, turns=3, ws="/ws")
     c = wa.run_counters(row, cards)
 
     assert c["delivery"] is True and c["trigger_call"] == 1 and c["trigger_turn"] == 2
     assert c["card_ids"] == "card-db-run"
     assert c["delivery_chars"] == len(variant_block)
-    assert c["delivery_chars"] - len(BLOCK) == len(TRUST_HEADER) - len(KNOWLEDGE_HEADER)
+    assert c["delivery_chars"] - len(BLOCK) == len(TRUST_HEADER) - len(CODE_MEMORY_HEADER)
 
 
 # ---------------------------------------------------------------------------------------
@@ -303,7 +303,7 @@ def test_a_bare_file_name_shared_by_several_files_is_not_attributed(tmp_path):
         _call("t3", "file_system.bash", {"command": f"cd {ws} && cat routes/cart/api.js"},
               APP),
     ]
-    row = _row(str(tmp_path / "B"), "knowledge-only", "task-19", calls, turns=3, ws=ws)
+    row = _row(str(tmp_path / "B"), "code-memory-only", "task-19", calls, turns=3, ws=ws)
     c = wa.run_counters(row, cards)
 
     assert (c["covered_before"], c["covered_after"]) == (0, 0)
@@ -315,11 +315,11 @@ def test_a_delivered_block_no_stock_card_matches_leaves_the_card_id_na(tmp_path)
     wa = _wa()
     cards = wa.stock_cards(_stock(str(tmp_path / "stock")))
     ws = "/ws"
-    stranger = KNOWLEDGE_HEADER + '\n- "A card this stock does not hold."\n'
+    stranger = CODE_MEMORY_HEADER + '\n- "A card this stock does not hold."\n'
     calls = [
         _call("t1", "file_system.read_file", {"path": ws + "/" + COVERED}, APP + "\n" + stranger),
     ]
-    row = _row(str(tmp_path / "B"), "knowledge-only", "task-20", calls, turns=2, ws=ws)
+    row = _row(str(tmp_path / "B"), "code-memory-only", "task-20", calls, turns=2, ws=ws)
     c = wa.run_counters(row, cards)
 
     assert c["delivery"] is True and c["trigger_call"] == 0
@@ -330,7 +330,7 @@ def test_a_delivered_block_no_stock_card_matches_leaves_the_card_id_na(tmp_path)
 
 def test_a_run_without_a_transcript_is_na_not_zero(tmp_path):
     wa = _wa()
-    row = _row(str(tmp_path / "B"), "knowledge-only", "task-17", [], turns=9, ws="/ws",
+    row = _row(str(tmp_path / "B"), "code-memory-only", "task-17", [], turns=9, ws="/ws",
                no_transcript=True)
     c = wa.run_counters(row, wa.stock_cards(_stock(str(tmp_path / "stock"))))
 
@@ -343,7 +343,7 @@ def test_a_run_without_a_transcript_is_na_not_zero(tmp_path):
 def test_turns_that_disagree_with_the_row_are_na_rather_than_guessed(tmp_path):
     wa = _wa()
     ws = "/ws"
-    row = _row(str(tmp_path / "B"), "knowledge-only", "task-17",
+    row = _row(str(tmp_path / "B"), "code-memory-only", "task-17",
                [_call("t1", "file_system.bash", {"command": f"cd {ws} && cat a.js"}, APP)],
                turns=7, ws=ws)
     c = wa.run_counters(row, wa.stock_cards(_stock(str(tmp_path / "stock"))))
@@ -353,14 +353,14 @@ def test_turns_that_disagree_with_the_row_are_na_rather_than_guessed(tmp_path):
     assert "désaccord" in _na(c)
 
 
-def _stream(root, arm, instance, cards, knowledge=True):
+def _stream(root, arm, instance, cards, code_memory=True):
     """The runner's own `_streams` line for one task-run, as the pair cells hold it."""
     cell = os.path.join(root, arm, "expressjs_s0")
     os.makedirs(os.path.join(cell, "_streams"), exist_ok=True)
     path = os.path.join(cell, "_streams", "expressjs__standalone__stream.jsonl")
     entry = {"instance": instance, "resolved": True, "protocol": "warm-stock-v1"}
-    if knowledge:
-        entry["knowledge"] = {"facts": 1, "cards_injected": cards,
+    if code_memory:
+        entry["code_memory"] = {"facts": 1, "cards_injected": cards,
                               "ledger": {"per_task": {"cards": cards}}}
     with open(path, "a") as f:
         f.write(json.dumps(entry) + "\n")
@@ -372,8 +372,8 @@ def test_the_runners_own_stream_line_confirms_the_delivery_it_reports(tmp_path):
     ws = "/ws"
     calls = [_call("t1", "file_system.read_file", {"path": ws + "/" + COVERED},
                    APP + "\n" + BLOCK)]
-    row = _row(str(tmp_path / "B"), "knowledge-only", "task-17", calls, turns=2, ws=ws)
-    _stream(str(tmp_path / "B"), "knowledge-only", "task-17", 1)
+    row = _row(str(tmp_path / "B"), "code-memory-only", "task-17", calls, turns=2, ws=ws)
+    _stream(str(tmp_path / "B"), "code-memory-only", "task-17", 1)
     c = wa.run_counters(row, cards)
     assert c["stream_cards"] == 1 and c["cards_agree"] is True
 
@@ -383,19 +383,19 @@ def test_a_stream_that_contradicts_the_transcript_attributed_nothing(tmp_path):
     cards = wa.stock_cards(_stock(str(tmp_path / "stock")))
     ws = "/ws"
     calls = [_call("t1", "file_system.read_file", {"path": ws + "/src/app.js"}, APP + "\n" + BLOCK)]
-    row = _row(str(tmp_path / "B"), "knowledge-only", "task-17", calls, turns=2, ws=ws)
-    _stream(str(tmp_path / "B"), "knowledge-only", "task-17", 0)     # the runner says none
+    row = _row(str(tmp_path / "B"), "code-memory-only", "task-17", calls, turns=2, ws=ws)
+    _stream(str(tmp_path / "B"), "code-memory-only", "task-17", 0)     # the runner says none
     c = wa.run_counters(row, cards)
     assert c["cards_agree"] is False
     assert "le flux et la trace ne disent pas la même chose" in _na(c)
 
 
-def test_an_arm_with_no_knowledge_line_reports_na_not_a_disagreement(tmp_path):
+def test_an_arm_with_no_code_memory_line_reports_na_not_a_disagreement(tmp_path):
     wa = _wa()
     row = _row(str(tmp_path / "A"), "baseline", "task-17",
                [_call("t1", "file_system.bash", {"command": "cd /ws && cat a.js"}, APP)],
                turns=2, ws="/ws")
-    _stream(str(tmp_path / "A"), "baseline", "task-17", 0, knowledge=False)
+    _stream(str(tmp_path / "A"), "baseline", "task-17", 0, code_memory=False)
     c = wa.run_counters(row, [])
     assert c["stream_cards"] is None and c["cards_agree"] is None
     assert "le flux" not in _na(c)
@@ -413,7 +413,7 @@ def _pair_tree(tmp_path):
     ], turns=2, ws=ws)
     # Arm B: the same two calls, one per turn, then the delivery on a third.
     b_dir = str(tmp_path / "B")
-    b = _row(b_dir, "knowledge-only", "task-17", [
+    b = _row(b_dir, "code-memory-only", "task-17", [
         _call("b1", "file_system.bash", {"command": f"cd {ws} && cat a.js"}, APP),
         _call("b2", "file_system.bash", {"command": f"cd {ws} && grep -n x a.js"}, GREP_OUT),
         _call("b3", "file_system.read_file", {"path": ws + "/" + COVERED}, APP + "\n" + BLOCK),
@@ -469,7 +469,7 @@ COLD_HEADER = """arm,repo,seed,instance,repo_full,mode,agent,resolved,resolved_p
 
 def _cold_tree(tmp_path):
     root = str(tmp_path / "cold")
-    for arm, instance, turns in (("baseline", "task-1", 10), ("knowledge-only", "task-1", 12)):
+    for arm, instance, turns in (("baseline", "task-1", 10), ("code-memory-only", "task-1", 12)):
         d = os.path.join(root, arm, "expressjs_s0",
                          f"20261206T00000{len(instance)}Z__000__vibe__{instance}__{arm}__standalone")
         os.makedirs(d, exist_ok=True)

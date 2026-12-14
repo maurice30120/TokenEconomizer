@@ -1,10 +1,10 @@
-"""Knowledge alone on a Pi Web-Bench series: the attested attempt, the fold, the delivery.
+"""Code Memory alone on a Pi Web-Bench series: the attested attempt, the fold, the delivery.
 
-Ticket #73 puts the `knowledge-only` arm on a REAL series of the historical harness: observe
+Ticket #73 puts the `code-memory-only` arm on a REAL series of the historical harness: observe
 what each attempt actually read, learn once at the end of the task, and deliver a relevant
-Knowledge after a tool call of a later task.
+Code Memory after a tool call of a later task.
 
-What a Web-Bench series gives Knowledge is awkward on purpose, and the tests pin each part:
+What a Web-Bench series gives Code Memory is awkward on purpose, and the tests pin each part:
 
   * an attempt is a plain directory (`ws-attempt1`, `ws-attempt2`) with NO Git metadata, so
     the same relative path in two attempts is two different files. The driver attests which
@@ -30,9 +30,9 @@ import pytest
 from te_bench.attempt_context import AttemptContext
 from te_bench.facade import Economizer
 from te_harness import pi, webbench as wb
-from te_harness.guards import knowledge_hook
-from tokeneconomizer.config import EconomizerConfig, KnowledgeConfig
-from tokeneconomizer.knowledge.observation import reads, records
+from te_harness.guards import code_memory_hook
+from tokeneconomizer.config import CodeMemoryConfig, EconomizerConfig
+from tokeneconomizer.code_memory.observation import reads, records
 
 CALC = '''export function add(a, b) {
   return a + b;
@@ -60,7 +60,7 @@ def _runner(tmp_path, *, retry=2):
     Only what `run_task` reads is set: the launch surface (pinned provider/model), the attempt
     loop's knobs, and the isolated agent dir. The answer-key guard is installed by every lane
     before a task and is covered by `test_pi_webbench`; here it is stubbed armed so a task's
-    Knowledge is what is under test.
+    Code Memory is what is under test.
     """
     r = object.__new__(wb.PiWebBenchRunner)
     r.agent = "pi"
@@ -80,7 +80,7 @@ def _runner(tmp_path, *, retry=2):
     r.scaffold_name = None
     r.protected_tools = pi.PROTECTED_TOOLS
     r._guard_path = None
-    r._knowledge_socket = None
+    r._code_memory_socket = None
     r._init_stream_state()
     r.keep_workspaces = False
     r.retry = retry
@@ -139,8 +139,8 @@ class _PiAttempt:
 
     Each step is one tool call. It is written to the transcript in pi's own JSON-stream shape
     (`tool_execution_start` / `tool_execution_end`) -- which is what the harness records -- and
-    relayed to the Knowledge channel exactly as `guards/pi_hooks.mjs` relays a `tool_result`,
-    on the socket the lane's own `_register_knowledge_hook` armed.
+    relayed to the Code Memory channel exactly as `guards/pi_hooks.mjs` relays a `tool_result`,
+    on the socket the lane's own `_register_code_memory_hook` armed.
     """
 
     def __init__(self, socket=None):
@@ -181,9 +181,9 @@ class _PiAttempt:
         payload = {"tool_name": kind, "tool_use_id": call_id, "tool_input": args,
                    "tool_response": {"content": text, "isError": False}}
         # No channel means the extension is not loaded at all, which is what a
-        # `knowledge=off` arm looks like on this lane: the call is written and relayed nowhere.
+        # `code_memory=off` arm looks like on this lane: the call is written and relayed nowhere.
         path = self.socket()
-        answer = knowledge_hook._request(payload, path) if path else ""
+        answer = code_memory_hook._request(payload, path) if path else ""
         self.calls.append((workspace, payload, answer))
         return answer
 
@@ -279,13 +279,13 @@ def _steps(*parts):
 
 # ---- the series ---------------------------------------------------------------------------
 def _economizer(cell, candidates, prompts=None):
-    """A `knowledge-only` series on the pi lane, with a canned proposer."""
+    """A `code-memory-only` series on the pi lane, with a canned proposer."""
     def call(prompt, model="agent"):
         if prompts is not None:
             prompts.append(prompt)
         return json.dumps({"extractors": [], "facts": candidates}), 7.0
 
-    cfg = EconomizerConfig(knowledge=KnowledgeConfig(enabled=True, propose_every=1))
+    cfg = EconomizerConfig(code_memory=CodeMemoryConfig(enabled=True, propose_every=1))
     return Economizer(cfg, agent="pi", repo="web-bench/calculator", results_root=str(cell),
                       fresh=True, runner=call)
 
@@ -296,11 +296,11 @@ def _run(runner, econ, task, tmp_path, steps, *, verdicts=(False, True), files=N
     task_id = task["instance_id"]
     runner.session_for = lambda project: _Evaluator(
         task_id, files if files is not None else {"src/math.js": CALC}, verdicts)
-    attempt = _PiAttempt(socket=lambda: runner._knowledge_socket)
+    attempt = _PiAttempt(socket=lambda: runner._code_memory_socket)
     runner._segment = attempt.segment(steps)
     run_dir = str(run_dir or (tmp_path / "runs" / task_id))
     kwargs = econ.run_kwargs(task)
-    row, saved = runner.run_task(task, arm="knowledge-only", injected="", exclude_tools=[],
+    row, saved = runner.run_task(task, arm="code-memory-only", injected="", exclude_tools=[],
                                  run_dir_path=run_dir, **kwargs)
     srow = {"resolved": row.get("resolved")}
     paid, reason = econ.after_task(task, row, saved, srow)
@@ -345,7 +345,7 @@ def test_each_attempt_keeps_its_own_native_transcript_beside_the_aggregated_one(
         # the attempt's own read is in it, proved against that tree
         found = reads(records(native, "pi"), header["cwd"], host="pi")
         assert [read["path"] for _pos, read in found] == ["src/math.js"]
-    attested = result["row"]["knowledge_attempts"]
+    attested = result["row"]["code_memory_attempts"]
     assert attested["executed"] == 2 and attested["attested"] is True
     assert [a["id"] for a in attested["attempts"]] == ["calculator-1#attempt1",
                                                       "calculator-1#attempt2"]
@@ -354,7 +354,7 @@ def test_each_attempt_keeps_its_own_native_transcript_beside_the_aggregated_one(
 
 
 def test_a_historical_arm_writes_no_attempt_transcript_and_still_releases_its_trees(tmp_path):
-    """`knowledge=off` keeps the historical artifacts and behaviour: one transcript, no
+    """`code_memory=off` keeps the historical artifacts and behaviour: one transcript, no
     conversion, no attestation, and the workspace deleted at the verdict."""
     runner = _runner(tmp_path)
     econ = Economizer(EconomizerConfig(), agent="pi", repo="web-bench/calculator",
@@ -362,27 +362,27 @@ def test_a_historical_arm_writes_no_attempt_transcript_and_still_releases_its_tr
     task = {"instance_id": "calculator-1", "repo": "web-bench/calculator"}
     runner.session_for = lambda project: _Evaluator(
         task["instance_id"], {"src/math.js": CALC}, (True,))
-    agent = _PiAttempt(socket=lambda: runner._knowledge_socket)
+    agent = _PiAttempt(socket=lambda: runner._code_memory_socket)
     runner._segment = agent.segment(_steps(_read("src/math.js")))
     run_dir = str(tmp_path / "runs" / "calculator-1")
     row, _saved = runner.run_task(task, arm="baseline", injected="", exclude_tools=[],
                                   run_dir_path=run_dir, **econ.run_kwargs(task))
     assert sorted(os.listdir(run_dir)) == ["agent_request_1.json", "run_config.json",
                                            "transcript.jsonl"]
-    assert "knowledge_attempts" not in row and "knowledge_after_tool_calls" not in row
+    assert "code_memory_attempts" not in row and "code_memory_after_tool_calls" not in row
 
 
 # ---- criterion 1: the attempt is attested, and a hook's cwd is never enough ---------------
 def test_a_call_bound_to_another_attempt_invalidates_the_measurement(tmp_path):
     """An event that reports a tree the active attempt does not own cannot be attributed to
-    any attempt: the task's Knowledge measurement is invalid, and the series stops with a
+    any attempt: the task's Code Memory measurement is invalid, and the series stops with a
     diagnostic that names both trees rather than grading a verdict nobody can attribute."""
     econ = _economizer(tmp_path / "cell", [])
     task = {"instance_id": "calculator-1", "repo": "web-bench/calculator"}
     runner = _runner(tmp_path)
     runner.session_for = lambda project: _Evaluator(task["instance_id"],
                                                     {"src/math.js": CALC}, (True,))
-    hook = econ.run_kwargs(task)["knowledge_after_tool"]
+    hook = econ.run_kwargs(task)["code_memory_after_tool"]
     run_dir = str(tmp_path / "runs" / "calculator-1")
 
     def segment(ws, prompt, transcript_fh, exclude_tools, max_turns, guard):
@@ -392,8 +392,8 @@ def test_a_call_bound_to_another_attempt_invalidates_the_measurement(tmp_path):
         return pi.parse_stream([])
 
     runner._segment = segment
-    with pytest.raises(wb.KnowledgeMeasurementInvalid) as e:
-        runner.run_task(task, arm="knowledge-only", injected="", exclude_tools=[],
+    with pytest.raises(wb.CodeMemoryMeasurementInvalid) as e:
+        runner.run_task(task, arm="code-memory-only", injected="", exclude_tools=[],
                         run_dir_path=run_dir, **econ.run_kwargs(task))
     assert "attempt 1" in str(e.value) and "ws-attempt1" in str(e.value)
     assert not (tmp_path / "runs" / "calculator-1" / "row.json").exists()
@@ -424,7 +424,7 @@ def test_an_attempt_context_binds_calls_and_refuses_a_neighbour_tree(tmp_path):
 
 # ---- criterion 4: one cited attested origin root, then the last executed attempt -----------
 def test_a_contract_is_validated_in_the_root_its_observation_was_read_in(tmp_path):
-    """Two attempts of one task are two trees. A Knowledge citing attempt 1's read is
+    """Two attempts of one task are two trees. A Code Memory citing attempt 1's read is
     admitted against ATTEMPT 1's tree even though the fold runs with attempt 2's as the final
     root, and one citing attempt 2's read is admitted against attempt 2's. Neither contract is
     re-attributed to the other root.
@@ -433,7 +433,7 @@ def test_a_contract_is_validated_in_the_root_its_observation_was_read_in(tmp_pat
     declaration is untouched by attempt 2's rewrite of `mul`), which is the SECOND control:
     a card the final tree no longer holds is refused instead
     (`test_a_card_the_final_tree_no_longer_holds_is_refused_at_admission`)."""
-    from tokeneconomizer.knowledge.proof import verify_proof
+    from tokeneconomizer.code_memory.proof import verify_proof
 
     cell = tmp_path / "cell"
     econ = _economizer(cell, [
@@ -448,11 +448,11 @@ def test_a_contract_is_validated_in_the_root_its_observation_was_read_in(tmp_pat
     runner = _runner(tmp_path, retry=2)
     result = _run(runner, econ, {"instance_id": "calculator-1", "repo": "web-bench/calculator"},
                   tmp_path, _replace_second(hint, second), verdicts=(False, False))
-    learned = result["srow"]["knowledge"]
+    learned = result["srow"]["code_memory"]
     assert learned["facts"] == 2, learned
     final_root = os.path.realpath(os.path.join(result["run_dir"], "ws-attempt2"))
     assert learned["workspace"] == final_root
-    facts = list(econ.knowledge.knowledge.facts.values())
+    facts = list(econ.code_memory.code_memory.facts.values())
     by_claim = {fact.claim: fact for fact in facts}
     first_origin = os.path.realpath(os.path.join(result["run_dir"], "ws-attempt1"))
     # The entry observed in attempt 1 keeps that tree as its origin, and proves in it.
@@ -484,16 +484,16 @@ def test_a_card_the_final_tree_no_longer_holds_is_refused_at_admission(tmp_path)
                   _replace_second(_steps(_write("src/math.js", first), _read("src/math.js")),
                                   rewritten),
                   verdicts=(False, False))
-    assert result["srow"]["knowledge"]["facts"] == 0
-    assert econ.knowledge.knowledge.rejected == {"not-in-final-root": 1}
-    assert not econ.knowledge.knowledge.facts
+    assert result["srow"]["code_memory"]["facts"] == 0
+    assert econ.code_memory.code_memory.rejected == {"not-in-final-root": 1}
+    assert not econ.code_memory.code_memory.facts
 
 
 @pytest.mark.parametrize("channel_installed", [True, False])
 def test_vibe_retries_fold_their_own_native_session(tmp_path, monkeypatch, channel_installed):
     from pathlib import Path
     from fixtures import unified_session
-    from tests.test_knowledge_vibe import read_result, read_session
+    from tests.test_code_memory_vibe import read_result, read_session
     from te_harness import vibe
 
     model = "deepseek-v4-1-flash-1017"
@@ -505,7 +505,7 @@ def test_vibe_retries_fold_their_own_native_session(tmp_path, monkeypatch, chann
     task = {"instance_id": "calculator-1", "repo": "web-bench/calculator"}
     evaluator = _Evaluator(task["instance_id"], {"source.py": "initial"}, (False, True))
     runner.session_for = lambda _project: evaluator
-    runner._register_knowledge_hook = lambda _home, _run, _channel: channel_installed
+    runner._register_code_memory_hook = lambda _home, _run, _channel: channel_installed
     runner._install_net_guard = lambda _home, _run: True
     runner._collect = lambda _workspace, _files, _project: ({}, [], [])
     exports = []
@@ -533,14 +533,14 @@ def test_vibe_retries_fold_their_own_native_session(tmp_path, monkeypatch, chann
         prompts.append(prompt)
         return '{"extractors": [], "facts": []}', 1.0
 
-    cfg = EconomizerConfig(knowledge=KnowledgeConfig(enabled=True, propose_every=1))
+    cfg = EconomizerConfig(code_memory=CodeMemoryConfig(enabled=True, propose_every=1))
     econ = Economizer(cfg, agent="vibe", repo=task["repo"], results_root=str(tmp_path / "cell"),
                       fresh=True, runner=propose)
     run_dir = tmp_path / "run"
-    kwargs = dict(arm="knowledge-only", run_dir_path=str(run_dir), injected="", exclude_tools=[],
+    kwargs = dict(arm="code-memory-only", run_dir_path=str(run_dir), injected="", exclude_tools=[],
                   **econ.run_kwargs(task))
     if not channel_installed:
-        with pytest.raises(wb.KnowledgeChannelNotArmed, match="Vibe|vibe"):
+        with pytest.raises(wb.CodeMemoryChannelNotArmed, match="Vibe|vibe"):
             runner.run_task(task, **kwargs)
         assert not exports
         return
@@ -550,12 +550,12 @@ def test_vibe_retries_fold_their_own_native_session(tmp_path, monkeypatch, chann
     assert all(answer["trajectory"] == str(run_dir / "transcript.jsonl")
                for answer in evaluator.answers)
     assert (run_dir / "transcript.jsonl").read_text()
-    attempts = row["knowledge_attempts"]["attempts"]
+    attempts = row["code_memory_attempts"]["attempts"]
     assert [Path(a["transcript"]).name for a in attempts] == [p.name for p in exports]
     assert [Path(a["transcript"]).parent.name for a in attempts] == [p.parent.name for p in exports]
     srow = {"resolved": True}
     econ.after_task(task, row, saved, srow)
-    units = [unit for session in econ.knowledge.knowledge.digest.sessions
+    units = [unit for session in econ.code_memory.code_memory.digest.sessions
              for unit in session["units"]]
     assert [unit["origin"] for unit in units] == [
         os.path.realpath(run_dir / "ws-attempt1"), os.path.realpath(run_dir / "ws-attempt2")]
@@ -571,7 +571,7 @@ def test_two_reads_of_the_same_path_in_two_trees_stay_two_observations(tmp_path)
     econ = _economizer(tmp_path / "cell", [])
     result = _run(_runner(tmp_path), econ, {"instance_id": "calculator-1", "repo": "web-bench/calculator"}, tmp_path,
                   _steps(_read("src/math.js")), verdicts=(False, False))
-    units = [unit for session in econ.knowledge.knowledge.digest.sessions
+    units = [unit for session in econ.code_memory.code_memory.digest.sessions
              for unit in session["units"]]
     assert len(units) == 2
     assert [unit.get("origin") for unit in units] == [
@@ -588,18 +588,18 @@ def test_a_task_whose_final_tree_is_gone_learns_nothing_and_says_why(tmp_path):
     task = {"instance_id": "calculator-1", "repo": "web-bench/calculator"}
     runner.session_for = lambda project: _Evaluator(task["instance_id"],
                                                     {"src/math.js": CALC}, (False, True))
-    runner._segment = _PiAttempt(socket=lambda: runner._knowledge_socket).segment(
+    runner._segment = _PiAttempt(socket=lambda: runner._code_memory_socket).segment(
         _steps(_read("src/math.js")))
     run_dir = str(tmp_path / "runs" / "calculator-1")
-    row, saved = runner.run_task(task, arm="knowledge-only", injected="", exclude_tools=[],
+    row, saved = runner.run_task(task, arm="code-memory-only", injected="", exclude_tools=[],
                                  run_dir_path=run_dir, **econ.run_kwargs(task))
     import shutil
     shutil.rmtree(os.path.join(saved, "ws-attempt2"))     # the last attempt's tree is lost
     srow = {"resolved": row.get("resolved")}
     paid, _reason = econ.after_task(task, row, saved, srow)
     assert paid == 0
-    assert srow["knowledge"]["facts"] == 0
-    assert srow["knowledge"]["skipped"].startswith("no-usable-final-root")
+    assert srow["code_memory"]["facts"] == 0
+    assert srow["code_memory"]["skipped"].startswith("no-usable-final-root")
 
 
 # ---- criterion 3: one fold per task, state frozen, allowance per conversation --------------
@@ -616,8 +616,8 @@ def test_the_state_is_frozen_between_attempts_and_the_cadence_moves_once_per_tas
     assert result["row"]["webbench_attempts"] == 2
     assert len(prompts) == 1, "the proposer must not run once per attempt"
     assert result["paid"] == 7.0
-    assert econ.knowledge.knowledge.now == 1
-    assert len(econ.knowledge.knowledge.digest.sessions) == 2, "one unit per attempt"
+    assert econ.code_memory.code_memory.now == 1
+    assert len(econ.code_memory.code_memory.digest.sessions) == 2, "one unit per attempt"
 
 
 def test_a_new_conversation_gets_its_own_allowance_within_one_task(tmp_path):
@@ -627,20 +627,20 @@ def test_a_new_conversation_gets_its_own_allowance_within_one_task(tmp_path):
     keeps the allowance it has already used."""
     cell = tmp_path / "cell"
     econ = _economizer(cell, [_candidate(_ref("calculator-1", 1), "add")])
-    # Task 1 teaches the Knowledge; task 2's two attempts both name the covered file.
+    # Task 1 teaches the Code Memory; task 2's two attempts both name the covered file.
     first = _run(_runner(tmp_path), econ, {"instance_id": "calculator-1", "repo": "web-bench/calculator"}, tmp_path,
                  _steps(_read("src/math.js")), verdicts=(True,))
-    assert first["srow"]["knowledge"]["facts"] == 1
+    assert first["srow"]["code_memory"]["facts"] == 1
 
     task = {"instance_id": "calculator-2", "repo": "web-bench/calculator"}
     runner = _runner(tmp_path)
     runner.session_for = lambda project: _Evaluator(task["instance_id"],
                                                     {"src/math.js": CALC}, (False, True))
-    attempt = _PiAttempt(socket=lambda: runner._knowledge_socket)
+    attempt = _PiAttempt(socket=lambda: runner._code_memory_socket)
     runner._segment = attempt.segment(
         _steps(_read("src/math.js"), _compact(), _read("src/math.js")))
     run_dir = str(tmp_path / "runs" / "calculator-2")
-    row, saved = runner.run_task(task, arm="knowledge-only", injected="", exclude_tools=[],
+    row, saved = runner.run_task(task, arm="code-memory-only", injected="", exclude_tools=[],
                                  run_dir_path=run_dir, **econ.run_kwargs(task))
     answers = [json.loads(a) for _ws, _p, a in attempt.calls]
     texts = [((a.get("hookSpecificOutput") or {}).get("additionalContext") or "")
@@ -661,13 +661,13 @@ def test_an_unreached_task_learns_nothing_and_does_not_move_the_cadence(tmp_path
     runner.session_for = lambda project: _Evaluator(task["instance_id"], {"src/math.js": CALC},
                                                     (True,))
     runner._stream_broken = True
-    row, saved = runner.run_task(task, arm="knowledge-only", injected="", exclude_tools=[],
+    row, saved = runner.run_task(task, arm="code-memory-only", injected="", exclude_tools=[],
                                  run_dir_path=str(tmp_path / "runs" / "calculator-1"),
                                  **econ.run_kwargs(task))
     srow = {}
     paid, _reason = econ.after_task(task, row, saved, srow)
-    assert paid == 0 and econ.knowledge.knowledge.now == 0
-    assert srow["knowledge"]["skipped"].startswith("no-executed-attempt")
+    assert paid == 0 and econ.code_memory.code_memory.now == 0
+    assert srow["code_memory"]["skipped"].startswith("no-executed-attempt")
 
 
 # ---- criterion 5: a missing capture is refused, never re-read -------------------------------
@@ -679,9 +679,9 @@ def test_a_partial_read_proves_only_through_its_own_capture(tmp_path):
     econ = _economizer(cell, [])
     result = _run(_runner(tmp_path), econ, {"instance_id": "calculator-1", "repo": "web-bench/calculator"},
                   tmp_path, _steps(_read("src/math.js", offset=5, limit=2)), verdicts=(True,))
-    attempts = result["row"]["knowledge_attempts"]["attempts"]
+    attempts = result["row"]["code_memory_attempts"]["attempts"]
     assert all(a["captures"] for a in attempts), "a pi attempt attests its capture store"
-    units = [unit for session in econ.knowledge.knowledge.digest.sessions
+    units = [unit for session in econ.code_memory.code_memory.digest.sessions
              for unit in session["units"]]
     assert len(units) == 1
     unit = units[0]
@@ -700,29 +700,29 @@ def test_a_read_without_its_capture_is_refused_and_never_re_read(tmp_path):
     task = {"instance_id": "calculator-1", "repo": "web-bench/calculator"}
     runner.session_for = lambda project: _Evaluator(task["instance_id"],
                                                     {"src/math.js": CALC}, (True,))
-    runner._segment = _PiAttempt(socket=lambda: runner._knowledge_socket).segment(
+    runner._segment = _PiAttempt(socket=lambda: runner._code_memory_socket).segment(
         _steps(_read("src/math.js", offset=5, limit=2)))
-    row, saved = runner.run_task(task, arm="knowledge-only", injected="", exclude_tools=[],
+    row, saved = runner.run_task(task, arm="code-memory-only", injected="", exclude_tools=[],
                                  run_dir_path=str(tmp_path / "runs" / "calculator-1"),
                                  **econ.run_kwargs(task))
     # The store is there; its index is empty, so the read has nothing to prove itself with.
-    for name in os.listdir(cell / "knowledge_captures"):
-        index = cell / "knowledge_captures" / name / "index.json"
+    for name in os.listdir(cell / "code_memory_captures"):
+        index = cell / "code_memory_captures" / name / "index.json"
         if index.is_file():
             index.write_text('{"captures": []}')
     srow = {"resolved": row.get("resolved")}
     econ.after_task(task, row, saved, srow)
-    units = [unit for session in econ.knowledge.knowledge.digest.sessions
+    units = [unit for session in econ.code_memory.code_memory.digest.sessions
              for unit in session["units"]]
     assert units == [], "a partial read without its capture proves nothing"
-    assert srow["knowledge"]["facts"] == 0
+    assert srow["code_memory"]["facts"] == 0
     # and the file itself was never turned into an observation
-    assert srow["knowledge"]["stale_facts"] == 0
+    assert srow["code_memory"]["stale_facts"] == 0
 
 
 def test_a_capture_store_the_wiring_lost_invalidates_the_task(tmp_path):
     """A capture directory that existed when the attempt was attested and is gone at the fold
-    was LOST by the wiring: the task's Knowledge measurement is invalid and says so, instead
+    was LOST by the wiring: the task's Code Memory measurement is invalid and says so, instead
     of folding reads that can no longer prove anything."""
     cell = tmp_path / "cell"
     econ = _economizer(cell, [])
@@ -730,20 +730,20 @@ def test_a_capture_store_the_wiring_lost_invalidates_the_task(tmp_path):
     task = {"instance_id": "calculator-1", "repo": "web-bench/calculator"}
     runner.session_for = lambda project: _Evaluator(task["instance_id"],
                                                     {"src/math.js": CALC}, (True,))
-    runner._segment = _PiAttempt(socket=lambda: runner._knowledge_socket).segment(
+    runner._segment = _PiAttempt(socket=lambda: runner._code_memory_socket).segment(
         _steps(_read("src/math.js", offset=1, limit=2)))
     run_dir = str(tmp_path / "runs" / "calculator-1")
-    row, saved = runner.run_task(task, arm="knowledge-only", injected="", exclude_tools=[],
+    row, saved = runner.run_task(task, arm="code-memory-only", injected="", exclude_tools=[],
                                  run_dir_path=run_dir, **econ.run_kwargs(task))
     import shutil
-    for name in os.listdir(cell / "knowledge_captures"):
-        if os.path.isdir(cell / "knowledge_captures" / name):
-            shutil.rmtree(cell / "knowledge_captures" / name)
+    for name in os.listdir(cell / "code_memory_captures"):
+        if os.path.isdir(cell / "code_memory_captures" / name):
+            shutil.rmtree(cell / "code_memory_captures" / name)
     srow = {"resolved": row.get("resolved")}
     paid, _reason = econ.after_task(task, row, saved, srow)
     assert paid == 0
-    assert srow["knowledge"]["skipped"].startswith("capture-lost")
-    assert srow["knowledge"]["facts"] == 0
+    assert srow["code_memory"]["skipped"].startswith("capture-lost")
+    assert srow["code_memory"]["facts"] == 0
 
 
 def test_a_file_modified_between_read_and_fold_makes_that_proof_stale(tmp_path):
@@ -757,14 +757,14 @@ def test_a_file_modified_between_read_and_fold_makes_that_proof_stale(tmp_path):
     result = _run(_runner(tmp_path), econ, {"instance_id": "calculator-1", "repo": "web-bench/calculator"},
                   tmp_path, _steps(_read("src/math.js"), _write("src/math.js", MUL)),
                   verdicts=(True,))
-    assert result["srow"]["knowledge"]["facts"] == 0
+    assert result["srow"]["code_memory"]["facts"] == 0
     assert result["paid"] == 7.0, "the proposer still ticked: a refusal is not a free task"
     # Nothing was invented and nothing was thrown away: the digest kept the observation, the
     # contract simply does not hold against the tree it would be delivered in.
-    units = [unit for session in econ.knowledge.knowledge.digest.sessions
+    units = [unit for session in econ.code_memory.code_memory.digest.sessions
              for unit in session["units"]]
     assert len(units) == 1 and units[0]["path"] == "src/math.js"
-    assert not econ.knowledge.knowledge.facts
+    assert not econ.code_memory.code_memory.facts
 
 
 def test_a_multi_source_contract_holds_in_one_cited_root_and_never_across_two(tmp_path):
@@ -789,12 +789,12 @@ def test_a_multi_source_contract_holds_in_one_cited_root_and_never_across_two(tm
     result = _run(runner, econ, {"instance_id": "calculator-1", "repo": "web-bench/calculator"},
                   tmp_path,
                   _two_attempts(steps), verdicts=(False, False))
-    claims = sorted(fact.claim for fact in econ.knowledge.knowledge.facts.values())
+    claims = sorted(fact.claim for fact in econ.code_memory.code_memory.facts.values())
     assert claims == ["mul is used by scale"], claims
-    both = econ.knowledge.knowledge.facts
+    both = econ.code_memory.code_memory.facts
     (admitted,) = list(both.values())
     assert [proof["path"] for proof in admitted.spec["proof"]] == ["src/math.js", "src/util.js"]
-    assert econ.knowledge.knowledge.rejected == {"stale-proof": 1}
+    assert econ.code_memory.code_memory.rejected == {"stale-proof": 1}
 
 
 def test_a_gitless_workspace_under_a_parent_checkout_is_attested_not_inferred(tmp_path):
@@ -802,22 +802,22 @@ def test_a_gitless_workspace_under_a_parent_checkout_is_attested_not_inferred(tm
     the attempt's own tree has no `.git` at all: the attestation is what says which tree a read
     happened in, so a `.git` ABOVE the workspace changes nothing -- and a `.git` BELOW it (a
     nested checkout) is another repository's code, not this attempt's evidence."""
-    cell = tmp_path / "git-parent" / "results" / "knowledge-only" / "calculator_s0"
+    cell = tmp_path / "git-parent" / "results" / "code-memory-only" / "calculator_s0"
     (tmp_path / "git-parent" / ".git").mkdir(parents=True)
     econ = _economizer(cell, [_candidate(_ref("calculator-1", 1), "add")])
     result = _run(_runner(tmp_path), econ, {"instance_id": "calculator-1", "repo": "web-bench/calculator"},
                   tmp_path, _steps(_read("src/math.js")), verdicts=(True,))
     assert not os.path.exists(os.path.join(result["run_dir"], "ws-attempt1", ".git"))
-    units = [unit for session in econ.knowledge.knowledge.digest.sessions
+    units = [unit for session in econ.code_memory.code_memory.digest.sessions
              for unit in session["units"]]
     assert [unit["path"] for unit in units] == ["src/math.js"]
-    assert result["srow"]["knowledge"]["facts"] == 1
+    assert result["srow"]["code_memory"]["facts"] == 1
 
     nested = os.path.join(result["run_dir"], "ws-attempt1", "vendor")
     os.makedirs(os.path.join(nested, ".git"))
     with open(os.path.join(nested, "lib.js"), "w", encoding="utf-8") as fh:
         fh.write("export const x = 1;\n")
-    ctx = econ.knowledge.attempts
+    ctx = econ.code_memory.attempts
     assert ctx.root_of(os.path.join(result["run_dir"], "ws-attempt1", "src", "math.js"))
     assert ctx.root_of(os.path.join(nested, "lib.js")) is None
 
@@ -843,10 +843,10 @@ def test_an_external_read_or_an_outgoing_symlink_is_not_evidence(tmp_path):
 
     result = _run(_runner(tmp_path), econ, {"instance_id": "calculator-1", "repo": "web-bench/calculator"}, tmp_path,
                   steps, verdicts=(True,))
-    paths = [unit["path"] for session in econ.knowledge.knowledge.digest.sessions
+    paths = [unit["path"] for session in econ.code_memory.code_memory.digest.sessions
              for unit in session["units"]]
     assert paths == ["src/mine.js"], paths
-    assert result["srow"]["knowledge"]["facts"] == 0
+    assert result["srow"]["code_memory"]["facts"] == 0
 
 
 def test_a_read_of_a_neighbour_attempts_tree_is_not_this_attempts_evidence(tmp_path):
@@ -859,7 +859,7 @@ def test_a_read_of_a_neighbour_attempts_tree_is_not_this_attempts_evidence(tmp_p
     task = {"instance_id": "calculator-1", "repo": "web-bench/calculator"}
     runner.session_for = lambda project: _Evaluator(task["instance_id"],
                                                     {"src/math.js": CALC}, (True,))
-    attempt = _PiAttempt(socket=lambda: runner._knowledge_socket)
+    attempt = _PiAttempt(socket=lambda: runner._code_memory_socket)
 
     def segment(ws, prompt, transcript_fh, exclude_tools, max_turns, guard):
         sibling = os.path.join(os.path.dirname(ws), "ws-attempt2", "src", "math.js")
@@ -872,35 +872,35 @@ def test_a_read_of_a_neighbour_attempts_tree_is_not_this_attempts_evidence(tmp_p
         return pi.parse_stream([])
 
     runner._segment = segment
-    row, saved = runner.run_task(task, arm="knowledge-only", injected="", exclude_tools=[],
+    row, saved = runner.run_task(task, arm="code-memory-only", injected="", exclude_tools=[],
                                  run_dir_path=str(tmp_path / "runs" / "calculator-1"),
                                  **econ.run_kwargs(task))
     srow = {"resolved": row.get("resolved")}
     econ.after_task(task, row, saved, srow)
-    units = [unit for session in econ.knowledge.knowledge.digest.sessions
+    units = [unit for session in econ.code_memory.code_memory.digest.sessions
              for unit in session["units"]]
     assert units == [], "the sibling attempt's tree is not this attempt's evidence"
-    assert srow["knowledge"]["facts"] == 0
+    assert srow["code_memory"]["facts"] == 0
 
 
 def test_two_projects_of_one_monorepo_are_two_isolated_series(tmp_path):
     """A series is project x agent/model x arm x seed, and Web-Bench's projects of one monorepo
     are separate streams with separate cells. What one learned the other is never given, and
     the two stocks are two files: nothing about a checkout path joins them."""
-    learned_in = _economizer(tmp_path / "results" / "knowledge-only" / "calculator_s0",
+    learned_in = _economizer(tmp_path / "results" / "code-memory-only" / "calculator_s0",
                              [_candidate(_ref("calculator-1", 1), "add")])
     _run(_runner(tmp_path), learned_in,
          {"instance_id": "calculator-1", "repo": "web-bench/calculator"},
          tmp_path, _steps(_read("src/math.js")), verdicts=(True,))
-    assert list((tmp_path / "results" / "knowledge-only" / "calculator_s0"
-                 / "knowledge_state").glob("*.json"))
+    assert list((tmp_path / "results" / "code-memory-only" / "calculator_s0"
+                 / "code_memory_state").glob("*.json"))
 
-    other_cell = tmp_path / "results" / "knowledge-only" / "blog_s0"
+    other_cell = tmp_path / "results" / "code-memory-only" / "blog_s0"
     other = _economizer(other_cell, [])
     hook = other.run_kwargs({"instance_id": "blog-1", "repo": "web-bench/blog"})[
-        "knowledge_after_tool"]
+        "code_memory_after_tool"]
     assert hook("read", {"path": "src/math.js"}, CALC) == "", "another project sees nothing"
-    assert not list((other_cell / "knowledge_state").glob("*.json"))
+    assert not list((other_cell / "code_memory_state").glob("*.json"))
 
 
 def test_the_digest_the_paid_proposer_reads_carries_no_answer_side_and_no_external_file(tmp_path):
@@ -931,7 +931,7 @@ def test_the_digest_the_paid_proposer_reads_carries_no_answer_side_and_no_extern
 
 # ---- criterion 7: the workspaces stay until the fold, then go ------------------------------
 def test_attempt_workspaces_are_held_until_the_fold_and_released_afterwards(tmp_path):
-    """A Knowledge fold verifies proofs against the tree a read happened in, so the trees must
+    """A Code Memory fold verifies proofs against the tree a read happened in, so the trees must
     survive the verdict -- and must not survive the benchmark. The next task's start releases
     the previous task's, and `end_stream` releases the last one."""
     econ = _economizer(tmp_path / "cell", [])
@@ -940,7 +940,7 @@ def test_attempt_workspaces_are_held_until_the_fold_and_released_afterwards(tmp_
                  tmp_path, _steps(_read("src/math.js")), verdicts=(True,))
     held = [os.path.join(first["run_dir"], "ws-attempt1")]
     assert all(os.path.isdir(path) for path in held), "the fold still needs them"
-    assert first["row"]["knowledge_workspace"] == os.path.realpath(held[0])
+    assert first["row"]["code_memory_workspace"] == os.path.realpath(held[0])
     _run(runner, econ, {"instance_id": "calculator-2", "repo": "web-bench/calculator"}, tmp_path,
          _steps(_read("src/math.js")), verdicts=(True,))
     assert not any(os.path.isdir(path) for path in held), "released once folded"
@@ -964,7 +964,7 @@ def test_an_operator_asking_to_keep_the_workspaces_keeps_them(tmp_path):
 
 # ---- helpers -------------------------------------------------------------------------------
 def _candidate_multi(refs, *, ident, claim, symbols):
-    """A Knowledge whose mechanism spans several sources, each cited by ref.
+    """A Code Memory whose mechanism spans several sources, each cited by ref.
 
     `symbols` pairs each ref, in order, with the declaration it is about: a complete read proves
     its declarations, so a source naming none is refused `symbol-needed`.
@@ -1007,12 +1007,12 @@ def test_a_call_no_attested_tree_answers_to_says_so_on_the_row(tmp_path):
 
     Answering `{}` and nothing else is what let a measured arm report 78 hook calls, one
     injectable entry and zero delivered characters with no reason anywhere on the row: silence
-    there reads exactly like "no Knowledge covers this call", which is a finding, not a fault.
+    there reads exactly like "no Code Memory covers this call", which is a finding, not a fault.
     """
     from te_bench.arms import ARMS
-    from te_bench.knowledge_stage import KnowledgeStage
+    from te_bench.code_memory_stage import CodeMemoryStage
 
-    stage = KnowledgeStage(ARMS["knowledge-only"].cfg().knowledge, "django/django",
+    stage = CodeMemoryStage(ARMS["code-memory-only"].cfg().code_memory, "django/django",
                            str(tmp_path / "cell"), fresh=True, runner=None,
                            optimizer_model="agent", agent="vibe")
     assert stage.after_tool("bash", {"command": "cat nope.py"}, "", workspace="/nowhere",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prove the container Knowledge relay end to end, without paying for a task.
+"""Prove the container Code Memory relay end to end, without paying for a task.
 
 `te_harness.swebench` runs the agent inside the task container, so the relay that answers a
 `PostToolUse` call has to cross a process boundary the unix socket cannot cross: a unix socket
@@ -16,17 +16,17 @@ WHAT THIS PROVES -- and each step is a separate failure that a row would otherwi
   4. the entry lands in the file THIS CLI reads, under the key it spells;
   5. the REGISTERED command, read back from that file, reaches the driver from inside the
      container -- `POST /testbed/...` is answered, not `{}`;
-  6. the REAL stage resolves that container path to the attested root: `stage.knowledge.workspace`
+  6. the REAL stage resolves that container path to the attested root: `stage.code_memory.workspace`
      ends up on the exported tree, which is the difference between "armed" and "delivering".
-     The Knowledge BLOCK this probe returns is a stand-in (`BLOCK`): the probe seeds no
-     Knowledge, so what is real here is the stage's root resolution and the wire, not a card.
+     The Code Memory BLOCK this probe returns is a stand-in (`BLOCK`): the probe seeds no
+     Code Memory, so what is real here is the stage's root resolution and the wire, not a card.
 
 WHAT IT DOES NOT PROVE: that Claude Code invokes the hook. That rests on the settings file, the
 key and the entry shape, and only a live agent turn settles it.
 
 Usage:
-    python3 experiments/scripts/knowledge_docker_probe.py
-    python3 experiments/scripts/knowledge_docker_probe.py --image swebench/sweb.eval.x86_64.psf_1776_requests-1142:latest
+    python3 experiments/scripts/code_memory_docker_probe.py
+    python3 experiments/scripts/code_memory_docker_probe.py --image swebench/sweb.eval.x86_64.psf_1776_requests-1142:latest
 """
 import argparse
 import json
@@ -43,7 +43,7 @@ for path in (REPO, os.path.join(REPO, "experiments")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-BLOCK = "# Knowledge from earlier sessions\n- concat() joins the arrays it is given\n"
+BLOCK = "# Code Memory from earlier sessions\n- concat() joins the arrays it is given\n"
 
 
 def _run(cmd, timeout=300, check=True):
@@ -64,7 +64,7 @@ class _Probe:
     """The real stage's root resolution, plus a stand-in block so the wire can be seen.
 
     `stage.after_tool` runs FIRST and unmodified: with an empty stock it answers "", and the
-    only thing it leaves behind is `stage.knowledge.workspace` -- which is exactly the fact
+    only thing it leaves behind is `stage.code_memory.workspace` -- which is exactly the fact
     under test. The block then stands in for a card this probe does not have, so that a
     non-empty answer can be observed crossing the container boundary.
     """
@@ -107,7 +107,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     from te_bench.arms import ARMS
-    from te_bench.knowledge_stage import KnowledgeStage
+    from te_bench.code_memory_stage import CodeMemoryStage
     from te_harness import swebench
 
     # A runner without construction: `__init__` probes an installed CLI, credentials and an
@@ -116,9 +116,9 @@ def main(argv=None):
     runner.agent = "claude"
     runner.comparative_protocol = "historical-no-plugin"
 
-    name = f"te-knowledge-probe-{uuid.uuid4().hex[:8]}"
-    run_dir = tempfile.mkdtemp(prefix="te-knowledge-probe-")
-    stage = KnowledgeStage(ARMS["knowledge-only"].cfg().knowledge, "probe", run_dir,
+    name = f"te-code-memory-probe-{uuid.uuid4().hex[:8]}"
+    run_dir = tempfile.mkdtemp(prefix="te-code-memory-probe-")
+    stage = CodeMemoryStage(ARMS["code-memory-only"].cfg().code_memory, "probe", run_dir,
                            fresh=True, runner=None, agent="claude")
     probe = _Probe(stage)
 
@@ -133,17 +133,17 @@ def main(argv=None):
               "mkdir -p /testbed && printf 'def concat(arrays):\\n    ...\\n' > /testbed/concat.py"])
 
         print("[2/6] copying the hook in, exporting the tree, registering the entry, probing")
-        channel, installed = runner._open_knowledge_channel(name, probe, run_dir, "probe-task")
+        channel, installed = runner._open_code_memory_channel(name, probe, run_dir, "probe-task")
         if not installed:
             raise SystemExit("FAIL: the relay was not armed (the lane would have refused)")
-        root = os.path.join(run_dir, runner.KNOWLEDGE_TREE)
+        root = os.path.join(run_dir, runner.CODE_MEMORY_TREE)
         print(f"[3/6] the registered command answered the probe on port {channel.port}; "
               f"tree at {root}")
         if not os.path.isfile(os.path.join(root, "concat.py")):
             raise SystemExit(f"FAIL: the exported tree has no concat.py: {os.listdir(root)}")
 
         print("[4/6] reading the REGISTERED command back out of the agent's settings file")
-        argv_hook = _registered_command(name, runner.knowledge_settings_path(name))
+        argv_hook = _registered_command(name, runner.code_memory_settings_path(name))
         print(f"      {argv_hook}")
 
         print("[5/6] a real PostToolUse payload, sent from inside the container")
@@ -157,7 +157,7 @@ def main(argv=None):
                              f"chars={channel.chars} block={len(BLOCK)}")
 
         print("[6/6] the stage resolved /testbed to the attested root")
-        resolved = stage.knowledge.workspace
+        resolved = stage.code_memory.workspace
         if resolved != os.path.realpath(root):
             raise SystemExit(f"FAIL: the stage resolved {resolved!r}, not the attested root "
                              f"{os.path.realpath(root)!r} -- a container path would deliver "

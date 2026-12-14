@@ -1,11 +1,11 @@
-"""One attempt of a benchmark task, as the harness attests it to Knowledge.
+"""One attempt of a benchmark task, as the harness attests it to Code Memory.
 
 A Web-Bench workspace is a materialization of ONE attempt in a cumulative project series: a
 plain directory (`ws-attempt<N>`) that the evaluator's file map is written into, with no Git
 metadata at all (`te_harness.webbench`). Two attempts of one task are therefore two physical
 roots, and the same relative path in each is a different file -- the case the shared
 primitives already know how to keep apart once something tells them which root a read came
-from (`tokeneconomizer.knowledge.provenance.Scope`).
+from (`tokeneconomizer.code_memory.provenance.Scope`).
 
 Nothing about that can be derived from the directory's name, from a remote, or from the
 working directory a hook reports: the driver that materializes the attempt is the only
@@ -15,7 +15,7 @@ its own id, the real path of the tree its reads happened in, its own native tran
 -- on the host whose partial reads need one -- the store its read-time captures go to.
 
 `AttemptContext` holds the attempts of ONE task, in the order they ran, and answers the two
-questions the Knowledge stage asks:
+questions the Code Memory stage asks:
 
   * which attempt a hook call belongs to -- the ACTIVE one, cross-checked against the path
     the call itself reports, which is never enough on its own (`bound_to`);
@@ -23,14 +23,14 @@ questions the Knowledge stage asks:
     (`root_of`), so an observation is proved against the tree it was read in.
 
 What is deliberately absent: a repository identity, a remote, a proof, a Git repository. The
-attestation says which tree an observation came from; every Knowledge contract is still
+attestation says which tree an observation came from; every Code Memory contract is still
 verified by the existing rules at admission and at delivery
-(`tokeneconomizer.knowledge.proof`).
+(`tokeneconomizer.code_memory.proof`).
 """
 import os
 from pathlib import Path
 
-from tokeneconomizer.knowledge.provenance import Scope
+from tokeneconomizer.code_memory.provenance import Scope
 
 
 class Attempt:
@@ -87,7 +87,7 @@ class AttemptContext:
         self.attempts.append(attempt)
         return attempt
 
-    # ---- what the Knowledge stage asks -----------------------------------------------------
+    # ---- what the Code Memory stage asks -----------------------------------------------------
     @property
     def attested(self):
         """Whether this task's series attests its attempts at all (`False` for a runner that
@@ -103,7 +103,7 @@ class AttemptContext:
         """The attempt a hook call belongs to, and whether the call's own path agrees.
 
         Returns `(attempt, reason)`: `reason` is `None` when the binding holds -- no active
-        attempt yet is a wiring error, not an absence of applicable Knowledge -- else a
+        attempt yet is a wiring error, not an absence of applicable Code Memory -- else a
         diagnostic naming what was reported. `reported` is the `cwd` a call carries, when it
         carries one: a call made in another attempt's tree, or outside every attested one, is
         an event of another attempt and invalidates the measurement. A host whose payload

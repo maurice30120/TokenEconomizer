@@ -2,7 +2,7 @@
 """The paired warm-stock evaluation driver (ticket #106, risk 2 of #107).
 
 One invocation runs ONE task/seed pair: the same prepared starting tree for two arms --
-A = `baseline` (no injection) and B = `knowledge-only` in warm mode (stock restored from
+A = `baseline` (no injection) and B = `code-memory-only` in warm mode (stock restored from
 the frozen snapshot, learning frozen, delivery active) -- in the order `--order` names
 (alternate AB / BA across repetitions; seeds 0/1/2 repeat the pair).
 
@@ -24,7 +24,7 @@ content map is checked against the arm copy and recorded in `seed_attestation.js
 a divergent seed blocks the launch. The shadow is removed when the run closes (kept with
 `TE_KEEP_WORKSPACES=1`); the original project is never modified. Arm B additionally gets
 `--warm-stock`, so its rows carry the protocol identity `warm-stock-v1` and its results
-land under `knowledge-only--warm-stock-v1/`; arm A gets `--protocol-tag warm-stock-v1`
+land under `code-memory-only--warm-stock-v1/`; arm A gets `--protocol-tag warm-stock-v1`
 and lands under `baseline--warm-stock-v1/`, so NEITHER arm is filed under a cold-named
 directory.
 
@@ -61,10 +61,10 @@ from te_bench.warm_stock import (PairLaunchError, PROTOCOL,  # noqa: E402,F401
 
 DRIVER = os.path.join(_EXPERIMENTS, "scripts", "run_experiment.py")
 
-# The two arms of the pair, in label order: A is the no-injection baseline, B is Knowledge
+# The two arms of the pair, in label order: A is the no-injection baseline, B is Code Memory
 # alone in warm mode. Everything else (prompts, model, tools, budgets, grader, versions)
 # is identical because both arms go through the same driver with the same arguments.
-PAIR_ARMS = (("A", "baseline", False), ("B", "knowledge-only", True))
+PAIR_ARMS = (("A", "baseline", False), ("B", "code-memory-only", True))
 
 
 def _load_stock_state(stock_source):

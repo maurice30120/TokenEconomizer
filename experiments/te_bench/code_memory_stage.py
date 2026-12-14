@@ -1,16 +1,16 @@
-"""Knowledge on a benchmark stream: the real cycle, delivered after a tool call.
+"""Code Memory on a benchmark stream: the real cycle, delivered after a tool call.
 
-This is the harness side of `tokeneconomizer/knowledge/`, not a second Knowledge. It drives
+This is the harness side of `tokeneconomizer/code_memory/`, not a second Code Memory. It drives
 the same objects the plugin's fold and PostToolUse hook drive:
 
-  * the SAME state (`knowledge.stage.Knowledge`, keyed as the plugin keys it) -- so a
-    Knowledge admitted here is admitted by the real engine, proofs built and verified by
+  * the SAME state (`code_memory.stage.CodeMemory`, keyed as the plugin keys it) -- so a
+    Code Memory admitted here is admitted by the real engine, proofs built and verified by
     `proof.verify_proof` and refused when they do not hold;
-  * the SAME mention detection (`knowledge.mentions.named_files`) and the SAME selection
-    (`Knowledge.selection`);
+  * the SAME mention detection (`code_memory.mentions.named_files`) and the SAME selection
+    (`CodeMemory.selection`);
   * the SAME proposer cadence and paid-call accounting (`distiller.opt_tokens`);
-  * the SAME read-time captures (`knowledge.capture`), and the SAME digest absorption
-    (`Knowledge.absorb`) split from the native fold that ticks the proposer (`Knowledge.update`).
+  * the SAME read-time captures (`code_memory.capture`), and the SAME digest absorption
+    (`CodeMemory.absorb`) split from the native fold that ticks the proposer (`CodeMemory.update`).
 
 What the harness adds is only where each step gets its inputs:
 
@@ -25,11 +25,11 @@ What the harness adds is only where each step gets its inputs:
   * a task is folded ONCE, chronologically, from its attempts: one digest unit per attempt,
     absorbed against that attempt's own root, then ONE native fold that advances the cadence
     and runs the proposer once. Learned state therefore does not move between the attempts of
-    a task, and each attempt -- a new conversation -- gets the whole Knowledge allowance of
+    a task, and each attempt -- a new conversation -- gets the whole Code Memory allowance of
     one, as the plugin's own hook resets it per conversation, not per task.
   * the final root is the LAST attempt actually executed. A task whose final root is gone, or
     whose captures the wiring lost, is NOT learned from and says why: a wrong or silent
-    fallback to an earlier attempt would file a Knowledge about code the agent never saw.
+    fallback to an earlier attempt would file a Code Memory about code the agent never saw.
   * a series is repository/project x agent/model x arm x seed. The state root is the cell the
     driver hands the facade (`<results>/<arm>/<repo>_s<seed>/`), so two arms or two seeds
     cannot see each other, and a series starts empty (`fresh`). The state file's own key is
@@ -38,20 +38,20 @@ What the harness adds is only where each step gets its inputs:
 Nothing here learns from a task the series has not run: the fold reads the transcripts of the
 attempts that just ran, and reference patches are never read at all.
 
-In a COMBINED arm (`knowledge-microskills`, ticket #74) this stage shares the product's one
+In a COMBINED arm (`code-memory-microskills`, ticket #74) this stage shares the product's one
 proposer with micro-skills: `BenchmarkSharedProposer` wraps
-`tokeneconomizer.knowledge.fold.SharedProposer`, the stage makes no paid call of its own, and
+`tokeneconomizer.code_memory.fold.SharedProposer`, the stage makes no paid call of its own, and
 the micro-skills fold's single call proposes both kinds. Its `ledger` states what each task's
 cycle proposed, admitted, refused and delivered -- per task, and for the series -- so a report
 never has to sum a running total.
 """
 import os
 
-from tokeneconomizer.knowledge import capture as _capture
-from tokeneconomizer.knowledge import mentions
-from tokeneconomizer.knowledge.fold import KNOWLEDGE_HOSTS, SharedProposer
-from tokeneconomizer.knowledge.provenance import Scope
-from tokeneconomizer.knowledge.stage import (KNOWLEDGE_HEADER, Knowledge, knowledge_tokens,
+from tokeneconomizer.code_memory import capture as _capture
+from tokeneconomizer.code_memory import mentions
+from tokeneconomizer.code_memory.fold import CODE_MEMORY_HOSTS, SharedProposer
+from tokeneconomizer.code_memory.provenance import Scope
+from tokeneconomizer.code_memory.stage import (CODE_MEMORY_HEADER, CodeMemory, code_memory_tokens,
                                              workspace_id)
 from tokeneconomizer.microskills import distiller as _distiller, GENERIC
 from tokeneconomizer.plugin.store import Store
@@ -67,9 +67,9 @@ from .attempt_context import AttemptContext
 # own text makes no claims of effect; the package offers only the `header` seam that a caller
 # NAMES, so this variant is dead outside the frozen-stock A/B and goes away with one commit.
 TRUST_HEADER = (
-    "# Knowledge from earlier sessions\n"
-    "The source contracts backing this Knowledge were revalidated against this checkout "
-    "before delivery. Use relevant Knowledge to avoid repeating exploration of the covered "
+    "# Code Memory from earlier sessions\n"
+    "The source contracts backing this Code Memory were revalidated against this checkout "
+    "before delivery. Use relevant Code Memory to avoid repeating exploration of the covered "
     "mechanism. Read code for details it omits, contradictions, or after relevant changes."
 )
 
@@ -78,7 +78,7 @@ class BenchmarkSharedProposer(SharedProposer):
     """The product's ONE proposer, as a benchmark series observes it (ticket #74).
 
     The call, the two contexts, the independent caps, admission and the error handling are all
-    `tokeneconomizer.knowledge.fold.SharedProposer`'s -- this class adds nothing to them. It
+    `tokeneconomizer.code_memory.fold.SharedProposer`'s -- this class adds nothing to them. It
     adds what a benchmark ROW needs and the plugin does not, because the plugin's fold is one
     session and the harness's row is one task:
 
@@ -91,7 +91,7 @@ class BenchmarkSharedProposer(SharedProposer):
         never re-derived here, so the shared tick cannot be counted twice.
     """
 
-    engine = "knowledge.fold.SharedProposer"
+    engine = "code_memory.fold.SharedProposer"
     charged_to = "optimizer_tokens"
 
     def __init__(self):
@@ -108,7 +108,7 @@ class BenchmarkSharedProposer(SharedProposer):
     def propose(self, native):
         """One tick: the product's own call, and whether it happened.
 
-        `False` means the product declined to use the shared path (no Knowledge stage to
+        `False` means the product declined to use the shared path (no Code Memory stage to
         propose on, or no retained observation yet): the micro-skills proposer then runs its
         own call, which is one call for the tick either way.
         """
@@ -144,12 +144,12 @@ class BenchmarkSharedProposer(SharedProposer):
 
 
 class HarnessCall:
-    """One executed tool call, in the shape Knowledge's mention detection reads.
+    """One executed tool call, in the shape Code Memory's mention detection reads.
 
     Detection asks a host adapter for `(name, args, result text, exit code)`. A runner
     already holds that from its transcript reader (`trace.load_trajectory` yields
     `(name, args, output, ok)`), so this is the two-way bridge and the matching rules stay
-    in `knowledge/mentions.py`, where the plugin's live path also gets them.
+    in `code_memory/mentions.py`, where the plugin's live path also gets them.
     """
 
     def __init__(self, tool, args, output, ok=True):
@@ -171,7 +171,7 @@ class HarnessCall:
                 1 if failed else 0)
 
 
-class KnowledgeHook:
+class CodeMemoryHook:
     """The hook one task's runner calls after each executed tool call, plus its attestation.
 
     Callable exactly as before -- `hook(tool, args, output, *, workspace, ok)` answers with the
@@ -184,7 +184,7 @@ class KnowledgeHook:
         is active, in which tree, and where its own transcript is (ADR 0005);
       * `record_capture(payload)`, called by the channel at the instant a call returns: the
         bytes a host's measured read returned are pinned while they are still the bytes it
-        returned (`knowledge.capture.captures` names the hosts, never a list here);
+        returned (`code_memory.capture.captures` names the hosts, never a list here);
       * `invalid`, the reason this task's measurement cannot be attributed, and
         `attempts_row()`, the attestation as the row carries it.
 
@@ -216,17 +216,17 @@ class KnowledgeHook:
         return self.stage.attempts.row()
 
 
-class KnowledgeStage(Stage):
-    """Knowledge around one task of a stream: inject while it runs, fold it after."""
+class CodeMemoryStage(Stage):
+    """Code Memory around one task of a stream: inject while it runs, fold it after."""
 
-    name = "knowledge"
+    name = "code_memory"
 
     def __init__(self, cfg, repo, results_root, fresh, runner=None, optimizer_model="agent",
                  agent=None, shared=None, frozen=False, delivery_header=None):
         """`results_root` is the series' cell (see the module docstring) and `agent` the
         host whose transcript schema the fold reads. `runner` supplies the paid proposer
-        call; Knowledge on a host with no verified delivery channel is refused rather than
-        run, because its rows would look like a Knowledge result with no injection in it.
+        call; Code Memory on a host with no verified delivery channel is refused rather than
+        run, because its rows would look like a Code Memory result with no injection in it.
 
         `shared` is the ONE proposer a combined arm shares with micro-skills (ticket #74).
         Given one, this stage makes NO paid call of its own: it folds, publishes its stock to
@@ -239,15 +239,15 @@ class KnowledgeStage(Stage):
         default False is the historical learning behaviour, unchanged.
 
         `delivery_header` is the text the delivered block opens with. `None` -- the default --
-        is the product's own (`knowledge.stage.KNOWLEDGE_HEADER`), and the one other value
+        is the product's own (`code_memory.stage.CODE_MEMORY_HEADER`), and the one other value
         anything passes is ticket #115's variant, which only the warm-stock A/B's variant arm
         names. An argument of the arm, never a setting.
         """
-        if agent not in KNOWLEDGE_HOSTS:
+        if agent not in CODE_MEMORY_HOSTS:
             raise RuntimeError(
-                f"Knowledge is documented for {', '.join(KNOWLEDGE_HOSTS)}, not {agent!r}: "
+                f"Code Memory is documented for {', '.join(CODE_MEMORY_HOSTS)}, not {agent!r}: "
                 f"this host has no delivery channel the plugin verifies, so an arm on it "
-                f"would be filed as a Knowledge result with nothing injected")
+                f"would be filed as a Code Memory result with nothing injected")
         self.cfg = cfg
         self.repo = repo
         self.results_root = results_root
@@ -255,20 +255,20 @@ class KnowledgeStage(Stage):
         self.series = workspace_id(repo, results_root)
         self.shared = shared
         self.frozen = bool(frozen)
-        self.delivery_header = delivery_header or KNOWLEDGE_HEADER
+        self.delivery_header = delivery_header or CODE_MEMORY_HEADER
         if shared is not None:
             runner = None           # the shared tick pays for both, once
-        self.knowledge = (
-            Knowledge(self.series, runner=runner, model=optimizer_model, vocab=GENERIC) if fresh
-            else Knowledge.load(self.series, results_root, runner=runner,
+        self.code_memory = (
+            CodeMemory(self.series, runner=runner, model=optimizer_model, vocab=GENERIC) if fresh
+            else CodeMemory.load(self.series, results_root, runner=runner,
                                 model=optimizer_model, vocab=GENERIC))
-        self.knowledge.host = agent
+        self.code_memory.host = agent
         self.workspace = None       # the revision this task's proofs are verified against
         self._given = []            # the cards this conversation was given
         self._tokens = 0            # the allowance they used
         self.injected = 0           # cards delivered over the series
         self.injected_tokens = 0     # context tokens those cards cost, over the series
-        self.calls = 0              # tool calls that named something Knowledge covers
+        self.calls = 0              # tool calls that named something Code Memory covers
         # The learning ledger (ticket #74): what each task's fold proposed, admitted and
         # refused, and what its calls were given. `series` is the closed total of the tasks
         # BEFORE the current one; the current task is measured against `_task`, a snapshot
@@ -286,7 +286,7 @@ class KnowledgeStage(Stage):
         # Read-time captures belong to the series, beside its state, exactly as the plugin
         # keeps them beside its own: one store, one lock, the existing layout.
         self.store = Store(results_root)
-        self.hook = KnowledgeHook(self)
+        self.hook = CodeMemoryHook(self)
 
     # ---- what the harness attests -----------------------------------------------------------
     def attests_attempts(self):
@@ -307,7 +307,7 @@ class KnowledgeStage(Stage):
         apart at the fold from an attempt that simply read nothing in part: only the second one
         is a normal absence of evidence.
 
-        Which hosts have a read-time lane is the Knowledge package's to say
+        Which hosts have a read-time lane is the Code Memory package's to say
         (`capture.captures`), exactly as the plugin's hook asks it: a host whose reads nothing
         pins has no store to create, and its attempt carries none.
 
@@ -351,7 +351,7 @@ class KnowledgeStage(Stage):
         """The live injection hook, and this task's own attestation.
 
         `hook(tool, args, output, *, workspace, ok)` answers with the block to append after
-        that result, `""` when the call names nothing Knowledge covers.
+        that result, `""` when the call names nothing Code Memory covers.
         """
         self._given, self._tokens = [], 0
         self.attempts = AttemptContext(self.series,
@@ -362,11 +362,11 @@ class KnowledgeStage(Stage):
             # A row states this task's tick: the previous task's stock and outcome are not
             # this one's, and the series total is the distiller's own cumulative cost.
             self.shared.begin_task()
-        return {"knowledge_after_tool": self.hook}
+        return {"code_memory_after_tool": self.hook}
 
     def after_tool(self, tool, args=None, output="", *, workspace=None, ok=True):
         """What this executed call brings, computed the way the plugin computes it: the
-        call's mentions, then the eligible Knowledge within what is left of the
+        call's mentions, then the eligible Code Memory within what is left of the
         conversation's allowance, revalidated against the revision the agent sees."""
         self.calls += 1
         # Binding is what an ATTESTED series does. A runner that attests nothing (the offline
@@ -374,8 +374,8 @@ class KnowledgeStage(Stage):
         attempt, reason = (self.attempts.bound_to(workspace) if self.attempts.attested
                            else (None, None))
         if reason:
-            # A call nobody can attribute is not an absence of applicable Knowledge: keeping
-            # it silent would let the series file a Knowledge result built on another
+            # A call nobody can attribute is not an absence of applicable Code Memory: keeping
+            # it silent would let the series file a Code Memory result built on another
             # attempt's tree.
             self.invalid = reason
             return ""
@@ -384,19 +384,19 @@ class KnowledgeStage(Stage):
             # A call whose tree this host cannot open can name nothing it can prove. Answering
             # `{}` and saying nothing else is what let an arm report 78 hook calls, one
             # injectable entry and zero delivered characters with no reason on the row (#174):
-            # silence there is indistinguishable from "no Knowledge covers this call".
+            # silence there is indistinguishable from "no Code Memory covers this call".
             self.invalid = (f"the call reports {workspace!r}, which no attested tree answers to: "
                             f"the root {root!r} is not a directory this process can read")
             return ""
         if attempt is not None:
-            # One attempt is one conversation: its own Knowledge allowance, and the learned
+            # One attempt is one conversation: its own Code Memory allowance, and the learned
             # state frozen where the previous attempt left it -- never reset by hand, and
             # never advanced by a continuation or a compaction of the same conversation.
             if attempt is not self._open:
                 self._open_conversation(attempt)
-        self.knowledge.workspace = root
+        self.code_memory.workspace = root
         call = HarnessCall(tool, args, output, ok)
-        named = mentions.named_files(call, call.payload, self.knowledge.nameable(),
+        named = mentions.named_files(call, call.payload, self.code_memory.nameable(),
                                      cwd=root, root=root)
         if not named:
             return ""
@@ -404,11 +404,11 @@ class KnowledgeStage(Stage):
         tokens = self.cfg.max_tokens - self._tokens
         if facts <= 0 or tokens <= 0:
             return ""
-        text, chosen = self.knowledge.selection(mentions=named, max_facts=facts,
+        text, chosen = self.code_memory.selection(mentions=named, max_facts=facts,
                                                 max_tokens=tokens, given=self._given,
                                                 header=self.delivery_header)
         if text:
-            cost = knowledge_tokens(text)
+            cost = code_memory_tokens(text)
             self._tokens += cost
             self.injected_tokens += cost
             self.injected += len(chosen)
@@ -439,8 +439,8 @@ class KnowledgeStage(Stage):
         call, which is the whole point of the reuse measurement.
         """
         if self.frozen:
-            srow["knowledge"] = self.row()
-            return 0, "knowledge-frozen"
+            srow["code_memory"] = self.row()
+            return 0, "code-memory-frozen"
         if self.attempts.attested:
             paid = self._fold_attempts(task, run_dir_path, srow)
         elif self.attests:
@@ -450,21 +450,21 @@ class KnowledgeStage(Stage):
             paid = self._skip(srow, "no-executed-attempt: the stream stopped before this task")
         else:
             paid = self._fold_unattested(task, row, run_dir_path, srow)
-        srow["knowledge"] = self.row()
-        return paid, "knowledge"
+        srow["code_memory"] = self.row()
+        return paid, "code_memory"
 
     def _fold_attempts(self, task, run_dir_path, srow):
         """One task's attested attempts, chronologically, then one fold for the task."""
         attempts = list(self.attempts.attempts)
         # The final root is the LAST attempt actually executed, never an earlier one: a
-        # Knowledge learned here must hold against the tree the task ended in.
+        # Code Memory learned here must hold against the tree the task ended in.
         final = attempts[-1]
         self.workspace = final.root
-        self.knowledge.workspace = final.root
+        self.code_memory.workspace = final.root
         # Admission's second control: a contract must also hold in this tree, so a card learned
         # from an earlier attempt's divergent code is refused here rather than delivered later
         # (#73).
-        self.knowledge.final_root = final.root
+        self.code_memory.final_root = final.root
         if not final.usable():
             reason = f"no-usable-final-root: attempt {final.index} ran in {final.root}, which is gone"
             if self.agent == "vibe":
@@ -487,23 +487,23 @@ class KnowledgeStage(Stage):
         if unrecorded:
             return self._skip(srow, "native-transcript-lost: " + ", ".join(unrecorded))
         transcript = os.path.join(run_dir_path, "transcript.jsonl")
-        before = self.knowledge.opt_tokens
+        before = self.code_memory.opt_tokens
         previous = _distiller.PROPOSE_EVERY
         _distiller.PROPOSE_EVERY = int(self.cfg.propose_every or previous)
         try:
             for attempt in attempts:
-                self.knowledge.workspace = attempt.root
-                self.knowledge.absorb(attempt.transcript, iid=attempt.id,
+                self.code_memory.workspace = attempt.root
+                self.code_memory.absorb(attempt.transcript, iid=attempt.id,
                                       captures=attempt.captures,
                                       # Only this attempt's tree: an observation keeps the root
                                       # it was read in, never the one that happens to be current.
                                       scope=Scope(None, (attempt.root,)))
-            self.knowledge.workspace = final.root
+            self.code_memory.workspace = final.root
             # One task, one fold: the cadence advances once and the proposer ticks at most
             # once, however many attempts the task took.
-            self.knowledge.update(transcript, iid=task.get("instance_id"),
+            self.code_memory.update(transcript, iid=task.get("instance_id"),
                                   resolved=srow.get("resolved"), absorb_digest=False)
-            self.knowledge.save(self.results_root)
+            self.code_memory.save(self.results_root)
         finally:
             _distiller.PROPOSE_EVERY = previous
         self._publish_shared()
@@ -512,7 +512,7 @@ class KnowledgeStage(Stage):
                 # The fold has taken what it can from them; a failed fold keeps them, as the
                 # plugin's does, because only a read-time capture is evidence.
                 _capture.discard(attempt.captures)
-        return self.knowledge.opt_tokens - before
+        return self.code_memory.opt_tokens - before
 
     @staticmethod
     def _validate_vibe_transcript(attempt):
@@ -559,30 +559,30 @@ class KnowledgeStage(Stage):
 
     def _fold_unattested(self, task, row, run_dir_path, srow):
         """The historical fold: one aggregated transcript, one revision, one session."""
-        self.knowledge.final_root = None      # no attested attempt: no second control
-        stated = row.get("knowledge_workspace")
+        self.code_memory.final_root = None      # no attested attempt: no second control
+        stated = row.get("code_memory_workspace")
         if isinstance(stated, str) and stated:
             self.workspace = os.path.realpath(stated)
-        self.knowledge.workspace = self.workspace
+        self.code_memory.workspace = self.workspace
         transcript = os.path.join(run_dir_path, "transcript.jsonl")
-        before = self.knowledge.opt_tokens
-        # Knowledge's cadence is its own (`KnowledgeConfig.propose_every`), not whatever the
+        before = self.code_memory.opt_tokens
+        # Code Memory's cadence is its own (`CodeMemoryConfig.propose_every`), not whatever the
         # micro-skills stage last rebound the shared clock to: the two arms that activate
-        # Knowledge must tick alike. Restored, so the historical cadence of an arm that runs
+        # Code Memory must tick alike. Restored, so the historical cadence of an arm that runs
         # both mechanisms is left exactly as it was.
         previous = _distiller.PROPOSE_EVERY
         _distiller.PROPOSE_EVERY = int(self.cfg.propose_every or previous)
         try:
-            observed = row.get("knowledge_observed_transcript") if self.agent == "vibe" else None
+            observed = row.get("code_memory_observed_transcript") if self.agent == "vibe" else None
             if self.agent == "vibe" and not observed and not row.get("unreached"):
-                raise RuntimeError("Vibe Knowledge needs its native session for observed-read evidence")
-            self.knowledge.update(transcript, iid=task["instance_id"],
+                raise RuntimeError("Vibe Code Memory needs its native session for observed-read evidence")
+            self.code_memory.update(transcript, iid=task["instance_id"],
                                   resolved=srow.get("resolved"), observed_transcript=observed)
-            self.knowledge.save(self.results_root)
+            self.code_memory.save(self.results_root)
         finally:
             _distiller.PROPOSE_EVERY = previous
         self._publish_shared()
-        return self.knowledge.opt_tokens - before
+        return self.code_memory.opt_tokens - before
 
     # ---- the learning ledger (ticket #74) ---------------------------------------------------
     @staticmethod
@@ -600,24 +600,24 @@ class KnowledgeStage(Stage):
         A fold that proposed nothing reports zeros -- never the previous cycle's numbers.
         """
         snap = self._task or {}
-        stock = self.knowledge.facts
+        stock = self.code_memory.facts
         before, revs = snap.get("ids", {}), snap.get("revs", {})
         proposals, admitted, refusals = 0, 0, {}
         # A cycle happened in THIS task iff the proposer's own clock moved during its fold:
         # `now` advances on every fold, `last_propose` only when a cycle ran.
-        ticked = snap.get("last_propose", self.knowledge.last_propose) != self.knowledge.last_propose
+        ticked = snap.get("last_propose", self.code_memory.last_propose) != self.code_memory.last_propose
         if ticked:
             for fid, fact in stock.items():
                 if fid not in before:
                     admitted += 1
                 elif fact.spec.get("rev", 1) > revs.get(fid, 1):
                     admitted += 1
-            refusals = dict(self.knowledge.rejected or {})
+            refusals = dict(self.code_memory.rejected or {})
             proposals = admitted + sum(refusals.values())
         return {"proposals": proposals, "admitted": admitted, "refusals": refusals,
                 "cards": self.injected - snap.get("injected", 0),
                 "injected_tokens": self.injected_tokens - snap.get("injected_tokens", 0),
-                "proposer_tokens": round(self.knowledge.opt_tokens
+                "proposer_tokens": round(self.code_memory.opt_tokens
                                          - snap.get("opt_tokens", 0.0), 3)}
 
     def _close_task(self):
@@ -634,12 +634,12 @@ class KnowledgeStage(Stage):
             for key in ("cards", "injected_tokens", "proposer_tokens"):
                 self.series_totals[key] = round(self.series_totals[key] + mine[key], 3)
         self._task = {
-            "ids": dict.fromkeys(self.knowledge.facts),
+            "ids": dict.fromkeys(self.code_memory.facts),
             "revs": {fid: fact.spec.get("rev", 1)
-                     for fid, fact in self.knowledge.facts.items()},
-            "last_propose": self.knowledge.last_propose,
+                     for fid, fact in self.code_memory.facts.items()},
+            "last_propose": self.code_memory.last_propose,
             "injected": self.injected, "injected_tokens": self.injected_tokens,
-            "opt_tokens": self.knowledge.opt_tokens}
+            "opt_tokens": self.code_memory.opt_tokens}
 
     def ledger(self):
         """The mechanism ledger as the row states it: THIS task, and the series beside it.
@@ -667,11 +667,11 @@ class KnowledgeStage(Stage):
 
         Only a task that actually folded is offered: a task the series could not learn from
         leaves the shared proposer without a stage, so its tick proposes native Facts alone
-        rather than Knowledge about a tree nobody attested. The product saves the stock it
+        rather than Code Memory about a tree nobody attested. The product saves the stock it
         admits, under the same series root.
         """
         if self.shared is not None:
-            self.shared.stage, self.shared.root = self.knowledge, self.results_root
+            self.shared.stage, self.shared.root = self.code_memory, self.results_root
 
     def _skip(self, srow, reason):
         """Learn nothing from this task, and say why.
@@ -686,17 +686,17 @@ class KnowledgeStage(Stage):
 
     # ---- what the row says -----------------------------------------------------------------
     def row(self):
-        """This series' Knowledge, as the row carries it: the state it is keyed by, how much
+        """This series' Code Memory, as the row carries it: the state it is keyed by, how much
         it holds, what the tasks' calls were given, and what the proposer cost."""
         out = {"series": self.series, "host": self.agent,
-               "facts": len(self.knowledge.facts),
-               "injectable": sum(1 for fact in self.knowledge.facts.values()
+               "facts": len(self.code_memory.facts),
+               "injectable": sum(1 for fact in self.code_memory.facts.values()
                                  if fact.injectable()),
-               "stale_facts": sum(1 for fact in self.knowledge.facts.values()
+               "stale_facts": sum(1 for fact in self.code_memory.facts.values()
                                   if fact.injectable()
-                                  and not self.knowledge.contract_valid(fact)),
+                                  and not self.code_memory.contract_valid(fact)),
                "after_tool_calls": self.calls, "cards_injected": self.injected,
-               "proposer_tokens": round(self.knowledge.opt_tokens, 3),
+               "proposer_tokens": round(self.code_memory.opt_tokens, 3),
                "workspace": self.workspace,
                "attempts": self.attempts.row(),
                "ledger": self.ledger()}
@@ -707,7 +707,7 @@ class KnowledgeStage(Stage):
             out["shared_proposer"] = {"charged_to": self.shared.charged_to}
         # A tick whose side call raised says WHY: a proposer that never ran must not read as a
         # mechanism with nothing to propose (issue #170).
-        failure = getattr(self.knowledge, "last_propose_failure", "")
+        failure = getattr(self.code_memory, "last_propose_failure", "")
         if failure:
             out["proposer_failure"] = failure
         if self.invalid:
@@ -724,7 +724,7 @@ class KnowledgeStage(Stage):
 
 
 class _CaptureContext:
-    """What `knowledge.capture.record` needs of a plugin fold context, for one attempt.
+    """What `code_memory.capture.record` needs of a plugin fold context, for one attempt.
 
     The plugin hands it the context of a live session; the harness has no session, only the
     attested attempt, so this is the two fields it reads (`repo.root`) and nothing else.

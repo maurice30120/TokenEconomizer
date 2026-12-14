@@ -2,7 +2,7 @@
 
 What a machine without a daemon can still check: the lane reads the Web-Bench retry rule from
 the same place the host lane does (and never lowers it), a multi-conversation lane is NOT
-declared qualified by this smoke and its campaign is refused, the harness-side Knowledge bridge
+declared qualified by this smoke and its campaign is refused, the harness-side Code Memory bridge
 is refused on the native path instead of being run beside the plugin, a missing daemon is a
 refusal rather than a host run, and the versions a run attests are read from what ran rather
 than from the pins it was configured with.
@@ -73,14 +73,14 @@ def test_a_multi_conversation_lane_is_not_qualified_and_its_campaign_stays_refus
 
 
 # -- one learner: the harness bridge is refused, not disabled silently ---------------------
-def test_asking_for_the_harness_knowledge_bridge_on_the_native_path_is_refused():
+def test_asking_for_the_harness_code_memory_bridge_on_the_native_path_is_refused():
     marker = object()
     with pytest.raises(lane.WebBenchRefusal) as refused:
         lane.require_harness_bridge_off(after_tool=marker)
     assert refused.value.code == "double-learning"
-    assert "socket" in str(refused.value) or "Knowledge" in str(refused.value)
+    assert "socket" in str(refused.value) or "Code Memory" in str(refused.value)
     with pytest.raises(lane.WebBenchRefusal) as armed:
-        lane.require_harness_bridge_off(env={"TE_VIBE_KNOWLEDGE_SOCKET": "/tmp/x.sock"})
+        lane.require_harness_bridge_off(env={"TE_VIBE_CODE_MEMORY_SOCKET": "/tmp/x.sock"})
     assert armed.value.code == "double-learning"
     # The native path: no callback, no socket, nothing to refuse.
     assert lane.require_harness_bridge_off(env={}) is True

@@ -40,10 +40,10 @@ EXPORT_DIR = "session-1"
 PROMPT = "Read pkg/alpha.py and tell me what it holds"
 DOCKER_BIN_ENV = "TE_DOCKER_BIN"
 
-# The plugin's settings this lane runs under: Knowledge on -- the read-time capture is a
-# Knowledge-lane record -- and nothing else set, so the micro-skills cadence and the guard keep
+# The plugin's settings this lane runs under: Code Memory on -- the read-time capture is a
+# Code Memory-lane record -- and nothing else set, so the micro-skills cadence and the guard keep
 # the product defaults (design D7: a cadence is attested, never lowered).
-NATIVE_SETTINGS = {"TE_KNOWLEDGE": "on"}
+NATIVE_SETTINGS = {"TE_CODE_MEMORY": "on"}
 # No keyring in a container: the scripted provider asks for no credential, and the CLI's own
 # keyring probe would otherwise wait on a D-Bus that is not there.
 CONTAINER_ENV = {"VIBE_TEST_DISABLE_KEYRING": "1"}
@@ -116,14 +116,14 @@ class NativeSession:
         # keeps both inside its own directory (the default, unchanged); a Series (#141,
         # design D3) mounts the one state and Vibe home all of its containers share, so the
         # fold that reads `$VIBE_HOME` from `sessions/<sid>.json` finds it in the next
-        # container too, and the Knowledge stock is the same stock.
+        # container too, and the Code Memory stock is the same stock.
         self._state_dir = os.path.abspath(state_dir) if state_dir else ""
         self._vibe_dir = os.path.abspath(vibe_dir) if vibe_dir else ""
         self.env = dict(env or {})
         # A workspace mounted at the SAME absolute path it has on the host (#146): the tree a
         # Web-Bench attempt is attested against is then the tree the agent edited, and the
         # `origin_directory` a transcript records is the path the harness attested -- the one
-        # check (`knowledge_stage._validate_vibe_transcript`) that says a session belongs to
+        # check (`code_memory_stage._validate_vibe_transcript`) that says a session belongs to
         # its attempt. `cli_args` is the benchmark lane's own mask (max turns, disabled tools).
         self.workspace = os.path.abspath(workspace) if workspace else ""
         self.cli_args = [str(a) for a in (cli_args or [])]

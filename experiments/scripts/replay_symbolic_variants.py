@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Offline qualification of a symbols-only Knowledge pipeline: A, B and C of one corpus (#188).
+"""Offline qualification of a symbols-only Code Memory pipeline: A, B and C of one corpus (#188).
 
 #187 left three representations of one folded session and four measured sessions, and named what
 it did not measure: the CPU, memory and storage of preparing a digest, any host but Claude Code,
-the admissions a symbolic citation changes, and the guard rails around Knowledge. This replay is
+the admissions a symbolic citation changes, and the guard rails around Code Memory. This replay is
 that measurement, and it answers one question only: what does the product lose if B or C becomes
 the only path, and what in the code becomes dead once it does.
 
@@ -14,7 +14,7 @@ recovery lane on. The three therefore share the window (`digest.SESSIONS`), the 
 (`digest.BUDGET`), the readers, the refs, the retention rule and the digest's selection: what
 changes between A and B is presentation, what changes between B and C is collection. This replay
 does not re-implement any of it -- it renders the product's own `Digest.view`, resolves the
-product's own `Digest.evidence` and admits through the product's own `KnowledgeDistiller._admit`.
+product's own `Digest.evidence` and admits through the product's own `CodeMemoryDistiller._admit`.
 
 Every number here comes from a session this file materialises from the committed fixture
 `experiments/tests/fixtures/symbolic-variants-sessions.json`: the repository tree, the transcript
@@ -28,7 +28,7 @@ WHAT IS NOT CLAIMED
 
 Nothing here is a measurement of a model. The proposer is a fixed, hand-written candidate list --
 one per citation form -- so the admission figures say what the ENGINE does with a citation, never
-what a model would write, how useful the Knowledge would be, or what a real run would save. There
+what a model would write, how useful the Code Memory would be, or what a real run would save. There
 is no paid call, no network and no clock in the counters: the same fixture produces the same
 document on any machine. The cost figures (`--cost`) are the machine's, not the code's, and are
 printed rather than published.
@@ -80,16 +80,16 @@ for _path in (REPO, os.path.join(REPO, "experiments")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from tokeneconomizer.knowledge import capture                     # noqa: E402
-from tokeneconomizer.knowledge.capture import result_fingerprint  # noqa: E402
-from tokeneconomizer.knowledge.digest import Digest, session_unit   # noqa: E402
-from tokeneconomizer.knowledge.distiller import (digest_sections,                  # noqa: E402
+from tokeneconomizer.code_memory import capture                     # noqa: E402
+from tokeneconomizer.code_memory.capture import result_fingerprint  # noqa: E402
+from tokeneconomizer.code_memory.digest import Digest, session_unit   # noqa: E402
+from tokeneconomizer.code_memory.distiller import (digest_sections,                  # noqa: E402
                                                  proposal_instructions)
-from tokeneconomizer.knowledge.proof import declarations_of, symbol_proofs_in  # noqa: E402
-from tokeneconomizer.knowledge.stage import Knowledge, knowledge_tokens  # noqa: E402
+from tokeneconomizer.code_memory.proof import declarations_of, symbol_proofs_in  # noqa: E402
+from tokeneconomizer.code_memory.stage import CodeMemory, code_memory_tokens  # noqa: E402
 from tokeneconomizer.plugin.hosts import Vibe                       # noqa: E402
 from tokeneconomizer.plugin.store import Store                      # noqa: E402
-import knowledge_variants as variants                              # noqa: E402
+import code_memory_variants as variants                              # noqa: E402
 
 FIXTURE = os.path.join(HERE, "..", "tests", "fixtures", "symbolic-variants-sessions.json")
 PACKAGE = os.path.join(REPO, "docs", "benchmark", "symbolic-variants-188")
@@ -752,7 +752,7 @@ CITATIONS = (
 def _stage(parts, repo="acme/shop"):
     """A fresh stage holding these sessions' folds, as the proposer's window would hold them: one
     in-memory stage per question, so no candidate can mask another."""
-    stage = Knowledge(repo)
+    stage = CodeMemory(repo)
     stage.workspace = str(parts[0]["root"])
     for part in parts:
         stage.host = part["host"]
@@ -773,7 +773,7 @@ def admissions(sessions, repo="acme/shop"):
     """Every citation form, admitted or refused with the engine's own reason.
 
     The candidate is the fake proposer's answer; the admission step is the product's
-    (`KnowledgeDistiller._admit`, the one `_apply_proposals` calls). A ref an entry does not have --
+    (`CodeMemoryDistiller._admit`, the one `_apply_proposals` calls). A ref an entry does not have --
     because the digest retains no such observation -- is still cited, and refused `out-of-digest`:
     the proposer that saw nothing would cite nothing, and a candidate that cites it anyway must not
     be believed.
@@ -815,13 +815,13 @@ def admissions(sessions, repo="acme/shop"):
 # ---- the guard rails, replayed around the representation -------------------------------------
 
 def _card(stage):
-    """The Knowledge block this stage would inject for a mention of everything it holds."""
+    """The Code Memory block this stage would inject for a mention of everything it holds."""
     mentions = [(signal, path, 4, kind) for signal, path, kind in stage.nameable()]
     return stage.selection(mentions=mentions)
 
 
 def guardrails(sessions, document, repo="acme/shop"):
-    """The five rails the ticket names, replayed on a symbolic fold: Knowledge disabled, the
+    """The five rails the ticket names, replayed on a symbolic fold: Code Memory disabled, the
     Micro-skills allowance, the shared proposer's prompt, provenance, and delivery.
 
     Each row names the surface it executed and the verdict; none is a restatement of a test.
@@ -831,28 +831,28 @@ def guardrails(sessions, document, repo="acme/shop"):
     the delivery selection or in the shell-write path, so no rail can branch on it.
     """
     from types import SimpleNamespace
-    from tokeneconomizer.knowledge.fold import fold_knowledge
+    from tokeneconomizer.code_memory.fold import fold_code_memory
 
     by_key = {(session["name"], session["host"]): session for session in sessions}
     claude = by_key[("complete-reads", "claude")]
     rows = []
 
-    def stub(host, knowledge):
-        """A fold context with only what the disabled gate reads: Knowledge's own settings, the
+    def stub(host, code_memory):
+        """A fold context with only what the disabled gate reads: Code Memory's own settings, the
         host's name, and a store whose writes are counted rather than made."""
         writes = []
-        ctx = SimpleNamespace(config=SimpleNamespace(knowledge=knowledge),
+        ctx = SimpleNamespace(config=SimpleNamespace(code_memory=code_memory),
                               host=SimpleNamespace(name=host),
                               repo=SimpleNamespace(key="acme/shop", root=str(claude["root"])),
                               store=SimpleNamespace(write=lambda *a, **k: writes.append(a)),
                               mech_dir=str(claude["root"]))
         return ctx, writes
 
-    for label, host, knowledge in (("disabled", "vibe", False), ("host-unreadable", "codex", True)):
-        ctx, writes = stub(host, knowledge)
-        row = fold_knowledge(ctx, SimpleNamespace(env_vocabulary=lambda: {}),
+    for label, host, code_memory in (("disabled", "vibe", False), ("host-unreadable", "codex", True)):
+        ctx, writes = stub(host, code_memory)
+        row = fold_code_memory(ctx, SimpleNamespace(env_vocabulary=lambda: {}),
                              str(claude["transcript"]), "rail", runner_for=lambda _ctx: None)
-        rows.append({"rail": f"knowledge-{label}", "surface": "fold.fold_knowledge",
+        rows.append({"rail": f"code-memory-{label}", "surface": "fold.fold_code_memory",
                      "verdict": "pass" if row is None and not writes else "fail",
                      "observed": {"row": row, "store_writes": len(writes)}})
 
@@ -867,18 +867,18 @@ def guardrails(sessions, document, repo="acme/shop"):
     mentions = [(signal, path, 4, kind) for signal, path, kind in stage.nameable()]
 
     def at(tokens):
-        """The block one mention set yields under a Knowledge Allowance of `tokens` tokens."""
+        """The block one mention set yields under a Code Memory Allowance of `tokens` tokens."""
         text, cards = stage.selection(mentions=mentions, max_facts=4, max_tokens=tokens)
-        return {"cards": len(cards), "tokens": knowledge_tokens(text), "text": text}
+        return {"cards": len(cards), "tokens": code_memory_tokens(text), "text": text}
 
     tight, roomy = at(30), at(150)
-    rows.append({"rail": "microskills-allowance", "surface": "stage.Knowledge.selection",
+    rows.append({"rail": "microskills-allowance", "surface": "stage.CodeMemory.selection",
                  "verdict": ("pass" if admitted and len(chosen) == 1 and tight["cards"] == 0
                              and roomy["cards"] == 1 and tight["tokens"] <= 30
                              and roomy["tokens"] <= 150 else "fail"),
                  "observed": {"admitted": admitted, "reason": reason,
                               "uncapped": {"cards": len(chosen),
-                                           "tokens": knowledge_tokens(block)},
+                                           "tokens": code_memory_tokens(block)},
                               "allowance_30": {"cards": tight["cards"], "tokens": tight["tokens"]},
                               "allowance_150": {"cards": roomy["cards"],
                                                 "tokens": roomy["tokens"]}}})
@@ -950,8 +950,8 @@ def cost(document, sessions, rounds=3):
     per representation, because a file view parsed nothing and a comparison fold reused another's;
     there is one row now, and it is the code's only.
     """
-    import tokeneconomizer.knowledge.digest as kdigest
-    import knowledge_variants as kvariants
+    import tokeneconomizer.code_memory.digest as kdigest
+    import code_memory_variants as kvariants
 
     counted = {"parses": 0}
     timed = []
@@ -1048,9 +1048,9 @@ def diagnostics(sessions, manifest=os.path.join(REPO, "docs", "benchmark", "vibe
     manifest declares against what is on disk: the traces are out of git (#129 AC4), so a clean
     checkout holds the manifest and none of the bytes, and a missing transcript is a MISSING
     INPUT -- never a session that avoided work. The diagnostic half runs the operator's own
-    `knowledge_variants.measure` on one materialised session and keeps what it printed.
+    `code_memory_variants.measure` on one materialised session and keeps what it printed.
     """
-    from knowledge_variants import measure as cli_measure
+    from code_memory_variants import measure as cli_measure
     out = io.StringIO()
     session = [row for row in sessions if row["name"] == "complete-reads"
                and row["host"] == "claude"][0]
@@ -1097,7 +1097,7 @@ def diagnostics(sessions, manifest=os.path.join(REPO, "docs", "benchmark", "vibe
                 else:
                     corpus["streams_missing"] += 1
     return {"corpus": corpus,
-            "cli": {"command": "python3 experiments/knowledge_variants.py SESSION",
+            "cli": {"command": "python3 experiments/code_memory_variants.py SESSION",
                     "exit": code, "lines": printed,
                     "rows": [line for line in printed if line.startswith("  C  ")],
                     "refusals": [line for line in printed if "refused" in line.lower()]}}
@@ -1140,10 +1140,10 @@ def aggregate(rows, admission_rows, rail_rows):
 # ---- the document, the page, and the census the inventory quotes ------------------------------
 
 # The files whose bytes produce these figures. The measurement itself is an experiment now
-# (`experiments/knowledge_variants.py`, #192): it left the product with the choice it compares.
-CODE_FILES = ("tokeneconomizer/knowledge/digest.py", "tokeneconomizer/knowledge/distiller.py",
-              "tokeneconomizer/knowledge/observation.py", "tokeneconomizer/knowledge/proof.py",
-              "experiments/knowledge_variants.py", "tokeneconomizer/knowledge/fold.py")
+# (`experiments/code_memory_variants.py`, #192): it left the product with the choice it compares.
+CODE_FILES = ("tokeneconomizer/code_memory/digest.py", "tokeneconomizer/code_memory/distiller.py",
+              "tokeneconomizer/code_memory/observation.py", "tokeneconomizer/code_memory/proof.py",
+              "experiments/code_memory_variants.py", "tokeneconomizer/code_memory/fold.py")
 
 
 def _digest_of(path):
@@ -1256,7 +1256,7 @@ def render(result):
         lines.append(f"| `{reason}` | {count} |")
     lines += ["", "The reason strings are the lane's own. A refusal is not a silent drop: a "
                   "session whose code was presented and refused keeps its named reason in the "
-                  "fold row's `knowledge.recovered` record. The lane runs on every fold; it is "
+                  "fold row's `code_memory.recovered` record. The lane runs on every fold; it is "
                   "Vibe's alone as a per-host limit (`observation._recovered`), which is why the "
                   "other three hosts refuse nothing and collect nothing.", ""]
     lines += ["### Admissions, with a fake proposer", "",
@@ -1338,11 +1338,11 @@ def publish(result, destination):
 MARKER_NAMES = ("variant", "SYMBOLIC", "symbolic", "DEFAULT_VARIANT")
 
 
-def _marks(tree, knowledge=False):
+def _marks(tree, code_memory=False):
     """Every place this module names the representation or builds A's whole-file evidence, as
     `(line, kind)` pairs: a name, an attribute, a keyword argument, or the literal reason.
 
-    `fallback` is counted only under `knowledge/`: it names A's whole-file stand-in there, while
+    `fallback` is counted only under `code_memory/`: it names A's whole-file stand-in there, while
     a price fallback and a `fallback=` parameter elsewhere are other mechanisms with the same
     English word, and folding them into this figure would be a claim the census cannot make.
     """
@@ -1359,9 +1359,9 @@ def _marks(tree, knowledge=False):
                 if (keyword.arg == "kind" and isinstance(keyword.value, ast.Constant)
                         and keyword.value.value == "file"):
                     marks.append((keyword.value.lineno, 'kind="file"'))
-        elif knowledge and isinstance(node, ast.Constant) and node.value == "fallback":
+        elif code_memory and isinstance(node, ast.Constant) and node.value == "fallback":
             marks.append((node.lineno, '"fallback"'))
-        elif (knowledge and isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant)
+        elif (code_memory and isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant)
               and node.slice.value in ("kind", "fallback")):
             marks.append((node.lineno, f'["{node.slice.value}"]'))
     return marks
@@ -1394,7 +1394,7 @@ def _census_of(path):
         source = stream.read()
     tree = ast.parse(source)
     text = source.splitlines()
-    marks = _marks(tree, knowledge=os.sep + "knowledge" + os.sep in path)
+    marks = _marks(tree, code_memory=os.sep + "code_memory" + os.sep in path)
     entries = []
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):

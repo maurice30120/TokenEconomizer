@@ -1,8 +1,8 @@
 """#156: the native plugin's lifecycle against the historical harness, on the same inputs.
 
-The harness drives Knowledge from a task loop (`te_bench.facade` through `bench_series`); the
+The harness drives Code Memory from a task loop (`te_bench.facade` through `bench_series`); the
 plugin drives the same stage from its own hooks (`plugin.hook.run`) and its own fold
-(`plugin.fold.fold_session`). #74's `test_knowledge_parity.py` compares the harness against the
+(`plugin.fold.fold_session`). #74's `test_code_memory_parity.py` compares the harness against the
 components it reuses, one at a time. This module compares the two LIFECYCLES end to end, on one
 transcript, one proposer answer and one tool call:
 
@@ -19,18 +19,18 @@ is canned -- the plugin's through `sidecall.runner_for`, the harness's through
 What this module cannot compare, and why:
 
   * the stored `id`. Admission mints a fresh uuid4 per admission
-    (`knowledge.distiller._admit_knowledge`), so two sides admitting the SAME proposal keep
+    (`code_memory.distiller._admit_code_memory`), so two sides admitting the SAME proposal keep
     different ids by construction. The identity that is comparable -- and the one a reader of a
     stock actually has -- is the claim plus its contract: same proofs, same provenance.
   * the cadence as a NUMBER. The plugin counts finished sessions (its shipped default is
     three), the arm counts tasks (five), and ADR 0006 keeps both and says they are not
     equivalent. Each side is therefore set to reach exactly ONE tick on the stream this module
     folds, and what is compared is that tick's product, never its position.
-  * the transport. The harness hands the block back through `knowledge_after_tool`; the plugin
+  * the transport. The harness hands the block back through `code_memory_after_tool`; the plugin
     answers a Claude Code `PostToolUse` payload under `hookSpecificOutput.additionalContext`.
     The text is compared, not the wire.
-  * the attempt counter. `knowledge_after_tool_calls` is a harness ROW field;
-    `KnowledgeController.on_tool` returns before touching the session when a call names
+  * the attempt counter. `code_memory_after_tool_calls` is a harness ROW field;
+    `CodeMemoryController.on_tool` returns before touching the session when a call names
     nothing, so the plugin commits no such counter and a report cannot read the plugin's
     attempts off its state. The count compared here is taken at the seam both sides share --
     the product's own mention detection -- and says so where it is used.
@@ -41,10 +41,10 @@ from pathlib import Path
 
 import pytest
 
-from bench_series import MATH, knowledge_candidate, run_series, write_task_transcript
-from tokeneconomizer.knowledge import mentions
-from tokeneconomizer.knowledge.proof import verify_proof
-from tokeneconomizer.knowledge.stage import Knowledge, workspace_id
+from bench_series import MATH, code_memory_candidate, run_series, write_task_transcript
+from tokeneconomizer.code_memory import mentions
+from tokeneconomizer.code_memory.proof import verify_proof
+from tokeneconomizer.code_memory.stage import CodeMemory, workspace_id
 from tokeneconomizer.microskills import distiller
 from tokeneconomizer.plugin import fold, hook, hosts, sidecall
 from tokeneconomizer.plugin.config import write_config
@@ -54,7 +54,7 @@ REPO = "web-bench/calculator"   # the arm's repository label, which names its ow
 SID = "calculator-1"            # the task the harness folds, and the session the plugin folds
 TICK_S = 1                      # the plugin's cadence, set so ONE fold reaches the tick
 TASKS = 5                       # the arm's cadence, so five tasks reach the same tick
-CANDIDATE = knowledge_candidate(f"{SID}/0.0")
+CANDIDATE = code_memory_candidate(f"{SID}/0.0")
 REPLY = json.dumps({"extractors": [], "facts": [CANDIDATE]})
 
 
@@ -63,17 +63,17 @@ def _settings(root):
 
     They live in `<root>/config.json`, one flat JSON object, and NOT in a TOML file, not in a
     `LiveContext` argument: `plugin.config.load_config` merges that file between the defaults
-    and the `TE_*` variables, and it is where an installed plugin keeps `knowledge`,
+    and the `TE_*` variables, and it is where an installed plugin keeps `code_memory`,
     `microskills` and `microskills_propose_every`. A settings file the plugin does not read
     would leave the fold with no tick and nothing learned, and every comparison below with
     nothing to compare -- which is why the first test reads the settings back off the context.
 
-    The values mirror `knowledge-only`: Knowledge on, micro-skills off (the arm prefixes no
+    The values mirror `code-memory-only`: Code Memory on, micro-skills off (the arm prefixes no
     manual), tool pruning and the loop guard inert. The cadence is one finished session, so
     this module's single fold reaches the tick that five tasks reach on the arm's own five.
     """
     write_config(str(Path(root) / "config.json"),
-                 {"knowledge": True, "microskills": "off", "microskills_propose_every": TICK_S,
+                 {"code_memory": True, "microskills": "off", "microskills_propose_every": TICK_S,
                   "toolprune": "off", "loopguard": "off"})
 
 
@@ -131,7 +131,7 @@ class _Plugin:
     @property
     def stock(self):
         """The stock the fold published, through the product's own loader."""
-        stage = Knowledge.load(self.ctx.repo.key, self.ctx.mech_dir)
+        stage = CodeMemory.load(self.ctx.repo.key, self.ctx.mech_dir)
         stage.workspace = str(self.repo)
         return stage
 
@@ -149,13 +149,13 @@ class _Plugin:
 
 
 def _arm_series(tmp_path, name="harness"):
-    """One `knowledge-only` series: `TASKS` tasks, one reply, one tick, at most one block."""
-    return run_series(Path(tmp_path) / name, "knowledge-only", [REPLY], tasks=TASKS)
+    """One `code-memory-only` series: `TASKS` tasks, one reply, one tick, at most one block."""
+    return run_series(Path(tmp_path) / name, "code-memory-only", [REPLY], tasks=TASKS)
 
 
 def _arm_stock(cell, workspace):
     """The arm's stock, read the way the reports read it (`workspace_id` names a series)."""
-    stage = Knowledge.load(workspace_id(REPO, str(cell)), str(cell))
+    stage = CodeMemory.load(workspace_id(REPO, str(cell)), str(cell))
     stage.workspace = str(workspace)
     return stage
 
@@ -164,7 +164,7 @@ def _arm_stock(cell, workspace):
 def cadence():
     """Put the distiller's cadence global back after a fold rewrites it.
 
-    `knowledge.fold.fold_knowledge` sets `microskills.distiller.PROPOSE_EVERY` from the
+    `code_memory.fold.fold_code_memory` sets `microskills.distiller.PROPOSE_EVERY` from the
     install's settings on every fold and leaves it there, which is the product's behaviour.
     This module folds at a cadence of one, so without this the next test module in the same
     process would inherit a plugin cadence where it expects the default.
@@ -186,7 +186,7 @@ def proposer(monkeypatch):
     return canned
 
 
-def test_the_native_fold_admits_the_knowledge_the_arm_admits(tmp_path, proposer):
+def test_the_native_fold_admits_the_code_memory_the_arm_admits(tmp_path, proposer):
     """Same transcript, same proposer answer: the two sides learn the same mechanism.
 
     The contract is what is compared, not the entry's id (see the module docstring). A proof
@@ -200,17 +200,17 @@ def test_the_native_fold_admits_the_knowledge_the_arm_admits(tmp_path, proposer)
     # The settings were read from the file, and the fold therefore reached its tick: without
     # this, "both learned nothing" would pass every comparison below.
     cfg = native.ctx.config
-    assert (cfg.knowledge, cfg.microskills, cfg.microskills_propose_every) == (True, "off", 1)
+    assert (cfg.code_memory, cfg.microskills, cfg.microskills_propose_every) == (True, "off", 1)
     assert len(proposer.prompts) == len(runner.calls) == 1, (
         "one paid call each: a cadence of one finished session here, of five tasks there")
-    assert record["knowledge"]["optimizer_tokens"] == 7.0
+    assert record["code_memory"]["optimizer_tokens"] == 7.0
     assert sum(row["paid"] or 0 for row in rows) == 7.0
 
     (native_fact,) = native.stock.facts.values()
     (arm_fact,) = _arm_stock(cell, runner.tasks[-1][1]).facts.values()
     assert native_fact.claim == arm_fact.claim == CANDIDATE["claim"]
     assert (native_fact.state, arm_fact.state) == ("ACTIVE", "ACTIVE"), (
-        "a Knowledge enters ACTIVE on admission, so the cycle that learns it can deliver it")
+        "a Code Memory enters ACTIVE on admission, so the cycle that learns it can deliver it")
     assert native_fact.spec["proof"] == arm_fact.spec["proof"], "the same contract"
     assert native_fact.spec["provenance"] == arm_fact.spec["provenance"]
     for fact, tree in ((native_fact, native.repo), (arm_fact, runner.tasks[-1][1])):
@@ -223,7 +223,7 @@ def test_the_same_read_is_delivered_the_same_block_after_learning(tmp_path, prop
     """One Read of `src/math.js` after learning: the same text reaches the model on both sides.
 
     The texts are equal because both open the block with the product's own header
-    (`knowledge.stage.KNOWLEDGE_HEADER`) and render a card the same way. The arm can name
+    (`code_memory.stage.CODE_MEMORY_HEADER`) and render a card the same way. The arm can name
     another header (`delivery_header`, ticket #115's warm-stock A/B); this module leaves it on
     the product's own, so what is compared is one text and not two variants of one.
     """
@@ -265,13 +265,13 @@ def test_a_call_that_names_nothing_is_asked_once_and_delivers_nothing(tmp_path, 
 
     econ, runner, rows, _cell = _arm_series(tmp_path)
     asked.clear()
-    after_tool = econ.run_kwargs(rows[-1]["task"])["knowledge_after_tool"]
-    before = econ.knowledge.calls
+    after_tool = econ.run_kwargs(rows[-1]["task"])["code_memory_after_tool"]
+    before = econ.code_memory.calls
     block = after_tool("Bash", {"command": "ls"}, "ok",
                        workspace=str(runner.tasks[-1][1]), ok=True)
 
     assert block == ""
-    assert econ.knowledge.calls == before + 1, "the lane counts the call it answered with nothing"
+    assert econ.code_memory.calls == before + 1, "the lane counts the call it answered with nothing"
     assert len(asked) == 1
 
 
@@ -293,5 +293,5 @@ def test_two_plugin_state_roots_share_nothing(tmp_path, proposer):
     assert CANDIDATE["injection"] in first.read()["hookSpecificOutput"]["additionalContext"]
     assert second.read() == {}, "the second state root never learned this mechanism"
     assert second.stock.facts == {}
-    assert not list((Path(second.ctx.mech_dir) / "knowledge_state").glob("*.json")), (
+    assert not list((Path(second.ctx.mech_dir) / "code_memory_state").glob("*.json")), (
         "reading a stock a state never learned in writes nothing there")

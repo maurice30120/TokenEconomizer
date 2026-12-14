@@ -430,19 +430,19 @@ def test_the_series_identity_carries_the_curriculum_the_lane_and_the_prefix(tmp_
     assert identity.configuration["lane"] == seq.LANE
     assert identity.configuration["grader"] == curriculum.grader_pin()
     # The arm's own settings come from the benchmark's one source of truth (#142), never
-    # restated here: `knowledge-only` has NO micro-skills proposer, so its tick is Knowledge's
+    # restated here: `code-memory-only` has NO micro-skills proposer, so its tick is Code Memory's
     # alone, and the cadence is the benchmark's, with no `TE_PROPOSE_EVERY` involved.
     from te_harness.docker_native import arms as arms_mod
     assert identity.configuration["microskills"] == "off"
-    assert identity.configuration["knowledge"] is True
+    assert identity.configuration["code_memory"] is True
     assert identity.configuration["vibe_sidecall"] is True
     assert identity.configuration["microskills_propose_every"] == seq.benchmark_cadence()
-    assert identity.configuration["microskills"] == arms_mod.native_config("knowledge-only")[
+    assert identity.configuration["microskills"] == arms_mod.native_config("code-memory-only")[
         "microskills"]
     assert os.path.isfile(sequence.series.config_path)
     with open(sequence.series.config_path, encoding="utf-8") as stream:
         written = json.load(stream)
-    assert written["microskills"] == "off" and written["knowledge"] is True
+    assert written["microskills"] == "off" and written["code_memory"] is True
     assert written["microskills_propose_every"] == seq.benchmark_cadence()
 
 
@@ -468,10 +468,10 @@ def _probe_module():
 
 
 def _series_home(tmp_path, file_bytes):
-    """A checkout, a state home keyed as the product keys it, and one admitted Knowledge."""
+    """A checkout, a state home keyed as the product keys it, and one admitted Code Memory."""
     import hashlib
 
-    from tokeneconomizer.knowledge.stage import Knowledge
+    from tokeneconomizer.code_memory.stage import CodeMemory
     from tokeneconomizer.plugin.paths import repo_identity, repo_state_dir
 
     workspace = tmp_path / "testbed"
@@ -484,7 +484,7 @@ def _series_home(tmp_path, file_bytes):
     store = repo_state_dir(repo, "vibe", env)
     mechanisms = os.path.join(store, "mechanisms")
     os.makedirs(mechanisms)
-    stage = Knowledge(repo.key)
+    stage = CodeMemory(repo.key)
     stage.facts["hooks-dispatch-keeps-the-last-non-none-result"] = stage.FACT_CLS({
         "id": "hooks-dispatch-keeps-the-last-non-none-result",
         "claim": "requests/hooks.py dispatches a hook per event.",
@@ -529,7 +529,7 @@ def test_the_contract_verdict_is_the_product_rule_on_the_presented_tree(tmp_path
     assert second["entries"][0]["injectable"] is True
     assert second["entries"][0]["present"][0]["matches"] is False
 
-    # the restored code brings it back (`KnowledgeFact.observe`)
+    # the restored code brings it back (`CodeMemoryFact.observe`)
     (tmp_path / "testbed" / "requests" / "hooks.py").write_bytes(version_one)
     third = probe.probe(["requests/hooks.py"], cwd=workspace, env=_env(state))
     assert third["verdict"] == "available", third
@@ -559,7 +559,7 @@ class _Stub:
 def test_the_five_counts_come_from_five_records(tmp_path):
     """tasks, conversations, cycles, admissions and deliveries are counted separately."""
     from te_harness.docker_native.series import Identity, Series
-    from tokeneconomizer.knowledge.stage import Knowledge
+    from tokeneconomizer.code_memory.stage import CodeMemory
 
     curriculum = seq.load_curriculum()
     root = tmp_path / "series"
@@ -572,19 +572,19 @@ def test_the_five_counts_come_from_five_records(tmp_path):
                                                    "s2": {"folded": True}}))
     # one ledger row charged a proposer call, one delivered a card
     ledger = [{"kind": "session", "session_id": "s1", "injection": None,
-               "knowledge": {"optimizer_tokens": 0.0}},
+               "code_memory": {"optimizer_tokens": 0.0}},
               {"kind": "session", "session_id": "s2", "injection": None,
-               "knowledge": {"optimizer_tokens": 22.0}}]
+               "code_memory": {"optimizer_tokens": 22.0}}]
     (store / "ledger.jsonl").write_text("\n".join(json.dumps(r) for r in ledger) + "\n")
     # one admitted card
-    stage = Knowledge("psf-requests-0000")
+    stage = CodeMemory("psf-requests-0000")
     stage.facts["k1"] = stage.FACT_CLS({"id": "k1", "claim": "c", "injection": "i",
                                        "proof": [{"path": "requests/hooks.py",
                                                   "sha256": "0" * 64}]})
     stage.save(store / "mechanisms")
     # two sessions' provider requests: one proposer tick, one delivery, one plain turn
-    head = "# Knowledge from earlier sessions"
-    for label, texts in (("01", ["hello", "Mine repository-specific Knowledge -- propose"]),
+    head = "# Code Memory from earlier sessions"
+    for label, texts in (("01", ["hello", "Mine repository-specific Code Memory -- propose"]),
                          ("02", ["turn", head + "\n- a card"])):
         evidence = root / "sessions" / label / "evidence"
         evidence.mkdir(parents=True)
@@ -621,7 +621,7 @@ def test_a_proposer_request_the_ledger_never_charged_is_refused(tmp_path):
     evidence = root / "sessions" / "01" / "evidence"
     evidence.mkdir(parents=True)
     (evidence / "requests.jsonl").write_text(json.dumps(
-        {"messages": [{"role": "user", "content": "Mine repository-specific Knowledge"}]}) + "\n")
+        {"messages": [{"role": "user", "content": "Mine repository-specific Code Memory"}]}) + "\n")
     series = Series(root=str(root), identity=Identity("curriculum"), pins=None,
                     document={"sessions": [{"label": "01", "run_dir": "sessions/01"}]})
     with pytest.raises(seq.SequenceRefusal) as found:

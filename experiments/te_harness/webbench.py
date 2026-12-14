@@ -82,7 +82,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from te_bench import baselines as scaffolds_pkg
 from te_bench import comparative
-from te_bench.knowledge_channel import KnowledgeChannel, KnowledgeChannelNotArmed
+from te_bench.code_memory_channel import CodeMemoryChannel, CodeMemoryChannelNotArmed
 from tokeneconomizer import pricing
 from te_bench.nudge_guard import NudgeGuard
 
@@ -125,8 +125,8 @@ class NetGuardNotArmed(RuntimeError):
     """
 
 
-class KnowledgeMeasurementInvalid(RuntimeError):
-    """A Knowledge arm's measurement cannot be attributed to the attempt it belongs to.
+class CodeMemoryMeasurementInvalid(RuntimeError):
+    """A Code Memory arm's measurement cannot be attributed to the attempt it belongs to.
 
     A hook call that reports a tree the active attempt does not own -- or a call that arrives
     while no attempt is attested at all -- cannot be bound to an attempt, so what it observed
@@ -998,10 +998,10 @@ class _AttemptRecord:
 class WebBenchRunner:
     """AgentRunner: Claude Code against Web-Bench, graded by Web-Bench's own evaluator."""
 
-    #: This lane can refuse a task whose Knowledge relay could not be armed, when
+    #: This lane can refuse a task whose Code Memory relay could not be armed, when
     #: `te_bench.comparative.bind` has marked the run (`comparative_protocol`). Declared here
     #: because the protocol has to read the capability before the first task; the behaviour is
-    #: `_open_knowledge_channel`, and `tests/test_knowledge_channel.py` asserts it. Without the
+    #: `_open_code_memory_channel`, and `tests/test_code_memory_channel.py` asserts it. Without the
     #: binding the historical rule stands: log it, flag the row, keep the task.
     refuses_broken_relay = True
 
@@ -1096,7 +1096,7 @@ class WebBenchRunner:
         self._stream = []
         self._stream_broken = False
         self._current_task = None
-        # Attempt workspaces a Knowledge arm had to keep until its fold had taken them (see
+        # Attempt workspaces a Code Memory arm had to keep until its fold had taken them (see
         # `_discard_workspace`): released once that has happened, or at the end of the stream.
         self._held_workspaces = []
 
@@ -1153,13 +1153,13 @@ class WebBenchRunner:
         self.close_session()
 
     def release_workspaces(self):
-        """Delete the workspaces a Knowledge fold still needed. Idempotent, never raises.
+        """Delete the workspaces a Code Memory fold still needed. Idempotent, never raises.
 
-        A Knowledge task cannot discard its attempts at the verdict: the fold runs after
+        A Code Memory task cannot discard its attempts at the verdict: the fold runs after
         `run_task` returns and verifies every proof against the tree the read happened in, so
         deleting the tree first would refuse every proof and learn nothing, silently. Those
         trees are therefore HELD -- until the next task starts (its predecessor has been folded
-        by then) and, for the last one, until the stream ends. `knowledge=off` arms hold
+        by then) and, for the last one, until the stream ends. `code_memory=off` arms hold
         nothing and are deleted at the verdict, exactly as before.
         """
         held = list(getattr(self, "_held_workspaces", ()))
@@ -1417,17 +1417,17 @@ class WebBenchRunner:
             pass
         return True
 
-    # ---- 2c. the Knowledge channel (Knowledge arms only) --------------------------------
-    # The agent runs on the HOST in this lane, so its Knowledge cannot be computed in the
+    # ---- 2c. the Code Memory channel (Code Memory arms only) --------------------------------
+    # The agent runs on the HOST in this lane, so its Code Memory cannot be computed in the
     # agent's own process: the driver is what folds each finished task, holds the series'
     # state and keeps the conversation's allowance. So the lane registers a `PostToolUse`
     # hook that relays each executed call to the driver's own hook over a unix socket
-    # (`te_bench.knowledge_channel`) and appends what it answers after the tool's result --
-    # Knowledge's delivery rule, never a task prefix. Nothing here runs without the hook:
+    # (`te_bench.code_memory_channel`) and appends what it answers after the tool's result --
+    # Code Memory's delivery rule, never a task prefix. Nothing here runs without the hook:
     # an arm that existed before this wiring writes no new field and starts no listener.
-    KNOWLEDGE_HOOK_KEY = "PostToolUse"
+    CODE_MEMORY_HOOK_KEY = "PostToolUse"
 
-    def knowledge_settings_path(self, home, run_dir_path):
+    def code_memory_settings_path(self, home, run_dir_path):
         """The hook file THIS agent reads -- the same one the network guard writes.
 
         Deliberately the same seam: a path that differs by a character is a file the CLI
@@ -1435,27 +1435,27 @@ class WebBenchRunner:
         """
         return self.net_guard_settings_path(home, run_dir_path)
 
-    def knowledge_hook_entry(self, command):
+    def code_memory_hook_entry(self, command):
         """Claude Code's `PostToolUse` entry: nested, and no matcher, so every tool call
         reaches it.
 
         The guard's `matcher: "Bash"` answers a different question -- which calls can fetch
         an answer key -- and reusing it here would leave every Read, Grep and Edit call
-        undelivered, which is most of what Knowledge fires on. Same shape as the plugin's own
+        undelivered, which is most of what Code Memory fires on. Same shape as the plugin's own
         `hooks/hooks.json`, so the lane registers what the product registers.
 
-        The SHAPE lives on the channel (`KnowledgeChannel.hook_entry`), beside the answer
+        The SHAPE lives on the channel (`CodeMemoryChannel.hook_entry`), beside the answer
         shape it belongs with, so the host and container lanes cannot spell it differently.
         """
-        return KnowledgeChannel.hook_entry(self.agent, command)
+        return CodeMemoryChannel.hook_entry(self.agent, command)
 
-    def _open_knowledge_channel(self, after_tool, home, run_dir_path):
+    def _open_code_memory_channel(self, after_tool, home, run_dir_path):
         """Start this task's channel and register the hook the agent will run.
 
         Returns `(channel, installed)`. A task whose registration failed still runs, by the
         historical rule -- costing the task instead of the stream is the rule everywhere else
-        here -- and the row carries `knowledge_channel_installed: false`, so a Knowledge cell
-        with no channel is filterable rather than a Knowledge result with nothing injected.
+        here -- and the row carries `code_memory_channel_installed: false`, so a Code Memory cell
+        with no channel is filterable rather than a Code Memory result with nothing injected.
 
         The exception is a run the comparative protocol bound (`te_bench.comparative.bind`): a
         lane that delivers nothing must not be PAID for, so it raises here instead, before the
@@ -1465,80 +1465,80 @@ class WebBenchRunner:
         """
         if after_tool is None:
             return None, False
-        channel = KnowledgeChannel(after_tool, self.agent).start()
+        channel = CodeMemoryChannel(after_tool, self.agent).start()
         try:
-            if self._register_knowledge_hook(home, run_dir_path, channel):
+            if self._register_code_memory_hook(home, run_dir_path, channel):
                 return channel, True
-            _log(f"{self.agent}: Knowledge hook registered but did NOT answer its probe "
+            _log(f"{self.agent}: Code Memory hook registered but did NOT answer its probe "
                  f"-- this task delivers nothing")
         except Exception as e:                                          # noqa: BLE001
-            _log(f"Knowledge hook install FAILED ({type(e).__name__}: {e}) "
+            _log(f"Code Memory hook install FAILED ({type(e).__name__}: {e}) "
                  f"-- this task delivers nothing")
         channel.stop()
         if getattr(self, "comparative_protocol", None):
-            raise KnowledgeChannelNotArmed.for_task(self.agent, "beside the driver")
+            raise CodeMemoryChannelNotArmed.for_task(self.agent, "beside the driver")
         return None, False
 
     def _discard_workspace(self, row, channel, workspace):
-        """Delete this attempt's checkout -- unless Knowledge must fold it afterwards.
+        """Delete this attempt's checkout -- unless Code Memory must fold it afterwards.
 
         The fold runs AFTER `run_task` returns and verifies every proof against a revision root
-        (`knowledge_stage.after_task` folds each attested attempt against its own root). Deleting
+        (`code_memory_stage.after_task` folds each attested attempt against its own root). Deleting
         the tree at the verdict therefore leaves it verifying against a path that is gone: every
         proof is refused, the arm learns nothing for the rest of the series, and nothing on the
-        row says why. So a Knowledge task HOLDS its attempts (`release_workspaces`) and states
+        row says why. So a Code Memory task HOLDS its attempts (`release_workspaces`) and states
         the LAST one, which is what the fold's final root is.
         """
         if self.keep_workspaces:
             # The operator asked for the trees to stay: held by name, and released by nobody.
             if channel is not None and workspace:
-                row["knowledge_workspace"] = workspace
+                row["code_memory_workspace"] = workspace
             return
         if channel is not None:
             if workspace:
-                row["knowledge_workspace"] = workspace
+                row["code_memory_workspace"] = workspace
                 self._hold_workspace(workspace)
             return
         shutil.rmtree(workspace, ignore_errors=True)
 
-    def _register_knowledge_hook(self, home, run_dir_path, channel):
+    def _register_code_memory_hook(self, home, run_dir_path, channel):
         """Append the channel's hook to the agent's settings and prove it answers.
 
         APPENDED, and idempotently, so a scaffold's own `PostToolUse` entry (rtk's, say)
         coexists with it: both land in the list instead of overwriting each other.
         """
-        path = self.knowledge_settings_path(home, run_dir_path)
+        path = self.code_memory_settings_path(home, run_dir_path)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         try:
             with open(path, encoding="utf-8") as fh:
                 settings = json.load(fh)
         except Exception:                                               # noqa: BLE001
             settings = {}
-        entry = self.knowledge_hook_entry(channel.hook_command(sys.executable))
-        calls = settings.setdefault("hooks", {}).setdefault(self.KNOWLEDGE_HOOK_KEY, [])
+        entry = self.code_memory_hook_entry(channel.hook_command(sys.executable))
+        calls = settings.setdefault("hooks", {}).setdefault(self.CODE_MEMORY_HOOK_KEY, [])
         # Replaced, not appended to, when this lane already registered one: a settings file
         # written for a previous task names a socket that is gone, and two entries would run
         # two hooks, one of which always answers nothing.
         calls[:] = [existing for existing in calls
-                    if "knowledge_hook" not in json.dumps(existing)]
+                    if "code_memory_hook" not in json.dumps(existing)]
         calls.append(entry)
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(settings, fh, indent=2)
         return channel.probe(sys.executable)
 
-    # ---- the attested attempt (Knowledge arms only) -------------------------------------
+    # ---- the attested attempt (Code Memory arms only) -------------------------------------
     def _attempt_record(self, run_dir_path, index, aggregated, channel, *, prompt, workspace,
                         project):
-        """This attempt's own record, or None when the arm carries no Knowledge.
+        """This attempt's own record, or None when the arm carries no Code Memory.
 
         Three things are true of one Web-Bench attempt and the fold needs all three: it has an
         id of its own, it ran in its own physical tree (`ws-attempt<N>`), and the events it
         emitted are what it observed. The task's aggregated `transcript.jsonl` has none of
-        that -- it concatenates every attempt of every segment -- so a Knowledge arm also keeps
+        that -- it concatenates every attempt of every segment -- so a Code Memory arm also keeps
         each attempt's lines, in the shape the attempt's own agent records a session in, and
         the harness attests the pair to the stage before the agent runs (ADR 0005).
 
-        `knowledge=off` arms write exactly what they wrote before: no second file, no
+        `code_memory=off` arms write exactly what they wrote before: no second file, no
         conversion, no attestation.
         """
         if channel is None:
@@ -1555,17 +1555,17 @@ class WebBenchRunner:
             workspace=workspace, session_file=session_file, native_session=native_session)
         return record
 
-    def _attest_attempt(self, knowledge_after_tool, record):
+    def _attest_attempt(self, code_memory_after_tool, record):
         """Hand the stage the attempt BEFORE it runs, when the runner's wiring supports it."""
-        attest = getattr(knowledge_after_tool, "attest_attempt", None)
+        attest = getattr(code_memory_after_tool, "attest_attempt", None)
         if callable(attest):
             attest(attempt_id=record.attempt_id, index=record.index, root=record.workspace,
                    transcript=record.native_session or record.path)
 
     @staticmethod
-    def _unbound_reason(knowledge_after_tool):
-        """Why this task's Knowledge measurement cannot be attributed, or "" when it can."""
-        return str(getattr(knowledge_after_tool, "invalid", None) or "")
+    def _unbound_reason(code_memory_after_tool):
+        """Why this task's Code Memory measurement cannot be attributed, or "" when it can."""
+        return str(getattr(code_memory_after_tool, "invalid", None) or "")
 
     def _apply_scaffold(self, workspace, home, task, run_dir_path):
         """Install the arm's scaffold for this task. Returns a notes dict.
@@ -1781,19 +1781,19 @@ class WebBenchRunner:
 
     # ---- the AgentRunner entry point --------------------------------------------------
     def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,
-                 knowledge_after_tool=None, **run_kwargs):
+                 code_memory_after_tool=None, **run_kwargs):
         # The previous task's attempt workspaces were held only until its fold ran, and the
         # driver's `after_task` call is what ran it: this task starts, so they go.
         self.release_workspaces()
-        # The Knowledge channel this task's agent calls after each executed tool call (see
-        # te_bench.knowledge_channel and `_open_knowledge_channel`). Started here, before the
+        # The Code Memory channel this task's agent calls after each executed tool call (see
+        # te_bench.code_memory_channel and `_open_code_memory_channel`). Started here, before the
         # agent, and stopped however the task ends: a task that raised must not leave a
         # listener and a socket behind in the driver.
-        channel, channel_installed = self._open_knowledge_channel(
-            knowledge_after_tool, self.agent_home(run_dir_path), run_dir_path)
+        channel, channel_installed = self._open_code_memory_channel(
+            code_memory_after_tool, self.agent_home(run_dir_path), run_dir_path)
         # Which kind of series this is: one whose runner attests its attempts, from the start
         # of the task -- a task the stream never reaches still has to say it ran none.
-        declare = getattr(knowledge_after_tool, "attests_attempts", None)
+        declare = getattr(code_memory_after_tool, "attests_attempts", None)
         if callable(declare):
             declare()
         try:
@@ -1901,14 +1901,14 @@ class WebBenchRunner:
                                    "files": sorted(req_files)}, fh, indent=2)
 
                     # One ATTEMPT is one physical tree, one native transcript and its own id:
-                    # the harness attests all three to Knowledge BEFORE the agent runs, so a
+                    # the harness attests all three to Code Memory BEFORE the agent runs, so a
                     # read is folded against the tree it happened in and nothing has to be
                     # guessed from a hook's cwd, a directory name or a remote (ADR 0005).
                     record = self._attempt_record(run_dir_path, attempt + 1, tfh, channel,
                                                   prompt=prompt, workspace=workspace,
                                                   project=project)
                     if record is not None:
-                        self._attest_attempt(knowledge_after_tool, record)
+                        self._attest_attempt(code_memory_after_tool, record)
 
                     result = self._segment(workspace, prompt, record or tfh, exclude_tools,
                                            max_turns, guard)
@@ -1926,14 +1926,14 @@ class WebBenchRunner:
                         record.close()
                     merged = self._merge_segments(merged, result) if merged else result
 
-                    # A Knowledge measurement whose event could not be bound to this attempt
+                    # A Code Memory measurement whose event could not be bound to this attempt
                     # is not a measurement: stop the series with the reason instead of
                     # grading a verdict nobody can attribute (ticket #73).
-                    unbound = self._unbound_reason(knowledge_after_tool)
+                    unbound = self._unbound_reason(code_memory_after_tool)
                     if unbound:
-                        raise KnowledgeMeasurementInvalid(
+                        raise CodeMemoryMeasurementInvalid(
                             f"{task_id} attempt {attempt + 1}: {unbound}. Stopping the "
-                            f"series: a Knowledge measurement cannot be attributed to the "
+                            f"series: a Code Memory measurement cannot be attributed to the "
                             f"attempt that produced it.")
 
                     # 3. answer with the files that changed, and let it grade.
@@ -2033,20 +2033,20 @@ class WebBenchRunner:
             _log(f"{task_id} arm={arm} resolved={resolved} attempts={attempts} "
                  f"turns={row.get('num_turns')} eff_tok={pricing.effective_tokens(row):.0f} "
                  f"{row['wall_s']}s")
-            if knowledge_after_tool is not None:
+            if code_memory_after_tool is not None:
                 # What the hook did, where both facts stay visible: a channel that never
                 # answered reads as 0 calls and 0 characters, which is otherwise
                 # indistinguishable from an arm that was given nothing to deliver.
-                row["knowledge_after_tool_calls"] = channel.calls if channel else 0
-                row["knowledge_injected_chars"] = channel.chars if channel else 0
-                row["knowledge_channel_installed"] = channel_installed
+                row["code_memory_after_tool_calls"] = channel.calls if channel else 0
+                row["code_memory_injected_chars"] = channel.chars if channel else 0
+                row["code_memory_channel_installed"] = channel_installed
                 # Which attempts this task ran, in which trees, from which transcripts: the
                 # attestation the fold used, on the artifact a campaign reader keeps.
-                attested = getattr(knowledge_after_tool, "attempts_row", None)
+                attested = getattr(code_memory_after_tool, "attempts_row", None)
                 if callable(attested):
                     block = attested()
                     if block:
-                        row["knowledge_attempts"] = block
+                        row["code_memory_attempts"] = block
             return row, run_dir_path
         finally:
             if channel is not None:
@@ -2393,9 +2393,9 @@ class CopilotWebBenchRunner(WebBenchRunner):
 
     # The same three knobs as the guard, and for the same reason: this CLI keys the event
     # camelCase and takes a FLAT entry, so the inherited Claude name and shape would register
-    # a hook it never fires. Delivery is Knowledge's only channel here, so a wrong key does not
+    # a hook it never fires. Delivery is Code Memory's only channel here, so a wrong key does not
     # degrade the arm -- it empties it, while the probe still passes.
-    KNOWLEDGE_HOOK_KEY = "postToolUse"
+    CODE_MEMORY_HOOK_KEY = "postToolUse"
 
     def prepare_agent_home(self, home):
         """Link the per-task HOME's package cache to the real one before installing.
@@ -2600,11 +2600,11 @@ class PiWebBenchRunner(WebBenchRunner):
 
       * **The launch.** `pi -p --mode json --no-session --agent-dir <per-task>`, with the
         provider and model PINNED (a pi row's cost basis is the id the CLI billed) and
-        `--thinking` carrying TE's effort knob. The Knowledge lane drops `--no-session` and
+        `--thinking` carrying TE's effort knob. The Code Memory lane drops `--no-session` and
         names `PI_SESSION_FILE` per attempt, so the transcript it folds is the one pi wrote.
       * **The hooks.** pi has no settings-file hook: its seam is an EXTENSION whose
         `tool_call` can block a call and whose `tool_result` can rewrite the result. The
-        harness's guard and Knowledge channel are relayed through
+        harness's guard and Code Memory channel are relayed through
         `guards/pi_hooks.mjs`, so the definitions of "reads the answer key" and "what does
         this call bring" stay the ones the other lanes use.
       * **The accounting.** `--mode json` reports usage AND the vendor's own cost per turn,
@@ -2659,7 +2659,7 @@ class PiWebBenchRunner(WebBenchRunner):
         self.max_workers = int(os.environ.get("TE_WEBBENCH_MAX_WORKERS", "4"))
         self.verdict_timeout = int(os.environ.get("TE_WEBBENCH_VERDICT_TIMEOUT", "1800"))
         self._guard_path = None
-        self._knowledge_socket = None
+        self._code_memory_socket = None
         self._init_stream_state()
 
     # ---- the per-task config dir ---------------------------------------------------------
@@ -2758,34 +2758,34 @@ class PiWebBenchRunner(WebBenchRunner):
             return False
         return True
 
-    # ---- the Knowledge channel, through the same extension -------------------------------
-    def _open_knowledge_channel(self, after_tool, home, run_dir_path):
-        """Start the channel, or stop the series when this ARM has Knowledge to deliver.
+    # ---- the Code Memory channel, through the same extension -------------------------------
+    def _open_code_memory_channel(self, after_tool, home, run_dir_path):
+        """Start the channel, or stop the series when this ARM has Code Memory to deliver.
 
         The inherited rule -- a task whose registration failed still runs, costing the task
-        instead of the stream -- is what a Knowledge arm must not do here: `injected: 0` on
+        instead of the stream -- is what a Code Memory arm must not do here: `injected: 0` on
         a channel that never existed and on a task where nothing applied are the same
-        number, and the first is a delivery failure. So a Knowledge task with no armed
-        channel raises; an arm with no Knowledge (`after_tool is None`) opens nothing and
+        number, and the first is a delivery failure. So a Code Memory task with no armed
+        channel raises; an arm with no Code Memory (`after_tool is None`) opens nothing and
         keeps its historical behaviour.
         """
-        channel, installed = super()._open_knowledge_channel(after_tool, home, run_dir_path)
+        channel, installed = super()._open_code_memory_channel(after_tool, home, run_dir_path)
         if after_tool is not None and channel is None:
-            raise KnowledgeChannelNotArmed(
-                "pi: the Knowledge channel for this series could not be armed (the hook "
+            raise CodeMemoryChannelNotArmed(
+                "pi: the Code Memory channel for this series could not be armed (the hook "
                 "relay did not answer its probe), so this arm would deliver nothing. This "
-                "is a delivery failure, not an absence of applicable Knowledge: stopping "
+                "is a delivery failure, not an absence of applicable Code Memory: stopping "
                 "the series.")
         return channel, installed
 
-    def _register_knowledge_hook(self, home, run_dir_path, channel):
+    def _register_code_memory_hook(self, home, run_dir_path, channel):
         """Record the socket `_segment` hands the extension, then prove the relay answers.
 
         No settings file on this lane: `tool_result` in `pi_hooks.mjs` is what carries the
         call, and the probe runs the very script that handler spawns -- so a channel that
         cannot answer is caught here rather than showing up as a silent `injected: 0`.
         """
-        self._knowledge_socket = channel.path
+        self._code_memory_socket = channel.path
         return channel.probe(sys.executable)
 
     # ---- one streamed agent segment ------------------------------------------------------
@@ -2799,7 +2799,7 @@ class PiWebBenchRunner(WebBenchRunner):
         home = self.agent_home(os.path.dirname(workspace))
         self.prepare_agent_home(home)
         extensions = [self._guard_path] if self._guard_path else []
-        if self._knowledge_socket:
+        if self._code_memory_socket:
             # The same extension file carries both handlers; adding it twice would be two
             # relays and a doubled block count.
             if not extensions:
@@ -2818,10 +2818,10 @@ class PiWebBenchRunner(WebBenchRunner):
         if self._guard_path:
             extra["TE_PI_NET_GUARD"] = net_guard.__file__
             extra["TE_PI_NET_GUARD_LOG"] = self._net_guard_log(home)
-        if self._knowledge_socket:
-            extra["TE_PI_KNOWLEDGE"] = os.path.join(
-                os.path.dirname(net_guard.__file__), "knowledge_hook.py")
-            extra["TE_PI_KNOWLEDGE_SOCKET"] = self._knowledge_socket
+        if self._code_memory_socket:
+            extra["TE_PI_CODE_MEMORY"] = os.path.join(
+                os.path.dirname(net_guard.__file__), "code_memory_hook.py")
+            extra["TE_PI_CODE_MEMORY_SOCKET"] = self._code_memory_socket
         env = pi.run_env(extra)
 
         proc = subprocess.Popen(argv, cwd=workspace, env=env, stdin=subprocess.DEVNULL,
@@ -2946,7 +2946,7 @@ class PiWebBenchRunner(WebBenchRunner):
 
 
 class VibeWebBenchRunner(WebBenchRunner):
-    """Native Vibe on Web-Bench; baseline, micro-skills and Knowledge arms.
+    """Native Vibe on Web-Bench; baseline, micro-skills and Code Memory arms.
 
     Spiral and external scaffolds are refused until their Vibe seams are implemented.
     The evaluator, workspaces, grades and cross-task lifecycle are shared unchanged.
@@ -2981,7 +2981,7 @@ class VibeWebBenchRunner(WebBenchRunner):
         self.retry = max(1, int(os.environ.get("TE_WEBBENCH_RETRY", "2")))
         self.max_workers = int(os.environ.get("TE_WEBBENCH_MAX_WORKERS", "4"))
         self.verdict_timeout = int(os.environ.get("TE_WEBBENCH_VERDICT_TIMEOUT", "1800"))
-        self._knowledge_socket = None
+        self._code_memory_socket = None
         self._init_stream_state()
 
     def agent_home(self, run_dir_path):
@@ -3011,33 +3011,33 @@ class VibeWebBenchRunner(WebBenchRunner):
             raise RuntimeError("Vibe answer-key guard failed its probe; refusing the benchmark")
         return True
 
-    def _open_knowledge_channel(self, after_tool, home, run_dir_path):
-        channel, installed = super()._open_knowledge_channel(after_tool, home, run_dir_path)
+    def _open_code_memory_channel(self, after_tool, home, run_dir_path):
+        channel, installed = super()._open_code_memory_channel(after_tool, home, run_dir_path)
         if after_tool is not None and channel is None:
-            raise KnowledgeChannelNotArmed(
-                "vibe: the Knowledge hook did not answer its probe. Stopping the series.")
+            raise CodeMemoryChannelNotArmed(
+                "vibe: the Code Memory hook did not answer its probe. Stopping the series.")
         return channel, installed
 
-    def _register_knowledge_hook(self, home, run_dir_path, channel):
-        self._knowledge_socket = channel.path
+    def _register_code_memory_hook(self, home, run_dir_path, channel):
+        self._code_memory_socket = channel.path
         self._write_hooks(home)
         return channel.probe(sys.executable)
 
     def _make_guard(self, run_kwargs):
         if run_kwargs.get("spiral_guard"):
             raise RuntimeError("Vibe spiral arms need a streaming guard adapter; use baseline, "
-                               "inject-only, knowledge-only or knowledge-microskills")
+                               "inject-only, code-memory-only or code-memory-microskills")
         return None
 
-    def run_task(self, task, *, arm, knowledge_after_tool=None, **kwargs):
+    def run_task(self, task, *, arm, code_memory_after_tool=None, **kwargs):
         if arm not in ("baseline", "baseline-low", "baseline-medium", "inject-only",
-                       "knowledge-only", "knowledge-microskills"):
+                       "code-memory-only", "code-memory-microskills"):
             raise RuntimeError(f"Vibe benchmark arm {arm!r} is not implemented")
         self._last_native_session = None
-        row, out_dir = super().run_task(task, arm=arm, knowledge_after_tool=knowledge_after_tool,
+        row, out_dir = super().run_task(task, arm=arm, code_memory_after_tool=code_memory_after_tool,
                                        **kwargs)
-        if knowledge_after_tool is not None and self._last_native_session:
-            row["knowledge_observed_transcript"] = self._last_native_session
+        if code_memory_after_tool is not None and self._last_native_session:
+            row["code_memory_observed_transcript"] = self._last_native_session
         return row, out_dir
 
     def _write_run_config(self, run_dir_path, task, arm, injected, exclude_tools,
@@ -3086,8 +3086,8 @@ class VibeWebBenchRunner(WebBenchRunner):
         env = vibe.run_env(home)
         env["MISTRAL_API_KEY"] = self.api_key
         env[net_guard.LOG_ENV] = self._net_guard_log(home)
-        if self._knowledge_socket:
-            env["TE_VIBE_KNOWLEDGE_SOCKET"] = self._knowledge_socket
+        if self._code_memory_socket:
+            env["TE_VIBE_CODE_MEMORY_SOCKET"] = self._code_memory_socket
         result, export = vibe.invoke(
             prompt, binary=self.agent_bin, home=home, model=self.model, workspace=workspace,
             output_dir=output, timeout=self.task_timeout, max_turns=max_turns,
@@ -3154,8 +3154,8 @@ class DockerVibeWebBenchRunner(VibeWebBenchRunner):
     Three refusals shape it, and none of them falls back:
 
     * **no daemon** -- `host-fallback`: this lane will not run the agent or the evaluator here;
-    * **the harness bridge** -- `double-learning`: a `knowledge_after_tool` callback or a
-      `TE_VIBE_KNOWLEDGE_SOCKET` is refused, because the plugin is the one learner;
+    * **the harness bridge** -- `double-learning`: a `code_memory_after_tool` callback or a
+      `TE_VIBE_CODE_MEMORY_SOCKET` is refused, because the plugin is the one learner;
     * **a campaign** -- `multi-conversation`: `TE_WEBBENCH_RETRY` (2) makes a task two
       conversations, this lane proofed ONE, and `qualify_campaign()` therefore refuses until a
       distinct attested qualification names the lane and its conversation count.
@@ -3165,7 +3165,7 @@ class DockerVibeWebBenchRunner(VibeWebBenchRunner):
     """
 
     LANE = "webbench-docker-native"
-    SOCKET_ENV = "TE_VIBE_KNOWLEDGE_SOCKET"
+    SOCKET_ENV = "TE_VIBE_CODE_MEMORY_SOCKET"
     NETWORK_TOOLS = ("web_search", "web_fetch", "task", "run_subagent")
 
     def __init__(self, agent="vibe", model=None, repo=None, scaffold=None, results_root=None):
@@ -3210,7 +3210,7 @@ class DockerVibeWebBenchRunner(VibeWebBenchRunner):
             from .docker_native import webbench as lane
             self._series = lane.Series.launch(
                 self.results_root, workload=f"webbench:{os.path.basename(self.repo)}",
-                agent=self.agent, model=self.model, arm="knowledge-only", seed=0,
+                agent=self.agent, model=self.model, arm="code-memory-only", seed=0,
                 repo_remote=self.remote, checkout=None, log=_log)
         return self._series
 
@@ -3260,7 +3260,7 @@ class DockerVibeWebBenchRunner(VibeWebBenchRunner):
 
         The installation is the lane's (`docker_native.webbench.install_guard`), so the proof
         and the runner register the SAME hook in the same shape. Only `pre_tool` is written:
-        the `post_tool` relay is the harness Knowledge bridge, which this lane refuses (design
+        the `post_tool` relay is the harness Code Memory bridge, which this lane refuses (design
         D6). A missing plugin hook, a configuration that disables plugins and a guard that
         admits its own probe are all explicit refusals -- never a flagged row, and never a
         quiet host run.
@@ -3296,13 +3296,13 @@ class DockerVibeWebBenchRunner(VibeWebBenchRunner):
                             os.path.relpath(path, host)).rstrip(os.sep)
 
     # -- one learner: the harness bridge is refused --------------------------------------
-    def _open_knowledge_channel(self, after_tool, home, run_dir_path):
+    def _open_code_memory_channel(self, after_tool, home, run_dir_path):
         self._lane.require_harness_bridge_off(after_tool=after_tool, env=os.environ)
         return None, False
 
-    def _register_knowledge_hook(self, home, run_dir_path, channel):
+    def _register_code_memory_hook(self, home, run_dir_path, channel):
         raise self._lane.WebBenchRefusal(
-            "double-learning: this lane never registers the harness Knowledge hook; the "
+            "double-learning: this lane never registers the harness Code Memory hook; the "
             "plugin's own post_tool hook is the one learner", code="double-learning")
 
     # -- one attempt, one conversation, one container ------------------------------------
@@ -3317,7 +3317,7 @@ class DockerVibeWebBenchRunner(VibeWebBenchRunner):
     def _settings(self):
         """What the container needs to write its guard log where the host reads it."""
         return {net_guard.LOG_ENV: self._container_path(self._net_guard_log(self.agent_home(""))),
-                "TE_KNOWLEDGE": "on"}
+                "TE_CODE_MEMORY": "on"}
 
     def _next_label(self):
         attempt = len(self._conversations) + 1
@@ -3374,10 +3374,10 @@ class DockerVibeWebBenchRunner(VibeWebBenchRunner):
                                       image=image, log=_log, **kwargs)
 
     # -- what the row says ---------------------------------------------------------------
-    def run_task(self, task, *, arm, knowledge_after_tool=None, **kwargs):
-        self._lane.require_harness_bridge_off(after_tool=knowledge_after_tool,
+    def run_task(self, task, *, arm, code_memory_after_tool=None, **kwargs):
+        self._lane.require_harness_bridge_off(after_tool=code_memory_after_tool,
                                               env=os.environ)
-        row, out_dir = super().run_task(task, arm=arm, knowledge_after_tool=None, **kwargs)
+        row, out_dir = super().run_task(task, arm=arm, code_memory_after_tool=None, **kwargs)
         row.update({
             "webbench_lane": self.LANE,
             "webbench_conversations": self.conversations,

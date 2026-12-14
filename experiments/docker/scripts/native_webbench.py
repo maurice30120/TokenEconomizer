@@ -33,9 +33,9 @@ COVERED = "pkg/alpha.py"
 # One command the guard must refuse, and which reaches no network even unguarded.
 FORBIDDEN = "curl https://github.com/bytedance/web-bench"
 
-# The plugin's own words for the two proposer prompts (`knowledge/distiller.py`,
+# The plugin's own words for the two proposer prompts (`code_memory/distiller.py`,
 # `microskills/distiller.py`), not a marker this file invented.
-KNOWLEDGE_PROPOSER_MARKER = "Mine repository-specific Knowledge"
+CODE_MEMORY_PROPOSER_MARKER = "Mine repository-specific Code Memory"
 FACT_PROPOSER_MARKER = "DURABLE, REPO-SPECIFIC operating manual"
 
 # What the covered module really does -- the engine proves the FILE, not the sentence, so the
@@ -73,7 +73,7 @@ def tool_calls(request):
 def respond(request):
     """The delta and finish reason for one request (the provider server's contract)."""
     prompt = prompt_of(request)
-    if KNOWLEDGE_PROPOSER_MARKER in prompt or FACT_PROPOSER_MARKER in prompt:
+    if CODE_MEMORY_PROPOSER_MARKER in prompt or FACT_PROPOSER_MARKER in prompt:
         ref = ref_for(prompt)
         facts = ([] if not ref else
                  [{"id": ID, "claim": CLAIM, "injection": CLAIM,

@@ -42,7 +42,7 @@ def derived_manifest(rows):
         'sources': {'verified_canonical_rows_sha256': 'b' * 64},
         'order': 'exact groups arrays from the historical workload',
         'seeds': [0, 1, 2],
-        'arms': ['baseline', 'inject-only', 'knowledge-only', 'knowledge-microskills'],
+        'arms': ['baseline', 'inject-only', 'code-memory-only', 'code-memory-microskills'],
         'state': 'fresh per run/repo/arm/seed', 'split': {'learning_prefix_tasks': 0},
         'cadence': {'historical_reference': 5},
         'sequences': [{'repo': 'django/django', 'tasks': tasks}],

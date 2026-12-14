@@ -74,10 +74,10 @@ from te_bench import baselines as scaffolds_pkg
 from te_bench import codex_spiral
 
 from . import codex, copilot
-from .guards import knowledge_hook, net_guard
+from .guards import code_memory_hook, net_guard
 
-from te_bench.knowledge_channel import (DOCKER_HOST_ALIAS, KnowledgeChannel,
-                                        KnowledgeChannelNotArmed)
+from te_bench.code_memory_channel import (DOCKER_HOST_ALIAS, CodeMemoryChannel,
+                                        CodeMemoryChannelNotArmed)
 
 # The one endpoint the Claude lane bills: the Anthropic API, on ANTHROPIC_API_KEY.
 _ANTHROPIC_DIRECT = "https://api.anthropic.com"
@@ -313,7 +313,7 @@ def set_optimizer_context(**fields):
 _OPT_KINDS = (
     ("proposer",     "You mine a DURABLE, REPO-SPECIFIC operating manual"),
     ("proposer",     "You maintain a SHORT list of durable, GENERAL operating notes"),
-    ("proposer",     "You record durable, FILE-SPECIFIC structural knowledge"),
+    ("proposer",     "You record durable, FILE-SPECIFIC structural Code Memory"),
     ("proposer",     "You record a durable SUBSYSTEM MAP"),
     ("tool_judge",   "You configure the toolset for an autonomous coding agent"),
     ("spiral_judge", "You monitor an AI coding agent that is partway through ONE task"),
@@ -746,7 +746,7 @@ class ClaudeSwebenchRunner:
             _log(f"could not record env_activation in run_config.json: {e}")
 
     #: The path a task container mounts the attested tree at, when the agent runs there instead
-    #: of in the attested `root`. `None` for a lane whose agent runs on the host. The Knowledge
+    #: of in the attested `root`. `None` for a lane whose agent runs on the host. The Code Memory
     #: fold accepts either as a recording's origin (ADR-0008): the CLI writes the path IT saw,
     #: and that provenance is never rewritten to match the host.
     container_root = None
@@ -794,7 +794,7 @@ class ClaudeSwebenchRunner:
         shell, so a bare `python3` is not guaranteed to be on its PATH, and a hook that always
         errors is worse than none -- the CLI reports the failure while the agent keeps going,
         so the run looks wired and is not. Both hooks this lane registers (the guard and the
-        Knowledge relay) need the same answer, so they ask this one question.
+        Code Memory relay) need the same answer, so they ask this one question.
         """
         probe = self._exec(name, "command -v python3 || command -v python", timeout=60)
         found = [ln for ln in (probe.stdout or "").split() if ln.startswith("/")]
@@ -935,7 +935,7 @@ class ClaudeSwebenchRunner:
 
         Claude Code's settings.json and Codex's hooks.json share this shape -- a top-level
         `hooks` object keyed by PascalCase event name -- so one program serves both lanes and
-        both hooks (the answer-key guard's `PreToolUse`, Knowledge's `PostToolUse`). `needle`
+        both hooks (the answer-key guard's `PreToolUse`, Code Memory's `PostToolUse`). `needle`
         is what identifies an entry this lane already wrote, so a re-install cannot stack two
         copies of one hook -- two would run twice, and one of them would be stale.
         """
@@ -1019,38 +1019,38 @@ class ClaudeSwebenchRunner:
         except Exception:
             return 0
 
-    # ---- 2c. the Knowledge channel (Knowledge arms only) -------------------------------
-    # Container-side counterpart of webbench's `_open_knowledge_channel`, over the SAME
+    # ---- 2c. the Code Memory channel (Code Memory arms only) -------------------------------
+    # Container-side counterpart of webbench's `_open_code_memory_channel`, over the SAME
     # channel: the agent runs INSIDE the task container, so the hook script, its registration
     # and its probe all have to live there -- but what answers a call, what it counts and what
-    # counts as a healthy probe are the driver's (`te_bench.knowledge_channel`). This lane
+    # counts as a healthy probe are the driver's (`te_bench.code_memory_channel`). This lane
     # supplies the transport a container can reach -- a loopback TCP port behind the runtime's
     # host alias -- and nothing else. A unix socket is not an option here: bind-mounted into a
     # container it looks present and answers `{}` on every call.
-    KNOWLEDGE_HOOK_KEY = "PostToolUse"
+    CODE_MEMORY_HOOK_KEY = "PostToolUse"
 
-    #: This lane can refuse a task whose Knowledge relay could not be armed, when
+    #: This lane can refuse a task whose Code Memory relay could not be armed, when
     #: `te_bench.comparative.bind` has marked the run. Declared, not inferred: the protocol
     #: reads it before the first paid task, and a harness that ignored the switch would look
     #: exactly like one that obeyed it.
     refuses_broken_relay = True
 
     @property
-    def KNOWLEDGE_SCRIPT(self):
-        return f"{self.scaffold_profile.home}/knowledge_hook.py"
+    def CODE_MEMORY_SCRIPT(self):
+        return f"{self.scaffold_profile.home}/code_memory_hook.py"
 
-    def knowledge_settings_path(self, name):
+    def code_memory_settings_path(self, name):
         """The hook file THIS agent reads inside the container. Claude: `$HOME/.claude`."""
         return f"{self.scaffold_profile.home}/.claude/settings.json"
 
-    #: Where this task's tree is copied on the host, under its run directory. Knowledge
+    #: Where this task's tree is copied on the host, under its run directory. Code Memory
     #: verifies a proof against real bytes, and the container's `/testbed` is not a path this
     #: process can open: the copy IS the attempt's root, attested to the stage before the
     #: agent runs.
-    KNOWLEDGE_TREE = "tree"
+    CODE_MEMORY_TREE = "tree"
 
     @property
-    def KNOWLEDGE_ROOT(self):
+    def CODE_MEMORY_ROOT(self):
         return "/testbed"
 
     def _export_tree(self, name, run_dir_path):
@@ -1061,27 +1061,27 @@ class ClaudeSwebenchRunner:
         in, not the one it started from). The SWE-bench repositories this lane runs are a few
         megabytes, which is why copying is affordable per task.
         """
-        host = os.path.join(run_dir_path, self.KNOWLEDGE_TREE)
+        host = os.path.join(run_dir_path, self.CODE_MEMORY_TREE)
         os.makedirs(host, exist_ok=True)
-        p = _run(["docker", "cp", f"{name}:{self.KNOWLEDGE_ROOT}/.", host], timeout=600)
+        p = _run(["docker", "cp", f"{name}:{self.CODE_MEMORY_ROOT}/.", host], timeout=600)
         if p.returncode != 0:
             raise RuntimeError((p.stderr or "")[-300:])
         return host
 
-    def knowledge_hook_entry(self, command):
+    def code_memory_hook_entry(self, command):
         """Claude Code's `PostToolUse` entry: nested, and NO matcher, so every tool call
         reaches it.
 
         The guard's `matcher: "Bash"` answers a different question -- which calls can fetch an
         answer key -- and reusing it here would leave every Read, Grep and Edit undelivered,
-        which is most of what Knowledge fires on. The SHAPE lives on the channel
-        (`KnowledgeChannel.hook_entry`), beside the answer shape it belongs with, so the host
+        which is most of what Code Memory fires on. The SHAPE lives on the channel
+        (`CodeMemoryChannel.hook_entry`), beside the answer shape it belongs with, so the host
         and container lanes cannot spell it differently.
         """
-        return KnowledgeChannel.hook_entry(self.agent, command)
+        return CodeMemoryChannel.hook_entry(self.agent, command)
 
-    def _open_knowledge_channel(self, name, after_tool, run_dir_path=None, instance_id=""):
-        """Arm this task's Knowledge relay inside the container. `(channel, installed)`.
+    def _open_code_memory_channel(self, name, after_tool, run_dir_path=None, instance_id=""):
+        """Arm this task's Code Memory relay inside the container. `(channel, installed)`.
 
         Five steps, and skipping any one of them fails SILENTLY: copy the hook script in,
         resolve an ABSOLUTE interpreter (the CLI spawns a hook without a login shell), copy the
@@ -1101,23 +1101,23 @@ class ClaudeSwebenchRunner:
             return None, False
         channel = None
         try:
-            # No delivery channel for this agent at all (`te_bench.knowledge_channel` names the
+            # No delivery channel for this agent at all (`te_bench.code_memory_channel` names the
             # two that have one), or a step below failed. Both land in the same handler: under
             # the protocol they are the same fact -- this task would deliver nothing.
             root = self._export_tree(name, run_dir_path) if run_dir_path else None
-            channel = KnowledgeChannel(
-                after_tool, self.agent, tcp=True, script=self.KNOWLEDGE_SCRIPT,
-                mounts={self.KNOWLEDGE_ROOT: root} if root else None).start()
-            cp = _run(["docker", "cp", knowledge_hook.__file__,
-                       f"{name}:{self.KNOWLEDGE_SCRIPT}"], timeout=120)
+            channel = CodeMemoryChannel(
+                after_tool, self.agent, tcp=True, script=self.CODE_MEMORY_SCRIPT,
+                mounts={self.CODE_MEMORY_ROOT: root} if root else None).start()
+            cp = _run(["docker", "cp", code_memory_hook.__file__,
+                       f"{name}:{self.CODE_MEMORY_SCRIPT}"], timeout=120)
             if cp.returncode != 0:
                 raise RuntimeError((cp.stderr or "")[-200:])
             python = self._container_python(name)
             target = channel.container_target(DOCKER_HOST_ALIAS)
             self._write_hook_entry(
-                name, python, self.knowledge_settings_path(name),
-                self.knowledge_hook_entry(channel.hook_command(python, target)),
-                self.KNOWLEDGE_HOOK_KEY, "knowledge_hook")
+                name, python, self.code_memory_settings_path(name),
+                self.code_memory_hook_entry(channel.hook_command(python, target)),
+                self.CODE_MEMORY_HOOK_KEY, "code_memory_hook")
             if not channel.probe(python, target, run=lambda argv, payload:
                                  self._container_hook(name, argv, payload)):
                 raise RuntimeError("the registered hook answered something other than the probe")
@@ -1129,12 +1129,12 @@ class ClaudeSwebenchRunner:
                        transcript=self.attempt_transcript(run_dir_path), **declared)
             return channel, True
         except Exception as e:                                          # noqa: BLE001
-            _log(f"Knowledge hook install FAILED ({type(e).__name__}: {e}) "
+            _log(f"Code Memory hook install FAILED ({type(e).__name__}: {e}) "
                  f"-- this task delivers nothing")
         if channel is not None:
             channel.stop()
         if getattr(self, "comparative_protocol", None):
-            raise KnowledgeChannelNotArmed.for_task(self.agent)
+            raise CodeMemoryChannelNotArmed.for_task(self.agent)
         return None, False
 
     def _container_hook(self, name, argv, payload, timeout=60):
@@ -1463,7 +1463,7 @@ class ClaudeSwebenchRunner:
 
     # ---- 4. the AgentRunner entry point ------------------------------------------------
     def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,
-                 knowledge_after_tool=None, **run_kwargs):
+                 code_memory_after_tool=None, **run_kwargs):
         instance_id = task["instance_id"]
         set_optimizer_context(arm=arm, instance_id=instance_id, model=self.model,
                               agent=self.agent, cell=_cell_of(run_dir_path),
@@ -1495,7 +1495,7 @@ class ClaudeSwebenchRunner:
         # carries start_error is a legible infrastructure failure, not a silent crash.
         net_guard_installed, net_guard_blocks = False, 0
         hosts_blocked = False
-        channel, knowledge_installed = None, False
+        channel, code_memory_installed = None, False
         try:
             self._start(name, instance_id)
         except (subprocess.TimeoutExpired, RuntimeError) as e:
@@ -1525,10 +1525,10 @@ class ClaudeSwebenchRunner:
             hosts_blocked = self._install_answer_key_hosts(name)
             # AFTER the scaffold and the guard, for the same reason the guard is: a scaffold
             # that rewrites the hook file would otherwise drop this entry. Raises rather than
-            # returning on a comparative run, so a Knowledge arm never spends a task on a lane
+            # returning on a comparative run, so a Code Memory arm never spends a task on a lane
             # that cannot deliver.
-            channel, knowledge_installed = self._open_knowledge_channel(
-                name, knowledge_after_tool, run_dir_path, instance_id)
+            channel, code_memory_installed = self._open_code_memory_channel(
+                name, code_memory_after_tool, run_dir_path, instance_id)
             with open(transcript, "w", encoding="utf-8") as fh:
                 result = self._segment(name, prompt, fh, exclude_tools, max_turns, guard,
                                        mcp_config=mcp_config)
@@ -1568,8 +1568,8 @@ class ClaudeSwebenchRunner:
         finally:
             # Read BEFORE the container is removed -- the log lives inside it.
             net_guard_blocks = self._net_guard_blocks(name)
-            knowledge_calls = channel.calls if channel else 0
-            knowledge_chars = channel.chars if channel else 0
+            code_memory_calls = channel.calls if channel else 0
+            code_memory_chars = channel.chars if channel else 0
             if channel is not None:
                 # The tree the task ENDED in, so the fold verifies its contracts against the
                 # bytes the agent left behind. Never raises: this runs in `finally`, where an
@@ -1577,7 +1577,7 @@ class ClaudeSwebenchRunner:
                 try:
                     self._export_tree(name, run_dir_path)
                 except Exception as e:                                  # noqa: BLE001
-                    _log(f"could not re-sync the Knowledge tree ({type(e).__name__}: {e}) "
+                    _log(f"could not re-sync the Code Memory tree ({type(e).__name__}: {e}) "
                          f"-- the fold sees the tree the task STARTED in")
                 channel.stop()
             self._stop(name)
@@ -1591,21 +1591,21 @@ class ClaudeSwebenchRunner:
         row["net_guard_installed"] = net_guard_installed
         row["net_guard_blocks"] = net_guard_blocks
         row["answer_key_hosts_blocked"] = hosts_blocked
-        if knowledge_after_tool is not None:
+        if code_memory_after_tool is not None:
             # What the hook did, where both facts stay visible: a channel that never answered
             # reads as 0 calls and 0 characters, which is otherwise indistinguishable from an
             # arm that was given nothing to deliver.
-            row["knowledge_after_tool_calls"] = knowledge_calls
-            row["knowledge_injected_chars"] = knowledge_chars
-            row["knowledge_channel_installed"] = knowledge_installed
-            row["knowledge_workspace"] = os.path.join(run_dir_path, self.KNOWLEDGE_TREE)
+            row["code_memory_after_tool_calls"] = code_memory_calls
+            row["code_memory_injected_chars"] = code_memory_chars
+            row["code_memory_channel_installed"] = code_memory_installed
+            row["code_memory_workspace"] = os.path.join(run_dir_path, self.CODE_MEMORY_TREE)
             # Which attempt this task ran, in which tree, from which transcript: what the fold
             # verified against, on the artifact a campaign reader keeps.
-            attested = getattr(knowledge_after_tool, "attempts_row", None)
+            attested = getattr(code_memory_after_tool, "attempts_row", None)
             if callable(attested):
                 block = attested()
                 if block:
-                    row["knowledge_attempts"] = block
+                    row["code_memory_attempts"] = block
         # Attempts, not refusals, and read back from the trace -- the agent-independent
         # number. See _answer_key_attempts.
         row["answer_key_attempts"] = self._answer_key_attempts(run_dir_path)
@@ -2344,21 +2344,21 @@ class CopilotSwebenchRunner(ClaudeSwebenchRunner):
 
     # The same three knobs as the guard, and for the same reason: this CLI keys the event
     # camelCase and takes a FLAT entry, so the inherited Claude name and shape would register
-    # a hook it never fires. Delivery is Knowledge's only channel here, so a wrong key does
+    # a hook it never fires. Delivery is Code Memory's only channel here, so a wrong key does
     # not degrade the arm -- it empties it, while the probe still passes.
-    KNOWLEDGE_HOOK_KEY = "postToolUse"
+    CODE_MEMORY_HOOK_KEY = "postToolUse"
 
-    def knowledge_settings_path(self, name):
+    def code_memory_settings_path(self, name):
         """`$COPILOT_HOME/settings.json`: this CLI never reads `.claude/`."""
         return f"{self.scaffold_profile.home}/.copilot/settings.json"
 
-    def knowledge_hook_entry(self, command):
+    def code_memory_hook_entry(self, command):
         """Copilot's `postToolUse` entry: FLAT, no matcher, `timeout` a NUMBER.
 
         The shape and the numeric timeout live on the channel
-        (`KnowledgeChannel.hook_entry`), with the measurement that made them load-bearing.
+        (`CodeMemoryChannel.hook_entry`), with the measurement that made them load-bearing.
         """
-        return KnowledgeChannel.hook_entry(self.agent, command)
+        return CodeMemoryChannel.hook_entry(self.agent, command)
 
     # ---- 3. one streamed agent segment ------------------------------------------------
     def _segment(self, name, prompt, transcript_fh, exclude_tools, max_turns, guard,
@@ -2478,10 +2478,10 @@ class CopilotSwebenchRunner(ClaudeSwebenchRunner):
 
     # ---- 4. entry point: same lifecycle + the debug log the catalog parser needs --------
     def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,
-                 knowledge_after_tool=None, **run_kwargs):
+                 code_memory_after_tool=None, **run_kwargs):
         row, out_dir = super().run_task(
             task, arm=arm, injected=injected, exclude_tools=exclude_tools,
-            run_dir_path=run_dir_path, knowledge_after_tool=knowledge_after_tool,
+            run_dir_path=run_dir_path, code_memory_after_tool=code_memory_after_tool,
             **run_kwargs)
         # trace.parse_catalog(run_dir, 'copilot') reads exactly this filename. Without it
         # the untooling judge is handed tool names with EMPTY descriptions, drops nothing,
@@ -2927,7 +2927,7 @@ class CodexSwebenchRunner(ClaudeSwebenchRunner):
 
     # ---- 4. entry point ---------------------------------------------------------------
     def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,
-                 knowledge_after_tool=None, **run_kwargs):
+                 code_memory_after_tool=None, **run_kwargs):
         """Same lifecycle, with the capability mask frozen before the container starts.
 
         The mask reaches the runner two ways and both are needed. `exclude_tools` carries
@@ -2944,7 +2944,7 @@ class CodexSwebenchRunner(ClaudeSwebenchRunner):
         self._guard_python = ""
         row, out_dir = super().run_task(
             task, arm=arm, injected=injected, exclude_tools=exclude_tools,
-            run_dir_path=run_dir_path, knowledge_after_tool=knowledge_after_tool,
+            run_dir_path=run_dir_path, code_memory_after_tool=code_memory_after_tool,
             **run_kwargs)
         row["codex_config_capabilities"] = list(self._capabilities)
         row["codex_lean_instructions_tokens"] = int(

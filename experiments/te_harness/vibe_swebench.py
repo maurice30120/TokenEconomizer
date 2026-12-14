@@ -14,7 +14,7 @@ entry in `te_harness.swebench.RUNNERS`:
                                                    no volume, no MCP server, no operator state
 
 The lifecycle is not forked. `ClaudeSwebenchRunner.run_task` runs the whole task -- container
-start and stop, the answer-key layers, the Knowledge relay's refusals, patch extraction, the
+start and stop, the answer-key layers, the Code Memory relay's refusals, patch extraction, the
 official eval script + `get_eval_report`, `run_config.json`, the row -- and this module
 overrides only the seams where an agent is itself:
 
@@ -24,7 +24,7 @@ overrides only the seams where an agent is itself:
     _row_from_segment           `vibe.export_usage`'s row IS the row
     _build_guard                refused: Vibe has no streaming spiral adapter yet
     _install_net_guard          `hooks.toml` in the Vibe home, not `settings.json`
-    _open_knowledge_channel     `hooks.toml` again, and a probe of THAT command
+    _open_code_memory_channel     `hooks.toml` again, and a probe of THAT command
     _write_run_config/run_task  what this lane is, recorded where a reader finds it
 
 **The isolated home.** `vibe.write_config` (the transport module) is the only writer of
@@ -36,7 +36,7 @@ install is REFUSED by name (`plugin-install`), as is any request to put one ther
 point of #154 is a lane where the benchmark is the only learner.
 
 The one thing the home does carry is the BENCHMARK's own hook (the answer-key guard, and the
-Knowledge relay when the arm arms it), registered in `hooks.toml` exactly as the host
+Code Memory relay when the arm arms it), registered in `hooks.toml` exactly as the host
 Vibe lane registers it (`te_harness.webbench.VibeWebBenchRunner._write_hooks`). That is the
 control the Claude, Copilot and Codex historical lanes carry too -- it is the harness's, not
 the operator's and not the plugin's.
@@ -77,16 +77,16 @@ from tokeneconomizer import api_pricing, pricing
 from tokeneconomizer.trace.vibe import to_claude
 
 from te_bench import comparative
-from te_bench.knowledge_channel import (DOCKER_HOST_ALIAS, KnowledgeChannel,
-                                        KnowledgeChannelNotArmed)
+from te_bench.code_memory_channel import (DOCKER_HOST_ALIAS, CodeMemoryChannel,
+                                        CodeMemoryChannelNotArmed)
 
 from . import swebench as base
 from . import vibe
-from .guards import knowledge_hook, net_guard
+from .guards import code_memory_hook, net_guard
 
 __all__ = [
     "AGENT", "LANE", "PROTOCOL_CONFIGURATION", "PLUGIN", "EFFORT_LEVELS", "KEY_ENV",
-    "KNOWLEDGE_ENV", "VIBE_ROOT_ENV", "PLUGIN_ENV", "AGENT_HOME", "CONTAINER_HOME",
+    "CODE_MEMORY_ENV", "VIBE_ROOT_ENV", "PLUGIN_ENV", "AGENT_HOME", "CONTAINER_HOME",
     "CONTAINER_EXPORT", "VIBE_HOME_DIR", "VIBE_EXPORT_DIR", "TESTBED", "GUARD_SCRIPT",
     "EXPORT_KEYS", "UNRUNNABLE_OUTCOMES", "RELEASE_ENV", "guard_script", "guard_script_name",
     "VibeSwebenchRefusal", "require_vibe_agent", "require_no_scaffold",
@@ -118,9 +118,9 @@ EFFORT_LEVELS = ("off", "low", "medium", "high", "xhigh", "max")
 # config reads it from this variable and nothing writes it to disk.
 KEY_ENV = "MISTRAL_API_KEY"
 
-# Where the benchmark's Vibe hook finds the Knowledge relay (`guards/vibe_hook.py`). Set on
+# Where the benchmark's Vibe hook finds the Code Memory relay (`guards/vibe_hook.py`). Set on
 # the CLI process, so the hook the CLI spawns inherits it.
-KNOWLEDGE_ENV = "TE_VIBE_KNOWLEDGE_SOCKET"
+CODE_MEMORY_ENV = "TE_VIBE_CODE_MEMORY_SOCKET"
 
 # The one hook script this lane registers, for both events. It is a LOOSE SCRIPT, not an
 # importable module: it imports its two siblings by bare name because Python puts the
@@ -506,13 +506,13 @@ def install_home(home, model):
 
 
 def write_hooks(home, *, python, container_home=CONTAINER_HOME, guard=True,
-                knowledge_command=None):
+                code_memory_command=None):
     """Write the benchmark's `hooks.toml` into the Vibe home; return the events it registers.
 
     The shape is `te_harness.webbench.VibeWebBenchRunner._write_hooks`'s, which is the one a
     Vibe lane has actually run: `[[hooks]]` entries with a `name`, the event `type` Vibe
     spells (`pre_tool` / `post_tool`) and a `command` string. Both entries run the ONE
-    dispatched script (`guards/vibe_hook.py`), so the guard and the Knowledge relay cannot
+    dispatched script (`guards/vibe_hook.py`), so the guard and the Code Memory relay cannot
     disagree about a payload.
 
     `command` names the CONTAINER's interpreter and the container path of the script, because
@@ -523,8 +523,8 @@ def write_hooks(home, *, python, container_home=CONTAINER_HOME, guard=True,
     entries = []
     if guard:
         entries.append(("pre_tool", f"{shlex.quote(python)} {shlex.quote(script)}"))
-    if knowledge_command:
-        entries.append(("post_tool", knowledge_command))
+    if code_memory_command:
+        entries.append(("post_tool", code_memory_command))
     path = os.path.join(str(home), "hooks.toml")
     if not entries:
         try:
@@ -664,13 +664,13 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
         kind=AGENT, home=AGENT_HOME, instructions_file="AGENTS.md", nav_tools=(),
         mcp_args=lambda cfg: [], patch_excludes=())
 
-    #: Stated, not inferred: no learner in the container, and the Knowledge relay refuses a
+    #: Stated, not inferred: no learner in the container, and the Code Memory relay refuses a
     #: task it cannot arm (the comparative protocol of #154/#155 reads both).
     plugin_learning = False
     refuses_broken_relay = True
 
     #: The CLI runs in the task container and records the path IT saw, `/testbed`, so this lane
-    #: declares it: the Knowledge fold accepts it beside the host root the attempt really ran in
+    #: declares it: the Code Memory fold accepts it beside the host root the attempt really ran in
     #: (ADR-0008). Declared here, never read back from the CLI's metadata.
     container_root = TESTBED
 
@@ -738,8 +738,8 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
         # needs it for the mounts), the relay's address and command, and what the home and
         # the container's CLI turned out to be.
         self._run_dir = ""
-        self._knowledge_target = ""
-        self._knowledge_command = ""
+        self._code_memory_target = ""
+        self._code_memory_command = ""
         self._home = {}
         self._last_export = {}
         self._container_cli = {}
@@ -844,7 +844,7 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
         imports its two siblings by name, which works because Python puts the script's own
         directory on `sys.path`.
         """
-        scripts = [net_guard.__file__, knowledge_hook.__file__, guard_script()]
+        scripts = [net_guard.__file__, code_memory_hook.__file__, guard_script()]
         for path in scripts:
             shutil.copyfile(path, os.path.join(str(home), os.path.basename(path)))
         return os.path.join(CONTAINER_HOME, guard_script_name())
@@ -868,7 +868,7 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
             python = self._container_python(name)
             self._install_guard_scripts(home)
             write_hooks(home, python=python, guard=True,
-                        knowledge_command=self._knowledge_command)
+                        code_memory_command=self._code_memory_command)
             self._verify_net_guard(name, python)
             return True
         except Exception as e:                                          # noqa: BLE001
@@ -904,23 +904,23 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
                 "guard registered but did NOT refuse its probe (expected "
                 f'"decision": "deny", got {answer[0][:120]!r}) -- it would block nothing')
 
-    # ---- 2c. the Knowledge relay (Knowledge arms only) ----------------------------------
+    # ---- 2c. the Code Memory relay (Code Memory arms only) ----------------------------------
     def _container_hook(self, name, argv, payload, timeout=60):
         """Run the registered hook command in the container, with Vibe's endpoint env.
 
-        `vibe_hook` reads the relay's address from `TE_VIBE_KNOWLEDGE_SOCKET` (Vibe's hook
+        `vibe_hook` reads the relay's address from `TE_VIBE_CODE_MEMORY_SOCKET` (Vibe's hook
         payload carries no place for it), and the CLI passes its own environment down to the
         hook it spawns -- so the command that is probed is run exactly as the CLI runs it.
         """
         command = ["docker", "exec", "-i"]
-        if self._knowledge_target:
-            command += ["-e", f"{KNOWLEDGE_ENV}={self._knowledge_target}"]
+        if self._code_memory_target:
+            command += ["-e", f"{CODE_MEMORY_ENV}={self._code_memory_target}"]
         done = subprocess.run(command + [name] + list(argv), input=payload,
                               capture_output=True, text=True, timeout=timeout)
         return done.returncode, done.stdout
 
-    def _open_knowledge_channel(self, name, after_tool, run_dir_path=None, instance_id=""):
-        """Arm this task's Knowledge relay in the Vibe home. `(channel, installed)`.
+    def _open_code_memory_channel(self, name, after_tool, run_dir_path=None, instance_id=""):
+        """Arm this task's Code Memory relay in the Vibe home. `(channel, installed)`.
 
         Five steps, and skipping any one fails SILENTLY, exactly as on the inherited lane:
         copy the hook scripts in, resolve an ABSOLUTE interpreter, copy the TREE out and
@@ -948,16 +948,16 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
             # the one handler, because under the protocol they are the same fact.
             root = self._export_tree(name, run_dir_path) if run_dir_path else None
             script = os.path.join(CONTAINER_HOME, guard_script_name())
-            channel = KnowledgeChannel(
+            channel = CodeMemoryChannel(
                 after_tool, self.agent, tcp=True, script=script,
-                mounts={self.KNOWLEDGE_ROOT: root} if root else None).start()
+                mounts={self.CODE_MEMORY_ROOT: root} if root else None).start()
             target = channel.container_target(DOCKER_HOST_ALIAS)
-            self._knowledge_target = target
+            self._code_memory_target = target
             # The command that is registered is the command that is probed, byte for byte:
             # both come from the channel's own builder.
-            self._knowledge_command = channel.hook_command(python, target)
+            self._code_memory_command = channel.hook_command(python, target)
             write_hooks(home, python=python, guard=bool(base.network_tool_block()),
-                        knowledge_command=self._knowledge_command)
+                        code_memory_command=self._code_memory_command)
             if not channel.probe(python, target, run=lambda argv, payload:
                                  self._container_hook(name, argv, payload)):
                 raise RuntimeError("the registered Vibe hook answered something other than "
@@ -972,12 +972,12 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
                        container_root=self.container_root)
             return channel, True
         except Exception as e:                                          # noqa: BLE001
-            base._log(f"Knowledge hook install FAILED ({type(e).__name__}: {e}) "
+            base._log(f"Code Memory hook install FAILED ({type(e).__name__}: {e}) "
                       f"-- this task delivers nothing")
         if channel is not None:
             channel.stop()
         if getattr(self, "comparative_protocol", None):
-            raise KnowledgeChannelNotArmed.for_task(self.agent)
+            raise CodeMemoryChannelNotArmed.for_task(self.agent)
         return None, False
 
     # ---- 3. one CLI invocation ----------------------------------------------------------
@@ -994,8 +994,8 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
                                exclude_tools=tuple(exclude_tools or ()))
         env = {"HOME": AGENT_HOME, "VIBE_HOME": CONTAINER_HOME, "TE_DISABLE": "1",
                net_guard.LOG_ENV: self.NET_GUARD_LOG}
-        if self._knowledge_target:
-            env[KNOWLEDGE_ENV] = self._knowledge_target
+        if self._code_memory_target:
+            env[CODE_MEMORY_ENV] = self._code_memory_target
         command = exec_command(name, argv, env=env,
                                extra=self._env_activation_args(name))
         return command, argv
@@ -1128,8 +1128,8 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
         if (run_kwargs or {}).get("spiral_guard"):
             raise VibeSwebenchRefusal(
                 "no-spiral: Vibe spiral arms need a streaming guard adapter, which this lane "
-                "does not have; use baseline, inject-only, knowledge-only or "
-                "knowledge-microskills.", code="no-spiral")
+                "does not have; use baseline, inject-only, code-memory-only or "
+                "code-memory-microskills.", code="no-spiral")
         return None
 
     # ---- 3b. accounting hooks -----------------------------------------------------------
@@ -1230,7 +1230,7 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
                       "it; the task's row is unaffected")
 
     def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,
-                 knowledge_after_tool=None, **run_kwargs):
+                 code_memory_after_tool=None, **run_kwargs):
         """One official SWE-Bench task, run by the real Vibe CLI, graded by the official grader.
 
         The inherited lifecycle does the work; this override only hands it the per-task state
@@ -1239,15 +1239,15 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
         manifest, the CLI, and the hooks that were registered.
         """
         self._run_dir = run_dir_path
-        self._knowledge_target = ""
-        self._knowledge_command = ""
+        self._code_memory_target = ""
+        self._code_memory_command = ""
         self._home = {}
         self._last_export = {}
         self._container_cli = {}
         try:
             row, out_dir = super().run_task(
                 task, arm=arm, injected=injected, exclude_tools=exclude_tools,
-                run_dir_path=run_dir_path, knowledge_after_tool=knowledge_after_tool,
+                run_dir_path=run_dir_path, code_memory_after_tool=code_memory_after_tool,
                 **run_kwargs)
         finally:
             self._release_image(task)
@@ -1263,7 +1263,7 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
                        "cli": {"version": self.cli_version, "root": self.vibe_root,
                                "container": self._container_cli},
                        "hooks": manifest.get("hooks", []),
-                       "knowledge_target": self._knowledge_target or None}
+                       "code_memory_target": self._code_memory_target or None}
         if self._last_export:
             row["vibe"]["export_keys"] = sorted(self._last_export)
         return row, out_dir

@@ -1,10 +1,10 @@
 """The read-time lane the benchmark stage feeds: which hosts it pins, and what it stores (#190).
 
 A read is evidence only as the bytes the tool returned, pinned at the instant they returned: a
-window is proved against the file's own version by `knowledge.capture`, and the fold that reads
+window is proved against the file's own version by `code_memory.capture`, and the fold that reads
 the capture back is the fold of the attempt that made the read. The benchmark stage is where a
 benchmark run's reads return, so it feeds that lane -- and WHICH hosts have one is
-`knowledge.capture.captures`' to say, never a host name the harness spells out a second time.
+`code_memory.capture.captures`' to say, never a host name the harness spells out a second time.
 
 These tests drive the stage the way the smoke runs do: the facade's own `run_kwargs` hands out
 the hook, the hook attests the attempt the runner is about to run, and the payload it is given is
@@ -20,8 +20,8 @@ import pytest
 
 from te_bench.arms import ARMS
 from te_bench.facade import Economizer
-from tests.test_knowledge_capture import vibe_payload
-from tokeneconomizer.knowledge import capture
+from tests.test_code_memory_capture import vibe_payload
+from tokeneconomizer.code_memory import capture
 from tokeneconomizer.plugin.store import Store
 
 SOURCE = ("import os\n"
@@ -42,12 +42,12 @@ def _propose(*_args, **_kwargs):
 
 
 def _stage(cell, agent="vibe"):
-    """One `knowledge-only` series' Knowledge stage, with no proposer to charge."""
-    econ = Economizer(ARMS["knowledge-only"].cfg(), agent=agent, repo="web-bench/calculator",
+    """One `code-memory-only` series' Code Memory stage, with no proposer to charge."""
+    econ = Economizer(ARMS["code-memory-only"].cfg(), agent=agent, repo="web-bench/calculator",
                       results_root=str(cell), fresh=True, runner=_propose)
     task = {"instance_id": "calculator-1", "repo": "web-bench/calculator"}
     econ.injection_prefix(task)
-    return econ, econ.run_kwargs(task)["knowledge_after_tool"]
+    return econ, econ.run_kwargs(task)["code_memory_after_tool"]
 
 
 def _attested(hook, root, transcript):
@@ -97,4 +97,4 @@ def test_a_host_the_capture_module_does_not_measure_records_nothing(tmp_path, ho
     hook.stage.agent = host                # a lane this stage would refuse to be BUILT for
     _attested(hook, workspace, tmp_path / "native")
     assert hook.record_capture(vibe_payload(workspace, offset=7, lines=2)) is None
-    assert not os.path.isdir(os.path.join(str(cell), "knowledge_captures"))
+    assert not os.path.isdir(os.path.join(str(cell), "code_memory_captures"))

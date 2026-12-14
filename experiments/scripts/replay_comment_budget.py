@@ -1,6 +1,6 @@
-"""Offline replay of the Knowledge comment budget (#49), on a recorded series.
+"""Offline replay of the Code Memory comment budget (#49), on a recorded series.
 
-Ticket #49 asks whether the characters a **Knowledge Comment** costs should be charged against the
+Ticket #49 asks whether the characters a **Code Memory Comment** costs should be charged against the
 same 16 000-character budget as the code observations. Its maintainer decision of 2026-12-01
 answers that with a measurement rather than a design: reproduce on the current branch, separate an
 overflow the observations alone cause from one the comments cause, and change nothing product-side
@@ -31,9 +31,9 @@ reported as exactly that.
 
 Usage:
     python experiments/scripts/replay_comment_budget.py \
-        --series CORPUS/results/<bench>/knowledge-only/<repo>_s0 \
+        --series CORPUS/results/<bench>/code-memory-only/<repo>_s0 \
         --calls CORPUS/results/logs/optimizer_calls.jsonl \
-        --state CORPUS/results/<bench>/knowledge-only/<repo>_s0/knowledge_state/<series>.json \
+        --state CORPUS/results/<bench>/code-memory-only/<repo>_s0/code_memory_state/<series>.json \
         --out /tmp/replay-49
 
 Writes `comment_budget.json` and prints the comparison. Diagnostic only: nothing is committed, and
@@ -50,7 +50,7 @@ sys.path.insert(0, REPO)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import replay_vibe_digest as replay
-from tokeneconomizer.knowledge.digest import (BUDGET, SESSIONS, _comments, _retain, citable,
+from tokeneconomizer.code_memory.digest import (BUDGET, SESSIONS, _comments, _retain, citable,
                                               unit_chars)
 
 VARIANTS = ("current", "code-first", "independent")
@@ -431,7 +431,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--series", required=True, help="the cell the run wrote, e.g. .../expressjs_s0")
     ap.add_argument("--calls", required=True, help="the run's optimizer_calls.jsonl")
-    ap.add_argument("--state", help="the series' saved knowledge_state file, to reconcile against")
+    ap.add_argument("--state", help="the series' saved code_memory_state file, to reconcile against")
     ap.add_argument("--out", required=True, help="where comment_budget.json goes")
     ap.add_argument("--cap", type=int, action="append", default=None,
                     help="a comment allowance to compare independently (repeatable); the measured "
