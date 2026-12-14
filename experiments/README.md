@@ -1501,9 +1501,15 @@ several between them -- and `state` says which case the task is:
 | `n/a` | the task reached no fold of a capture lane (`frozen`, unattested runner, a skip) -- with the reason in `limits` |
 
 `observations` counts both kinds apart (`whole`, `assembled`, `fragments`), `symbols` names the
-declarations the fold stated -- over every unit it built, so an evicted symbol is still named --
-`captures` and `hook_refusals` are what the hook left before the fold, and `digest` is
-`reads`/`units`/`retained`/`evicted` for the task's sessions. `observations`, `whole`, `assembled`,
+declarations the session's reads stated -- counted over EVERY read, so a symbol the budget evicted
+is still named -- `captures` and `hook_refusals` are what the hook left before the fold, and
+`digest` is `reads`/`units`/`retained`/`evicted`/`charged` for the task's sessions. `symbols` and
+`digest` are the BENCHMARK's measurement, not the product's: `te_bench/knowledge_measures.py` reads
+them from the two functions the product already exports (`digest.session_unit`'s `measures` and
+`observation.reads`), because #121 and #152 forbid changing the product, its cadence, its digest or
+its contract for a benchmark's needs. `digest.session_unit` publishes retention and says nothing
+about symbols; `Distiller.absorb` takes no `measures` argument. A second fold per attempt is what
+that costs, and it is the price of measuring without bending the thing being measured. `observations`, `whole`, `assembled`,
 `fragments` and `refused` are the fold's existing `knowledge.recovered` record, summed over the
 task's attempts; `capture-missing` and `capture-lost` keep the absence and loss diagnostics that
 were already the product's. `limits` states, on every folded task
@@ -1511,6 +1517,42 @@ and for the case at hand, what the counters cannot settle: a successful fold DIS
 store and the digest keeps only its 8 newest sessions, so the record is what the fold had at the row
 and nothing re-reads it later. `knowledge.capture` is a read: asking for the row twice returns the
 same record.
+
+What DELIVERY did is `knowledge -> delivery` (ticket #174), and it is the third question -- the one
+`cards_injected` answers with a number and this answers by case. `unit` is `card` (one admitted
+entry handed to one call after a mention), and `state` says which silence, if any, the task's calls
+brought:
+
+| `delivery.state` | What the review found |
+|---|---|
+| `delivered` | at least one card was handed over (`cards` > 0, `chars` > 0) |
+| `no-mention` | the calls named no file or symbol the stock could cover |
+| `nothing-injectable` | a mention resolved and nothing the stock holds was deliverable (a contract no longer verifies, nothing covers the name) |
+| `allowance-spent` | this conversation's card or token allowance was spent before the call came |
+| `unattributable` | a call named a tree no attested attempt answers to, so nothing it mentioned could be proved |
+| `n/a` | no call reached the relay at all -- N/A with its limit, never a zero: a conversation that made no tool call and a channel that never carried one leave the same record |
+
+`calls`, `mentions` (calls that named something) and `silent` (the reasons, counted) say how the
+state was reached; `chars` is the delivered block's own length, which is NOT the tokens the agent's
+turn cost. `delivery` and `capture` are read apart on purpose: a capture that folded into an
+observation is evidence, and a card a call was given is a delivery. `row()` is a read here too.
+
+The chain those three records are read along is proven offline, through the historical Vibe lane's
+own entry point and its own relay: `te_harness.vibe_swebench:make_runner` builds the lane, the
+command it registers in the Vibe home (`hooks.toml`, `post_tool`) records the read at the instant
+the result is presented, the fold proves it, a hand-written proposer answer is admitted, and a LATER
+task's ordinary call is answered with that entry's own text over the same socket -- with a second
+candidate refused by name and never delivered (`experiments/tests/test_delivery_174.py`). No
+container, no CLI, no model call.
+
+The frozen development window of that measurement is `te_harness/development_window.py`: `pydata/xarray`
+positions 12 to 21 of the TE manifest, in order, baseline and Code Memory only, seed 0, on this lane
+in `--development`. It plans and preflights and launches nothing (a paid series needs its own
+approval), and its preflight writes no state:
+
+    PYTHONPATH=experiments python -m te_harness.development_window \
+        --tasks-file "$TOKENECONOMIZER_SWEBENCH_TASKS" \
+        --results-root "$TOKENECONOMIZER_RESULTS/xarray-window-174" --preflight
 
 The lane that runs the agent on the host adds its delivery's own three, on the stream row too:
 `knowledge_after_tool_calls` (hook payloads answered), `knowledge_injected_chars` (characters
