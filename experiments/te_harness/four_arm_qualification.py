@@ -1351,23 +1351,22 @@ def write(path, document):
 
 
 def _parse_positions(text):
-    """`A-B` -> `(A, B)`. A malformed window is an error, never a prefix.
+    """`A-B` -> `(A, B)`: the SHAPE only. Whether the window exists is `Selection.positions`' call.
 
-    The same spelling the frozen selection uses (`position`, 1-based inside one repository),
-    and a blanket refusal rather than a guess: a window a caller mistyped would otherwise run a
-    different ten tasks and still publish ten rows.
+    One spelling, one reader. The spelling is the frozen selection's -- `position`, 1-based
+    inside one repository -- and a caller who mistyped it gets an error rather than the prefix
+    they did not ask for. The rule that a window is 1-based, runs forwards and lies inside the
+    repository is `Selection.positions`', and is not restated here: two copies of a rule are two
+    answers to one question, and the shallow one would win whenever it was reached first.
     """
     text = str(text or "").strip()
     if not text:
         return None
     first, _, last = text.partition("-")
     try:
-        first, last = int(first), int(last)
+        return (int(first), int(last))
     except ValueError:
         raise ValueError(f"{text!r} is not a window; write it `A-B`, e.g. `12-21`")
-    if first < 1 or last < first:
-        raise ValueError(f"{text!r} names no window; positions are 1-based and run forwards")
-    return (first, last)
 
 
 def main(argv=None):
@@ -1405,6 +1404,12 @@ def main(argv=None):
         positions = _parse_positions(args.positions)
     except ValueError as error:
         parser.error(f"--positions: {error}")
+    if positions and args.tasks:
+        # Two selectors, two selections: `--tasks N` is a prefix of each selected repo's order and
+        # `--positions A-B` is a range of the frozen positions. `run` refuses the pair as well, for
+        # callers in Python; here it is a usage error, so a mistyped invocation exits like one
+        # instead of raising `selection-drift` out of the middle of a run.
+        parser.error("--tasks and --positions name two different selections; say one")
     try:
         selection = load_selection(args.manifest, args.workload)
     except SelectionDrift as drift:
@@ -1413,26 +1418,32 @@ def main(argv=None):
     except documents.DocumentRefusal as refusal:
         print(str(refusal), file=sys.stderr)
         return 1
-    if args.dry_run:
-        out = args.out or os.path.join(args.state_root or ".", "qualification-plan.json")
-        document = run(selection, args.state_root, args.results_root,
-                       arms=args.arm, seeds=args.seed, repos=args.repo,
-                       limit=args.limit, agent=args.agent, runner=args.runner,
-                       development=args.development, cycles=args.cycles,
-                       window=args.tasks, positions=positions,
-                       execute=lambda cell, pending: None)
-        document["executor"] = "none (dry run: nothing was attempted)"
-        document["dry_run"] = True
-        write(out, document)
-        print(render(document))
-        return 0 if document["verdict"] == "executed" else 2
-    if not (args.state_root and args.results_root and args.tasks_file):
-        parser.error("--state-root, --results-root and --tasks-file are required to execute")
-    document = run(selection, args.state_root, args.results_root, tasks_file=args.tasks_file,
-                   arms=args.arm, seeds=args.seed, repos=args.repo, limit=args.limit,
-                   agent=args.agent, runner=args.runner, model=args.model,
-                   development=args.development, cycles=args.cycles, window=args.tasks,
-                   positions=positions)
+    try:
+        if args.dry_run:
+            out = args.out or os.path.join(args.state_root or ".", "qualification-plan.json")
+            document = run(selection, args.state_root, args.results_root,
+                           arms=args.arm, seeds=args.seed, repos=args.repo,
+                           limit=args.limit, agent=args.agent, runner=args.runner,
+                           development=args.development, cycles=args.cycles,
+                           window=args.tasks, positions=positions,
+                           execute=lambda cell, pending: None)
+            document["executor"] = "none (dry run: nothing was attempted)"
+            document["dry_run"] = True
+            write(out, document)
+            print(render(document))
+            return 0 if document["verdict"] == "executed" else 2
+        if not (args.state_root and args.results_root and args.tasks_file):
+            parser.error("--state-root, --results-root and --tasks-file are required to execute")
+        document = run(selection, args.state_root, args.results_root, tasks_file=args.tasks_file,
+                       arms=args.arm, seeds=args.seed, repos=args.repo, limit=args.limit,
+                       agent=args.agent, runner=args.runner, model=args.model,
+                       development=args.development, cycles=args.cycles, window=args.tasks,
+                       positions=positions)
+    except SelectionDrift as drift:
+        # `run` refuses a window the frozen selection does not hold, before any cell is planned.
+        # From the CLI that is a mistyped selector, so it exits as one: the alternative is a
+        # traceback that reads like the frozen document had drifted.
+        parser.error(str(drift))
     if args.out:
         write(args.out, document)
     print(render(document))

@@ -859,6 +859,32 @@ def test_a_position_window_starts_where_the_frozen_positions_say_not_at_the_firs
     assert document["totals"]["task_cells"] == 2
 
 
+def test_task_and_positions_together_are_a_usage_error_not_a_traceback(capsys):
+    """`--tasks N` and `--positions A-B` name two different selections: asking for both is usage.
+
+    `run` refuses the pair (`selection-drift: ...`), which is right for a caller in Python, but
+    from the CLI it surfaced as an uncaught traceback -- a mistyped invocation reported as if the
+    frozen document had drifted. It is `parser.error` now, like every other selector that cannot
+    be combined, so the exit status and the message are the parser's.
+    """
+    with pytest.raises(SystemExit) as raised:
+        qualification.main(["--tasks", "10", "--positions", "12-21", "--repo", "pydata/xarray",
+                            "--dry-run"])
+    assert raised.value.code == 2
+    message = capsys.readouterr().err
+    assert "--tasks" in message and "--positions" in message
+    assert "selection-drift" not in message
+
+
+def test_a_window_the_frozen_selection_does_not_hold_is_a_usage_error(capsys):
+    """A well-formed `A-B` that names no frozen window is the parser's to refuse, not a drift."""
+    with pytest.raises(SystemExit) as raised:
+        qualification.main(["--positions", "0-4", "--repo", "pydata/xarray", "--dry-run"])
+    assert raised.value.code == 2
+    message = capsys.readouterr().err
+    assert "0-4" in message and "position" in message
+
+
 def test_a_position_window_the_frozen_selection_does_not_hold_is_refused(tmp_path):
     """A window off the end, reversed or from another repo is refused, never shortened."""
     tasks = [("django__django-7530", "django/django"),
