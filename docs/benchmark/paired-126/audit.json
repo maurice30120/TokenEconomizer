@@ -1,0 +1,65 @@
+{
+  "django__django-7530": {
+    "verdict": "metadata_inconsistent",
+    "unscored": [
+      "tests/migrations/test_commands::test_makemigrations_consistency_checks_respect_routers"
+    ]
+  },
+  "django__django-10097": {
+    "verdict": "insufficient_evidence",
+    "unscored": []
+  },
+  "django__django-10554": {
+    "verdict": "coherent",
+    "unscored": []
+  },
+  "django__django-10880": {
+    "verdict": "coherent",
+    "unscored": []
+  },
+  "django__django-10914": {
+    "verdict": "coherent",
+    "unscored": []
+  },
+  "django__django-10973": {
+    "verdict": "metadata_inconsistent",
+    "unscored": [
+      "tests/dbshell/test_postgresql::test_sigint_handler"
+    ]
+  },
+  "django__django-10999": {
+    "verdict": "coherent",
+    "unscored": []
+  },
+  "django__django-11066": {
+    "verdict": "coherent",
+    "unscored": []
+  },
+  "django__django-11087": {
+    "verdict": "coherent",
+    "unscored": []
+  },
+  "django__django-11095": {
+    "verdict": "coherent",
+    "unscored": []
+  },
+  "django__django-11099": {
+    "verdict": "coherent",
+    "unscored": []
+  },
+  "django__django-11119": {
+    "verdict": "coherent",
+    "unscored": []
+  },
+  "django__django-11133": {
+    "verdict": "coherent",
+    "unscored": []
+  },
+  "django__django-11138": {
+    "verdict": "metadata_inconsistent",
+    "unscored": [
+      "tests/timezones/tests::test_read_datetime",
+      "tests/timezones/tests::test_write_datetime"
+    ]
+  }
+}

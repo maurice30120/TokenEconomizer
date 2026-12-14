@@ -1,0 +1,12 @@
+{
+  "no-fix": {
+    "official": true,
+    "derived": false,
+    "sha256": "964bc2028ed4de676aeeca2baa60e76ec6c450d2e5e3d74c0f452393e283fcba"
+  },
+  "gold": {
+    "official": true,
+    "derived": true,
+    "sha256": "995674a06bf608a28d6221412fa81f9185c61a9a1735ed11241ec869264b2fda"
+  }
+}

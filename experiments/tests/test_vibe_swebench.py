@@ -97,6 +97,13 @@ def runner(installed):
 
 
 # ---- the factory ----------------------------------------------------------------------
+def test_preflight_refuses_missing_grading_before_vibe(runner):
+    runner.grader.rows = {}
+    with pytest.raises(lane.VibeSwebenchRefusal, match="django__django-7530") as error:
+        runner.begin_stream([{"instance_id": "django__django-7530"}])
+    assert error.value.code == "grading-preflight"
+
+
 def test_the_factory_builds_the_historical_runner(runner):
     assert isinstance(runner, lane.VibeHistoricalSwebenchRunner)
     # It IS the Claude runner's lifecycle: the lane inherits, it does not fork.

@@ -610,3 +610,15 @@ def test_a_signal_is_reported_without_refusing_the_workload():
     assert [(item["instance_id"], item["signals"]) for item in report["signalled"]] == [
         ("b__b-1", [UNSCORED_TEST_PATCH_TEST])]
     assert report["verdicts"] == {COHERENT: 2, METADATA_INCONSISTENT: 0, INSUFFICIENT_EVIDENCE: 0}
+
+
+def test_django_short_description_must_be_exact_and_unambiguous():
+    patch = ("+++ b/tests/test_mod.py\n@@ -1,3 +1,3 @@\n"
+             "     def test_signal(self):\n"
+             '         """A signal is ignored."""\n'
+             "-        old()\n+        new()\n")
+    row = _row(repo="django/django", test_patch=patch, FAIL_TO_PASS=["A signal is ignored."])
+    assert audit_row(row).verdict == COHERENT
+    assert audit_row(dict(row, FAIL_TO_PASS=["A signal is ignored"])).verdict == METADATA_INCONSISTENT
+    other = patch.replace("test_signal", "test_other")
+    assert audit_row(dict(row, test_patch=patch + other)).verdict == METADATA_INCONSISTENT

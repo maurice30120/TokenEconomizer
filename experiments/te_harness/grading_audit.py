@@ -254,7 +254,7 @@ def tests_touched_by_test_patch(patch):
     return _walk(patch)
 
 
-def _walk(patch):
+def _walk(patch, descriptions=None):
     tests = {}
     module = ()
     test, indent = None, None
@@ -288,6 +288,17 @@ def _walk(patch):
                 found = len(defined.group("indent"))
                 if not (test is not None and indent is not None and found > indent):
                     test, indent = defined.group("name"), found
+                    # Django's unittest output can use shortDescription() as the
+                    # scoring key. Only accept a literal on the very next visible
+                    # post-image line, never a guess from surrounding prose.
+                    if descriptions is not None and _TEST_NAME.match(test):
+                        following = next((s for s in lines[position + 1:]
+                                          if not s.startswith("-")), "")
+                        if following[:1] in (" ", "+"):
+                            literal = following[1:]
+                            match = re.fullmatch(r'\s*"""([^"\n]+)"""\s*', literal)
+                            if match and len(literal) - len(literal.lstrip()) > found:
+                                descriptions[_patch_id(module, test)] = match[1].strip()
                     if tag == "+" and _TEST_NAME.match(test):
                         tests.setdefault(_patch_id(module, test), DEFINED)
         if tag == " ":
@@ -439,10 +450,18 @@ def audit_row(row, *, statuses=None):
             violations.append(FAIL_TO_PASS_ALSO_PASSES_TO_PASS)
             evidence["overlap"] = [[describe(a), describe(b)] for a, b in overlap]
 
-        touched = tests_touched_by_test_patch(row.get("test_patch") or "")
+        descriptions = {} if row.get("repo") == "django/django" else None
+        touched = _walk(row.get("test_patch") or "", descriptions)
+        descriptions = descriptions or {}
+        labels = list(descriptions.values())
+        aliases = {test: label for test, label in descriptions.items()
+                   if label and labels.count(label) == 1
+                   and (fail_to_pass + pass_to_pass).count(label) == 1}
+        if aliases:
+            evidence["scored_descriptions"] = {describe(t): label for t, label in aliases.items()}
         evidence["counts"]["touched"] = len(touched)
         unscored = [(test, basis) for test, basis in touched.items()
-                    if not any(same_test(test, other) for other in scored)]
+                    if test not in aliases and not any(same_test(test, other) for other in scored)]
         if not touched:
             not_assessed.append(UNSCORED_TEST_PATCH_TEST)
         elif unscored:

@@ -1,0 +1,110 @@
+{
+  "django__django-11099": {
+    "image": "sha256:cca302934edd881cc4f1e4647a389a25cdaa3c02bfa33667a4204934a09c4fb1",
+    "base_commit": "d26b2424437dabeeca94d7900b37d2df4410da0c",
+    "verdict": "metadata_inconsistent",
+    "reasons": [
+      {
+        "code": "fail_to_pass_passes_at_base",
+        "half": "",
+        "detail": "test_help_text (auth_tests.test_validators.UserAttributeSimilarityValidatorTest)"
+      }
+    ],
+    "controls": {
+      "no-fix": {
+        "resolved": false,
+        "log_sha256": "8083ae011312b72796540ebee0a961aacc2fc41778c003b4a537baa8dac72b36",
+        "fail_to_pass": {
+          "success": 1,
+          "failure": 2
+        }
+      },
+      "gold": {
+        "resolved": true,
+        "log_sha256": "3f8df94074b20903505c8f45de7cdf9e6d3d682053d48e85ced962c0166515aa",
+        "fail_to_pass": {
+          "success": 3,
+          "failure": 0
+        }
+      }
+    }
+  },
+  "django__django-11119": {
+    "image": "sha256:19e88bd69fb66bbf1b1ee7502c185fd074726eebf384f4c5334135acc9a297f3",
+    "base_commit": "d4df5e1b0b1c643fe0fc521add0236764ec8e92a",
+    "verdict": "controlled",
+    "reasons": [],
+    "controls": {
+      "no-fix": {
+        "resolved": false,
+        "log_sha256": "8d021c86be9d6bc11687c6480a103a6519f5585dc130ba23ff9a829548ae6cf2",
+        "fail_to_pass": {
+          "success": 0,
+          "failure": 1
+        }
+      },
+      "gold": {
+        "resolved": true,
+        "log_sha256": "cbb499f07139d40131b005de265ec3ae940ee3d7245131993d6f10c804196872",
+        "fail_to_pass": {
+          "success": 1,
+          "failure": 0
+        }
+      }
+    }
+  },
+  "django__django-11133": {
+    "image": "sha256:914093363dbe12def92c5d36e9bdc5270cce5ed0aa6f3daad8bc4ef0389c29bf",
+    "base_commit": "879cc3da6249e920b8d54518a0ae06de835d7373",
+    "verdict": "controlled",
+    "reasons": [],
+    "controls": {
+      "no-fix": {
+        "resolved": false,
+        "log_sha256": "bf447d9c23d77db502a8664509604cbcf693146a65d82b057247e520f9e7d4f2",
+        "fail_to_pass": {
+          "success": 0,
+          "failure": 1
+        }
+      },
+      "gold": {
+        "resolved": true,
+        "log_sha256": "baa18dc448d73fc98acf7de4db2bec83449557fd17862c7b2f15e87f02ab6417",
+        "fail_to_pass": {
+          "success": 1,
+          "failure": 0
+        }
+      }
+    }
+  },
+  "django__django-11138": {
+    "image": "sha256:ddc0080158473b72206a30e5333bcb04f19c4631c49bc039e396b721e47a11cc",
+    "base_commit": "c84b91b7603e488f7171fdff8f08368ef3d6b856",
+    "verdict": "metadata_inconsistent",
+    "reasons": [
+      {
+        "code": "unscored_test_patch_test",
+        "half": "",
+        "detail": "tests/timezones/tests::test_read_datetime (decorated), tests/timezones/tests::test_write_datetime (body)"
+      }
+    ],
+    "controls": {
+      "no-fix": {
+        "resolved": false,
+        "log_sha256": "338a885745d42ad546fdce1f40c98997a54aa31f555d02e32913ff8dcb964025",
+        "fail_to_pass": {
+          "success": 0,
+          "failure": 1
+        }
+      },
+      "gold": {
+        "resolved": true,
+        "log_sha256": "a481f73159743f28c297dd9e46ab0ca7ab1184b16f28211545032bec32b24d36",
+        "fail_to_pass": {
+          "success": 1,
+          "failure": 0
+        }
+      }
+    }
+  }
+}

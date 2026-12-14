@@ -72,6 +72,7 @@ import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 from tokeneconomizer import api_pricing, pricing
 from tokeneconomizer.trace.vibe import to_claude
@@ -81,6 +82,9 @@ from te_bench.code_memory_channel import (DOCKER_HOST_ALIAS, CodeMemoryChannel,
                                         CodeMemoryChannelNotArmed)
 
 from . import swebench as base
+from .diagnostic_grading import replay_control
+from .grading_audit import audit_row, COHERENT
+from .pinned_exports import canonical_sha256
 from . import vibe
 from .guards import code_memory_hook, net_guard
 
@@ -943,6 +947,54 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
         base._log(f"vibe: model={self.model} effort={self.effort} plugin={PLUGIN} "
                   f"cli={self.cli_version} root={self.vibe_root}")
 
+    def begin_stream(self, tasks, **kwargs):
+        """Check the actual grading table for the whole selection before any Vibe call."""
+        root = Path(__file__).resolve().parents[2] / "docs/benchmark/te-workload-136"
+        official = json.loads((root / "manifest.json").read_text())
+        derived = json.loads((root / "manifest-derived-v1.json").read_text())
+        rows = self.grader.rows
+        local = canonical_sha256(rows) == derived["grading_rows_sha256"]
+        manifest = derived if local else official
+        expected = {t["instance_id"]: t["grader_fields_sha256"]
+                    for seq in manifest["sequences"] for t in seq["tasks"]}
+        fields = ("repo", "base_commit", "environment_setup_commit", "version",
+                  "test_patch", "FAIL_TO_PASS", "PASS_TO_PASS")
+        errors = []
+        self.grading_profile = None
+        self.grading_controls = {}
+        controls = os.environ.get("TE_VIBE_GRADING_CONTROLS")
+        if controls and local and not Path(controls).is_dir():
+            raise VibeSwebenchRefusal("Missing TE_VIBE_GRADING_CONTROLS directory",
+                                      code="grading-preflight")
+        for task in tasks:
+            key = task["instance_id"]
+            if key not in expected:
+                continue  # Other SWE-bench selections have no TE manifest.
+            row = rows.get(key) or {}
+            if canonical_sha256({f: row.get(f) for f in fields}) != expected[key]:
+                errors.append(f"{key}: grading table differs from the selected manifest")
+                continue
+            audit = audit_row(row)
+            # Only the bound local profile can use diagnostic evidence. Recheck
+            # supplied controls even when a static audit found no anomaly.
+            if controls and local and (Path(controls) / key).exists():
+                try:
+                    image = subprocess.check_output(
+                        ["docker", "image", "inspect", "--format", "{{.Id}}", base.image_for(key)],
+                        text=True, timeout=30).strip()
+                    self.grading_controls[key] = replay_control(
+                        Path(controls) / key, self.grader, key, derived, image)
+                except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+                    errors.append(f"{key}: {exc}")
+                continue
+            if audit.verdict != COHERENT:
+                missing = [item["test"] for item in audit.evidence["unscored"]]
+                errors.append(f"{key}: {audit.verdict} {', '.join(missing)}".rstrip())
+        if errors:
+            raise VibeSwebenchRefusal("Grading preflight failed: " + "; ".join(errors),
+                                      code="grading-preflight")
+        self.grading_profile = derived["grading_profile"]["profile_id"] if local else None
+
     # ---- 1. the paid optimizer call the mechanisms make between tasks -------------------
     def optimizer_call(self, prompt, model="agent"):
         """One between-task proposer / judge / nudge-writer call, on this lane's own model.
@@ -1496,6 +1548,13 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
         # home may have grown a session log. Measured, not remembered.
         manifest = home_manifest(home) if os.path.isdir(home) else {}
         row["lane"] = LANE
+        if getattr(self, "grading_profile", None):
+            row["derived_grading_profile"] = self.grading_profile
+            evidence = self.grading_controls.get(task["instance_id"])
+            if evidence:
+                row["diagnostic_grading_control"] = evidence
+            if isinstance(row.get("eval_report"), dict):
+                row["eval_report"]["derived_grading_profile"] = self.grading_profile
         row["vibe"] = {"lane": LANE, "plugin": PLUGIN,
                        "configuration": PROTOCOL_CONFIGURATION,
                        "home": manifest,
