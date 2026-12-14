@@ -63,9 +63,12 @@ STAGES = ("read", "capture", "fold", "digest", "admission", "delivery")
 COLUMNS = {
     "read.results": "one settled tool result the session recorded",
     "read.presented": "one settled tool result that put text in front of the model",
+    "read.reader": "one settled tool result a host's own read reader answers for, whatever it "
+                   "answered",
     "capture.captures": "one tool result whose window the read-time hook pinned",
     "capture.declarations": "one (path, symbol, version) a capture states",
     "fold.observations": "one code observation the fold built from this task's results",
+    "fold.whole": "one observation one result already covered alone (a whole read included)",
     "fold.assembled": "one observation several results of one session assembled",
     "digest.retained": "one digest unit (one declaration) the session's budget kept",
     "digest.dropped": "one consolidated observation the session's budget dropped",
@@ -181,7 +184,10 @@ def _task(stage, runner, attempt, order, workdir, alias, entries):
     sid = os.path.basename(session)
     attempt_id = f"{task}#attempt1"
     line = {"task": task, "order": order, "attempt": os.path.basename(os.path.normpath(attempt)),
-            "attempt_id": attempt_id, "read": Counter(), "capture": {}, "delivery": {}}
+            "attempt_id": attempt_id, "capture": {}, "delivery": {},
+            # Seeded, so a column the task has no figure for is still stated as 0 and never
+            # goes missing from the line: absence of a key reads as "not measured".
+            "read": Counter(results=0, presented=0, reader=0)}
 
     hook = stage.run_kwargs({"instance_id": task, "repo": REPO_SLUG})["code_memory_after_tool"]
     hook.attests_attempts()
@@ -197,6 +203,10 @@ def _task(stage, runner, attempt, order, workdir, alias, entries):
         shown = _capture.presented_text(effect.get("structured"))
         if shown is not None:
             line["read"]["presented"] += 1
+        if _capture.read_shape(effect.get("structured")):
+            # A window names its file and shows its text, so the host's read reader answers for
+            # it however it answers -- and it is evidence only through a capture.
+            line["read"]["reader"] += 1
         given = len(stage._given)
         text = hook(effect.get("name"), effect.get("input") or "", shown or "",
                     workspace=tree, ok=effect.get("status") == "completed")
@@ -273,7 +283,7 @@ def _fold(stage, runner, line, session, attempt_id, workdir, entries):
     after = {fid: fact.spec.get("rev", 1) for fid, fact in stage.code_memory.facts.items()}
     admitted = [fid for fid, rev in after.items() if fid not in before or rev > before[fid]]
     row = srow.get("code_memory") or stage.row()
-    line.update(_digest_line(stage, probe, attempt_id, row))
+    line.update(_digest_line(stage, probe, attempt_id))
     ledger = row["ledger"]["per_task"]
     line["admission"] = {"unit": "proposals", "proposals": ledger["proposals"],
                          "admitted": ledger["admitted"],
@@ -298,7 +308,7 @@ def _fold(stage, runner, line, session, attempt_id, workdir, entries):
     return line
 
 
-def _digest_line(stage, probe, attempt_id, row):
+def _digest_line(stage, probe, attempt_id):
     """What the digest retained from this task's session, out of what the fold built.
 
     `probe.consolidated` is what `session_unit` handed to `_retain` (the #95 replay's own
@@ -311,7 +321,7 @@ def _digest_line(stage, probe, attempt_id, row):
     session = next((s for s in stage.code_memory.digest.sessions
                     if s.get("session") == attempt_id), {})
     kept = list(session.get("units") or ())
-    assembled = [unit for unit in built if len((_reads_of(unit))) > 1]
+    assembled = [unit for unit in built if len(_reads_of(unit)) > 1]
     return {"fold": {"unit": "observations", "observations": len(built) if probe.consolidated
                      else None,
                      "whole": sum(1 for unit in built if len(_reads_of(unit)) < 2),
@@ -370,7 +380,11 @@ def _followed(entries):
 CASES = ("no-eligible-read", "capture-absent-or-lost", "capture-refused",
          "observation-dropped-from-digest")
 VERDICTS = CASES + ("fold-empty", "observation-not-citable", "admission-refused", "admitted",
-                    "delivered", "refused-to-fold")
+                    "admitted-not-delivered", "delivered", "refused-to-fold")
+
+# The names a line can carry, stated with the report so a reader of another series does not have to
+# read this module to know what `case`, `verdict` and `stopped_at` are allowed to say.
+VOCABULARY = {"stages": list(STAGES), "cases": list(CASES), "verdicts": list(VERDICTS)}
 
 
 def judged(tasks, entries):
@@ -475,8 +489,13 @@ def _why(line, reached):
         if captured.get("refused"):
             return _named(captured["refused"])
         if read.get("presented"):
-            return (f"{read['presented']} result(s) presented text and the capture store "
-                    "answered for none of them: no capture and no named refusal")
+            reason = (f"{read['presented']} result(s) presented text and the capture store "
+                      "answered for none of them: no capture and no named refusal")
+            if read.get("reader"):
+                reason += (f"; {read['reader']} of them name their file, so the host's own read "
+                            "reader answers for it -- and a window is evidence only through a "
+                            "capture taken when the read returned")
+            return reason
         return "the session recorded no settled result that presented text"
     if following == "fold":
         return (f"{captured.get('declaration_count')} declaration(s) captured and the fold "
@@ -547,7 +566,8 @@ def main(argv=None):
     report = {"schema": "code-memory-chain/1",
               "series": [os.path.abspath(path) for path in args.series],
               "alias": args.alias, "propose_every": args.propose_every,
-              "columns": COLUMNS, "proposer": folded["proposer"],
+              "columns": COLUMNS, "vocabulary": VOCABULARY,
+              "proposer": folded["proposer"],
               "tasks": [_jsonable(task) for task in folded["tasks"]],
               "entries": folded["entries"], "not_established": NOT_ESTABLISHED,
               "limits": LIMITS}
@@ -572,6 +592,8 @@ def render(report):
              f"{report['proposer']['paid_model_calls']} paid model call(s), "
              f"{report['proposer']['answered_from_record']} of "
              f"{report['proposer']['ticks']} tick(s) answered from the recorded log",
+             f"chain {report['vocabulary']['stages'][0]} -> "
+             + " -> ".join(report["vocabulary"]["stages"][1:]),
              "unit of each column:"]
     lines += [f"  {name:<22} {unit}" for name, unit in sorted(report["columns"].items())]
     head = ["task", "case", "verdict", "reached", "stopped", "read", "capt", "decl", "obs",

@@ -241,6 +241,10 @@ def test_the_report_tells_the_four_cases_apart_and_states_each_columns_unit(tmp_
         "one (path, symbol, version) a capture states"
     assert report["columns"]["fold.observations"] == \
         "one code observation the fold built from this task's results"
+    # The four cases the ticket names, in the chain's own order: a reader of another series does
+    # not have to read the module to know what a line is allowed to say.
+    assert report["vocabulary"]["cases"] == ["no-eligible-read", "capture-absent-or-lost",
+                                             "capture-refused", "observation-dropped-from-digest"]
     assert report["columns"]["digest.retained"] == \
         "one digest unit (one declaration) the session's budget kept"
     lines = {task["task"]: task for task in report["tasks"]}
@@ -248,6 +252,12 @@ def test_the_report_tells_the_four_cases_apart_and_states_each_columns_unit(tmp_
     assert lines["calculator-3"]["stopped_at"] == "read"
     assert lines["calculator-4"]["case"] == "capture-absent-or-lost"
     assert lines["calculator-4"]["stopped_at"] == "capture"
+    # A window and a printed result are two ways to have shown code: the report says which, since
+    # a window is evidence only through a capture and a printed result is evidence without one.
+    assert (lines["calculator-4"]["read"]["reader"],
+            lines["calculator-4"]["read"]["presented"]) == (1, 1)
+    assert lines["calculator-5"]["read"]["reader"] == 0
+    assert "read reader answers for" in lines["calculator-4"]["reason"]
     assert lines["calculator-5"]["case"] == "capture-refused"
     assert lines["calculator-5"]["reason"] == "text-not-in-file"
     assert lines["calculator-6"]["fold"]["observations"] == 2

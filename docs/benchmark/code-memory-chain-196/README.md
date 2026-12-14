@@ -73,6 +73,12 @@ earlier task earned. `case` answers "what became of this task's own evidence"; `
 `stopped_at` and `reason` answer "where did this task's chain end". Masking either behind the
 other would misname what happened, so the report states both.
 
+Two read columns keep "code was shown" precise: `read.presented` counts the results that put text
+in front of the model, and `read.reader` the ones that name their file and show its text -- a
+window the host's own read reader answers for, which is evidence only through a capture. So the
+absent-capture case can say whether the code was shown as a window or as a printed result, which
+are not the same failure.
+
 `stopped_at` is the rung AFTER the last one that produced anything, and `reason` is why it
 produced nothing -- one of the product's own strings, the row's own `proposer_failure`, or a count.
 A task whose admission an earlier task's later mention completed has `stopped_at: null`: its chain
