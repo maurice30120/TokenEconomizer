@@ -6,27 +6,28 @@ rung produced nothing and why. The script is
 `experiments/scripts/replay_code_memory_chain.py`; it writes a `report.json` under `--out` and
 commits nothing. No model is called anywhere: the proposer's answer is the reply the run logged.
 
-> **What this page does not establish.** It publishes no figure. The corpus the chain was
-> measured on is archived outside git (the same corpus #190 reads), so there is nothing here to
-> regenerate or to check -- what this page fixes is the diagnostic's vocabulary and what each
-> column counts. It does not measure a saving, a quality or a resolution, and it is not the paid
-> series #199: that series is what this report is a reading instrument FOR. And a `N/A` in the
-> report is not a zero: where the recorded traces cannot decide a column, the document says so
-> with the reason instead of printing one.
+> **What this page does not establish.** It publishes no figure. No recorded corpus is replayed
+> on this page, and the traces this report reads are out of git by design: what is pinned is the
+> machinery, on the synthetic trace of
+> `experiments/tests/test_code_memory_chain_196.py`. So what the page fixes is the diagnostic's
+> vocabulary and what each column counts -- not a measurement of a saving, a quality or a
+> resolution, and certainly not the paid series #199, which is what this report is a reading
+> instrument FOR. And a `N/A` is never a zero: where the recorded traces cannot decide a column,
+> the document says so with its reason instead of printing one.
 
 ## Why a second offline replay
 
 #190 (#190's page: [`readtime-captures-190`](../readtime-captures-190/README.md)) replays the hook
 and one capture whose inputs are real. It answers "what would the capture have pinned?". It does
-not answer the question #199's series will raise ten times a task: **a task learned nothing --
-which rung threw the evidence away, and was it even there?** The four answers differ in what a
+not answer the question #199's series raises once per task -- **a task learned nothing: which
+rung threw the evidence away, and was it even there?** The four answers differ in what a
 maintainer would do next, and today all four read as the same zero:
 
 | the task's evidence | what a reader must conclude |
 | --- | --- |
 | no eligible read | the session settled no result that could be a read: nothing to prove, nothing to fix |
 | capture absent or lost | code was shown and nothing pinned it: the hook did not run, was not installed, or the store is gone |
-| capture refused, by name | the hook ran and the window did not locate (`text-not-in-file`, `no-path-hint`, `unattributed-path`, `unsupported-language`, `ambiguous-declaration`, ...) |
+| capture refused, by name | the hook ran and the window did not locate (`text-not-in-file`, `no-path-hint`, `unattested-path`, `unsupported-language`, `ambiguous-declaration`, ...) |
 | observation dropped from the digest | the window located and the fold built it, and the session's own budget dropped it before the proposer ever read it |
 
 The reason strings are the product's own (`tokeneconomizer/code_memory/capture.py`,
@@ -64,7 +65,7 @@ task      case              verdict     reached    stopped   read capt decl obs 
 <task-2>  capture-refused   delivered   delivery   -         1    0    0    0   0   0    0    0    0   1     -
 ```
 
-Both blocks above are the shape the synthetic trace of
+That block, and the `followed entries` one below, are the shape the synthetic trace of
 `experiments/tests/test_code_memory_chain_196.py` produces, with the figures left as
 placeholders: this page publishes no run.
 
@@ -106,7 +107,7 @@ fact that no model is called.
 
 ## What is `N/A`, and why it is not a bug
 
-Two columns are marked `N/A` rather than computed a second way:
+Two kinds of `N/A`, neither computed a second way:
 
 - `fold.fragments` -- how many windows were weighed as pieces -- is counted by
   `observation._recovered` into a recovery record that the harness's fold never asks for. The
@@ -132,8 +133,8 @@ python experiments/scripts/replay_code_memory_chain.py --series … --calls … 
 
 `--propose-every` defaults to 1 so that every task of a short trace reaches admission; the paid
 series ticks at its own cadence, and the report prints the one it replayed at.
-`experiments/tests/test_code_memory_chain_196.py` pins the machinery on a fabricated two-to-six
-task trace -- a declaration captured and delivered, a task that read nothing, a capture that is
+`experiments/tests/test_code_memory_chain_196.py` pins the machinery on a fabricated trace of two
+to six tasks -- a declaration captured and delivered, a task that read nothing, a capture that is
 absent, a capture refused by name, and an observation the budget dropped -- so the script cannot
 rot silently while the corpus stays out of git.
 
@@ -149,5 +150,6 @@ For each task of #199, read the line left to right and stop at `stopped_at`:
   refused it or the session's budget dropped it. The `drop` column says how much the budget took.
 - `admission` -- the proposer was shown evidence and nothing was admitted: `reason` is the
   admission's own refusal, or `proposer_failure` if the tick never ran.
-- `delivery` with a null `stopped_at` and no card -- the entry is in the stock and no later call of
-  the series named it. That is a fact about the tasks chosen, not about the mechanism.
+- `delivery` -- this task admitted an entry and no later call of the series named it. That is a
+  fact about the tasks chosen and their statements, not about the mechanism, and the `followed
+  entries` block says which entry it was.
