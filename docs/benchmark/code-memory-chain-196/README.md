@@ -80,6 +80,14 @@ window the host's own read reader answers for, which is evidence only through a 
 absent-capture case can say whether the code was shown as a window or as a printed result, which
 are not the same failure.
 
+Two more figures keep a line honest at the cadence the paid series runs. `admission.ticked` says
+whether this task's fold made the proposer call at all -- the product ticks when
+`now - last_propose` reaches the cadence, and `last_propose` starts at -1, so a short series can
+end with no cycle ever having run. Without it, "nothing was admitted" would be a false reason: the
+proposer was never asked, and the line says so (`no-proposer-tick`). `delivery.injectable` counts
+the entries the stock held when this task's calls ran, which separates "nothing was deliverable"
+from "nothing named what was there".
+
 `stopped_at` is the rung AFTER the last one that produced anything, and `reason` is why it
 produced nothing -- one of the product's own strings, the row's own `proposer_failure`, or a count.
 A task whose admission an earlier task's later mention completed has `stopped_at: null`: its chain
@@ -149,7 +157,8 @@ For each task of #199, read the line left to right and stop at `stopped_at`:
 - `fold` or `digest` -- the capture located and the observation was built, and either the fold
   refused it or the session's budget dropped it. The `drop` column says how much the budget took.
 - `admission` -- the proposer was shown evidence and nothing was admitted: `reason` is the
-  admission's own refusal, or `proposer_failure` if the tick never ran.
+  admission's own refusal, or `proposer_failure` if the call raised, or the cadence if the fold
+  never reached the tick (`no-proposer-tick`).
 - `delivery` -- this task admitted an entry and no later call of the series named it. That is a
   fact about the tasks chosen and their statements, not about the mechanism, and the `followed
   entries` block says which entry it was.

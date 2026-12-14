@@ -417,3 +417,34 @@ def test_a_tick_the_log_has_no_reply_for_fails_on_the_row_instead_of_calling_a_m
     assert second["admission"]["proposer_failure"].startswith("LookupError")
     assert report["proposer"]["paid_model_calls"] == 0
     assert report["proposer"]["answered_from_record"] == 1
+
+
+def test_a_fold_that_made_no_tick_says_so_instead_of_claiming_a_refusal(tmp_path):
+    """The cadence the paid series runs at, on a trace too short to reach it.
+
+    The product ticks when `now - last_propose` reaches the cadence, and `last_propose` starts at
+    -1: at cadence 3 a two-task trace ticks once, at cadence 4 it never does. On such a trace
+    "nothing was admitted" would be a false reason -- the proposer was never asked -- so the line
+    says the tick did not happen, and `delivery.injectable` says there was nothing to deliver.
+    """
+    series, calls = recorded_series(tmp_path)
+    report = replay.main(["--series", series, "--calls", calls, "--propose-every", "4",
+                          "--out", str(tmp_path / "out")])
+    assert report["propose_every"] == 4
+    assert report["proposer"] == {"ticks": 0, "answered_from_record": 0, "paid_model_calls": 0}
+    first, second = report["tasks"]
+    for line in report["tasks"]:
+        assert line["admission"]["ticked"] is False
+        assert line["delivery"]["injectable"] == 0 and line["delivery"]["cards"] == 0
+    # The first task's evidence reached the digest and only the proposer was missing.
+    assert first["verdict"] == "no-proposer-tick"
+    assert first["stopped_at"] == "admission"
+    assert "did not reach the cadence it replayed at (4)" in first["reason"]
+    # The second task's own capture was refused, so ITS chain ended there: the missing tick is on
+    # its line too, but it is not what stopped that task.
+    assert second["case"] == "capture-refused" and second["stopped_at"] == "capture"
+    # At the cadence the paid series actually runs the same trace DOES tick, once: the arithmetic
+    # is the product's, not this script's.
+    again = replay.main(["--series", series, "--calls", calls, "--propose-every", "3",
+                         "--out", str(tmp_path / "third")])
+    assert again["proposer"]["ticks"] == 1

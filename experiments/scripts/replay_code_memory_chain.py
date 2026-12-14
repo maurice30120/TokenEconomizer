@@ -74,6 +74,9 @@ COLUMNS = {
     "digest.dropped": "one consolidated observation the session's budget dropped",
     "admission.proposals": "one candidate the recorded reply submitted to admission",
     "admission.admitted": "one entry admission wrote into the stock",
+    "admission.ticked": "one proposer call this task's fold made (0 or 1: the cadence is the "
+                        "product's)",
+    "delivery.injectable": "one injectable entry the stock held when this task's calls ran",
     "delivery.cards": "one Code Memory card delivered after a naming tool call",
 }
 
@@ -154,7 +157,7 @@ def chain(series, replies, workdir, alias=None, propose_every=1):
     for order, attempt in enumerate(sorted(_attempts(series), key=slot_of), 1):
         tasks.append(_task(stage, runner, attempt, order, workdir, alias, entries))
     followed = _followed(entries)
-    return {"tasks": judged(tasks, followed), "entries": followed,
+    return {"tasks": judged(tasks, followed, propose_every), "entries": followed,
             "proposer": {"ticks": len(runner.prompts),
                          "answered_from_record": len(runner.prompts) - sum(
                              1 for task in tasks
@@ -194,6 +197,10 @@ def _task(stage, runner, attempt, order, workdir, alias, entries):
     hook.attest_attempt(attempt_id=attempt_id, index=1, root=tree, transcript=session)
     effects = settled(session)
     line["read"]["results"] = len(effects)
+    # What a mention COULD have been given when this task's calls ran: an empty stock is not the
+    # same fact as a stock nothing named, and only this figure tells them apart.
+    line["delivery"]["injectable"] = sum(1 for fact in stage.code_memory.facts.values()
+                                         if fact.injectable())
     blocks = []
     for effect in effects:
         # The hook, then the gate: the order a session runs them in, so a capture is pinned at
@@ -247,9 +254,10 @@ def _close(stage, runner, line, blocks, session, tree, attempt_id, workdir, entr
                                             "delivered_in": []})["delivered_in"].append(
                 {"task": line["task"], "tool": block.get("tool"),
                  "mentions": block.get("mentions") or []})
-    line["delivery"] = {"calls": sum(1 for block in blocks if block["delivered"]),
-                        "delivered": [item for block in blocks for item in block["delivered"]],
-                        "calls_naming": [block for block in blocks if block.get("mentions")]}
+    line["delivery"].update(
+        {"calls": sum(1 for block in blocks if block["delivered"]),
+         "delivered": [item for block in blocks for item in block["delivered"]],
+         "calls_naming": [block for block in blocks if block.get("mentions")]})
     return _fold(stage, runner, line, session, attempt_id, workdir, entries)
 
 
@@ -264,6 +272,7 @@ def _fold(stage, runner, line, session, attempt_id, workdir, entries):
     before = {fid: fact.spec.get("rev", 1) for fid, fact in stage.code_memory.facts.items()}
     srow = {}
     runner.task = task
+    asked = len(runner.prompts)
     try:
         with _RetentionProbe() as probe:
             stage.after_task({"instance_id": task, "repo": REPO_SLUG}, {}, task_dir, srow)
@@ -277,7 +286,7 @@ def _fold(stage, runner, line, session, attempt_id, workdir, entries):
         line["digest"] = {"unit": "digest units", "retained": None, "dropped": None,
                           "citable": None}
         line["admission"] = {"unit": "proposals", "refused_to_fold": str(exc), "admitted": None,
-                             "proposals": None, "refusals": {}}
+                             "proposals": None, "refusals": {}, "ticked": None}
         line["delivery"]["cards"] = None
         return line
     after = {fid: fact.spec.get("rev", 1) for fid, fact in stage.code_memory.facts.items()}
@@ -288,6 +297,10 @@ def _fold(stage, runner, line, session, attempt_id, workdir, entries):
     line["admission"] = {"unit": "proposals", "proposals": ledger["proposals"],
                          "admitted": ledger["admitted"],
                          "refusals": dict(sorted((ledger["refusals"] or {}).items())),
+                         # Whether the proposer was ASKED at all: the ledger's own shape cannot
+                         # tell "proposed nothing" from "never asked", and the two mean opposite
+                         # things to a maintainer reading a short series.
+                         "ticked": len(runner.prompts) > asked,
                          "stock": row["facts"], "injectable": row["injectable"]}
     if row.get("proposer_failure"):
         # A tick whose recorded answer is missing is a proposer failure on the row, never a cycle
@@ -379,15 +392,16 @@ def _followed(entries):
 # maintainer reading the next paid series has to be able to tell them apart:
 CASES = ("no-eligible-read", "capture-absent-or-lost", "capture-refused",
          "observation-dropped-from-digest")
-VERDICTS = CASES + ("fold-empty", "observation-not-citable", "admission-refused", "admitted",
-                    "admitted-not-delivered", "delivered", "refused-to-fold")
+VERDICTS = CASES + ("fold-empty", "observation-not-citable", "no-proposer-tick",
+                    "admission-refused", "admitted", "admitted-not-delivered", "delivered",
+                    "refused-to-fold")
 
 # The names a line can carry, stated with the report so a reader of another series does not have to
 # read this module to know what `case`, `verdict` and `stopped_at` are allowed to say.
 VOCABULARY = {"stages": list(STAGES), "cases": list(CASES), "verdicts": list(VERDICTS)}
 
 
-def judged(tasks, entries):
+def judged(tasks, entries, propose_every):
     """Give every task one verdict: where its chain got to, and why it went no further.
 
     The four cases are decided in the order the chain visits them, from the columns alone; the
@@ -406,12 +420,12 @@ def judged(tasks, entries):
                 delivered_later.setdefault(item["admitted_in"], []).append(
                     item["entry"]["claim"])
     for line in tasks:
-        line.update(_verdict(line, delivered_later.get(line["task"])))
+        line.update(_verdict(line, delivered_later.get(line["task"]), propose_every))
         line["not_established"] = _not_established(line)
     return tasks
 
 
-def _verdict(line, delivered_here):
+def _verdict(line, delivered_here, propose_every):
     """This task's two answers: the case its own evidence fell into, and where its chain ended.
 
     They are separate facts and the report states both, because a task can lose its own evidence
@@ -439,7 +453,7 @@ def _verdict(line, delivered_here):
         reason = None
     else:
         stopped = STAGES[STAGES.index(reached) + 1] if reached else STAGES[0]
-        reason = _why(line, reached)
+        reason = _why(line, reached, propose_every)
     if fold.get("error"):
         return {"case": None, "verdict": "refused-to-fold", "stage_reached": "read",
                 "stopped_at": "fold", "reason": fold["error"]}
@@ -448,8 +462,14 @@ def _verdict(line, delivered_here):
         verdict = "delivered"
     elif reached == "admission":
         verdict = "admitted" if delivered_here else "admitted-not-delivered"
+    elif case:
+        verdict = case
+    elif reached == "digest" and admission.get("ticked") is False:
+        # The evidence reached the digest and the proposer was never asked: nothing could have
+        # been admitted, whether the capture had held or not.
+        verdict = "no-proposer-tick"
     else:
-        verdict = case or "admission-refused"
+        verdict = "admission-refused"
     return {"case": case, "verdict": verdict, "stage_reached": reached,
             "stopped_at": stopped, "reason": reason}
 
@@ -477,7 +497,7 @@ def _case(line):
     return None
 
 
-def _why(line, reached):
+def _why(line, reached, propose_every):
     """Why the rung after `reached` produced nothing -- only what the traces establish."""
     read, captured = line["read"], line["capture"]
     fold, digest = line["fold"], line["digest"]
@@ -504,6 +524,9 @@ def _why(line, reached):
         return (f"{digest.get('dropped')} of {fold.get('observations')} consolidated "
                 "observation(s) did not fit this session's budget")
     if following == "admission":
+        if admission.get("ticked") is False:
+            return (f"the fold made no proposer call: this task did not reach the cadence it "
+                    f"replayed at ({propose_every})")
         for key in ("proposer_failure", "skipped", "invalid"):
             if admission.get(key):
                 return admission[key]
