@@ -1,0 +1,307 @@
+{
+  "sha256": {
+    "knowledge_state/django__django--5008311a0929d10c03d557323cad4fd2b1a6663616d42c7e9cce9570d3e5b86d.json": "bdcf6410ec989d899e61596ea4c3f801d6c8f4d147182fd75b3b4453d2cdc152",
+    "_streams/django__standalone__stream.jsonl": "6c57f7dc764376b6756ab725a2519e18439c8b400996d11cdc6ffc97cebd28aa",
+    "20261213T132828Z__000__vibe__django__django-10097__knowledge-only__s0__standalone/transcript.jsonl": "5c8245d8d940b3f27447b404481ec32a02f3085d4e855a05d0935c3a3ff67bcc",
+    "20261213T133718Z__001__vibe__django__django-10554__knowledge-only__s0__standalone/transcript.jsonl": "6aa8681b6746b79e230f375913d79d5dead80a895ab644cce7d2e498224a4be9",
+    "20261213T135702Z__002__vibe__django__django-10880__knowledge-only__s0__standalone/transcript.jsonl": "1dff92115fb2c6f6e2f1e1bb3999fcc18c75c08a0ead172c23420ae1f362d7e4",
+    "20261213T135846Z__003__vibe__django__django-10914__knowledge-only__s0__standalone/transcript.jsonl": "cdeb5643a109df4c32ab344f22b78fbdad256db987d960b4eafa5e6fe9b472b5",
+    "20261213T140124Z__004__vibe__django__django-10973__knowledge-only__s0__standalone/transcript.jsonl": "93697c104d815c45ddf508f7e84ec2c837b018cacadfab9c43836d7eb7f569af",
+    "20261213T140246Z__005__vibe__django__django-10999__knowledge-only__s0__standalone/transcript.jsonl": "1d34b7fad095d514e92dc2a31e5f56ecb712e0f996fe0b52089e35401700aa3a",
+    "20261213T140422Z__006__vibe__django__django-11066__knowledge-only__s0__standalone/transcript.jsonl": "25c75d06c820ce446dd9c03c397fdd31d9788e1d27df866cd1f453634afbcb8d",
+    "20261213T140541Z__007__vibe__django__django-11087__knowledge-only__s0__standalone/transcript.jsonl": "0a397a497c2ae9453735d22d2dd70857f66672efb5ecb6585b242cd0f5da200a",
+    "20261213T140900Z__008__vibe__django__django-11095__knowledge-only__s0__standalone/transcript.jsonl": "db522021a1dd43963b9fc895beab83f032d547b4cb43a546cbdc85f702d27561",
+    "20261213T141059Z__009__vibe__django__django-7530__knowledge-only__s0__standalone/transcript.jsonl": "c7d86865bc9cc72384d761bf30c83f044f39d05dab67b81355cccc4a029022ef"
+  },
+  "tasks": [
+    {
+      "task": "django__django-10097",
+      "read_file": [],
+      "bash_mentions": [],
+      "ledger": {
+        "proposals": 0,
+        "admitted": 0,
+        "refusals": {},
+        "cards": 0,
+        "injected_tokens": 0,
+        "proposer_tokens": 0.0
+      }
+    },
+    {
+      "task": "django__django-10554",
+      "read_file": [
+        [
+          3,
+          "/testbed/django/db/models/sql/query.py"
+        ],
+        [
+          7,
+          "/testbed/django/db/models/sql/query.py"
+        ],
+        [
+          8,
+          "/testbed/django/db/models/sql/query.py"
+        ],
+        [
+          39,
+          "/testbed/django/db/models/sql/query.py"
+        ],
+        [
+          41,
+          "/testbed/django/db/models/sql/compiler.py"
+        ]
+      ],
+      "bash_mentions": [
+        14,
+        25,
+        32,
+        33,
+        50,
+        51
+      ],
+      "ledger": {
+        "proposals": 0,
+        "admitted": 0,
+        "refusals": {},
+        "cards": 0,
+        "injected_tokens": 0,
+        "proposer_tokens": 0.0
+      }
+    },
+    {
+      "task": "django__django-10880",
+      "read_file": [
+        [
+          3,
+          "/testbed/django/db/models/aggregates.py"
+        ]
+      ],
+      "bash_mentions": [],
+      "ledger": {
+        "proposals": 0,
+        "admitted": 0,
+        "refusals": {},
+        "cards": 0,
+        "injected_tokens": 0,
+        "proposer_tokens": 0.0
+      }
+    },
+    {
+      "task": "django__django-10914",
+      "read_file": [],
+      "bash_mentions": [],
+      "ledger": {
+        "proposals": 4,
+        "admitted": 4,
+        "refusals": {},
+        "cards": 0,
+        "injected_tokens": 0,
+        "proposer_tokens": 28312.653
+      }
+    },
+    {
+      "task": "django__django-10973",
+      "read_file": [
+        [
+          7,
+          "/testbed/django/db/backends/postgresql/client.py"
+        ]
+      ],
+      "bash_mentions": [],
+      "ledger": {
+        "proposals": 0,
+        "admitted": 0,
+        "refusals": {},
+        "cards": 0,
+        "injected_tokens": 0,
+        "proposer_tokens": 0.0
+      }
+    },
+    {
+      "task": "django__django-10999",
+      "read_file": [
+        [
+          1,
+          "/testbed/django/utils/dateparse.py"
+        ]
+      ],
+      "bash_mentions": [],
+      "ledger": {
+        "proposals": 0,
+        "admitted": 0,
+        "refusals": {},
+        "cards": 0,
+        "injected_tokens": 0,
+        "proposer_tokens": 0.0
+      }
+    },
+    {
+      "task": "django__django-11066",
+      "read_file": [
+        [
+          1,
+          "/testbed/django/contrib/contenttypes/management/__init__.py"
+        ]
+      ],
+      "bash_mentions": [],
+      "ledger": {
+        "proposals": 0,
+        "admitted": 0,
+        "refusals": {},
+        "cards": 0,
+        "injected_tokens": 0,
+        "proposer_tokens": 0.0
+      }
+    },
+    {
+      "task": "django__django-11087",
+      "read_file": [],
+      "bash_mentions": [],
+      "ledger": {
+        "proposals": 0,
+        "admitted": 0,
+        "refusals": {},
+        "cards": 0,
+        "injected_tokens": 0,
+        "proposer_tokens": 0.0
+      }
+    },
+    {
+      "task": "django__django-11095",
+      "read_file": [],
+      "bash_mentions": [],
+      "ledger": {
+        "proposals": 4,
+        "admitted": 2,
+        "refusals": {
+          "not-in-final-root": 2
+        },
+        "cards": 0,
+        "injected_tokens": 0,
+        "proposer_tokens": 32604.667
+      }
+    },
+    {
+      "task": "django__django-7530",
+      "read_file": [],
+      "bash_mentions": [],
+      "ledger": {
+        "proposals": 0,
+        "admitted": 0,
+        "refusals": {},
+        "cards": 0,
+        "injected_tokens": 0,
+        "proposer_tokens": 0.0
+      }
+    }
+  ],
+  "final_window": [
+    "django__django-10880#attempt1",
+    "django__django-10914#attempt1",
+    "django__django-10973#attempt1",
+    "django__django-10999#attempt1",
+    "django__django-11066#attempt1",
+    "django__django-11087#attempt1",
+    "django__django-11095#attempt1",
+    "django__django-7530#attempt1"
+  ],
+  "retained": [
+    {
+      "session": "django__django-7530#attempt1",
+      "path": "tests/migrations/test_commands.py",
+      "symbols": [
+        "MakeMigrationsTests.test_failing_migration"
+      ]
+    }
+  ],
+  "final_facts": [
+    {
+      "tick": 4,
+      "sources": [
+        "django__django-10554#attempt1"
+      ],
+      "proofs": [
+        [
+          "tests/queries/test_qs_combinators.py",
+          "QuerySetSetOperationTests.number_transform"
+        ],
+        [
+          "tests/queries/test_qs_combinators.py",
+          "QuerySetSetOperationTests.assertNumbersEqual"
+        ]
+      ]
+    },
+    {
+      "tick": 4,
+      "sources": [
+        "django__django-10554#attempt1"
+      ],
+      "proofs": [
+        [
+          "tests/queries/test_qs_combinators.py",
+          "QuerySetSetOperationTests.setUpTestData"
+        ],
+        [
+          "tests/queries/test_qs_combinators.py",
+          "QuerySetSetOperationTests.test_simple_union"
+        ]
+      ]
+    },
+    {
+      "tick": 4,
+      "sources": [
+        "django__django-10554#attempt1"
+      ],
+      "proofs": [
+        [
+          "tests/queries/test_qs_combinators.py",
+          "QuerySetSetOperationTests.test_intersection_with_values"
+        ]
+      ]
+    },
+    {
+      "tick": 4,
+      "sources": [
+        "django__django-10554#attempt1"
+      ],
+      "proofs": [
+        [
+          "tests/queries/test_qs_combinators.py",
+          "QuerySetSetOperationTests.test_simple_intersection"
+        ],
+        [
+          "tests/queries/test_qs_combinators.py",
+          "QuerySetSetOperationTests.test_simple_difference"
+        ]
+      ]
+    },
+    {
+      "tick": 9,
+      "sources": [
+        "django__django-10554#attempt1"
+      ],
+      "proofs": [
+        [
+          "tests/queries/test_qs_combinators.py",
+          "QuerySetSetOperationTests.test_union_distinct"
+        ],
+        [
+          "tests/queries/test_qs_combinators.py",
+          "QuerySetSetOperationTests.test_union_with_empty_qs"
+        ]
+      ]
+    },
+    {
+      "tick": 9,
+      "sources": [
+        "django__django-10554#attempt1"
+      ],
+      "proofs": [
+        [
+          "tests/queries/test_qs_combinators.py",
+          "QuerySetSetOperationTests.test_limits"
+        ]
+      ]
+    }
+  ]
+}
