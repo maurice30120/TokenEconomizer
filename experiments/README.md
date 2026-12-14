@@ -491,6 +491,27 @@ repeats it with a real container whose last native write is held back, asserting
 still running when the barrier opens and is removed only after -- plus the incomplete case and the
 Knowledge-error case. Both are free: the only model is the scripted provider.
 
+### The attestation page (#121)
+
+What the native plugin was validated against is one generated page,
+[`docs/benchmark/vibe-plugin-validation-121/README.md`](../docs/benchmark/vibe-plugin-validation-121/README.md):
+the CLI version and the pins, the five hook events, the Injected Block at start, the Relevant
+Knowledge after a relevant read (ADR 0002), discovery/import without duplication, `TE_DISABLE=1`,
+Toolprune with the native tool names, fold, contract, save and delivery, the native transcript,
+complete and partial accounting with unknown costs, no regression on the other hosts, and no trace
+rebuilt from stdout -- each with the artifact or the test node that proves it.
+`experiments/te_harness/docker_native/attestation.py` is its only writer, and it refuses to publish
+a required item it cannot prove: an artifact that moved turns that item `unproved` with the
+producer it lacks. The two items this host cannot run -- the plugin in a container, and a session
+against a tested CLI -- are declared rather than proved, with the image and the version each one
+needs. Nothing in it starts a process, a container or a model, so the page is regenerated and
+checked in CI without a Vibe installation:
+
+```bash
+PYTHONPATH=experiments:. python3 -m te_harness.docker_native.attestation --write
+PYTHONPATH=experiments:. python3 -m pytest experiments/tests/test_vibe_attestation_121.py -q
+```
+
 ### What it does not prove
 
 - **One session.** Series identity and resume (#141), the four arms (#142), SWE-Bench (#143), the

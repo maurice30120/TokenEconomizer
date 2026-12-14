@@ -49,7 +49,13 @@ et ne les recopie pas.
   [Vibe, le port et le cadrage de la campagne](https://github.com/maurice30120/TokenEconomizer/issues/121),
   [la qualité du proposeur](https://github.com/maurice30120/TokenEconomizer/issues/122) et
   [le stock chaud](https://github.com/maurice30120/TokenEconomizer/issues/120). Le regroupement ne
-  les ferme pas et ne remplace aucun de leurs critères.
+  les ferme pas et ne remplace aucun de leurs critères. Ce que le plugin natif a été validé
+  contre — versions, pins, les cinq hooks, l'Injected Block, la Relevant Knowledge, `TE_DISABLE=1`,
+  Toolprune, fold, contrat, sauvegarde et livraison — est une page générée :
+  [`vibe-plugin-validation-121/README.md`](vibe-plugin-validation-121/README.md). Elle est
+  régénérée depuis les fichiers versionnés, refuse de publier un item qu'elle ne prouve pas, et
+  publie comme non prouvés les deux items que cet hôte ne peut pas exécuter, avec ce qui leur
+  manque.
 - **#136 est le prérequis transversal** : sans qualification de l'exécution sur le workload TE, ni
   la référence, ni les comparaisons de campagne ne peuvent être interprétées comme des résolutions.
 - **Pi reste une campagne séparée et différée** : #123, #134, #135, #145 et #147 sont hors du

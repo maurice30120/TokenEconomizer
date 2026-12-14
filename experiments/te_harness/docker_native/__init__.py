@@ -76,6 +76,20 @@ and, for the same steps one at a time:
   `no-grader-pin`, `grader-drift`, `covered-drift`, `bad-order`, `duplicate-task`,
   `multi-conversation-lane`, `one-conversation`, `no-contract-probe`, `no-trace`, ...
 
+#121 adds the attestation page, and it is a reader of all of the above rather than a lane:
+
+    from te_harness.docker_native import attestation
+
+    document = attestation.attest()          # every claim, with its artifact or its test node
+    attestation.write()                      # docs/benchmark/vibe-plugin-validation-121
+
+* `attestation` -- the items #121 lists, each proved by a path this tree holds or refused with
+  the producer it lacks (`AttestationRefusal`); `write` runs `require_proved` first, so a
+  required item it cannot prove publishes nothing. Two items are declared rather than omitted --
+  the A/B container cycle and a session against a tested CLI -- and nothing in it starts a
+  process, a container or a model, which is what keeps these contract tests runnable in CI
+  without a Vibe installation.
+
 Deliberate non-goals (other tickets own them): Web-Bench (#146), qualification (#148). The plugin
 itself is untouched: no product rule, counter or proposer is added here, and
 `tokeneconomizer/` never imports this package.
