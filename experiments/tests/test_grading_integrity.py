@@ -230,3 +230,75 @@ def test_activation_env_prepends_and_names_the_env():
     assert env["CONDA_PREFIX"] == "/opt/miniconda3/envs/testbed"
     assert env["CONDA_DEFAULT_ENV"] == "testbed"
     assert activation_env("/x/envs/e/bin", "")["PATH"] == "/x/envs/e/bin"
+
+
+# ---- a host without the official grader -----------------------------------------------
+#
+# `swebench_repo()` refuses rather than guessing, and that refusal is right: a wrong checkout
+# fails as an ImportError deep inside grading, after a task has been paid for. What must NOT
+# happen is the refusal landing at CONSTRUCTION time: the row for a task whose conversation
+# already ran is then never written, and the lane loses the very evidence that says it ran.
+# The evaluator is imported for a verdict, so it is imported where a verdict is asked for.
+
+def _grader(tmp_path, instances=("django__django-7530",)):
+    import json
+
+    import te_harness.swebench as sw
+    table = {name: {"repo": "django/django", "base_commit": "0" * 40, "version": "4.0",
+                    "instance_id": name, "FAIL_TO_PASS": ["a"], "PASS_TO_PASS": ["b"],
+                    "test_patch": "x"} for name in instances}
+    path = tmp_path / "grading.json"
+    path.write_text(json.dumps(table), encoding="utf-8")
+    return sw, sw._Grader(str(path))
+
+
+def test_a_grader_reads_its_table_without_the_official_package(tmp_path, monkeypatch):
+    """The answer-key table is DATA: reading it must not need `swebench` at all."""
+    monkeypatch.delenv("TE_SWEBENCH_REPO", raising=False)
+    monkeypatch.delenv("TE_SWEBENCH_GRADING", raising=False)
+    sw, grader = _grader(tmp_path)
+    assert grader.path.endswith("grading.json")
+    assert grader.instance("django__django-7530")["instance_id"] == "django__django-7530"
+
+
+def test_a_verdict_asks_for_the_official_grader_and_names_what_is_missing(tmp_path, monkeypatch):
+    """Asked for a verdict, the refusal is `swebench_repo`'s own, by name, as a code."""
+    monkeypatch.delenv("TE_SWEBENCH_REPO", raising=False)
+    sw, grader = _grader(tmp_path)
+    with __import__("pytest").raises(sw.GradingUnavailable) as raised:
+        grader.eval_script("django__django-7530")
+    assert raised.value.code == "grading-unavailable"
+    assert "TE_SWEBENCH_REPO" in str(raised.value)
+
+
+def test_a_task_the_host_could_not_grade_records_that_instead_of_dying(tmp_path, monkeypatch):
+    """The row says NOT GRADED, and says why, instead of the driver dying mid-task.
+
+    `_grade` is reached after the conversation is spent. An empty diff is decided without the
+    evaluator (`empty_patch`); a diff needs the evaluator, and a host that has none must put
+    that on the row -- one of `four_arm_qualification.UNGRADED_MARKERS`, never `resolved`.
+    """
+    import types
+
+    monkeypatch.delenv("TE_SWEBENCH_REPO", raising=False)
+    sw, grader = _grader(tmp_path)
+    stub = types.SimpleNamespace(grader=grader, eval_timeout=5,
+                                 _exec=lambda *a, **k: (_ for _ in ()).throw(
+                                     AssertionError("no docker in this test")))
+    grade = sw.ClaudeSwebenchRunner._grade
+
+    resolved, report = grade(stub, "c", "django__django-7530", "   ", str(tmp_path))
+    assert resolved is False and report == {"empty_patch": True}
+
+    resolved, report = grade(stub, "c", "django__django-7530", "diff --git a b\n", str(tmp_path))
+    assert resolved is False, "a task nobody graded must not read as resolved"
+    assert set(report) == {"grading_unavailable"}, report
+    assert "TE_SWEBENCH_REPO" in report["grading_unavailable"]
+
+
+def test_grading_unavailable_is_one_of_the_markers_a_campaign_reads_as_ungraded():
+    """Otherwise the hole would read as `resolved: false`, which is a miss, not an absence."""
+    import te_harness.four_arm_qualification as q
+    assert "grading_unavailable" in q.UNGRADED_MARKERS
+    assert q.read_grading({"resolved": False,
+                           "eval_report": {"grading_unavailable": "no grader"}})["graded"] is False

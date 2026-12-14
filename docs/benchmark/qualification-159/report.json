@@ -28,16 +28,28 @@
   "campaign_qualified": false,
   "campaign_reasons": [
     {
-      "code": "images-absent",
-      "detail": "276 task image(s) are not present locally (django__django-10097, django__django-10554, django__django-10880, django__django-10914, django__django-10973, django__django-10999, \u2026 (+270 more)); `docker run` would pull them, so no cell holding one of them was attempted"
+      "code": "short-window",
+      "detail": "this run covers the first 10 task(s) of each selected repo: a qualified campaign is the whole frozen selection, and #159's short sequence is a technical qualification reported under `technical_qualified`"
+    },
+    {
+      "code": "development-mode",
+      "detail": "the run was made in #157's development mode, which exercises a lane and does not qualify it: every row carries qualification=development and stays out of the official aggregate"
+    },
+    {
+      "code": "partial-selection",
+      "detail": "this run holds 4 of the campaign's 72 cell(s): a qualified campaign is the whole frozen selection, so a narrower run reports what it measured and no more"
     },
     {
       "code": "cells-not-executed",
-      "detail": "72 of 72 cell(s) are not executed (baseline/django_s0, inject-only/django_s0, knowledge-only/django_s0, knowledge-microskills/django_s0, baseline/matplotlib_s0, inject-only/matplotlib_s0, \u2026 (+66 more))"
+      "detail": "4 of 4 cell(s) are not executed (baseline/django_s0, inject-only/django_s0, knowledge-only/django_s0, knowledge-microskills/django_s0)"
     },
     {
       "code": "grading",
-      "detail": "0 executed task(s) were read for a grading verdict and 0 carry none: grading is what the ticket asks the official grader for, and a task nobody graded is unresolved, not resolved"
+      "detail": "40 executed task(s) were read for a grading verdict and 40 carry none: grading is what the ticket asks the official grader for, and a task nobody graded is unresolved, not resolved"
+    },
+    {
+      "code": "development-marked-row",
+      "detail": "40 row(s) carry a development mark, so the run is not a campaign whatever the flags said"
     }
   ],
   "dimensions": {
@@ -81,12 +93,12 @@
     "cells_in_run": {
       "basis": "the run document's own totals",
       "measured": true,
-      "value": 72
+      "value": 4
     },
     "cells_insufficient_evidence": {
       "basis": "the run document",
       "measured": true,
-      "value": 72
+      "value": 4
     },
     "task_cells_executed": {
       "basis": "the run document",
@@ -96,19 +108,19 @@
     "task_cells_total": {
       "basis": "tasks x arms x seeds",
       "measured": true,
-      "value": 3324
+      "value": 40
     },
     "tasks_without_local_image": {
       "basis": "the image preflight, per instance id",
       "measured": true,
-      "value": 276
+      "value": 0
     }
   },
   "grading": {
     "development_marked": {
       "basis": "the run document's per-task grading records, read from each task's row.json",
       "measured": true,
-      "value": 0
+      "value": 40
     },
     "graded": {
       "basis": "the run document's per-task grading records, read from each task's row.json",
@@ -128,7 +140,7 @@
     "ungraded": {
       "basis": "the run document's per-task grading records, read from each task's row.json",
       "measured": true,
-      "value": 0
+      "value": 40
     }
   },
   "granularity": {
@@ -209,7 +221,7 @@
       "verdict": "insufficient_evidence"
     }
   },
-  "mode": "campaign",
+  "mode": "development",
   "not_measured": [
     {
       "metric": "code_volume_before_after_retention",

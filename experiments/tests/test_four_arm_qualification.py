@@ -555,7 +555,10 @@ def test_a_dry_run_publishes_its_plan_and_leaves_the_task_to_the_execution_after
     # ... and the preflight, which is the evidence it exists to collect.
     assert plan["preflight"] == {"probe": plan["preflight"]["probe"], "docker": "29.5.2",
                                 "cells_preflighted": 1, "required": 2, "present": 2,
-                                "missing": 0}
+                                "missing": 0,
+                                # This invocation asked the daemon itself, so nothing here
+                                # is republished from a state (#159, resume path).
+                                "recorded": False}
     # ... and it attempts nothing: no executor call, and no state file on disk.
     assert attempts == []
     assert not os.path.exists(os.path.join(state_root, "baseline", "django_s0.json"))
@@ -1096,3 +1099,68 @@ def test_the_campaign_claim_and_the_technical_one_are_answered_separately():
         _qualified_cells(), window=10, cycles=1, missing=())
     assert qualified is False
     assert [reason["code"] for reason in reasons] == ["single-cycle"]
+
+
+# --- the driver's own bookkeeping is not a task attempt --------------------------------------
+#
+# Measured on the first real window (#159, 14 December 2026): every cell root the driver writes
+# holds `_streams/` (the run's stream index) and `manual_state/` (its cross-task state), and
+# `directories_by_task` counted both as run directories naming no task. Each cell therefore
+# carried an `unattributed-run` refusal it could never clear -- a refusal about the harness's
+# own bookkeeping, sitting in front of the ones the cell had actually earned.
+
+def test_the_drivers_own_directories_are_not_counted_as_unattributed_runs(tmp_path):
+    tasks = [("django__django-7530", "django/django")]
+    cell_root = tmp_path / "results" / "baseline" / "django_s0"
+    _graded_task(cell_root, "django__django-7530")
+    for name in qualification.DRIVER_DIRS:
+        (cell_root / name).mkdir(parents=True, exist_ok=True)
+    (cell_root / qualification.DRIVER_DIRS[0] / "x__stream.jsonl").write_text("", encoding="utf-8")
+
+    accounting = qualification.account_conversations(cell_root, ["django__django-7530"])
+    assert accounting.unattributed == []
+    assert accounting.per_task["django__django-7530"] == 1
+    assert [problem["code"] for problem in accounting.problems()] == []
+
+
+# --- a resumed document republishes the preflight it did not re-run ---------------------------
+#
+# Measured on the first window (#159, 14 December 2026): re-invoking the runner on roots whose
+# cells were all finished owes no preflight ("nothing can be attempted, so nothing can be
+# pulled"), and the document then said `cells_preflighted: 0`, `docker: ""` and `present: 10`
+# -- a count it had just declined to ask the daemon for. A published figure either comes from a
+# measurement or says it has none, so the state carries the preflight the executing invocation
+# measured and a resume republishes THAT, named as recorded.
+
+def test_a_resume_republishes_the_preflight_the_state_recorded(tmp_path):
+    tasks = [("django__django-7530", "django/django")]
+    manifest, workload = _documents(tasks, seeds=[0])
+    selection = qualification.load_selection(_write(tmp_path / "m.json", manifest),
+                                            _write(tmp_path / "w.json", workload))
+    called = []
+
+    def executor(cell, pending):
+        called.append(list(pending))
+        _graded_task(tmp_path / "results" / cell.arm / f"{cell.repo_tag}_s{cell.seed}",
+                     "django__django-7530", arm=cell.arm)
+
+    first = qualification.run(
+        selection, str(tmp_path / "state"), str(tmp_path / "results"),
+        arms=["baseline"], seeds=[0], execute=executor,
+        probe=Recorder(present=[qualification.image_for("django__django-7530")],
+                       available="29.10.1"), echo=False)
+    assert first["preflight"]["cells_preflighted"] == 1
+    assert first["preflight"]["docker"] == "29.10.1"
+
+    # Same roots: the task is terminal, so nothing is attempted and nothing is preflighted.
+    second = qualification.run(
+        selection, str(tmp_path / "state"), str(tmp_path / "results"),
+        arms=["baseline"], seeds=[0], execute=executor,
+        probe=Recorder(present=[]), echo=False)
+    assert called == [["django__django-7530"]], "a resume must not run the executor again"
+    assert second["cells"][0]["resumed"] == "already complete"
+    # The preflight is the one the state recorded, and it says so.
+    assert second["preflight"]["docker"] == "29.10.1"
+    assert second["preflight"]["present"] == 1 and second["preflight"]["missing"] == 0
+    assert second["preflight"]["recorded"] is True
+    assert second["preflight"]["cells_preflighted"] == 0, "no preflight ran on the resume"

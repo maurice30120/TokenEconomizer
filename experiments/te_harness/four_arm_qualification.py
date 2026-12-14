@@ -56,7 +56,7 @@ from . import documents
 __all__ = [
     "SCHEMA", "MANIFEST", "WORKLOAD", "ARMS", "SEEDS", "TASK_STATES",
     "TERMINAL_TASK_STATES", "VERDICTS", "OFFICIAL_GRADER_KEYS", "UNGRADED_MARKERS",
-    "SelectionDrift", "PreflightRefusal", "StateRefusal",
+    "DRIVER_DIRS", "SelectionDrift", "PreflightRefusal", "StateRefusal",
     "Selection", "Cell", "Preflight", "Accounting", "RunState", "DockerProbe", "RowReader",
     "load_selection", "require_agreement", "image_preflight", "cells",
     "account_conversations", "require_code_reset", "driver_command", "run",
@@ -99,7 +99,8 @@ OFFICIAL_GRADER_KEYS = ("tests_status", "FAIL_TO_PASS", "PASS_TO_PASS")
 # What `swebench._grade` records when it never reached a verdict: a container that would not
 # start, an eval script that printed nothing, a timeout, a parser error. A row carrying one of
 # these was NOT graded, and must not be read as `resolved: false`.
-UNGRADED_MARKERS = ("grading_error", "eval_exec_failed", "eval_timeout", "empty_patch")
+UNGRADED_MARKERS = ("grading_error", "eval_exec_failed", "eval_timeout", "empty_patch",
+                    "grading_unavailable")
 
 
 class SelectionDrift(ValueError):
@@ -511,6 +512,20 @@ def _attribute(name, known):
     return max(matches, key=len)
 
 
+# The driver's own bookkeeping under a cell root, and NOT task attempts:
+#
+#   `_streams`           the run's stream index
+#   `manual_state`       the driver's cross-task state
+#   `knowledge_state`    the arm's persistent learning stock (what makes a later cycle later)
+#   `knowledge_captures` the read-time capture diagnostic (#174/#190)
+#
+# Measured on the first real window (#159, 14 December 2026): counting any of them as a run
+# directory gave the cell an `unattributed-run` refusal it could never clear -- a refusal about
+# the harness's own files, standing in front of the ones the cell had actually earned. The list
+# is the driver's, so it is named here rather than inferred from a name's shape.
+DRIVER_DIRS = ("_streams", "manual_state", "knowledge_state", "knowledge_captures")
+
+
 def directories_by_task(cell_root, expected):
     """`({instance: [run-dir name, ...]}, [unattributed names])` under one cell root."""
     known = set(expected)
@@ -518,6 +533,8 @@ def directories_by_task(cell_root, expected):
     root = str(cell_root)
     if os.path.isdir(root):
         for name in sorted(os.listdir(root)):
+            if name in DRIVER_DIRS:
+                continue
             if not os.path.isdir(os.path.join(root, name)):
                 continue
             instance = _attribute(name, known)
@@ -1070,10 +1087,13 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
         tasks = selection.tasks_of(cell.repo)
         return tasks[:int(window)] if window else tasks
 
+    recorded = {}
     for cell in chosen:
         expected = expected_tasks(cell)
         state = RunState.load(os.path.join(state_root, cell.arm,
                                            f"{cell.repo_tag}_s{cell.seed}.json"))
+        if isinstance(state.document.get("preflight"), dict) and state.document["preflight"]:
+            recorded[cell.key] = state.document["preflight"]
         state.document.setdefault("arm", cell.arm)
         state.document.setdefault("repo", cell.repo)
         state.document.setdefault("seed", cell.seed)
@@ -1125,6 +1145,11 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
             # previous invocation must be a refusal, not a silent pull.
             preflight = image_preflight(selection, probe=probe, instances=pending)
             preflights[cell.key] = preflight.as_document()
+            # Written to the cell's own state so a later invocation can republish what was
+            # MEASURED here. Without it a resume owes no preflight -- correctly, nothing can be
+            # attempted -- and then had no figure to publish and published one anyway.
+            state.document["preflight"] = preflight.as_document()
+            state.save()
             if preflight.missing:
                 # Progressive attestation: a task whose image is absent spends nothing and is
                 # recorded as such, so a later invocation can prepare that image and resume it.
@@ -1195,9 +1220,11 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
             cell_document.update(verdict="insufficient_evidence",
                                  reason=str(refusal), code=refusal.code,
                                  missing_images=refusal.missing)
-    return _document(selection, planned, preflights, state_root, results_root,
+    # A resume that owed no preflight republishes the one its state recorded, and says so.
+    return _document(selection, planned, preflights or recorded, state_root, results_root,
                      tasks_file, execute is None, development=development, cycles=cycles,
-                     window=window, dry_run=dry_run)
+                     window=window, dry_run=dry_run, preflight_recorded=bool(
+                         not preflights and recorded))
 
 
 def _missing_reason(preflight):
@@ -1232,7 +1259,8 @@ def results_cell_dir(results_root, cell):
 
 
 def _document(selection, documents_, preflights, state_root, results_root, tasks_file,
-              real, development=False, cycles=1, window=0, dry_run=False):
+              real, development=False, cycles=1, window=0, dry_run=False,
+              preflight_recorded=False):
     executed = [cell for cell in documents_ if cell.get("verdict") == "executed"]
     refused = [cell for cell in documents_ if cell.get("verdict") != "executed"]
     missing = sorted({instance for document in refused
@@ -1287,7 +1315,11 @@ def _document(selection, documents_, preflights, state_root, results_root, tasks
         "preflight": {
             "probe": (next(iter(preflights.values()), {}) or {}).get("probe", ""),
             "docker": (next(iter(preflights.values()), {}) or {}).get("docker", ""),
-            "cells_preflighted": len(preflights),
+            # True when these figures come from the state of an earlier invocation, because
+            # THIS one ran no preflight: a resume owes none, and inventing `present` from
+            # `required - missing` would publish a count nobody asked the daemon for.
+            "recorded": bool(preflight_recorded),
+            "cells_preflighted": 0 if preflight_recorded else len(preflights),
             "required": len(scoped),
             "present": len(set(scoped) - set(missing)),
             "missing": len(set(missing)),
