@@ -248,3 +248,83 @@ def test_the_export_states_the_knowledge_fold_it_read(tmp_path):
                 injection={"optimizer_tokens": 0.0})
     errored = export.as_dict()["knowledge_fold"]
     assert errored["error"] == "knowledge fold failed", errored
+
+
+# -- the benchmark's own verdict -------------------------------------------------------------
+# A folded session is not a Knowledge that learned. The arm document states the Knowledge
+# fold's own outcome per conversation, and the report refuses to be written as a learning
+# proof while one of them failed inside.
+def _arm_document(knowledge_fold=None, delivered=True):
+    """The smallest arm document `require_attested` can judge, for the Knowledge-fold rule."""
+    return {"arms": {"knowledge-only": {
+        "configuration": {"effective": {"knowledge": True, "microskills": "off"}},
+        "trace": {"sessions": [{"label": "01"}]},
+        "expected_delivery": ["knowledge"],
+        "delivered": {"facts": False, "knowledge": delivered},
+        "cost": {"basis": {"paid_measurement": False}},
+        "knowledge_fold": knowledge_fold or {},
+    }}}
+
+
+def test_the_arm_states_which_conversations_folded_knowledge_in_error():
+    """Per arm: how many conversations folded Knowledge, and which of them failed inside."""
+    from te_harness.docker_native import arms as arms_mod
+
+    run = arms_mod.ArmRun("knowledge-only", None)
+    state = run.knowledge_fold([
+        {"label": "01", "save": {"knowledge": {"optimizer_tokens": 0.0},
+                                 "injection": {"shared_proposals": {"knowledge": {
+                                     "proposed": 0, "admitted": 0}}}}},
+        {"label": "02", "save": {"knowledge": {"error": "knowledge fold failed"}}},
+        {"label": "03", "save": {"input_tokens": 10, "output_tokens": 2}},
+    ])
+    assert state["sessions"] == 2, state
+    assert state["errors"] == [{"label": "02", "error": "knowledge fold failed"}], state
+    assert state["proposed"] == 0 and state["admitted"] == 0, state
+
+
+def test_the_report_refuses_to_present_an_errored_knowledge_fold_as_learning():
+    """AC3: the error is named with its arm and its conversation, and no report is written."""
+    from te_harness.docker_native import NativeRefusal
+    from te_harness.docker_native.arms import require_attested
+
+    document = _arm_document({"sessions": 2, "proposed": 0, "admitted": 0,
+                              "errors": [{"label": "02", "error": "knowledge fold failed"}]})
+    with pytest.raises(NativeRefusal) as found:
+        require_attested(document)
+    assert found.value.code == "knowledge-fold-error", str(found.value)
+    assert "knowledge-only" in str(found.value), str(found.value)
+    assert "02" in str(found.value) and "knowledge fold failed" in str(found.value), \
+        str(found.value)
+
+
+def test_a_complete_fold_without_admission_is_still_attestable():
+    """The other half of AC3: nothing proposed, nothing admitted, nothing wrong."""
+    from te_harness.docker_native.arms import require_attested
+
+    assert require_attested(_arm_document({"sessions": 2, "proposed": 0, "admitted": 0,
+                                           "errors": []})) is True
+
+
+def test_the_baseline_arm_is_judged_exactly_as_before():
+    """AC3: an arm with no Knowledge fold at all gains no claim and no error."""
+    from te_harness.docker_native.arms import require_attested
+
+    document = _arm_document({"sessions": 0, "proposed": None, "admitted": None, "errors": []})
+    assert require_attested(document) is True
+    document["arms"]["knowledge-only"]["knowledge_fold"] = None
+    assert require_attested(document) is True
+
+
+def test_the_rendering_states_the_knowledge_fold_and_names_an_error():
+    """What a reader of the report sees: the fold's outcome, and an error named as such."""
+    from te_harness.docker_native.arms import render
+
+    clean = render(_arm_document({"sessions": 2, "proposed": 4, "admitted": 1, "errors": []}))
+    assert "**Knowledge fold**" in clean and "0 in error" in clean, clean[-800:]
+    assert "admitted 1 of 4 proposed" in clean, clean[-800:]
+    errored = render(_arm_document({"sessions": 2, "proposed": 0, "admitted": 0, "errors": [
+        {"label": "02", "error": "knowledge fold failed"}]}))
+    assert "1 in error" in errored, errored[-800:]
+    assert "02: knowledge fold failed" in errored, errored[-800:]
+    assert "NOT learning evidence" in errored, errored[-800:]

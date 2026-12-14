@@ -47,6 +47,11 @@ the CLI or the provider wrote; nothing is assumed from the configuration a calle
   model was actually given) and in the plugin's own stock: `baseline` none, `inject-only` Facts
   through the Injected Block, `knowledge-only` Relevant Knowledge, `knowledge-microskills` both,
   with no second prefix;
+* `knowledge_fold` -- the Knowledge step's own outcome per conversation, read from each session's
+  ledger row: how many conversations folded Knowledge, which of them recorded
+  `knowledge fold failed` or a `proposal not saved`, and the admitted/proposed counts when a
+  shared tick stated them. A session is folded whether or not that step succeeded, so a folded
+  session is not a Knowledge that learned (#152);
 * `learning_sites` -- `benchmark.md` §3.4's four host-side double-learning sites, each named and
   shown off on the native path;
 * `cost` -- agent usage from the native export, the proposer's overhead from the ledger, cache
@@ -54,8 +59,10 @@ the CLI or the provider wrote; nothing is assumed from the configuration a calle
   scripted provider labelled everywhere a cost appears as **not a paid measurement**.
 
 `require_attested` is the gate: a report whose arm has no configuration, no trace or no expected
-delivery is refused, naming the arm and what is missing. `Report.write` runs it before it writes
-anything, so an unprovable arm leaves no report behind.
+delivery is refused, naming the arm and what is missing -- and one whose conversation folded
+Knowledge in error is refused with `knowledge-fold-error`, because an errored fold is not a
+completed one and is not learning evidence. `Report.write` runs it before it writes anything, so
+an unprovable arm leaves no report behind.
 """
 import json
 import os
@@ -334,10 +341,39 @@ class ArmRun:
             "counts": self.counts(records),
             "trace": trace,
             "delivery": delivery,
+            "knowledge_fold": self.knowledge_fold(records),
             "learning_sites": self.learning_sites(records),
             "cost": cost_of(records),
             "basis": dict(BASIS),
         }
+
+    def knowledge_fold(self, records):
+        """Which conversations folded Knowledge, and which of them failed inside (#152).
+
+        A session is folded whether or not Knowledge could fold it: `fold_locked` catches the
+        Knowledge step's exception, and the shared proposer catches its own save's. The row
+        states which, and this reads it -- so an arm cannot present an errored fold as a
+        Knowledge that learned. A conversation whose Knowledge step ran and proposed nothing is
+        not an error; a baseline row carries no Knowledge fold at all and is not counted.
+        """
+        folded, errors, proposed, admitted = 0, [], [], []
+        for record in records or []:
+            state = export_mod.knowledge_fold(record.get("save") or {})
+            if state is None:
+                continue
+            folded += 1
+            if state.get("error"):
+                errors.append({"label": str(record.get("label") or ""),
+                               "error": state["error"]})
+            if isinstance(state.get("proposed"), int):
+                proposed.append(state["proposed"])
+            if isinstance(state.get("admitted"), int):
+                admitted.append(state["admitted"])
+        return {"sessions": folded, "errors": errors,
+                "proposed": sum(proposed) if proposed else None,
+                "admitted": sum(admitted) if admitted else None,
+                "source": "each conversation's ledger row: its `knowledge` fold and the counts "
+                          "of the shared proposer's Knowledge half, read from native-export.json"}
 
     def configuration(self, records):
         """The effective settings per session, and the cadence with its own source.
@@ -764,6 +800,15 @@ def require_attested(document):
     if not arms:
         raise ArmsRefusal("no arms: the report holds no arm to attest", code="no-arms")
     for name, arm in arms.items():
+        folded = arm.get("knowledge_fold") or {}
+        if folded.get("errors"):
+            stated = "; ".join(f"{e.get('label')}: {e.get('error')}"
+                               for e in folded["errors"])
+            raise ArmsRefusal(
+                f"{name}: no learning -- {len(folded['errors'])} conversation(s) of this arm "
+                f"folded Knowledge in error ({stated}), and the session was folded anyway. An "
+                f"errored fold is not a completed one and is not learning evidence",
+                code="knowledge-fold-error", arm=name)
         if not (arm.get("configuration") or {}).get("effective"):
             raise ArmsRefusal(
                 f"{name}: no configuration -- the effective settings were not read back from "
@@ -860,7 +905,8 @@ def render(document):
                   f"{facts.get('sessions') or []}, {facts.get('facts')} injectable; block "
                   f"`{_head(facts.get('rendered')) or '(none)'}`",
                   f"- **Knowledge**: {len(knowledge.get('cards') or [])} card(s) "
-                  f"{knowledge.get('cards') or []} in session(s) {knowledge.get('sessions') or []}"]
+                  f"{knowledge.get('cards') or []} in session(s) {knowledge.get('sessions') or []}",
+                  _knowledge_fold_line(arm.get("knowledge_fold"))]
         cost = arm.get("cost") or {}
         agent = cost.get("agent") or {}
         proposer = cost.get("proposer") or {}
@@ -980,6 +1026,25 @@ def _head(block):
         if line.strip():
             return line
     return ""
+
+
+def _knowledge_fold_line(state):
+    """One line of the report on the Knowledge fold itself (#152).
+
+    A folded session is not a Knowledge that learned: `fold_locked` marks the session folded
+    whether or not the Knowledge step succeeded, so the report states which conversation failed
+    inside and says so in words -- an error it reports is never read as learning.
+    """
+    state = state or {}
+    if not state.get("sessions"):
+        return "- **Knowledge fold**: no conversation of this arm folded Knowledge"
+    errors = state.get("errors") or []
+    line = (f"- **Knowledge fold**: {state['sessions']} conversation(s) folded it, "
+            f"{len(errors)} in error")
+    if errors:
+        stated = "; ".join(f"{e.get('label')}: {e.get('error')}" for e in errors)
+        return f"{line} ({stated}) -- an errored fold is NOT learning evidence"
+    return line + (f"; admitted {state.get('admitted')} of {state.get('proposed')} proposed")
 
 
 def _digest_clock(series):
