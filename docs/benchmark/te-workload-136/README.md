@@ -518,3 +518,178 @@ liste officielle n'est modifiée, aucun ordre, aucun seed, aucun bras.
 - `controlled` sur le profil dérivé ne qualifie ni les quatre bras natifs sur TE, ni la
   persistance, ni la reprise, ni plusieurs cycles, ni la campagne Vibe #133. Le grading
   **officiel** reste refusé et `django__django-7530` en reste l'instance bloquante.
+
+## Consolidation de la qualification — 14 décembre 2026
+
+Les trois cases non cochées de la spec demandaient, ensemble, un document qui dise **pour
+chaque critère** ce qu'un artefact règle déjà et **quelle figure n'a aucun producteur**. Ce
+document existe maintenant : [`consolidation.json`](consolidation.json), généré, sans
+horodatage, reproductible à l'octet, et **aucune figure n'y est écrite à la main**.
+
+```sh
+cd experiments && python -m te_harness.corpus_qualification \
+  --out ../docs/benchmark/te-workload-136/consolidation.json
+```
+
+Il ne relance rien : il lit les documents déjà publiés (le manifeste gelé, `qualification.json`,
+`native-probe.json`, les deux `grading-control`, `provenance.json`, le couple
+`qualification-159/` et le manifeste du rejeu `calculator`), et les nomme tous dans `sources`.
+`experiments/tests/test_corpus_qualification.py` régénère le fichier depuis ces entrées et
+compare les octets. Deux formes seulement, la même vocabulaire que le rapport #159 :
+`measured(value, basis)` pour une figure dérivée d'un document nommé, `not_measured(reason,
+producer)` pour un trou et l'instrument qui le remplirait ; une **affirmation** est une
+troisième forme, `{"settled": true, "claim": …, "artifact": …}`, parce que « c'est prouvé, voici
+où » et « ce nombre vient de là » ne sont pas la même assertion.
+
+### Les trois critères restants, un par un
+
+| Critère | Verdict | Réglé par | Producteur manquant |
+| --- | --- | --- | --- |
+| **(i)** couple agent/runner sous Docker : versions, images par digest, grader officiel, quatre bras, persistance/reprise, cycles | **non atteint** | ordre gelé et son empreinte ; dix images Django locales ; CLI dans l'image, 40 conversations, 4 bras ; persistance/reprise/réinitialisation ; 2 cycles | `swebench==3.0.0` (paquet, `TE_SWEBENCH_REPO` ou image du grader) pour le **grading** ; `docker image inspect` par tâche pour les 276 digests restants |
+| **(ii)** configuration effective, traces natives, admissions/livraisons, saturation, comptabilité complète | **non atteint** | configuration effective, traces nommées par tâche, 40 conversations, 23 trous nommés par #159 | un run payant avec son modèle facturé (résolution) et son coût fournisseur ; `diagnose_knowledge_stock.py` sur un cycle qui a réellement appelé un modèle ; un module scripté qui fonde une livraison |
+| **(iii)** apparier les cellules historiques | **non atteint** | les 229/49/1, les rangs historiques conservés, la clé d'appariement champ par champ | un manifeste de cellules publiées ; `swebench==3.0.0` par cellule ; des lignes payées avec modèle et coût |
+
+Aucun des trois n'est coché par cette page : elle publie ce qui est réglé et ce qui manque,
+avec son producteur, et c'est exactement ce que les trois cases demandent tant que le grader
+est absent.
+
+### L'ordre gelé, son empreinte et son attestation
+
+| Mesure | Valeur | Artefact |
+| --- | ---: | --- |
+| Tâches de la sélection figée | **277** | `manifest.json` `sequences` |
+| Empreinte recomposée (`canonical_sha256` sur les clés gelées) | **égale** au `selection_sha256` publié | `frozen_order.fingerprint` |
+| Tâches de provenance (les résultats publiés) | **229** | `te_bench/workloads.py` `SWEBENCH_INSTANCES` |
+| Extensions ajoutées (sklearn 29, sympy 20) | **49** | `workloads/swebench.json` `added` |
+| Exclusions (`scikit-learn__scikit-learn-14710`) | **1** | `workloads/swebench.json` `excluded` |
+| Tâches appariables par identité et rang | **228** | `pairing.counts.pairable` |
+| Dépôts qui conservent le rang historique de chaque tâche appariable | **6 / 6** | `pairing.repositories[].rank_preserved` |
+
+Le manifeste n'est pas cru : son empreinte est **recalculée** avec le digest canonique du gel,
+et un manifeste modifié perd son attestation (`test_a_manifest_that_was_tampered_with_loses_its_fingerprint`).
+C'est le seul ajout de cette page à ce que #159 avait déjà mesuré.
+
+### Versions effectives et images
+
+| Version | Valeur | Où |
+| --- | --- | --- |
+| CLI de la lane (dans l'image officielle) | `vibe 3.2.1`, Python `3.12.12` | `native-probe.json` `cli_version`, `lane_stamp` |
+| Grader candidat | `swebench==3.0.0`, **non qualifié pour ce workload** | `manifest.json` `versions` |
+| Image du grader | `sha256:95ea1db9…41b6b4` | `qualification.json` `docker.grader_image_id` |
+| Docker | `29.5.2` (calibration), `29.10.1` (fenêtre) | `qualification.json`, `qualification-run.json` `preflight` |
+| Hôte / plateforme des tâches | `arm64`, images amd64 officielles **sous émulation** | `qualification.json` `docker` |
+| Image officielle attestée par digest | `django-7530` → `sha256:843450ff…627f4` | `provenance.json` `docker_verification` |
+| Image dérivée de la lane | `…django-7530:9893e4c241d4` → `sha256:5ba38ac6…6a35d` | `native-probe.json` `images` |
+| Digests absents du manifeste gelé | **277 / 277** (`image_digest: null`) | `images.manifest_image_digest_absent` |
+
+La moitié « versions » du critère (i) est donc réglée pour ce que la lane a réellement chargé ;
+la moitié « images par digest » ne l'est que pour **une** tâche. Les 276 autres images n'ont pas
+de digest attesté, et les tirer est précisément ce que cet hôte ne peut pas faire.
+
+### Ce que cet hôte sait faire ce jour — relevé de la session, pas une nouvelle exécution
+
+Commandes exécutées dans ce worktree le 14 décembre 2026, sortie recopiée :
+
+```console
+$ .venv/bin/python -c 'import swebench'
+ModuleNotFoundError: No module named 'swebench'
+$ echo "[$TE_SWEBENCH_REPO]"
+[]
+$ docker image inspect te136-grader:3.0.0
+Error response from daemon: No such image: te136-grader:3.0.0
+$ docker version --format '{{.Server.Version}}'
+29.10.1
+$ docker image inspect swebench/sweb.eval.x86_64.django_1776_django-7530:latest --format '{{.Id}}'
+sha256:843450ff83f444aa4626d05cffc0c912b79eb26045f2f625a4f2dd2b58d627f4
+$ docker images | grep -c sweb.eval.x86_64.django
+10
+$ vibe --version
+vibe 3.2.3
+```
+
+Trois conséquences, toutes mesurées et aucune nouvelle : le paquet du grader est **absent**, son
+image **aussi** (elle existait le 11 décembre), et `TE_SWEBENCH_REPO` n'est pas défini — aucun des
+trois chemins du grading officiel n'est ouvert. Le tirage de nouvelles images reste bloqué, donc
+les dix images Django locales sont tout ce qui est attestable ici. Le `vibe 3.2.3` du `PATH` de
+l'hôte n'est pas contradictoire avec le `3.2.1` enregistré : la lane monte son propre arbre Linux
+épinglé, et c'est lui que `native-probe.json` atteste.
+
+Le seul fait **nouveau** de ce relevé : l'identifiant de l'image locale de `django-7530` est
+*exactement* le `sha256` que `provenance.json` publie. Le digest enregistré et l'image présente
+sont donc la même, et cette égalité se revérifie en une commande.
+
+### Quatre bras, persistance/reprise, cycles réellement observés
+
+| Geste | Mesure | Artefact |
+| --- | ---: | --- |
+| Bras déclarés / exécutés sur la fenêtre | **4 / 4** | `manifest.json`, `qualification-run.json` |
+| Tâches par cellule | **10** | `cells[].tasks` |
+| Conversations tenues | **40**, une par tâche, `second_attempts: []` | `cells[].conversations` |
+| Cellules exécutées (verdict du runner) | **0** | `totals.cells_executed` |
+| Cycles du proposeur demandés | **2** (5 + 5) | `qualification-run.json` `cycles` |
+| Tâches en cycle ultérieur / cartes livrées | **5 / 0** | `cells[].delivery` |
+| Ticks par bras | **non mesuré** | le document de run ne les porte pas ; ils sont dans les 40 `row.json` du run, hors git |
+
+Persistance, isolation, réinitialisation du code et reprise restent celles que #159 publie
+(section 5) : une `vibe-home` par tâche, un conteneur neuf par tâche à son `base_commit`, aucun
+patch qui survit, et une seconde invocation qui ne redemande **rien** au démon. Le document de
+cette reprise, `qualification-resume.json`, est une sortie de run : la page #159 le dit, et
+`persistence.resume.artifact` le redit ici plutôt que de le citer comme s'il était dans l'arbre.
+
+### La clé d'appariement : quels champs apparient, lesquels ne peuvent pas, et pourquoi
+
+`pairing.required_fields` porte dix-sept champs. Douze sont attestables aujourd'hui par les
+documents de ce dépôt — identité, dépôt, rang, `base_commit`, `environment_setup_commit`,
+version du grader, agent, version de la CLI, seed, tentatives, état, cadence. Cinq ne le sont
+pas, et chacun porte l'instrument qui lui manque :
+
+| Champ | Pourquoi il faut qu'il apparient | Ce qui manque |
+| --- | --- | --- |
+| `plugin` | les bras comparatifs portent le plugin, la lane historique est sans plugin | un run de la voie comparative qui enregistre la version du plugin chargé |
+| `model` | l'identité du modèle facturé est la capacité de l'agent ; un provider scripté n'est pas un modèle | un run payant dont la ligne porte le modèle résolu |
+| `grading_profile` | une ligne officielle et une ligne ADR-0007 ne sont pas comparables | `swebench==3.0.0` par ligne, avec l'empreinte des listes |
+| `usage` | les jetons sont le dénominateur de tout coût | les `row.json`/`export.json` du run, hors git |
+| `cost` | un coût n'apparie qu'à fournisseur, modèle et prix identiques au même instant | un coût facturé, avec son modèle et sa date |
+
+Quatre cellules historiques sont nommées, et **aucune n'apparie** aujourd'hui : la fenêtre #159
+(40 conversations, 0 tâche gradée), le run payant #166 (gradé par le profil **dérivé**, donc
+comparable à lui-même seulement), les 229 tâches de provenance (aucun manifeste de cellules
+publiées ne dit quelle liste, quel ordre, quelles tentatives et quelle comptabilité les
+résultats publiés ont réellement exécutés), et le rejeu `calculator` (deux runs, 84 lignes, ni
+identité TE ni ordre TE, et son propre manifeste le dit non représentatif).
+
+Le déplacement de rang est exact et vaut d'être noté : `scikit-learn__scikit-learn-14710` est
+exclu de la sélection courante mais occupait le **rang 22** de la liste de provenance, donc une
+cellule qui a exécuté la liste complète numérote **dix** tâches sklearn un cran plus bas que
+l'ordre TE. Les rangs restent comparables partout ailleurs, ce que
+`pairing.repositories[].rank_preserved` mesure.
+
+### Le profil dérivé reste un diagnostic séparé
+
+`grading.derived_profile` porte `official_comparable_score: false`, `is_official_data: false` et
+`is_corrected_official_data: false`, avec l'ADR-0007, `manifest-derived-v1.json`, l'empreinte de
+la sélection dérivée (`5253383784…`) et les **deux** listes reclassées. Ce document ne le
+présente jamais comme un score : un run gradé par lui est comparable à un autre run gradé par
+lui, et à aucune figure SWE-bench publiée. Les contrôles publiés le disent dans le même sens :
+`grading-control.json` → `controls_passed: false` (l'anomalie officielle), l'équivalent dérivé
+→ `true`.
+
+### La campagne #133 reste bloquée
+
+`campaign.blocked: true`, `campaign_qualified: false`, `technical_qualified: false`, et les
+**six** motifs de campagne plus les **trois** motifs techniques de #159 y sont recopiés depuis
+leurs documents, ainsi que les **cinq** conditions du gel (`manifest.json` `gates`) et
+**zéro** appel modèle payant. Rien de cette page n'autorise une cellule payante.
+
+### Ce que cette page ne prouve pas
+
+- Elle ne coche **aucun** des trois critères. Le grading officiel reste sans producteur ici, et
+  un `resolved` absent n'est pas un zéro.
+- Elle n'ajoute **aucune** exécution conteneur : elle relit des documents, recalcule trois
+  choses (l'empreinte du gel, le partage 229/49/1, les rangs) et republie le reste avec sa
+  source.
+- Elle ne mesure ni saturation, ni admission, ni livraison : les **13** trous de
+  `not_measured` nomment chacun son producteur, et les 23 trous du rapport #159 restent ouverts.
+- Elle ne touche ni la sélection figée, ni les métadonnées, ni les listes du grader : toute
+  modification de ces objets exige un arbitrage, et `untouched` le rappelle dans le document.
+- Elle ne remplace pas #159 : elle en dépend, et cite ses sections plutôt que de les rejouer.

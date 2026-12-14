@@ -4,7 +4,7 @@
   "spec": 138,
   "fixture": {
     "path": "experiments/tests/fixtures/symbolic-variants-sessions.json",
-    "sha256": "a32ca5228d39ef58ea5a3e5038d9bc456ffb08d3a760f1172a9701ef2b3a197f",
+    "sha256": "8de0f5af000e335bb1659803012827eadb0474dbe420448371cdaefb1a62a730",
     "sessions": 15,
     "hosts": [
       "claude",
@@ -14,12 +14,12 @@
     ]
   },
   "code": {
-    "tokeneconomizer/code_memory/digest.py": "de82dfeb1df5bbf01599ae3205d890f63aa617c5f6a09914d8686e368ce4b07e",
-    "tokeneconomizer/code_memory/distiller.py": "ec50f60c6167dfa3b6b83656092638a1c30d0810f2429c830e6b5d30750e40bd",
-    "tokeneconomizer/code_memory/observation.py": "6199b6c17acb500db2646f999e9dfddb989c4881af07beb53e593b9f3483d6a8",
-    "tokeneconomizer/code_memory/proof.py": "453f8d75f03bebcb1192c9c2f7cc8ba17df4d817ca7971ddeee4678104164517",
-    "experiments/code_memory_variants.py": "9f7c5c288f0cb65a5fe19a44ba66d070053a0d82b23daa5e9ca61c368aa0d8dd",
-    "tokeneconomizer/code_memory/fold.py": "a301f08f27e779c721ef34f04eab1e1d988b513e76168a35ffc9bff056509aea"
+    "tokeneconomizer/code_memory/digest.py": "524733c044c8d761011871a03eb9ccf59096f4d4891baaf00b7b721c5ccc4371",
+    "tokeneconomizer/code_memory/distiller.py": "90d82222a2a8097861c9f1c56fc8b0be32673c10b121bae9106951a03cc06a83",
+    "tokeneconomizer/code_memory/observation.py": "b5acde45462bd2f9353076b746c70dbd0a72430c03154cd260c5123a56268873",
+    "tokeneconomizer/code_memory/proof.py": "972a6c36467c8e021272e0dae3517a446e211792186c13b27e18c86c0ec4c505",
+    "experiments/code_memory_variants.py": "0b49782e148f43c189723d15b5ad530e342815c5f43406cbb58b01c5d7975adb",
+    "tokeneconomizer/code_memory/fold.py": "f15554350175eee6829ec59f3d0c0b8cac98a5790a7d223cbd8e5f77b1052171"
   },
   "sessions": [
     {

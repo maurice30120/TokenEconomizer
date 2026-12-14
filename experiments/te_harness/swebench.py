@@ -465,19 +465,49 @@ def network_tool_block():
     return NETWORK_TOOLS
 
 
+class GradingUnavailable(RuntimeError):
+    """This host cannot produce a grading verdict, and says which piece is missing.
+
+    A refusal, not a verdict: `_grade` records it as `grading_unavailable` on the row so a
+    task whose conversation ran is reported as NOT GRADED rather than as a miss -- and so
+    the driver survives to write that row at all.
+    """
+
+    code = "grading-unavailable"
+
+
 class _Grader:
     """Builds the official eval script per instance and scores its log.
 
     `get_eval_report` is the same function the official `run_evaluation` uses, so a
     `resolved` here means what it means on the leaderboard: every FAIL_TO_PASS test now
     passes and no PASS_TO_PASS test regressed.
+
+    **The evaluator is imported where a verdict is asked for, not where the table is read.**
+    The table is data (`instance_id -> grading fields`); `swebench` is a checkout, and a host
+    may have the first without the second (#159 measured one). Importing at construction put
+    that refusal before task 0 of every cell, so a lane that could still attest its
+    conversations, its traces and its accounting lost them all to an ImportError -- and the
+    refusal then read as "the lane did not run" instead of "the lane ran and was not graded".
+    `GradingUnavailable` keeps the same refusal, at the point it means something.
     """
 
     def __init__(self, grading_path=None):
         self.path = grading_path or default_grading_path()
         with open(self.path, encoding="utf-8") as fh:
             self.rows = json.load(fh)
-        self.make_test_spec, self.get_eval_report = _import_swebench()
+        self._evaluator = None
+
+    def evaluator(self):
+        """`(make_test_spec, get_eval_report)`, or the refusal naming what is missing."""
+        if self._evaluator is None:
+            try:
+                self._evaluator = _import_swebench()
+            except Exception as e:                                   # noqa: BLE001
+                raise GradingUnavailable(
+                    f"{e} -- without it no eval script can be built and no log can be "
+                    f"scored, so this host produces no grading verdict at all") from e
+        return self._evaluator
 
     def instance(self, instance_id):
         row = self.rows.get(instance_id)
@@ -493,7 +523,8 @@ class _Grader:
         return out
 
     def eval_script(self, instance_id):
-        return self.make_test_spec(self.instance(instance_id)).eval_script
+        make_test_spec, _ = self.evaluator()
+        return make_test_spec(self.instance(instance_id)).eval_script
 
     def control_statuses(self, instance_id, logs):
         """Parse observed statuses before the scorer counts missing tests as failures."""
@@ -510,11 +541,12 @@ class _Grader:
         return statuses
 
     def score(self, instance_id, model_patch, log_path):
-        spec = self.make_test_spec(self.instance(instance_id))
+        make_test_spec, get_eval_report = self.evaluator()
+        spec = make_test_spec(self.instance(instance_id))
         pred = {"instance_id": instance_id, "model_patch": model_patch,
                 "model_name_or_path": "te_harness"}
-        report = self.get_eval_report(test_spec=spec, prediction=pred,
-                                      test_log_path=log_path, include_tests_status=True)
+        report = get_eval_report(test_spec=spec, prediction=pred,
+                                 test_log_path=log_path, include_tests_status=True)
         r = report.get(instance_id, {})
         return bool(r.get("resolved")), r
 
@@ -1707,7 +1739,19 @@ class ClaudeSwebenchRunner:
         if not patch.strip():
             _log(f"{instance_id}: empty diff -> unresolved without running tests")
             return False, {"empty_patch": True}
-        script = self.grader.eval_script(instance_id)
+        try:
+            script = self.grader.eval_script(instance_id)
+        except GradingUnavailable as e:
+            # The conversation is spent and there is nothing to score it with. That is an
+            # ABSENCE on the row (`grading_unavailable`, one of the qualification runner's
+            # UNGRADED_MARKERS), never a `resolved: false` that reads as a miss.
+            _log(f"{instance_id}: NO GRADING VERDICT -- {e}")
+            try:
+                with open(os.path.join(run_dir_path, "eval.log"), "w", encoding="utf-8") as fh:
+                    fh.write(f"[te_harness] not graded: {e}\n")
+            except OSError:
+                pass
+            return False, {"grading_unavailable": str(e)}
         host_log = os.path.join(run_dir_path, "eval.log")
         # A hung eval must not take the STREAM down with it: a TimeoutExpired from these
         # docker execs propagating out of run_task would kill the launcher mid-stream, and
@@ -1752,6 +1796,9 @@ class ClaudeSwebenchRunner:
                            "eval_exec_error": "eval script produced no output"}
         try:
             return self.grader.score(instance_id, patch, host_log)
+        except GradingUnavailable as e:
+            _log(f"{instance_id}: NO GRADING VERDICT -- {e}")
+            return False, {"grading_unavailable": str(e)}
         except Exception as e:
             _log(f"{instance_id}: grading failed: {e}")
             return False, {"grading_error": str(e)}

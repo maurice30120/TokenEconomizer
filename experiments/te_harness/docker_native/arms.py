@@ -47,6 +47,11 @@ the CLI or the provider wrote; nothing is assumed from the configuration a calle
   model was actually given) and in the plugin's own stock: `baseline` none, `inject-only` Facts
   through the Injected Block, `code-memory-only` Relevant Code Memory, `code-memory-microskills` both,
   with no second prefix;
+* `code_memory_fold` -- the Code Memory step's own outcome per conversation, read from each session's
+  ledger row: how many conversations folded Code Memory, which of them recorded
+  `code_memory fold failed` or a `proposal not saved`, and the admitted/proposed counts when a
+  shared tick stated them. A session is folded whether or not that step succeeded, so a folded
+  session is not a Code Memory that learned (#152);
 * `learning_sites` -- `benchmark.md` §3.4's four host-side double-learning sites, each named and
   shown off on the native path;
 * `cost` -- agent usage from the native export, the proposer's overhead from the ledger, cache
@@ -56,6 +61,14 @@ the CLI or the provider wrote; nothing is assumed from the configuration a calle
 `require_attested` is the gate: a report whose arm has no configuration, no trace or no expected
 delivery is refused, naming the arm and what is missing. `Report.write` runs it before it writes
 anything, so an unprovable arm leaves no report behind.
+
+A Code Memory fold that died inside is deliberately **not** one of those, and the distinction is
+#152's: `fold_locked` keeps going when the Code Memory step raises and marks the session folded
+anyway, so the caution belongs to the experimental verdict and not to the gate. Refusing to write
+the report would hide the very run that shows the error. `code_memory_fold.verdict` therefore names
+one of four outcomes -- `code-memory-fold-error`, `code-memory-fold-complete-no-proposal` (folded with
+no error and nothing to propose: a legitimate silence), `code-memory-fold-complete`, or
+`code-memory-fold-absent` (a baseline row, which gains no claim) -- and no report is withheld for it.
 """
 import json
 import os
@@ -334,10 +347,43 @@ class ArmRun:
             "counts": self.counts(records),
             "trace": trace,
             "delivery": delivery,
+            "code_memory_fold": self.code_memory_fold(records),
             "learning_sites": self.learning_sites(records),
             "cost": cost_of(records),
             "basis": dict(BASIS),
         }
+
+    def code_memory_fold(self, records):
+        """Which conversations folded Code Memory, and which of them failed inside (#152).
+
+        A session is folded whether or not Code Memory could fold it: `fold_locked` catches the
+        Code Memory step's exception, and the shared proposer catches its own save's. The row
+        states which, and this reads it -- so an arm cannot present an errored fold as a
+        Code Memory that learned. A conversation whose Code Memory step ran and proposed nothing is
+        not an error; a baseline row carries no Code Memory fold at all and is not counted.
+        """
+        folded, errors, proposed, admitted = 0, [], [], []
+        for record in records or []:
+            state = export_mod.code_memory_fold(record.get("save") or {})
+            if state is None:
+                continue
+            folded += 1
+            if state.get("error"):
+                errors.append({"label": str(record.get("label") or ""),
+                               "error": state["error"]})
+            if isinstance(state.get("proposed"), int):
+                proposed.append(state["proposed"])
+            if isinstance(state.get("admitted"), int):
+                admitted.append(state["admitted"])
+        state = {"sessions": folded, "errors": errors,
+                 "proposed": sum(proposed) if proposed else None,
+                 "admitted": sum(admitted) if admitted else None,
+                 "source": "each conversation's ledger row: its `code_memory` fold and the counts "
+                           "of the shared proposer's Code Memory half, read from native-export.json"}
+        # #152: the native fallback is the product's -- a fold that died inside goes on folding the
+        # other mechanisms and the session is marked folded anyway. Nothing here rewrites that, so
+        # what a reader is owed is the VERDICT: which of the four outcomes this arm's fold is.
+        return dict(state, verdict=_fold_verdict(state))
 
     def configuration(self, records):
         """The effective settings per session, and the cadence with its own source.
@@ -764,6 +810,11 @@ def require_attested(document):
     if not arms:
         raise ArmsRefusal("no arms: the report holds no arm to attest", code="no-arms")
     for name, arm in arms.items():
+        # A Code Memory fold that died inside is NOT a refusal: #152 keeps the native fallback (the
+        # session is folded anyway, on purpose) and says the experimental verdict is what reports
+        # it. Refusing here would suppress the report that shows the error, so the gate stays
+        # silent on it and `code_memory_fold.verdict` carries it instead -- `code-memory-fold-error`,
+        # kept apart from `code-memory-fold-complete-no-proposal` (a legitimate silence).
         if not (arm.get("configuration") or {}).get("effective"):
             raise ArmsRefusal(
                 f"{name}: no configuration -- the effective settings were not read back from "
@@ -860,7 +911,8 @@ def render(document):
                   f"{facts.get('sessions') or []}, {facts.get('facts')} injectable; block "
                   f"`{_head(facts.get('rendered')) or '(none)'}`",
                   f"- **Code Memory**: {len(code_memory.get('cards') or [])} card(s) "
-                  f"{code_memory.get('cards') or []} in session(s) {code_memory.get('sessions') or []}"]
+                  f"{code_memory.get('cards') or []} in session(s) {code_memory.get('sessions') or []}",
+                  _code_memory_fold_line(arm.get("code_memory_fold"))]
         cost = arm.get("cost") or {}
         agent = cost.get("agent") or {}
         proposer = cost.get("proposer") or {}
@@ -980,6 +1032,77 @@ def _head(block):
         if line.strip():
             return line
     return ""
+
+
+def _fold_verdict(state):
+    """One of four named outcomes for this arm's Code Memory fold (#152, AC3).
+
+    `require_attested` refuses what an arm cannot prove; it does not refuse a fold that died
+    inside, because `fold_locked` deliberately keeps going and marks the session folded anyway.
+    The experimental verdict is what carries that, so the four cases are named and kept apart:
+
+    * `code-memory-fold-error` -- a conversation folded Code Memory in error. Reported with its label
+      and the error's own text, and never read as learning evidence;
+    * `code-memory-fold-complete-no-proposal` -- folded, no error, and nothing proposed or admitted.
+      A legitimate silence, which is NOT the case above;
+    * `code-memory-fold-complete` -- folded, no error, and a proposal or an admission to show;
+    * `code-memory-fold-absent` -- the arm folded no Code Memory at all (a baseline row carries no
+      `code_memory` key), so it makes no claim and has nothing to report.
+
+    Only `code-memory-fold-complete` is learning evidence, and even that is evidence about the fold,
+    never about a model's value: the provider is scripted (#136).
+    """
+    state = state or {}
+    sessions = int(state.get("sessions") or 0)
+    errors = list(state.get("errors") or ())
+    if not sessions:
+        return {"code": "code-memory-fold-absent", "outcome": "not-folded",
+                "learning_evidence": False,
+                "detail": ("no conversation of this arm folded Code Memory: a baseline row carries"
+                           " no Code Memory fold at all, so this arm claims none and reports no"
+                           " error")}
+    if errors:
+        stated = "; ".join(f"{e.get('label')}: {e.get('error')}" for e in errors)
+        return {"code": "code-memory-fold-error", "outcome": "error", "learning_evidence": False,
+                "detail": (f"{len(errors)} of {sessions} conversation(s) folded Code Memory in"
+                           f" error ({stated}) and the session was folded anyway: the native"
+                           f" fallback is the product's and is kept, and this verdict is what"
+                           f" reports it -- an errored fold is not a completed one and is NOT"
+                           f" learning evidence")}
+    proposed, admitted = state.get("proposed"), state.get("admitted")
+    if not proposed and not admitted:
+        stated = ("no row stated a Code Memory proposal or an admission"
+                  if proposed is None and admitted is None else
+                  f"admitted {admitted or 0} of {proposed or 0} proposed")
+        return {"code": "code-memory-fold-complete-no-proposal",
+                "outcome": "complete-no-proposal", "learning_evidence": False,
+                "detail": (f"{sessions} conversation(s) folded Code Memory with no error, and"
+                           f" {stated}: a legitimate silence, which is not the error above and"
+                           f" not a delivery either")}
+    return {"code": "code-memory-fold-complete", "outcome": "complete", "learning_evidence": True,
+            "detail": (f"{sessions} conversation(s) folded Code Memory with no error, and the shared"
+                       f" proposer recorded admitted {admitted} of {proposed} proposed")}
+
+
+def _code_memory_fold_line(state):
+    """One line of the report on the Code Memory fold itself, and the verdict that carries it.
+
+    A folded session is not a Code Memory that learned: `fold_locked` marks the session folded
+    whether or not the Code Memory step succeeded, so the report states which conversation failed
+    inside and says so in words -- an error it reports is never read as learning.
+    """
+    state = state or {}
+    verdict = state.get("verdict") or _fold_verdict(state)
+    code = verdict["code"]
+    if not state.get("sessions"):
+        return f"- **Code Memory fold**: no conversation of this arm folded Code Memory (`{code}`)"
+    errors = state.get("errors") or []
+    line = (f"- **Code Memory fold**: {state['sessions']} conversation(s) folded it, "
+            f"{len(errors)} in error -- verdict `{code}`")
+    if errors:
+        stated = "; ".join(f"{e.get('label')}: {e.get('error')}" for e in errors)
+        return f"{line} ({stated}) -- an errored fold is NOT learning evidence"
+    return line + (f"; admitted {state.get('admitted')} of {state.get('proposed')} proposed")
 
 
 def _digest_clock(series):

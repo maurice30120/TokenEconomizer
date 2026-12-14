@@ -147,10 +147,19 @@ def require_plugin_install(plugin_dir):
     return hooks
 
 
+def hook_types_in(hooks_toml):
+    """The hook types a `hooks.toml` text declares, in file order.
+
+    Split out so an attestation that has already read the file (#121) and the image path that
+    reads it from disk cannot disagree about which hooks a manifest registers.
+    """
+    return tuple(_HOOK_TYPE.findall(hooks_toml or ""))
+
+
 def hook_types(hooks_path):
     """The hook types a `hooks.toml` declares, in file order."""
     with open(hooks_path, encoding="utf-8") as stream:
-        return tuple(_HOOK_TYPE.findall(stream.read()))
+        return hook_types_in(stream.read())
 
 
 def require_hooks(plugin_dir, expected=HOOK_TYPES):

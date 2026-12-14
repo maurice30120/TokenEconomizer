@@ -55,36 +55,44 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   tables derived from them stay out of git (`.gitignore`). The exception list is exhaustive and
   has four entries: the paper's headline results, the run outputs of `docs/benchmark/refusals-113/`
   and `experiments/tests/fixtures/` named below, the qualification pair named below, and the
-  preflight pair named below. The first is the paper's
-  headline results in `README.md` (the line under the badges, the Results section, and the
-  teaser's closing results, which read `docs/assets/results_overview.py`'s `ROWS`; that script
+  preflight pair named below. The first is the
+  paper's headline results in `README.md` (the line under the badges, the Results section, and
   also draws `results_overview.*`, which the README no longer shows): quoted from the paper's
   Table 1 and attributed to it. Change them only with the paper, and redraw both figures with
   `python docs/assets/results_overview.py` and `python docs/assets/teaser.py --plex FONTS`
   (its docstring says where to get IBM Plex). The teaser's middle act is a schematic with
-  made-up sessions and no numbers. The only other exception is
+  made-up sessions and no numbers. The three run outputs are the ones re-included by name, each
+  with its reason beside the `!` line (`.gitignore`'s other `!` lines are asset wildcards and
+  `.env.example`, not run outputs). The first is
   `experiments/tests/fixtures/vibe-20261206-rows.jsonl`: the 42 `row.json` files and the two
   stream files of the December 6 2026 Vibe replay, recorded from commit `3068d6e` (outside this
-  branch's lineage), frozen as the evidence the report tests reconcile against. It is committed
-  rather than regenerated because those tests pin the figures that campaign published
-  (`0.477627`/`0.485642 USD`): re-running it would cost a paid campaign and move the very
-  numbers it exists to check. `.gitignore` re-includes three RUN OUTPUTS by name: that fixture
-  and the two `docs/benchmark/refusals-113/` streams, each with its reason beside the `!` line
-  (its other `!` lines are asset wildcards and `.env.example`, not run outputs). They are run
-  outputs the maintainer asked for: the refusals pair lives in its own `docs/benchmark/` package
-  with a README that says why it is in the tree and how to revert (delete the directory), and the
-  fixture's provenance is in the README beside it.
+  branch's lineage), frozen as the evidence the report tests reconcile against. It is
+  committed rather than regenerated because those tests pin the figures that campaign published
+  (`0.477627`/`0.485642 USD`): re-running it would cost a paid campaign and move the very numbers
+  it exists to check. The other two are the `docs/benchmark/refusals-113/` streams, run outputs
+  the maintainer asked for: that pair lives in its own `docs/benchmark/` package with a README
+  that says why it is in the tree and how to revert (delete the directory), and the fixture's
+  provenance is in the README beside it.
 - The third exception is `docs/benchmark/qualification-159/qualification-run.json` and its
   `report.json` — the one committed **qualification** pair, never a row, a transcript or a stream.
-  It is committed because #159's answer is a refusal whose content IS the data: the task ids the
-  preflight found absent, the 72 cells and 3 324 task-cells that were therefore not attempted, and
-  the figures published as `measured: false` with the producer each one lacks. Quoting that in
-  prose would be a summary nobody can check. Both files are generated, byte-stable and regenerable:
-  the [page beside them](docs/benchmark/qualification-159/README.md) carries the two commands, and
-  `experiments/tests/test_qualification_report.py` re-derives `report.json` from the committed
-  `qualification-run.json` and asserts the bytes are identical. Editing them by hand is the same
-  error as editing a generated table; delete the directory to revert the exception, and nothing
-  outside it reads them.
+  It is committed because #159's answer IS the data, and the run in it really executed: **4 cells**
+  and **40 task-cells** (`totals.cells`, `totals.task_cells`) over the ten first Django tasks of
+  the frozen order, **40 conversations** one per task with no retry, `cells_executed: 0` because
+  no grader scored a single one of them (`grading: 40 read, 0 graded`), the preflight's
+  `10 present / 10 required / 0 missing`, the proposer's two observed cycles per learning arm, the
+  later delivery that never happened, the **23** holes published as `not_measured`, each with the
+  producer it lacks, and the **second verdict** #159's last checkbox asks for (parity with
+  the native plugin, `offline-only`, its container-level gap named as not measured). Quoting that
+  in prose would be a summary nobody can check. Both files are generated, byte-stable and
+  regenerable: the [page beside them](docs/benchmark/qualification-159/README.md) carries the two
+  commands, and `experiments/tests/test_qualification_report.py` re-derives `report.json` from the
+  committed `qualification-run.json` and asserts the bytes are identical. Editing them by hand is
+  the same error as editing a generated table; delete the directory to revert the exception. Two
+  readers outside the package read them, and the pair is checkable precisely because they do:
+  that same `test_qualification_report.py`, and
+  `experiments/te_harness/corpus_qualification.py`, which re-reads figures from both into
+  `docs/benchmark/te-workload-136/consolidation.json` (its `sources` map names the two paths) and
+  is itself re-derived byte-for-byte by `experiments/tests/test_corpus_qualification.py`.
 - The fourth exception is `docs/benchmark/xarray-window-174/selection.json` and its
   `preflight.json` — the frozen window and the free preflight of spec #174's short series, never a
   row, a transcript or a stream (nothing ran: every task is `pending`, `spent` is 0). It is
@@ -99,8 +107,9 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   its bytes on another host. Editing either by hand is the same error as editing a generated table;
   delete the directory to revert the exception, and nothing outside it reads them.
 - `docs/benchmark/vibe-20261206/manifest.json` is a documented exception of a different kind,
-  and the only run-derived artifact this repository versions as **references and derived tables
-  instead of content**. For each run's 42 rows and its attempts it records a relative path, a
+  and the first of the two artifacts this repository versions as **references and
+  derived tables instead of content** — the **run-derived** one, since it is read off the run's own
+  rows. For each run's 42 rows and its attempts it records a relative path, a
   `sha256` and a byte count, and the counters and tables a reader needs to check a figure
   without the tree: `verdicts`, `usage`, `cost`, `tokens`, the mechanism `ledger` and the paid
   proposer ticks, and each export's own accounting. Never a transcript, a prompt or a model
@@ -112,8 +121,38 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   committed file stays byte-identical), and read `docs/benchmark/vibe-20261206/README.md` before
   changing its schema. The runs it describes are historical smoke/diagnostic runs on
   `calculator`, explicitly not representative of Code Memory's value (#136).
-  The companion `docs/benchmark/vibe-20261206-reconciliation.md` report and the directory's
-  README may quote these attested counters and tables, with their provenance and limitations.
+  Five pages may quote these attested counters and tables, with their provenance and limitations:
+  the companion `docs/benchmark/vibe-20261206-reconciliation.md` report, the directory's README,
+  the generated `docs/benchmark/vibe-plugin-validation-121/README.md` (whose
+  `calculator-diagnostic` item recomputes the same counters -- `0.417707908` and
+  `0.417707908 USD` -- and the same Valid Series table from this manifest, never from a run), and
+  the two pages that quote one attested figure with its date: `docs/benchmark/README.md`
+  (`0.963268988 USD`) and `docs/benchmark/digest-variants-130/README.md` (`0.477627292 USD` for
+  21 mono-file tasks).
+- The second artifact of that kind is
+  `docs/benchmark/te-workload-136/consolidation.json`: what each of #136's three remaining
+  criteria is settled by, an artefact per claim, and every figure it cannot derive with the
+  producer that figure lacks. It is the **document-derived** one -- every value is read off a
+  document in this tree, never off a run -- and it holds no row, no transcript and no stream. Each
+  value is either re-read from a committed document that its own `sources` map names, or recomputed
+  from them (the freeze fingerprint, the 229/49/1 provenance split, the per-repository ranks), so it
+  never restates a figure that lives only in a run output -- it publishes the hole instead.
+  Regenerate it from `experiments/` with
+  `python -m te_harness.corpus_qualification --out ../docs/benchmark/te-workload-136/consolidation.json`;
+  `experiments/tests/test_corpus_qualification.py` re-derives the bytes from the committed
+  documents and asserts they are identical, and the page beside it carries the same command.
+  Editing it by hand is the same error as editing a generated table, and nothing outside that test
+  reads it.
+- A `docs/benchmark/` page is a report, not a run output: it may quote a figure whose producer is
+  a script in this tree and whose input is a run output that stays outside git, provided it names
+  where the figure was read and what it does not establish. Three pages do:
+  `docs/benchmark/swebench-historical-vibe-paid-run-166.md` (the record of #166's paid ten-task run
+  and of the re-run that diagnosed it, whose own "Run outputs" section states that it adds no
+  transcript, row or stream), `docs/benchmark/readtime-captures-190/README.md` (whose producer,
+  `experiments/scripts/replay_readtime_captures.py`, "writes a `report.json` under `--out` and
+  commits nothing"), and the generated `docs/benchmark/vibe-plugin-validation-121/README.md` above.
+  What a run produced never enters git this way: a page names the hole instead of presenting as
+  measured a figure nothing in the tree produces.
 - The plugin's own text (`plugin/`, its manifests, slash commands and skills, and what the
   hooks print) makes no claims of effect.
 - Tests: `python -m pytest tests experiments/tests`. A change to what the plugin learns or

@@ -23,8 +23,11 @@ and, for the same steps one at a time:
 * `Provider` -- the scripted provider container of one run: `start()`, `requests()`, `stop()`;
 * `NativeSession` / `run_session(...)` -- one session container, the bounded completion gate
   (`TE_NATIVE_DEADLINE`), and the export before removal;
-* `Export` -- what the run attests (`requests`, `session`, `fold`, `save`, `reads`, `export`),
-  and `native_trace` / `require_native_trace` for the CLI's own journal;
+* `Export` -- what the run attests (`requests`, `session`, `fold`, `save`, `reads`, `export`,
+  and `code_memory_fold` when the row states one), and `native_trace` / `require_native_trace` for
+  the CLI's own journal. `fold.session_folded` is the fold's own last write, the fourth arrival
+  of the completion gate (#152); `code_memory_fold` is the Code Memory step's own outcome, so an
+  errored fold is never read as a Code Memory that learned;
 * `NativeRefusal` -- every refusal, with a stable `code`: `no-docker`, `no-plugin`,
   `unregistered-hooks`, `not-a-mount`, `no-native-trace`, `incomplete`, `cli-failed`, ...
   No refusal falls back to running on the host, and none returns a zero.
@@ -72,6 +75,20 @@ and, for the same steps one at a time:
 * `sequence.CurriculumRefusal` / `sequence.SequenceRefusal` -- `no-curriculum`, `bad-curriculum`,
   `no-grader-pin`, `grader-drift`, `covered-drift`, `bad-order`, `duplicate-task`,
   `multi-conversation-lane`, `one-conversation`, `no-contract-probe`, `no-trace`, ...
+
+#121 adds the attestation page, and it is a reader of all of the above rather than a lane:
+
+    from te_harness.docker_native import attestation
+
+    document = attestation.attest()          # every claim, with its artifact or its test node
+    attestation.write()                      # docs/benchmark/vibe-plugin-validation-121
+
+* `attestation` -- the items #121 lists, each proved by a path this tree holds or refused with
+  the producer it lacks (`AttestationRefusal`); `write` runs `require_proved` first, so a
+  required item it cannot prove publishes nothing. Two items are declared rather than omitted --
+  the A/B container cycle and a session against a tested CLI -- and nothing in it starts a
+  process, a container or a model, which is what keeps these contract tests runnable in CI
+  without a Vibe installation.
 
 Deliberate non-goals (other tickets own them): Web-Bench (#146), qualification (#148). The plugin
 itself is untouched: no product rule, counter or proposer is added here, and

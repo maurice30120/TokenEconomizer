@@ -24,9 +24,10 @@ def _read(path):
 
 
 def test_one_native_session_reads_code_folds_saves_and_exports(pins, image, run_dir, repo):
-    from te_harness.docker_native import run_session
+    from te_harness.docker_native import NativeSession
 
-    export = run_session(pins, run_dir, repo, image=image, log=lambda *a: None)
+    native = NativeSession(pins, run_dir, repo, image=image, log=lambda *a: None)
+    export = native.run()
     document = export.write()
 
     # -- the request reached the provider, on the run's own network (design D2) -----------
@@ -47,6 +48,10 @@ def test_one_native_session_reads_code_folds_saves_and_exports(pins, image, run_
     # -- the fold: a marker naming the session, and the record it folded ------------------
     assert document["fold"]["folded"] is True, document["fold"]
     assert document["fold"]["entry"]["transcript"] == session["transcript"], document["fold"]
+    # ...and the fold's own LAST write: `fold_locked` marks the session record folded only
+    # after `folded.json`, which is the arrival the gate waits for before removing anything
+    # (#152). The marker alone is written with a write still to come.
+    assert document["fold"]["session_folded"] is True, document["fold"]
 
     # -- the save: one ledger row, with usage the fold actually counted ------------------
     row = document["save"]
@@ -92,6 +97,12 @@ def test_one_native_session_reads_code_folds_saves_and_exports(pins, image, run_
     assert written["pins_fingerprint"] == document["pins_fingerprint"]
     assert written["requests"] == len(requests)
     assert written["session_id"] == document["session_id"]
+
+    # -- the nominal cleanup: the run's own containers are gone, and only after the export -
+    on_daemon = native.docker(["ps", "-a", "--format", "{{.Names}}"],
+                              check=False).stdout.split()
+    assert native.name not in on_daemon, on_daemon
+    assert native.provider.name not in on_daemon, on_daemon
 
 
 def test_no_secret_reaches_an_image_layer_a_trace_or_an_argv(pins, image, docker_bin, run_dir):

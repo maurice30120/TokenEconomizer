@@ -132,6 +132,54 @@ What the selection adds (`te_bench/comparative.py`):
   bound comparative run an unarmed channel raises instead of spending a paid task on a lane
   that would deliver nothing; every other run keeps the historical log-and-flag rule.
 
+### The frozen stock: this lane's measurement mode (#183)
+
+A stock learned elsewhere can be measured on the historical no-plugin lane -- the one #125/#126
+authorise -- by one launch, with no hand-written state in the cell:
+
+```bash
+PYTHONPATH=experiments:. python3 experiments/scripts/run_experiment.py \
+  --arm knowledge-only --agent claude --adapter webbench --repo expressjs \
+  --tasks-file "$TOKENECONOMIZER_WEBBENCH_TASKS" --results-root "$RESULTS" \
+  --runner te_harness.webbench:make_runner \
+  --benchmark-protocol historical-no-plugin --warm-stock "$STOCK_CELL"
+```
+
+`--warm-stock` beside the selection is that lane's **frozen mode**, not a second protocol: the
+stock is validated (structure, admission proofs, series, and the contracts against the tree when
+it is knowable), restored under the cell's OWN series key, and frozen -- the run delivers after a
+tool call and never proposes, learns or saves (`knowledge.frozen: true`,
+`proposer_calls: 0`, the stock's fingerprint identical before and after). The run states what it
+applied, in three places a reader can compare:
+
+- stdout: `[frozen-stock] protocol=historical-no-plugin lane=historical-no-plugin
+  mode=frozen-stock` (plus the restored stock's source, fact count and contract re-verification);
+- the cell's `warm_stock_manifest.json`: the same `protocol`, `lane`, `mode`, the source and its
+  `sha256`, the series, and the diagnosis;
+- every row and stream line: `benchmark_protocol`, `plugin`, `code_memory_frozen`, `lane`.
+
+A frozen cell is filed under `<arm>--historical-no-plugin/` so it can never be one cell, one
+series and one stock directory with a LEARNING cell of the same arm. That is a directory
+identity, not a protocol name -- the row's `protocol` field stays `warm-stock-v1`'s alone (#106).
+A frozen stock asked for on another lane is refused naming that lane (`frozen-lane`), and the
+lane is put to the qualification matrix (#148) BEFORE the stock is restored, so a lane that may
+not run leaves no restored state behind (`unqualified-lane`, naming the lane).
+
+The pair launcher states the lane once, for both arms, which is what #125/#126 need:
+
+```bash
+python scripts/warm_pair.py --snapshot /path/to/task16-state --stock /path/to/stock-cell \
+  --repo expressjs --seed 0 --adapter webbench --agent vibe --model <model> \
+  --tasks-file "$TOKENECONOMIZER_WEBBENCH_TASKS" --task-range 17-20 --order AB \
+  --results-root /path/to/pairs --runner te_harness.webbench:make_runner \
+  --benchmark-protocol historical-no-plugin     # `--runner stub` for an offline smoke
+```
+
+Arm A (`baseline`) then runs the lane with no stock, arm B (`knowledge-only`) with the frozen
+one, and `pair_manifest.json` carries `protocol`, `lane` and `mode`. Without the flag the pair
+keeps the `warm-stock-v1` identity it had. Offline, this is proved by
+`experiments/tests/test_frozen_stock_lane.py`.
+
 The relay is the historical one (`te_bench/code_memory_channel.py`, the agent's own settings
 file and hook shape): Code Memory is not re-implemented for the comparison. It runs over one
 address, chosen by the lane rather than by preference -- a unix socket in a private directory on
@@ -320,7 +368,9 @@ is not part of the plugin; the method is described in the [main README](../READM
 Ticket #140 runs the **real Vibe 3.2.1 CLI** in a container against a scripted provider, and
 proves -- from outside the container -- that a real code read was observed by the plugin's native
 path, that the session folded, that the fold saved a row with usage, and that the CLI exported its
-own account before the container was removed. Nothing here calls a paid model.
+own account before the container was removed. The fold's own **last** write must have landed too
+(`sessions/<sid>.json` marked folded, #152), because `folded.json` is written before it. Nothing
+here calls a paid model.
 
 ### Build, once per pin set
 
@@ -393,6 +443,78 @@ the default run root is inside the checkout.
 bits back and removes the directory; the suite calls it after each test. Containers and the
 network are removed by `NativeSession.finish()` **after** the export, unless the gate expired or
 `TE_NATIVE_KEEP=1`: then everything is kept and `incomplete.json` says what did not arrive.
+
+### The completion gate waits for the fold's last write (#152)
+
+The barrier accepts a run as finished on four arrivals, each read from the file that carries it.
+The fourth is the one the first three precede:
+
+| arrival | record | written by |
+|---|---|---|
+| `fold` | `folded.json` names the session id | the detached fold |
+| `save` | a `ledger.jsonl` row for that session, with usage | the same fold, just before `folded.json` |
+| `export` | `exports/session-1/{export.json,session/}` | the CLI, which exits first |
+| `session` | `sessions/<session_id>.json` carrying `folded: true` | the same fold, **after** `folded.json` |
+
+`plugin/fold.py::fold_locked` appends the ledger row, writes `folded.json`, and only **then**
+re-reads the session record and marks it folded -- before it returns and releases the fold lock.
+A barrier that stopped at the marker could therefore remove the container with that write still
+to come. `session` is that write, and it is read from the record the run's own `session_id` names,
+so a Series' other conversations answer for nothing here; `arrivals()` returns all four and
+`incomplete.json`/the refusal name whichever is missing, with what it means.
+
+The proof is deliberately minimal, and it is bounded by the product it reads:
+
+- **It is a file, not a process.** The harness does not watch the fold exit: it waits for the
+  last write the fold makes today. If `fold_locked`'s order changes -- another write after the
+  session record -- this arrival stops being the end of the fold and must be revisited. Nothing
+  here adds a protocol, a lock or a marker to the product, and nothing reads the CLI's stdout.
+- **It proves finalisation, not learning.** A folded session is not a successful proposer cycle,
+  a new admission, or a correct Code Memory. Token presence, learning success and the end of the
+  fold are three different statements, and `native-export.json` keeps them apart.
+- **A fold that dies inside the window is a refusal, not a pass.** The session hangs there with
+  `folded.json` naming it; the gate expires, keeps state and diagnostics, keeps the container and
+  fails the run. Reporting that as complete is exactly the failure this arrival exists to stop.
+- **A Code Memory fold that failed inside is reported, and is not learning evidence.**
+  `fold_locked` keeps going when the Code Memory step raises (`code_memory.error =
+  "code_memory fold failed"`), and `SharedProposer` records `counts.code_memory.error` when its own
+  save failed; both leave a session that is folded anyway, and that fallback is the product's: the
+  harness keeps it rather than refusing the run. `export.code_memory_fold(row)` reads those two
+  records, `native-export.json` carries the result as `code_memory_fold`, the arm's document states
+  it per conversation, and the arm's **verdict** carries the outcome. The report is still written —
+  withholding it would hide the run that shows the error — and the verdict names which of four
+  cases this arm is: `code-memory-fold-error` (a conversation failed inside, with its label and the
+  error's own text), `code-memory-fold-complete-no-proposal` (folded with no error and nothing to
+  propose: a legitimate silence, never an error), `code-memory-fold-complete` (a proposal or an
+  admission to show), or `code-memory-fold-absent` (a baseline row, which carries no `code_memory`
+  key and so gains no claim at all).
+
+`experiments/tests/test_native_finalization.py` reproduces the window on the host (no daemon, no
+model) and is collected by `python -m pytest`; `experiments/docker/tests/test_native_finalization.py`
+repeats it with a real container whose last native write is held back, asserting the container is
+still running when the barrier opens and is removed only after -- plus the incomplete case and the
+Code Memory-error case. Both are free: the only model is the scripted provider.
+
+### The attestation page (#121)
+
+What the native plugin was validated against is one generated page,
+[`docs/benchmark/vibe-plugin-validation-121/README.md`](../docs/benchmark/vibe-plugin-validation-121/README.md):
+the CLI version and the pins, the five hook events, the Injected Block at start, the Relevant
+Code Memory after a relevant read (ADR 0002), discovery/import without duplication, `TE_DISABLE=1`,
+Toolprune with the native tool names, fold, contract, save and delivery, the native transcript,
+complete and partial accounting with unknown costs, no regression on the other hosts, and no trace
+rebuilt from stdout -- each with the artifact or the test node that proves it.
+`experiments/te_harness/docker_native/attestation.py` is its only writer, and it refuses to publish
+a required item it cannot prove: an artifact that moved turns that item `unproved` with the
+producer it lacks. The two items this host cannot run -- the plugin in a container, and a session
+against a tested CLI -- are declared rather than proved, with the image and the version each one
+needs. Nothing in it starts a process, a container or a model, so the page is regenerated and
+checked in CI without a Vibe installation:
+
+```bash
+PYTHONPATH=experiments:. python3 -m te_harness.docker_native.attestation --write
+PYTHONPATH=experiments:. python3 -m pytest experiments/tests/test_vibe_attestation_121.py -q
+```
 
 ### What it does not prove
 
@@ -1336,7 +1458,8 @@ at 3068d6e lacks these native artifacts and remains historical.
 series, the task, how many attempts ran, and for each one its id, its real root, its transcript
 and whether it attested a capture store. The per-task Code Memory counters (`facts`, `injectable`,
 `stale_facts`, `after_tool_calls`, `cards_injected`, `proposer_tokens`, `workspace`, `attempts`,
-the `ledger` below, and `skipped` / `invalid` when the task taught nothing) ride the stream row
+the `ledger` and `capture` records below, and `skipped` / `invalid` when the task taught nothing)
+ride the stream row
 in `_streams/<repo>__<mode>__stream.jsonl`, exactly as `manual_facts` does on the historical arms.
 
 The top-level Code Memory counters are RUNNING TOTALS of the series (`proposer_tokens` is what the
@@ -1359,6 +1482,81 @@ the refusal reasons with it; `row.json` carries no ledger. What ONE task did is
 per-task figures up to know both: the per-task ones sum EXACTLY to the cumulative ones (that is
 asserted). A task whose fold proposed nothing reports zeros rather than repeating the previous
 cycle, and validity (`skipped`, `invalid`) is stated only on the task it applies to.
+
+What the READ-TIME CAPTURE and its fold actually produced is `knowledge -> capture` (ticket #174),
+and it is a different question from the two above: a capture that became an observation is
+evidence, never an admission and never a delivery. `unit` says what every count below is in -- one
+observation, meaning one declaration of one file version covered by one stored window or by
+several between them -- and `state` says which case the task is:
+
+| `capture.state` | What the review found |
+|---|---|
+| `observed` | observations reached the digest (`observations` > 0, `digest.retained` > 0) |
+| `not-in-digest` | observed and dropped by the session's own 16 000-character budget |
+| `capture-refused` | the hook or the capture refused it, by name (`refused`, `hook_refusals`) |
+| `capture-absent` | the lane weighed the result and no capture was stored (`capture-missing`) |
+| `capture-lost` | the harness armed a store for the attempt and it was gone at the fold |
+| `host-read` | the host's own reader answered the reads; the recovery lane weighed nothing |
+| `no-eligible-read` | nothing was weighed and no read reached the digest |
+| `n/a` | the task reached no fold of a capture lane (`frozen`, unattested runner, a skip) -- with the reason in `limits` |
+
+`observations` counts both kinds apart (`whole`, `assembled`, `fragments`), `symbols` names the
+declarations the session's reads stated -- counted over EVERY read, so a symbol the budget evicted
+is still named -- `captures` and `hook_refusals` are what the hook left before the fold, and
+`digest` is `reads`/`units`/`retained`/`evicted`/`charged` for the task's sessions. `symbols` and
+`digest` are the BENCHMARK's measurement, not the product's: `te_bench/code_memory_measures.py` reads
+them from the two functions the product already exports (`digest.session_unit`'s `measures` and
+`observation.reads`), because #121 and #152 forbid changing the product, its cadence, its digest or
+its contract for a benchmark's needs. `digest.session_unit` publishes retention and says nothing
+about symbols; `Distiller.absorb` takes no `measures` argument. A second fold per attempt is what
+that costs, and it is the price of measuring without bending the thing being measured. `observations`, `whole`, `assembled`,
+`fragments` and `refused` are the fold's existing `knowledge.recovered` record, summed over the
+task's attempts; `capture-missing` and `capture-lost` keep the absence and loss diagnostics that
+were already the product's. `limits` states, on every folded task
+and for the case at hand, what the counters cannot settle: a successful fold DISCARDS its capture
+store and the digest keeps only its 8 newest sessions, so the record is what the fold had at the row
+and nothing re-reads it later. `knowledge.capture` is a read: asking for the row twice returns the
+same record.
+
+What DELIVERY did is `knowledge -> delivery` (ticket #174), and it is the third question -- the one
+`cards_injected` answers with a number and this answers by case. `unit` is `card` (one admitted
+entry handed to one call after a mention), and `state` says which silence, if any, the task's calls
+brought:
+
+| `delivery.state` | What the review found |
+|---|---|
+| `delivered` | at least one card was handed over (`cards` > 0, `chars` > 0) |
+| `no-mention` | the calls named no file or symbol the stock could cover |
+| `nothing-injectable` | a mention resolved and nothing the stock holds was deliverable (a contract no longer verifies, nothing covers the name) |
+| `allowance-spent` | this conversation's card or token allowance was spent before the call came |
+| `unattributable` | a call named a tree no attested attempt answers to, so nothing it mentioned could be proved |
+| `n/a` | no call reached the relay at all -- N/A with its limit, never a zero: a conversation that made no tool call and a channel that never carried one leave the same record |
+
+`calls`, `mentions` (calls that named something) and `silent` (the reasons, counted) say how the
+state was reached; `chars` is the delivered block's own length, which is NOT the tokens the agent's
+turn cost. `delivery` and `capture` are read apart on purpose: a capture that folded into an
+observation is evidence, and a card a call was given is a delivery. `row()` is a read here too.
+
+The chain those three records are read along is proven offline, through the historical Vibe lane's
+own entry point and its own relay: `te_harness.vibe_swebench:make_runner` builds the lane, the
+command it registers in the Vibe home (`hooks.toml`, `post_tool`) records the read at the instant
+the result is presented, the fold proves it, a hand-written proposer answer is admitted, and a LATER
+task's ordinary call is answered with that entry's own text over the same socket -- with a second
+candidate refused by name and never delivered (`experiments/tests/test_delivery_174.py`). No
+container, no CLI, no model call.
+
+The frozen development window of that measurement is `te_harness/window_preflight.py` (#197), and
+its committed package is `docs/benchmark/xarray-window-174/`: `pydata/xarray` positions 12 to 21 of
+the TE manifest, in order, baseline and Code Memory only, seed 0, on this lane in `--development`.
+It plans and preflights and launches nothing (a paid series needs its own approval), and its
+preflight writes under its own roots only:
+
+    PYTHONPATH=experiments:. python -m te_harness.window_preflight
+
+The window is named by `--positions 12-21`, which is the selector `Selection.positions` reads; the
+preflight's `--dry-run` is #184's blank launch, so the plan and the execution it prepares may share
+one pair of roots.
+
 The lane that runs the agent on the host adds its delivery's own three, on the stream row too:
 `code_memory_after_tool_calls` (hook payloads answered), `code_memory_injected_chars` (characters
 of Code Memory delivered) and `code_memory_channel_installed` (the hook answered the installer's

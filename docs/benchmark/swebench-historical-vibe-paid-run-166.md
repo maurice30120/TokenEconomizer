@@ -306,3 +306,48 @@ The images are pulled once per instance (~4.4 GB each, ~6 GB in total here: inst
 their base layers per Django version). The driver resumes by skipping tasks that already have
 a row, so a killed pass is continued rather than repeated — provided its state file was not
 overwritten by a pass that never reached the daemon.
+
+## Run outputs
+
+This page adds no run output to the repository: no transcript, no row, no stream, and no table
+derived from one. The repository keeps those out of git (`.gitignore`), and the exception list is
+exhaustive -- the paper's headline results in `README.md`, the run outputs of
+`docs/benchmark/refusals-113/` and `experiments/tests/fixtures/` re-included by name (the
+December 6 fixture and the two `refusals-113/` streams, each with its reason beside the `!` line),
+the committed `qualification-159` pair, and the `xarray-window-174` selection-and-preflight pair.
+`docs/benchmark/vibe-20261206/manifest.json` is an exception of a different kind, versioned as
+references and derived tables instead of content; `CLAUDE.md` states all of it and is the list this
+section does not restate.
+
+A page is a report, not a run output, and this one says where each figure came from. The tables
+above are the **paid run's**, read from rows that stay outside git: this page is their record, which
+is the reason it exists and the reason it is not a re-inclusion. The figures in "What the arm could
+read, and what it could capture" -- `last_propose` 4 then 9, the 12 971 proposer tokens, the
+store's 0 -> 82 events, the tool-call histogram -- are read from the **re-run's** outputs, which
+also stay outside git and which no committed document reproduces: they are the diagnosis's
+evidence, each one next to the defect it located, not a figure a reader recomputes from this tree.
+Everything else quoted above is either an attested counter of the issues it cites or a figure the
+[#190 page](readtime-captures-190/README.md) publishes with its own provenance and limits.
+
+## The chain, proven through the lane rather than around it (#174)
+
+The two attempts above are a matcher probe and a hand-written candidate on a captured checkout. What
+neither of them did was go through the HISTORICAL VIBE LANE itself, which is what a series on this
+lane actually uses. That is now the shape of the proof
+(`experiments/tests/test_delivery_174.py`), and it is still not a measurement of effect:
+
+- the lane's entry point builds the runner (`te_harness.vibe_swebench:make_runner`);
+- the relay is the one that lane registers -- a TCP `CodeMemoryChannel` in the Vibe home's
+  `hooks.toml`, `type = "post_tool"`, with a command string that this test executes as the CLI
+  would, payload on stdin, block on stdout;
+- the block is produced at the instant the result is presented (`capture.record`), folded by the
+  product, admitted on a symbol by a HAND-WRITTEN candidate, and delivered on a LATER task's
+  ordinary `grep`. The admitted entry's own id and its own text are what come back; a second
+  candidate is refused by name (`symbol-not-observed`) and never delivered;
+- no container, no CLI, no model call, and the stock starts EMPTY.
+
+What it establishes is that the delivery half of the chain is wired on the lane this run used, and
+that the earlier failure was "nothing admitted", not "nothing deliverable". What it does not
+establish is unchanged: a proposer's quality, a saving, or an effect. The window the next series
+runs on is frozen in [`xarray-window-174/`](xarray-window-174/README.md), and its preflight spends
+nothing.
