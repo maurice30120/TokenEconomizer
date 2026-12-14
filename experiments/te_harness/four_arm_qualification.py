@@ -1020,7 +1020,7 @@ def campaign_verdict(documents_, missing=(), development=False, cycles=1, campai
 def run(selection, state_root, results_root, tasks_file=None, execute=None, probe=None,
         arms=None, seeds=None, repos=None, limit=0, agent="claude",
         runner="te_harness.swebench:make_runner", model="agent", echo=True,
-        development=False, cycles=1, read_row=None, window=0):
+        development=False, cycles=1, read_row=None, window=0, dry_run=False):
     """Plan the campaign, preflight it, then resume every cell as far as it can go.
 
     Returns the run document. Nothing in it is estimated: a cell is `executed` only when the
@@ -1033,6 +1033,13 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
     its reason recorded, and its neighbours run. That is the difference between "prepare and
     attest progressively" and "refuse the whole cell because one image is missing"; the cell
     still cannot report `executed` while one of its tasks was never attempted.
+
+    `dry_run` is the blank launch (#184): it publishes the plan and the preflight and stops
+    there. It resolves the state each cell's resume would read, asks the daemon about exactly
+    the tasks that resume would hand the driver, and **writes nothing** -- no state file, no
+    `pending` marker, no verdict, no row. That is what lets a plan and the execution it
+    prepares share one pair of roots: a blank launch that recorded what it did not observe
+    would leave the next invocation reading its own phantom refusals as `already complete`.
     """
     chosen = cells(selection, arms=arms, repos=repos, seeds=seeds)
     if limit:
@@ -1074,6 +1081,29 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
         pending = state.pending(expected)
         cell_document = dict(cell.as_dict(), tasks=len(expected), pending=len(pending))
         planned.append(cell_document)
+        if dry_run:
+            # #184: the blank launch plans and preflights, and stops there. Nothing below this
+            # branch may run and nothing here may save: a task recorded as `refused`/`no-trace`
+            # would be a refusal this invocation never observed (it read a cell root no driver
+            # has written), and the next execution on the same roots would read the state as
+            # `already complete` and call the executor zero times. The plan is the state the
+            # next invocation would resume, without the writing that would change it.
+            if not pending:
+                cell_document["resumed"] = "already complete"
+                continue
+            try:
+                preflight = image_preflight(selection, probe=probe, instances=pending)
+            except PreflightRefusal as refusal:
+                cell_document.update(reason=str(refusal), code=refusal.code,
+                                     missing_images=refusal.missing)
+                continue
+            preflights[cell.key] = preflight.as_document()
+            if preflight.missing:
+                # The preflight evidence is the plan's own answer: these are the tasks a
+                # resume would find unattempted, named by the probe that never pulls.
+                cell_document["missing_images"] = list(preflight.missing_ids)
+                cell_document["reason"] = _missing_reason(preflight)
+            continue
         if not pending:
             # Nothing can be attempted, so nothing can pull: no preflight is owed here. The
             # verdict is still derived -- from the cell root and the state -- because a cell
@@ -1167,7 +1197,7 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
                                  missing_images=refusal.missing)
     return _document(selection, planned, preflights, state_root, results_root,
                      tasks_file, execute is None, development=development, cycles=cycles,
-                     window=window)
+                     window=window, dry_run=dry_run)
 
 
 def _missing_reason(preflight):
@@ -1202,7 +1232,7 @@ def results_cell_dir(results_root, cell):
 
 
 def _document(selection, documents_, preflights, state_root, results_root, tasks_file,
-              real, development=False, cycles=1, window=0):
+              real, development=False, cycles=1, window=0, dry_run=False):
     executed = [cell for cell in documents_ if cell.get("verdict") == "executed"]
     refused = [cell for cell in documents_ if cell.get("verdict") != "executed"]
     missing = sorted({instance for document in refused
@@ -1223,6 +1253,15 @@ def _document(selection, documents_, preflights, state_root, results_root, tasks
     # the campaign's 3324 task-cells, and a narrower run reports its own smaller number rather
     # than the campaign's.
     task_cells = sum(document.get("tasks", 0) for document in documents_)
+    # What produced this document, named: the driver, an injected executor, or nothing at all.
+    # A blank launch (#184) says it attempted nothing instead of borrowing the driver's name
+    # for a plan.
+    if dry_run:
+        executor = "none (dry run: nothing was attempted)"
+    elif real:
+        executor = "driver (te_harness.swebench)"
+    else:
+        executor = "injected"
     return {
         "schema": SCHEMA,
         "ticket": 159,
@@ -1239,7 +1278,8 @@ def _document(selection, documents_, preflights, state_root, results_root, tasks
         "state_root": _display(state_root),
         "results_root": _display(results_root),
         "tasks_file": _display(tasks_file),
-        "executor": "driver (te_harness.swebench)" if real else "injected",
+        "executor": executor,
+        "dry_run": bool(dry_run),
         "cells": documents_,
         # The preflight's own identity, once. Each cell already carries the instance ids that
         # stopped IT, so repeating those ids here would count a task twelve times for the
@@ -1317,14 +1357,14 @@ def main(argv=None):
         print(str(refusal), file=sys.stderr)
         return 1
     if args.dry_run:
+        # The blank launch: the plan and its preflight, written to `--out`, and no cell resume
+        # state touched (#184). It takes the same roots the execution will, which is the point.
         out = args.out or os.path.join(args.state_root or ".", "qualification-plan.json")
         document = run(selection, args.state_root, args.results_root,
                        arms=args.arm, seeds=args.seed, repos=args.repo,
                        limit=args.limit, agent=args.agent, runner=args.runner,
                        development=args.development, cycles=args.cycles,
-                       window=args.tasks, execute=lambda cell, pending: None)
-        document["executor"] = "none (dry run: nothing was attempted)"
-        document["dry_run"] = True
+                       window=args.tasks, dry_run=True)
         write(out, document)
         print(render(document))
         return 0 if document["verdict"] == "executed" else 2

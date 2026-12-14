@@ -524,6 +524,195 @@ def test_the_state_file_is_written_atomically_and_read_back_identically(tmp_path
     assert qualification.RunState.load(path).as_document() == state.as_document()
 
 
+# --- the blank launch: a plan and a preflight, and no cell state at all (#184) -----------------
+
+def test_a_dry_run_publishes_its_plan_and_leaves_the_task_to_the_execution_after_it(tmp_path):
+    """#184: the blank launch attempts nothing, so nothing may be recorded as attempted.
+
+    `main()`'s `--dry-run` handed `run` a no-op executor. The loop then read a cell root
+    nothing had written, counted zero conversations, and recorded every pending task as
+    `refused`/`no-trace` -- a refusal the dry run never observed. The next real invocation on
+    those same roots read that state as `already complete` and called the executor zero times.
+    A dry run publishes its plan and its preflight; it writes no cell resume state.
+    """
+    tasks = [("django__django-7530", "django/django"),
+             ("django__django-10097", "django/django")]
+    manifest, workload = _documents(tasks, seeds=[0])
+    selection = qualification.load_selection(_write(tmp_path / "m.json", manifest),
+                                            _write(tmp_path / "w.json", workload))
+    state_root, results_root = str(tmp_path / "state"), str(tmp_path / "results")
+    present = [qualification.image_for(instance) for instance, _ in tasks]
+    attempts = []
+
+    plan = qualification.run(selection, state_root, results_root, arms=["baseline"], seeds=[0],
+                             execute=lambda cell, pending: attempts.append(list(pending)),
+                             probe=Recorder(present=present), dry_run=True, echo=False)
+    # It publishes the plan it was asked for...
+    assert plan["dry_run"] is True
+    assert plan["executor"] == "none (dry run: nothing was attempted)"
+    assert [cell["key"] for cell in plan["cells"]] == ["baseline/django_s0"]
+    assert plan["cells"][0]["tasks"] == 2 and plan["cells"][0]["pending"] == 2
+    # ... and the preflight, which is the evidence it exists to collect.
+    assert plan["preflight"] == {"probe": plan["preflight"]["probe"], "docker": "29.5.2",
+                                "cells_preflighted": 1, "required": 2, "present": 2,
+                                "missing": 0}
+    # ... and it attempts nothing: no executor call, and no state file on disk.
+    assert attempts == []
+    assert not os.path.exists(os.path.join(state_root, "baseline", "django_s0.json"))
+
+    calls = []
+
+    def executor(cell, pending):
+        calls.append(list(pending))
+        cell_root = tmp_path / "results" / cell.arm / f"{cell.repo_tag}_s{cell.seed}"
+        for instance in pending:
+            _graded_task(cell_root, instance, arm=cell.arm, seed=cell.seed)
+
+    executed = qualification.run(selection, state_root, results_root, arms=["baseline"],
+                                 seeds=[0], execute=executor,
+                                 probe=Recorder(present=present), echo=False)
+    # The execution the blank launch was preparing still has both tasks to do.
+    assert calls == [["django__django-7530", "django__django-10097"]]
+    assert executed["cells"][0]["verdict"] == "executed"
+
+
+def test_a_dry_run_preserves_an_execution_state_it_reads(tmp_path):
+    """#184: a blank launch reads a resume, it never rewrites one.
+
+    The state is the resume proof: one conversation per task, no retry, a `base_commit` and a
+    grading verdict per executed task (#136/#154). A dry run that saved over it -- even to
+    restate the same verdict -- could drop an attempt, a grade, or a reason, so the file must
+    come back byte for byte, and the execution that follows must still be offered exactly the
+    task that is left.
+    """
+    tasks = [("django__django-7530", "django/django"),
+             ("django__django-10097", "django/django")]
+    manifest, workload = _documents(tasks, seeds=[0])
+    selection = qualification.load_selection(_write(tmp_path / "m.json", manifest),
+                                            _write(tmp_path / "w.json", workload))
+    state_root, results_root = str(tmp_path / "state"), str(tmp_path / "results")
+    state_path = os.path.join(state_root, "baseline", "django_s0.json")
+    state = qualification.RunState(state_path)
+    state.record("django__django-7530", "executed",
+                 base_commit="sha-django__django-7530", conversations=1, cycle=0,
+                 grading={"graded": True, "resolved": True, "by": "official", "mark": ""})
+    state.save()
+    with open(state_path, encoding="utf-8") as handle:
+        before = handle.read()
+    cell_root = tmp_path / "results" / "baseline" / "django_s0"
+    _graded_task(cell_root, "django__django-7530")
+    present = [qualification.image_for(instance) for instance, _ in tasks]
+    calls = []
+    probe = Recorder(present=present)
+
+    plan = qualification.run(selection, state_root, results_root, arms=["baseline"], seeds=[0],
+                             execute=lambda cell, pending: calls.append(list(pending)),
+                             probe=probe, dry_run=True, echo=False)
+    assert calls == []
+    with open(state_path, encoding="utf-8") as handle:
+        assert handle.read() == before, "the blank launch rewrote the resume state"
+    # The plan still says the truth about that state: one task done, one still to do, and the
+    # daemon was asked about that one only.
+    assert plan["cells"][0]["pending"] == 1
+    assert probe.asked == [qualification.image_for("django__django-10097")]
+    assert plan["preflight"]["cells_preflighted"] == 1
+    assert plan["preflight"]["missing"] == 0
+
+    def executor(cell, pending):
+        calls.append(list(pending))
+        for instance in pending:
+            _graded_task(cell_root, instance, arm=cell.arm, seed=cell.seed)
+
+    executed = qualification.run(selection, state_root, results_root, arms=["baseline"],
+                                 seeds=[0], execute=executor,
+                                 probe=Recorder(present=present), echo=False)
+    assert calls == [["django__django-10097"]]
+    assert executed["cells"][0]["verdict"] == "executed"
+    resumed = qualification.RunState.load(state_path)
+    assert len(resumed.task("django__django-7530")["attempts"]) == 1
+    assert resumed.task("django__django-7530")["grading"]["by"] == "official"
+    assert resumed.task("django__django-10097")["state"] == "executed"
+
+
+def test_the_dry_run_command_leaves_the_roots_it_plans_against_ready_to_run(
+        tmp_path, monkeypatch):
+    """#184, where the bug lived: `main --dry-run`, then the execution, on the same roots.
+
+    `main` handed `run` a no-op executor, so the loop read a cell root nothing had written and
+    recorded `refused`/`no-trace` for every task. The plan is published here, the state
+    directory stays without a cell file, and the execution that follows still gets its task.
+    """
+    tasks = [("django__django-7530", "django/django")]
+    manifest, workload = _documents(tasks, seeds=[0])
+    manifest_path = str(_write(tmp_path / "m.json", manifest))
+    workload_path = str(_write(tmp_path / "w.json", workload))
+    state_root, results_root = str(tmp_path / "state"), str(tmp_path / "results")
+    out = str(tmp_path / "plan.json")
+    present = [qualification.image_for("django__django-7530")]
+    monkeypatch.setattr(qualification, "DockerProbe",
+                        lambda *arguments, **keywords: Recorder(present=present))
+    code = qualification.main(["--dry-run", "--manifest", manifest_path,
+                               "--workload", workload_path, "--state-root", state_root,
+                               "--results-root", results_root, "--repo", "django/django",
+                               "--arm", "baseline", "--seed", "0", "--tasks", "1",
+                               "--out", out])
+    assert code == 2, "a blank launch that attempted nothing is not an executed run"
+    with open(out, encoding="utf-8") as handle:
+        plan = json.load(handle)
+    assert plan["dry_run"] is True
+    assert plan["cells"][0]["key"] == "baseline/django_s0"
+    assert plan["preflight"]["cells_preflighted"] == 1
+    assert plan["preflight"]["present"] == 1 and plan["preflight"]["missing"] == 0
+    assert not os.path.exists(os.path.join(state_root, "baseline", "django_s0.json"))
+
+    selection = qualification.load_selection(manifest_path, workload_path)
+    calls = []
+
+    def executor(cell, pending):
+        calls.append(list(pending))
+        for instance in pending:
+            _graded_task(tmp_path / "results" / cell.arm / f"{cell.repo_tag}_s{cell.seed}",
+                         instance, arm=cell.arm, seed=cell.seed)
+
+    executed = qualification.run(selection, state_root, results_root, arms=["baseline"],
+                                 seeds=[0], repos=["django/django"], window=1,
+                                 execute=executor, probe=Recorder(present=present), echo=False)
+    assert calls == [["django__django-7530"]], "the dry run left the task recorded as done"
+    assert executed["cells"][0]["verdict"] == "executed"
+
+
+def test_a_blank_launch_publishes_a_refused_preflight_and_still_records_nothing(tmp_path):
+    """The preflight evidence is kept in the refused direction too (#184).
+
+    A plan exists to say what is missing before anything is attempted. An absent image -- and
+    a daemon that cannot answer at all -- are published in the plan, and neither is written to
+    the state as a task marker: a `pending` line this invocation invented is still a write to
+    somebody's resume.
+    """
+    tasks = [("django__django-7530", "django/django"),
+             ("django__django-10097", "django/django")]
+    manifest, workload = _documents(tasks, seeds=[0])
+    selection = qualification.load_selection(_write(tmp_path / "m.json", manifest),
+                                            _write(tmp_path / "w.json", workload))
+    state_root, results_root = str(tmp_path / "state"), str(tmp_path / "results")
+    absent = qualification.run(selection, state_root, results_root, arms=["baseline"],
+                               seeds=[0], execute=lambda cell, pending: None, dry_run=True,
+                               probe=Recorder(present=[qualification.image_for(
+                                   "django__django-7530")]), echo=False)
+    assert absent["cells"][0]["missing_images"] == ["django__django-10097"]
+    assert absent["cells"][0]["reason"].startswith("1 of 2 image(s) are not present locally")
+    assert absent["missing_instance_ids"] == ["django__django-10097"]
+    assert absent["verdict"] == "insufficient_evidence"
+    assert not os.path.exists(os.path.join(state_root, "baseline", "django_s0.json"))
+
+    quiet_root = str(tmp_path / "quiet-state")
+    quiet = qualification.run(selection, quiet_root, str(tmp_path / "quiet-results"),
+                              arms=["baseline"], seeds=[0], dry_run=True, probe=NoDaemon(),
+                              echo=False)
+    assert quiet["cells"][0]["code"] == "no-docker"
+    assert not os.path.exists(os.path.join(quiet_root, "baseline", "django_s0.json"))
+
+
 # --- the command the campaign runs ------------------------------------------------------------
 
 def test_the_driver_command_runs_a_campaign_by_default_and_development_only_when_asked():
