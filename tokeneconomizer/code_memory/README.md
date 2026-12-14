@@ -1,7 +1,7 @@
 # File-backed Code Memory
 
 For the Code Memory entries produced while developing this repository, see the
-[dated inventory](../../docs/KNOWLEDGE_INVENTORY.md).
+[dated inventory](../../docs/CODE_MEMORY_INVENTORY.md).
 
 Symbols are the only representation (#192): a complete read is shown, cited and proved as the
 declarations it holds, and there is no file fallback left to select. [The #188
