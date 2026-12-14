@@ -276,7 +276,7 @@ class KnowledgeDistiller(Distiller):
         self.digest = Digest.restore(state.get("digest") or {})
 
     def absorb(self, transcript_path, iid="", observed_transcript=None, captures=None, scope=None,
-               recovery=None):
+               recovery=None, measures=None):
         """Build this session's digest unit and absorb it; the unit, or None when it has none.
 
         One unit per native session: its id, its transcript, its captures and the roots its
@@ -291,15 +291,18 @@ class KnowledgeDistiller(Distiller):
 
         `recovery` is the dict the additive lane reports itself into -- what it recovered from
         the text the session presented, and what it refused by name -- for the caller that
-        surfaces those diagnostics; nothing here stores it.
+        surfaces those diagnostics; nothing here stores it. `measures` is the dict the same
+        caller reads this unit's retention from (see `digest.session_unit`): what the session
+        read, what the digest kept of it, and the declarations it stated.
         """
         unit = session_unit(observed_transcript or transcript_path, self.workspace, iid,
-                            host=self.host, captures=captures, scope=scope, recovery=recovery)
+                            host=self.host, captures=captures, scope=scope, recovery=recovery,
+                            measures=measures)
         self.digest.absorb(unit)
         return unit
 
     def update(self, transcript_path, iid="", resolved=None, edited=None, observed_transcript=None,
-               captures=None, scope=None, absorb_digest=True, recovery=None):
+               captures=None, scope=None, absorb_digest=True, recovery=None, measures=None):
         """Fold in one finished session and its digest unit.
 
         The digest is absorbed first, so this fold's own proposer tick can read it (see
@@ -316,7 +319,7 @@ class KnowledgeDistiller(Distiller):
         if absorb_digest:
             try:
                 self.absorb(observed_transcript or transcript_path, iid=iid, captures=captures,
-                            scope=scope, recovery=recovery)
+                            scope=scope, recovery=recovery, measures=measures)
             except Exception:   # fail open: the digest observes the session, it never gates the fold
                 pass
         return super().update(transcript_path, iid=iid, resolved=resolved, edited=edited)

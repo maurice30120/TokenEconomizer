@@ -83,7 +83,9 @@ def session_unit(transcript, root, iid, host="claude", captures=None, scope=None
     `measures` is an optional dict a caller that measures a fold reports into (the #188
     experiment, `experiments/knowledge_variants.py`): how many reads the session made, how many
     units they became,
-    how many of those the budget retained, the refs it evicted and the characters it charged.
+    how many of those the budget retained, the refs it evicted and the characters it charged, and
+    the declarations those units stated -- counted over every unit, so a symbol the budget threw
+    away is still named on the row that reports it (`symbols`, issue #174).
     Retention is unchanged by it -- `_retain` keeps a prefix, and what it dropped is what follows
     the last unit it kept.
     """
@@ -138,8 +140,27 @@ def session_unit(transcript, root, iid, host="claude", captures=None, scope=None
                          "retained": len(session["units"]),
                          "evicted": [ref for unit in units[len(session["units"]):]
                                      for ref in unit["refs"]],
-                         "charged": sum(unit_chars(unit) for unit in session["units"])})
+                         "charged": sum(unit_chars(unit) for unit in session["units"]),
+                         # The declarations this session's reads stated, over EVERY unit it
+                         # built -- pre-retention, so a caller can say which symbol an
+                         # observation was refused the digest for (issue #174). A name is the
+                         # one its code designates it by (ADR 0004), never the bare leaf of a
+                         # container.
+                         "symbols": sorted({name for unit in units
+                                            for name in _unit_symbols(unit)})})
     return session
+
+
+def _unit_symbols(unit):
+    """The declarations one unit states: the partial observation's own `symbols` map, and the
+    symbol a complete read's proof carries. A file-level proof names none."""
+    names = {name for name in (unit.get("symbols") or {}) if isinstance(name, str)}
+    proof = unit.get("proof")
+    if isinstance(proof, dict) and proof.get("kind") == "symbol":
+        symbol = proof.get("symbol")
+        if isinstance(symbol, str) and symbol:
+            names.add(symbol)
+    return names
 
 
 def unit_chars(unit):

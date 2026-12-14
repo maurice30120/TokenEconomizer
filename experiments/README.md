@@ -1433,7 +1433,8 @@ at 3068d6e lacks these native artifacts and remains historical.
 series, the task, how many attempts ran, and for each one its id, its real root, its transcript
 and whether it attested a capture store. The per-task Knowledge counters (`facts`, `injectable`,
 `stale_facts`, `after_tool_calls`, `cards_injected`, `proposer_tokens`, `workspace`, `attempts`,
-the `ledger` below, and `skipped` / `invalid` when the task taught nothing) ride the stream row
+the `ledger` and `capture` records below, and `skipped` / `invalid` when the task taught nothing)
+ride the stream row
 in `_streams/<repo>__<mode>__stream.jsonl`, exactly as `manual_facts` does on the historical arms.
 
 The top-level Knowledge counters are RUNNING TOTALS of the series (`proposer_tokens` is what the
@@ -1456,6 +1457,36 @@ the refusal reasons with it; `row.json` carries no ledger. What ONE task did is
 per-task figures up to know both: the per-task ones sum EXACTLY to the cumulative ones (that is
 asserted). A task whose fold proposed nothing reports zeros rather than repeating the previous
 cycle, and validity (`skipped`, `invalid`) is stated only on the task it applies to.
+
+What the READ-TIME CAPTURE and its fold actually produced is `knowledge -> capture` (ticket #174),
+and it is a different question from the two above: a capture that became an observation is
+evidence, never an admission and never a delivery. `unit` says what every count below is in -- one
+observation, meaning one declaration of one file version covered by one stored window or by
+several between them -- and `state` says which case the task is:
+
+| `capture.state` | What the review found |
+|---|---|
+| `observed` | observations reached the digest (`observations` > 0, `digest.retained` > 0) |
+| `not-in-digest` | observed and dropped by the session's own 16 000-character budget |
+| `capture-refused` | the hook or the capture refused it, by name (`refused`, `hook_refusals`) |
+| `capture-absent` | the lane weighed the result and no capture was stored (`capture-missing`) |
+| `capture-lost` | the harness armed a store for the attempt and it was gone at the fold |
+| `host-read` | the host's own reader answered the reads; the recovery lane weighed nothing |
+| `no-eligible-read` | nothing was weighed and no read reached the digest |
+| `n/a` | the task reached no fold of a capture lane (`frozen`, unattested runner, a skip) -- with the reason in `limits` |
+
+`observations` counts both kinds apart (`whole`, `assembled`, `fragments`), `symbols` names the
+declarations the fold stated -- over every unit it built, so an evicted symbol is still named --
+`captures` and `hook_refusals` are what the hook left before the fold, and `digest` is
+`reads`/`units`/`retained`/`evicted` for the task's sessions. `observations`, `whole`, `assembled`,
+`fragments` and `refused` are the fold's existing `knowledge.recovered` record, summed over the
+task's attempts; `capture-missing` and `capture-lost` keep the absence and loss diagnostics that
+were already the product's. `limits` states, on every folded task
+and for the case at hand, what the counters cannot settle: a successful fold DISCARDS its capture
+store and the digest keeps only its 8 newest sessions, so the record is what the fold had at the row
+and nothing re-reads it later. `knowledge.capture` is a read: asking for the row twice returns the
+same record.
+
 The lane that runs the agent on the host adds its delivery's own three, on the stream row too:
 `knowledge_after_tool_calls` (hook payloads answered), `knowledge_injected_chars` (characters
 of Knowledge delivered) and `knowledge_channel_installed` (the hook answered the installer's

@@ -838,6 +838,28 @@ def test_an_assembly_the_session_budget_evicts_is_not_citable(tmp_path):
     assert digest.evidence({"ref": "s0/0.0", "symbol": "beta"}, root)[3] == "out-of-digest"
 
 
+def test_the_measures_name_the_symbols_of_units_the_budget_evicted(tmp_path):
+    """A caller that measures a fold is told which declarations the session's reads stated, over
+    every unit it BUILT -- so a symbol the budget threw away is still named where the fold reports
+    it (#174). Reading the names off the retained units alone would report the evicted declaration
+    as if nothing had been observed at all."""
+    from tokeneconomizer.knowledge.digest import BUDGET
+    root = tmp_path / "repo"
+    root.mkdir()
+    body = "".join(f"    line_{number} = {number}\n" for number in range(900))
+    source = f"def beta(value):\n{body}    return value\n"
+    assert len(source) > BUDGET
+    (root / "source.py").write_text(source)
+    entries, effects = shell_calls([("sed -n '1,900p' source.py", source, "")])
+    session = unified_session(tmp_path / "session", entries, effects)
+    captures = hook_captures(tmp_path, root, effects)
+    measures = {}
+    unit = session_unit(session, root, "s0", host="vibe", captures=captures, measures=measures)
+    assert unit["units"] == [] and measures["retained"] == 0      # nothing fits the budget
+    assert measures["symbols"] == ["beta"] and measures["units"] == 1
+    assert measures["evicted"] == ["s0/0.0"]
+
+
 def test_a_symbol_a_shell_printed_is_proposed_admitted_and_delivered(
         tmp_path, env, repo, monkeypatch):
     """The ticket's chain in one test: Session, Knowledge Digest, a fake proposer's candidacy,

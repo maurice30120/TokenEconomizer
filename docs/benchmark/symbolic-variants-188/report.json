@@ -14,8 +14,8 @@
     ]
   },
   "code": {
-    "tokeneconomizer/knowledge/digest.py": "95a9d9cfe35b00fd796c58101eb49e4ebbbab6667b4bec1e37f563b12b0ae18b",
-    "tokeneconomizer/knowledge/distiller.py": "8299e3e39dc41cebac0c1b4b78b5d8f866aab1ae084cb5cf3ffd684c0c6783a5",
+    "tokeneconomizer/knowledge/digest.py": "9e47ff0379f5735e00191ee360683e4f7aefdfc5067061b61ed7c359d732421c",
+    "tokeneconomizer/knowledge/distiller.py": "716c2d49defb3feb6d13987ff21dceff8afc35442bb50fb8b244a289aafa7deb",
     "tokeneconomizer/knowledge/observation.py": "e95d02d83ba56b247699984752e4ca3645e7ecb9d58d8b56012b36620f0ce971",
     "tokeneconomizer/knowledge/proof.py": "972a6c36467c8e021272e0dae3517a446e211792186c13b27e18c86c0ec4c505",
     "experiments/knowledge_variants.py": "151115cd018dd8dd394897aefabf304ad422516a8ae105106ca05ffd8fe0cec6",
