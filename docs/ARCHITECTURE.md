@@ -2,7 +2,7 @@
 
 The mechanisms (see the [main README](../README.md)) know neither the agent, the harness
 nor the task domain. Everything specific to those enters through a few small interfaces in the
-package `tokeneconomizer` (standard library only, plus the Tree-sitter pair Knowledge uses
+package `tokeneconomizer` (standard library only, plus the Tree-sitter pair Code Memory uses
 for its symbol contracts, with a file-proof fallback when the parser is unavailable):
 
 - `tokeneconomizer.trace` is the one place a saved session log is read (`load_trajectory`,
@@ -40,16 +40,16 @@ Two callers run the stages, and the mechanisms import neither:
 `tests/test_plugin_package.py` pins both boundaries: the mechanisms never import
 `tokeneconomizer.plugin`, and nothing under `tokeneconomizer/` imports `experiments/`.
 
-## Knowledge (experimental, off by default)
+## Code Memory (experimental, off by default)
 
-Knowledge is the fourth mechanism: what sessions verifiably read of a repository, the
-evidence-backed Knowledge proposed from it, and the Relevant Knowledge given after a tool
-call names a covered file or symbol. It is off by default (`knowledge=on`, `TE_KNOWLEDGE`)
-and lives in its own package, `tokeneconomizer/knowledge/`:
+Code Memory is the fourth mechanism: what sessions verifiably read of a repository, the
+evidence-backed entries proposed from it, and the Relevant Code Memory given after a tool
+call names a covered file or symbol. It is off by default (`code_memory=on`, `TE_CODE_MEMORY`)
+and lives in its own package, `tokeneconomizer/code_memory/`:
 
-- `stage.py` — selection and injection preparation: the eligible Knowledge a mention makes
+- `stage.py` — selection and injection preparation: the eligible entries a mention makes
   relevant, ranked and cut to the conversation's allowance.
-- `distiller.py` — the proposer, admission and state specialized for Knowledge, over the
+- `distiller.py` — the proposer, admission and state specialized for Code Memory, over the
   micro-skills `Distiller`'s generic extension points.
 - `fold.py` — the fold step on a finished session, and the proposer it shares with the native
   Facts (one model call, an independent cap of four candidates per kind).
@@ -63,9 +63,9 @@ and lives in its own package, `tokeneconomizer/knowledge/`:
   still verifies.
 - `mentions.py` — what a tool call names (the seam the queue decision, the injection and the
   `files_named` record share).
-- `controller.py` — Knowledge's share of one live hook call, the session keys a fresh
+- `controller.py` — Code Memory's share of one live hook call, the session keys a fresh
   conversation resets included.
-- `cli.py` — Knowledge's own commands (`te knowledge`, `te knowledge forget`/`unforget`), and
+- `cli.py` — its own commands (`te code-memory`, `te code-memory forget`/`unforget`), and
   the summary row `te status` prints.
 - `paths.py` — the one place the stock's path is built, used by the distiller and the CLI:
   one stock per logical repository and host, filed under the repository's native identity, so
@@ -109,7 +109,7 @@ digest state like any other unit, under the same 16 000-character session budget
 so a declaration learned earlier is evidence through the unit it became. The lane needs no store,
 lock, cap, expiry or model call of its own: it is the one `capture.py` already had, and the fold
 discards it once it has taken what it can. What the lane did is reported additively in the fold
-record's `knowledge.recovered` row, present only when the lane attempted something and nowhere
+record's `code_memory.recovered` row, present only when the lane attempted something and nowhere
 else, and it measures apart what one window covered (`whole`) from what several covered
 (`assembled`), the windows it weighed as pieces (`fragments`) and the refusals it made by name --
 the hook's own, and the fold's three (`capture-missing`, `capture-fingerprint-mismatch`,
@@ -150,15 +150,15 @@ The representation was measured before it was chosen: #188 folded one declared c
 (the native pipeline), B (the same observations, symbolically presented) and C (B plus the
 recovery lane) on four hosts, offline and with no model call, and compared them on the stock,
 the digest, the two guard rails and the cost of preparing each render. That comparison lives in
-`experiments/` now: `experiments/knowledge_variants.py` renders the one representation of a
+`experiments/` now: `experiments/code_memory_variants.py` renders the one representation of a
 recorded session from the same folded state and reports the complete prompt's characters and
 estimated tokens, the code, comment and ref volume, the session budget's saturation and the refs
 it evicted, coverage, repetitions, and the context outside every declaration that the symbolic
 view drops. Its report is
-[`docs/benchmark/symbolic-variants-188`](../benchmark/symbolic-variants-188/README.md), which
+[`docs/benchmark/symbolic-variants-188`](benchmark/symbolic-variants-188/README.md), which
 `experiments/scripts/replay_symbolic_variants.py` regenerates byte for byte; no product CLI
 reaches it, and nothing here is a measurement of a model. The tokens are
-`stage.knowledge_tokens`' estimate, `(characters + 3) // 4`, not a tokenizer's count.
+`stage.code_memory_tokens`' estimate, `(characters + 3) // 4`, not a tokenizer's count.
 
 What it found is why the symbol stays the only proof, and it is worth keeping readable: a
 symbolic catalogue shows only what a proof can carry -- imports, module-level initialisation,
@@ -170,7 +170,7 @@ no claim is about, and that the entry must show what a citation can prove.
 
 The stock belongs to the logical repository, not to a checkout of it: it is keyed by the native
 `RepoId.key` (`plugin/paths.py`), which every clone, linked worktree and re-clone of a repository
-shares, so a Knowledge learned in one checkout is found from the others -- and another repository
+shares, so an entry learned in one checkout is found from the others -- and another repository
 or another host keeps its own. Each delivery re-validates the entry's proofs against the code of
 the checkout it would inject into, so divergent code masks a card there without erasing it. The
 files the earlier per-checkout layout wrote are left in place and are never read.
@@ -187,29 +187,29 @@ lists every entry the current checkout still proves, with no injection allowance
 the ones it cannot prove without erasing them.
 
 The native side keeps only the connectors. Live hooks and automatic session folds use
-function-local imports behind the Knowledge activation gate, so those paths load no Knowledge
-modules when it is off. The `te knowledge` and `te status` commands can load Knowledge's CLI
-module to inspect existing state even when Knowledge is off.
+function-local imports behind the Code Memory activation gate, so those paths load no Code Memory
+modules when it is off. The `te code-memory` and `te status` commands can load Code Memory's CLI
+module to inspect existing state even when Code Memory is off.
 
-- `plugin/controller.py` — the activation gates and the delegation to Knowledge's controller;
+- `plugin/controller.py` — the activation gates and the delegation to Code Memory's controller;
   the Pi read capture at the instant of the read; one conditional call for a fresh
-  conversation's reset, which the Knowledge controller performs.
+  conversation's reset, which the Code Memory controller performs.
 - `plugin/hosts.py` — the per-host `tool_context` flag (Claude Code, Pi, Copilot and Vibe are the
   hosts verified to put hook context after the tool's result).
-- `plugin/hookqueue.py` — a `PostToolUse` that may carry Knowledge waits for the lock instead
-  of queueing (`LiveController.knowledge_on_tool()`).
-- `plugin/fold.py` — the call site of `knowledge.fold` (`fold_knowledge`, `shared_for`), in
-  one `try` so a Knowledge that cannot even be built leaves the native fold its own; the
+- `plugin/hookqueue.py` — a `PostToolUse` that may carry Code Memory waits for the lock instead
+  of queueing (`LiveController.code_memory_on_tool()`).
+- `plugin/fold.py` — the call site of `code_memory.fold` (`fold_code_memory`, `shared_for`), in
+  one `try` so a fold that cannot even be built leaves the native fold its own; the
   execution order and the ledger rows.
-- `plugin/cli.py` — the registration of `te knowledge`, its mechanisms lock, and one
-  delegation per view to `knowledge.cli`; the `knowledge` row of `te status`.
-- `plugin/config.py` — the settings themselves (`knowledge`, `knowledge_max_cards`,
-  `knowledge_max_tokens`, their `TE_KNOWLEDGE*` variables, the obsolete keys).
-- `plugin/accounting.py` — the `knowledge_cards` and `knowledge_imported_sessions` rows of the
+- `plugin/cli.py` — the registration of `te code-memory`, its mechanisms lock, and one
+  delegation per view to `code_memory.cli`; the `code_memory` row of `te status`.
+- `plugin/config.py` — the settings themselves (`code_memory`, `code_memory_max_cards`,
+  `code_memory_max_tokens`, their `TE_CODE_MEMORY*` variables, the obsolete keys).
+- `plugin/accounting.py` — the `code_memory_cards` and `code_memory_imported_sessions` rows of the
   ledger summary.
-- `microskills/distiller.py` — the generic extension points the Knowledge distiller
+- `microskills/distiller.py` — the generic extension points the Code Memory distiller
   specializes (proposal prompt, admission, fact class, state keys, `shared_propose`).
 
-The micro-skills hold no Knowledge seam at all: `microskills/stage.py` inspects, forgets and
+The micro-skills hold no Code Memory seam at all: `microskills/stage.py` inspects, forgets and
 lists the Facts alone, and `tests/test_plugin_package.py` fails if that module imports
-Knowledge again.
+Code Memory again.
