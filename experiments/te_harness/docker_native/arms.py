@@ -59,10 +59,16 @@ the CLI or the provider wrote; nothing is assumed from the configuration a calle
   scripted provider labelled everywhere a cost appears as **not a paid measurement**.
 
 `require_attested` is the gate: a report whose arm has no configuration, no trace or no expected
-delivery is refused, naming the arm and what is missing -- and one whose conversation folded
-Knowledge in error is refused with `knowledge-fold-error`, because an errored fold is not a
-completed one and is not learning evidence. `Report.write` runs it before it writes anything, so
-an unprovable arm leaves no report behind.
+delivery is refused, naming the arm and what is missing. `Report.write` runs it before it writes
+anything, so an unprovable arm leaves no report behind.
+
+A Knowledge fold that died inside is deliberately **not** one of those, and the distinction is
+#152's: `fold_locked` keeps going when the Knowledge step raises and marks the session folded
+anyway, so the caution belongs to the experimental verdict and not to the gate. Refusing to write
+the report would hide the very run that shows the error. `knowledge_fold.verdict` therefore names
+one of four outcomes -- `knowledge-fold-error`, `knowledge-fold-complete-no-proposal` (folded with
+no error and nothing to propose: a legitimate silence), `knowledge-fold-complete`, or
+`knowledge-fold-absent` (a baseline row, which gains no claim) -- and no report is withheld for it.
 """
 import json
 import os
@@ -369,11 +375,15 @@ class ArmRun:
                 proposed.append(state["proposed"])
             if isinstance(state.get("admitted"), int):
                 admitted.append(state["admitted"])
-        return {"sessions": folded, "errors": errors,
-                "proposed": sum(proposed) if proposed else None,
-                "admitted": sum(admitted) if admitted else None,
-                "source": "each conversation's ledger row: its `knowledge` fold and the counts "
-                          "of the shared proposer's Knowledge half, read from native-export.json"}
+        state = {"sessions": folded, "errors": errors,
+                 "proposed": sum(proposed) if proposed else None,
+                 "admitted": sum(admitted) if admitted else None,
+                 "source": "each conversation's ledger row: its `knowledge` fold and the counts "
+                           "of the shared proposer's Knowledge half, read from native-export.json"}
+        # #152: the native fallback is the product's -- a fold that died inside goes on folding the
+        # other mechanisms and the session is marked folded anyway. Nothing here rewrites that, so
+        # what a reader is owed is the VERDICT: which of the four outcomes this arm's fold is.
+        return dict(state, verdict=_fold_verdict(state))
 
     def configuration(self, records):
         """The effective settings per session, and the cadence with its own source.
@@ -800,15 +810,11 @@ def require_attested(document):
     if not arms:
         raise ArmsRefusal("no arms: the report holds no arm to attest", code="no-arms")
     for name, arm in arms.items():
-        folded = arm.get("knowledge_fold") or {}
-        if folded.get("errors"):
-            stated = "; ".join(f"{e.get('label')}: {e.get('error')}"
-                               for e in folded["errors"])
-            raise ArmsRefusal(
-                f"{name}: no learning -- {len(folded['errors'])} conversation(s) of this arm "
-                f"folded Knowledge in error ({stated}), and the session was folded anyway. An "
-                f"errored fold is not a completed one and is not learning evidence",
-                code="knowledge-fold-error", arm=name)
+        # A Knowledge fold that died inside is NOT a refusal: #152 keeps the native fallback (the
+        # session is folded anyway, on purpose) and says the experimental verdict is what reports
+        # it. Refusing here would suppress the report that shows the error, so the gate stays
+        # silent on it and `knowledge_fold.verdict` carries it instead -- `knowledge-fold-error`,
+        # kept apart from `knowledge-fold-complete-no-proposal` (a legitimate silence).
         if not (arm.get("configuration") or {}).get("effective"):
             raise ArmsRefusal(
                 f"{name}: no configuration -- the effective settings were not read back from "
@@ -1028,19 +1034,71 @@ def _head(block):
     return ""
 
 
+def _fold_verdict(state):
+    """One of four named outcomes for this arm's Knowledge fold (#152, AC3).
+
+    `require_attested` refuses what an arm cannot prove; it does not refuse a fold that died
+    inside, because `fold_locked` deliberately keeps going and marks the session folded anyway.
+    The experimental verdict is what carries that, so the four cases are named and kept apart:
+
+    * `knowledge-fold-error` -- a conversation folded Knowledge in error. Reported with its label
+      and the error's own text, and never read as learning evidence;
+    * `knowledge-fold-complete-no-proposal` -- folded, no error, and nothing proposed or admitted.
+      A legitimate silence, which is NOT the case above;
+    * `knowledge-fold-complete` -- folded, no error, and a proposal or an admission to show;
+    * `knowledge-fold-absent` -- the arm folded no Knowledge at all (a baseline row carries no
+      `knowledge` key), so it makes no claim and has nothing to report.
+
+    Only `knowledge-fold-complete` is learning evidence, and even that is evidence about the fold,
+    never about a model's value: the provider is scripted (#136).
+    """
+    state = state or {}
+    sessions = int(state.get("sessions") or 0)
+    errors = list(state.get("errors") or ())
+    if not sessions:
+        return {"code": "knowledge-fold-absent", "outcome": "not-folded",
+                "learning_evidence": False,
+                "detail": ("no conversation of this arm folded Knowledge: a baseline row carries"
+                           " no Knowledge fold at all, so this arm claims none and reports no"
+                           " error")}
+    if errors:
+        stated = "; ".join(f"{e.get('label')}: {e.get('error')}" for e in errors)
+        return {"code": "knowledge-fold-error", "outcome": "error", "learning_evidence": False,
+                "detail": (f"{len(errors)} of {sessions} conversation(s) folded Knowledge in"
+                           f" error ({stated}) and the session was folded anyway: the native"
+                           f" fallback is the product's and is kept, and this verdict is what"
+                           f" reports it -- an errored fold is not a completed one and is NOT"
+                           f" learning evidence")}
+    proposed, admitted = state.get("proposed"), state.get("admitted")
+    if not proposed and not admitted:
+        stated = ("no row stated a Knowledge proposal or an admission"
+                  if proposed is None and admitted is None else
+                  f"admitted {admitted or 0} of {proposed or 0} proposed")
+        return {"code": "knowledge-fold-complete-no-proposal",
+                "outcome": "complete-no-proposal", "learning_evidence": False,
+                "detail": (f"{sessions} conversation(s) folded Knowledge with no error, and"
+                           f" {stated}: a legitimate silence, which is not the error above and"
+                           f" not a delivery either")}
+    return {"code": "knowledge-fold-complete", "outcome": "complete", "learning_evidence": True,
+            "detail": (f"{sessions} conversation(s) folded Knowledge with no error, and the shared"
+                       f" proposer recorded admitted {admitted} of {proposed} proposed")}
+
+
 def _knowledge_fold_line(state):
-    """One line of the report on the Knowledge fold itself (#152).
+    """One line of the report on the Knowledge fold itself, and the verdict that carries it.
 
     A folded session is not a Knowledge that learned: `fold_locked` marks the session folded
     whether or not the Knowledge step succeeded, so the report states which conversation failed
     inside and says so in words -- an error it reports is never read as learning.
     """
     state = state or {}
+    verdict = state.get("verdict") or _fold_verdict(state)
+    code = verdict["code"]
     if not state.get("sessions"):
-        return "- **Knowledge fold**: no conversation of this arm folded Knowledge"
+        return f"- **Knowledge fold**: no conversation of this arm folded Knowledge (`{code}`)"
     errors = state.get("errors") or []
     line = (f"- **Knowledge fold**: {state['sessions']} conversation(s) folded it, "
-            f"{len(errors)} in error")
+            f"{len(errors)} in error -- verdict `{code}`")
     if errors:
         stated = "; ".join(f"{e.get('label')}: {e.get('error')}" for e in errors)
         return f"{line} ({stated}) -- an errored fold is NOT learning evidence"
