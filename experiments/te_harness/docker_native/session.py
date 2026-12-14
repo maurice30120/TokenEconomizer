@@ -2,9 +2,9 @@
 
 The order is the ticket: build the pinned image, start the provider on the run's own network,
 start the session container with the state and Vibe homes bind-mounted, prove the prerequisites
-*inside* the container, run the real CLI, then wait -- bounded -- for the fold, the save and
-the export. Only then are containers removed; on expiry the state and diagnostics are kept, an
-`incomplete.json` says what did not arrive, and the run fails.
+*inside* the container, run the real CLI, then wait -- bounded -- for the fold, the save, the
+export and the fold's own last write. Only then are containers removed; on expiry the state and
+diagnostics are kept, an `incomplete.json` says what did not arrive, and the run fails.
 
 Two container facts shape this module, and the first one was a failure first:
 
@@ -39,6 +39,17 @@ KEEP_ENV = "TE_NATIVE_KEEP"
 EXPORT_DIR = "session-1"
 PROMPT = "Read pkg/alpha.py and tell me what it holds"
 DOCKER_BIN_ENV = "TE_DOCKER_BIN"
+
+# What each arrival of the completion gate names, so `incomplete.json` and the refusal say
+# which record is missing rather than which short key is false (#152). The fourth one is the
+# fold's own last write: `fold_locked` writes `folded.json` FIRST and marks the session record
+# folded after it, so the marker alone is the window the gate must not settle on.
+ARRIVALS = {
+    "fold": "the fold's marker, folded.json",
+    "save": "the fold's ledger row with usage, ledger.jsonl",
+    "export": "the CLI's own export, export.json and session/",
+    "session": "the fold's last write, sessions/<session_id>.json marked folded",
+}
 
 # The plugin's settings this lane runs under: Knowledge on -- the read-time capture is a
 # Knowledge-lane record -- and nothing else set, so the micro-skills cadence and the guard keep
@@ -326,7 +337,11 @@ class NativeSession:
                 f"{self.run_dir}", code="incomplete") from error
 
     def _gate(self, session_id):
-        """Design D4: fold + save + export, bounded, then -- and only then -- removal."""
+        """Design D4: fold + save + export + the fold's last write, bounded, then removal.
+
+        Only when all four are read does a run count as finished, and only then is the
+        container removed (`finish` keeps everything while `self.incomplete` is set).
+        """
         deadline = time.time() + self.deadline
         seen = {}
         while time.time() < deadline:
@@ -341,19 +356,29 @@ class NativeSession:
         with open(path, "w", encoding="utf-8") as stream:
             json.dump(self.incomplete, stream, indent=2, sort_keys=True)
             stream.write("\n")
-        missing = [name for name, ok in seen.items() if not ok]
-        raise NativeRefusal(f"incomplete after {self.deadline:.0f}s: {', '.join(missing)} did "
+        missing = "; ".join(f"{name} ({ARRIVALS.get(name, name)})"
+                            for name, ok in seen.items() if not ok)
+        raise NativeRefusal(f"incomplete after {self.deadline:.0f}s: {missing} did "
                             f"not arrive; state and diagnostics kept at {self.run_dir}",
                             code="incomplete")
 
     def arrivals(self, session_id):
-        """What the gate waits for, each read from the file that carries it."""
+        """What the gate waits for, each read from the file that carries it.
+
+        Four records, and the fourth is the fold's own last write (#152): `fold_locked` writes
+        `folded.json` *before* it marks `sessions/<session_id>.json` folded, so a gate that
+        stopped at the marker could remove the container with a write still to come. `session`
+        is that write, and it is read from the record this run's own session id names -- a
+        Series folds several sessions, and another one's flag answers for nothing here.
+        """
         export_json = self.export_json(session_id)
         return {"fold": session_id in export_mod.folded(self.pins, self.run_dir, self.state_dir),
                 "save": export_mod.used_tokens(export_mod.session_row(
                     self.pins, self.run_dir, session_id, self.state_dir)) > 0,
                 "export": bool(export_json) and os.path.isdir(os.path.join(
-                    self.exports_dir, EXPORT_DIR, "session"))}
+                    self.exports_dir, EXPORT_DIR, "session")),
+                "session": export_mod.session_folded(self.pins, self.run_dir, session_id,
+                                                     self.state_dir)}
 
     def export_json(self, session_id=None):
         path = os.path.join(self.exports_dir, EXPORT_DIR, "export.json")
