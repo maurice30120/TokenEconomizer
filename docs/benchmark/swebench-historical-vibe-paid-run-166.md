@@ -6,6 +6,11 @@ This page documents the **first paid run** of the historical SWE-Bench lane on V
 total. It states what ran, what it measured, what it cost, and — the part that matters
 most — what it does not establish.
 
+Its figures are unchanged since it was written. What changed is the part below the tables: the
+diagnosis of #172, the session-storage fix of #173, the fact that its archives hold no shell
+capture, the later Vibe series that did learn (and the delivery it verified outside the series),
+what the −19.4 % does and does not cover, and what a future effect measurement would need.
+
 > **This is not a qualification and not a benchmark score.** The run is
 > `--development` (#157): every row carries `qualification=development` and stays out of the
 > official aggregate. The grading table is the **derived** profile of ADR-0007, so a resolve
@@ -95,6 +100,137 @@ large enough to swallow any effect of this size:
 When the transport is fixed and a window does produce facts, the same page has to be rewritten:
 **this run measures the lane, not the mechanism**.
 
+## What was diagnosed afterwards: two defects, not a narrow window (#172, #173)
+
+The paragraph above ended on a hypothesis — that a window producing facts was what this run was
+waiting for. The re-run of the same ten tasks, seed 0, with `TE_VIBE_HOST_BIN` set, refuted it: the
+proposer DOES run (`last_propose` 4 then 9, `opt_tokens` 12 971, no `proposer_failure` on any row),
+`knowledge_injected_chars` is still 0 on all ten, and `facts`/`extractors` are 0. Two separate
+defects were behind that, and neither of them is the size of a window.
+
+**The fold digested the session STORE, not the session (#172 defect 1, fixed by #173).** The stage
+attests the store — a task container mints the session id and writes it only at the end — and
+resolves it to the single session inside for validation, then absorbed the store itself.
+`trace.vibe.messages` looked for `CURRENT` at the store, one level above the directory that holds
+it, raised `FileNotFoundError`; `records` fails closed and returned `[]`; `session_unit` returned
+`None` for want of a prompt; `Digest.absorb(None)` did nothing and said nothing. The fingerprint on
+the finished run is `digest: {"sessions": []}` **after ten sessions**, and the proposer was handed
+an empty manual (`Counts: reads 0, sessions 0`) — so `{"extractors": [], "facts": []}` was the
+correct answer to the question it was actually asked. #173 moved that resolution into
+`tokeneconomizer/trace/vibe.py`, the reader every caller shares: a session directory is read as
+itself, a store as the ONE session inside it, and zero or two sessions are refused rather than
+guessed (#73). On the real store of `django__django-11095`, `records` went from 0 to 82 events,
+prompts from 0 to 1 and replies from 0 to 36.
+
+**This lane never produced the evidence the digest retains (#172 defect 2).** With the path fixed,
+the ten units still carried 0 retained observations: `_vibe_reads` keeps a tool effect only when
+its STRUCTURED result names a `path` and returns `content`, which is what `file_system.read_file`
+does — and this agent reads code with the shell. Instrumenting one finished session:
+`tool calls: [('file_system.bash', 38), ('file_system.edit', 7)]`. `file_system.bash` returns
+`{command, returncode, stdout, stderr}` by design, because a result's rendered TEXT is never
+evidence (a hook may append to a rendering). The answer is not a relaxation of that rule but a proof
+taken at the instant the result is returned: the read-time capture of #190.
+
+So the perimeter is now stated rather than assumed: on THIS run the only reader that could have
+attested a read was `_vibe_reads` (`file_system.read_file`), no capture existed in the binary that
+produced it, and the symbolic proofs it generated are therefore **none**. What that reader and the
+fold do with a symbol is measured off-line on the same archives — see
+[`docs/benchmark/readtime-captures-190/README.md`](readtime-captures-190/README.md) and the
+qualified signal in [ADR 0004](../adr/0004-qualified-knowledge-signal.md).
+
+**No shell capture exists in these archives.** The thirty-six Vibe sessions this run's corpus holds
+were recorded before that capture existed, so they carry none, and the fold names the absence
+(`capture-missing`) instead of going to look for the text in a tree that has moved since. A replay
+of the archives therefore cannot show what a capture would have proved, and the #190 page publishes
+what the hook WOULD have captured on them as an INDICATION — 28 windows and 156 declarations as
+recorded, 31 and 169 with `/testbed` read as the archived tree — under the two limits that decide
+those figures: the archived tree is the END state of the attempt, and these sessions ran in a
+container whose checkout was `/testbed`. It publishes no before/after delta for the same reason, and
+nothing here re-measures it.
+
+## The later Vibe series, and the delivery it verified (#138)
+
+A series run AFTER this one — the same ten Django tasks and seed, `knowledge-only`, agent Vibe,
+with the read-time capture in place — did learn, and its numbers are its own, not a correction of
+the table above: **9 of 10 resolved, identical to this run**, 60 917 proposer tokens over two real
+ticks (tasks `10914` and `11095`), and **6 Knowledge admitted**. The isolated task it ran first
+yielded one retained symbolic unit: `MigrationExecutor.should_skip_detecting_model`, window 299–312
+of `django/db/migrations/executor.py`, proof `kind: symbol`, ref
+`django__django-7530#attempt1/0.0`.
+
+Its delivery is the case this page has to be careful about. `knowledge_injected_chars` is 0 on all
+ten of its rows, and that is not a delivery failure: no LATER task in the series names the file the
+six cards are about (all six are about `tests/queries/test_qs_combinators.py`, which is a finding
+about the proposer's quality — #122 — and not about delivery). The delivery that WAS verified —
+**958 characters, 4 cards**, on a real tool call naming
+`tests/queries/test_qs_combinators.py` — was made on the state the series actually learned, **outside
+the ten-task series**. A reader must not add it to a per-task row, and must not read this later
+series as a measurement of effect either: same 9/10, zero delivered characters inside the series,
+and one task's variance is larger than any effect (see the two bullets above).
+
+## The hand-written delivery attempt, and what it does and does not establish
+
+Two different things get read as "delivery was verified", and neither is a measurement of effect.
+
+1. The **matcher probe** quoted above, in *Why the −19.4 % is not a saving*: the real command this
+   run issued finds no mention with no Knowledge and exactly one the moment a card covers
+   `django/core/validators.py`. That shows the seam reads the TEXT of a shell call — it says nothing
+   about a card existing, because nothing had been learned.
+2. **#190's second half** — one capture whose inputs are real, taken on a checkout:
+   `sed -n '62,73p' docs/assets/results_overview.py`, the declaration `rounded_bar` at lines 62–73
+   (proof `480e9e2b2883`), one catalogue entry of 736 characters, `admitted` on `symbol`, and **221
+   characters** delivered after a mention of the symbol. The candidate that cites it is
+   HAND-WRITTEN: no model wrote it, and the file, the command and the printed text are a real
+   checkout's while the sessions are not this run's. What it establishes is the shape end to end —
+   capture, fold, admission on a symbol, delivery after a mention, with no model call — and nothing
+   about what a proposer would write, how much of it would be useful, or what it would save.
+
+## What a future effect measurement of a learned and delivered Knowledge needs
+
+#159 keeps its own qualification criteria and #133 its own measurement protocol; nothing here
+shortens either. What this run and its successors make checkable is the evidence CHAIN, so a future
+measurement has to observe, per task, in this order:
+
+1. **a capture** — `knowledge.capture.state` is `observed` on the task row (#174). Any other state
+   (`capture-absent`, `capture-refused`, `capture-lost`, `not-in-digest`, `no-eligible-read`,
+   `host-read`, `n/a`) names why the chain stops there and is a reason to fix the lane, never a
+   zero to average.
+2. **a symbolic proof** — `knowledge.capture.symbols` is non-empty and the observation's proof is a
+   declaration's (`kind: symbol`), not a file's.
+3. **an admission citing that unit** — `knowledge.ledger.per_task.admitted` and
+   `knowledge.ledger.per_task.refusals`, by the product's own reason; a refusal here is a different
+   finding from nothing captured.
+4. **retention** — `knowledge.capture.digest.retained` > 0, so the unit reached the digest at all
+   (the per-session budget is 16 000 characters and a session that retains nothing can prove
+   nothing).
+5. **a delivery after a mention** — `knowledge.ledger.per_task.cards` and `injected_tokens`, read
+   apart from the four above. It needs a LATER call in the series that names the covered file or
+   symbol: this run had none, and the next series had six admitted cards whose file no later task
+   named. A series of ten tasks may simply have no mention, and that is not an effect of zero.
+6. **the version the card was read on** — a read-time proof verifies against the bytes the read
+   returned, so the trees have to be kept (`TE_KEEP_WORKSPACES=1`) and `stale-proof` counts read as
+   what they are.
+7. **a comparison that can see an effect** — both arms, more than one seed, and enough tasks that
+   one agent's trajectory variance (±58.7 %/−81.5 % per task above) cannot stand in for it; the
+   frozen-stock comparison of #120 is that design, and only then does #133 measure cost and value.
+
+## What a reader no longer has to assume
+
+Before #173 and #174, a row saying `knowledge_injected_chars: 0` had to be read on faith. It could
+be a task that read nothing in a shape Knowledge keeps, a capture the wiring never took, a capture
+that was refused, an observation its session's budget dropped, a cycle that admitted nothing, or a
+delivery that found no mention — and the section above had to be reconstructed by hand from
+symptoms (the proposer's tick against `opt_tokens`, an empty `digest.sessions`, the tool names
+inside one session). Each of those is now its own field, and the task row names the case:
+`knowledge.capture` with its `state`, `observations`, `whole`/`assembled`/`fragments`, `symbols`,
+`refused`, `hook_refusals`, `digest` and the `limits` of its counters; `knowledge.skipped` for a
+task the series could not learn from, with the reason; the fold's own `recovered` record; and
+`knowledge.proposer_failure`, so a tick whose side call died never reads as a mechanism with nothing
+to say. Capture and fold stay apart from admission (`knowledge.ledger`) and from delivery
+(`cards_injected`), which is what makes the four-way question answerable at all. A reader no longer
+has to assume WHY a task delivered nothing — and does not have to assume that −19.4 % is a saving,
+which it is not.
+
 ## What this is
 
 A real, paid, end-to-end run of the lane: the official image, the real CLI, a native export
@@ -135,3 +271,13 @@ The images are pulled once per instance (~4.4 GB each, ~6 GB in total here: inst
 their base layers per Django version). The driver resumes by skipping tasks that already have
 a row, so a killed pass is continued rather than repeated — provided its state file was not
 overwritten by a pass that never reached the daemon.
+
+## Run outputs
+
+This page adds no run output to the repository: no transcript, no row, no stream, and no table
+derived from one. The repository keeps those out of git (`.gitignore`), and the exception list is
+exhaustive — the paper's headline results in `README.md`, the two `docs/benchmark/` packages that
+carry their own streams with the reason beside each `!` line, and the one committed
+`qualification-159` pair. Everything quoted above is either a figure already on this page, an
+attested counter of the issues it cites, or a figure the
+[#190 page](readtime-captures-190/README.md) publishes with its own provenance and limits.
