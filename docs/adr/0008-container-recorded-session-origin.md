@@ -3,7 +3,7 @@
 Status: accepted, 12 December 2026. See [issue #166](https://github.com/maurice30120/TokenEconomizer/issues/166)
 and [ADR-0005](0005-attested-benchmark-workspaces.md).
 
-The Knowledge fold learns from the recording the agent wrote itself, and refuses a
+The Code Memory fold learns from the recording the agent wrote itself, and refuses a
 reconstruction of it: `_validate_vibe_transcript` re-reads the native session directory,
 checks that the attempt's tree is still there, and checks that the session's
 `meta.json.origin_directory` is the tree the attempt ran in. That rule is right for a lane

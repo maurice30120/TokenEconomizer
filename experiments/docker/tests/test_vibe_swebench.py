@@ -117,7 +117,7 @@ def one_task_result(qualify_instance, graded_runner, docker_bin, image):
     run_dir = os.path.join(root, f"qualify-{os.getpid()}")
     os.makedirs(run_dir, exist_ok=True)
     task = _task(qualify_instance)
-    row, path = graded_runner.run_task(task, arm="knowledge-only", injected="",
+    row, path = graded_runner.run_task(task, arm="code-memory-only", injected="",
                                        exclude_tools=(), run_dir_path=run_dir,
                                        max_turns=20)
     # The driver persists the row; so does this one, so the attestation outlives the process.

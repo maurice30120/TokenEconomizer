@@ -1,4 +1,4 @@
-# Débrief — les refus de Knowledge sur les seeds 1 et 2, et la qualité des cartes
+# Débrief — les refus de Code Memory sur les seeds 1 et 2, et la qualité des cartes
 
 Établi le 2026-12-08. Base `integration/96-vibe-stabilization` @ `52733a9`.
 Modèle `deepseek-v4-1-flash-1017`. Corpus
@@ -219,12 +219,12 @@ suivante.
 R=~/Documents/POC/CodeTOUR+Economiser/TokenEconomizer
 
 # contrôle gratuit : la seed 0 a gardé son journal, le rejeu doit reproduire ses 9 refus
-python "$R/experiments/scripts/diagnose_knowledge_refusals.py" \
+python "$R/experiments/scripts/diagnose_code_memory_refusals.py" \
   --series ~/te_data/results/vibe_webbench_deepseekv41flash1017/knowledge-only/expressjs_s0 \
   --calls ~/te_data/results/logs/optimizer_calls.jsonl --out /tmp/s0
 
 # un rejeu payant, 0,0576 USD pour les deux seeds
-python "$R/experiments/scripts/diagnose_knowledge_refusals.py" \
+python "$R/experiments/scripts/diagnose_code_memory_refusals.py" \
   --series ~/te_data/results/vibe_webbench_deepseekv41flash1017/knowledge-only/expressjs_s1 \
   --live --out /tmp/refusals-s1
 

@@ -2,7 +2,7 @@
 
 This page documents the **first paid run** of the historical SWE-Bench lane on Vibe
 (`experiments/te_harness/vibe_swebench.py`, #166): ten consecutive Django tasks, seed 0,
-`baseline` and `knowledge-only`, one conversation per task, twenty conversations in
+`baseline` and `code-memory-only`, one conversation per task, twenty conversations in
 total. It states what ran, what it measured, what it cost, and — the part that matters
 most — what it does not establish.
 
@@ -27,9 +27,9 @@ most — what it does not establish.
 ## What it measured
 
 Ten comparable pairs, one conversation per task per arm. `injected` is the number of
-characters the Knowledge relay delivered into the agent's context.
+characters the Code Memory relay delivered into the agent's context.
 
-| task | baseline tokens | knowledge tokens | Δ | baseline $ | knowledge $ | injected |
+| task | baseline tokens | code-memory tokens | Δ | baseline $ | code-memory $ | injected |
 |---|---:|---:|---:|---:|---:|---:|
 | `django__django-7530` | 553 128 | 607 603 | +9.8 % | 0.0233 | 0.0243 | 0 |
 | `django__django-10097` | 888 510 | 797 334 | −10.3 % | 0.0285 | 0.0319 | 0 |
@@ -52,7 +52,7 @@ Spent on the whole exercise, including the passes Docker killed and the cells re
 
 ## Why the −19.4 % is not a saving
 
-The Knowledge arm delivered **nothing**: `knowledge_injected_chars` is 0 on all ten tasks,
+The Code Memory arm delivered **nothing**: `code_memory_injected_chars` is 0 on all ten tasks,
 the series' state ends with `facts: {}`, `extractors: {}`, `opt_tokens: 0.0` and
 `last_propose: 10`. The arm ran as a baseline with the relay attached.
 
@@ -68,16 +68,16 @@ zsh: exec format error
 ```
 
 One binary cannot serve both sides. It is now resolved apart (`TE_VIBE_HOST_BIN`, else the host
-install), and a tick whose call dies records *why* on the row (`knowledge.proposer_failure`)
+install), and a tick whose call dies records *why* on the row (`code_memory.proposer_failure`)
 instead of reading as a mechanism with nothing to say.
 
 The delivery seam itself was never the problem: it works off the call's TEXT, whatever the
 tool. On the real command this run issued (`cat django/core/validators.py | sed -n '1,120p'`),
-the matcher finds no mention with no Knowledge, and exactly one the moment a card covers that
+the matcher finds no mention with no Code Memory, and exactly one the moment a card covers that
 file:
 
 ```console
-no Knowledge                    -> 0 mentions
+no Code Memory                 -> 0 mentions
 a card covering validators.py   -> 1 mention ('validators.py', 'django/core/validators.py', 2, 'file')
 ```
 
@@ -89,7 +89,7 @@ large enough to swallow any effect of this size:
 
 - across arms, per task, from **−81.5 %** to **+58.7 %**;
 - within one arm on one task, across two runs of the same conversation budget:
-  `django__django-7530` in `knowledge-only` took **1 207 509 tokens / 39 turns** on the first
+  `django__django-7530` in `code-memory-only` took **1 207 509 tokens / 39 turns** on the first
   pass and **607 603 tokens / 23 turns** on the second, with nothing delivered in either.
 
 When the transport is fixed and a window does produce facts, the same page has to be rewritten:
@@ -101,7 +101,7 @@ A real, paid, end-to-end run of the lane: the official image, the real CLI, a na
 per conversation, the answer-key guard, the official grader, and twenty conversations for
 under a dollar. It is the evidence the matrix row was waiting for, and it found two defects
 the offline tests could not (`#168`: the project env's `-e` flags reaching the CLI's argv, and
-the Knowledge fold refusing a container-recorded session origin, ADR-0008).
+the Code Memory fold refusing a container-recorded session origin, ADR-0008).
 
 ## What this is not
 
@@ -124,7 +124,7 @@ env PYTHONPATH=experiments:. \
   TE_SWEBENCH_REPO=<site-packages of swebench 3.0.0> \
   TE_SWEBENCH_MAX_CPUS=8 \
   .venv/bin/python -m te_harness.four_arm_qualification \
-  --repo django/django --tasks 10 --seed 0 --arm baseline --arm knowledge-only \
+  --repo django/django --tasks 10 --seed 0 --arm baseline --arm code-memory-only \
   --cycles 1 --development --agent vibe --runner te_harness.vibe_swebench:make_runner \
   --model deepseek-v4-1-flash-1017 \
   --state-root <state> --results-root <results> \

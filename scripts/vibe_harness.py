@@ -18,11 +18,11 @@ model, telemetry and update checks off. It then verifies, in order:
                          and a fifth session receives it in its first request, charged as
                          optimizer overhead; a control run with the switch off makes no side
                          call and learns nothing
-  knowledge (#88)        a session's observed read (the read tool's own structured result)
-                         becomes a Knowledge grounded by the same proposer hookup, and a
-                         later session whose tool call names the Knowledge signal gets the
-                         full Relevant Knowledge in the request that follows post_tool
-  knowledge compaction   the verified limit: a compacted turn drops the delivered card and
+  Code Memory (#88)      a session's observed read (the read tool's own structured result)
+                         becomes a Code Memory entry grounded by the same proposer hookup, and
+                         a later session whose tool call names the Code Memory Signal gets
+                         the full Relevant Code Memory in the request that follows post_tool
+  Code Memory compaction the verified limit: a compacted turn drops the delivered card and
                          Vibe tells no hook, so it is not re-given in that session; a fresh
                          session gets it again
 

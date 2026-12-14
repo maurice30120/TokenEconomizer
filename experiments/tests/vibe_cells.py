@@ -93,7 +93,7 @@ def _export(attempt_dir, name, usage):
     return export
 
 
-def _row(attempt_dir, instance, usage, *, arm, knowledge=None, **extra):
+def _row(attempt_dir, instance, usage, *, arm, code_memory=None, **extra):
     """A `row.json` priced from its own tariff, as the runner writes it."""
     fresh = usage["input_tokens"] - usage["cached_input_tokens"]
     row = {
@@ -116,8 +116,8 @@ def _row(attempt_dir, instance, usage, *, arm, knowledge=None, **extra):
                               "source": "https://docs.mistral.ai/inference/pricing",
                               "verified_on": "2026-12-06"},
     }
-    if knowledge is not None:
-        row["knowledge_attempts"] = knowledge
+    if code_memory is not None:
+        row["code_memory_attempts"] = code_memory
     row.update(extra)
     return row
 
@@ -135,7 +135,7 @@ def _sum_usages(usages):
                   sum(u["_steps"] for u in usages))
 
 
-def _write_attempt(tree, arm, stamp, slot, instance, usages, knowledge=False,
+def _write_attempt(tree, arm, stamp, slot, instance, usages, code_memory=False,
                    root_present=False, **extra):
     """One attempt directory: its row, one export per model attempt, its transcripts."""
     attempt = _attempt_dir(tree, arm, stamp, slot, instance)
@@ -146,7 +146,7 @@ def _write_attempt(tree, arm, stamp, slot, instance, usages, knowledge=False,
         export = _export(attempt, f"vibe-export-{'abcd' if n == 0 else 'efgh'}", usage)
         observed = observed or (export / "session")
     attested = None
-    if knowledge:
+    if code_memory:
         root = attempt / "ws-attempt1"
         if root_present:
             root.mkdir(parents=True, exist_ok=True)
@@ -158,15 +158,15 @@ def _write_attempt(tree, arm, stamp, slot, instance, usages, knowledge=False,
                                   "root": str(root),
                                   "transcript": "transcript-attempt1.jsonl",
                                   "captures": False}]}
-        extra.setdefault("knowledge_workspace", str(root))
-        extra.setdefault("knowledge_config", {"enabled": True, "max_cards": 4,
+        extra.setdefault("code_memory_workspace", str(root))
+        extra.setdefault("code_memory_config", {"enabled": True, "max_cards": 4,
                                               "max_tokens": 300, "propose_every": 1})
-        extra.setdefault("knowledge_channel_installed", True)
-        extra.setdefault("knowledge_after_tool_calls", 3)
-        extra.setdefault("knowledge_injected_chars", 0)
+        extra.setdefault("code_memory_channel_installed", True)
+        extra.setdefault("code_memory_after_tool_calls", 3)
+        extra.setdefault("code_memory_injected_chars", 0)
         if observed is not None:
-            extra.setdefault("knowledge_observed_transcript", str(observed))
-    row = _row(attempt, instance, _sum_usages(usages), arm=arm, knowledge=attested,
+            extra.setdefault("code_memory_observed_transcript", str(observed))
+    row = _row(attempt, instance, _sum_usages(usages), arm=arm, code_memory=attested,
                **extra)
     (attempt / "row.json").write_text(json.dumps(row), encoding="utf-8")
     return attempt
@@ -199,8 +199,8 @@ def _stream(tree, arm, entries):
     return path
 
 
-def _knowledge(totals):
-    """A stream line's `knowledge` block, with a per-task ledger that adds to the total."""
+def _code_memory(totals):
+    """A stream line's `code_memory` block, with a per-task ledger that adds to the total."""
     return {"series": "calculator--c71ee411", "host": "vibe", "facts": 0,
             "injectable": 0, "stale_facts": 0, "after_tool_calls": 3,
             "cards_injected": 0, "proposer_tokens": 0.0,
@@ -230,7 +230,7 @@ def _envelope(tree, *, campaign, stop=None, optimizer_tasks=()):
     with open(envelope / "logs" / "optimizer_calls.jsonl", "w", encoding="utf-8") as fh:
         for name in optimizer_tasks:
             fh.write(json.dumps({
-                "instance_id": name, "arm": "knowledge-only", "model": MODEL,
+                "instance_id": name, "arm": "code-memory-only", "model": MODEL,
                 "kind": None, "response_chars": 31,
                 "response": '{"extractors": [], "facts": []}',
                 "usage": {"api_cost_estimate": {"usd": 0.0003}}}) + "\n")
@@ -242,9 +242,9 @@ def december_cell(tmp_path, name="vibe_webbench"):
 
     * baseline task-1 -- two exports, no per-attempt attestation;
     * baseline task-2 -- UNREACHED: the stream stopped, nothing ever ran;
-    * knowledge-only task-1 -- attested, trace and transcript present, root released;
-    * knowledge-only task-2 -- attested, root still on disk: fully attached;
-    * knowledge-only task-3 -- attested but no export at all: trace absent.
+    * code-memory-only task-1 -- attested, trace and transcript present, root released;
+    * code-memory-only task-2 -- attested, root still on disk: fully attached;
+    * code-memory-only task-3 -- attested but no export at all: trace absent.
     """
     tree = Path(tmp_path) / name
     usage = _usage(100, 1000, 200, 2)
@@ -252,22 +252,22 @@ def december_cell(tmp_path, name="vibe_webbench"):
     _write_attempt(tree, "baseline", "20261206T010000Z", 1, "task-1",
                    [usage, _usage(50, 500, 100, 1)])
     _unreached(tree, "baseline", "20261206T020000Z", 2, "task-2")
-    _write_attempt(tree, "knowledge-only", "20261206T010000Z", 1, "task-1", [usage],
-                   knowledge=True, root_present=False)
-    _write_attempt(tree, "knowledge-only", "20261206T020000Z", 2, "task-2", [usage],
-                   knowledge=True, root_present=True)
-    _write_attempt(tree, "knowledge-only", "20261206T030000Z", 3, "task-3", [],
-                   knowledge=True, root_present=False)
+    _write_attempt(tree, "code-memory-only", "20261206T010000Z", 1, "task-1", [usage],
+                   code_memory=True, root_present=False)
+    _write_attempt(tree, "code-memory-only", "20261206T020000Z", 2, "task-2", [usage],
+                   code_memory=True, root_present=True)
+    _write_attempt(tree, "code-memory-only", "20261206T030000Z", 3, "task-3", [],
+                   code_memory=True, root_present=False)
     totals = {"proposals": 0, "admitted": 0, "refusals": {}, "cards": 0,
               "injected_tokens": 0, "proposer_tokens": 0.0}
     _stream(tree, "baseline", [
         {"instance": "task-1", "resolved": True, "tokens_total": 1300},
         {"instance": "task-2", "resolved": False, "tokens_total": 0}])
-    _stream(tree, "knowledge-only", [
+    _stream(tree, "code-memory-only", [
         {"instance": task, "resolved": True, "tokens_total": 1300,
-         "knowledge": _knowledge(totals)}
+         "code_memory": _code_memory(totals)}
         for task in ("task-1", "task-2", "task-3")])
-    state = (Path(tree) / "knowledge-only" / "calculator_s0" / "knowledge_state")
+    state = (Path(tree) / "code-memory-only" / "calculator_s0" / "code_memory_state")
     state.mkdir(parents=True, exist_ok=True)
     (state / "calculator--c71ee411.json").write_text(json.dumps({
         "repo": "calculator--c71ee411", "now": 3, "last_propose": 0, "opt_tokens": 0.0,
@@ -275,7 +275,7 @@ def december_cell(tmp_path, name="vibe_webbench"):
         "digest": {"sessions": []}}), encoding="utf-8")
     _envelope(tree,
               campaign={"project": "calculator", "tasks_per_arm": 21,
-                        "arms": ["baseline", "knowledge-only"], "seed": 0},
+                        "arms": ["baseline", "code-memory-only"], "seed": 0},
               stop={"baseline": REPLAY_STOP},
               optimizer_tasks=("task-1", "task-2", "task-3"))
     return tree
@@ -292,17 +292,17 @@ def diagnostic_cell(tmp_path, name="vibe_webbench"):
     usage = _usage(100, 1000, 200, 2)
     _write_attempt(tree, "baseline", "20261206T050000Z", 1, "task-1", [usage])
     _unreached(tree, "baseline", "20261206T050100Z", 2, "task-2")
-    _write_attempt(tree, "knowledge-only", "20261206T050000Z", 1, "task-1", [usage])
-    _unreached(tree, "knowledge-only", "20261206T050100Z", 2, "task-2")
+    _write_attempt(tree, "code-memory-only", "20261206T050000Z", 1, "task-1", [usage])
+    _unreached(tree, "code-memory-only", "20261206T050100Z", 2, "task-2")
     _stream(tree, "baseline", [{"instance": "task-1", "resolved": True,
                                 "tokens_total": 1300}])
-    _stream(tree, "knowledge-only", [
+    _stream(tree, "code-memory-only", [
         {"instance": "task-1", "resolved": True, "tokens_total": 1300,
-         "knowledge": _knowledge({"proposals": 0, "admitted": 0, "refusals": {},
+         "code_memory": _code_memory({"proposals": 0, "admitted": 0, "refusals": {},
                                         "cards": 0, "injected_tokens": 0,
                                         "proposer_tokens": 0.0})}])
     _envelope(tree,
               campaign=None,
-              stop={"baseline": DIAGNOSTIC_STOP, "knowledge-only": DIAGNOSTIC_STOP},
+              stop={"baseline": DIAGNOSTIC_STOP, "code-memory-only": DIAGNOSTIC_STOP},
               optimizer_tasks=("task-2",))
     return tree

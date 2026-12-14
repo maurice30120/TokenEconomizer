@@ -2,8 +2,8 @@
 
 It runs the mechanisms' own classes over the finished session: `PrefixStage` learns and renders
 the micro-skills (the LLM-free facts, plus the paid proposer when allowed), and `ToolingStage`
-accrues tool pruning's used-tool and unused-streak evidence. Knowledge's own fold step lives in
-the Knowledge package (`tokeneconomizer.knowledge.fold`); this file keeps only its call site,
+accrues tool pruning's used-tool and unused-streak evidence. Code Memory's own fold step lives in
+the Code Memory package (`tokeneconomizer.code_memory.fold`); this file keeps only its call site,
 the execution order, the locks and the ledger rows.
 A session is one "task" of the repository's stream for both, the unit they were built around.
 
@@ -44,7 +44,7 @@ STALE_S = 600          # an unfolded session whose transcript is quiet this long
 FOLD_LOCK_WAIT_S = sidecall.TIMEOUT_S + 60
 
 # The mechanisms lock serializes the mechanisms' own state, which a live hook also writes
-# (`knowledge` injection, `te knowledge forget`, a pending deny list). Its holders are short, so
+# (`code-memory` injection, `te code-memory forget`, a pending deny list). Its holders are short, so
 # a fold waits the default `Store.locked` timeout for it -- and a fold that still cannot take it
 # writes nothing and leaves the session pending (see `fold_locked`).
 MECHANISMS_LOCK_WAIT_S = 10.0
@@ -84,7 +84,7 @@ def _microskills_config(ctx, profile):
 def _proposer_runner(ctx):
     """The paid proposer's runner for this fold: the host's CLI unless it is not signed in
     (`sidecall.paused`), when the local fallback answers. The micro-skills fold and the
-    Knowledge fold build the same runner (the latter receives it: Knowledge must not import
+    Code Memory fold build the same runner (the latter receives it: Code Memory must not import
     the plugin runtime)."""
     return (sidecall.runner_for(ctx.host.name, ctx.config, role="proposer")
             if not sidecall.paused(ctx.host.name, ctx.root)
@@ -92,15 +92,15 @@ def _proposer_runner(ctx):
 
 
 def read_scope(ctx):
-    """The roots this session's reads may be attributed to, as Knowledge's `Scope`: its own
+    """The roots this session's reads may be attributed to, as Code Memory's `Scope`: its own
     checkout, plus the other live checkouts of the same logical repository
     (`repos.read_roots`).
 
     They are what lets a session learn from a read of another worktree, proved against the root
-    the read was really made in (#80). Knowledge is imported here, inside the function, because
-    a Knowledge-off install loads none of the package: this module is one of the three connectors
+    the read was really made in (#80). Code Memory is imported here, inside the function, because
+    an install with Code Memory off loads none of the package: this module is one of the three connectors
     the native runtime is allowed to reach it through (`tests/test_plugin_package.py`)."""
-    from ..knowledge.provenance import Scope
+    from ..code_memory.provenance import Scope
     return Scope(*repos.read_roots(ctx))
 
 
@@ -591,30 +591,30 @@ def fold_locked(ctx, session_id, transcript_path=None, imported=False, span=None
                 if not got:
                     # Each mechanism below rewrites its state from a read taken under this
                     # lock. Without it the fold would lose whatever a concurrent writer -- a
-                    # live Knowledge injection, `te knowledge forget`, a pending deny list --
+                    # live Code Memory injection, `te code-memory forget`, a pending deny list --
                     # read and committed meanwhile, and would then mark the session folded so
                     # that nothing ever redid it. Leaving it unfolded keeps the session, its
                     # captures and the mechanisms' accounting for the native retry.
                     return None
-                # Knowledge's own fold step and the proposer shared with the native Facts live
-                # in the Knowledge package; this file keeps only the call, the order and the
-                # locking. The import stays behind the activation so a Knowledge-off session
-                # loads none of it, and the whole of it is inside the try: a Knowledge
+                # Code Memory's own fold step and the proposer shared with the native Facts live
+                # in the Code Memory package; this file keeps only the call, the order and the
+                # locking. The import stays behind the activation so a session with Code Memory off
+                # loads none of it, and the whole of it is inside the try: a Code Memory
                 # proposer or fold that cannot even be built leaves the native fold its own.
-                knowledge, shared = None, None
-                if ctx.config.knowledge:
+                code_memory, shared = None, None
+                if ctx.config.code_memory:
                     try:
-                        from tokeneconomizer.knowledge import fold as knowledge_fold
-                        shared = knowledge_fold.shared_for(ctx, imported)
-                        knowledge = knowledge_fold.fold_knowledge(
+                        from tokeneconomizer.code_memory import fold as code_memory_fold
+                        shared = code_memory_fold.shared_for(ctx, imported)
+                        code_memory = code_memory_fold.fold_code_memory(
                             ctx, adapter, transcript, session_id, runner_for=_proposer_runner,
                             imported=imported, trace_path=trace_path, shared=shared,
                             scope=read_scope(ctx))
                     except Exception:
-                        # One malformed knowledge record -- or none at all -- must not prevent
+                        # One malformed code_memory record -- or none at all -- must not prevent
                         # the other mechanisms from folding this session: the native proposer
                         # then runs alone, and tool pruning and the micro-skills carry on.
-                        knowledge = {"error": "knowledge fold failed"}
+                        code_memory = {"error": "code_memory fold failed"}
                         shared = None
                 inj = _fold_microskills(ctx, adapter, run_dir, session_id,
                                         injected=sess.get("injected_ids"), imported=imported,
@@ -624,16 +624,16 @@ def fold_locked(ctx, session_id, transcript_path=None, imported=False, span=None
                     ctx, adapter, run_dir, session_id, transcript=transcript,
                     workdir=workdir, prompts=prompts, imported=imported)
             record["injection"] = inj
-            # A session that folded no Knowledge leaves the row exactly as an install without
-            # Knowledge writes it: no key at all, never a null placeholder.
-            if knowledge is not None:
-                record["knowledge"] = knowledge
-            if not imported and sess.get("knowledge_injected_cards"):
-                # The cards were delivered while Knowledge was on; the fold may run with it
+            # A session that folded no Code Memory leaves the row exactly as an install without
+            # Code Memory writes it: no key at all, never a null placeholder.
+            if code_memory is not None:
+                record["code_memory"] = code_memory
+            if not imported and sess.get("code_memory_injected_cards"):
+                # The cards were delivered while Code Memory was on; the fold may run with it
                 # off, so the key is created only here, for the cards there are to merge.
-                record.setdefault("knowledge", {})["injected_cards"] = sess[
-                    "knowledge_injected_cards"]
-                record["knowledge"]["injected_tokens"] = sess.get("knowledge_injected_tokens", 0)
+                record.setdefault("code_memory", {})["injected_cards"] = sess[
+                    "code_memory_injected_cards"]
+                record["code_memory"]["injected_tokens"] = sess.get("code_memory_injected_tokens", 0)
             record["untool"] = unt
             if unt and unt.get("pending") and not imported:
                 schedule_pending(ctx)
@@ -666,7 +666,7 @@ def fold_locked(ctx, session_id, transcript_path=None, imported=False, span=None
                 ctx.store, ctx.repo.root, ctx.host.name),
             "overhead": {
                 "optimizer_tokens": (((record.get("injection") or {}).get("optimizer_tokens")
-                                     or 0) + ((record.get("knowledge") or {}).get("optimizer_tokens")
+                                     or 0) + ((record.get("code_memory") or {}).get("optimizer_tokens")
                                               or 0)),
                 "spiral_judge_tokens": float(sess.get("judge_tokens", 0) or 0),
                 "spiral_nudge_writer_tokens": float(sess.get("writer_tokens", 0) or 0)}})

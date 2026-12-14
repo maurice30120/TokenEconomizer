@@ -127,7 +127,7 @@ def test_a_role_on_the_emitted_name_reaches_the_tool_it_names():
 
 def test_a_namespaced_stream_counts_commands_and_edits(tmp_path):
     """The regression this guards: a Vibe stream folded to `n_cmds: 0` and no edited file, so
-    the Knowledge arm billed a proposer that grounded nothing."""
+    the Code Memory arm billed a proposer that grounded nothing."""
     set_tool_roles(())
     p = write_claude_transcript(str(tmp_path / "t.jsonl"), [
         ("file_system.bash", {"command": "npm run build"}, "ok"),

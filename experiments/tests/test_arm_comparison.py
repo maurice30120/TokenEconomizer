@@ -32,7 +32,7 @@ def _load(name, path):
 
 CMP = _load("_compare_arms_ticket72", os.path.join(_REPO, "scripts", "compare_arms.py"))
 
-ARMS = ("baseline", "inject-only", "knowledge-only", "knowledge-microskills")
+ARMS = ("baseline", "inject-only", "code-memory-only", "code-memory-microskills")
 
 
 def _row(instance, **kw):
@@ -120,13 +120,13 @@ def test_a_task_invalid_in_one_arm_leaves_the_four_arm_comparison(tmp_path):
         cells[arm] = _cell(tmp_path, arm)
         for i, inst in enumerate(("t0", "t1", "t2")):
             _trial(cells[arm], _row(inst), "20260916T000000Z", i)
-    # t2: never reached by knowledge-only, and an incomplete measurement on
-    # knowledge-microskills (a killed rollout: its tokens are a lower bound).
+    # t2: never reached by code-memory-only, and an incomplete measurement on
+    # code-memory-microskills (a killed rollout: its tokens are a lower bound).
     unreached = _row("t2", resolved=False, resolved_p1=None, resolved_p2=None,
                      webbench_attempts=0, unreached=True, stream_broken=True,
                      tokens_total=0)
-    _trial(cells["knowledge-only"], unreached, "20260916T000010Z", 2)
-    _trial(cells["knowledge-microskills"],
+    _trial(cells["code-memory-only"], unreached, "20260916T000010Z", 2)
+    _trial(cells["code-memory-microskills"],
            _row("t2", usage_incomplete=True, usage_incomplete_reason="killed"), 
            "20260916T000010Z", 2)
 
@@ -134,12 +134,12 @@ def test_a_task_invalid_in_one_arm_leaves_the_four_arm_comparison(tmp_path):
 
     assert result["pairs"] == [("demo", "t0", "0"), ("demo", "t1", "0")]
     reasons = {(e["arm"], e["task"]): e["reason"] for e in result["excluded"]}
-    assert reasons[("knowledge-only", "t2")] == "unreached"
-    assert reasons[("knowledge-microskills", "t2")] == "usage_incomplete"
+    assert reasons[("code-memory-only", "t2")] == "unreached"
+    assert reasons[("code-memory-microskills", "t2")] == "usage_incomplete"
     # every arm still shows its own denominators, so the exclusion is legible
     per = result["per_arm"]
     assert all(per[a]["n_tasks"] == 3 for a in ARMS)
-    assert per["knowledge-only"]["n_valid"] == 2
+    assert per["code-memory-only"]["n_valid"] == 2
     assert per["baseline"]["n_valid"] == 3
     assert all(per[a]["n_paired"] == 2 for a in ARMS)
 
@@ -189,7 +189,7 @@ def test_the_command_line_prints_denominators_exclusions_and_both_cost_bases(tmp
         cells[arm] = _cell(tmp_path, arm)
         _trial(cells[arm], _row("t0"), "20260916T000000Z", 0)
         _trial(cells[arm], _row("t1"), "20260916T000010Z", 1)
-    _trial(cells["knowledge-only"],
+    _trial(cells["code-memory-only"],
            _row("t1", resolved=False, resolved_p1=None, resolved_p2=None,
                 webbench_attempts=0, unreached=True, tokens_total=0),
            "20260916T000020Z", 1)

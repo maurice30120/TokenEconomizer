@@ -16,11 +16,11 @@ host now runs in Docker:
   the Playwright the evaluator shells out to), with the unchecked-out checkout and the session
   directory bind-mounted, and the agent endpoint reached through `host.docker.internal`.
 
-**One learner, and it is the plugin's.** The harness-side Knowledge bridge -- the `AF_UNIX`
-socket, `TE_VIBE_KNOWLEDGE_SOCKET`, and the driver's own `knowledge_after_tool` propose/fold --
+**One learner, and it is the plugin's.** The harness-side Code Memory bridge -- the `AF_UNIX`
+socket, `TE_VIBE_CODE_MEMORY_SOCKET`, and the driver's own `code_memory_after_tool` propose/fold --
 is OFF on this path and asking for it is refused (`require_harness_bridge_off`,
 `WebBenchRefusal.code == "double-learning"`). The plugin's `post_tool` hook, its fold and its
-save are the only learning path in the run; `webbench.py`'s Knowledge hook is never registered,
+save are the only learning path in the run; `webbench.py`'s Code Memory hook is never registered,
 and `Proof` reads the fold and the save back from the plugin's own files.
 
 **What this lane does not do.** It does not qualify a multi-conversation lane. Web-Bench retries
@@ -47,7 +47,7 @@ from .image import require_docker
 from .pins import NativeRefusal, load_pins
 # The plugin's own words for its two proposer prompts: #142's constants, reused rather than
 # restated, so a changed prompt cannot leave this lane reading the old one.
-from .arms import FACT_PROPOSER_MARK, KNOWLEDGE_PROPOSER_MARK
+from .arms import FACT_PROPOSER_MARK, CODE_MEMORY_PROPOSER_MARK
 from .series import Series
 from .series import benchmark_cadence
 from te_harness.guards import net_guard
@@ -60,13 +60,13 @@ from te_harness import webbench as _bench
 __all__ = [
     "LANE", "TICKET", "SCENARIO", "TASKS", "PROOF_TASKS", "PROOF_BASIS", "SCRIPT", "SCRIPT_ENV",
     "CHECKOUT_ENV", "RETRY_ENV", "SOCKET_ENV", "EVAL_IMAGE", "EVAL_SCRIPT", "HOST_ALIAS",
-    "QUALIFIED_CONVERSATIONS", "KNOWLEDGE_HEADER", "DELIVERY_HEADER",
+    "QUALIFIED_CONVERSATIONS", "CODE_MEMORY_HEADER", "DELIVERY_HEADER",
     "WebBenchRefusal", "Proof", "DockerEvalSession",
     "conversations_per_task", "multi_conversation", "require_campaign",
     "require_harness_bridge_off", "versions_of_run", "repo_remote",
     "eval_image", "require_eval_image", "build_eval_image", "evaluator_checkout",
     "require_docker", "install_guard", "probe_guard", "guard_command", "GUARD_PROBE", "main",
-    "FIXTURE", "FACT_PROPOSER_MARK", "KNOWLEDGE_PROPOSER_MARK", "CADENCE",
+    "FIXTURE", "FACT_PROPOSER_MARK", "CODE_MEMORY_PROPOSER_MARK", "CADENCE",
 ]
 
 TICKET = 146
@@ -97,8 +97,8 @@ CHECKOUT_ENV = "TE_WEBBENCH_REPO"
 RETRY_ENV = "TE_WEBBENCH_RETRY"
 RETRY_DEFAULT = 2
 
-# The harness-side Knowledge bridge, off on this path (design D6). Its presence is a refusal.
-SOCKET_ENV = "TE_VIBE_KNOWLEDGE_SOCKET"
+# The harness-side Code Memory bridge, off on this path (design D6). Its presence is a refusal.
+SOCKET_ENV = "TE_VIBE_CODE_MEMORY_SOCKET"
 
 # The official evaluator, in a container.
 EVAL_IMAGE = "tokeneconomizer-webbench-eval"
@@ -107,8 +107,8 @@ EVAL_DIR = os.path.join("apps", "eval")
 HOST_ALIAS = "host.docker.internal"
 
 # The delivery this lane reads back, in the plugin's own words (#142's constants).
-KNOWLEDGE_HEADER = "# Knowledge from earlier sessions"
-DELIVERY_HEADER = KNOWLEDGE_HEADER
+CODE_MEMORY_HEADER = "# Code Memory from earlier sessions"
+DELIVERY_HEADER = CODE_MEMORY_HEADER
 
 # One conversation per task is what this smoke runs, and what it qualifies. A campaign over a
 # lane that retries its tasks is refused until a distinct qualification says otherwise.
@@ -203,10 +203,10 @@ def _qualification_document(qualification):
 
 # -- one learner: the harness bridge is refused, not quietly skipped ----------------------
 def require_harness_bridge_off(after_tool=None, env=None):
-    """Refuse the harness-side Knowledge bridge on the native path (design D6).
+    """Refuse the harness-side Code Memory bridge on the native path (design D6).
 
-    The plugin is the learner here. A `knowledge_after_tool` callback, or a
-    `TE_VIBE_KNOWLEDGE_SOCKET` in the environment, would run a SECOND fold and a second
+    The plugin is the learner here. A `code_memory_after_tool` callback, or a
+    `TE_VIBE_CODE_MEMORY_SOCKET` in the environment, would run a SECOND fold and a second
     proposer against the same session -- two cadence advances on one conversation -- so the
     pair is refused by name rather than dominated by the plugin.
     """
@@ -216,13 +216,13 @@ def require_harness_bridge_off(after_tool=None, env=None):
         return True
     what = []
     if after_tool is not None:
-        what.append("a `knowledge_after_tool` callback (the driver's own propose/fold)")
+        what.append("a `code_memory_after_tool` callback (the driver's own propose/fold)")
     if socket:
-        what.append(f"{SOCKET_ENV}={socket} (the Knowledge socket)")
+        what.append(f"{SOCKET_ENV}={socket} (the Code Memory socket)")
     raise WebBenchRefusal(
         f"double-learning: this lane refuses {', '.join(what)}. The native plugin learns "
         f"inside its own container -- its post_tool hook, its fold, its save -- and a second "
-        f"Knowledge path beside it would fold one conversation twice. Run a "
+        f"Code Memory path beside it would fold one conversation twice. Run a "
         f"single-conversation native lane instead of asking for both.",
         code="double-learning")
 
@@ -260,7 +260,7 @@ def versions_of_run(docker_fn, image, plugin_dir, pins):
 # The harness's own guard, registered inside the agent container: its scripts travel with the
 # mounted `$VIBE_HOME` (the directory is not otherwise in the image) and `hooks.toml` names the
 # same file by the CONTAINER path, so the hook the CLI runs is the hook the host can read.
-GUARD_SCRIPTS = ("vibe_hook.py", "net_guard.py", "knowledge_hook.py")
+GUARD_SCRIPTS = ("vibe_hook.py", "net_guard.py", "code_memory_hook.py")
 GUARD_PROBE = "echo https://github.com/probe"
 
 
@@ -271,8 +271,8 @@ def guard_command(pins):
 def install_guard(vibe_dir, pins, source=None):
     """Write the container's `hooks.toml` with `pre_tool` ONLY, and prove the hook refuses.
 
-    `post_tool` is deliberately absent: that entry is the harness Knowledge relay, and this
-    lane has one learner (design D6). Its presence, or a `TE_VIBE_KNOWLEDGE_SOCKET` spelled in
+    `post_tool` is deliberately absent: that entry is the harness Code Memory relay, and this
+    lane has one learner (design D6). Its presence, or a `TE_VIBE_CODE_MEMORY_SOCKET` spelled in
     the file, is a refusal rather than something to comment out.
     """
     target = os.path.join(vibe_dir, "hooks")
@@ -475,7 +475,7 @@ class Proof:
                 "has -- a fabricated one would key the state to a repository that does not "
                 "exist", code="no-checkout")
         series = Series.launch(root, workload=SCENARIO, agent=agent, model=model,
-                               arm="knowledge-only", seed=seed, repo_remote=remote,
+                               arm="code-memory-only", seed=seed, repo_remote=remote,
                                checkout=checkout, pins=pins, log=log)
         return cls(series, tasks=tasks, script=script)
 
@@ -508,13 +508,13 @@ class Proof:
         return self
 
     def settings(self):
-        """What the container is told: Knowledge on, and where its guard logs its refusals.
+        """What the container is told: Code Memory on, and where its guard logs its refusals.
 
         The guard log is written inside the mounted `$VIBE_HOME`, so the line it appends in
         the container is the line the host counts -- that is what makes "the hook fired" a
         reading rather than a claim.
         """
-        return {"TE_KNOWLEDGE": "on",
+        return {"TE_CODE_MEMORY": "on",
                 net_guard.LOG_ENV: os.path.join(self.pins.vibe_home, "net_guard_blocks.jsonl")}
 
     def guard_log(self):
@@ -609,7 +609,7 @@ class Proof:
         """A second Series beside this one shares nothing: fresh identity, empty state."""
         other = Series.launch(root or self.results_root or self.series.results_root,
                               workload=SCENARIO, agent="vibe", model="fake",
-                              arm="knowledge-only", seed=(self.series.identity.seed + 1),
+                              arm="code-memory-only", seed=(self.series.identity.seed + 1),
                               repo_remote=remote or self.series.repo_remote,
                               pins=self.pins, log=lambda *_a, **_k: None)
         return {"series": self.series.run_id, "other": other.run_id,

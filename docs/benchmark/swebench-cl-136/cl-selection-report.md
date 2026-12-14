@@ -20,9 +20,9 @@ reste la séquence la plus courte et doit être analysé séparément. Scikit-le
 reste candidat sous réserve du cas `scikit-learn__scikit-learn-14710`.
 
 Cette sélection utilise la structure et les métadonnées des tâches, sans aucun
-résultat de gain Knowledge. Elle conserve Astropy et Pytest hors périmètre et
-ne change ni produit ni harnais. Elle ne démontre pas encore l'utilité de
-Knowledge. Les patches de référence servent uniquement à l'audit hors contexte
+résultat de gain Code Memory. Elle conserve Astropy et Pytest hors périmètre et
+ne change ni produit ni harnais. Elle ne démontre pas encore l'utilité du
+Code Memory. Les patches de référence servent uniquement à l'audit hors contexte
 agent ; ils ne sont pas inclus dans le manifeste candidat.
 
 ## Vérification 1 — intersection et différences
@@ -172,8 +172,8 @@ inconnu avant exécution. Si plusieurs cycles suivis de tâches de réutilisatio
 ne se produisent pas, déclarer la séquence insuffisamment qualifiée ; ne pas
 accélérer le proposeur pour obtenir le résultat.
 
-Conserver les quatre bras `baseline`, `inject-only`, `knowledge-only`,
-`knowledge-microskills`, les seeds 0/1/2 et l'ordre identique dans chaque bras.
+Conserver les quatre bras `baseline`, `inject-only`, `code-memory-only`,
+`code-memory-microskills`, les seeds 0/1/2 et l'ordre identique dans chaque bras.
 Référence : cinq tâches pour les trois bras apprenants, baseline sans proposeur ;
 défaut produit distinct de trois conversations terminées
 ([ADR-0006](../../adr/0006-product-and-benchmark-proposer-cadences.md)).

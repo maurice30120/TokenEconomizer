@@ -7,7 +7,7 @@
                          Codex's capability controller;
   * `SpiralConfig`    -- the loop guard as a benchmark harness runs it (the plugin's guard takes
                          its settings from `plugin.config`);
-  * `KnowledgeConfig` -- Knowledge: the file- and symbol-level contract cycle, delivered in a
+  * `Code MemoryConfig` -- Code Memory: the file- and symbol-level contract cycle, delivered in a
                          benchmark harness after a tool call (the plugin's delivery rule).
 
 `EconomizerConfig` is their union, and `from_args` maps a harness's command-line flags onto it;
@@ -109,8 +109,8 @@ def needs_optimizer(config):
     optimizer runner for injection when `injection.paid` (enabled AND a profile that
     carries the paid `distiller`; the LLM-free `envfacts` profile never calls), for pruning when
     `tooling.judge`, for spiral when the guard is on AND it has a judge or an LLM
-    nudge writer, and for Knowledge when it is on (its proposer is its only LLM call, and
-    a Knowledge tick makes one). Kept as one predicate because callers
+    nudge writer, and for Code Memory when it is on (its proposer is its only LLM call, and
+    a Code Memory tick makes one). Kept as one predicate because callers
     OUTSIDE the facade need the aggregate answer: a harness whose mechanism transport must
     be preflighted should not pay for (or depend on) that probe when the arm will never
     call it. Arm `mode` is NOT the test -- `spiral-only` and `untool-only` are `standalone`
@@ -123,20 +123,20 @@ def needs_optimizer(config):
         config.injection.paid
         or config.tooling.judge
         or (config.spiral.guard and (config.spiral.judge or config.spiral.nudge_llm))
-        or config.knowledge.paid
+        or config.code_memory.paid
     )
 
 
 @dataclass
-class KnowledgeConfig:
-    """Knowledge in a benchmark harness: the plugin's native settings, and its cadence.
+class CodeMemoryConfig:
+    """Code Memory in a benchmark harness: the plugin's native settings, and its cadence.
 
-    `max_cards` and `max_tokens` are `knowledge_max_cards` and `knowledge_max_tokens` -- the
+    `max_cards` and `max_tokens` are `code_memory_max_cards` and `code_memory_max_tokens` -- the
     allowance ONE conversation has, so a harness task (a fresh conversation each time) starts
     with the whole of it. `propose_every` is stated here rather than read from
-    `InjectionConfig`: in the plugin Knowledge ticks on `microskills_propose_every` (default
+    `InjectionConfig`: in the plugin Code Memory ticks on `microskills_propose_every` (default
     3), and an arm that ran micro-skills at a different cadence would otherwise move
-    Knowledge's cadence with it, which the two knowledge arms must not do.
+    Code Memory's cadence with it, which the two code_memory arms must not do.
 
     There is no representation to select (#192): the stage folds and proves symbols only, so a
     harness that wanted another granularity has nothing to name and this object offers nothing to
@@ -149,7 +149,7 @@ class KnowledgeConfig:
 
     @property
     def paid(self):
-        """True when this stage will make a paid between-task LLM call. Knowledge's
+        """True when this stage will make a paid between-task LLM call. Code Memory's
         proposer is the only model call it has, and it makes it whenever it is on."""
         return bool(self.enabled)
 
@@ -159,7 +159,7 @@ class EconomizerConfig:
     injection: InjectionConfig = field(default_factory=InjectionConfig)
     tooling: ToolingConfig = field(default_factory=ToolingConfig)
     spiral: SpiralConfig = field(default_factory=SpiralConfig)
-    knowledge: KnowledgeConfig = field(default_factory=KnowledgeConfig)
+    code_memory: CodeMemoryConfig = field(default_factory=CodeMemoryConfig)
 
     @classmethod
     def from_args(cls, args):
@@ -182,12 +182,12 @@ class EconomizerConfig:
             frozen_envelope=getattr(args, "spiral_frozen_envelope", None),
             codex_spiral=bool(getattr(args, "codex_spiral", False)),
             codex_spiral_profile=getattr(args, "codex_spiral_profile", None) or "post-green")
-        knowledge = KnowledgeConfig(
-            enabled=bool(getattr(args, "knowledge", False)),
-            max_cards=int(getattr(args, "knowledge_max_cards", 0)
-                          or KnowledgeConfig.max_cards),
-            max_tokens=int(getattr(args, "knowledge_max_tokens", 0)
-                           or KnowledgeConfig.max_tokens),
-            propose_every=int(getattr(args, "knowledge_propose_every", 0)
-                              or KnowledgeConfig.propose_every))
-        return cls(injection=injection, tooling=tooling, spiral=spiral, knowledge=knowledge)
+        code_memory = CodeMemoryConfig(
+            enabled=bool(getattr(args, "code_memory", False)),
+            max_cards=int(getattr(args, "code_memory_max_cards", 0)
+                          or CodeMemoryConfig.max_cards),
+            max_tokens=int(getattr(args, "code_memory_max_tokens", 0)
+                           or CodeMemoryConfig.max_tokens),
+            propose_every=int(getattr(args, "code_memory_propose_every", 0)
+                              or CodeMemoryConfig.propose_every))
+        return cls(injection=injection, tooling=tooling, spiral=spiral, code_memory=code_memory)

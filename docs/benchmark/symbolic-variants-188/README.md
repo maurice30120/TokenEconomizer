@@ -8,21 +8,21 @@ byte-identical to the ones written on the host (see [Reproducing this](#reproduc
 > **What this page is for.** #187 left three representations of one folded session and four
 > measured sessions, and named what it had not measured: the CPU, memory and storage of preparing a
 > digest, every host but Claude Code, the admissions a symbolic citation changes, and the guard
-> rails around Knowledge. This page is that measurement, and the inventory beside it
+> rails around Code Memory. This page is that measurement, and the inventory beside it
 > ([`inventory.md`](inventory.md)) is the exact list of what becomes dead if B or C becomes the
 > only path. **Nothing here was switched on by #188**: A was the default, no product module changed
 > for that ticket, and the removal was a separate decision.
 >
-> **Applied (#192).** That decision was taken, in the order the inventory gives: Knowledge is
+> **Applied (#192).** That decision was taken, in the order the inventory gives: Code Memory is
 > symbols only, the recovery lane always runs, no proof the engine builds is a file's and none falls
 > back to one. This page stays what it was -- the measurement that chose -- but the command it was
-> run with is now `python3 experiments/knowledge_variants.py SESSION`, and the figures below come
+> run with is now `python3 experiments/code_memory_variants.py SESSION`, and the figures below come
 > from `experiments/scripts/replay_symbolic_variants.py`, which regenerates them byte for byte.
 
 > **What this page does not establish.** It does not measure a model. The proposer in every
 > admission figure is a hand-written candidate, so the only thing those numbers say is what the
 > ENGINE does with a citation form. There is no profitability claim anywhere on this page, no
-> quality claim about the Knowledge a model would write from a symbolic digest or from a file one,
+> quality claim about the Code Memory a model would write from a symbolic digest or from a file one,
 > and no extrapolation from these synthetic sessions to a real repository. The one attested corpus
 > in this checkout is a single Vibe replay and **none of its transcripts are in git**: no A/B/C
 > figure over attested sessions is published here, and no missing figure is replaced by a zero.
@@ -42,7 +42,7 @@ characters), the readers, refs, retention and every selection rule are the same 
   (`#130`'s A–I experiment is where selection is measured, and it is separate).
 
 This replay re-implements none of it. It renders the product's `Digest.view`, resolves the
-product's `Digest.evidence`, admits through the product's `KnowledgeDistiller._admit` (the step
+product's `Digest.evidence`, admits through the product's `CodeMemoryDistiller._admit` (the step
 `_apply_proposals` calls), and reads the fold row the product writes. Its inputs are declared, not
 recorded: `experiments/tests/fixtures/symbolic-variants-sessions.json` holds the tree, the host,
 the ordered calls and, for a shell call, which lines of which file the command printed. The
@@ -76,7 +76,7 @@ collection it gains is real but confined to one host.
 
 ## Measured: the symbols-only pipeline of one corpus
 
-Replayed from `experiments/tests/fixtures/symbolic-variants-sessions.json` (sha256 `4b0d8819040b`), 15 declared sessions over claude, copilot, pi, vibe. No model call, no network, no clock: `python3 experiments/scripts/replay_symbolic_variants.py --publish docs/benchmark/symbolic-variants-188` regenerates this section byte for byte.
+Replayed from `experiments/tests/fixtures/symbolic-variants-sessions.json` (sha256 `a32ca5228d39`), 15 declared sessions over claude, copilot, pi, vibe. No model call, no network, no clock: `python3 experiments/scripts/replay_symbolic_variants.py --publish docs/benchmark/symbolic-variants-188` regenerates this section byte for byte.
 
 One representation, published under `C` -- the name this page's earlier tables used for the representation that survived. `A` (the native file pipeline) and `B` (symbols only, no recovery lane) no longer exist as paths, so nothing here compares them: the columns `presentation` and `collection` of the pre-switch tables were differences between representations and are gone with them.
 
@@ -84,28 +84,28 @@ One representation, published under `C` -- the name this page's earlier tables u
 
 | session | host | prompt (chars / tokens) | code chars | comment chars | ref chars | out of symbol (l / c / i) | reads | entries |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| complete-reads | claude | 6075 / 1519 | 501 | 0 | 136 | 19 / 603 / 4 | 4 / 4 | 4 |
-| complete-reads | pi | 6019 / 1505 | 501 | 0 | 120 | 19 / 603 / 4 | 4 / 4 | 4 |
-| complete-reads | copilot | 6089 / 1523 | 501 | 0 | 140 | 19 / 603 / 4 | 4 / 4 | 4 |
-| complete-reads | vibe | 6047 / 1512 | 501 | 0 | 128 | 19 / 603 / 4 | 4 / 4 | 4 |
-| windowed-read | pi | 4845 / 1212 | 134 | 0 | 30 | 0 / 0 / 0 | 1 / 1 | 1 |
-| windowed-read | vibe | 4855 / 1214 | 134 | 0 | 32 | 0 / 0 / 0 | 1 / 1 | 1 |
-| printed-whole | claude | 4419 / 1105 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-whole | pi | 4411 / 1103 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-whole | copilot | 4421 / 1106 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-whole | vibe | 4825 / 1207 | 103 | 0 | 31 | 0 / 0 / 0 | 1 / 1 | 1 |
-| printed-pieces | vibe | 4811 / 1203 | 103 | 0 | 32 | 0 / 0 / 0 | 1 / 1 | 1 |
-| printed-gap | vibe | 4388 / 1097 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-truncated | vibe | 4407 / 1102 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-unparsed | vibe | 4397 / 1100 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-language | vibe | 4383 / 1096 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-outside | vibe | 4395 / 1099 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-ambiguous | vibe | 4409 / 1103 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| written-only | vibe | 4372 / 1093 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| written-echo-synthetic | vibe | 4421 / 1106 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| written-echo-textonly-synthetic | vibe | 4856 / 1214 | 40 | 0 | 54 | 0 / 0 / 0 | 1 / 1 | 1 |
-| broken-read | claude | 4644 / 1161 | 0 | 0 | 31 | 2 / 81 / 0 | 1 / 1 | 1 |
-| second-file | claude | 4884 / 1221 | 188 | 0 | 32 | 1 / 27 / 1 | 1 / 1 | 1 |
+| complete-reads | claude | 6093 / 1524 | 501 | 0 | 136 | 19 / 603 / 4 | 4 / 4 | 4 |
+| complete-reads | pi | 6037 / 1510 | 501 | 0 | 120 | 19 / 603 / 4 | 4 / 4 | 4 |
+| complete-reads | copilot | 6107 / 1527 | 501 | 0 | 140 | 19 / 603 / 4 | 4 / 4 | 4 |
+| complete-reads | vibe | 6065 / 1517 | 501 | 0 | 128 | 19 / 603 / 4 | 4 / 4 | 4 |
+| windowed-read | pi | 4863 / 1216 | 134 | 0 | 30 | 0 / 0 / 0 | 1 / 1 | 1 |
+| windowed-read | vibe | 4873 / 1219 | 134 | 0 | 32 | 0 / 0 / 0 | 1 / 1 | 1 |
+| printed-whole | claude | 4439 / 1110 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-whole | pi | 4431 / 1108 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-whole | copilot | 4441 / 1111 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-whole | vibe | 4845 / 1212 | 103 | 0 | 31 | 0 / 0 / 0 | 1 / 1 | 1 |
+| printed-pieces | vibe | 4829 / 1208 | 103 | 0 | 32 | 0 / 0 / 0 | 1 / 1 | 1 |
+| printed-gap | vibe | 4406 / 1102 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-truncated | vibe | 4425 / 1107 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-unparsed | vibe | 4415 / 1104 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-language | vibe | 4401 / 1101 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-outside | vibe | 4413 / 1104 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-ambiguous | vibe | 4427 / 1107 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| written-only | vibe | 4390 / 1098 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| written-echo-synthetic | vibe | 4439 / 1110 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| written-echo-textonly-synthetic | vibe | 4874 / 1219 | 40 | 0 | 54 | 0 / 0 / 0 | 1 / 1 | 1 |
+| broken-read | claude | 4662 / 1166 | 0 | 0 | 31 | 2 / 81 / 0 | 1 / 1 | 1 |
+| second-file | claude | 4902 / 1226 | 188 | 0 | 32 | 1 / 27 / 1 | 1 / 1 | 1 |
 
 `out of symbol` is the code the session read that stands outside every declaration: imports, module-level initialisation, route and configuration tables. The file view this pipeline replaced carried all of it; a claim about any of it can no longer be cited from the entry, only from a declaration the file holds. `reads` is the session's reads over the refs the catalogue shows -- a session that read nothing shows `—`, never a zero.
 
@@ -149,7 +149,7 @@ A symbol is *covered* when the fixture says the session showed that declaration 
 | `unparsed-file` | 1 |
 | `unsupported-language` | 1 |
 
-The reason strings are the lane's own. A refusal is not a silent drop: a session whose code was presented and refused keeps its named reason in the fold row's `knowledge.recovered` record. The lane runs on every fold; it is Vibe's alone as a per-host limit (`observation._recovered`), which is why the other three hosts refuse nothing and collect nothing.
+The reason strings are the lane's own. A refusal is not a silent drop: a session whose code was presented and refused keeps its named reason in the fold row's `code_memory.recovered` record. The lane runs on every fold; it is Vibe's alone as a per-host limit (`observation._recovered`), which is why the other three hosts refuse nothing and collect nothing.
 
 ### Admissions, with a fake proposer
 
@@ -178,9 +178,9 @@ The candidate is written here and not by a model: these figures say what the ENG
 
 | rail | surface | verdict |
 | --- | --- | --- |
-| knowledge-disabled | `fold.fold_knowledge` | pass |
-| knowledge-host-unreadable | `fold.fold_knowledge` | pass |
-| microskills-allowance | `stage.Knowledge.selection` | pass |
+| code-memory-disabled | `fold.fold_code_memory` | pass |
+| code-memory-host-unreadable | `fold.fold_code_memory` | pass |
+| microskills-allowance | `stage.CodeMemory.selection` | pass |
 | shared-proposer-prompt | `distiller._proposal_prompt` | pass |
 | provenance-and-delivery | `stage.contract_valid` | pass |
 | shell-writes-178 | `observation._vibe_recovered` | pass |
@@ -196,12 +196,12 @@ The candidate is written here and not by a model: these figures say what the ENG
 
 The attested corpus: `docs/benchmark/vibe-20261206/manifest.json` declares 4 cells, of which 0 streams are on disk (4 missing, 0 verified by hash). Hosts with an attested corpus: vibe; no attested corpus: claude, pi, copilot. No figure over attested sessions is published, and none is replaced by a zero.
 
-`python3 experiments/knowledge_variants.py SESSION` on one measured session exits 0 and prints 1 row:
+`python3 experiments/code_memory_variants.py SESSION` on one measured session exits 0 and prints 1 row:
 
 ```
-This session, as Knowledge sends it -- <session>/transcript.jsonl (host claude, root <repo>):
+This session, as Code Memory sends it -- <session>/transcript.jsonl (host claude, root <repo>):
 One representation: a declaration is the unit of evidence, and the recovery lane always runs. No model call, and no state read or written.
-  C  prompt=6075c/1519t code=501c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=19l/603c/4i
+  C  prompt=6093c/1524t code=501c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=19l/603c/4i
 
 What the catalogue no longer shows, per file (the context outside every declaration):
   service.py: 3 line(s), 83 character(s), 2 import(s)
@@ -290,7 +290,7 @@ an unknown ref, an unseen symbol, a partial read with no symbol are refused thre
 name. **No admission changes in the direction of a weaker proof**: nothing a symbolic engine admits
 was unproved under A.
 
-That is the honest shape of "fewer Knowledge": a strictly symbolic product loses the claims about
+That is the honest shape of "fewer Code Memory entries": a strictly symbolic product loses the claims about
 code that is not inside a declaration, and loses the fallback for code no parser can read, and it
 gains nothing on three hosts. Whether that is a good trade depends on how much of the value sits in
 those six rows, which this replay cannot answer, because a model's behaviour is not measured here.
@@ -326,8 +326,8 @@ declaration, and it is paid whether or not the session read anything.
 
 | rail | what was executed | verdict |
 | --- | --- | --- |
-| Knowledge disabled | `fold.fold_knowledge` with `config.knowledge=False`: returns `None` **before** any representation is chosen, zero store writes | pass |
-| host unreadable | the same gate for a host outside `KNOWLEDGE_HOSTS`: `None`, zero store writes | pass |
+| Code Memory disabled | `fold.fold_code_memory` with `config.code_memory=False`: returns `None` **before** any representation is chosen, zero store writes | pass |
+| host unreadable | the same gate for a host outside `CODE_MEMORY_HOSTS`: `None`, zero store writes | pass |
 | Micro-skills allowance | a card admitted on a **symbol** proof is one card: 1 card / 45 tokens uncapped, 0 cards under a 30-token allowance, 1 under 150 | pass |
 | shared proposer | the prompt the stage would send under C is byte-identical to `proposal_instructions + digest_sections` and to the 6 075 characters `variants` measures; one builder, one call | pass |
 | provenance and delivery | the proof is re-validated against the checkout it would inject into, never against a stored hash; a symbol proof survives an edit outside its declaration, a file proof of the same read does not | pass |
@@ -335,13 +335,13 @@ declaration, and it is paid whether or not the session read anything.
 
 The rails this replay cannot execute mechanically — the shared call itself, inside the plugin's fold
 — are settled by the census instead: the representation is named in **19 functions across 4 files
-under `knowledge/`** (`--inventory`), and in **none** of `microskills/`, `plugin/fold.py`, the
+under `code_memory/`** (`--inventory`), and in **none** of `microskills/`, `plugin/fold.py`, the
 delivery selection or the shell-write path. No rail can branch on it because none of them mentions it.
 
-`python3 experiments/knowledge_variants.py SESSION` — the operator diagnostic, once `te knowledge
+`python3 experiments/code_memory_variants.py SESSION` — the operator diagnostic, once `te code-memory
 variants` — runs on a measured session and exits 0
 with the three rows and the per-file losses (printed in the block at the end of the generated
-section). The Vibe fold's own diagnostics are the lane's `knowledge.recovered` record, measured here
+section). The Vibe fold's own diagnostics are the lane's `code_memory.recovered` record, measured here
 by reason: six refusals, one each of `ambiguous-declaration`, `truncated-output`, `unattested-path`,
 `uncovered-line`, `unparsed-file`, `unsupported-language`. **A refusal is a diagnosis, never an
 inference**: a session whose code was presented and refused keeps its named reason, and the lane
@@ -384,7 +384,7 @@ collection depends on the host, and this replay measures that as `N/A` rather th
 becomes the path, extending the lane to the other three hosts is the next ticket, not an assumption.
 
 And no profitability conclusion: nothing here measures a model, so nothing here says a symbolic
-digest produces better or worse Knowledge, only that it sends less code, proves less of what it
+digest produces better or worse Code Memory, only that it sends less code, proves less of what it
 sends, and refuses more citations by name.
 
 ## If the switch is decided: the amendments it owes
@@ -392,9 +392,9 @@ sends, and refuses more citations by name.
 Applying the switch is a separate ticket; these are the words it must change, prepared here so the
 decision can be taken on the text rather than on a surprise diff.
 
-**`GLOSSARY.md`, `**Knowledge Evidence**`** — the last two sentences become:
+**`GLOSSARY.md`, `**Code Memory Evidence**`** — the last two sentences become:
 
-> A complete read that names a declaration proves that declaration, under the **Knowledge Signal**
+> A complete read that names a declaration proves that declaration, under the **Code Memory Signal**
 > name that designates it. A name the observed version does not declare (`symbol-absent`), one
 > several declarations answer to (`symbol-ambiguous`), or one no grammar can resolve
 > (`symbol-unresolvable`) proves nothing, and a complete read that names no declaration proves
@@ -402,19 +402,19 @@ decision can be taken on the text rather than on a surprise diff.
 > admissible only on the declaration it names. A partial read keeps its own rules and never falls
 > back to the file.
 
-**`GLOSSARY.md`, `**Knowledge Catalogue**`** — one sentence to add, after "…the work sequence,
+**`GLOSSARY.md`, `**Code Memory Catalogue**`** — one sentence to add, after "…the work sequence,
 session and read each ref names":
 
 > An entry shows the declarations the observed version holds — the qualified names it proves and the
 > source of the outermost ones — never the file: code outside every declaration is not shown and
 > cannot be cited from that entry.
 
-**`GLOSSARY.md`, `**Knowledge Observation**`** — unchanged in fact ("the whole file for a complete
+**`GLOSSARY.md`, `**Code Memory Observation**`** — unchanged in fact ("the whole file for a complete
 read" stays true of the observation), but the entry must say that a complete observation is
 *presented* as its declarations. Add: "A complete observation of a file whose declarations cannot be
 read is retained and shown with no code: it can be cited by nothing."
 
-**`docs/adr/0004-qualified-knowledge-signal.md`** — the note of 2026-12-13 becomes a **superseding
+**`docs/adr/0004-qualified-code-memory-signal.md`** — the note of 2026-12-13 becomes a **superseding
 amendment**, not a note: the decision it records ("a symbol proof when a declaration can be resolved,
 a whole-file proof where nothing about it can be analysed") is replaced by "a symbol proof, or the
 named refusal". The consequences it lists must change with it: the `fallback` record disappears, the
@@ -428,11 +428,11 @@ three representations cost, measured" become one section about the single path, 
 the evidence they cite. **Done in #192**: they are "Symbols are the only representation" and "The A,
 B and C comparison, as an experiment".
 
-**`tokeneconomizer/knowledge/README.md`** — the "Four hosts have a measured read-time lane" paragraph
+**`tokeneconomizer/code_memory/README.md`** — the "Four hosts have a measured read-time lane" paragraph
 and the digest paragraphs keep their text; what must go is every sentence that offers a file proof as
-an outcome, and `te knowledge variants` must be re-described as a cost/diagnostic command over the
+an outcome, and `te code-memory variants` must be re-described as a cost/diagnostic command over the
 one representation (or dropped with `variants.py`, see the inventory). **Done in #192**: the command
-left the product CLI, the measurement lives in `experiments/knowledge_variants.py`.
+left the product CLI, the measurement lives in `experiments/code_memory_variants.py`.
 
 ## Reproducing this
 
@@ -478,7 +478,7 @@ a figure that moves fails that test, and `report.json` beside this file is the s
 - **One host has a collection gain.** The lane is Vibe's alone in this branch; Claude Code, Pi and
   Copilot are measured for presentation only, and their `collection Δ` is `N/A`.
 - **Two payloads are synthetic by design** (the write echoes): they measure a rule, not a host.
-- **The tokens are an estimate.** `stage.knowledge_tokens` is `(characters + 3) // 4`, not a
+- **The tokens are an estimate.** `stage.code_memory_tokens` is `(characters + 3) // 4`, not a
   tokenizer's count, and every prompt figure above inherits that.
 - **The cost figures are a machine's.** Only the parse counter and the digest state are properties of
   the code; wall time, CPU, peak allocation and RSS are printed and never committed.

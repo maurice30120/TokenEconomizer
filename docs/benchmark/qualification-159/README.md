@@ -119,7 +119,7 @@ Sept propriétés, chacune testée :
    consécutives qui la couvrent une fois (`cycle_windows`), et chaque fenêtre est une invocation du
    driver sur la **même** racine de cellule : rien ne passe `--fresh`, donc le second cycle hérite de
    ce que le premier a replié. La livraison d'une tâche tardive est lue sur sa ligne
-   (`cards_injected`/`knowledge_injected_chars`), et un cycle tardif qui n'a rien livré est un refus
+   (`cards_injected`/`code_memory_injected_chars`), et un cycle tardif qui n'a rien livré est un refus
    nommé (`later-delivery`), pas un zéro silencieux. Régressions :
    `test_the_selection_is_split_into_consecutive_cycles_that_cover_it_once`,
    `test_a_campaign_runs_one_driver_call_per_cycle_and_delivers_in_the_later_one`,
@@ -153,20 +153,20 @@ officiel contenant une ligne marquée.
 
 ## 3. Saturation — décision du 8 décembre 2026
 
-L'instrument est `experiments/scripts/diagnose_knowledge_stock.py`, et il ne replie rien lui-même : il
+L'instrument est `experiments/scripts/diagnose_code_memory_stock.py`, et il ne replie rien lui-même : il
 pilote `replay_vibe_digest` sur un **journal d'appels du proposeur enregistré**
-(`--calls optimizer_calls.jsonl`) et un `knowledge_state.json` sauvegardé. Un fournisseur scripté
+(`--calls optimizer_calls.jsonl`) et un `code_memory_state.json` sauvegardé. Un fournisseur scripté
 n'écrit ni l'un ni l'autre, et aucune cellule n'a tourné ici : il n'existe donc aucun cycle à mesurer.
 
 | Indicateur demandé | État | Motif |
 | --- | --- | --- |
-| Plafond de 16 000 caractères | **mesuré** : 16 000 | constante produit (`tokeneconomizer/knowledge/digest.py::BUDGET`), pas une mesure de ce run |
-| Volume de code avant/après rétention | **non mesuré** | `diagnose_knowledge_stock._tick_rows` en a le producteur, mais il exige le journal d'appels payant |
+| Plafond de 16 000 caractères | **mesuré** : 16 000 | constante produit (`tokeneconomizer/code_memory/digest.py::BUDGET`), pas une mesure de ce run |
+| Volume de code avant/après rétention | **non mesuré** | `diagnose_code_memory_stock._tick_rows` en a le producteur, mais il exige le journal d'appels payant |
 | Nombre **et proportion** de sessions saturées | **non mesuré** | le nombre a un producteur (`replay_vibe_digest.measures()` → `sessions_over_budget`) ; la **proportion n'a aucun producteur** dans le dépôt |
 | Observations et symboles écartés, volume et motif | **non mesuré** | `discarded_observations`, `discarded_refs`, `discarded_comment_chars` existent dans `measures()`, même corpus requis ; **aucun producteur ne compte les symboles écartés** |
 | Part des preuves écartées encore valides à l'instant du cycle | **non mesuré** | seul le garde de `replay_digest_variants` le fait, sur un corpus de rejeu ; ce run n'a pas de cycle |
 | Concentration par fichier, part du plus gros fichier | **non mesuré — aucun producteur** | aucun module du dépôt ne calcule la concentration par fichier ; c'est le trou nommé par `digest-variants-130:394` |
-| Saturation du budget **vs** taille du prompt effectivement envoyé après déduplication | **non mesuré** | les deux moitiés sont instrumentées différemment (l'une par `measures()`, l'autre par `prompt_chars` de `diagnose_knowledge_stock`) et aucune n'a tourné |
+| Saturation du budget **vs** taille du prompt effectivement envoyé après déduplication | **non mesuré** | les deux moitiés sont instrumentées différemment (l'une par `measures()`, l'autre par `prompt_chars` de `diagnose_code_memory_stock`) et aucune n'a tourné |
 | Validité du stock en **fin de série** | **non mesuré** | dérivable de la dernière ligne de flux quand un run en écrit une (`injectable`, `stale_facts`) ; aucun flux n'existe ici. Ce n'est **pas** la part des preuves écartées encore valides à l'instant du cycle, et le rapport garde les deux entrées séparées |
 
 Soit **7 trous de saturation** dans `report.json`.
@@ -175,8 +175,8 @@ Soit **7 trous de saturation** dans `report.json`.
 
 | Indicateur demandé | État | Motif |
 | --- | --- | --- |
-| Propositions, admissions, refus (par motif), cartes livrées, jetons injectés | **non mesuré** | sommables sur `knowledge.ledger.per_task` (la base qui s'additionne) quand un flux existe ; aucun flux ici |
-| Preuves fichier vs symbole proposées / admises / refusées / livrées | **non mesuré** | le registre compte propositions, admissions et refus, et **ne porte aucun champ disant si la preuve était fichier ou symbole** ; le type de preuve vit sur le fait (`knowledge/proof.py`) et n'est jamais persisté par cycle |
+| Propositions, admissions, refus (par motif), cartes livrées, jetons injectés | **non mesuré** | sommables sur `code_memory.ledger.per_task` (la base qui s'additionne) quand un flux existe ; aucun flux ici |
+| Preuves fichier vs symbole proposées / admises / refusées / livrées | **non mesuré** | le registre compte propositions, admissions et refus, et **ne porte aucun champ disant si la preuve était fichier ou symbole** ; le type de preuve vit sur le fait (`code_memory/proof.py`) et n'est jamais persisté par cycle |
 | Lectures intégrales vs partielles | **non mesuré** | `digest._entry` n'émet pas de liste de symboles pour une lecture complète, contrairement à `_fragment` |
 | Preuves encore valides à l'instant du cycle | **non mesuré** | même garde (`replay_digest_variants`) sur un corpus de rejeu |
 

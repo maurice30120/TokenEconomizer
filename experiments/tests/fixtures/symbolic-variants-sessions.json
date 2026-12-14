@@ -92,7 +92,7 @@
     },
     {
       "name": "printed-whole",
-      "prompt": "the shell printed one declaration; can Knowledge learn it?",
+      "prompt": "the shell printed one declaration; can Code Memory learn it?",
       "hosts": [
         "claude",
         "pi",
@@ -369,7 +369,7 @@
         }
       ],
       "expect": {
-        "why": "An agent's own write presents no result text, so the lane attempts nothing: the write path of #178 stays where it is, and this session shows Knowledge does not learn from one.",
+        "why": "An agent's own write presents no result text, so the lane attempts nothing: the write path of #178 stays where it is, and this session shows Code Memory does not learn from one.",
         "recovered": {
           "vibe": 0
         }

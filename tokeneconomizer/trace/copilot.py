@@ -148,7 +148,7 @@ def copilot_prompts(events):
     """Every prompt the person gave, in log order, as `(position, emitted_at, text)`:
     `user.message` events, whose `data.content` is the text. `emitted_at` is the event's own
     timestamp in epoch seconds, and `position` its index in `events` -- the same index
-    `knowledge.observation.reads` reports."""
+    `code_memory.observation.reads` reports."""
     out = []
     for position, event in enumerate(events):
         if not isinstance(event, dict) or event.get("type") != "user.message":
@@ -169,7 +169,7 @@ def copilot_replies(events):
     that the text belongs to the call series before it. The model's hidden work (`reasoningBlocks`,
     `reasoningOpaque`, `encryptedContent`) is no message and never a comment. `position` is the
     event's index in `events` -- the same index `copilot_prompts` and
-    `knowledge.observation.reads` report."""
+    `code_memory.observation.reads` report."""
     out = []
     for position, event in enumerate(events):
         if not isinstance(event, dict) or event.get("type") != "assistant.message":

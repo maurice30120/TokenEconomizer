@@ -2,7 +2,7 @@
 
 **This is not the comparative benchmark.** `#154` (11 December 2026) returns the main
 comparison to the historical architecture: the benchmark orchestrates the mechanisms through
-`run_experiment.py` + `facade.py` + `knowledge_stage.py`, and the plugin is neither installed
+`run_experiment.py` + `facade.py` + `code_memory_stage.py`, and the plugin is neither installed
 nor activated on the lane (`te_bench.comparative` is that protocol, and
 `te_bench.comparative.require_protocol` refuses THIS package's lanes for those four arms).
 What this module proves is the other side of the same coins: that the real plugin, installed and
@@ -28,7 +28,7 @@ What one arm run is::
 
 Each arm is launched as its own `Series` (#141): its own state home, its own Vibe home, its own
 repository identity -- so `baseline` cannot inherit what `inject-only` learned, and the two
-Knowledge arms cannot share a stock.
+Code Memory arms cannot share a stock.
 
 **What an attestation is, and what it is not.** Every field is read back from a file the plugin,
 the CLI or the provider wrote; nothing is assumed from the configuration a caller asked for:
@@ -45,7 +45,7 @@ the CLI or the provider wrote; nothing is assumed from the configuration a calle
   record of `$VIBE_HOME`;
 * `delivery` -- the arm's expected delivery, found in the provider's `requests.jsonl` (what the
   model was actually given) and in the plugin's own stock: `baseline` none, `inject-only` Facts
-  through the Injected Block, `knowledge-only` Relevant Knowledge, `knowledge-microskills` both,
+  through the Injected Block, `code-memory-only` Relevant Code Memory, `code-memory-microskills` both,
   with no second prefix;
 * `learning_sites` -- `benchmark.md` §3.4's four host-side double-learning sites, each named and
   shown off on the native path;
@@ -77,7 +77,7 @@ __all__ = [
     "ArmsRefusal", "ArmRun", "Report",
     "has_proposer", "native_config", "native_env", "cost_of", "require_attested",
     "render",
-    "FACT_PROPOSER_MARK", "KNOWLEDGE_PROPOSER_MARK", "BLOCK_HEADER", "KNOWLEDGE_HEADER",
+    "FACT_PROPOSER_MARK", "CODE_MEMORY_PROPOSER_MARK", "BLOCK_HEADER", "CODE_MEMORY_HEADER",
 ]
 
 TICKET = 142
@@ -102,20 +102,20 @@ SCRIPT = os.path.join("docker", "scripts", "native_arms.py")
 SCRIPT_ENV = "TE_NATIVE_ARMS_SCRIPT"
 
 # The plugin's own words for each kind of proposer request (`microskills/distiller.py`'s prompt
-# head and `knowledge/distiller.py`'s), and the first line of each kind of delivery block: the
-# micro-skills render is `microskills.distiller.render`, Knowledge's header is the product's.
+# head and `code_memory/distiller.py`'s), and the first line of each kind of delivery block: the
+# micro-skills render is `microskills.distiller.render`, Code Memory's header is the product's.
 FACT_PROPOSER_MARK = "DURABLE, REPO-SPECIFIC operating manual"
-KNOWLEDGE_PROPOSER_MARK = "Mine repository-specific Knowledge"
+CODE_MEMORY_PROPOSER_MARK = "Mine repository-specific Code Memory"
 BLOCK_HEADER = "# repo operating manual"
-KNOWLEDGE_HEADER = "# Knowledge from earlier sessions"
+CODE_MEMORY_HEADER = "# Code Memory from earlier sessions"
 
 # The delivery each arm exists to produce (design D8). Keyed by the arm's own name, and refused
 # at import if the comparison ever grows an arm this table does not place.
 DELIVERY = {
     "baseline": (),
     "inject-only": ("facts",),
-    "knowledge-only": ("knowledge",),
-    "knowledge-microskills": ("facts", "knowledge"),
+    "code-memory-only": ("code_memory",),
+    "code-memory-microskills": ("facts", "code_memory"),
 }
 
 # `benchmark.md` §3.4's four sites, in its own order and under its own names: the concrete ways
@@ -125,12 +125,12 @@ SITES = (
      "where": "te_bench/facade.py:66 (BenchmarkSharedProposer) + facade.py:160 (_after_task_shared)",
      "what": "the harness builds a second proposer beside the plugin's, and charges the same "
              "tick twice"},
-    {"site": "knowledge_stage.fold",
-     "where": "te_bench/knowledge_stage.py:437 (_fold_attempts) and :524 (_fold_unattested)",
+    {"site": "code_memory_stage.fold",
+     "where": "te_bench/code_memory_stage.py:437 (_fold_attempts) and :524 (_fold_unattested)",
      "what": "the harness folds the finished task itself, so the cadence advances twice and "
              "propose_every=5 behaves as 2-3"},
     {"site": "distiller.module_global_cadence",
-     "where": "te_bench/knowledge_stage.py:473 and :538 (the distiller.PROPOSE_EVERY rebind)",
+     "where": "te_bench/code_memory_stage.py:473 and :538 (the distiller.PROPOSE_EVERY rebind)",
      "what": "a host-side fold rebinds the module global, so two folds in one process corrupt "
              "each other's cadence"},
     {"site": "vibe.host_invoke",
@@ -192,8 +192,8 @@ def _cadence(config, arm):
     stated = []
     if config.injection.enabled:
         stated.append(("injection.propose_every", int(config.injection.propose_every)))
-    if config.knowledge.enabled:
-        stated.append(("knowledge.propose_every", int(config.knowledge.propose_every)))
+    if config.code_memory.enabled:
+        stated.append(("code_memory.propose_every", int(config.code_memory.propose_every)))
     if not stated:
         return None
     values = {value for _name, value in stated}
@@ -209,7 +209,7 @@ def _cadence(config, arm):
 def native_config(arm):
     """Arm `arm`'s settings as the plugin reads them, derived from its own `EconomizerConfig`.
 
-    `knowledge` and `microskills` are the mechanisms the arm enables; `microskills` names the
+    `Code Memory` and `microskills` are the mechanisms the arm enables; `microskills` names the
     PROFILE (`distiller` when the arm pays for a proposer, `off` when it does not);
     `microskills_propose_every` is the arm's own cadence, and is ABSENT for an arm that states
     none -- so the plugin's default is what the hooks read instead of a number this module
@@ -217,7 +217,7 @@ def native_config(arm):
     """
     config = _entry(arm).cfg()
     cadence = _cadence(config, arm)
-    settings = {"knowledge": bool(config.knowledge.enabled),
+    settings = {"code_memory": bool(config.code_memory.enabled),
                 "microskills": config.injection.profile if config.injection.enabled else "off",
                 "vibe_sidecall": has_proposer(config)}
     if cadence is not None:
@@ -230,13 +230,13 @@ def native_env(arm):
 
     `load_config` merges defaults, the global file, the repository file and then the
     ENVIRONMENT, so an environment variable is the last word. `session.NATIVE_SETTINGS` states
-    `TE_KNOWLEDGE=on` for #140's Knowledge lane; an arm that must run with Knowledge OFF
+    `TE_CODE_MEMORY=on` for #140's Code Memory lane; an arm that must run with Code Memory OFF
     therefore has to say so here too, or the file it wrote would be silently overridden -- which
     is exactly what this arm's attestation compares (`configuration.declared` against
     `configuration.effective`) and refuses as `config-override`. Nothing else is set: the
     cadence and the profile are stated once, in the configuration file the container reads.
     """
-    return {"TE_KNOWLEDGE": "on" if native_config(arm)["knowledge"] else "off"}
+    return {"TE_CODE_MEMORY": "on" if native_config(arm)["code_memory"] else "off"}
 
 
 # ---- one arm, one Series ------------------------------------------------------------------
@@ -319,7 +319,7 @@ class ArmRun:
             "arm": self.arm,
             "expected_delivery": expected,
             "delivered": {kind: bool(delivery[kind]["sessions"]) for kind in ("facts",
-                                                                             "knowledge")},
+                                                                             "code_memory")},
             "scenario": {"workload": SCENARIO, "script": self.script,
                          "one_conversation_per_task": True},
             "series": {"run_id": self.series.run_id, "root": self.series.root,
@@ -441,8 +441,8 @@ class ArmRun:
             kinds = []
             if any(FACT_PROPOSER_MARK in text for text in texts):
                 kinds.append("facts")
-            if any(KNOWLEDGE_PROPOSER_MARK in text for text in texts):
-                kinds.append("knowledge")
+            if any(CODE_MEMORY_PROPOSER_MARK in text for text in texts):
+                kinds.append("code_memory")
             save = record.get("save") or {}
             sessions.append({
                 "label": label,
@@ -451,7 +451,7 @@ class ArmRun:
                 "requests": len(requests),
                 "proposer_requests": sum(1 for text in texts
                                          if FACT_PROPOSER_MARK in text
-                                         or KNOWLEDGE_PROPOSER_MARK in text),
+                                         or CODE_MEMORY_PROPOSER_MARK in text),
                 "proposer_kinds": kinds,
                 "configuration": _effective(record, self.arm, label),
                 "shared_proposals": ((save.get("injection") or {}).get("shared_proposals")),
@@ -467,23 +467,23 @@ class ArmRun:
         """What the model was actually given, per kind, from the provider's own request log.
 
         A delivery is not a configuration: a Fact is delivered when the Injected Block reached
-        a model request, and Knowledge when its card did. `occurrences` counts the block inside
+        a model request, and Code Memory when its card did. `occurrences` counts the block inside
         that ONE request, which is how a second prefix would show up.
         """
         rendered = self.rendered()
         head = _head(rendered)
-        know_head = _head(_knowledge_header())
+        know_head = _head(_code_memory_header())
         facts = {"rendered": rendered, "facts": self.injectable(), "head": head,
                  "sessions": [], "requests": []}
-        knowledge = {"head": know_head, "cards": [], "sessions": [], "requests": [],
+        code_memory = {"head": know_head, "cards": [], "sessions": [], "requests": [],
                      "tokens": 0}
         cards = set()
         for record in records:
             label = str(record.get("label") or "")
             save = record.get("save") or {}
-            tokens = int(((save.get("knowledge") or {}).get("injected_tokens")) or 0)
-            knowledge["tokens"] += tokens
-            cards.update(((save.get("knowledge") or {}).get("injected_cards") or []))
+            tokens = int(((save.get("code_memory") or {}).get("injected_tokens")) or 0)
+            code_memory["tokens"] += tokens
+            cards.update(((save.get("code_memory") or {}).get("injected_cards") or []))
             for index, request in enumerate(self.series.requests(label)):
                 text = self.series.texts(request)
                 if head and head in text:
@@ -493,13 +493,13 @@ class ArmRun:
                     if label not in facts["sessions"]:
                         facts["sessions"].append(label)
                 if know_head and know_head in text:
-                    knowledge["requests"].append({"label": label, "index": index,
+                    code_memory["requests"].append({"label": label, "index": index,
                                                   "occurrences": text.count(know_head),
                                                   "text": text})
-                    if label not in knowledge["sessions"]:
-                        knowledge["sessions"].append(label)
-        knowledge["cards"] = sorted(cards)
-        return {"facts": facts, "knowledge": knowledge}
+                    if label not in code_memory["sessions"]:
+                        code_memory["sessions"].append(label)
+        code_memory["cards"] = sorted(cards)
+        return {"facts": facts, "code_memory": code_memory}
 
     def rendered(self):
         """The Injected Block the plugin saved for the next session, verbatim (`injection.json`)."""
@@ -522,7 +522,7 @@ class ArmRun:
     def learning_sites(self, records):
         """The four host-side double-learning sites of §3.4, each shown OFF by a reading.
 
-        `te_harness/__init__.py` imports `vibe`, `webbench` and `te_bench.knowledge_channel`
+        `te_harness/__init__.py` imports `vibe`, `webbench` and `te_bench.code_memory_channel`
         eagerly, so "is the module loaded" says nothing about what RAN and is not used here.
         Every site is read off the run's own artifacts instead: what the host wrote (nothing),
         how far each mechanism's own clock advanced, and how many rows the ledger charged.
@@ -530,7 +530,7 @@ class ArmRun:
         artifacts = _harness_artifacts(self.series)
         folded = len(export_mod.folded(self.pins, self.series.root, self.series.state_dir) or {})
         clock = _digest_clock(self.series)
-        knowledge_sessions = _knowledge_sessions(self.series)
+        code_memory_sessions = _code_memory_sessions(self.series)
         rows = [record.get("save") or {} for record in records]
         cycles = sum(_is_proposer(row) for row in rows)
         charged = sum(1 for row in rows if _charge(row) > 0)
@@ -547,11 +547,11 @@ class ArmRun:
                 evidence = (f"no harness task artifact under the Series ({len(artifacts)} of "
                             f"transcript.jsonl/run_config.json found); {cycles} proposer "
                             f"tick(s) charged on {charged} ledger row(s)")
-            elif name == "knowledge_stage.fold":
+            elif name == "code_memory_stage.fold":
                 # The harness folds the task itself; a second fold advances a mechanism's own
                 # clock twice for one conversation.
                 clocks = {label: value for label, value in
-                          (("micro-skills now", clock), ("knowledge sessions", knowledge_sessions))
+                          (("micro-skills now", clock), ("Code Memory sessions", code_memory_sessions))
                           if value is not None}
                 on = bool(artifacts) or any(value != folded for value in clocks.values())
                 stated = ", ".join(f"{label}={value}" for label, value in clocks.items()) \
@@ -697,15 +697,15 @@ def cost_of(records):
     for row in rows:
         if int(row.get("injected_chars") or 0) > 0:
             block_rows.append(row)
-        cards.update(((row.get("knowledge") or {}).get("injected_cards") or []))
+        cards.update(((row.get("code_memory") or {}).get("injected_cards") or []))
     injections = {
         "block_sessions": len(block_rows),
         "block_chars": sum(int(row.get("injected_chars") or 0) for row in block_rows),
-        "knowledge_cards": len(cards),
+        "code_memory_cards": len(cards),
         "cards": sorted(cards),
-        "knowledge_tokens": sum(int(((row.get("knowledge") or {}).get("injected_tokens")) or 0)
+        "code_memory_tokens": sum(int(((row.get("code_memory") or {}).get("injected_tokens")) or 0)
                                 for row in rows),
-        "source": "the sessions' own records (`injected_chars`, `knowledge.injected_cards`), "
+        "source": "the sessions' own records (`injected_chars`, `code_memory.injected_cards`), "
                   "deduplicated: a card delivered once is one card",
     }
     total = (None if effective is None or proposer_tokens is None
@@ -738,8 +738,8 @@ def _status_counts(rows):
 
 def _charge(row):
     injection = float(((row.get("injection") or {}).get("optimizer_tokens")) or 0)
-    knowledge = float(((row.get("knowledge") or {}).get("optimizer_tokens")) or 0)
-    return injection + knowledge
+    code_memory = float(((row.get("code_memory") or {}).get("optimizer_tokens")) or 0)
+    return injection + code_memory
 
 
 def _is_proposer(row):
@@ -780,7 +780,7 @@ def require_attested(document):
                 f"missing or moved (document says {arm.get('expected_delivery')!r}, the arm "
                 f"table says {expected!r})", code="no-expectation", arm=name)
         delivered = arm.get("delivered") or {}
-        for kind in ("facts", "knowledge"):
+        for kind in ("facts", "code_memory"):
             if bool(delivered.get(kind)) is not (kind in expected):
                 raise ArmsRefusal(
                     f"{name}: no delivery -- this arm is supposed to deliver "
@@ -815,7 +815,7 @@ def render(document):
 
     arms = document.get("arms") or {}
     lines += ["## Summary", "",
-              "| arm | microskills | knowledge | cadence | tasks | conversations | proposer cycles "
+              "| arm | microskills | Code Memory | cadence | tasks | conversations | proposer cycles "
               "| tick at | delivered |",
               "|---|---|---|---|---|---|---|---|---|"]
     for name in document.get("arms_order") or list(arms):
@@ -824,8 +824,8 @@ def render(document):
         cadence = (arm.get("configuration") or {}).get("cadence") or {}
         counts = arm.get("counts") or {}
         delivered = arm.get("delivered") or {}
-        kinds = ", ".join(kind for kind in ("facts", "knowledge") if delivered.get(kind)) or "none"
-        lines.append(f"| `{name}` | {effective.get('microskills')} | {effective.get('knowledge')} "
+        kinds = ", ".join(kind for kind in ("facts", "code_memory") if delivered.get(kind)) or "none"
+        lines.append(f"| `{name}` | {effective.get('microskills')} | {effective.get('code_memory')} "
                      f"| {cadence.get('effective')} | {counts.get('tasks')} "
                      f"| {counts.get('conversations')} | {counts.get('proposer_cycles')} "
                      f"| {counts.get('tick_positions')} | {kinds} |")
@@ -852,15 +852,15 @@ def render(document):
                   f"at conversation {counts.get('tick_positions')}"]
         delivery = arm.get("delivery") or {}
         facts = delivery.get("facts") or {}
-        knowledge = delivery.get("knowledge") or {}
+        code_memory = delivery.get("code_memory") or {}
         expected = arm.get("expected_delivery") or []
         lines += [f"- **expected delivery**: {', '.join(expected) or 'none'}; "
-                  f"**delivered**: {', '.join(k for k in ('facts', 'knowledge') if (arm.get('delivered') or {}).get(k)) or 'none'}",
+                  f"**delivered**: {', '.join(k for k in ('facts', 'code_memory') if (arm.get('delivered') or {}).get(k)) or 'none'}",
                   f"- **Facts**: {len(facts.get('sessions') or [])} session(s) "
                   f"{facts.get('sessions') or []}, {facts.get('facts')} injectable; block "
                   f"`{_head(facts.get('rendered')) or '(none)'}`",
-                  f"- **Knowledge**: {len(knowledge.get('cards') or [])} card(s) "
-                  f"{knowledge.get('cards') or []} in session(s) {knowledge.get('sessions') or []}"]
+                  f"- **Code Memory**: {len(code_memory.get('cards') or [])} card(s) "
+                  f"{code_memory.get('cards') or []} in session(s) {code_memory.get('sessions') or []}"]
         cost = arm.get("cost") or {}
         agent = cost.get("agent") or {}
         proposer = cost.get("proposer") or {}
@@ -875,8 +875,8 @@ def render(document):
                   f"token(s) over {proposer.get('rows')} row(s), {proposer.get('cycles')} cycle(s)",
                   f"- **injections**: Injected Block in {injections.get('block_sessions')} "
                   f"session(s) ({injections.get('block_chars')} chars), "
-                  f"{injections.get('knowledge_cards')} Knowledge card(s) "
-                  f"({injections.get('knowledge_tokens')} token(s))",
+                  f"{injections.get('code_memory_cards')} Code Memory card(s) "
+                  f"({injections.get('code_memory_tokens')} token(s))",
                   f"- **total effective tokens**: {cost.get('total_effective_tokens')} "
                   f"(**{basis.get('provider')} provider — not a paid measurement**)",
                   f"- **trace**: {len((arm.get('trace') or {}).get('sessions') or [])} native "
@@ -915,13 +915,13 @@ def _effective(record, arm, label):
     document = record.get("plugin_config") or {}
     micro = document.get("microskills") or {}
     other = document.get("other") or {}
-    if not micro or "knowledge" not in other:
+    if not micro or "code_memory" not in other:
         raise ArmsRefusal(
             f"no configuration: arm {arm!r} conversation {label!r} did not read the plugin's "
             f"settings back ({json.dumps(document)[:400]})", code="no-configuration", arm=arm)
     return {"microskills": micro.get("microskills"),
             "microskills_propose_every": micro.get("microskills_propose_every"),
-            "knowledge": other.get("knowledge"),
+            "code_memory": other.get("code_memory"),
             "vibe_sidecall": other.get("vibe_sidecall")}
 
 
@@ -930,13 +930,13 @@ def _require_agreement(arm, declared, env, effective):
 
     `load_config`'s last word is the environment, so a value written into `<state>/config.json`
     can be overridden by a `TE_*` variable the caller set -- `session.NATIVE_SETTINGS` states
-    `TE_KNOWLEDGE=on` for #140's lane. An arm that reports the profile it *asked* for while the
+    `TE_CODE_MEMORY=on` for #140's lane. An arm that reports the profile it *asked* for while the
     hooks read another is the silent substitution of ADR-0006, and there is no honest report of
     it: the run is refused instead.
     """
     expected = dict(declared)
-    if env.get("TE_KNOWLEDGE"):
-        expected["knowledge"] = str(env["TE_KNOWLEDGE"]).strip().lower() in ("1", "true", "yes",
+    if env.get("TE_CODE_MEMORY"):
+        expected["code_memory"] = str(env["TE_CODE_MEMORY"]).strip().lower() in ("1", "true", "yes",
                                                                               "on")
     moved = {key: {"declared": value, "read": effective.get(key)}
              for key, value in expected.items() if effective.get(key) != value}
@@ -955,8 +955,8 @@ def _cadence_source(arm):
     config = entry.cfg()
     if config.injection.enabled:
         return "te_bench.mechanism_arms.PROPOSE_EVERY (via this arm's InjectionConfig)"
-    if config.knowledge.enabled:
-        return "te_bench.mechanism_arms.PROPOSE_EVERY (via this arm's KnowledgeConfig)"
+    if config.code_memory.enabled:
+        return "te_bench.mechanism_arms.PROPOSE_EVERY (via this arm's CodeMemoryConfig)"
     return "LiveConfig.microskills_propose_every (no cadence is written for this arm)"
 
 
@@ -967,9 +967,9 @@ def _product_default():
     return int(LiveConfig.microskills_propose_every)
 
 
-def _knowledge_header():
-    """Knowledge's delivery header, from the product (`knowledge.stage.KNOWLEDGE_HEADER`)."""
-    from tokeneconomizer.knowledge.stage import KNOWLEDGE_HEADER as header
+def _code_memory_header():
+    """Code Memory's delivery header, from the product (`code_memory.stage.CODE_MEMORY_HEADER`)."""
+    from tokeneconomizer.code_memory.stage import CODE_MEMORY_HEADER as header
 
     return header
 
@@ -1000,9 +1000,9 @@ def _digest_clock(series):
     return int(now) if isinstance(now, int) else None
 
 
-def _knowledge_sessions(series):
-    """How many conversations Knowledge's own digest holds, or None when it folded none."""
-    directory = os.path.join(series.store_dir() or "", "mechanisms", "knowledge_state")
+def _code_memory_sessions(series):
+    """How many conversations Code Memory's own digest holds, or None when it folded none."""
+    directory = os.path.join(series.store_dir() or "", "mechanisms", "code_memory_state")
     try:
         names = sorted(name for name in os.listdir(directory) if name.endswith(".json"))
     except OSError:

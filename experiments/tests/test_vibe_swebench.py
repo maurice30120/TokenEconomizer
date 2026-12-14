@@ -253,7 +253,7 @@ def test_the_relay_hook_is_the_exact_command_that_is_probed(tmp_path):
     home = tmp_path / "vibe-home"
     lane.install_home(home, MODEL)
     command = "/usr/bin/python3 /tmp/vibe-home/vibe_hook.py tcp:host.docker.internal:41234"
-    written = lane.write_hooks(home, python="/usr/bin/python3", knowledge_command=command)
+    written = lane.write_hooks(home, python="/usr/bin/python3", code_memory_command=command)
     assert written == ["pre_tool", "post_tool"]
     hooks = tomllib.loads((home / "hooks.toml").read_text(encoding="utf-8"))["hooks"]
     assert [h["type"] for h in hooks] == ["pre_tool", "post_tool"]
@@ -331,7 +331,7 @@ def test_the_project_env_reaches_docker_and_never_the_cli(runner):
 
 
 def test_the_fold_is_handed_the_native_session_store(runner, tmp_path):
-    """The Knowledge fold reads the CLI's own recording, never a reconstruction of it (#73).
+    """The Code Memory fold reads the CLI's own recording, never a reconstruction of it (#73).
 
     The CLI mints the session id and writes it only at the end, so the lane cannot name the
     session directory when it attests the attempt -- that happens BEFORE the segment. It attests
@@ -349,10 +349,10 @@ def test_the_fold_is_handed_the_native_session_store(runner, tmp_path):
 
 def test_the_relay_address_reaches_only_a_cli_that_has_one(runner):
     _cmd, _argv = runner._segment_command("te-x", "FIX IT", [], 5)
-    assert lane.KNOWLEDGE_ENV not in _cmd
-    runner._knowledge_target = "tcp:host.docker.internal:41234"
+    assert lane.CODE_MEMORY_ENV not in _cmd
+    runner._code_memory_target = "tcp:host.docker.internal:41234"
     cmd, _argv = runner._segment_command("te-x", "FIX IT", [], 5)
-    assert f"{lane.KNOWLEDGE_ENV}=tcp:host.docker.internal:41234" in cmd
+    assert f"{lane.CODE_MEMORY_ENV}=tcp:host.docker.internal:41234" in cmd
 
 
 def test_a_spiral_arm_is_refused_rather_than_run_as_a_baseline(runner):
@@ -514,7 +514,7 @@ def test_no_export_line_means_no_terminal_and_nothing_attested(tmp_path):
 # ---- the protocol and the lane's identity -------------------------------------------------
 def test_the_runner_names_the_relay_the_comparative_protocol_requires(runner):
     """`require_relay` refuses a runner that takes the hook in **run_kwargs and drops it."""
-    assert "knowledge_after_tool" in inspect.signature(runner.run_task).parameters
+    assert "code_memory_after_tool" in inspect.signature(runner.run_task).parameters
     assert comparative.require_relay(runner, SPEC) is True
     assert comparative.require_one_conversation(runner) == 1
     assert comparative.require_no_plugin_lane(runner, SPEC) is None

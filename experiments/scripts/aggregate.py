@@ -498,8 +498,8 @@ def _stream_instances(cell):
 def stream_snapshots(cell):
     """The CUMULATIVE figures a cell's stream lines carry, as a FINAL value.
 
-    A mechanism that reports its spend as a running total (Knowledge's
-    `knowledge.proposer_tokens` counts the whole series so far) writes the same running
+    A mechanism that reports its spend as a running total (Code Memory's
+    `code_memory.proposer_tokens` counts the whole series so far) writes the same running
     number on every stream line: 10, 25, 40 for tasks 0, 1, 2. Summing the column charges
     task 0's spend once per later task, so these fields are only ever read as the series'
     last value. The per-task figure is `optimizer_tokens` on each row, which is what
@@ -519,7 +519,7 @@ def stream_snapshots(cell):
                 if not line:
                     continue
                 try:
-                    v = (json.loads(line).get("knowledge") or {}).get("proposer_tokens")
+                    v = (json.loads(line).get("code_memory") or {}).get("proposer_tokens")
                 except ValueError:
                     continue
                 if isinstance(v, (int, float)) and not isinstance(v, bool):
@@ -921,7 +921,7 @@ def main():
                 cumulative.append((f"{arm}/{os.path.basename(cell_dir)}", snap))
     if cumulative:
         print(f"!! cumulative snapshots: {len(cumulative)} cell(s) report mechanism spend "
-              f"as a RUNNING TOTAL on their stream lines (knowledge.proposer_tokens). "
+              f"as a RUNNING TOTAL on their stream lines (code_memory.proposer_tokens). "
               f"These are final values for the series, never deltas: the per-task figure "
               f"is optimizer_tokens on each row, which is what the cost basis sums")
         for name, snap in cumulative:

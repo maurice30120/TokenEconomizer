@@ -12,7 +12,7 @@ Two seams are exercised, because they are the two ways a figure reaches a reader
   * `main()` -> `index/all_rows.csv` + `index/summary_by_cell.csv` -- what an evaluator opens.
 
 The tripwire is the figure, not the shape: `0.477627 USD` for baseline and `0.485642 USD` for
-Knowledge-only (`0.006829` of it the proposer). The historical rows are evidence: a test that
+Code Memory-only (`0.006829` of it the proposer). The historical rows are evidence: a test that
 moves one of these numbers has to be wrong, never the row. Where the suite needs an INVALID
 trial (a killed rollout, a re-run task) it synthesizes one instead of editing the fixture.
 
@@ -35,12 +35,12 @@ _FIXTURE = _HERE / "fixtures" / "vibe-20261206-rows.jsonl"
 
 # The campaign's arms, model and figure. Named once so a typo cannot silently weaken a test.
 BASELINE = ("baseline", "calculator", "0")
-KNOWLEDGE_ONLY = ("knowledge-only", "calculator", "0")
+CODE_MEMORY_ONLY = ("code-memory-only", "calculator", "0")
 MODEL = "deepseek-v4-1-flash-1017"
 BASELINE_AGENT_USD = 0.477627
-KNOWLEDGE_AGENT_USD = 0.478813
-KNOWLEDGE_PROPOSER_USD = 0.006829
-KNOWLEDGE_TOTAL_USD = 0.485642
+CODE_MEMORY_AGENT_USD = 0.478813
+CODE_MEMORY_PROPOSER_USD = 0.006829
+CODE_MEMORY_TOTAL_USD = 0.485642
 # The proposer's four calls (tasks 3, 8, 13, 18), in effective tokens: the per-task deltas the
 # rows carry AND the running total the series' stream lines end on.
 PROPOSER_TOKENS = 22763.613
@@ -118,10 +118,10 @@ def _write_run(root, arm, stamp, instance, **kw):
 def test_the_recorded_tree_is_the_forty_two_rows_of_the_sixth_of_december(december_six):
     """The fixture has to BE the campaign: two arms of 21 tasks, one Vibe model each."""
     aggregate = _aggregate()
-    assert aggregate.discover_arms(str(december_six)) == ["baseline", "knowledge-only"]
-    rows = aggregate.collect(str(december_six), ["baseline", "knowledge-only"])
+    assert aggregate.discover_arms(str(december_six)) == ["baseline", "code-memory-only"]
+    rows = aggregate.collect(str(december_six), ["baseline", "code-memory-only"])
     assert len(rows) == 42
-    assert {r["arm"] for r in rows} == {"baseline", "knowledge-only"}
+    assert {r["arm"] for r in rows} == {"baseline", "code-memory-only"}
     assert {r["agent"] for r in rows} == {"vibe"}
     assert {r["model"] for r in rows} == {MODEL}
     # Every task was reached, graded and measured, so this tree has no absence to explain and
@@ -132,7 +132,7 @@ def test_the_recorded_tree_is_the_forty_two_rows_of_the_sixth_of_december(decemb
 def test_the_two_arms_reaggregate_to_the_published_dollars(december_six):
     """0.477627 USD and 0.485642 USD, to the last published digit, from the recorded rows."""
     aggregate = _aggregate()
-    rows = aggregate.collect(str(december_six), ["baseline", "knowledge-only"])
+    rows = aggregate.collect(str(december_six), ["baseline", "code-memory-only"])
     summary = aggregate.summarize(rows)
 
     baseline = summary[BASELINE]
@@ -141,12 +141,12 @@ def test_the_two_arms_reaggregate_to_the_published_dollars(december_six):
     assert baseline["api_overhead"] == pytest.approx(0.0, abs=0.0), \
         "baseline pays no proposer, so nothing may be charged to it"
 
-    knowledge = summary[KNOWLEDGE_ONLY]
-    assert (knowledge["n"], knowledge["n_valid"]) == (21, 21)
-    assert knowledge["api_cost"] == pytest.approx(KNOWLEDGE_AGENT_USD, abs=5e-7)
-    assert knowledge["api_overhead"] == pytest.approx(KNOWLEDGE_PROPOSER_USD, abs=5e-7)
-    assert (knowledge["api_cost"] + knowledge["api_overhead"]) == pytest.approx(
-        KNOWLEDGE_TOTAL_USD, abs=5e-7)
+    code_memory = summary[CODE_MEMORY_ONLY]
+    assert (code_memory["n"], code_memory["n_valid"]) == (21, 21)
+    assert code_memory["api_cost"] == pytest.approx(CODE_MEMORY_AGENT_USD, abs=5e-7)
+    assert code_memory["api_overhead"] == pytest.approx(CODE_MEMORY_PROPOSER_USD, abs=5e-7)
+    assert (code_memory["api_cost"] + code_memory["api_overhead"]) == pytest.approx(
+        CODE_MEMORY_TOTAL_USD, abs=5e-7)
 
 
 def test_the_proposer_charge_is_the_rows_deltas_and_the_series_final_counter(december_six):
@@ -158,10 +158,10 @@ def test_the_proposer_charge_is_the_rows_deltas_and_the_series_final_counter(dec
     over, so the row deltas are what `summarize()` adds and the stream value only proves it.
     """
     aggregate = _aggregate()
-    rows = aggregate.collect(str(december_six), ["knowledge-only"])
+    rows = aggregate.collect(str(december_six), ["code-memory-only"])
     # `overhead_tokens` is rounded to a tenth of a token per row, so four rows drift by up to
     # 0.2 from the unrounded spend; anything bigger is a second charge, not a rounding.
-    per_task = sum(float(r["overhead_tokens"]) for r in rows if r["arm"] == "knowledge-only")
+    per_task = sum(float(r["overhead_tokens"]) for r in rows if r["arm"] == "code-memory-only")
     assert per_task == pytest.approx(PROPOSER_TOKENS, abs=0.2)
 
     # It is four paid calls, one every fifth task, not one per task.
@@ -169,7 +169,7 @@ def test_the_proposer_charge_is_the_rows_deltas_and_the_series_final_counter(dec
     assert sorted(charged) == [("task-13", 5674.7), ("task-18", 5704.7),
                                ("task-3", 5720.7), ("task-8", 5663.7)]
 
-    cell = os.path.join(str(december_six), "knowledge-only", "calculator_s0")
+    cell = os.path.join(str(december_six), "code-memory-only", "calculator_s0")
     assert aggregate.stream_snapshots(cell)["proposer_tokens"] == pytest.approx(
         PROPOSER_TOKENS, abs=1e-3), \
         "the stream's final counter is the same spend the rows carry as deltas"
@@ -179,7 +179,7 @@ def test_a_published_row_carries_every_field_a_reader_needs(december_six):
     """Any one row of the index answers 'what did this task cost, and on what basis?'."""
     rows, cells = published(december_six)
     assert len(rows) == 42
-    row = next(r for r in rows if r["arm"] == "knowledge-only" and r["instance"] == "task-3")
+    row = next(r for r in rows if r["arm"] == "code-memory-only" and r["instance"] == "task-3")
     for field in ("agent", "model", "wall_clock_s", "tokens_total", "input_tokens",
                   "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens",
                   "effective_tokens", "overhead_tokens", "cost_effective_tokens"):
@@ -193,21 +193,21 @@ def test_a_published_row_carries_every_field_a_reader_needs(december_six):
         float(row["api_estimated_cost_usd"]) + float(row["api_estimated_overhead_usd"]))
 
     # The cell keeps what was MEASURED apart from what was SPENT, on both cost bases.
-    knowledge = cells[KNOWLEDGE_ONLY]
-    assert float(knowledge["sum_api_estimated_cost_usd"]) == pytest.approx(
-        KNOWLEDGE_AGENT_USD, abs=5e-7)
-    assert float(knowledge["sum_api_estimated_total_usd"]) == pytest.approx(
-        KNOWLEDGE_TOTAL_USD, abs=5e-7)
+    code_memory = cells[CODE_MEMORY_ONLY]
+    assert float(code_memory["sum_api_estimated_cost_usd"]) == pytest.approx(
+        CODE_MEMORY_AGENT_USD, abs=5e-7)
+    assert float(code_memory["sum_api_estimated_total_usd"]) == pytest.approx(
+        CODE_MEMORY_TOTAL_USD, abs=5e-7)
     # This tree has 21 valid rows and no superseded trial, so both bases hold the same dollars
     # -- the campaign's published figure -- and the split cannot move it.
     for column in ("sum_api_estimated_cost_usd", "sum_api_estimated_cost_usd_valid",
                    "sum_api_estimated_cost_usd_total_known"):
-        assert float(knowledge[column]) == pytest.approx(KNOWLEDGE_AGENT_USD, abs=5e-7), column
+        assert float(code_memory[column]) == pytest.approx(CODE_MEMORY_AGENT_USD, abs=5e-7), column
     for column in ("sum_api_estimated_total_usd", "sum_api_estimated_total_usd_valid",
                    "sum_api_estimated_total_usd_total_known"):
-        assert float(knowledge[column]) == pytest.approx(KNOWLEDGE_TOTAL_USD, abs=5e-7), column
-    assert knowledge["n_api_estimated_valid"] == "21"
-    assert knowledge["n_api_estimated_total_known"] == "21"
+        assert float(code_memory[column]) == pytest.approx(CODE_MEMORY_TOTAL_USD, abs=5e-7), column
+    assert code_memory["n_api_estimated_valid"] == "21"
+    assert code_memory["n_api_estimated_total_known"] == "21"
 
 
 def test_the_summary_keeps_valid_series_dollars_apart_from_total_known_spend(tmp_path):
@@ -222,17 +222,17 @@ def test_the_summary_keeps_valid_series_dollars_apart_from_total_known_spend(tmp
     The compared trajectory is task-0 (newest) + task-1 = 0.003; the VALID SERIES is task-0
     alone = 0.001; the TOTAL KNOWN SPEND is all three trials = 0.0035 (0.0003 of it proposer).
     """
-    _write_run(tmp_path, "knowledge-only", "20261206T010000Z", "task-0", usd=0.001)
-    _write_run(tmp_path, "knowledge-only", "20261206T000000Z", "task-0", usd=0.0005)
-    _write_run(tmp_path, "knowledge-only", "20261206T020000Z", "task-1", usd=0.002,
+    _write_run(tmp_path, "code-memory-only", "20261206T010000Z", "task-0", usd=0.001)
+    _write_run(tmp_path, "code-memory-only", "20261206T000000Z", "task-0", usd=0.0005)
+    _write_run(tmp_path, "code-memory-only", "20261206T020000Z", "task-1", usd=0.002,
                optimizer_tokens=1000, usage_incomplete=True,
                usage_incomplete_reason="killed_before_terminal_usage")
 
     aggregate = _aggregate()
-    trials = aggregate._rows_on_disk(str(tmp_path), ["knowledge-only"])
+    trials = aggregate._rows_on_disk(str(tmp_path), ["code-memory-only"])
     rows = aggregate._public(aggregate._compared(trials, announce=False))
-    cell = aggregate.summarize(rows)[("knowledge-only", "calculator", "0")]
-    known = aggregate.total_known(trials)[("knowledge-only", "calculator", "0")]
+    cell = aggregate.summarize(rows)[("code-memory-only", "calculator", "0")]
+    known = aggregate.total_known(trials)[("code-memory-only", "calculator", "0")]
 
     assert (cell["n"], cell["n_valid"]) == (2, 1)
     assert cell["api_cost"] == pytest.approx(0.003)

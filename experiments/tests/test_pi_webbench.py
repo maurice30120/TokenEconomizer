@@ -41,7 +41,7 @@ def _stub(tmp_path, **kw):
     r.scaffold = None
     r.scaffold_name = None
     r._guard_path = None
-    r._knowledge_socket = None
+    r._code_memory_socket = None
     r._stream_broken = False          # `run_task` reads it before the first attempt
     r.protected_tools = pi.PROTECTED_TOOLS
     return r
@@ -108,7 +108,7 @@ def test_an_extension_is_loaded_instead_of_disabling_them(tmp_path):
     assert "--no-extensions" not in argv
 
 
-def test_the_knowledge_lane_lets_pi_write_the_attempts_own_session(tmp_path, monkeypatch):
+def test_the_code_memory_lane_lets_pi_write_the_attempts_own_session(tmp_path, monkeypatch):
     """#73: an attempt's transcript is the session PI writes, never a reconstruction of its
     stream. The lane names that file (`PI_SESSION_FILE`) and drops `--no-session` so pi may
     write it -- and it replaces any inherited handle, which would point at the operator's own
@@ -475,21 +475,21 @@ def test_a_guard_that_does_not_refuse_its_probe_stops_the_series(tmp_path):
         r._install_net_guard(str(tmp_path), str(tmp_path))
 
 
-def test_an_unarmable_knowledge_channel_stops_the_series(tmp_path):
-    """A Knowledge arm whose channel never answered is NOT a task where no Knowledge
+def test_an_unarmable_code_memory_channel_stops_the_series(tmp_path):
+    """A Code Memory arm whose channel never answered is NOT a task where no Code Memory
     applied: both count 0 injections, but the first is a delivery failure. It stops the
     series with a diagnostic a campaign reader can tell apart from an empty result."""
     r = _stub(tmp_path)
-    r._register_knowledge_hook = lambda home, run_dir, channel: False
-    with pytest.raises(wb.KnowledgeChannelNotArmed, match="Knowledge"):
-        r._open_knowledge_channel(lambda **kw: "", str(tmp_path), str(tmp_path))
+    r._register_code_memory_hook = lambda home, run_dir, channel: False
+    with pytest.raises(wb.CodeMemoryChannelNotArmed, match="Code Memory"):
+        r._open_code_memory_channel(lambda **kw: "", str(tmp_path), str(tmp_path))
 
 
-def test_a_working_knowledge_channel_is_armed_and_may_answer_nothing(tmp_path):
-    """The normal absence of applicable Knowledge: a channel that is installed and has not
-    fired yet. That must stay a normal run, or every Knowledge task would stop the series."""
+def test_a_working_code_memory_channel_is_armed_and_may_answer_nothing(tmp_path):
+    """The normal absence of applicable Code Memory: a channel that is installed and has not
+    fired yet. That must stay a normal run, or every Code Memory task would stop the series."""
     r = _stub(tmp_path)
-    channel, installed = r._open_knowledge_channel(
+    channel, installed = r._open_code_memory_channel(
         lambda **kw: "", str(tmp_path), str(tmp_path))
     try:
         assert channel is not None and installed is True
@@ -499,8 +499,8 @@ def test_a_working_knowledge_channel_is_armed_and_may_answer_nothing(tmp_path):
 
 
 def test_a_historical_arm_opens_no_channel_and_is_not_a_failure(tmp_path):
-    """`knowledge=off` arms carry no hook at all; the stop rule must not touch them."""
-    channel, installed = _stub(tmp_path)._open_knowledge_channel(
+    """`code_memory=off` arms carry no hook at all; the stop rule must not touch them."""
+    channel, installed = _stub(tmp_path)._open_code_memory_channel(
         None, str(tmp_path), str(tmp_path))
     assert channel is None and installed is False
 

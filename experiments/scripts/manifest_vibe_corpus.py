@@ -99,7 +99,7 @@ def build(runs):
         "corpus": {"kind": "historical smoke/diagnostic replay",
                    "representative": False,
                    "note": "one mono-file project, run to attest the lane end to end; "
-                           "explicitly not representative of Knowledge's value",
+                           "explicitly not representative of Code Memory's value",
                    "refs": [136]},
         "runs": [_run_doc(spec) for spec in specs],
     }
@@ -247,18 +247,18 @@ def _cell(tree, key, rows, raws, stops):
     for path in streams:
         with open(path, encoding="utf-8") as fh:
             lines += [json.loads(line) for line in fh if line.strip()]
-    states = sorted(glob.glob(os.path.join(cell_dir, "knowledge_state", "*.json")))
+    states = sorted(glob.glob(os.path.join(cell_dir, "code_memory_state", "*.json")))
     ledger = _ledger(lines)
-    series = next((r["knowledge_attempts"]["series"] for r in raw
-                   if (r.get("knowledge_attempts") or {}).get("series")), None)
-    config = next((r["knowledge_config"] for r in raw if r.get("knowledge_config")), None)
-    delivered = sum(r.get("knowledge_injected_chars") or 0 for r in raw)
-    installed = sum(1 for r in raw if r.get("knowledge_channel_installed") is True)
+    series = next((r["code_memory_attempts"]["series"] for r in raw
+                   if (r.get("code_memory_attempts") or {}).get("series")), None)
+    config = next((r["code_memory_config"] for r in raw if r.get("code_memory_config")), None)
+    delivered = sum(r.get("code_memory_injected_chars") or 0 for r in raw)
+    installed = sum(1 for r in raw if r.get("code_memory_channel_installed") is True)
     return {
         "arm": arm, "repo": repo, "seed": int(seed) if str(seed).isdigit() else seed,
         "cell": f"{arm}/{repo}_s{seed}",
         "rows": len(rows),
-        "series": series, "knowledge_config": config,
+        "series": series, "code_memory_config": config,
         # Why this arm's stream stopped, in the run's own words, or None when it ran out.
         "stream_stop": stops.get(arm),
         "state": _state(tree, cell_dir, states[0]) if states else None,
@@ -266,7 +266,7 @@ def _cell(tree, key, rows, raws, stops):
         "ledger": ledger,
         "delivery": {"after_tool_calls": _final(lines, "after_tool_calls"),
                      "injected_chars": delivered,
-                     "cards_injected": sum((l.get("knowledge") or {}).get("cards_injected")
+                     "cards_injected": sum((l.get("code_memory") or {}).get("cards_injected")
                                            or 0 for l in lines),
                      "channel_installed": installed},
         "proposer_tokens": {
@@ -343,7 +343,7 @@ def _final(lines, field):
     The harness writes a running total on every line of a series, so adding the column up
     would charge the first task's spend once per later task. An empty stream has none.
     """
-    values = [(line.get("knowledge") or {}).get(field) for line in lines]
+    values = [(line.get("code_memory") or {}).get(field) for line in lines]
     values = [v for v in values if isinstance(v, (int, float)) and not isinstance(v, bool)]
     return values[-1] if values else None
 
@@ -356,7 +356,7 @@ def _stream(tree, cell_dir, path, count):
 
 
 def _state(tree, cell_dir, path):
-    """The saved Knowledge state, pinned, with the counters it alone records."""
+    """The saved Code Memory state, pinned, with the counters it alone records."""
     reference = _reference(tree, cell_dir, path)
     with open(path, encoding="utf-8") as fh:
         data = json.load(fh)
@@ -376,13 +376,13 @@ def _ledger(lines):
     """The mechanism ledger: per-task shares summed, the cumulative as a FINAL value.
 
     `ledger.per_task` is the task's own share and adds up to `ledger.cumulative`; the
-    stream's `knowledge.proposer_tokens` is the same spend in a third shape. The three are
+    stream's `code_memory.proposer_tokens` is the same spend in a third shape. The three are
     kept apart so a reader can tell a real disagreement from a reporting one.
     """
     per_task = {}
     cumulative = {}
     for line in lines:
-        ledger = (line.get("knowledge") or {}).get("ledger") or {}
+        ledger = (line.get("code_memory") or {}).get("ledger") or {}
         for field, value in (ledger.get("per_task") or {}).items():
             if isinstance(value, dict):
                 bucket = per_task.setdefault(field, {})
@@ -460,7 +460,7 @@ def _reference(base, near, path):
     `near` is the directory a consumer already holds when it follows the reference: the
     attempt directory for a per-attempt artifact, the cell for a per-cell one. So a line's
     transcript is `transcript-attempt1.jsonl` and a cell's state file is
-    `knowledge_state/<series>.json`, and neither consumer has to know where the cell sits.
+    `code_memory_state/<series>.json`, and neither consumer has to know where the cell sits.
     """
     if not path or not os.path.exists(path):
         return None
@@ -571,8 +571,8 @@ def _attempt(base, attempt_dir, instance, index, *, attested, export=None,
 def _attempts(tree, raw, row, attempt_dir):
     """Every attempt of one task, attested ones first and in their recorded order."""
     exports = _exports(attempt_dir)
-    attested = ((raw.get("knowledge_attempts") or {}).get("attempts") or [])
-    observed = raw.get("knowledge_observed_transcript")
+    attested = ((raw.get("code_memory_attempts") or {}).get("attempts") or [])
+    observed = raw.get("code_memory_observed_transcript")
     recorded = os.path.basename(os.path.dirname(observed)) if observed else None
     taken = {}
     if attested and recorded:

@@ -509,7 +509,7 @@ class SwebenchSession(session_mod.NativeSession):
     is the shape the runner uses, and removal happens after the official eval, never before.
     """
 
-    def __init__(self, pins, run_dir, repo, instance="", grading=None, arm="knowledge-only",
+    def __init__(self, pins, run_dir, repo, instance="", grading=None, arm="code-memory-only",
                  official_image="", keep_open=False, **kwargs):
         super().__init__(pins, run_dir, repo, **kwargs)
         self.instance = instance
@@ -640,7 +640,7 @@ class SwebenchSession(session_mod.NativeSession):
 
         One task on this lane needs nothing here, so the default is a no-op and #143's run is
         byte-for-byte the run it was. The technical sequence overrides it to evaluate the
-        Series' Knowledge contracts against the tree this container presents -- read BEFORE
+        Series' Code Memory contracts against the tree this container presents -- read BEFORE
         `vibe -p` runs, so what is measured is the code the agent is given, never a tree a
         previous task's patch or this task's own edits left behind.
         """
@@ -901,8 +901,8 @@ class VibeSwebenchRunner(base.ClaudeSwebenchRunner):
         os.makedirs(run_dir_path, exist_ok=True)
         require_qualified_arm(arm)
         require_single_learner(injected)
-        if run_kwargs.get("knowledge_after_tool") is not None:
-            require_single_learner(str(run_kwargs.get("knowledge_after_tool")))
+        if run_kwargs.get("code_memory_after_tool") is not None:
+            require_single_learner(str(run_kwargs.get("code_memory_after_tool")))
         started = time.time()
         row = {"instance": instance_id, "repo": task.get("repo", ""), "model": self.model,
                "agent": self.agent, "arm": arm, "lane": LANE, "ticket": TICKET,

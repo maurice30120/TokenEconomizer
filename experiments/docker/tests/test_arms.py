@@ -12,7 +12,7 @@ What this file holds the code to, arm by arm, and every number read back rather 
 * **three separate counts** -- tasks, finished conversations and proposer cycles -- from three
   independent records, and the position the one tick really landed on;
 * the **delivery** the arm exists to produce: none, Facts through the Injected Block, Relevant
-  Knowledge, or both with no second prefix and no second proposer;
+  Code Memory, or both with no second prefix and no second proposer;
 * **one learner**: the four host-side double-learning sites of `benchmark.md` §3.4 are off on
   the native path, each named;
 * the **cost**, reconciled from the native export and the ledger without double counting, with
@@ -35,11 +35,11 @@ RUN_ROOT_ENV = "TE_NATIVE_RUN_ROOT"
 DEFAULT_RUN_ROOT = os.path.join(EXPERIMENTS, ".native-runs")
 
 # The plugin's own words for each kind of request, and the two headers the two kinds of
-# delivery open with (`microskills.distiller.render`, `knowledge.stage.KNOWLEDGE_HEADER`).
+# delivery open with (`microskills.distiller.render`, `code_memory.stage.CODE_MEMORY_HEADER`).
 FACT_PROPOSER_MARK = "DURABLE, REPO-SPECIFIC operating manual"
-KNOWLEDGE_PROPOSER_MARK = "Mine repository-specific Knowledge"
+CODE_MEMORY_PROPOSER_MARK = "Mine repository-specific Code Memory"
 BLOCK_HEAD = "# repo operating manual"
-KNOWLEDGE_HEAD = "# Knowledge from earlier sessions"
+CODE_MEMORY_HEAD = "# Code Memory from earlier sessions"
 
 
 def _run_root():
@@ -151,13 +151,13 @@ def test_baseline_learns_nothing_and_delivers_nothing(reports):
     """AC3: the baseline arm has no proposer and produces no delivery."""
     arm = _arm(reports, "baseline")
     assert arm["expected_delivery"] == []
-    assert arm["delivered"] == {"facts": False, "knowledge": False}, arm["delivered"]
+    assert arm["delivered"] == {"facts": False, "code_memory": False}, arm["delivered"]
     assert arm["counts"]["proposer_cycles"] == 0, arm["counts"]
     assert arm["delivery"]["facts"]["sessions"] == [], arm["delivery"]["facts"]
-    assert arm["delivery"]["knowledge"]["sessions"] == [], arm["delivery"]["knowledge"]
+    assert arm["delivery"]["code_memory"]["sessions"] == [], arm["delivery"]["code_memory"]
     # Nothing was learned: no injection block, no card, no proposer request.
     assert arm["delivery"]["facts"]["rendered"] == "", arm["delivery"]["facts"]
-    assert arm["delivery"]["knowledge"]["cards"] == [], arm["delivery"]["knowledge"]
+    assert arm["delivery"]["code_memory"]["cards"] == [], arm["delivery"]["code_memory"]
     for session in arm["trace"]["sessions"]:
         assert session["proposer_requests"] == 0, session
 
@@ -166,7 +166,7 @@ def test_inject_only_delivers_facts_through_the_injected_block(reports):
     """AC3: Facts, learned natively and given back at the next session's start."""
     arm = _arm(reports, "inject-only")
     assert arm["expected_delivery"] == ["facts"], arm["expected_delivery"]
-    assert arm["delivered"] == {"facts": True, "knowledge": False}, arm["delivered"]
+    assert arm["delivered"] == {"facts": True, "code_memory": False}, arm["delivered"]
     facts = arm["delivery"]["facts"]
     assert facts["sessions"] == ["05"], facts
     assert facts["facts"] == 1, facts
@@ -177,23 +177,23 @@ def test_inject_only_delivers_facts_through_the_injected_block(reports):
     assert carrier["label"] == "05", carrier
     assert carrier["occurrences"] == 1, carrier
     assert _texts(carrier["text"]).count(BLOCK_HEAD) == 1, carrier["text"][:400]
-    # Knowledge is off in this arm, so nothing of that kind was delivered and nothing of that
+    # Code Memory is off in this arm, so nothing of that kind was delivered and nothing of that
     # kind was proposed: one proposer, one kind.
-    assert arm["delivery"]["knowledge"]["sessions"] == [], arm["delivery"]["knowledge"]
+    assert arm["delivery"]["code_memory"]["sessions"] == [], arm["delivery"]["code_memory"]
     assert arm["counts"]["proposer_cycles"] == 1, arm["counts"]
 
 
-def test_knowledge_only_delivers_relevant_knowledge_and_no_block(reports):
-    """AC3: Relevant Knowledge after a tool call, and no micro-skill prefix."""
-    arm = _arm(reports, "knowledge-only")
-    assert arm["expected_delivery"] == ["knowledge"], arm["expected_delivery"]
-    assert arm["delivered"] == {"facts": False, "knowledge": True}, arm["delivered"]
-    knowledge = arm["delivery"]["knowledge"]
-    assert knowledge["sessions"] == ["05"], knowledge
-    assert len(knowledge["cards"]) == 1, knowledge
-    carrier = knowledge["requests"][0]
+def test_code_memory_only_delivers_relevant_code_memory_and_no_block(reports):
+    """AC3: Relevant Code Memory after a tool call, and no micro-skill prefix."""
+    arm = _arm(reports, "code-memory-only")
+    assert arm["expected_delivery"] == ["code_memory"], arm["expected_delivery"]
+    assert arm["delivered"] == {"facts": False, "code_memory": True}, arm["delivered"]
+    code_memory = arm["delivery"]["code_memory"]
+    assert code_memory["sessions"] == ["05"], code_memory
+    assert len(code_memory["cards"]) == 1, code_memory
+    carrier = code_memory["requests"][0]
     assert carrier["label"] == "05" and carrier["occurrences"] >= 1, carrier
-    assert _texts(carrier["text"]).count(KNOWLEDGE_HEAD) == 1, carrier["text"][:400]
+    assert _texts(carrier["text"]).count(CODE_MEMORY_HEAD) == 1, carrier["text"][:400]
     # The Block is what this arm does not deliver -- and its profile is off, not merely empty.
     assert arm["configuration"]["effective"]["microskills"] == "off", arm["configuration"]
     assert arm["delivery"]["facts"]["rendered"] == "", arm["delivery"]["facts"]
@@ -202,34 +202,34 @@ def test_knowledge_only_delivers_relevant_knowledge_and_no_block(reports):
 
 def test_the_combined_arm_delivers_both_without_a_second_prefix_or_a_second_proposer(reports):
     """AC3: both kinds, one prefix, ONE proposer call at the tick."""
-    arm = _arm(reports, "knowledge-microskills")
-    assert arm["expected_delivery"] == ["facts", "knowledge"], arm["expected_delivery"]
-    assert arm["delivered"] == {"facts": True, "knowledge": True}, arm["delivered"]
+    arm = _arm(reports, "code-memory-microskills")
+    assert arm["expected_delivery"] == ["facts", "code_memory"], arm["expected_delivery"]
+    assert arm["delivered"] == {"facts": True, "code_memory": True}, arm["delivered"]
     assert arm["delivery"]["facts"]["sessions"] == ["05"], arm["delivery"]["facts"]
-    assert arm["delivery"]["knowledge"]["sessions"] == ["05"], arm["delivery"]["knowledge"]
+    assert arm["delivery"]["code_memory"]["sessions"] == ["05"], arm["delivery"]["code_memory"]
     # No double prefix: the Block header is carried once per request of the session, and the
-    # Knowledge block once.
+    # Code Memory block once.
     for carrier in arm["delivery"]["facts"]["requests"]:
         assert carrier["occurrences"] == 1, carrier
         assert _texts(carrier["text"]).count(BLOCK_HEAD) == 1, carrier["text"][:400]
-    for carrier in arm["delivery"]["knowledge"]["requests"]:
-        assert _texts(carrier["text"]).count(KNOWLEDGE_HEAD) == 1, carrier["text"][:400]
+    for carrier in arm["delivery"]["code_memory"]["requests"]:
+        assert _texts(carrier["text"]).count(CODE_MEMORY_HEAD) == 1, carrier["text"][:400]
     # ONE proposer: exactly one request carried a proposer prompt at the tick, and it carried
     # BOTH kinds' prompts -- that is what the one shared proposer is.
     cycles = arm["counts"]
     assert cycles["proposer_cycles"] == 1, cycles
     tick = [session for session in arm["trace"]["sessions"] if session["proposer_requests"]]
     assert len(tick) == 1 and tick[0]["proposer_requests"] == 1, tick
-    assert tick[0]["proposer_kinds"] == ["facts", "knowledge"], tick[0]
+    assert tick[0]["proposer_kinds"] == ["facts", "code_memory"], tick[0]
     # And the fold's own row states both kinds were proposed in that one call.
     shared = tick[0]["shared_proposals"] or {}
     assert shared.get("native", {}).get("admitted") == 1, shared
-    assert shared.get("knowledge", {}).get("admitted") == 1, shared
+    assert shared.get("code_memory", {}).get("admitted") == 1, shared
 
 
 def test_the_host_harness_runs_no_second_learning_or_injection_path(reports):
     """AC4: the four sites of `benchmark.md` §3.4, named and off on the native path."""
-    expected = ("facade.shared_proposer", "knowledge_stage.fold",
+    expected = ("facade.shared_proposer", "code_memory_stage.fold",
                 "distiller.module_global_cadence", "vibe.host_invoke")
     for name in FOUR_ARMS:
         sites = _arm(reports, name)["learning_sites"]
@@ -268,12 +268,12 @@ def test_cost_reconciles_without_double_counting(reports):
         # The injections are counted once each, from the sessions' own records.
         injections = cost["injections"]
         assert injections["block_sessions"] == len(arm["delivery"]["facts"]["sessions"]), name
-        assert injections["knowledge_cards"] == len(arm["delivery"]["knowledge"]["cards"]), name
+        assert injections["code_memory_cards"] == len(arm["delivery"]["code_memory"]["cards"]), name
         # `plugin.accounting.summarize` is the one place these numbers come from.
         assert cost["accounting"]["sessions"] == 5, (name, cost["accounting"])
         assert cost["accounting"]["overhead_tokens"] == cost["proposer"]["effective_tokens"], \
             (name, cost["accounting"], cost["proposer"])
-        assert cost["accounting"]["knowledge_cards"] == injections["knowledge_cards"], name
+        assert cost["accounting"]["code_memory_cards"] == injections["code_memory_cards"], name
 
 
 def test_an_unknown_usage_stays_unknown_and_is_never_a_zero(reports):

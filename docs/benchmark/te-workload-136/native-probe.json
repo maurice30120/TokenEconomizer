@@ -86,9 +86,9 @@
       "droid_sidecall": false
     },
     "other": {
-      "knowledge": false,
-      "knowledge_max_cards": 4,
-      "knowledge_max_tokens": 300,
+      "code_memory": false,
+      "code_memory_max_cards": 4,
+      "code_memory_max_tokens": 300,
       "mode": "auto",
       "tool_roles": [],
       "repomap": "off",

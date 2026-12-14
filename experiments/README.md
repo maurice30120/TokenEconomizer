@@ -83,17 +83,17 @@ PYTHONPATH=experiments:. python3 -m pytest experiments/tests/test_launch_modes.p
 
 ## Comparative benchmark lane (#154/#155)
 
-The four comparative arms (`baseline`, `inject-only`, `knowledge-only`,
-`knowledge-microskills`) run on the historical harness, with **no plugin on the lane**: the
+The four comparative arms (`baseline`, `inject-only`, `code-memory-only`,
+`code-memory-microskills`) run on the historical harness, with **no plugin on the lane**: the
 benchmark orchestrates the mechanisms through `run_experiment.py`, `facade.py` and
-`knowledge_stage.py`, and the agent's carrier installs and activates nothing.
+`code_memory_stage.py`, and the agent's carrier installs and activates nothing.
 
 The protocol is **selected**, never inferred from the arm name -- `baseline` and
-`knowledge-only` are also warm-stock and paired-run arms:
+`code-memory-only` are also warm-stock and paired-run arms:
 
 ```bash
 PYTHONPATH=experiments:. python3 experiments/scripts/run_experiment.py \
-  --arm knowledge-only --agent claude --adapter webbench --repo expressjs \
+  --arm code-memory-only --agent claude --adapter webbench --repo expressjs \
   --tasks-file "$TOKENECONOMIZER_WEBBENCH_TASKS" --results-root "$RESULTS" \
   --runner te_harness.webbench:make_runner --benchmark-protocol historical-no-plugin
 ```
@@ -132,8 +132,8 @@ What the selection adds (`te_bench/comparative.py`):
   bound comparative run an unarmed channel raises instead of spending a paid task on a lane
   that would deliver nothing; every other run keeps the historical log-and-flag rule.
 
-The relay is the historical one (`te_bench/knowledge_channel.py`, the agent's own settings
-file and hook shape): Knowledge is not re-implemented for the comparison. It runs over one
+The relay is the historical one (`te_bench/code_memory_channel.py`, the agent's own settings
+file and hook shape): Code Memory is not re-implemented for the comparison. It runs over one
 address, chosen by the lane rather than by preference -- a unix socket in a private directory on
 a host lane, a **loopback TCP port** behind the runtime's host alias on a container lane,
 because a unix socket bind-mounted into a container carries the path and not the socket, and
@@ -151,9 +151,9 @@ rather than answered as "nothing applicable".
 container). On the container lane the driver copies its own hook script in, resolves an
 absolute interpreter, copies the task's tree out and attests it, registers the entry in the
 file that CLI reads, and probes the registered command from inside the container.
-`experiments/scripts/knowledge_docker_probe.py` is that
+`experiments/scripts/code_memory_docker_probe.py` is that
 check end to end on a real image, including a `PostToolUse` payload answered in Claude's own
-hook shape -- run it before trusting `knowledge_channel_installed` on a new image or a new CLI
+hook shape -- run it before trusting `code_memory_channel_installed` on a new image or a new CLI
 build. It does **not** prove that the CLI invokes the hook: that rests on the settings file, the
 key and the entry shape, and only a live agent turn settles it.
 
@@ -173,7 +173,7 @@ Offline, without Docker, a model call or a key:
 ```bash
 PYTHONPATH=experiments:. python3 -m pytest experiments/tests/test_comparative_lane.py \
   experiments/tests/test_comparative_protocol.py \
-  experiments/tests/test_knowledge_docker_lane.py -q
+  experiments/tests/test_code_memory_docker_lane.py -q
 ```
 
 ### Offline suite in an isolated environment
@@ -214,13 +214,13 @@ Kept as fixtures and evidence, not as a second comparative benchmark:
   path; they are retained as #121/#152's integration fixtures, and nothing here mounts, builds
   or references them.
 
-What the rewiring removed is code, not evidence: the duplicate container Knowledge relay
+What the rewiring removed is code, not evidence: the duplicate container Code Memory relay
 (`te_harness/comparative/`, its hook installer, its probe and its settings merge) and the
 SWE-bench `extra_mounts` seam it needed are gone. That relay bind-mounted a host **unix
 socket** into the container, and a socket does not cross a VM boundary: the path arrived, the
 socket did not, and every call answered `{}`. The lane now uses the existing
-`KnowledgeChannel` over a loopback TCP port, which the runtime's host alias does forward.
-`experiments/scripts/knowledge_docker_probe.py` is the check, and it passes on both
+`CodeMemoryChannel` over a loopback TCP port, which the runtime's host alias does forward.
+`experiments/scripts/code_memory_docker_probe.py` is the check, and it passes on both
 `python:3.12-slim` and a real SWE-bench image.
 
 All execution checks below use Docker. The native gate fails if Docker, the install, volumes,
@@ -258,7 +258,7 @@ First qualification preserves the native lifecycle on a lane that already has on
 conversation per task, as detailed below; multi-conversation lanes remain unqualified.
 
 The standard four-arm comparison already configures its three learning arms at five;
-baseline does not propose. Other configuration paths still differ: `KnowledgeConfig`
+baseline does not propose. Other configuration paths still differ: `CodeMemoryConfig`
 defaults to three, while the Codex `envfacts+distiller` profile specifies ten. Profiles
 outside the standard comparison remain unchanged in #137; their settings must not
 silently replace those of the compared arms.
@@ -267,7 +267,7 @@ Sequence qualification for #136 must allow several discovery cycles and subseque
 on which reuse can be observed, with native state retained between tasks. Report tasks,
 finished Sessions and proposer cycles separately, and attest the effective cadence.
 Results at different cadences or counting units must not be presented as equivalent.
-This criterion does not guarantee useful Knowledge or authorize a paid run; the exact
+This criterion does not guarantee useful Code Memory or authorize a paid run; the exact
 workload remains to be qualified before it is frozen.
 
 ## Docker qualification and Series lifecycle — decisions for #137
@@ -401,7 +401,7 @@ network are removed by `NativeSession.finish()` **after** the export, unless the
   lane's public API is `pins`, `image`, `Provider`, `NativeSession`/`run_session` and `Export`.
 - **The model is scripted.** `requests.jsonl` proves delivery reached a model *request*, not that
   a model was good: no tariff, quality or campaign claim follows from this lane.
-- **The read-time capture is ephemeral by design.** `knowledge_captures/.../index.json` is written
+- **The read-time capture is ephemeral by design.** `code_memory_captures/.../index.json` is written
   by the `post_tool` hook and **discarded by the fold** (`capture.discard`), so a completed session
   normally has none left. What the attestation keeps is the fold's digest: a unit
   `{path, proof.sha256, content}` for `pkg/alpha.py` whose sha256 equals the file's real bytes is
@@ -409,25 +409,25 @@ network are removed by `NativeSession.finish()` **after** the export, unless the
   reports whatever survived.
 - **The cadence is attested, not exercised.** One session never reaches the proposer's threshold,
   so this lane proves the defaults are in force (`te config show`: `microskills=off`,
-  `microskills_propose_every=3`, `knowledge=true`) and proves nothing about proposals.
+  `microskills_propose_every=3`, `code_memory=true`) and proves nothing about proposals.
 - **Not run in CI.** Like the `local_vibe` pilot, it needs a daemon and the real CLI.
 
 ## The Series A/B (#141): one container learns, another is given it back
 
 Ticket #141 runs two **distinct containers of one Series** and proves, from the files they leave
-outside the containers, that the first learned a Knowledge natively and that the second was given
+outside the containers, that the first learned a Code Memory natively and that the second was given
 it in a **model request**:
 
 * **A** runs five finished native conversations of `experiments/docker/scripts/native_series.py`
   against a scripted provider. Each conversation reads the real `pkg/alpha.py` of the Series'
   checkout with Vibe's own `file_system.read_file`, the `post_tool` hook captures the read, the
-  fold absorbs it into the Knowledge digest and, on its **fourth** fold, the native shared proposer
-  (`knowledge.fold.SharedProposer`) makes its one paid call. The scripted model answers with a
+  fold absorbs it into the Code Memory digest and, on its **fourth** fold, the native shared proposer
+  (`code_memory.fold.SharedProposer`) makes its one paid call. The scripted model answers with a
   candidate citing the digest ref it was shown; the engine resolves that ref, hashes the file and
   admits the entry as `ACTIVE` -- an admission the harness never writes.
 * **B** is a second container of the same Series and the same native repository identity
   (`TOKENECONOMIZER_REPO`). It reads the same file, and the `post_tool` hook gives it the Relevant
-  Knowledge: the block appears in the **provider's own `requests.jsonl`** for the request that
+  Code Memory: the block appears in the **provider's own `requests.jsonl`** for the request that
   follows the read.
 * **The negative control** changes the covered code in B's checkout: the contract no longer
   verifies, so nothing is delivered -- the product's own revalidation, with no benchmark-specific
@@ -460,7 +460,7 @@ does the same for a Python caller that does not pass a root.
 | Host | Container | Holds |
 |---|---|---|
 | `<root>/native_series/<run_id>/series.json` | -- | the identity, its fingerprint, and each session in order |
-| `<root>/.../<run_id>/state` | `/state` (`TOKENECONOMIZER_HOME`) | `config.json`, the plugin's session records, `folded.json`, `ledger.jsonl`, `repos/<key>/vibe/mechanisms/knowledge_state/*.json` (the stock) |
+| `<root>/.../<run_id>/state` | `/state` (`TOKENECONOMIZER_HOME`) | `config.json`, the plugin's session records, `folded.json`, `ledger.jsonl`, `repos/<key>/vibe/mechanisms/code_memory_state/*.json` (the stock) |
 | `<root>/.../<run_id>/vibe` | `/vibe` (`VIBE_HOME`) | the one plugin install, `config.toml`, the CLI's unified journals |
 | `<root>/.../<run_id>/repo` | `/workspace/repo` | the checkout every container of the Series reads |
 | `<root>/.../<run_id>/sessions/<label>` | -- | that session's `evidence/requests.jsonl` and its CLI export |
@@ -470,7 +470,7 @@ does the same for a Python caller that does not pass a root.
 `<run_id>` is `<arm>-<repo-slug>-s<seed>-<UTC stamp>`, and a launch in the same second takes the
 next free suffix: two launches are never one Series. `state/` and `vibe/` are the **same absolute
 container paths in every container of the Series**, which is what makes B find A's stock: the fold
-records `$VIBE_HOME` in the session record and re-reads it, and Knowledge files its stock under the
+records `$VIBE_HOME` in the session record and re-reads it, and Code Memory files its stock under the
 repository's native identity inside `$TOKENECONOMIZER_HOME`. The checkout carries no git metadata
 (an export of a checkout, which is what a container mounts), so `TOKENECONOMIZER_REPO` names the
 repository and every container of the Series is keyed by the same remote.
@@ -479,11 +479,11 @@ repository and every container of the Series is keyed by the same remote.
 
 | Claim | File it is read from |
 |---|---|
-| the cadence in force | `te config show` inside the session, archived in `exports/<label>/native-export.json -> plugin_config` (`microskills_propose_every: 5`, `microskills: distiller`, `knowledge: true`) |
-| the proposer ran at the native trigger | the proposer's own prompt (`Mine repository-specific Knowledge`) in one session's `evidence/requests.jsonl`, and only that session's |
+| the cadence in force | `te config show` inside the session, archived in `exports/<label>/native-export.json -> plugin_config` (`microskills_propose_every: 5`, `microskills: distiller`, `code_memory: true`) |
+| the proposer ran at the native trigger | the proposer's own prompt (`Mine repository-specific Code Memory`) in one session's `evidence/requests.jsonl`, and only that session's |
 | the proposal was grounded on a real read | the same request carries the digest: `pkg/alpha.py`, its retained ref, and the code |
-| the Knowledge was admitted natively | `state/repos/<key>/vibe/mechanisms/knowledge_state/*.json`: `state: ACTIVE`, `proof[0].sha256` equal to the file's own bytes, `provenance.sources[0].session` one of A's sessions |
-| delivery reached a model request | the **provider-written** `sessions/<label>/evidence/requests.jsonl`: the block `# Knowledge from earlier sessions` in the request after the read, and in none before it |
+| the Code Memory was admitted natively | `state/repos/<key>/vibe/mechanisms/code_memory_state/*.json`: `state: ACTIVE`, `proof[0].sha256` equal to the file's own bytes, `provenance.sources[0].session` one of A's sessions |
+| delivery reached a model request | the **provider-written** `sessions/<label>/evidence/requests.jsonl`: the block `# Code Memory from earlier sessions` in the request after the read, and in none before it |
 | the save preceded the removal | `folded.json`, one ledger row with usage per session, `exports/<label>/native-export.json`, and no container of the Series left on the daemon |
 | the identity was the same in both | one `<state>/repos/<key>` for the whole Series, and the ledger row's `repo` equal to `TOKENECONOMIZER_REPO`'s own label |
 
@@ -498,9 +498,9 @@ A resume names the run it continues and is refused, naming the field, on any div
 ```bash
 python3 -c 'import sys; sys.path[:0]=["experiments","."]
 from te_harness.docker_native import Series
-Series.launch("experiments/.native-runs", resume="knowledge-only-native-series-s0-20261209T101112Z",
+Series.launch("experiments/.native-runs", resume="code-memory-only-native-series-s0-20261209T101112Z",
               workload="read-the-alpha-module", agent="vibe", model="fake",
-              arm="knowledge-only", seed=0,
+              arm="code-memory-only", seed=0,
               repo_remote="https://example.invalid/te/native-series.git")'
 ```
 
@@ -508,7 +508,7 @@ Series.launch("experiments/.native-runs", resume="knowledge-only-native-series-s
 |---|---|
 | `workload`, `agent`, `model`, `arm`, `seed` | as launched |
 | `versions` | the pin set's fingerprint, base image, python, `mistral-vibe` and plugin build rule |
-| `configuration` | the native settings the Series writes to `<state>/config.json` (`knowledge`, `microskills`, `microskills_propose_every`, `vibe_sidecall`, ...) |
+| `configuration` | the native settings the Series writes to `<state>/config.json` (`code_memory`, `microskills`, `microskills_propose_every`, `vibe_sidecall`, ...) |
 
 The refusal codes are `series-diverged` (with `.field` set to the diverging name) and `no-series`
 (the run does not exist). There is no implicit resume: a launch without `resume=` is always a new
@@ -547,19 +547,19 @@ free scenario, once per arm, **each arm its own Series** (#141), with the same s
 configuration `te_harness/docker_native/arms.py:arms.native_config()` derives from that arm's own
 `EconomizerConfig`:
 
-| arm | `microskills` | `microskills_propose_every` | `knowledge` | the delivery it exists to produce |
+| arm | `microskills` | `microskills_propose_every` | `code_memory` | the delivery it exists to produce |
 |---|---|---|---|---|
 | `baseline` | `off` | *(not written: the product default, 3)* | `false` | none |
 | `inject-only` | `distiller` | 5 | `false` | Facts, through the Injected Block at the next session's start |
-| `knowledge-only` | `off` | 5 | `true` | Relevant Knowledge, after a tool call |
-| `knowledge-microskills` | `distiller` | 5 | `true` | both, one prefix each, **one** proposer call |
+| `code-memory-only` | `off` | 5 | `true` | Relevant Code Memory, after a tool call |
+| `code-memory-microskills` | `distiller` | 5 | `true` | both, one prefix each, **one** proposer call |
 
 The two cadences are deliberately different numbers and both are attested: the three learning arms
 carry the benchmark's five (`te_bench/mechanism_arms.PROPOSE_EVERY`, read through the arm's own
 config, never a literal here), and `baseline` writes **no** cadence at all, so the plugin's product
 default of three is what its hooks read (ADR-0006, design D7). An arm whose configuration and
 effective settings disagree is refused as `config-override`: `load_config` reads the environment
-last, so `session.NATIVE_SETTINGS`' own `TE_KNOWLEDGE=on` would otherwise silently turn Knowledge on
+last, so `session.NATIVE_SETTINGS`' own `TE_CODE_MEMORY=on` would otherwise silently turn Code Memory on
 in an arm that reported it off -- the "silent profile substitution" ADR-0006 forbids.
 
 ### Commands
@@ -601,7 +601,7 @@ from the configuration that was asked for.
 | `counts.tick_positions` | the same two records | where the tick really landed. **Configuring five does not promise calls on tasks 5, 10 and 15**: at `PROPOSE_EVERY=5` the first tick is the fourth finished conversation, so the four arms each made one call, on conversation 4 |
 | `trace.sessions` | each session's `native-export.json` and its unified journal under `$VIBE_HOME` | one native conversation, provable without the container |
 | `delivery.facts` | the provider's `requests.jsonl` and the plugin's `injection.json` | the Injected Block reached a model request, and `occurrences` says how many times per request (a second prefix would show up here) |
-| `delivery.knowledge` | the same request log and the ledger's `knowledge.injected_cards` | the Relevant Knowledge reached a model request, and how many cards |
+| `delivery.code_memory` | the same request log and the ledger's `code_memory.injected_cards` | the Relevant Code Memory reached a model request, and how many cards |
 | `learning_sites` | the host's own artifacts, the mechanisms' saved clocks, `distiller.PROPOSE_EVERY` | `benchmark.md` §3.4's four double-learning sites, each shown **off**: no harness task artifact, each mechanism's clock advanced once per conversation, and no host fold rebound the module global |
 | `cost` | the native export (`usage`, and the ledger row it saves) plus `plugin.accounting` | agent usage and proposer overhead, cache **read** and **write** kept apart, injections counted once, `accounting.summarize` reused verbatim |
 
@@ -703,7 +703,7 @@ file says why: its image carries an untracked `build/`, so the initial-code rule
 
 Contracts are read **on the code each task presents**: before the CLI runs, and again after the
 fold, `docker/scripts/native_contract_probe.py` asks the product's own rule
-(`Knowledge.contract_valid` and `Knowledge.selection`) what would be delivered if a tool call named
+(`CodeMemory.contract_valid` and `CodeMemory.selection`) what would be delivered if a tool call named
 the covered file, against that container's `/testbed`. A covered file that moved with the revision
 reads **masked** -- no card, nothing erased -- and a task that presents the admitting bytes again
 reads **available** and delivers. The harness never decides this with a digest comparison of its
@@ -716,7 +716,7 @@ own.
 > separately, each from its own record; several cycles need nine or more tasks in one repository,
 > which `SWE-bench_Verified` does not offer for `psf/requests`. It does **not** freeze the #136
 > value workload, it is **not** a budget authorization (the scripted provider answers every
-> request: `paid_measurement: false`), and it promises no useful Knowledge.
+> request: `paid_measurement: false`), and it promises no useful Code Memory.
 
 Environment: `TE_SWEBENCH_CL_CURRICULUM` (another pinned curriculum), `TE_SWEBENCH_CL_SCRIPT`
 (another scripted provider), `TE_SWEBENCH_CL_PROBE` (another probe), `TE_SWEBENCH_CL_TASKS` (a
@@ -772,8 +772,8 @@ containerised lane cannot drift from the benchmark's protocol.
 
 ### One learner, and the retry rule is not ours to bend
 
-- **The harness Knowledge bridge is OFF and refused.** `knowledge_after_tool`, or a
-  `TE_VIBE_KNOWLEDGE_SOCKET` in the environment, raises `double-learning`: the plugin's own
+- **The harness Code Memory bridge is OFF and refused.** `code_memory_after_tool`, or a
+  `TE_VIBE_CODE_MEMORY_SOCKET` in the environment, raises `double-learning`: the plugin's own
   `post_tool` → fold → save is the only learning path, and a second one would fold a conversation
   twice. `hooks.toml` in `$VIBE_HOME` carries `pre_tool` and no `post_tool` relay; the absence is
   checked, not commented.
@@ -804,7 +804,7 @@ On this machine (macOS, Docker 29.5.2, the pinned `tokeneconomizer-vibe-native` 
 
 - the free proof: 5 conversations, 5 containers, `folded.json` = 5, one ledger row with usage per
   conversation, the guard's refusal written in every container, and the **fifth** conversation's
-  own model request carrying the admitted Knowledge exactly once (`occurrences: 1`); a second
+  own model request carrying the admitted Code Memory exactly once (`occurrences: 1`); a second
   Series beside it held no state;
 - the official evaluator, in a container, on the `demo` project's first task: it announced
   `[demo] task-1 1st Attempt Started`, asked the driver for files, ran its browser test and
@@ -936,14 +936,14 @@ Initially the verified tariff is `deepseek-v4-1-flash-1017` on Mistral's global 
 
 ```bash
 AGENT=vibe MODEL=mistral/deepseek-v4-1-flash-1017 DOMAIN=webbench \
-  ARMS="baseline knowledge-only" REPOS=calculator SEEDS=0 LIMIT=4 \
+  ARMS="baseline code-memory-only" REPOS=calculator SEEDS=0 LIMIT=4 \
   RUNNER=te_harness.webbench:make_runner bash scripts/launch/main_sweep.sh
 ```
 
 Remove `LIMIT=4` for the whole 21-task calculator stream. A short pilot verifies execution
 and grading; it does not establish token savings. The supported arms are `baseline`,
-`baseline-low`, `baseline-medium`, `inject-only`, `knowledge-only`, and
-`knowledge-microskills`. SWE-Bench, spiral arms, external scaffolds and subagent exports are
+`baseline-low`, `baseline-medium`, `inject-only`, `code-memory-only`, and
+`code-memory-microskills`. SWE-Bench, spiral arms, external scaffolds and subagent exports are
 refused rather than run with inactive mechanisms or missing costs.
 
 `TE_VIBE_API_BASE` moves the one line that names the provider endpoint in each task's isolated
@@ -957,7 +957,7 @@ to have routed to Mistral while it talked to loopback.
 
 Each task has its own Vibe home with a pinned provider/model and no operator plugins.
 The native `pre_tool` hook relays the common answer-key guard, and `post_tool` relays
-Knowledge through the driver's socket. Knowledge observations come from the final attempt's
+Code Memory through the driver's socket. Code Memory observations come from the final attempt's
 native session (structured read results, never hook-added text); its workspace is retained
 for proof checks. Earlier retry observations are conservatively omitted. Every task export
 is retained, and `run_config.json` records the exact tariff and a fingerprint of the current
@@ -1027,7 +1027,7 @@ The arms, by the names the paper uses:
 | `trimech-rtk`, `trimech-repomap` (`codex-trimech-…`) | TokenEconomizer+RTK, TokenEconomizer+RepoMap |
 | `inject-only`, `untool-only`, `spiral-only` | micro-skills, tool pruning and the failure-loop guard alone |
 | `trimech-web` | TokenEconomizer on Web-Bench, whose streams are short |
-| `knowledge-only`, `knowledge-microskills` | Knowledge alone, then Knowledge with the micro-skills arm — see below |
+| `code-memory-only`, `code-memory-microskills` | Code Memory alone, then Code Memory with the micro-skills arm — see below |
 
 **SWE-Bench: Table 1, Figures 1(b) and 5, and the ablation in Table 2(a).**
 
@@ -1100,7 +1100,7 @@ shared fields cannot say which provider the CLI was pinned to.
 | Failure | What happens |
 |---|---|
 | The answer-key guard cannot be armed (missing `guards/pi_hooks.mjs`, a file node cannot parse, or a guard that no longer refuses its fetch-shaped probe) | `NetGuardNotArmed` is raised before the agent is launched. An unguarded row grades an agent that could read the benchmark's own spec, so the command is never launched and the series stops. This applies to EVERY arm, the historical ones included. |
-| A Knowledge arm's channel cannot be installed or answers no probe | `KnowledgeChannelNotArmed` is raised and the series stops. This is a DELIVERY failure, not an absence of applicable Knowledge: an arm with `knowledge=off` opens no channel at all, and an armed channel that has simply injected nothing yet (`knowledge_channel_installed: true`, `knowledge_after_tool_calls: 0`, `cards_injected: 0`) is a normal empty result. |
+| A Code Memory arm's channel cannot be installed or answers no probe | `CodeMemoryChannelNotArmed` is raised and the series stops. This is a DELIVERY failure, not an absence of applicable Code Memory: an arm with `code_memory=off` opens no channel at all, and an armed channel that has simply injected nothing yet (`code_memory_channel_installed: true`, `code_memory_after_tool_calls: 0`, `cards_injected: 0`) is a normal empty result. |
 
 Both surface as a non-zero `run_experiment.py` exit with the reason, so `main_sweep.sh` prints
 `FAILED <arm>/<repo>/s<seed>` for that cell; re-running the same launcher command retries it.
@@ -1131,9 +1131,9 @@ The vendor's dollars are never inferred from the token counts here, and `usage_i
 never lowers a figure silently: it labels the bound and `aggregate.py` counts the row in
 `n_usage_incomplete`.
 
-## Knowledge on the historical benchmark (ticket #29)
+## Code Memory on the historical benchmark (ticket #29)
 
-Knowledge is evaluated on this same harness, not on a benchmark of its own. FOUR arms compare
+Code Memory is evaluated on this same harness, not on a benchmark of its own. FOUR arms compare
 (ticket #74), all registered in `te_bench/arms.py` and selectable with `--arm` like any other —
 or as one preset, `ARMS=four-arms` through the launcher:
 
@@ -1141,19 +1141,19 @@ or as one preset, `ARMS=four-arms` through the launcher:
 |---|---|---|
 | `baseline` | nothing (unchanged: it is the historical naive cell) | `standalone` |
 | `inject-only` | micro-skills alone, at its historical parameters (unchanged) | `manual4` |
-| `knowledge-only` | Knowledge alone | `standalone` |
-| `knowledge-microskills` | Knowledge plus micro-skills, at `inject-only`'s own parameters | `manual4` |
+| `code-memory-only` | Code Memory alone | `standalone` |
+| `code-memory-microskills` | Code Memory plus micro-skills, at `inject-only`'s own parameters | `manual4` |
 
 Same tasks, order, agent, model, budgets and seeds in all four; tool pruning and the loop guard
 are OFF in every one, so against `baseline` the only difference is which mechanism is active.
-The two arms that activate Knowledge read ONE settings dict (`KNOWLEDGE` in
-`te_bench/mechanism_arms.py`), so neither can retune Knowledge behind the other's back, and the
+The two arms that activate Code Memory read ONE settings dict (`CODE_MEMORY` in
+`te_bench/mechanism_arms.py`), so neither can retune Code Memory behind the other's back, and the
 combined arm's injection parameters ARE `inject-only`'s, so the difference between the third and
 fourth arms is micro-skills and nothing else.
 
 **One cadence for the three learning arms (ticket #74).** The plugin has a single proposer
 cadence, `microskills_propose_every`, and its one call proposes both kinds. The benchmark used
-to run the two: micro-skills at the historical five, Knowledge at the plugin's own default of
+to run the two: micro-skills at the historical five, Code Memory at the plugin's own default of
 three — two cadences inside one comparison, and, in the combined arm, two proposers. Both are
 gone. `PROPOSE_EVERY = 5` in `te_bench/mechanism_arms.py` is the ONE cadence, read by both
 settings dicts:
@@ -1162,65 +1162,65 @@ settings dicts:
   integer of the same native knob, and a 20-21-task Web-Bench stream still fires it on the
   fourth, ninth, fourteenth and nineteenth tasks. `inject-only` is therefore unchanged.
 - **the deviation this records is against the PLUGIN's default of 3** (one real session per
-  tick). A Knowledge arm cell measured at 3 is NOT comparable to one measured at 5, so a
+  tick). A Code Memory arm cell measured at 3 is NOT comparable to one measured at 5, so a
   reference measured before #74 must be RE-RUN with the common parameter rather than compared
   against the new arms. Every row records the settings it ran under in
-  `row.json -> knowledge_config`.
+  `row.json -> code_memory_config`.
 - **the events are real, not nominal**: `cadence` only means something if a tick fires, which is
-  what `tests/test_knowledge_four_arms.py` drives through the same checkout's distiller (the
+  what `tests/test_code_memory_four_arms.py` drives through the same checkout's distiller (the
   first cycle lands on the fourth task of a stream, one early, as the plugin documents).
 
-**One proposer in the combined arm (ticket #74).** `knowledge-microskills` used to run two
-proposers on the same tick — micro-skills' own and Knowledge's — and was charged for two. It
-now shares the product's ONE proposer, `tokeneconomizer/knowledge/fold.py::SharedProposer`, the
-same object the plugin's fold uses: one call, both contexts (native Facts and Knowledge), an
+**One proposer in the combined arm (ticket #74).** `code-memory-microskills` used to run two
+proposers on the same tick — micro-skills' own and Code Memory's — and was charged for two. It
+now shares the product's ONE proposer, `tokeneconomizer/code_memory/fold.py::SharedProposer`, the
+same object the plugin's fold uses: one call, both contexts (native Facts and Code Memory), an
 independent cap of `MAX_CANDS` per kind, each kind's own admission, and the plugin's own error
-handling. The facade folds Knowledge first and publishes its stock to the shared proposer, then
+handling. The facade folds Code Memory first and publishes its stock to the shared proposer, then
 the micro-skills fold makes the single call — the plugin's own fold order — so the call proposes
-Knowledge on the digest the task just absorbed.
+Code Memory on the digest the task just absorbed.
 
 Its cost is counted ONCE, on the basis the reports sum: the task's `optimizer_tokens`, by the
-fold that paid it. Nothing is split and nothing is copied — the Knowledge row states where the
+fold that paid it. Nothing is split and nothing is copied — the Code Memory row states where the
 money went rather than a second number:
 
 | Where | What it says |
 |---|---|
 | `row.json -> optimizer_tokens` | the ONE charge for the tick (per task; `aggregate.py` sums these) |
 | stream `shared_proposer` | `kind` (`shared` / `native-only` / `failed` / `none`), `called`, `failed`, `tokens`, `counts` per kind (`proposed`, `admitted`, `dropped_by_cap`, `rejected`), `charged_to: optimizer_tokens` |
-| stream `knowledge.proposer_tokens` | the Knowledge stage's OWN spend: `0` in combined mode, because it makes no call — never a sum with the shared figure |
-| stream `knowledge.shared_proposer` | `charged_to: optimizer_tokens`, so a zero is not read as free |
+| stream `code_memory.proposer_tokens` | the Code Memory stage's OWN spend: `0` in combined mode, because it makes no call — never a sum with the shared figure |
+| stream `code_memory.shared_proposer` | `charged_to: optimizer_tokens`, so a zero is not read as free |
 
 `kind: native-only` is a real outcome, not a failure: the product declines the shared path when
-the Knowledge digest has no retained observation to propose on yet (the offline stub names no
+the Code Memory digest has no retained observation to propose on yet (the offline stub names no
 checkout, so it is always `native-only`), and the micro-skills proposer then calls alone — one
 call for the tick either way. `kind: failed` means the side call raised: its cost is UNKNOWN and
 reported as `null`, never as a free call, and the cadence still advances so a permanently broken
 proposer is not retried at every task.
 
-**Configuration actually used.** `KnowledgeConfig` (`tokeneconomizer/config.py`) carries the
+**Configuration actually used.** `CodeMemoryConfig` (`tokeneconomizer/config.py`) carries the
 plugin's native settings — `max_cards` 4 and `max_tokens` 300, which is the whole allowance of
 ONE conversation, and a task is one conversation — plus `propose_every`, which the arms set to
 the benchmark's one cadence (see above). Every row records the settings it ran under in
-`row.json -> knowledge_config`; `run_config.json` is the harness's and knows nothing of a
+`row.json -> code_memory_config`; `run_config.json` is the harness's and knows nothing of a
 mechanism it does not implement.
 
-**What the arms do.** The facade builds `te_bench/knowledge_stage.py::KnowledgeStage`, which
-drives the real `tokeneconomizer/knowledge` cycle and nothing of its own:
+**What the arms do.** The facade builds `te_bench/code_memory_stage.py::CodeMemoryStage`, which
+drives the real `tokeneconomizer/code_memory` cycle and nothing of its own:
 
-- after each task, the finished transcript is folded into the real Knowledge state (proposer,
+- after each task, the finished transcript is folded into the real Code Memory state (proposer,
 admission, proofs, lifecycle) and the proposer's spend is charged to that task's
 `optimizer_tokens`. A Web-Bench TASK is several ATTEMPTS, each in its own physical tree
 (`ws-attempt1`, `ws-attempt2`, no Git metadata), so the fold is per attempt and the cadence is
 per task -- see "The attested attempt" below;
 - during a task, the block is delivered by a per-tool-call hook, never as a task prefix: after
-an EXECUTED tool call that names a file or a symbol a Knowledge covers, and nothing before that
-(`injection_prefix` stays empty on `knowledge-only`);
+an EXECUTED tool call that names a file or a symbol a Code Memory covers, and nothing before that
+(`injection_prefix` stays empty on `code-memory-only`);
 - a series is repository/project × agent/model × arm × seed, and its state is the cell the
-driver hands the facade, under `knowledge_state/` (`--fresh` starts it empty, and the launcher
+driver hands the facade, under `code_memory_state/` (`--fresh` starts it empty, and the launcher
 always passes `--fresh`). Two arms, two seeds or two models cannot see each other's state, and
 one series spans tasks whose containers and revisions differ;
 - proofs are verified against the revision the agent actually saw, at admission and again at
-delivery, so a Knowledge whose file or symbol changed under it is not given. A task whose
+delivery, so a Code Memory whose file or symbol changed under it is not given. A task whose
 revision the runner does not state admits nothing, because an unverifiable proof proves
 nothing. Which revision that is comes from the harness's attestation, never from the `cwd` a
 hook happens to report;
@@ -1233,7 +1233,7 @@ Two attempts of one task are therefore two physical roots, and `src/app.js` in e
 different file. Nothing about that is derivable from a directory name, a remote or a hook's
 `cwd`, so the driver ATTESTS it (`te_bench/attempt_context.py`,
 `docs/adr/0005-attested-benchmark-workspaces.md`): before an attempt runs, the runner tells the
-Knowledge stage its id (`<task>#attempt<N>`), the real path of its tree, its own transcript and
+Code Memory stage its id (`<task>#attempt<N>`), the real path of its tree, its own transcript and
 (on the pi lane) the store its read-time captures go to. From that:
 
 - each attempt keeps its own transcript beside the historical aggregated transcript.jsonl,
@@ -1248,7 +1248,7 @@ Code and Copilot lanes the attempt's file is its own lines, because that is alre
 shape;
 - an event is bound to the ACTIVE attempt. A payload naming a tree the attempt does not own is
 an event of another attempt: the measurement is invalid and the series stops with a diagnostic
-(`KnowledgeMeasurementInvalid`), never filed as a verdict. A payload naming none -- the Pi relay
+(`CodeMemoryMeasurementInvalid`), never filed as a verdict. A payload naming none -- the Pi relay
 carries no path -- binds by attestation alone, which is exactly why the `cwd` a host reports is
 never enough to say where a read happened;
 - one task is one fold, however many attempts it took: one digest unit per attempt, absorbed in
@@ -1260,7 +1260,7 @@ not a new conversation;
 - a whole contract is validated in ONE cited attested root -- the tree the cited observations
 were read in -- and delivery is then checked against the LAST executed attempt, never a silent
 fallback to an earlier one. A task with no usable final root, or whose capture store the wiring
-lost, is NOT learned from: the row says which (`knowledge.skipped`), the stock is left as it
+lost, is NOT learned from: the row says which (`code_memory.skipped`), the stock is left as it
 was, and the benchmark row keeps its own verdict;
 - a proof that needed a capture the wiring never stored is refused and never re-read late,
 while independent proofs stay evaluable;
@@ -1277,9 +1277,9 @@ proves the channel end to end (the stub's synthetic task names a file and the ar
 called for it).
 
 ```bash
-python scripts/run_experiment.py --arm knowledge-only --agent claude --repo pydata/xarray \
+python scripts/run_experiment.py --arm code-memory-only --agent claude --repo pydata/xarray \
   --seed 0 --adapter swebench --tasks-file "$TOKENECONOMIZER_SWEBENCH_TASKS" \
-  --workload workloads/swebench.json --results-root /tmp/te_knowledge --runner stub --fresh
+  --workload workloads/swebench.json --results-root /tmp/te_code_memory --runner stub --fresh
 ```
 
 A PAID cell is the same command with `--runner <module:factory>`, or the same arms through
@@ -1293,11 +1293,11 @@ DRYRUN=1 AGENT=claude MODEL=claude-sonnet-5 DOMAIN=webbench LIMIT=1 SEEDS=0 REPO
 ```
 
 `ARMS=four-arms` is the preset the ticket asks for: `sweep_plan.py` expands it to the registry's
-own four arms, in comparison order, so a campaign cannot quietly run three of them. A Knowledge
+own four arms, in comparison order, so a campaign cannot quietly run three of them. A Code Memory
 arm — and therefore the preset — is refused at PLAN time on `DOMAIN=swebench`, which cannot
 deliver the hook, instead of enumerating cells the driver would exit on.
 
-`te_harness.webbench` delivers the channel, so the Knowledge arms run on Web-Bench with a real
+`te_harness.webbench` delivers the channel, so the Code Memory arms run on Web-Bench with a real
 per-call delivery; `te_harness.swebench` does not yet, and the driver refuses it there rather
 than filing rows with no injection — see the limits below.
 
@@ -1305,20 +1305,20 @@ than filing rows with no injection — see the limits below.
 
 | Limit | What it means |
 |---|---|
-| `te_harness.swebench` does not deliver the hook yet | Its agent runs INSIDE the task container, where this repository's Knowledge is not importable and the series' state is not mounted, so the driver REFUSES a Knowledge arm on that lane instead of filing rows with no injection. `te_harness.webbench` runs its agent on the host and does deliver it (next row). |
-| How Web-Bench delivers it | The lane registers a `PostToolUse` hook in the agent's own settings file (`$HOME/.claude/settings.json`, or `$COPILOT_HOME/settings.json` on the Copilot lane) which relays each executed call to the driver's Knowledge over a private unix socket; the block lands after that tool's result. The row carries `knowledge_after_tool_calls`, `knowledge_injected_chars` and `knowledge_channel_installed` — filter on the last before quoting an arm, and on `knowledge_after_tool_calls > 0` on the first task that reads a covered file. One half is now live, not assembled: `experiments/scripts/knowledge_copilot_probe.py` (Copilot 1.0.119, 2026-12-02) watched the CLI invoke the registered `postToolUse` entry on BOTH tool calls of a task (`view` and `bash`), and append its `additionalContext` to that tool's result — `Tool "view" succeeded. Additional guidance from postToolUse hooks: …` — carrying a random nonce only a delivered block can reveal. No matcher is registered, so every call type reaches it; on this lane that is now measured rather than argued. What the probe had to fix first is worth knowing before reading any earlier Copilot row: this CLI validates `timeout` as a NUMBER, and the string `"60"` Claude Code accepts made it reject the WHOLE settings document — the network guard's entry with it — so a lane whose hooks were never armed looked like one whose hooks never had to fire. The CLAUDE half still rests on the file rather than a live run: `PostToolUse` with the nested handler list is what the guard already arms there (live, 2026-09-08), and `docs/PLUGIN.md` §3 records its `additionalContext` reaching Claude Code's model (2.1.286, 2026-09-30) — but this registration was never run on that CLI: the development machine has no Claude Code subscription (the CLI is there, the credentials are not). Assembling two verified halves is not a verified whole. |
-| A Knowledge task HOLDS its checkouts until its fold has run | The fold verifies each proof against the tree the read happened in, so an attempt's workspace cannot be deleted at the verdict: it is held, and released once the fold has taken it -- at the next task's start, and at `end_stream` for the last one (`WebBenchRunner.release_workspaces`). `knowledge_workspace` still names the LAST attempt. Every other arm deletes at the verdict as before, and `TE_KEEP_WORKSPACES=1` keeps the trees for all arms with nothing released. |
-| Each attempt is attested and measured on its own | One attempt is one tree, one transcript and one conversation: `transcript-attempt<N>.jsonl`, `<task>#attempt<N>`, its own captures under `<cell>/knowledge_captures/`, its own Knowledge allowance, and `row.json -> knowledge_attempts` naming all of it. An event that cannot be bound to the active attempt stops the series (`KnowledgeMeasurementInvalid`); a task whose final tree is gone, or whose captures the wiring lost, is not learned from and reports why. |
-| A series' stock and captures live in its cell | `<cell>/knowledge_state/<key>.json` and `<cell>/knowledge_captures/`, so two projects, arms, seeds or models never share a stock. A fold discards a task's captures once it has taken them; the captures of a failed fold are kept, because only a read-time capture is evidence. |
-| The stub is a channel check, not a measurement | It runs no agent and names no checkout, so its Knowledge counters read 1 call and 0 cards: it proves the wiring, never a delivery. |
-| The workspace must be a host checkout at the agent's revision | `knowledge_workspace` on the row is where proofs are verified. A container lane must map its own paths to workspace-relative ones in the calls it reports; otherwise detection rejects the path as outside the workspace and nothing is delivered. |
-| Pi lane: Web-Bench only, baseline arms today | `AGENT=pi` runs the pi coding agent on Web-Bench (`te_harness/pi.py`, `PiWebBenchRunner`), with its guard and this Knowledge channel relayed through an extension (`te_harness/guards/pi_hooks.mjs`) because pi has no settings-file hook. Three limits are deliberate and refuse rather than degrade: no SWE-bench pi runner (a `pi` request there is an error), no external scaffold (rtk registers a per-agent hook file), and no spiral arm (`te_bench.nudge_guard` has no pi stream adapter, so a `trimech`/`spiral` arm would run inert). A pi trial is at least 1.7.0 — `--agent-dir`, which isolates each task's config and auth, is rejected by older builds — and it pins the provider with `TE_PI_PROVIDER` (`pi auth` supplies the credential). Because the CLI reports its own per-turn cost, a pi row's `cost_usd_vendor` is the vendor's figure rather than an estimate. A launch refusal or an accounting flag is explained in "The pi lane: what it refuses, and what stops a series" above. One consequence for reading a `trimech` row here: the lane loads only pi's four builtin tools, all of which are protected, so the UNTOOL rung has nothing it may drop and a pi `trimech` arm is injection + spiral in practice -- `trace.catalog_sources` reads the `toolsAdded` list the stream carries, so the row's catalog is real and this shows up as an empty prune rather than as a silent no-op. |
-| Codex is refused | Knowledge has no Codex delivery channel the plugin verifies, so a Codex `knowledge-*` arm raises at construction rather than passing for a Knowledge result. |
-| A single-file project cannot carry Knowledge | A Knowledge is proved by the hash of the bytes its read returned, and admission re-hashes that file in the tree the task ENDED in. A task that rewrites the file it read therefore invalidates its own claims, and a project whose only source file is the one every task edits admits nothing: Web-Bench `calculator` ships one `src/index.html`, the 2026-12-07 `knowledge-only` cell submitted 16 candidates, and all 16 were refused. HTML has no declaration grammar either, so a cited `symbol` falls back to a whole-file proof and any edit to the page refuses it -- reported as `no-declaration-proof`, not as `stale-proof`, since no code change explains it. Measure on a multi-file project whose language has declarations (`table`, `react`, `zustand`, `expressjs`) and keep `calculator` as a declared negative control: 0 facts is its expected result, not a failed run. |
-| One proposer ticks in `knowledge-microskills` (ticket #74) | The combined arm shares the product's own `SharedProposer`: ONE call proposes both kinds, and it is charged once, to `optimizer_tokens` (see "One proposer in the combined arm"). A cell measured BEFORE #74 paid two cadences and cannot be compared with a current one — re-run it. |
-| Parity is of the COMPONENTS, not of the delivery path | The parity test (`tests/test_knowledge_parity.py`) compares prompts, learned state, proofs, injection text and costs against the same checkout's product, driven over the same saved state. What it does NOT compare, and what no benchmark claim may assume: the TRANSPORT differs (the block reaches the agent through each CLI's own hook and a private unix socket, where the plugin calls its own hook in-process), and the CADENCE is per benchmark TASK where the plugin's is per real SESSION. A benchmark row therefore measures the mechanism on the harness's clock, not the plugin's, and neither difference is corrected for. |
+| `te_harness.swebench` does not deliver the hook yet | Its agent runs INSIDE the task container, where this repository's Code Memory is not importable and the series' state is not mounted, so the driver REFUSES a Code Memory arm on that lane instead of filing rows with no injection. `te_harness.webbench` runs its agent on the host and does deliver it (next row). |
+| How Web-Bench delivers it | The lane registers a `PostToolUse` hook in the agent's own settings file (`$HOME/.claude/settings.json`, or `$COPILOT_HOME/settings.json` on the Copilot lane) which relays each executed call to the driver's Code Memory over a private unix socket; the block lands after that tool's result. The row carries `code_memory_after_tool_calls`, `code_memory_injected_chars` and `code_memory_channel_installed` — filter on the last before quoting an arm, and on `code_memory_after_tool_calls > 0` on the first task that reads a covered file. One half is now live, not assembled: `experiments/scripts/code_memory_copilot_probe.py` (Copilot 1.0.119, 2026-12-02) watched the CLI invoke the registered `postToolUse` entry on BOTH tool calls of a task (`view` and `bash`), and append its `additionalContext` to that tool's result — `Tool "view" succeeded. Additional guidance from postToolUse hooks: …` — carrying a random nonce only a delivered block can reveal. No matcher is registered, so every call type reaches it; on this lane that is now measured rather than argued. What the probe had to fix first is worth knowing before reading any earlier Copilot row: this CLI validates `timeout` as a NUMBER, and the string `"60"` Claude Code accepts made it reject the WHOLE settings document — the network guard's entry with it — so a lane whose hooks were never armed looked like one whose hooks never had to fire. The CLAUDE half still rests on the file rather than a live run: `PostToolUse` with the nested handler list is what the guard already arms there (live, 2026-09-08), and `docs/PLUGIN.md` §3 records its `additionalContext` reaching Claude Code's model (2.1.286, 2026-09-30) — but this registration was never run on that CLI: the development machine has no Claude Code subscription (the CLI is there, the credentials are not). Assembling two verified halves is not a verified whole. |
+| A Code Memory task HOLDS its checkouts until its fold has run | The fold verifies each proof against the tree the read happened in, so an attempt's workspace cannot be deleted at the verdict: it is held, and released once the fold has taken it -- at the next task's start, and at `end_stream` for the last one (`WebBenchRunner.release_workspaces`). `code_memory_workspace` still names the LAST attempt. Every other arm deletes at the verdict as before, and `TE_KEEP_WORKSPACES=1` keeps the trees for all arms with nothing released. |
+| Each attempt is attested and measured on its own | One attempt is one tree, one transcript and one conversation: `transcript-attempt<N>.jsonl`, `<task>#attempt<N>`, its own captures under `<cell>/code_memory_captures/`, its own Code Memory allowance, and `row.json -> code_memory_attempts` naming all of it. An event that cannot be bound to the active attempt stops the series (`CodeMemoryMeasurementInvalid`); a task whose final tree is gone, or whose captures the wiring lost, is not learned from and reports why. |
+| A series' stock and captures live in its cell | `<cell>/code_memory_state/<key>.json` and `<cell>/code_memory_captures/`, so two projects, arms, seeds or models never share a stock. A fold discards a task's captures once it has taken them; the captures of a failed fold are kept, because only a read-time capture is evidence. |
+| The stub is a channel check, not a measurement | It runs no agent and names no checkout, so its Code Memory counters read 1 call and 0 cards: it proves the wiring, never a delivery. |
+| The workspace must be a host checkout at the agent's revision | `code_memory_workspace` on the row is where proofs are verified. A container lane must map its own paths to workspace-relative ones in the calls it reports; otherwise detection rejects the path as outside the workspace and nothing is delivered. |
+| Pi lane: Web-Bench only, baseline arms today | `AGENT=pi` runs the pi coding agent on Web-Bench (`te_harness/pi.py`, `PiWebBenchRunner`), with its guard and this Code Memory channel relayed through an extension (`te_harness/guards/pi_hooks.mjs`) because pi has no settings-file hook. Three limits are deliberate and refuse rather than degrade: no SWE-bench pi runner (a `pi` request there is an error), no external scaffold (rtk registers a per-agent hook file), and no spiral arm (`te_bench.nudge_guard` has no pi stream adapter, so a `trimech`/`spiral` arm would run inert). A pi trial is at least 1.7.0 — `--agent-dir`, which isolates each task's config and auth, is rejected by older builds — and it pins the provider with `TE_PI_PROVIDER` (`pi auth` supplies the credential). Because the CLI reports its own per-turn cost, a pi row's `cost_usd_vendor` is the vendor's figure rather than an estimate. A launch refusal or an accounting flag is explained in "The pi lane: what it refuses, and what stops a series" above. One consequence for reading a `trimech` row here: the lane loads only pi's four builtin tools, all of which are protected, so the UNTOOL rung has nothing it may drop and a pi `trimech` arm is injection + spiral in practice -- `trace.catalog_sources` reads the `toolsAdded` list the stream carries, so the row's catalog is real and this shows up as an empty prune rather than as a silent no-op. |
+| Codex is refused | Code Memory has no Codex delivery channel the plugin verifies, so a Codex `code-memory-*` arm raises at construction rather than passing for a Code Memory result. |
+| A single-file project cannot carry Code Memory | A Code Memory is proved by the hash of the bytes its read returned, and admission re-hashes that file in the tree the task ENDED in. A task that rewrites the file it read therefore invalidates its own claims, and a project whose only source file is the one every task edits admits nothing: Web-Bench `calculator` ships one `src/index.html`, the 2026-12-07 `code-memory-only` cell submitted 16 candidates, and all 16 were refused. HTML has no declaration grammar either, so a cited `symbol` falls back to a whole-file proof and any edit to the page refuses it -- reported as `no-declaration-proof`, not as `stale-proof`, since no code change explains it. Measure on a multi-file project whose language has declarations (`table`, `react`, `zustand`, `expressjs`) and keep `calculator` as a declared negative control: 0 facts is its expected result, not a failed run. |
+| One proposer ticks in `code-memory-microskills` (ticket #74) | The combined arm shares the product's own `SharedProposer`: ONE call proposes both kinds, and it is charged once, to `optimizer_tokens` (see "One proposer in the combined arm"). A cell measured BEFORE #74 paid two cadences and cannot be compared with a current one — re-run it. |
+| Parity is of the COMPONENTS, not of the delivery path | The parity test (`tests/test_code_memory_parity.py`) compares prompts, learned state, proofs, injection text and costs against the same checkout's product, driven over the same saved state. What it does NOT compare, and what no benchmark claim may assume: the TRANSPORT differs (the block reaches the agent through each CLI's own hook and a private unix socket, where the plugin calls its own hook in-process), and the CADENCE is per benchmark TASK where the plugin's is per real SESSION. A benchmark row therefore measures the mechanism on the harness's clock, not the plugin's, and neither difference is corrected for. |
 
-Vibe Knowledge attempts attest `vibe-export-attempt<N>-*/session` relative to the task run
+Vibe Code Memory attempts attest `vibe-export-attempt<N>-*/session` relative to the task run
 directory and use each attempt's checkout. The native export stays after workspace cleanup and
 its structured read effects supply evidence; keep workspaces with `TE_KEEP_WORKSPACES=1` when a
 replay needs the original trees. From this branch on, `te_harness/swebench.py` logs the WHOLE
@@ -1331,20 +1331,20 @@ grading. Missing, unreadable, or misattributed native Vibe data stops measuremen
 proposer, while a readable session can have no eligible reads. The 2026-12-06 Calculator export
 at 3068d6e lacks these native artifacts and remains historical.
 
-**Reading the result.** `row.json` carries `knowledge_config`, the paid proposer cost in
-`optimizer_tokens`, and -- on a runner that attests its attempts -- `knowledge_attempts`: the
+**Reading the result.** `row.json` carries `code_memory_config`, the paid proposer cost in
+`optimizer_tokens`, and -- on a runner that attests its attempts -- `code_memory_attempts`: the
 series, the task, how many attempts ran, and for each one its id, its real root, its transcript
-and whether it attested a capture store. The per-task Knowledge counters (`facts`, `injectable`,
+and whether it attested a capture store. The per-task Code Memory counters (`facts`, `injectable`,
 `stale_facts`, `after_tool_calls`, `cards_injected`, `proposer_tokens`, `workspace`, `attempts`,
 the `ledger` below, and `skipped` / `invalid` when the task taught nothing) ride the stream row
 in `_streams/<repo>__<mode>__stream.jsonl`, exactly as `manual_facts` does on the historical arms.
 
-The top-level Knowledge counters are RUNNING TOTALS of the series (`proposer_tokens` is what the
+The top-level Code Memory counters are RUNNING TOTALS of the series (`proposer_tokens` is what the
 series spent so far, not what this task did), so they are read as the series' last value and
 never summed down a column — `aggregate.py` says so when it reports them. Each line is flushed
 as it is written, so a cell that ends before its last task keeps every finished task's line, and
 the refusal reasons with it; `row.json` carries no ledger. What ONE task did is
-`knowledge -> ledger -> per_task` (ticket #74):
+`code_memory -> ledger -> per_task` (ticket #74):
 
 | `ledger.per_task` key | What it counts |
 |---|---|
@@ -1360,21 +1360,21 @@ per-task figures up to know both: the per-task ones sum EXACTLY to the cumulativ
 asserted). A task whose fold proposed nothing reports zeros rather than repeating the previous
 cycle, and validity (`skipped`, `invalid`) is stated only on the task it applies to.
 The lane that runs the agent on the host adds its delivery's own three, on the stream row too:
-`knowledge_after_tool_calls` (hook payloads answered), `knowledge_injected_chars` (characters
-of Knowledge delivered) and `knowledge_channel_installed` (the hook answered the installer's
-probe). Read them together: a cell with 0 calls on `knowledge_channel_installed: true` was
+`code_memory_after_tool_calls` (hook payloads answered), `code_memory_injected_chars` (characters
+of Code Memory delivered) and `code_memory_channel_installed` (the hook answered the installer's
+probe). Read them together: a cell with 0 calls on `code_memory_channel_installed: true` was
 given nothing to deliver, while `false` means the delivery never had a chance.
 Cost and resolve rate are read separately (`aggregate.py`, `compare_arms.py`), paired by
 project, task and repetition id, and never pooled across agents or models.
 
-**Not a reference: the offline digest benchmark.** `experiments/scripts/knowledge_digest_measure.py`
+**Not a reference: the offline digest benchmark.** `experiments/scripts/code_memory_digest_measure.py`
 (an offline digest harness) is DEPRECATED: it is not maintained, and it must not be used as a
-reference for Knowledge. Knowledge's evaluation is the historical benchmark described here. No
+reference for Code Memory. Code Memory's evaluation is the historical benchmark described here. No
 conclusion may be drawn from the offline stub either.
 
 ## The warm-stock mode (ticket #106) — offline preparation, and one bounded seed-0 pilot
 
-A distinct, opt-in benchmark mode validated on 2026-12-07: reuse of a Knowledge stock
+A distinct, opt-in benchmark mode validated on 2026-12-07: reuse of a Code Memory stock
 produced natively, measured against a no-injection baseline on identical starting code.
 Without its flags nothing changes — the historical cold path (arms, `--fresh`, cadence,
 results layout) behaves exactly as it did, and `tests/test_warm_stock.py` asserts that; the
@@ -1389,12 +1389,12 @@ is established.**
 Everything lives in `experiments/`; the engine, prompts, proofs, admission and the cold
 protocol are untouched.
 
-**Phase 1 — learn natively on tasks 1–16 (Knowledge only, cold start, historical cadence
+**Phase 1 — learn natively on tasks 1–16 (Code Memory only, cold start, historical cadence
 of five).** One series per seed, `--fresh`, no other mechanism:
 
 ```bash
 cd experiments
-python scripts/run_experiment.py --arm knowledge-only --agent vibe --model <model> \
+python scripts/run_experiment.py --arm code-memory-only --agent vibe --model <model> \
   --repo expressjs --seed 0 --adapter webbench \
   --tasks-file "$TOKENECONOMIZER_WEBBENCH_TASKS" --workload workloads/webbench.json \
   --task-range 1-16 --fresh --results-root "$TOKENECONOMIZER_RESULTS/vibe_webbench_<model>" \
@@ -1403,7 +1403,7 @@ python scripts/run_experiment.py --arm knowledge-only --agent vibe --model <mode
 
 `--task-range 1-16` is a prefix, so the evaluator config carries only `endTask` — no
 `startTask`, hence seeded from the project's `src-init`, never the solved `src`. The stock
-is the cell's `knowledge_state/*.json`; the phase-3 seed tree is the project state after
+is the cell's `code_memory_state/*.json`; the phase-3 seed tree is the project state after
 task 16 (snapshot it before task 17 runs; `TE_KEEP_WORKSPACES=1` keeps the attempt roots).
 An offline smoke of the same wiring (stub runner, no agent, no dataset, no model call):
 add `--runner stub` and point `--results-root` at a scratch tree.
@@ -1442,31 +1442,31 @@ python scripts/warm_pair.py --snapshot /path/to/task16-state --stock /path/to/le
 
 Alternate `--order AB` / `--order BA` across repetitions and repeat on seeds 0/1/2. Arm A
 (`baseline`, no injection) is launched with `--protocol-tag warm-stock-v1`; arm B
-(`knowledge-only`) with `--warm-stock <cell>`; both therefore file results under
+(`code-memory-only`) with `--warm-stock <cell>`; both therefore file results under
 `<arm>--warm-stock-v1/` and every row AND stream line carries `protocol: warm-stock-v1`
 (`aggregate.py` has the column; warm rows are never aggregated with cold cells). Arm B's
-Knowledge stage is frozen: `after_task` never proposes, learns or saves
-(`knowledge.frozen: true`, `proposer_calls: 0` on every stream line), while `after_tool`
+Code Memory stage is frozen: `after_task` never proposes, learns or saves
+(`code_memory.frozen: true`, `proposer_calls: 0` on every stream line), while `after_tool`
 still delivers and revalidates contracts; `TE_OPTIMIZER_PREFLIGHT=0` for the warm arm so
 not even a paid preflight runs.
 
 **The delivery header (ticket #115) — experimental, retirable, no campaign has run.** One
-wording experiment sits on the same frozen stock: `--knowledge-trust-header` delivers the
-block under the header #107 validated ("The source contracts backing this Knowledge were
+wording experiment sits on the same frozen stock: `--code-memory-trust-header` delivers the
+block under the header #107 validated ("The source contracts backing this Code Memory were
 revalidated against this checkout before delivery. …") instead of the product's, and is
 REFUSED without `--warm-stock`. It replaces the header text and nothing else — the same
 stock, mention detection, proofs, admission, ranking, token cap, storage and cadence — and the
-run prints `[knowledge] delivery header: trust (#115 …)` so an arm's log says which text it
+run prints `[code_memory] delivery header: trust (#115 …)` so an arm's log says which text it
 delivered. The two arms of the A/B are that one flag apart, on paired copies of one snapshot
 with `--order AB` / `--order BA`; `scripts/warm_avoided.py` recognises either header, so the
 avoided-work counters read both. No setting, no environment variable and no default reaches
-the variant (`tests/test_knowledge_delivery_header.py`), and without the flag the delivered
+the variant (`tests/test_code_memory_delivery_header.py`), and without the flag the delivered
 block is byte-identical to today's.
 
 **The confound this A/B must state.** The variant's header is 288 characters against the
 product's 132, and the cap counts the whole block, header included — so the variant spends 39
 more tokens of an UNCHANGED `max_tokens` and, at the margin, one fewer card fits
-(`experiments/tests/test_knowledge_delivery_header_ab.py` pins the 80-token case: two cards
+(`experiments/tests/test_code_memory_delivery_header_ab.py` pins the 80-token case: two cards
 under the product's header, one under the variant's). A paired result therefore measures the
 header *and* any card the longer text displaced, and no report may read it as the header
 alone. Every pair must carry each arm's `cards_injected`; where the two arms delivered a
@@ -1560,7 +1560,7 @@ cd experiments && python -m pytest tests/test_warm_avoided_work.py -q
 own rule is to change nothing when the gain is not demonstrated; on the corpus available the gain
 is zero, so this section records the measurement rather than a variant to adopt.
 
-The question is narrow. `knowledge/digest.py::unit_chars` charges a session's code, its paths and
+The question is narrow. `code_memory/digest.py::unit_chars` charges a session's code, its paths and
 its refs **and its comments** against the single 16 000-character `BUDGET`, and `_retain` stops at
 the first unit that would cross it — so a large comment can evict code, and one oversized first
 unit empties the session (#49's synthetic 14 309 + 2 407 case). `scripts/replay_comment_budget.py`
@@ -1583,12 +1583,12 @@ control is not the product's output (`control differs from the product in 0 atte
 
 ```bash
 cd experiments && python scripts/replay_comment_budget.py \
-  --series "$TOKENECONOMIZER_RESULTS/vibe_webbench_<model>/knowledge-only/expressjs_s0" \
+  --series "$TOKENECONOMIZER_RESULTS/vibe_webbench_<model>/code-memory-only/expressjs_s0" \
   --calls "$TOKENECONOMIZER_RESULTS/logs/optimizer_calls.jsonl" \
-  --state <that cell>/knowledge_state/<series>.json --out /tmp/replay-49
+  --state <that cell>/code_memory_state/<series>.json --out /tmp/replay-49
 ```
 
-**Measured** on the seed-0 ExpressJS `knowledge-only` cell of 2026-12-08, before any truncation:
+**Measured** on the seed-0 ExpressJS `code-memory-only` cell of 2026-12-08, before any truncation:
 
 | figure | value |
 |---|---|
@@ -1651,8 +1651,8 @@ keeps both runs, and the index takes the newest.
 # the four arms, paired task by task
 python scripts/compare_arms.py \
   --cell baseline=<tree>/baseline/<cell> --cell inject-only=<tree>/inject-only/<cell> \
-  --cell knowledge-only=<tree>/knowledge-only/<cell> \
-  --cell knowledge-microskills=<tree>/knowledge-microskills/<cell>
+  --cell code-memory-only=<tree>/code-memory-only/<cell> \
+  --cell code-memory-microskills=<tree>/code-memory-microskills/<cell>
 # the two-cell form, which also prints the arm's own telemetry
 python scripts/compare_arms.py --baseline <tree>/baseline/<cell> --arm <tree>/<arm>/<cell>
 ```
@@ -1693,7 +1693,7 @@ stay in every denominator: those are results.
 
 **A relaunch is a new series, not a longer one.** Because task i is graded on what tasks 0..i−1
 built, one series' rows belong to ONE invocation. `RESTART=1` (the launcher default) therefore
-moves an interrupted cell's root aside — rows, transcripts and the series' Knowledge state —
+moves an interrupted cell's root aside — rows, transcripts and the series' Code Memory state —
 under `<tree>/_restarts/<UTC>/<arm>/<cell>/`, and re-runs the series from task 0 into an empty
 one. The archive stays on disk for diagnosis, is never indexed (`aggregate.py` reads no
 `_`-prefixed top-level directory as an arm) and is outside every compared trajectory.
@@ -1718,7 +1718,7 @@ the dollar basis too, which is the only one the Vibe lane has:
 trial's estimate included (`n_api_estimated_valid` / `n_api_estimated_total_known` count them).
 
 **Cumulative snapshots are never summed as deltas.** A mechanism that reports a running total
-(`knowledge.proposer_tokens` on a stream line counts the whole series so far: 10, 25, 40 for
+(`code_memory.proposer_tokens` on a stream line counts the whole series so far: 10, 25, 40 for
 tasks 0, 1, 2) would be charged once per later task by a `sum()`. The per-task figure is
 `optimizer_tokens` on the row, and that is what the cost basis adds; `aggregate.py` prints the
 cumulative figure once per cell, labelled as a final value.

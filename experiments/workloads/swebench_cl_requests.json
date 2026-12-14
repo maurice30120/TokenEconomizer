@@ -4,7 +4,7 @@
   "id": "swebench-cl-psf-requests-7",
   "domain": "swebench",
   "repo": "psf/requests",
-  "description": "Seven of the eight psf/requests instances of SWE-bench_Verified, ordered so that ONE Series runs seven official tasks in their own images and the Series' Knowledge contracts are seen to hold, to be masked, and to come back. Every task keeps its own base_commit and its own official image: no patch carries over from the task before it.",
+  "description": "Seven of the eight psf/requests instances of SWE-bench_Verified, ordered so that ONE Series runs seven official tasks in their own images and the Series' Code Memory contracts are seen to hold, to be masked, and to come back. Every task keeps its own base_commit and its own official image: no patch carries over from the task before it.",
   "attested": {
     "at": "20261209T161500Z",
     "dataset": {

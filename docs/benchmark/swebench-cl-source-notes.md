@@ -2,7 +2,7 @@
 
 Inventaire documentaire du 9 décembre 2026 ; aucun agent évalué, aucun test de
 benchmark exécuté. Cette note accompagne le rapport de sélection et ne qualifie
-ni Docker, ni un runner, ni la rentabilité de Knowledge.
+ni Docker, ni un runner, ni la rentabilité du Code Memory.
 
 ## Source épinglée
 
@@ -118,4 +118,4 @@ La qualification agent/runner/workload, la persistance inter-tâches, le grader
 épinglé, les lectures et preuves réellement réutilisées, la saturation du digest,
 la comparabilité et le budget restent des gates expérimentaux sous Docker
 (#137). Le seul inventaire de fichiers touchés ne prouve pas qu'un fichier a été
-lu, conservé dans Knowledge ou utile à une tâche ultérieure.
+lu, conservé dans le Code Memory ou utile à une tâche ultérieure.

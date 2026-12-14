@@ -610,7 +610,7 @@ def _delivered(row):
     row = row or {}
     if int(row.get("cards_injected") or 0) > 0:
         return True
-    return int(row.get("knowledge_injected_chars") or 0) > 0
+    return int(row.get("code_memory_injected_chars") or 0) > 0
 
 
 def cycle_windows(order, cycles=1):

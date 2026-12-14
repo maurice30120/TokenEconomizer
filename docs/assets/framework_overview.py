@@ -260,7 +260,7 @@ def row_title(fig, ax, number, eyebrow, title, color, timing, light):
 
 
 def draw_prefix_row(fig, ax):
-    row_title(fig, ax, 1, "KNOWLEDGE", "session context", SKILL,
+    row_title(fig, ax, 1, "CODE MEMORY", "session context", SKILL,
               "at session start", SKILL_LIGHT)
 
     y = bar_y(1)

@@ -7,13 +7,13 @@ See `README.md` for the overview and the method, `docs/PLUGIN.md` for the design
 agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
 
 ## Layout
-- `tokeneconomizer/` — the one Python package (Tree-sitter supports Knowledge symbol proofs)
+- `tokeneconomizer/` — the one Python package (Tree-sitter supports Code Memory symbol proofs)
   - `microskills/` — learn repository facts from finished sessions; render the injected block
   - `toolprune/` — unused-tool evidence and the deny-list proposal; Codex capability packages
   - `loopguard/` — the per-call failure-loop guard and its per-repository envelope
-  - `knowledge/` — Knowledge (experimental, off by default): what sessions verifiably read, the
-    evidence-backed Knowledge proposed from it, and the injection of Relevant Knowledge after a
-    tool call names a covered file or symbol (symbol or file contracts)
+  - `code_memory/` — Code Memory (experimental, off by default): what sessions verifiably read,
+    the evidence-backed entries proposed from it, and the injection of Relevant Code Memory
+    after a tool call names a covered file or symbol (symbol or file contracts)
   - `trace/` — each agent's session-log format (Claude Code, Codex, Copilot CLI, Pi, opencode,
     Cursor, Grok Build, Hermes Agent, Antigravity CLI, Factory Droid)
   - `plugin/` — the runtime: hook dispatch, per-repository state, settings, the `te` CLI
@@ -35,15 +35,22 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
 - `tests/` — offline tests for the package and the plugin
 
 ## Conventions
-- The mechanisms (`microskills`, `toolprune`, `loopguard`, `knowledge`, `trace`) never import
+- The mechanisms (`microskills`, `toolprune`, `loopguard`, `code_memory`, `trace`) never import
   `tokeneconomizer.plugin`, and nothing under `tokeneconomizer/` imports `experiments/`; both
   are pinned by `tests/test_plugin_package.py`.
-- Python >= 3.10; standard library only except the Tree-sitter dependencies used for Knowledge symbol proofs; proof falls back to file-level when the parser is unavailable. A hook must start fast and fail open: any exception in
+- Python >= 3.10; standard library only except the Tree-sitter dependencies used for Code Memory symbol proofs; proof falls back to file-level when the parser is unavailable. A hook must start fast and fail open: any exception in
   a hook becomes `{}` and a line in `~/.tokeneconomizer/errors.log`.
 - On-disk state names (`injection.json`, `untool.json`, `envelope.json`, event kinds) are a
-  compatibility surface; renaming them strands what users have learned.
+  compatibility surface; renaming them strands what users have learned. Code Memory is the one
+  exception, because spec #189 chose the break: its state directories (`code_memory_state/`,
+  `code_memory_captures/`), its ledger keys (`code_memory_*`) and its delivery event type
+  (`code_memory`) carry no alias and no migration. The old names are retired, the old files stay
+  on disk untouched, and nothing reads them: a new stock starts empty.
 - Settings keep their earlier names as aliases (`inject`, `untool`, `spiral`, ...; see
-  `tokeneconomizer/plugin/config.py`); write new code against the current names.
+  `tokeneconomizer/plugin/config.py`); write new code against the current names. Code Memory's
+  settings are the exception for the same reason: `code_memory`, `code_memory_max_cards`,
+  `code_memory_max_tokens` and their `TE_CODE_MEMORY*` variables replaced the old names outright,
+  so an old file's key is reported as unknown and turns nothing on.
 - No run outputs in the repository: transcripts, rows, streams, figures rendered from runs and
   tables derived from them stay out of git (`.gitignore`). The exception list is exhaustive and
   has three entries: the paper's headline results, the two `docs/benchmark/` packages named
@@ -90,7 +97,7 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   `experiments/scripts/manifest_vibe_corpus.py` (the only writer, timestamp-free so the
   committed file stays byte-identical), and read `docs/benchmark/vibe-20261206/README.md` before
   changing its schema. The runs it describes are historical smoke/diagnostic runs on
-  `calculator`, explicitly not representative of Knowledge's value (#136).
+  `calculator`, explicitly not representative of Code Memory's value (#136).
   The companion `docs/benchmark/vibe-20261206-reconciliation.md` report and the directory's
   README may quote these attested counters and tables, with their provenance and limitations.
 - The plugin's own text (`plugin/`, its manifests, slash commands and skills, and what the

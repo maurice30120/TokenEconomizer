@@ -26,8 +26,8 @@
   "arms": [
     "baseline",
     "inject-only",
-    "knowledge-only",
-    "knowledge-microskills"
+    "code-memory-only",
+    "code-memory-microskills"
   ],
   "state": "fresh per run/repo/arm/seed; persistent across tasks; reset code to each base_commit; no agent patch carryover",
   "split": {
@@ -4879,5 +4879,5 @@
   "total_tasks": 277,
   "selection_date": "2026-12-10",
   "paid_measurement": false,
-  "selection_sha256": "59811aca4a2d012aee3fbba5a0c4c279112d18cb04323ecd24866ea4cc7bbb21"
+  "selection_sha256": "6794792acd48770dbe38465bcf7d6ebe04e182a094a00548fe0624c678298b88"
 }

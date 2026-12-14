@@ -1,7 +1,7 @@
 ---
 name: "config"
 description: >
-  Show or change TokenEconomizer's settings: turn micro-skills, tool pruning, the loop guard or Knowledge on or off, or tune them, for this repository or (with --global) every repository. Use when the user asks to configure, enable or disable TokenEconomizer.
+  Show or change TokenEconomizer's settings: turn micro-skills, tool pruning, the loop guard or Code Memory on or off, or tune them, for this repository or (with --global) every repository. Use when the user asks to configure, enable or disable TokenEconomizer.
 ---
 
 # TokenEconomizer: config
@@ -37,16 +37,16 @@ The command reads and writes only TokenEconomizer's own state (under `~/.tokenec
 makes no model call. If it reports that the launcher does not exist, the plugin has not run in a session yet:
 ask the user to start a new Codex session in this repository first.
 
-## Knowledge
+## Code Memory
 
-Knowledge is enabled with one setting: `set knowledge=on` (`knowledge=off` disables it).
-Relevant Knowledge then arrives only after a tool call that names a covered file or symbol, on
-Pi, Copilot and Claude Code. There is no other delivery point: no Knowledge at session start,
-on resume or after a prompt, and no Knowledge at all on Codex, Cursor, Antigravity, Grok,
+Code Memory is enabled with one setting: `set code_memory=on` (`code_memory=off` disables it).
+Relevant Code Memory then arrives only after a tool call that names a covered file or symbol, on
+Pi, Copilot and Claude Code. There is no other delivery point: no Code Memory at session start,
+on resume or after a prompt, and no Code Memory at all on Codex, Cursor, Antigravity, Grok,
 Hermes, Droid or opencode. Two settings bound what a conversation may receive in total,
-`knowledge_max_cards` and `knowledge_max_tokens`; there is nothing else to choose.
+`code_memory_max_cards` and `code_memory_max_tokens`; there is nothing else to choose.
 
-The old `knowledge_injection` and `knowledge_startup_share` settings no longer exist. `set`
+The old `code_memory_injection` and `code_memory_startup_share` settings no longer exist. `set`
 refuses each one and says where its behaviour went; `unset` still accepts it and removes the
 key, so a development install can be cleaned.
 

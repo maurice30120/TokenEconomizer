@@ -1,12 +1,12 @@
 """A benchmark series without a benchmark: the harness the four-arm tests drive.
 
-Two test modules need the same thing -- `baseline`, `inject-only`, `knowledge-only` and
-`knowledge-microskills` run over a short deterministic series, with no agent, no node, no
+Two test modules need the same thing -- `baseline`, `inject-only`, `code-memory-only` and
+`code-memory-microskills` run over a short deterministic series, with no agent, no node, no
 evaluator and no model call -- so the stand-ins live here rather than twice.
 
 `SeriesRunner` is the `AgentRunner` seam the driver uses, filled in: `run_task` writes the
 transcript the mechanisms fold, in Claude Code's own schema, and calls the
-`knowledge_after_tool` hook the facade hands it after the executed call; `optimizer_call` is
+`code_memory_after_tool` hook the facade hands it after the executed call; `optimizer_call` is
 the paid proposer every mechanism shares and answers from `replies`. A task's tree is a plain
 directory with one readable file in it, which is all a read-time observation needs.
 
@@ -39,7 +39,7 @@ def write_task_transcript(run_dir, checkout, name="src/math.js"):
     """One finished task as Claude Code logs one: a read of `name`, then a test run.
 
     The read carries the `toolUseResult.file` block the product's own reader needs to see a
-    COMPLETE observation, so the Knowledge proofs are built from what the agent really read.
+    COMPLETE observation, so the Code Memory proofs are built from what the agent really read.
     """
     content = (checkout / name).read_text(encoding="utf-8")
     path = str(checkout / name)
@@ -87,27 +87,27 @@ class SeriesRunner:
         return self.replies[min(len(self.calls) - 1, len(self.replies) - 1)], 7.0
 
     def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,
-                 knowledge_after_tool=None, **run_kwargs):
+                 code_memory_after_tool=None, **run_kwargs):
         task_id = task["instance_id"]
         checkout = pathlib.Path(str(self.root)) / "trees" / task_id
         (checkout / "src").mkdir(parents=True, exist_ok=True)
         (checkout / "src" / "math.js").write_text(MATH, encoding="utf-8")
         write_task_transcript(run_dir_path, checkout)
         blocks = []
-        if knowledge_after_tool is not None:
-            blocks.append(knowledge_after_tool(
+        if code_memory_after_tool is not None:
+            blocks.append(code_memory_after_tool(
                 "Read", {"file_path": str(checkout / "src" / "math.js")}, MATH,
                 workspace=str(checkout), ok=True))
         self.tasks.append((task_id, checkout, injected, blocks))
         row = {"resolved": True, "num_turns": 4, "tokens_total": 100, "input_tokens": 10,
                "output_tokens": 10, "cache_read_input_tokens": 0,
                "cache_creation_input_tokens": 0, "instance": task_id}
-        if knowledge_after_tool is not None:
-            row["knowledge_after_tool_calls"] = len(blocks)
-            row["knowledge_injected_chars"] = sum(len(b or "") for b in blocks)
+        if code_memory_after_tool is not None:
+            row["code_memory_after_tool_calls"] = len(blocks)
+            row["code_memory_injected_chars"] = sum(len(b or "") for b in blocks)
             # What every real lane reports: the revision the task ended in, which is where a
-            # task that attests nothing is folded against (see `KnowledgeStage.after_task`).
-            row["knowledge_workspace"] = str(checkout)
+            # task that attests nothing is folded against (see `CodeMemoryStage.after_task`).
+            row["code_memory_workspace"] = str(checkout)
         return row, str(run_dir_path)
 
 
@@ -119,8 +119,8 @@ def native_candidate(cite):
             "detector": {"scope": "pytest", "confirm": "passed"}, "cite": list(cite)}
 
 
-def knowledge_candidate(ref, symbol="mul"):
-    """A Knowledge: any `sources`/`source`/`dependencies` key makes it that kind."""
+def code_memory_candidate(ref, symbol="mul"):
+    """A Code Memory: any `sources`/`source`/`dependencies` key makes it that kind."""
     return {"id": "mul-scales", "claim": "mul multiplies two numbers",
             "injection": "mul() multiplies the two numbers it is given",
             "sources": [{"ref": ref, "symbol": symbol}],

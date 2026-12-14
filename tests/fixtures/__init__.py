@@ -27,14 +27,14 @@ def workspace_json(root):
     return json.dumps(str(root))[1:-1]
 
 
-def knowledge_digest(prompt):
-    """The digest a Knowledge proposal prompt shows, parsed back out of its labelled JSON blocks:
+def code_memory_digest(prompt):
+    """The digest a Code Memory proposal prompt shows, parsed back out of its labelled JSON blocks:
     the sessions the proposer may draw on, the catalogue of retained observations it cites
     by ref, the agent's own comments about those refs, and the counts of reads and sessions it
     must treat as signals only
-    (`tokeneconomizer.knowledge.stage.DIGEST_HEADER`/`EXCERPTS_HEADER`/`COMMENTS_HEADER`/
+    (`tokeneconomizer.code_memory.stage.DIGEST_HEADER`/`EXCERPTS_HEADER`/`COMMENTS_HEADER`/
     `SIGNALS_HEADER`)."""
-    from tokeneconomizer.knowledge.stage import (COMMENTS_HEADER, DIGEST_HEADER, EXCERPTS_HEADER,
+    from tokeneconomizer.code_memory.stage import (COMMENTS_HEADER, DIGEST_HEADER, EXCERPTS_HEADER,
                                                  SIGNALS_HEADER)
     decoder = json.JSONDecoder()
     view = {}

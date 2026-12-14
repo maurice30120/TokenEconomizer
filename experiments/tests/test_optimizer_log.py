@@ -19,16 +19,16 @@ def test_a_reply_longer_than_the_old_cap_is_logged_whole(tmp_path, monkeypatch):
     """The #102 corpus lost one tick of four this way: a 4 121-character reply stored as 4 000."""
     log = tmp_path / "optimizer_calls.jsonl"
     monkeypatch.setenv("TE_OPTIMIZER_LOG", str(log))
-    sw.set_optimizer_context(arm="knowledge-only", instance_id="task-8",
+    sw.set_optimizer_context(arm="code-memory-only", instance_id="task-8",
                              model="deepseek-v4-1-flash-1017", agent="vibe",
-                             cell="knowledge-only/calculator_s0", run_dir="r")
+                             cell="code-memory-only/calculator_s0", run_dir="r")
     facts = [{"id": f"cand-{n}", "claim": "a claim long enough to matter" * 12,
               "sources": [{"ref": "task-1#attempt1/0.0"}]} for n in range(12)]
     text = json.dumps({"extractors": [], "facts": facts})
     try:
         assert len(text) > 4000
         sw._log_optimizer_call("deepseek-v4-1-flash-1017",
-                               "You record durable, FILE-SPECIFIC structural knowledge ...",
+                               "You record durable, FILE-SPECIFIC structural Code Memory ...",
                                text, {"input_tokens": 1}, "end_turn")
     finally:
         sw.set_optimizer_context()

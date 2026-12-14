@@ -211,15 +211,15 @@ def test_an_open_network_lane_is_refused(monkeypatch):
 def test_an_arm_the_native_lane_cannot_express_is_refused():
     lane = _lane()
     lane.require_qualified_arm("baseline")
-    lane.require_qualified_arm("knowledge-only")
+    lane.require_qualified_arm("code-memory-only")
     with pytest.raises(lane.SwebenchRefusal) as found:
-        lane.require_qualified_arm("knowledge-only@warm")
+        lane.require_qualified_arm("code-memory-only@warm")
     assert found.value.code == "unqualified-arm"
 
 
 # -- the attesting gate ----------------------------------------------------------------------
 def _row(**over):
-    row = {"instance": "psf__requests-2317", "arm": "knowledge-only", "agent": "vibe",
+    row = {"instance": "psf__requests-2317", "arm": "code-memory-only", "agent": "vibe",
            "resolved": False, "graded": True,
            "eval_report": {"resolved": False, "patch_successfully_applied": True},
            "initial_code": {"base_commit": "0" * 40, "head": "1" * 40, "content_moved": 0,

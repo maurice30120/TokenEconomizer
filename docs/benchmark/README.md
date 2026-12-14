@@ -56,21 +56,21 @@ et ne les recopie pas.
   périmètre de ce cadre.
 - **Le benchmark comparatif suit le harnais historique sans plugin (#154)** : les quatre bras
   partagent `experiments/scripts/run_experiment.py`, `te_bench/facade.py` et
-  `te_bench/knowledge_stage.py`, une conversation par tâche et sans retry, l'état isolé par série et
-  le relais Knowledge (`knowledge_after_tool`, socket unix ou port TCP de bouclage). Le plugin
+  `te_bench/code_memory_stage.py`, une conversation par tâche et sans retry, l'état isolé par série et
+  le relais Code Memory (`code_memory_after_tool`, socket unix ou port TCP de bouclage). Le plugin
   n'est ni installé ni activé sur cette voie ; ses preuves d'intégration restent séparées
   (#121/#152) et ne sont pas la mesure.
   `te_bench/comparative.py` porte ce protocole et le refuse sur une lane à deux apprenants.
   Le protocole se **sélectionne explicitement** (`--benchmark-protocol historical-no-plugin`,
   relayé par `BENCHMARK_PROTOCOL`) : le nom d'un bras ne suffit pas, car `baseline` et
-  `knowledge-only` sont aussi des cellules warm-stock et appariées, inchangées par défaut.
+  `code-memory-only` sont aussi des cellules warm-stock et appariées, inchangées par défaut.
   Deux voies le portent : Web-Bench (`te_harness.webbench:make_runner`), dont l'agent tourne sur
   l'hôte à côté du pilote, et SWE-Bench (`te_harness.swebench:make_runner`), dont l'agent, le
-  dépôt et le grader officiel tournent dans le conteneur. Le relais Knowledge est le même dans
-  les deux cas (`te_bench/knowledge_channel.py`) et ne change que d'adresse : socket unix sur
+  dépôt et le grader officiel tournent dans le conteneur. Le relais Code Memory est le même dans
+  les deux cas (`te_bench/code_memory_channel.py`) et ne change que d'adresse : socket unix sur
   l'hôte, port TCP de bouclage derrière l'alias d'hôte du runtime dans le conteneur, parce
   qu'une socket unix montée dans un conteneur porte le chemin et non la socket (`{}` à chaque
-  appel). `experiments/scripts/knowledge_docker_probe.py` atteste ce relais de bout en bout sur
+  appel). `experiments/scripts/code_memory_docker_probe.py` atteste ce relais de bout en bout sur
   une vraie image, sans prouver que le CLI invoque le hook : cela relève d'un tour d'agent réel.
   L'absence du plugin est un **prérequis attesté** de la matrice (#148), pas une exemption :
   `claude/te_harness.webbench:make_runner/historical-no-plugin` et
@@ -155,7 +155,7 @@ tâches**, dans l'ordre exact des tableaux `groups` de
 [`experiments/workloads/swebench.json`](../../experiments/workloads/swebench.json). Six dépôts sont
 conservés — Django 40, Matplotlib 34, scikit-learn 60, Sphinx 44, SymPy 60, xarray 39, soit 277 — et
 quatre bras, dans l'orthographe et l'ordre du manifeste : `baseline`, `inject-only`,
-`knowledge-only`, `knowledge-microskills`. Seeds 0/1/2. Le plan complet représente 3 324 cellules
+`code-memory-only`, `code-memory-microskills`. Seeds 0/1/2. Le plan complet représente 3 324 cellules
 tâche/bras/seed et 72 [Benchmark Series](../../GLOSSARY.md) (une par dépôt, bras et seed), avant
 tentatives supplémentaires et relances ; **ces nombres ne sont pas un budget**. Aucun retrait ni
 réordonnancement silencieux : l'état natif est neuf par exécution, dépôt, bras et seed, persiste
@@ -209,7 +209,7 @@ mainteneur.
 | 10 décembre 2026 | Workload principal : 277 tâches TE dans leur ordre exact, six dépôts, quatre bras, seeds 0/1/2 ; CL devient une comparaison documentaire secondaire (232 tâches, intersection de 170). | #136 | [`te-workload-136/README.md`](te-workload-136/README.md) et `docs/benchmark/te-workload-136/manifest.json` |
 | 10 décembre 2026 | Référence sur l'existant avant toute optimisation : après qualification et accord de budget, mesurer digest et prompt inchangés avant de sélectionner des variantes. | #151 | [spec #151](https://github.com/maurice30120/TokenEconomizer/issues/151) |
 | 10 décembre 2026 | Critère de succès : qualité de résolution préservée d'abord, puis travail évité démontré ; rentabilité évaluée séparément. Une baisse des lectures seule ne suffit pas. | #151 | [spec #151](https://github.com/maurice30120/TokenEconomizer/issues/151) |
-| 10 décembre 2026 | Deux contrastes principaux : `knowledge-only` contre `baseline`, et `knowledge-microskills` contre `inject-only` ; le combiné contre `baseline` mesure l'effet total, sans l'attribuer automatiquement à Knowledge. | #151 | [spec #151](https://github.com/maurice30120/TokenEconomizer/issues/151) |
+| 10 décembre 2026 | Deux contrastes principaux : `code-memory-only` contre `baseline`, et `code-memory-microskills` contre `inject-only` ; le combiné contre `baseline` mesure l'effet total, sans l'attribuer automatiquement au Code Memory. | #151 | [spec #151](https://github.com/maurice30120/TokenEconomizer/issues/151) |
 | 10 décembre 2026 | Périmètre du pilote : un dépôt complet, quatre bras, seed 0, dépôt et ordre choisis avant les résultats. Le pilote qualifie la consommation et le fonctionnement réels, avec des conclusions locales. | #151 | [spec #151](https://github.com/maurice30120/TokenEconomizer/issues/151) |
 | 10 décembre 2026 | Analyse prédéfinie : marge de dégradation acceptable, gain de travail évité recherché et méthode d'analyse figés avant les appels réels ; trois catégories de conclusion — bénéfice démontré, résultat défavorable, preuve insuffisante. | #151 | [spec #151](https://github.com/maurice30120/TokenEconomizer/issues/151) |
 | 10 décembre 2026 | Blocage des conclusions de résolution tant que le faux succès du grader persiste ; les 277 tâches restent la référence, et tout changement de métadonnées ou de corpus exige un arbitrage documenté et un nouveau manifeste. | #136, #151 | [`te-workload-136/README.md`](te-workload-136/README.md) ; [spec #151](https://github.com/maurice30120/TokenEconomizer/issues/151) |
@@ -279,11 +279,11 @@ dernières colonnes se lisent ensemble.
 | [`qualification-137/validation.md`](qualification-137/validation.md) | Le rejeu du 10 décembre : suite hors ligne dans un conteneur en lecture seule et sans réseau (3 431 réussis, 52 ignorés) | Un grading officiel, ni le budget |
 | [`swebench-cl-sequence.md`](swebench-cl-sequence.md) | Une série native sur sept instances `psf/requests`, chacune dans son image officielle, état persistant entre les tâches | Le workload de valeur : sept tâches donnent **un** cycle de proposeur, et la page ne fige pas les 277 |
 | [`swebench-native-qualification.md`](swebench-native-qualification.md) | Le raccordement de la voie native sur une tâche SWE-Bench (`psf__requests-2317`), provider scripté, `resolved: false` | Une résolution modèle, ni une tâche des 277 : la preuve Vibe générique n'est pas une preuve SWE-Bench |
-| [`refusals-113/README.md`](refusals-113/README.md), avec [`debrief.md`](refusals-113/debrief.md), [`quality.json`](refusals-113/quality.json), [`build_debrief.py`](refusals-113/build_debrief.py), `refusals-113/stock-seed0.json`, `refusals-113/refusals.jsonl`, `refusals-113/refusals-run1.jsonl`, `refusals-113/run1-truncated/`, `refusals-113/s1/` et `refusals-113/s2/` | Le diagnostic des refus de Knowledge sur les seeds 1 et 2, rejouable hors ligne, et le dernier total de ledger publié | Que la dépense Vibe du 6 décembre soit comprise dans ce total : la réconciliation n'est pas faite |
-| [`vibe-20261206/README.md`](vibe-20261206/README.md) et [`manifest.json`](vibe-20261206/manifest.json) | La provenance des deux runs Vibe du 6 décembre 2026 : un chemin relatif, un `sha256` et un nombre d'octets par ligne et par tentative | Le contenu des traces (hors git par conception), ni la valeur de Knowledge : corpus de diagnostic mono-fichier |
-| [`vibe-20261206-reconciliation.md`](vibe-20261206-reconciliation.md) | La réconciliation des compteurs aux dollars publiés, Valid Series et Total Known Spend tenus séparés | Un gain de Knowledge : le gate d'apprentissage n'a pas été atteint, et le corpus n'est pas représentatif |
-| [`vibe-knowledge-retrospective-2026-12-07.md`](vibe-knowledge-retrospective-2026-12-07.md) | L'observation du 7 décembre : dans les trois paires où des cartes ont été livrées, les deux bras ont lu les mêmes fichiers parce que les prompts les imposaient | Un effet des cartes, ni une mesure de rentabilité |
-| [`knowledge-cut-proposal-2026-12-08.md`](knowledge-cut-proposal-2026-12-08.md) | Une proposition de coupure 1-16 / 17-20 avec son garde anti-fuite. **Page gelée, arbitrage en cours** ; sa ligne « ticket #114 bloqué » précède la fermeture de #114 | Une décision : la confirmation du mainteneur est encore en attente |
+| [`refusals-113/README.md`](refusals-113/README.md), avec [`debrief.md`](refusals-113/debrief.md), [`quality.json`](refusals-113/quality.json), [`build_debrief.py`](refusals-113/build_debrief.py), `refusals-113/stock-seed0.json`, `refusals-113/refusals.jsonl`, `refusals-113/refusals-run1.jsonl`, `refusals-113/run1-truncated/`, `refusals-113/s1/` et `refusals-113/s2/` | Le diagnostic des refus de Code Memory sur les seeds 1 et 2, rejouable hors ligne, et le dernier total de ledger publié | Que la dépense Vibe du 6 décembre soit comprise dans ce total : la réconciliation n'est pas faite |
+| [`vibe-20261206/README.md`](vibe-20261206/README.md) et [`manifest.json`](vibe-20261206/manifest.json) | La provenance des deux runs Vibe du 6 décembre 2026 : un chemin relatif, un `sha256` et un nombre d'octets par ligne et par tentative | Le contenu des traces (hors git par conception), ni la valeur du Code Memory : corpus de diagnostic mono-fichier |
+| [`vibe-20261206-reconciliation.md`](vibe-20261206-reconciliation.md) | La réconciliation des compteurs aux dollars publiés, Valid Series et Total Known Spend tenus séparés | Un gain de Code Memory : le gate d'apprentissage n'a pas été atteint, et le corpus n'est pas représentatif |
+| [`vibe-code-memory-retrospective-2026-12-07.md`](vibe-code-memory-retrospective-2026-12-07.md) | L'observation du 7 décembre : dans les trois paires où des cartes ont été livrées, les deux bras ont lu les mêmes fichiers parce que les prompts les imposaient | Un effet des cartes, ni une mesure de rentabilité |
+| [`code-memory-cut-proposal-2026-12-08.md`](code-memory-cut-proposal-2026-12-08.md) | Une proposition de coupure 1-16 / 17-20 avec son garde anti-fuite. **Page gelée, arbitrage en cours** ; sa ligne « ticket #114 bloqué » précède la fermeture de #114 | Une décision : la confirmation du mainteneur est encore en attente |
 | [`swe-bench-second-milestone.md`](swe-bench-second-milestone.md) | Le cadrage historique de SWE-Bench comme second workload (#81, sous #29 et #76). **Page gelée, décision en attente** | Le workload TE : la page ne mentionne pas les 277 tâches et précède la décision du 10 décembre |
 | [`digest-variants-130/README.md`](digest-variants-130/README.md), avec [`report.json`](digest-variants-130/report.json) | La comparaison A–G à entrées identiques — fenêtre, plafond et cinq cycles — sur une **fixture déclarée**, écrite pour l'occasion ; le garde de refus mesuré cycle par cycle ; **ce qu'un débordement de la fenêtre de huit sessions dépose et laisse** ; et l'absence nommée du corpus attesté : **28 transcriptions sur 28** manquantes dans un checkout propre, donc aucun chiffre A–G sur traces réelles et aucune variante recommandée | Rien sur du code réel : la fixture ne représente aucun dépôt, un seul débordement ne fait pas une politique de fenêtre, aucun dollar par variante n'existe, et adopter une variante est #131. Rejeu sur l'hôte, sans Docker |
 | [`campaign-plan-151/README.md`](campaign-plan-151/README.md) | Le plan préalable à toute exécution réelle : les valeurs à figer (celles que la section suivante liste) et le contrôleur qui rend un verdict nommé ; son statut exact est dans la page | Rien d'exécuté : un plan ne mesure pas, et il n'autorise aucune dépense à lui seul |

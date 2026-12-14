@@ -2,11 +2,11 @@
 # TokenEconomizer -- install the beta build for Pi and the Copilot CLI.
 #
 #   curl -fsSL https://github.com/maurice30120/TokenEconomizer/releases/download/beta/install.sh \
-#     | bash -s -- [--hosts pi,copilot] [--knowledge] [--microskills] [--dry-run]
+#     | bash -s -- [--hosts pi,copilot] [--code-memory] [--microskills] [--dry-run]
 #
 # Downloads the bundle the CI publishes on the `beta` pre-release, checks its checksum, unpacks it
 # under ~/.tokeneconomizer/beta and (re)installs it into each host. Re-run it to update.
-# `--knowledge` and `--microskills` turn that mechanism on for every repository; without either
+# `--code-memory` and `--microskills` turn that mechanism on for every repository; without either
 # flag, an interactive run asks and a piped run leaves the settings alone.
 set -euo pipefail
 
@@ -14,16 +14,16 @@ REPO="${TE_BETA_REPO:-maurice30120/TokenEconomizer}"
 BASE="${TE_BETA_URL:-https://github.com/$REPO/releases/download/beta}"
 DEST="${TE_BETA_HOME:-$HOME/.tokeneconomizer/beta}"
 HOSTS="pi,copilot"
-KNOWLEDGE=""
+CODE_MEMORY=""
 MICROSKILLS=""
 DRY=0
 
 usage() {
   cat <<'HELP'
-Usage: install-beta.sh [--hosts pi,copilot] [--knowledge] [--microskills] [--dry-run]
+Usage: install-beta.sh [--hosts pi,copilot] [--code-memory] [--microskills] [--dry-run]
 
   --hosts LIST    hosts to install into: pi, copilot (default: pi,copilot)
-  --knowledge     turn Knowledge on for every repository
+  --code-memory   turn Code Memory on for every repository
   --microskills   turn micro-skills on for every repository
   --dry-run       print what would run, change nothing
   -h, --help      show this help
@@ -35,7 +35,7 @@ HELP
 while [ $# -gt 0 ]; do
   case "$1" in
     --hosts) HOSTS="${2:?--hosts needs a list}"; shift ;;
-    --knowledge) KNOWLEDGE=1 ;;
+    --code-memory) CODE_MEMORY=1 ;;
     --microskills) MICROSKILLS=1 ;;
     --dry-run) DRY=1 ;;
     -h|--help) usage; exit 0 ;;
@@ -118,9 +118,9 @@ if has_host pi; then
   run pi install "$PLUGIN"
 fi
 
-if [ -z "$KNOWLEDGE" ] && ask "Turn Knowledge on for every repository?"; then KNOWLEDGE=1; fi
+if [ -z "$CODE_MEMORY" ] && ask "Turn Code Memory on for every repository?"; then CODE_MEMORY=1; fi
 if [ -z "$MICROSKILLS" ] && ask "Turn micro-skills on for every repository?"; then MICROSKILLS=1; fi
-[ -z "$KNOWLEDGE" ] || run "$TE" config set knowledge=on --global
+[ -z "$CODE_MEMORY" ] || run "$TE" config set code_memory=on --global
 [ -z "$MICROSKILLS" ] || run "$TE" config set microskills=on --global
 
 echo "Done. Start a new session, then check: /tokeneconomizer:status (Copilot), /te status (Pi)."

@@ -32,13 +32,13 @@ that regenerates both published documents, and `test_the_committed_report_is_rep
 from_the_committed_run_document` runs it.
 
 Where the figures come from, when a run exists: the driver writes one stream row per task to
-`<arm>/<cell>/_streams/*.jsonl`, and `te_bench.knowledge_stage.KnowledgeStage.row()` puts the
-learning ledger in it (`knowledge.ledger.per_task`, whose keys add up to `cumulative`). That is
+`<arm>/<cell>/_streams/*.jsonl`, and `te_bench.code_memory_stage.CodeMemoryStage.row()` puts the
+learning ledger in it (`code_memory.ledger.per_task`, whose keys add up to `cumulative`). That is
 the ONE base this report sums -- the top-level `cards_injected`/`proposer_tokens` are running
-totals of the series, so adding them across a stream double-counts (`knowledge_stage.py:604`).
+totals of the series, so adding them across a stream double-counts (`code_memory_stage.py:604`).
 
     python -m te_harness.qualification_report --results-root <tree> --run <run.json>
-        [--out report.json] [--page docs/benchmark/qualification-159/README.md]
+        [--out report.json]
 """
 import argparse
 import glob
@@ -190,14 +190,14 @@ def read_streams(cells):
     return rows
 
 
-def _knowledge_rows(streams):
-    """The stream rows that carry a Knowledge ledger, and that ledger's task shares."""
+def _code_memory_rows(streams):
+    """The stream rows that carry a Code Memory ledger, and that ledger's task shares."""
     shares = []
     for event in streams:
-        knowledge = event.get("knowledge")
-        if not isinstance(knowledge, dict):
+        code_memory = event.get("code_memory")
+        if not isinstance(code_memory, dict):
             continue
-        ledger = knowledge.get("ledger") or {}
+        ledger = code_memory.get("ledger") or {}
         share = ledger.get("per_task") if isinstance(ledger, dict) else None
         if isinstance(share, dict):
             shares.append(share)
@@ -209,16 +209,16 @@ def granularity(streams):
 
     The derivable half is the ledger, summed over `per_task` (the base that adds up to the
     series). `proposals` is DERIVED by the product -- `admitted + sum(refusals)`
-    (`knowledge_stage.py:580`) -- so it is published as the product derives it and is not read
+    (`code_memory_stage.py:580`) -- so it is published as the product derives it and is not read
     as a vendor counter.
     """
-    shares = _knowledge_rows(streams)
+    shares = _code_memory_rows(streams)
     if not shares:
         missing = (
             "no task of this run finished a fold, so no stream row carries "
-            "`knowledge.ledger`; with no executed cell there is no proposal to count")
+            "`code_memory.ledger`; with no executed cell there is no proposal to count")
         return {
-            "basis": "te_bench.knowledge_stage.KnowledgeStage.row() -> knowledge.ledger.per_task",
+            "basis": "te_bench.code_memory_stage.CodeMemoryStage.row() -> code_memory.ledger.per_task",
             "proposals": not_measured(missing, "a stream row from a cell that folded"),
             "admitted": not_measured(missing, "a stream row from a cell that folded"),
             "refused_by_reason": not_measured(missing, "a stream row from a cell that folded"),
@@ -227,7 +227,7 @@ def granularity(streams):
             "file_vs_symbol": not_measured(
                 "the ledger counts proposals, admissions and refusals, and carries no field "
                 "that says whether a proof was a file or a symbol; the proof kind lives on the "
-                "Fact (tokeneconomizer/knowledge/proof.py) and is never persisted per cycle",
+                "Fact (tokeneconomizer/code_memory/proof.py) and is never persisted per cycle",
                 "a per-cycle field naming each Fact's proof kind"),
             "whole_vs_partial_reads": not_measured(
                 "`digest._entry` emits no symbol list for a complete read, unlike `_fragment` "
@@ -247,7 +247,7 @@ def granularity(streams):
         for reason, count in (share.get("refusals") or {}).items():
             refusals[reason] = refusals.get(reason, 0) + int(count or 0)
     return {
-        "basis": "te_bench.knowledge_stage.KnowledgeStage.row() -> knowledge.ledger.per_task",
+        "basis": "te_bench.code_memory_stage.CodeMemoryStage.row() -> code_memory.ledger.per_task",
         "proposals": measured(proposals, f"sum of per_task.proposals over {len(shares)} tasks"),
         "admitted": measured(admitted, f"sum of per_task.admitted over {len(shares)} tasks"),
         "refused_by_reason": measured(dict(sorted(refusals.items())),
@@ -276,38 +276,38 @@ def saturation(streams):
 
     **Most of this list has no producer in a campaign tree at all**, which is the honest
     finding rather than a gap in this module: the instrument is
-    `experiments/scripts/diagnose_knowledge_stock.py`, and it does not fold anything itself --
+    `experiments/scripts/diagnose_code_memory_stock.py`, and it does not fold anything itself --
     it drives `replay_vibe_digest` over a recorded proposer call log (`--calls
-    optimizer_calls.jsonl`) plus a saved `knowledge_state.json`, both of which only a paid
+    optimizer_calls.jsonl`) plus a saved `code_memory_state.json`, both of which only a paid
     proposer run writes (#111). A scripted provider writes neither.
     """
-    from tokeneconomizer.knowledge.digest import BUDGET
+    from tokeneconomizer.code_memory.digest import BUDGET
 
     no_cycles = ("no proposer cycle ran in this run, so no session had a volume to measure "
                  "before or after retention")
-    replay = ("experiments/scripts/diagnose_knowledge_stock.py --calls <optimizer_calls.jsonl> "
-              "--state <knowledge_state.json>, from a run where the proposer actually called "
+    replay = ("experiments/scripts/diagnose_code_memory_stock.py --calls <optimizer_calls.jsonl> "
+              "--state <code_memory_state.json>, from a run where the proposer actually called "
               "a model")
     # The end-of-series stock validity is genuinely derivable when a stream exists, and it is
     # published under its own name because it is NOT the cycle-instant measure the ticket asks
     # for: it is what is left at the end, not what was dropped and still valid mid-cycle.
-    stock = not_measured(no_cycles, "a stream row carrying knowledge.facts")
+    stock = not_measured(no_cycles, "a stream row carrying code_memory.facts")
     if streams:
-        facts = [event["knowledge"] for event in streams
-                 if isinstance(event.get("knowledge"), dict)]
+        facts = [event["code_memory"] for event in streams
+                 if isinstance(event.get("code_memory"), dict)]
         if facts:
             last = facts[-1]
             injectable = last.get("injectable")
             stale = last.get("stale_facts")
             stock = measured({"injectable": injectable, "stale": stale},
-                             "the last stream row's knowledge.facts/injectable/stale_facts")
+                             "the last stream row's code_memory.facts/injectable/stale_facts")
     return {
         "basis": "spec #136, decision of 8 December 2026",
-        "budget_cap_chars": measured(BUDGET, "tokeneconomizer/knowledge/digest.py::BUDGET, a "
+        "budget_cap_chars": measured(BUDGET, "tokeneconomizer/code_memory/digest.py::BUDGET, a "
                                              "product constant and not a measurement of this run"),
         "code_volume_before_after_retention": not_measured(
             no_cycles + "; the producer's per-tick `before_retention`/`after_retention` blocks "
-            "live in diagnose_knowledge_stock._tick_rows and need a recorded proposer log",
+            "live in diagnose_code_memory_stock._tick_rows and need a recorded proposer log",
             replay),
         "saturated_sessions_count_and_proportion": not_measured(
             "the count has a producer (replay_vibe_digest.measures() -> sessions_over_budget / "
@@ -328,11 +328,11 @@ def saturation(streams):
             "NO producer: no module in this repository computes per-file volume concentration "
             "or the largest file's share of a session, which is the gap "
             "docs/benchmark/digest-variants-130/README.md:394 names",
-            "a new measurement in diagnose_knowledge_stock (none exists)"),
+            "a new measurement in diagnose_code_memory_stock (none exists)"),
         "budget_saturation_vs_prompt_after_dedup": not_measured(
             "the two halves are instrumented differently and neither ran: budget saturation "
             "comes from replay_vibe_digest.measures(), while the prompt actually sent after "
-            "deduplication is diagnose_knowledge_stock's per-tick `prompt_chars`",
+            "deduplication is diagnose_code_memory_stock's per-tick `prompt_chars`",
             replay),
         "stock_validity_at_end_of_series": stock,
     }

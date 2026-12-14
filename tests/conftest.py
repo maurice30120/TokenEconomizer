@@ -49,7 +49,7 @@ def _exact_text_bytes(monkeypatch):
     """Fixtures write the bytes the tests then assert on. `Path.write_text` opens in text mode,
     where Windows turns "\\n" into "\\r\\n": a test that writes "observed\\n" and reports
     "observed\\n" to the hook would then attest a proof over a file that holds "\\r\\n", and
-    every Knowledge proof would fail on Windows only. `newline=""` writes the text as given, so
+    every Code Memory proof would fail on Windows only. `newline=""` writes the text as given, so
     a test can still ask for translation by passing its own `newline`. The hooks write their
     own files, so this changes nothing about what the plugin does on the platform."""
     write_text = Path.write_text

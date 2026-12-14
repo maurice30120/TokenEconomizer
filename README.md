@@ -1,6 +1,6 @@
 # TokenEconomizer: Experience-Driven Black-Box Cost Control for Coding Agents
 
-> **Try the beta (Pi and Copilot CLI, with Knowledge and micro-skills):** `curl -fsSL https://github.com/maurice30120/TokenEconomizer/releases/download/beta/install.sh | bash -s -- --knowledge --microskills`
+> **Try the beta (Pi and Copilot CLI, with Code Memory and micro-skills):** `curl -fsSL https://github.com/maurice30120/TokenEconomizer/releases/download/beta/install.sh | bash -s -- --code-memory --microskills`
 
 <p align="center">
   Aaron J. Li<sup>1</sup>,
@@ -360,7 +360,7 @@ commands. They have the same names on every agent; only the way you type them di
 | `toolprune restore` | give them back; they will not be removed again |
 | `config` | every setting in effect |
 | `config set microskills=on` | turn a mechanism on (or `=off`) in this repository; add `--global` for every repository |
-| `config set knowledge=on` | enable experimental file-backed Knowledge independently; see [Knowledge](tokeneconomizer/knowledge/README.md) |
+| `config set code_memory=on` | enable experimental file-backed Code Memory independently; see [Code Memory](tokeneconomizer/code_memory/README.md) |
 
 Inside an agent, a command costs one model turn; from a terminal it is free. The other commands
 (`repos`, `doctor`, `config unset`, ...) and each agent's permission prompts are listed under
@@ -520,7 +520,7 @@ agent's own limits; afterwards, `te status` counts the redirects and "still stuc
 | [`tests`](tests/) | Offline tests for the package and the plugin |
 
 The core mechanisms use only the standard library and need Python 3.10 or later; experimental
-Knowledge also uses the tree-sitter dependencies. From a checkout, install it editable into a venv
+Code Memory also uses the tree-sitter dependencies. From a checkout, install it editable into a venv
 (`python3 -m venv .venv && . .venv/bin/activate && pip install -e '.[test]'`): that is what puts
 `te` and `pytest` on PATH, and Homebrew's Python refuses a system-wide install. Without a venv,
 `plugin/scripts/te` runs the command from the checkout. Run the tests with
@@ -575,15 +575,15 @@ micro-skills cycle across sessions -- four exercised sessions whose folds feed t
 session receives in its first request, with the proposer charged separately from the sessions'
 own usage, and a control run with the switch off makes no side call and learns nothing;
 forced write and shell calls in a side call are denied; then
-the Knowledge phases: a session's observed read becomes a Knowledge that a later session's
-naming call delivers in full, and the verified compaction limit -- a compacted turn drops the
-delivered card and Vibe tells no hook, so it is not re-given in that session; a fresh session
+the Code Memory phases: a session's observed read becomes a Code Memory entry that a later
+session's naming call delivers in full, and the verified compaction limit -- a compacted turn
+drops the delivered entry and Vibe tells no hook, so it is not re-given in that session; a fresh session
 gets it again. Contributors run the same phases through the driver the command wraps,
 `tests/drivers/vibe_local.py`. The ordinary tests (`pytest tests/test_vibe_hooks.py
 tests/test_vibe_history.py`) do not require Vibe.
 
-When a Knowledge card is delivered after a tool call, Vibe shows the hook's `system_message` — a
-line naming the files the card is about and the tool whose result named them — so the injection is
+When a Code Memory entry is delivered after a tool call, Vibe shows the hook's `system_message` — a
+line naming the files the entry is about and the tool whose result named them — so the injection is
 visible in the CLI instead of only in the model's context.
 
 Vibe history import reads the native session store. Usage is marked complete only when recorded

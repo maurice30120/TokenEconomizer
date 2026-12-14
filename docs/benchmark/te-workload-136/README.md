@@ -225,7 +225,7 @@ Les commandes à l'intérieur de ces images utilisent les outils qui y sont inst
 - Les preuves antérieures sur sept tâches `requests` et un cycle ne couvrent pas
   le workload TE. L’audit de stabilité dans l’ordre CL ne couvre pas l’ordre TE.
 - Les lectures du probe sont imposées ; aucune réutilisation naturelle, utilité de
-  Knowledge, saturation représentative, rentabilité ou performance modèle n’est mesurée.
+  Code Memory, saturation représentative, rentabilité ou performance modèle n’est mesurée.
 - Tous les coûts fournisseur sont absents : les compteurs du provider scripté ne
   permettent pas de fixer un budget Vibe. Les lanes payantes et multi-conversations
   restent à qualifier séparément.

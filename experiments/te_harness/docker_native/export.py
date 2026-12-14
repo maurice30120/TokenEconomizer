@@ -13,7 +13,7 @@ save    `<run>/state/repos/<key>/vibe/ledger.jsonl`                       the fo
 export  `<run>/exports/session-<n>/{export.json,session/}`                 the CLI (`--output-dir`)
 ======  =================================================================  ==================
 
-The plugin's read-time capture (`knowledge_captures/<sid>-<digest>/index.json`) is a sixth,
+The plugin's read-time capture (`code_memory_captures/<sid>-<digest>/index.json`) is a sixth,
 and it is **ephemeral by design**: `capture.discard` removes it once the fold has taken what
 it can ("the fold has taken what it can from them"), so a completed session normally has none
 left. What survives is the fold's digest: when a read's proof is in the digest, the plugin read
@@ -134,7 +134,7 @@ def read_observations(pins, run_dir, state=None):
     except OSError:
         return []
     for name in names:
-        if not name.startswith("knowledge_state"):
+        if not name.startswith("code_memory_state"):
             continue
         directory = os.path.join(mechanisms, name)
         for entry in sorted(os.listdir(directory)):
@@ -154,7 +154,7 @@ def read_observations(pins, run_dir, state=None):
 def captures(pins, run_dir, state=None):
     """The read-time captures still on disk (normally none: the fold consumed them)."""
     home = repo_state(pins, run_dir, state)
-    root = os.path.join(home, "knowledge_captures") if home else ""
+    root = os.path.join(home, "code_memory_captures") if home else ""
     if not root or not os.path.isdir(root):
         return []
     found = []

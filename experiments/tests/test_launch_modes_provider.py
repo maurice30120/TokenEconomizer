@@ -113,7 +113,7 @@ class Fake:
         return "{{}}", 0.0
 
     def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,
-                 knowledge_after_tool=None, **kw):
+                 code_memory_after_tool=None, **kw):
         os.makedirs(run_dir_path, exist_ok=True)
         payload = json.dumps({{"messages": [{{"role": "user", "content": "hello"}}]}})
         request = urllib.request.Request(
@@ -323,7 +323,7 @@ def test_the_driver_the_planner_and_the_launcher_refuse_the_same_campaign(tmp_pa
 
 def _plan_document(plugin_version):
     """A complete plan that would be approved, so each case below moves exactly one fact."""
-    arms = ("baseline", "inject-only", "knowledge-only", "knowledge-microskills")
+    arms = ("baseline", "inject-only", "code-memory-only", "code-memory-microskills")
     return {
         "schema": 1,
         "_status": "approved",

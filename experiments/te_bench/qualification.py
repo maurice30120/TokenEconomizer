@@ -455,7 +455,7 @@ class Matrix:
         This is ADR-0006's "parity resolved before a campaign", reduced to the part a
         document can check: the row's versions ARE the pins' versions, by fingerprint. The
         rest of parity -- the two transports and the cadence unit -- is the product/benchmark
-        comparison `tests/test_knowledge_parity.py` owns, and no row claims it.
+        comparison `tests/test_code_memory_parity.py` owns, and no row claims it.
         """
         if not row.versions or pins is None:
             return {}

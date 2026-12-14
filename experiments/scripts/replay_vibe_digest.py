@@ -1,20 +1,20 @@
-"""Offline replay of a recorded Vibe benchmark series through the Knowledge digest (#95).
+"""Offline replay of a recorded Vibe benchmark series through the Code Memory digest (#95).
 
 Reads what a paid run left behind -- its rows, its per-attempt native exports and the roots it
-attested -- and folds them through the Knowledge stage in the order they ran, answering each
+attested -- and folds them through the Code Memory stage in the order they ran, answering each
 proposer tick with the reply that run logged. No model is called, no state is written and no
 product code changes: this is the diagnostic half of #95, where the digest's selection and
 admission's proofs are read. Generation quality, injection and net saving are not measured here.
 
-The fold mirrors `experiments.te_bench.knowledge_stage.KnowledgeStage._fold_attempts`: one unit
+The fold mirrors `experiments.te_bench.code_memory_stage.CodeMemoryStage._fold_attempts`: one unit
 per attested attempt, proved against that attempt's own root, then one fold for the task so the
 cadence advances once however many attempts it took.
 
 Usage:
     python experiments/scripts/replay_vibe_digest.py \
-        --series CORPUS/results/<bench>/knowledge-only/calculator_s0 \
+        --series CORPUS/results/<bench>/code-memory-only/calculator_s0 \
         --calls CORPUS/results/logs/optimizer_calls.jsonl \
-        --state CORPUS/results/<bench>/knowledge-only/calculator_s0/knowledge_state/<series>.json \
+        --state CORPUS/results/<bench>/code-memory-only/calculator_s0/code_memory_state/<series>.json \
         --out /tmp/replay-95
 
 Writes `cycles.jsonl` (one line per fold) and `replay.json` (provenance, measures, the
@@ -37,10 +37,10 @@ sys.path.insert(0, REPO)
 
 from manifest_vibe_corpus import ManifestIntegrityError, verified_file_path
 
-import tokeneconomizer.knowledge.digest as digest_engine
-from tokeneconomizer.knowledge.digest import BUDGET, SESSIONS, citable, session_unit, unit_chars
-from tokeneconomizer.knowledge.provenance import Scope
-from tokeneconomizer.knowledge.stage import Knowledge
+import tokeneconomizer.code_memory.digest as digest_engine
+from tokeneconomizer.code_memory.digest import BUDGET, SESSIONS, citable, session_unit, unit_chars
+from tokeneconomizer.code_memory.provenance import Scope
+from tokeneconomizer.code_memory.stage import CodeMemory
 from tokeneconomizer.microskills import distiller as microskills
 from tokeneconomizer.microskills.distiller import parse_payload
 
@@ -192,7 +192,7 @@ def parseable(raw):
 def attempt_ref(attempt_id, index, root, transcript):
     """One attempt as the fold reads it: the four facts, from either source.
 
-    A directory walk spells them in `row.json -> knowledge_attempts`, the manifest in an
+    A directory walk spells them in `row.json -> code_memory_attempts`, the manifest in an
     `attempts[]` entry. Both project them here, so `_fold` never learns which one it got.
     """
     return {"id": attempt_id, "index": index, "root": root, "transcript": transcript}
@@ -220,7 +220,7 @@ def series_lines(series, replies):
             rows.append((run_dir, json.load(fh)))
     lines = []
     for run_dir, row in rows:
-        attested = (row.get("knowledge_attempts") or {}).get("attempts") or []
+        attested = (row.get("code_memory_attempts") or {}).get("attempts") or []
         lines.append(task_line(
             row.get("instance"), run_dir,
             [attempt_ref(a.get("id"), a.get("index"), a.get("root"), a.get("transcript"))
@@ -230,22 +230,22 @@ def series_lines(series, replies):
 
 
 def _series_of(rows):
-    """The Knowledge series the cell ran, as one of its rows recorded it."""
-    return next((row["knowledge_attempts"]["series"] for _dir, row in rows
-                 if (row.get("knowledge_attempts") or {}).get("series")), None)
+    """The Code Memory series the cell ran, as one of its rows recorded it."""
+    return next((row["code_memory_attempts"]["series"] for _dir, row in rows
+                 if (row.get("code_memory_attempts") or {}).get("series")), None)
 
 
 def _every_of(rows):
     """The proposer cadence the cell ran at, as one of its rows recorded it."""
-    return int(next((row["knowledge_config"]["propose_every"] for _dir, row in rows
-                     if (row.get("knowledge_config") or {}).get("propose_every"))
+    return int(next((row["code_memory_config"]["propose_every"] for _dir, row in rows
+                     if (row.get("code_memory_config") or {}).get("propose_every"))
                     or microskills.PROPOSE_EVERY))
 
 
 def manifest_corpus(manifest, root, run=None):
     """The fold's inputs, read from the manifest ALONE: no glob, no row, no calls path.
 
-    The manifest names its own runs, the lines of the cell that ran a Knowledge channel in
+    The manifest names its own runs, the lines of the cell that ran a Code Memory channel in
     stream order, its series and cadence, each attested attempt's root and transcript, the
     proposer log the replies are logged in and the state to reconcile against. `root` is
     where the corpus lives (the traces are out of git by design, AC4), so it is the one thing
@@ -262,11 +262,11 @@ def manifest_corpus(manifest, root, run=None):
             continue
         candidates += [(doc, cell) for cell in doc.get("cells") or [] if cell.get("series")]
     if not candidates:
-        raise SystemExit("this manifest names no cell that ran a Knowledge channel (no "
+        raise SystemExit("this manifest names no cell that ran a Code Memory channel (no "
                          "series) in the run you asked for, so there is nothing to fold")
     if len(candidates) > 1:
         named = ", ".join(f"{doc['id']}/{cell['cell']}" for doc, cell in candidates)
-        raise SystemExit(f"this manifest names more than one Knowledge series ({named}): "
+        raise SystemExit(f"this manifest names more than one Code Memory series ({named}): "
                          "name the run to fold with --run, a single replay folds a single "
                          "cell")
     doc, cell = candidates[0]
@@ -293,7 +293,7 @@ def manifest_corpus(manifest, root, run=None):
     state = verified_file_path(root, cell.get("state"))
     return {"run": doc["id"], "role": doc["role"],
             "key": cell["series"], "cell": cell["cell"],
-            "every": int((cell.get("knowledge_config") or {}).get("propose_every")
+            "every": int((cell.get("code_memory_config") or {}).get("propose_every")
                          or microskills.PROPOSE_EVERY),
             "lines": lines,
             "attempts": sum(len(line["attempts"]) for line in lines),
@@ -313,7 +313,7 @@ def manifest_corpus(manifest, root, run=None):
 
 
 def replay(series, replies):
-    """Fold a recorded series through the Knowledge stage, directory walk first."""
+    """Fold a recorded series through the Code Memory stage, directory walk first."""
     lines, key, every = series_lines(series, replies)
     if not lines:
         raise SystemExit(f"no task directory with a row.json under {series}")
@@ -321,7 +321,7 @@ def replay(series, replies):
 
 
 def replay_manifest(manifest, root, run=None):
-    """Fold the manifest's Knowledge cell, and hand back what the document named.
+    """Fold the manifest's Code Memory cell, and hand back what the document named.
 
     Returns `(stage, units, cycles, series, corpus)`; `corpus` is `manifest_corpus`'s own
     reading, so a caller reports the cell, the attempt count and the state path from the SAME
@@ -334,7 +334,7 @@ def replay_manifest(manifest, root, run=None):
 
 
 def _fold(key, every, lines, strict=True):
-    """Fold `lines` through the Knowledge stage, proposing only what the run recorded.
+    """Fold `lines` through the Code Memory stage, proposing only what the run recorded.
 
     `strict` is the directory-walk contract: a tick with no recorded reply is an error,
     because a collection gap would otherwise read as a cycle that proposed nothing
@@ -344,7 +344,7 @@ def _fold(key, every, lines, strict=True):
     """
     runner = RecordedProposer({line["task"]: line["reply"] for line in lines
                                if line.get("reply") is not None})
-    stage = Knowledge(key, runner=runner, model="replay")
+    stage = CodeMemory(key, runner=runner, model="replay")
     stage.host = "vibe"
     previous = microskills.PROPOSE_EVERY
     microskills.PROPOSE_EVERY = every
@@ -578,10 +578,10 @@ def main():
                                    "the manifest's own directory). The traces themselves are "
                                    "out of git, so a manifest alone reports them missing")
     ap.add_argument("--run", help="which run of the manifest to fold (default: the one run "
-                                  "whose cell ran a Knowledge channel)")
+                                  "whose cell ran a Code Memory channel)")
     ap.add_argument("--series", help="the cell the run wrote, e.g. .../calculator_s0")
     ap.add_argument("--calls", help="the run's optimizer_calls.jsonl")
-    ap.add_argument("--state", help="the series' saved knowledge_state file, to reconcile against")
+    ap.add_argument("--state", help="the series' saved code_memory_state file, to reconcile against")
     ap.add_argument("--out", required=True, help="where cycles.jsonl and replay.json go")
     args = ap.parse_args()
 

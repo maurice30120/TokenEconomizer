@@ -543,7 +543,7 @@ def test_the_bundle_runs_without_a_checkout(tmp_path):
 
 
 # ---- the layering the README promises ------------------------------------------------------
-MECHANISMS = ("microskills", "toolprune", "loopguard", "trace", "knowledge")
+MECHANISMS = ("microskills", "toolprune", "loopguard", "trace", "code_memory")
 CORE_MODULES = ("config.py", "domain.py", "ledger.py", "pricing.py", "stage.py")
 
 
@@ -629,24 +629,25 @@ def test_package_imports_are_bounded_and_never_touch_the_benchmark_harness():
                 root = mod.split(".")[0]
                 assert root not in ("te_harness", "te_bench", "te_live", "docker"), \
                     f"{path} imports {mod}"
-                # tomllib and the Knowledge grammar pack are guarded imports
+                # tomllib and the Code Memory grammar pack are guarded imports
                 assert root in sys.stdlib_module_names or root in (
                     "tokeneconomizer", "tomllib", "tree_sitter_language_pack"), f"{path} imports non-stdlib {mod}"
 
 
-# ---- Knowledge stays behind its activation-guarded connectors ------------------------------
+# ---- Code Memory stays behind its activation-guarded connectors ------------------------------
 
-# The native runtime reaches Knowledge only through these connectors, and each imports it
-# inside the function the Knowledge activation guards, so a Knowledge-off session loads,
-# reads and searches nothing of it -- tests/test_knowledge_off_guardrail.py proves that live.
-# The tickets that move Knowledge's work into its package (#32-#37) shrink this list; it
+# The native runtime reaches Code Memory only through these connectors, and each imports it
+# inside the function the Code Memory activation guards, so a session with Code Memory off
+# loads,
+# reads and searches nothing of it -- tests/test_code_memory_off_guardrail.py proves that live.
+# The tickets that move Code Memory's work into its package (#32-#37) shrink this list; it
 # reflects the branch exactly, and a failure says how to keep it honest.
-ADMITTED_KNOWLEDGE_CONNECTORS = ("plugin/cli.py", "plugin/controller.py", "plugin/fold.py")
+ADMITTED_CODE_MEMORY_CONNECTORS = ("plugin/cli.py", "plugin/controller.py", "plugin/fold.py")
 
 
-def _knowledge_imports(path):
+def _code_memory_imports(path):
     """(absolute import, column) of every import statement in `path` that can reach the
-    Knowledge package, relative imports resolved to their absolute spelling."""
+    Code Memory package, relative imports resolved to their absolute spelling."""
     import ast
     parts = os.path.relpath(path, os.path.join(REPO, "tokeneconomizer"))[:-3].split(os.sep)
     parts = parts[:-1]                                    # the module's own package
@@ -654,48 +655,48 @@ def _knowledge_imports(path):
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for a in node.names:
-                if "knowledge" in a.name.split("."):
+                if "code_memory" in a.name.split("."):
                     yield a.name, node.col_offset
         elif isinstance(node, ast.ImportFrom):
             base = parts[:len(parts) - node.level + 1] if node.level else []
             mod = (node.module or "").split(".")
             for a in node.names:
                 resolved = ".".join(base + mod + [a.name])
-                if "knowledge" in resolved.split("."):
+                if "code_memory" in resolved.split("."):
                     yield resolved, node.col_offset
 
 
-def test_native_modules_import_knowledge_only_through_the_admitted_connectors():
+def test_native_modules_import_code_memory_only_through_the_admitted_connectors():
     """Checked on the source -- a native module outside the admitted connectors imports
-    nothing of Knowledge, and an admitted connector keeps its imports inside the functions
-    the activation guards (never at module top level, which a Knowledge-off import would
-    pay for) -- and live: importing every native module loads no Knowledge at all."""
+    nothing of Code Memory, and an admitted connector keeps its imports inside the functions
+    the activation guards (never at module top level, which an import with Code Memory off would
+    pay for) -- and live: importing every native module loads no Code Memory at all."""
     pkg = os.path.join(REPO, "tokeneconomizer")
     for top, dirs, files in os.walk(pkg):
-        dirs[:] = [d for d in dirs if d != "__pycache__" and d != "knowledge"]
+        dirs[:] = [d for d in dirs if d != "__pycache__" and d != "code_memory"]
         for name in sorted(files):
             if not name.endswith(".py"):
                 continue
             path = os.path.join(top, name)
             rel = os.path.relpath(path, pkg).replace(os.sep, "/")
-            for resolved, col in _knowledge_imports(path):
-                if rel in ADMITTED_KNOWLEDGE_CONNECTORS:
+            for resolved, col in _code_memory_imports(path):
+                if rel in ADMITTED_CODE_MEMORY_CONNECTORS:
                     assert col > 0, f"{rel} imports {resolved} at module top level: an " \
-                        "admitted connector pays for Knowledge only inside the function " \
+                        "admitted connector pays for Code Memory only inside the function " \
                         "its activation guards"
                     continue
-                pytest.fail(f"{rel} imports {resolved}: the native runtime reaches Knowledge "
+                pytest.fail(f"{rel} imports {resolved}: the native runtime reaches Code Memory "
                             f"only through its admitted activation-guarded connectors "
-                            f"{ADMITTED_KNOWLEDGE_CONNECTORS}. Route the call through one "
-                            "of them, or -- if this is a new connector that Knowledge's "
+                            f"{ADMITTED_CODE_MEMORY_CONNECTORS}. Route the call through one "
+                            "of them, or -- if this is a new connector that Code Memory's "
                             "activation guards -- keep its import inside the guarded "
-                            "function and add it to ADMITTED_KNOWLEDGE_CONNECTORS in "
+                            "function and add it to ADMITTED_CODE_MEMORY_CONNECTORS in "
                             "tests/test_plugin_package.py.")
     # And live: importing every native module (the map generator runs as a subprocess under
-    # another Python and nothing imports it) loads no Knowledge module at all.
+    # another Python and nothing imports it) loads no Code Memory module at all.
     mods = set()
     for top, dirs, files in os.walk(pkg):
-        dirs[:] = [d for d in dirs if d != "__pycache__" and d != "knowledge"]
+        dirs[:] = [d for d in dirs if d != "__pycache__" and d != "code_memory"]
         for name in sorted(files):
             if not name.endswith(".py") or name == "repomap_gen.py":
                 continue
@@ -703,7 +704,7 @@ def test_native_modules_import_knowledge_only_through_the_admitted_connectors():
             mods.add("tokeneconomizer." + (rel[:-9] if rel.endswith(".__init__") else rel))
     probe = ("import sys\n" + "".join(f"import {m}\n" for m in sorted(mods))
              + "print(sorted(m for m in sys.modules "
-               "if m.startswith('tokeneconomizer.knowledge')))")
+               "if m.startswith('tokeneconomizer.code_memory')))")
     out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True,
                          cwd=REPO)
     assert out.stdout.strip() == "[]", out.stdout + out.stderr
@@ -744,10 +745,10 @@ console.log(JSON.stringify([
     assert json.loads(run.stdout) == ["", facts, facts, "", "", facts]
 
 
-def test_pi_delivers_post_tool_knowledge_as_a_steering_message(tmp_path):
-    """Relevant Knowledge reaches Pi after the tool call that named it, as the extension's
+def test_pi_delivers_post_tool_code_memory_as_a_steering_message(tmp_path):
+    """Relevant Code Memory reaches Pi after the tool call that named it, as the extension's
     steering message, and never through the system-prompt section it sets again on every prompt:
-    the section keeps the facts it had, so the cached prefix is not rewritten for Knowledge."""
+    the section keeps the facts it had, so the cached prefix is not rewritten for Code Memory."""
     from tokeneconomizer.plugin.hosts import Pi
     node = shutil.which("node")
     if not node or os.name == "nt":
@@ -756,7 +757,7 @@ def test_pi_delivers_post_tool_knowledge_as_a_steering_message(tmp_path):
     (tmp_path / "scripts").mkdir()
     shutil.copy(os.path.join(PLUGIN, "pi", "tokeneconomizer.ts"), tmp_path / "pi")
     answers = {"SessionStart": Pi().context("SessionStart", "native facts"),
-               "PostToolUse": Pi().context("PostToolUse", "knowledge text")}
+               "PostToolUse": Pi().context("PostToolUse", "code_memory text")}
     hook = tmp_path / "scripts" / "te-hook"
     hook.write_text("#!/bin/sh\ninput=$(cat)\ncase \"$input\" in\n"
                     f"*PostToolUse*) echo '{json.dumps(answers['PostToolUse'])}' ;;\n"
@@ -789,7 +790,7 @@ console.log(JSON.stringify({ sections: prompt.systemPromptOptions.sections, sent
     # The section the extension set on the prompt still holds the facts alone.
     assert out["sections"] == {"tokeneconomizer": "native facts"}
     assert out["sent"] == [{
-        "message": {"customType": "tokeneconomizer", "content": "knowledge text",
+        "message": {"customType": "tokeneconomizer", "content": "code_memory text",
                     "display": True, "details": {"teReadId": "call-1"}},
         "options": {"deliverAs": "steer"}}]
 

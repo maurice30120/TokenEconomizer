@@ -1,7 +1,7 @@
 # TokenEconomizer
 
 What the plugin teaches an agent about a repository before it reads anything (Micro-skills), and
-what it later reuses as understanding of code mechanisms (Knowledge). They meet in one proposer
+what it later reuses as understanding of code mechanisms (Code Memory). They meet in one proposer
 call but keep separate languages.
 
 ## Language
@@ -76,7 +76,7 @@ assumed to be zero.
 
 **Fact**:
 A claim about this repository that the plugin learned from earlier sessions and may inject, with
-the evidence shape that shows it still applies. A Fact is not Knowledge: it describes a habit or
+the evidence shape that shows it still applies. A Fact is not Code Memory: it describes a habit or
 a shape of work, never the relationships inside a mechanism.
 
 **Native Fact**:
@@ -111,74 +111,75 @@ _Avoid_: injection threshold, firing rate gate
 The mechanism that learns Facts and injects the Injected Block, both layers together. It is never the content: the content is Facts.
 _Avoid_: micro-skills meaning the Facts themselves, injection layer
 
-### Knowledge
+### Code Memory
 
-**Knowledge**:
-A durable understanding of how the code works, grounded in one observed file or symbol, or in several observed sources that explain one coherent mechanism. The engine proves each source a proposal references, so a Knowledge is admitted and available in the cycle that proposes it; one sufficient observation is enough, with no second session and no confirmation count.
-Knowledge is distinct from a native Fact and from a collection of separate file summaries.
-Several Knowledge entries can cover the same file when they describe different mechanisms.
-_Avoid_: Knowledge card, carte Knowledge
+**Code Memory**:
+The feature: a durable understanding of how the code works, grounded in one observed file or symbol, or in several observed sources that explain one coherent mechanism. One durable understanding is a **Code Memory entry**, and several are **Code Memory entries**.
+The engine proves each source a proposal references, so an entry is admitted and available in the cycle that proposes it; one sufficient observation is enough, with no second session and no confirmation count.
+Code Memory is distinct from a native Fact and from a collection of separate file summaries.
+Several Code Memory entries can cover the same file when they describe different mechanisms.
+_Avoid_: Knowledge (the feature's former name)
 
-**Multi-source Knowledge**:
-Knowledge supported by more than one observed source file or symbol, all explaining one mechanism. Each source has its own evidence, and the Knowledge is valid only while every one of them is.
+**Multi-source Code Memory**:
+A Code Memory entry supported by more than one observed source file or symbol, all explaining one mechanism. Each source has its own evidence, and the entry is valid only while every one of them is.
 
-**Knowledge Relation**:
+**Code Memory Relation**:
 An interaction between code symbols that explains how one affects another and what behavior results.
 It is grounded in an observation from each participating file, or one observation covering the whole interaction within a single file.
 
-**Knowledge Evidence**:
-An observation supporting Knowledge whose validity establishes that the relevant code still matches the observed version, but does not establish that the finding is correct.
-A complete read proves the declarations it holds, under the **Knowledge Signal** names that designate them, and never the file it observed: a name the observed version does not declare (`symbol-absent`), one several declarations answer to (`symbol-ambiguous`), one that cannot be analysed at all (`symbol-unresolvable` — no grammar for the language, no parser available, a file that does not parse) or a source that names no declaration (`symbol-needed`) proves nothing, and one refused source refuses the whole Knowledge. There is no whole-file proof to fall back on and no `fallback` record; a partial read keeps its own rules and already never fell back to the file. A stock learned before #192 may still hold a whole-file proof, and one it holds still verifies.
+**Code Memory Evidence**:
+An observation supporting a Code Memory entry whose validity establishes that the relevant code still matches the observed version, but does not establish that the finding is correct.
+A complete read proves the declarations it holds, under the **Code Memory Signal** names that designate them, and never the file it observed: a name the observed version does not declare (`symbol-absent`), one several declarations answer to (`symbol-ambiguous`), one that cannot be analysed at all (`symbol-unresolvable` — no grammar for the language, no parser available, a file that does not parse) or a source that names no declaration (`symbol-needed`) proves nothing, and one refused source refuses the whole Code Memory entry. There is no whole-file proof to fall back on and no `fallback` record; a partial read keeps its own rules and already never fell back to the file. A stock learned before #192 may still hold a whole-file proof, and one it holds still verifies.
 
-**Knowledge Contract**:
-The evidence that determines whether a **Knowledge** entry remains valid in the current checkout.
-Only entries with a valid **Knowledge Contract** can be given as **Relevant Knowledge**.
+**Code Memory Contract**:
+The evidence that determines whether a **Code Memory** entry remains valid in the current checkout.
+Only entries with a valid **Code Memory Contract** can be given as **Relevant Code Memory**.
 It is verified against the code of the checkout that would deliver the entry, never against the name of a branch and never once for all checkouts: the same entry can be valid in one and not in another.
 
-**Knowledge Stock**:
-The persisted Knowledge of one logical repository for one host: its entries, the **Knowledge Digest** it proposes from, and its forgotten records. It is filed under the repository's native identity, so every checkout of that repository -- clone, linked worktree, re-clone -- finds the same stock, and another repository or another host finds its own. Nothing is keyed on a folder name, a branch or a checkout's path.
-Because the stock is shared and its **Knowledge Contract** is local, an entry the current checkout's code no longer holds is masked there and not erased: it stays valid wherever its code does, and comes back with the code.
-_Avoid_: workspace state, per-checkout Knowledge, store
+**Code Memory Stock**:
+The persisted Code Memory of one logical repository for one host: its entries, the **Code Memory Digest** it proposes from, and its forgotten records. It is filed under the repository's native identity, so every checkout of that repository -- clone, linked worktree, re-clone -- finds the same stock, and another repository or another host finds its own. Nothing is keyed on a folder name, a branch or a checkout's path.
+Because the stock is shared and its **Code Memory Contract** is local, an entry the current checkout's code no longer holds is masked there and not erased: it stays valid wherever its code does, and comes back with the code.
+_Avoid_: workspace state, per-checkout code memory, store
 
-**Knowledge Revision**:
-A marker identifying a particular revision of a Knowledge entry, separate from its stable identity.
-A revision restates one entry on the same **Knowledge Contract** -- in any citation order -- and replaces its claim, injection and detector at once. A candidate that proves something else is a **Knowledge Variant** of that entry, never a revision of it, so nothing overwrites a **Knowledge Contract** another checkout may still verify.
+**Code Memory Revision**:
+A marker identifying a particular revision of a Code Memory entry, separate from its stable identity.
+A revision restates one entry on the same **Code Memory Contract** -- in any citation order -- and replaces its claim, injection and detector at once. A candidate that proves something else is a **Code Memory Variant** of that entry, never a revision of it, so nothing overwrites a **Code Memory Contract** another checkout may still verify.
 _Avoid_: version, update
 
-**Knowledge Variant**:
-An entry of the same **Knowledge Stock** that explains the same mechanism on a different **Knowledge Contract** -- typically the same code as another checkout holds it -- under its own stable identity.
+**Code Memory Variant**:
+An entry of the same **Code Memory Stock** that explains the same mechanism on a different **Code Memory Contract** -- typically the same code as another checkout holds it -- under its own stable identity.
 A variant is created instead of a revision when an explicitly requested revision stands on other proofs: both entries stay, each is delivered where its own proofs verify, and neither is merged into or erased by the other. The stock therefore holds every locally valid version of a mechanism, masked where the current checkout's code does not hold it.
 A description and a contract that are BOTH already in the stock are not a variant: they are an exact duplicate, and refused wherever in the stock it stands. The same description on other proofs, and two distinct mechanisms on the same proofs, are both legitimate.
 _Avoid_: copy, fork, override, duplicate
 
-**Knowledge Proposer Catalogue**:
-The listing of stored Knowledge the proposer reads: each entry's identity and description, for every entry the current checkout's code still proves. It is not the **Knowledge Catalogue**, which is the retained code a proposal cites.
-It is a listing, not a **Knowledge Allowance**: it is never cut to the cards or the tokens one delivery may carry, and an entry this checkout cannot prove is masked from it, as it is masked from delivery, and kept in the **Knowledge Stock**.
-_Avoid_: knowledge index, prompt facts, inventory
+**Code Memory Proposer Catalogue**:
+The listing of stored Code Memory the proposer reads: each entry's identity and description, for every entry the current checkout's code still proves. It is not the **Code Memory Catalogue**, which is the retained code a proposal cites.
+It is a listing, not a **Code Memory Allowance**: it is never cut to the cards or the tokens one delivery may carry, and an entry this checkout cannot prove is masked from it, as it is masked from delivery, and kept in the **Code Memory Stock**.
+_Avoid_: code memory index, prompt facts, inventory
 
 **Session**:
-One finished conversation in a workspace, whatever requests and subjects it held. A session with no real user message contributes no **Knowledge Digest** unit; any other session is one unit, however many requests it holds, ordered by the emission time of its newest real user message.
+One finished conversation in a workspace, whatever requests and subjects it held. A session with no real user message contributes no **Code Memory Digest** unit; any other session is one unit, however many requests it holds, ordered by the emission time of its newest real user message.
 In a benchmark, distinct finished conversations from attempts of the same task remain distinct Sessions; the task is not a Session-counting unit.
 
 **Work Sequence**:
-A user message and the work that follows it until the next user message or the end of the session. A message with no work still starts a sequence. A subdivision of one finished session: it carries its message and bounds a comment's window, but it is never a unit of the **Knowledge Digest** on its own.
+A user message and the work that follows it until the next user message or the end of the session. A message with no work still starts a sequence. A subdivision of one finished session: it carries its message and bounds a comment's window, but it is never a unit of the **Code Memory Digest** on its own.
 
-**Knowledge Digest**:
-The view the proposer reads: the eight newest finished sessions, ordered by their last user message, each with its **Work Sequences** and the refs of the **Knowledge Observations** it retained, plus the **Knowledge Catalogue** of that code, the **Knowledge Comments** about its refs and the counts of its reads and sessions. One session is one unit however many requests and topics it holds, and a session that retained nothing still takes its place. A session retains observations in read order while they fit its own 16 000 characters, so what one session drops can prove nothing. Its bounded messages travel with it as context, outside that cap: only observations are charged.
+**Code Memory Digest**:
+The view the proposer reads: the eight newest finished sessions, ordered by their last user message, each with its **Work Sequences** and the refs of the **Code Memory Observations** it retained, plus the **Code Memory Catalogue** of that code, the **Code Memory Comments** about its refs and the counts of its reads and sessions. One session is one unit however many requests and topics it holds, and a session that retained nothing still takes its place. A session retains observations in read order while they fit its own 16 000 characters, so what one session drops can prove nothing. Its bounded messages travel with it as context, outside that cap: only observations are charged.
 _Avoid_: window, prompt digest
 
-**Knowledge Catalogue**:
-The retained **Knowledge Observations** a **Knowledge Digest** shows the proposer, gathered into one entry per path and compatible version of the file, with every ref that hit it and the work sequence, session and read each ref names. Ranges of one version merge when they overlap, a complete read subsumes the partial reads of that version, and fragments that do not touch stay separate fragments of the entry. An observation several pieces assembled is not one contiguous window, so it merges only with a unit carrying the same text -- the same declaration read another way, which adds its ref and what the agent said about it. Another version of the file is another entry, even when a declaration's own fingerprint is unchanged.
+**Code Memory Catalogue**:
+The retained **Code Memory Observations** a **Code Memory Digest** shows the proposer, gathered into one entry per path and compatible version of the file, with every ref that hit it and the work sequence, session and read each ref names. Ranges of one version merge when they overlap, a complete read subsumes the partial reads of that version, and fragments that do not touch stay separate fragments of the entry. An observation several pieces assembled is not one contiguous window, so it merges only with a unit carrying the same text -- the same declaration read another way, which adds its ref and what the agent said about it. Another version of the file is another entry, even when a declaration's own fingerprint is unchanged.
 
-**Knowledge Comment**:
-What the agent itself wrote: the visible text of one of its assistant messages, kept with the refs of the **Knowledge Observations** the call series it followed returned. A reply's text joins the series whose results are already there, and then that reply's own tool calls close the series, so a comment written beside the next call still belongs to the reads before it; a user message ends the window, and a series that returned no read owns nothing. A comment written between the reads that assembled one **Knowledge Observation** is about that observation, whatever piece the series had reached: every piece answers at the one read the pieces became. An identical comment repeated is one entry with its occurrences and its provenance (session, sequence, position), and its text counts in its session's own 16 000 characters. A comment is untrusted data, never evidence: a finding it states, a hypothesis it guesses or a future requirement it expects never establishes a Knowledge, because only a retained code observation does.
+**Code Memory Comment**:
+What the agent itself wrote: the visible text of one of its assistant messages, kept with the refs of the **Code Memory Observations** the call series it followed returned. A reply's text joins the series whose results are already there, and then that reply's own tool calls close the series, so a comment written beside the next call still belongs to the reads before it; a user message ends the window, and a series that returned no read owns nothing. A comment written between the reads that assembled one **Code Memory Observation** is about that observation, whatever piece the series had reached: every piece answers at the one read the pieces became. An identical comment repeated is one entry with its occurrences and its provenance (session, sequence, position), and its text counts in its session's own 16 000 characters. A comment is untrusted data, never evidence: a finding it states, a hypothesis it guesses or a future requirement it expects never establishes a Code Memory entry, because only a retained code observation does.
 _Avoid_: agent note, conclusion, rationale
 
 **Digest Ref**:
-The short stable name of one read a **Knowledge Digest** retains, and the only thing a **Knowledge** proposal cites: a ref resolves against the retained digest alone, never against a file path or a session. Several refs name the same code when they read one version, so a proposal names the read it means.
+The short stable name of one read a **Code Memory Digest** retains, and the only thing a **Code Memory** proposal cites: a ref resolves against the retained digest alone, never against a file path or a session. Several refs name the same code when they read one version, so a proposal names the read it means.
 _Avoid_: source id, anchor
 
-**Knowledge Observation**:
+**Code Memory Observation**:
 What a session actually read of a source: the whole file for a complete read, the returned lines for a partial one. Its scope is recorded; the part that was not read is never presented as observed. A partial observation may be assembled from several tool results, whatever tool returned them: each piece is located as whole lines of the file's current version, every place a piece occurs must lie inside one and the same declaration, and every line of the declaration must be covered by a piece. The observation then keeps the declaration's own source and the range each piece returned, and its ref is the first piece's place in read order. A piece of another version, of two declarations, of two **Attested Roots** or of two files designates nothing, and a lone piece assembles nothing: the disk locates and verifies the code the conversation presented, and never fills a line nobody read.
 
 **Read Capture**:
@@ -189,24 +190,24 @@ A checkout whose code one session's reads may be proved against, named by the ca
 _Avoid_: workspace, worktree meaning the session's own checkout
 
 **Read Provenance**:
-Which **Attested Root** each **Knowledge Observation** of a session was read in. It travels with the observation and with the source it becomes, because a proof is a relative path and a version and means nothing in another checkout: the same relative path in two checkouts with divergent content is two observations. Admission requires one cited root to validate a whole **Knowledge Contract** together, so observations of two checkouts never add up, and an origin that changed or is gone is never replaced by a checkout that was not cited.
+Which **Attested Root** each **Code Memory Observation** of a session was read in. It travels with the observation and with the source it becomes, because a proof is a relative path and a version and means nothing in another checkout: the same relative path in two checkouts with divergent content is two observations. Admission requires one cited root to validate a whole **Code Memory Contract** together, so observations of two checkouts never add up, and an origin that changed or is gone is never replaced by a checkout that was not cited.
 _Avoid_: origin meaning a git remote
 
-**Knowledge Signal**:
-A file covered by a Knowledge entry, or a symbol it covers, as identified by its **Knowledge Contract**. A symbol is named as its code designates it: qualified by the containers it is declared in when it has any, outermost first, and by its bare name only when no container holds it. A tool call names a signal when it explicitly mentions the file by path or name, or the symbol by its entire qualified or bare name. A dot between adjacent identifiers joins them into one name. Surrounding punctuation delimits the name, as in `...Store.read`, `Store.read.`, `"Store.read"` and `Store.read()`. Naming a symbol alone names only that symbol. Naming a file makes entries covering that file relevant, including entries about its symbols.
+**Code Memory Signal**:
+A file covered by a Code Memory entry, or a symbol it covers, as identified by its **Code Memory Contract**. A symbol is named as its code designates it: qualified by the containers it is declared in when it has any, outermost first, and by its bare name only when no container holds it. A tool call names a signal when it explicitly mentions the file by path or name, or the symbol by its entire qualified or bare name. A dot between adjacent identifiers joins them into one name. Surrounding punctuation delimits the name, as in `...Store.read`, `Store.read.`, `"Store.read"` and `Store.read()`. Naming a symbol alone names only that symbol. Naming a file makes entries covering that file relevant, including entries about its symbols.
 
-**Relevant Knowledge**:
-Knowledge with a valid **Knowledge Contract** and at least one **Knowledge Signal** explicitly named by the current tool call. The agent may receive it immediately after that call when its host supports delivery at that point.
-_Avoid_: matching knowledge, applicable knowledge
+**Relevant Code Memory**:
+A Code Memory entry with a valid **Code Memory Contract** and at least one **Code Memory Signal** explicitly named by the current tool call. The agent may receive it immediately after that call when its host supports delivery at that point.
+_Avoid_: matching code memory, applicable code memory
 
-**Knowledge Allowance**:
-What the conversation may receive of Knowledge in total: how many Knowledge entries and how many tokens.
-_Avoid_: knowledge budget, knowledge quota, startup share
+**Code Memory Allowance**:
+What the conversation may receive of Code Memory in total: how many Code Memory entries and how many tokens.
+_Avoid_: code memory budget, code memory quota, startup share
 
 ## Relationships
 
-- **Micro-skills ↔ Knowledge**: one proposer call may return both a **Native Fact** and a
-  **Knowledge**. The two kinds have independent candidate limits. The **Injected Block** carries
+- **Micro-skills ↔ Code Memory**: one proposer call may return both a **Native Fact** and a
+  **Code Memory entry**. The two kinds have independent candidate limits. The **Injected Block** carries
   Facts only.
-- **Micro-skills → Knowledge**: a read the **Injected Block** made unnecessary is a session that
-  reads less, so the same session offers fewer **Knowledge Observations**.
+- **Micro-skills → Code Memory**: a read the **Injected Block** made unnecessary is a session that
+  reads less, so the same session offers fewer **Code Memory Observations**.

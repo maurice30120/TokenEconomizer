@@ -23,7 +23,7 @@ for _p in (_REPO, _EXPERIMENTS):
 from te_harness.docker_native import arms as arms_mod  # noqa: E402
 from te_bench import arms as table  # noqa: E402
 from te_bench import mechanism_arms  # noqa: E402
-from tokeneconomizer.config import InjectionConfig, KnowledgeConfig  # noqa: E402
+from tokeneconomizer.config import CodeMemoryConfig, InjectionConfig  # noqa: E402
 
 
 def _cfg(**kwargs):
@@ -42,7 +42,7 @@ def test_the_native_configuration_is_derived_from_each_arm_s_own_config():
     for name in mechanism_arms.FOUR_ARMS:
         config = table.ARMS[name].cfg()
         derived = arms_mod.native_config(name)
-        assert derived["knowledge"] is config.knowledge.enabled, name
+        assert derived["code_memory"] is config.code_memory.enabled, name
         assert derived["microskills"] == ("distiller" if config.injection.paid else "off"), name
         assert derived["vibe_sidecall"] is arms_mod.has_proposer(config), name
     for name in mechanism_arms.LEARNING_ARMS:
@@ -51,7 +51,7 @@ def test_the_native_configuration_is_derived_from_each_arm_s_own_config():
     # product default (3) is left alone, which is a value written by nobody (design D7).
     baseline = arms_mod.native_config("baseline")
     assert "microskills_propose_every" not in baseline, baseline
-    assert baseline["microskills"] == "off" and baseline["knowledge"] is False, baseline
+    assert baseline["microskills"] == "off" and baseline["code_memory"] is False, baseline
     assert baseline["vibe_sidecall"] is False, baseline
 
 
@@ -59,7 +59,7 @@ def test_the_cadence_is_read_not_copied(monkeypatch):
     """An arm at another cadence is derived at that cadence: the number lives in the table."""
     moved = {"probe": table.arm("manual4", lambda: _cfg(
         injection=InjectionConfig(enabled=True, propose_every=7),
-        knowledge=KnowledgeConfig(enabled=True, propose_every=7)))}
+        code_memory=CodeMemoryConfig(enabled=True, propose_every=7)))}
     monkeypatch.setattr(table, "ARMS", dict(table.ARMS, **moved))
     assert arms_mod.native_config("probe")["microskills_propose_every"] == 7
 
@@ -67,7 +67,7 @@ def test_the_cadence_is_read_not_copied(monkeypatch):
 def test_an_arm_that_would_run_two_cadences_is_refused(monkeypatch):
     split = {"probe": table.arm("manual4", lambda: _cfg(
         injection=InjectionConfig(enabled=True, propose_every=5),
-        knowledge=KnowledgeConfig(enabled=True, propose_every=3)))}
+        code_memory=CodeMemoryConfig(enabled=True, propose_every=3)))}
     monkeypatch.setattr(table, "ARMS", dict(table.ARMS, **split))
     with pytest.raises(arms_mod.ArmsRefusal) as found:
         arms_mod.native_config("probe")
@@ -84,14 +84,14 @@ def test_every_arm_states_the_delivery_it_is_supposed_to_produce():
     assert set(arms_mod.DELIVERY) == set(mechanism_arms.FOUR_ARMS)
     assert arms_mod.DELIVERY["baseline"] == ()
     assert arms_mod.DELIVERY["inject-only"] == ("facts",)
-    assert arms_mod.DELIVERY["knowledge-only"] == ("knowledge",)
-    assert arms_mod.DELIVERY["knowledge-microskills"] == ("facts", "knowledge")
+    assert arms_mod.DELIVERY["code-memory-only"] == ("code_memory",)
+    assert arms_mod.DELIVERY["code-memory-microskills"] == ("facts", "code_memory")
 
 
 def test_the_four_double_learning_sites_are_named():
     """`benchmark.md` §3.4's four names, and nothing vaguer than them."""
     assert tuple(site["site"] for site in arms_mod.SITES) == (
-        "facade.shared_proposer", "knowledge_stage.fold",
+        "facade.shared_proposer", "code_memory_stage.fold",
         "distiller.module_global_cadence", "vibe.host_invoke")
     for site in arms_mod.SITES:
         assert site["where"] and site["what"], site

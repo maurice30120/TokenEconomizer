@@ -1,6 +1,6 @@
 """The #130 page quotes figures the harness measures, so the page cannot drift from the code.
 
-`docs/benchmark/digest-variants-130/README.md` publishes a comparison of the Knowledge Digest
+`docs/benchmark/digest-variants-130/README.md` publishes a comparison of the Code Memory Digest
 selection variants A–G measured by `experiments/scripts/replay_digest_variants.py` on the declared
 fixture `fixtures/digest-variants-cycles.json`. A report that quotes measurements is only worth
 reading while its numbers still belong to the code: this module re-folds the committed fixture and

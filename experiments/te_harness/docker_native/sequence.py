@@ -26,15 +26,15 @@ workload cannot be run under this Series' identity.
 
 **Contracts are verified on the code the agent is presented.** Before the CLI runs, the
 sequence runs `experiments/docker/scripts/native_contract_probe.py` inside the task container:
-it loads the Series' own Knowledge stock and asks the PRODUCT's rule
-(`knowledge.stage.Knowledge.contract_valid`, the predicate the delivery seam walks, and
-`Knowledge.selection`, the seam itself) what would be delivered if a tool call named the
+it loads the Series' own Code Memory stock and asks the PRODUCT's rule
+(`code_memory.stage.CodeMemory.contract_valid`, the predicate the delivery seam walks, and
+`CodeMemory.selection`, the seam itself) what would be delivered if a tool call named the
 covered file. The verdict is the product's, on this task's tree; the probe prints the file
 digests beside it as evidence, and the sequence never rewrites the rule, never compares digests
 to decide, and never evaluates a contract against a mirror or a copy. A covered file that moved
 with the task's revision therefore reads `masked` -- no card, no transition, no erase -- and a
 task whose bytes return to the observed version reads `available` again
-(`KnowledgeFact.observe`: "the restored code brings it back"). The pinned order is chosen to
+(`CodeMemoryFact.observe`: "the restored code brings it back"). The pinned order is chosen to
 contain both, which `Curriculum.require_roles()` proves offline.
 
 **Refusals, by name** (design D5 and the ticket's list): no grading table (`no-grading-table`),
@@ -48,13 +48,13 @@ trace (`no-native-trace`, from #143), and a run whose evidence does not support 
 **What the numbers mean.** Tasks, finished conversations, proposer cycles, admissions and
 deliveries are counted from different records and reported separately, never summed:
 `folded.json` for conversations, the provider's `requests.jsonl` (cross-checked with the ledger
-rows that charged a call) for cycles, the plugin's Knowledge stock for admissions, and the
+rows that charged a call) for cycles, the plugin's Code Memory stock for admissions, and the
 provider's own requests for deliveries. The native scheduler counts FOLDED SESSIONS, not tasks:
 at the benchmark cadence of five the product's rule (`microskills.distiller.update`:
 `now - last_propose >= PROPOSE_EVERY`, `last_propose` starting at -1) puts the first call on the
 FOURTH finished conversation and then one every five. A sequence of eight tasks therefore
 yields ONE cycle -- which is what this ticket's technical sequence measures. It does not
-promise that any Knowledge is useful, and one admitted card is one card.
+promise that any Code Memory is useful, and one admitted card is one card.
 
 **This is not the #136 value workload and not a budget authorization.** The curriculum is a
 technical sequence of one repository's Verified instances, chosen because their official images
@@ -605,7 +605,7 @@ class SequenceTask(lane.SwebenchSession):
 
     # -- the probe -------------------------------------------------------------------------
     def probe_contracts(self, when=""):
-        """Evaluate the Series' Knowledge contracts against THIS container's checkout."""
+        """Evaluate the Series' Code Memory contracts against THIS container's checkout."""
         if not os.path.isfile(self.probe_script):
             raise SequenceRefusal(
                 f"no-contract-probe: {self.probe_script} is absent, so the contracts would not "
@@ -634,7 +634,7 @@ class SequenceTask(lane.SwebenchSession):
 class Sequence:
     """One Series over an attested order of SWE-Bench tasks, graded by the official grader."""
 
-    def __init__(self, curriculum, series, runner=None, *, tasks=None, arm="knowledge-only",
+    def __init__(self, curriculum, series, runner=None, *, tasks=None, arm="code-memory-only",
                  script=None, probe=None, lane_config=None, root="", report_dir="", log=print):
         self.curriculum = curriculum
         self.series = series
@@ -653,7 +653,7 @@ class Sequence:
     # -- construction ---------------------------------------------------------------------
     @classmethod
     def launch(cls, root, *, curriculum=None, path=None, resume="", tasks=None, agent="vibe",
-               model="fake", arm="knowledge-only", seed=0, pins=None, script=None, probe=None,
+               model="fake", arm="code-memory-only", seed=0, pins=None, script=None, probe=None,
                lane_config=None, log=print):
         """Launch a fresh Series over the pinned curriculum, or resume the one `resume` names.
 
@@ -667,8 +667,8 @@ class Sequence:
         imported.require_roles()
         count = imported.require_prefix(tasks)
         # The arm's own native settings come from the benchmark's one source of truth (#142),
-        # not from a second table here: on `knowledge-only` the micro-skills proposer is OFF, so
-        # the tick is Knowledge's alone and one proposer is what a task can reach. The
+        # not from a second table here: on `code-memory-only` the micro-skills proposer is OFF, so
+        # the tick is Code Memory's alone and one proposer is what a task can reach. The
         # curriculum adds what it pins (its digest, its prefix, its covered module, its grader).
         settings = arms_mod.native_config(arm)
         cadence = settings.pop("microskills_propose_every", None)
@@ -974,7 +974,7 @@ class Sequence:
                 "freezes_value_workload": False,
                 "budget_authorization": False,
                 "paid_measurement": False,
-                "useful_knowledge_promised": False,
+                "useful_code_memory_promised": False,
             },
         }
 
@@ -1003,7 +1003,7 @@ def _contract_row(contracts, covered):
 
 
 # -- the five counts ----------------------------------------------------------------------------
-PROPOSER_MARKS = (arms_mod.FACT_PROPOSER_MARK, arms_mod.KNOWLEDGE_PROPOSER_MARK)
+PROPOSER_MARKS = (arms_mod.FACT_PROPOSER_MARK, arms_mod.CODE_MEMORY_PROPOSER_MARK)
 
 
 def _proposer_requests(series, label):
@@ -1022,13 +1022,13 @@ def counts(sequence):
       what the native scheduler advances on (a task whose fold never completed is not one);
     * proposer cycles -- requests carrying the proposer's own prompt at the provider,
       cross-checked against the ledger rows that charged one: one tick is one call;
-    * admissions -- the entries the plugin's Knowledge stock holds, and what admission refused
+    * admissions -- the entries the plugin's Code Memory stock holds, and what admission refused
       by reason;
-    * deliveries -- requests whose text carries Knowledge's delivery header, and the sessions
+    * deliveries -- requests whose text carries Code Memory's delivery header, and the sessions
       they reached, deduplicated by request.
 
     The readers themselves are `arms`' (#142), not copies: `_ledger_cycles`, `_is_proposer`,
-    `_head`, `_knowledge_header` and the two proposer marks are the same readings that counted
+    `_head`, `_code_memory_header` and the two proposer marks are the same readings that counted
     the four arms, so the two tickets cannot drift into two accounts of one ledger.
     """
     series = sequence.series
@@ -1045,7 +1045,7 @@ def counts(sequence):
             f"charges {charged}; one tick is one call, so one of the two records is not "
             f"describing this Series", code="no-trace")
     stock = series.stock()
-    head = arms_mod._head(arms_mod._knowledge_header())
+    head = arms_mod._head(arms_mod._code_memory_header())
     delivered, delivered_sessions = [], []
     for label in labels:
         for index, request in enumerate(series.requests(label)):
@@ -1072,11 +1072,11 @@ def counts(sequence):
         "admissions": {"entries": len(stock),
                        "active": sum(1 for entry in stock if entry.get("state") == "ACTIVE"),
                        "ids": [entry["id"] for entry in stock]},
-        "admissions_source": "the plugin's Knowledge stock under the Series' state home",
+        "admissions_source": "the plugin's Code Memory stock under the Series' state home",
         "deliveries": {"requests": len(delivered), "sessions": delivered_sessions,
                        "detail": delivered},
-        "deliveries_source": "the provider's requests.jsonl, searched for Knowledge's delivery "
-                             "header (`knowledge.stage.KNOWLEDGE_HEADER`)",
+        "deliveries_source": "the provider's requests.jsonl, searched for Code Memory's delivery "
+                             "header (`code_memory.stage.CODE_MEMORY_HEADER`)",
         "contracts": observed,
         "note": ("the native scheduler counts folded sessions, not tasks: at the attested "
                  "cadence the first call lands on the fourth finished conversation, so eight "
@@ -1123,7 +1123,7 @@ def render(document):
               "* it is NOT a budget authorization: every request here was answered by the "
               "scripted provider, so nothing was paid and nothing is measured about a vendor "
               "model;",
-              "* it does NOT promise useful Knowledge: admissions and deliveries are counted, "
+              "* it does NOT promise useful Code Memory: admissions and deliveries are counted, "
               "not judged.", ""]
     return "\n".join(lines)
 
@@ -1140,7 +1140,7 @@ def _parser():
                                                          f"({CURRICULUM_ENV})")
     parser.add_argument("--resume", default="", help="the Series run id to continue")
     parser.add_argument("--tasks", type=int, default=0, help="run a prefix of the pinned order")
-    parser.add_argument("--arm", default="knowledge-only")
+    parser.add_argument("--arm", default="code-memory-only")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--qualify", action="store_true",
                         help="run the free qualification only (no task, no container for a task)")

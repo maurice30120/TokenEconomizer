@@ -1,7 +1,7 @@
 """Focused tests for the comment-budget comparison (#49).
 
 `replay_comment_budget` asks one question of a session's consolidated observations: does charging
-a **Knowledge Comment** against the same 16 000 characters as the code evict code? These tests
+a **Code Memory Comment** against the same 16 000 characters as the code evict code? These tests
 drive its seams on synthetic Claude transcripts -- the retention variants (`retained`, `compare`),
 the cause split (`pressure`) and the pre-truncation measurement (`measure_comment_lengths`,
 `proposed_cap`) -- and pin the rules #49 names: a comment stays whole or is dropped, a comment
@@ -25,7 +25,7 @@ if _SCRIPTS not in sys.path:
 
 import replay_comment_budget as budget
 import replay_vibe_digest as replay
-from tokeneconomizer.knowledge.digest import BUDGET, Digest, session_unit
+from tokeneconomizer.code_memory.digest import BUDGET, Digest, session_unit
 
 
 def _write(root, rel, content):
@@ -72,7 +72,7 @@ def _reply(mid, text):
 def _session(tmp_path, name, steps):
     """A Claude-style transcript: one prompt, then the given steps in order. A step is
     `("read", rel, content)`, `("reads", [(rel, content), ...])` for one parallel series, or
-    `("comment", text)` for a reply the digest attaches as a Knowledge Comment."""
+    `("comment", text)` for a reply the digest attaches as a Code Memory Comment."""
     events = [{"type": "user", "message": {"content": "read the files"}}]
     for n, step in enumerate(steps):
         if step[0] == "read":

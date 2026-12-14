@@ -2,7 +2,7 @@
 """Avoided-work counters for the warm-stock-v1 PAIRED report (ticket #110).
 
 The warm pilot (#106) counts tokens, turns and verdicts. It cannot say whether a
-delivered card saved anything, and the Knowledge arm took 180 turns against 145 without
+delivered card saved anything, and the Code Memory arm took 180 turns against 145 without
 anyone knowing why. This module answers both from the traces already on disk -- the
 `row.json` of a task-run, the `transcript.jsonl` beside it, the `_streams` line the
 runner wrote -- with no paid call, no Docker run and no benchmark launch.
@@ -47,9 +47,9 @@ for _p in (_EXPERIMENTS, os.path.dirname(_EXPERIMENTS)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from te_bench.knowledge_stage import TRUST_HEADER                             # noqa: E402
-from tokeneconomizer.knowledge.distiller import proofs_of                     # noqa: E402
-from tokeneconomizer.knowledge.stage import KNOWLEDGE_HEADER, match_strength   # noqa: E402
+from te_bench.code_memory_stage import TRUST_HEADER                             # noqa: E402
+from tokeneconomizer.code_memory.distiller import proofs_of                     # noqa: E402
+from tokeneconomizer.code_memory.stage import CODE_MEMORY_HEADER, match_strength   # noqa: E402
 from tokeneconomizer.microskills.distiller import TEST_RE                      # noqa: E402
 from tokeneconomizer.trace.calls import (WRITE_TOOLS, load_trajectory,         # noqa: E402
                                          tool_kind)
@@ -59,7 +59,7 @@ from te_bench.warm_stock import _load_stock_file                               #
 # The delivery headers a trace may carry: the product's, and the variant ticket #115 A/Bs on
 # the frozen stock. Both are read so neither arm's deliveries are invisible to the other's
 # report; no other header is (a third one would be a delivery no arm of ours made).
-DELIVERY_HEADERS = (KNOWLEDGE_HEADER, TRUST_HEADER)
+DELIVERY_HEADERS = (CODE_MEMORY_HEADER, TRUST_HEADER)
 
 # The five categories #110 names. A call lands in exactly one of them.
 CATEGORIES = ("read", "search", "edit", "test", "other")
@@ -253,9 +253,9 @@ def _turn_index(path):
 def stream_line(row):
     """The `_streams` line the runner wrote for this task-run, or None.
 
-    The runner reports what it DELIVERED on every line: `knowledge.ledger.per_task.cards`
-    is the per-task delta, while `knowledge.ledger.cumulative.cards` and
-    `knowledge.cards_injected` count the whole series. Reading it is what lets the counters
+    The runner reports what it DELIVERED on every line: `code_memory.ledger.per_task.cards`
+    is the per-task delta, while `code_memory.ledger.cumulative.cards` and
+    `code_memory.cards_injected` count the whole series. Reading it is what lets the counters
     be checked against the mechanism's own report instead of trusting the transcript alone.
     """
     cell = os.path.dirname(row.get("run_dir") or "")
@@ -278,7 +278,7 @@ def stream_line(row):
 def stock_cards(source):
     """The frozen stock's cards, as `Card(id, text, files, signals)`; [] when unknown.
 
-    The signals are the ones `knowledge.stage.Knowledge.nameable` gives the same fact --
+    The signals are the ones `code_memory.stage.CodeMemory.nameable` gives the same fact --
     the contract's symbol where it has one, plus the file itself -- so a report and the
     plugin agree about what a card covers. `text` is the card's own injection line, which
     is what a delivered block quotes and what the id is recovered from.
@@ -313,7 +313,7 @@ def header_of(result_text):
     """The delivery header this tool result's block opens with, or None when it carries none.
 
     Two headers exist, and only an experiment ever changes which: the product's, and the
-    variant ticket #115 A/Bs on the frozen stock (`tokeneconomizer.knowledge.stage.TRUST_HEADER`,
+    variant ticket #115 A/Bs on the frozen stock (`tokeneconomizer.code_memory.stage.TRUST_HEADER`,
     delivered by that experiment's arm alone). A reader that knew one of them would file the
     other arm's deliveries as "no card delivered" -- the very figure the A/B is measured on.
     """
@@ -371,7 +371,7 @@ def card_for(text, cards):
     return None
 
 
-def block_text(texts, header=KNOWLEDGE_HEADER):
+def block_text(texts, header=CODE_MEMORY_HEADER):
     """The block as it was rendered: `header`, then one quoted line per card. The caller hands
     in the header the trace carried (`header_of`), so a size is the size that arm paid."""
     return header + "\n" + "\n".join('- "%s"' % t for t in texts) + "\n"
@@ -386,7 +386,7 @@ def call_text(call):
 def mention(call, signals):
     """(strength, signal) of the strongest source this call names; (0, None) for none.
 
-    The strengths are `knowledge.stage`'s own: a symbol named whole (3), a covered path
+    The strengths are `code_memory.stage`'s own: a symbol named whole (3), a covered path
     (2), a covered file's bare name (1). A bare name is where attribution stops: it is
     shared between files here (`api.js`), so it is reported apart instead of counted.
     """
@@ -514,17 +514,17 @@ def _stream_check(counters, row):
     attributed, so it is reported, never smoothed over.
     """
     line = stream_line(row)
-    knowledge = (line or {}).get("knowledge") if line else None
-    if not isinstance(knowledge, dict):
-        return                      # an arm with no Knowledge has no line to compare with
-    ledger = knowledge.get("ledger") or {}
+    code_memory = (line or {}).get("code_memory") if line else None
+    if not isinstance(code_memory, dict):
+        return                      # an arm with no Code Memory has no line to compare with
+    ledger = code_memory.get("ledger") or {}
     per_task = (ledger.get("per_task") or {}).get("cards")
     if isinstance(per_task, int):
         counters["stream_cards"] = per_task
     else:
         # The series' running total only ever answers "was anything ever delivered", so it
         # is used for the presence check and is never reported as this task's figure.
-        per_task = knowledge.get("cards_injected")
+        per_task = code_memory.get("cards_injected")
     if not isinstance(per_task, int):
         return
     counters["cards_agree"] = bool(per_task) == bool(counters["delivery"])
@@ -773,7 +773,7 @@ def markdown_report(runs, cards=(), manifest=None, root=None, title=None):
     """The paired warm report's avoided-work section, as Markdown.
 
     `runs` are `run_counters` dicts; the pairs come from the manifest's arm labels when it
-    has them (A = baseline, B = Knowledge), otherwise from the order of the arms in the
+    has them (A = baseline, B = Code Memory), otherwise from the order of the arms in the
     rows. Every column that a trace could not establish prints `N/A`: the report never
     turns an absence into a zero, and never attributes a call to a card because it
     happened after the injection.
@@ -936,7 +936,7 @@ def markdown_report(runs, cards=(), manifest=None, root=None, title=None):
     if checked:
         lines.append("")
         lines.append(f"Vérification indépendante : les lignes de flux du runner (son propre "
-                     f"`knowledge.per_task.cards`) concordent avec la trace sur "
+                     f"`code_memory.per_task.cards`) concordent avec la trace sur "
                      f"{len(agree)}/{len(checked)} run(s) pour la présence d'une livraison"
                      + ("" if len(agree) == len(checked)
                         else " — les désaccords sont listés au §5") + ".")
