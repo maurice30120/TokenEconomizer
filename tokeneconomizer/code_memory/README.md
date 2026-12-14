@@ -215,7 +215,7 @@ forgotten records; it reads the repository's stock from whichever checkout it ru
 `code-memory` on or off, and creates nothing when there is none. Use `te code-memory forget ID` to
 suppress one and `te code-memory unforget ID` to restore its saved lifecycle; injection still
 requires a valid proof and an unretired lifecycle. The A, B and C measurement is an experiment
-now, not a product command: it lives in `experiments/knowledge_variants.py` and is reproduced by
+now, not a product command: it lives in `experiments/code_memory_variants.py` and is reproduced by
 `experiments/scripts/replay_symbolic_variants.py`. `te microskills` shows the native Facts alone,
 and `te status` keeps the summary line of both mechanisms.
 
@@ -562,7 +562,7 @@ budget, cadence and delivery are unchanged by it.
 
 Two other representations were written to be measured and are gone with the choice (#192): A, the
 native pipeline with whole-file proofs and no lane, and B, the symbolic presentation without the
-lane. What measured them is an experiment, not a command: `experiments/knowledge_variants.py` folds
+lane. What measured them is an experiment, not a command: `experiments/code_memory_variants.py` folds
 one recorded session once and renders it, with no model call, reporting the complete prompt's
 characters and estimated tokens, the code, comment and ref volume, the budget it saturated and the
 refs it evicted, coverage, repetitions, and the context outside every declaration -- imports,
