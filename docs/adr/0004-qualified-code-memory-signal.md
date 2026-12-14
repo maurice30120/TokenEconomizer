@@ -1,17 +1,17 @@
-# A Knowledge symbol is named by its containers, not by its leaf
+# A Code Memory symbol is named by its containers, not by its leaf
 
 ## Status
 
 Accepted and implemented. A symbol contract carries the container qualification when its
 declaration has a container. The injection gate and the `files_named` record share the
 whole-name matching rule below on all three hosts. ADR 0002 keeps its rule unchanged:
-Knowledge still reaches the agent only after a tool call that names it, and only on a host
+Code Memory still reaches the agent only after a tool call that names it, and only on a host
 verified to put context after the tool's result. This record settles what a name has to be,
-never when Knowledge is given.
+never when Code Memory is given.
 
 ## Context
 
-A Knowledge covering one declaration used to be signalled by the declaration's bare name --
+A Code Memory covering one declaration used to be signalled by the declaration's bare name --
 `read`, `Store`, `parse_token` -- and a tool call names a signal by writing it as a whole
 identifier. So a covered symbol called `read` made its card eligible on any call writing
 `read`: the `read` tool itself, a `Store` mentioned in passing, and a command another
@@ -71,7 +71,7 @@ and Pi, Copilot CLI and Claude Code go through it alike.
   no longer matches and its card is withheld. Nothing rewrites a stored name, and a bare name
   that no container held keeps verifying. A checkout that holds such proofs is emptied by the
   local cleanup that belongs to this change (issue #58) and its state restarts empty: nothing
-  in the plugin ships a command that rewrites or purges Knowledge, and the next folds learn
+  in the plugin ships a command that rewrites or purges Code Memory, and the next folds learn
   again under the qualified names.
 - **Keeping the whole-file fallback for a symbol that does not resolve.** Rejected: a file
   proof looked safer, since any change to the file invalidates it, and it in fact admitted a
@@ -90,7 +90,7 @@ and Pi, Copilot CLI and Claude Code go through it alike.
   covered.
 - A stored proof carrying an older form of the name stops verifying: its card is withheld and
   the entry stays, until it is forgotten or the state is emptied rather than migrated.
-- A candidate that names an absent or ambiguous symbol refuses the whole Knowledge; a
+- A candidate that names an absent or ambiguous symbol refuses the whole Code Memory; a
   whole-file proof remains only where the declaration cannot be analysed.
 - **Known limitation.** The plugin matches the arguments the host reports for the executed
   call. Another extension may rewrite those arguments before the call runs -- a Pi `tool_call`
@@ -105,7 +105,7 @@ and Pi, Copilot CLI and Claude Code go through it alike.
 The granularity this ADR decides -- a symbol proof when a declaration can be resolved, a whole-file
 proof where nothing about it can be analysed -- is what the product still does, and it is what the
 reference representation A is. Two strictly symbolic representations, B and C, exist beside it as an
-offline comparison only (`KnowledgeDistiller.variant`, `docs/ARCHITECTURE.md#the-representation-variants-a-b-and-c`):
+offline comparison only (`CodeMemoryDistiller.variant`, `docs/ARCHITECTURE.md#the-representation-variants-a-b-and-c`):
 there, a complete read proves a declaration or nothing, a source that names no declaration is
 refused (`symbol-needed`) and a declaration no grammar can resolve is refused by its own name
 (`symbol-unresolvable`), with no whole-file proof and no `fallback` record anywhere. Nothing selects
@@ -116,7 +116,7 @@ true on 2026-12-13, not as what the product does now.
 
 ## Amendment (2026-12-13, issue #192 -- the granularity is now the only one)
 
-**Decision.** A Knowledge is proved on declarations and on nothing else. A complete read is
+**Decision.** A Code Memory is proved on declarations and on nothing else. A complete read is
 shown as the declarations it holds, never as the file it observed; a citation proves one of
 those declarations or it is refused, by name, and no proof the engine builds is a file's. The
 whole-file proof of the Decision above, and the fallback it kept for a declaration that cannot
@@ -132,7 +132,7 @@ declared corpus ([`docs/benchmark/symbolic-variants-188`](../../docs/benchmark/s
 that fallback turned out to be the one proof the engine could build for a whole class of files
 -- an `.html` page, a `Makefile`, a truncated parse -- and it makes the contract of a claim the
 observation never showed, on bytes a change anywhere in the file invalidates. It also made the
-ledger lie about causes: the 2026-12-07 Knowledge run filed sixteen `stale-proof` entries on a
+ledger lie about causes: the 2026-12-07 Code Memory run filed sixteen `stale-proof` entries on a
 single-file HTML project, which reads as "the code moved sixteen times" when the truth is that
 this proof level never had a chance (#93). A refusal that names the fact is worth more than a
 proof that cannot discriminate.
@@ -142,8 +142,8 @@ proof that cannot discriminate.
 symbolically presented) and C (B plus the recovery lane) -- on four hosts, offline, from the
 same folded state, and compared them against the stock, the digest and the two guard rails. It
 existed to decide, not to ship: nothing in the product selected B or C (`digest.VARIANTS`,
-`DEFAULT_VARIANT = "A"`, `KnowledgeDistiller.variant`, `KnowledgeConfig.variant`, the plugin
-setting `TE_KNOWLEDGE_VARIANT` and the `--knowledge-variant` launcher flag were the whole of
+`DEFAULT_VARIANT = "A"`, `CodeMemoryDistiller.variant`, `CodeMemoryConfig.variant`, the plugin
+setting `TE_CODE_MEMORY_VARIANT` and the `--code-memory-variant` launcher flag were the whole of
 it), so both the choice and the code that offered it are removed together. What is left is the
 representation #188's C names, with the recovery lane always on: it is the one that collects the
 code a conversation presented through tools no host reader has a shape for, and a product that
@@ -159,7 +159,7 @@ own "variant" -- a second entry on other proofs -- is a different mechanism that
 the word, and it is unchanged.
 
 **Consequences.** A file whose language has no grammar in the installed pack cannot be covered by
-Knowledge at all: its citations are refused `symbol-unresolvable`, and the entry stays in the
+Code Memory at all: its citations are refused `symbol-unresolvable`, and the entry stays in the
 catalogue with no code so the refusal can say what is missing rather than `out-of-digest`. The
 `fallback` key disappears from newly built proofs and `no-declaration-proof` from the ledger; a
 report that counted either has to re-measure, and the two published ones did.
