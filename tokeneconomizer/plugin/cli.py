@@ -47,6 +47,8 @@
                                       deny list save (makes model calls; see plugin/probe.py)
 
 `te facts` and `te untool` are the earlier names of `microskills` and `toolprune`, and still work.
+`te knowledge` is the earlier name of `code-memory`: deprecated, and still accepted, so a script
+that names it keeps working.
 `--cwd` picks the repository (default: the current directory) and `--host` the agent
 (claude | codex | copilot | pi | vibe; default: `TE_HOST`, else the agent whose shell runs `te`, else
 claude).
@@ -1089,8 +1091,8 @@ def build_parser():
     common.add_argument("--host", default=argparse.SUPPRESS, choices=sorted(hosts.HOSTS))
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    def add(name, *aliases):
-        return sub.add_parser(name, aliases=list(aliases), parents=[common])
+    def add(name, *aliases, **kwargs):
+        return sub.add_parser(name, aliases=list(aliases), parents=[common], **kwargs)
 
     p = add("status")
     p.add_argument("--json", action="store_true")
@@ -1103,7 +1105,11 @@ def build_parser():
                         "them again; unforget: bring forgotten facts back")
     p.add_argument("ids", nargs="*", metavar="ID", help="fact ids, as `te microskills` lists them")
     p.set_defaults(fn=cmd_microskills)
-    p = add("code-memory")
+    # `knowledge` is the deprecated alias of `code-memory` (spec #189): accepted, and this
+    # description and the module's own say so.
+    p = add("code-memory", "knowledge", description=(
+        "The Code Memory entries learned here, with their proofs. `te knowledge` is the earlier "
+        "name of this command: deprecated, and still accepted."))
     p.add_argument("action", nargs="?", default="show",
                    choices=("show", "forget", "unforget"),
                    help="show the Code Memory entries (default); forget: stop injecting them and "

@@ -17,6 +17,12 @@ shared, every checkout was filed under its own path (`workspace_id` below), and 
 their name and stay exactly where they are: no version of this one reads, migrates, converts or
 deletes them, and no key it derives for a repository can equal theirs. `workspace_id` remains
 the key a benchmark series is filed under, which the harness names for itself.
+
+The directory is a compatibility surface of the rename (spec #189): the stock now lives in
+`code_memory_state`, and one an install filed under the former name -- `FORMER_STATE_SUBDIR`
+below -- is READ, by `read_path`, and never written again, converted, migrated in place or
+deleted: the first save after the upgrade writes the current directory beside it, with
+everything the load carried over.
 """
 import hashlib
 import os
@@ -24,6 +30,9 @@ import os
 from ..names import repo_filename
 
 STATE_SUBDIR = "code_memory_state"
+# The directory this stock lived in before the rename. `read_path` opens a stock filed there
+# while no current one exists; nothing here writes it, converts it, moves it or deletes it.
+FORMER_STATE_SUBDIR = "knowledge_state"     # deprecated alias, read only (spec #189)
 
 
 def stock_path(mechanism_dir, key):
@@ -32,6 +41,23 @@ def stock_path(mechanism_dir, key):
     `code_memory_state/<key>.json` under the mechanisms' state directory. Pure: nothing is
     created."""
     return os.path.join(mechanism_dir, STATE_SUBDIR, repo_filename(key) + ".json")
+
+
+def former_stock_path(mechanism_dir, key):
+    """Where an install that predates the rename filed the stock of `key` (see
+    `FORMER_STATE_SUBDIR`). Pure: nothing is created, and nothing is ever written there."""
+    return os.path.join(mechanism_dir, FORMER_STATE_SUBDIR, repo_filename(key) + ".json")
+
+
+def read_path(mechanism_dir, key):
+    """The stock file a read opens: this stage's own, or -- while the upgrade has written none
+    yet -- the one an earlier install filed under the former directory (spec #189). Pure, as
+    `stock_path` is: a reader that finds nothing creates nothing."""
+    current = stock_path(mechanism_dir, key)
+    if os.path.exists(current):
+        return current
+    former = former_stock_path(mechanism_dir, key)
+    return former if os.path.exists(former) else current
 
 
 def workspace_id(repo, workspace):

@@ -143,8 +143,11 @@ symbolically presented) and C (B plus the recovery lane) -- on four hosts, offli
 same folded state, and compared them against the stock, the digest and the two guard rails. It
 existed to decide, not to ship: nothing in the product selected B or C (`digest.VARIANTS`,
 `DEFAULT_VARIANT = "A"`, `CodeMemoryDistiller.variant`, `CodeMemoryConfig.variant`, the plugin
-setting `TE_CODE_MEMORY_VARIANT` and the `--code-memory-variant` launcher flag were the whole of
-it), so both the choice and the code that offered it are removed together. What is left is the
+setting `TE_KNOWLEDGE_VARIANT` and the `--knowledge-variant` launcher flag were the whole of
+it), so both the choice and the code that offered it are removed together. Those are the two
+names it was retired with, and the rename that later renamed this mechanism minted no other: a
+config file or an environment that still carries the setting is read as the obsolete setting it
+is, and no spelling of it anywhere selects a representation again. What is left is the
 representation #188's C names, with the recovery lane always on: it is the one that collects the
 code a conversation presented through tools no host reader has a shape for, and a product that
 is symbols-only without it would gain nothing on three hosts of four.

@@ -61,6 +61,24 @@ MECHANISMS_LOCK_WAIT_S = 10.0
 PENDING_MAX_S = 24 * 3600
 WAITER_POLL_S = 600     # how often the waiter looks again, and so how fresh its heartbeat is
 
+# The session's own record of what a delivery gave it, and the names a session that started
+# before the rename carries it under: deprecated aliases, read and never written back (spec
+# #189). They are here as data, not as an import of Code Memory's package, so a fold with the
+# mechanism off loads none of it.
+FORMER_SESSION_KEYS = {
+    "code_memory_injected_cards": "knowledge_injected_cards",    # deprecated alias, read only
+    "code_memory_injected_tokens": "knowledge_injected_tokens",  # deprecated alias, read only
+}
+
+
+def _session_value(session, key, default=None):
+    """What a session records under `key`, or under the former name of it (`FORMER_SESSION_KEYS`)
+    when it started before the rename. A read: the value goes back under `key` alone."""
+    if session.get(key) is not None:
+        return session[key]
+    former = session.get(FORMER_SESSION_KEYS[key])
+    return default if former is None else former
+
 
 def _run_dir(workdir, trace_path):
     run = os.path.join(workdir, "run")
@@ -628,12 +646,14 @@ def fold_locked(ctx, session_id, transcript_path=None, imported=False, span=None
             # Code Memory writes it: no key at all, never a null placeholder.
             if code_memory is not None:
                 record["code_memory"] = code_memory
-            if not imported and sess.get("code_memory_injected_cards"):
+            # The cards the session was given, whichever name its record carries them under.
+            cards = _session_value(sess, "code_memory_injected_cards")
+            if not imported and cards:
                 # The cards were delivered while Code Memory was on; the fold may run with it
                 # off, so the key is created only here, for the cards there are to merge.
-                record.setdefault("code_memory", {})["injected_cards"] = sess[
-                    "code_memory_injected_cards"]
-                record["code_memory"]["injected_tokens"] = sess.get("code_memory_injected_tokens", 0)
+                record.setdefault("code_memory", {})["injected_cards"] = cards
+                record["code_memory"]["injected_tokens"] = _session_value(
+                    sess, "code_memory_injected_tokens", 0)
             record["untool"] = unt
             if unt and unt.get("pending") and not imported:
                 schedule_pending(ctx)
