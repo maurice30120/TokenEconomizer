@@ -93,6 +93,22 @@ def folded(pins, run_dir, state=None):
     return (_json(os.path.join(home, "folded.json")) if home else None) or {}
 
 
+def session_folded(pins, run_dir, session_id, state=None):
+    """The fold's LAST write: the session's own record carrying `folded: true` (#152).
+
+    `plugin/fold.py::fold_locked` appends the ledger row, writes `folded.json`, and only then
+    re-reads `sessions/<session_id>.json` and sets that flag on it, before returning and
+    releasing the fold lock. A reader that stops at `folded.json` can therefore see the marker
+    while the fold still has a write to make -- and remove the container inside that window.
+
+    So the marker is not the end of the fold; this flag is. It is read from the record the
+    session id names, so another session's flag never answers for this one, and `True` only when
+    the value is literally `true`: an absent flag is absent, never a guess.
+    """
+    record = session_record(pins, run_dir, session_id, state)
+    return isinstance(record, dict) and record.get("folded") is True
+
+
 def ledger_rows(pins, run_dir, state=None):
     home = repo_state(pins, run_dir, state)
     return [r for r in _lines(os.path.join(home, "ledger.jsonl")) if isinstance(r, dict)] \
@@ -115,6 +131,38 @@ def used_tokens(row):
         return int(row.get("input_tokens") or 0) + int(row.get("output_tokens") or 0)
     except (TypeError, ValueError):
         return 0
+
+
+def knowledge_fold(row):
+    """The Knowledge fold's own outcome for one session, from the save row it wrote (#152).
+
+    The fold does not stop when Knowledge cannot: `plugin/fold.py::fold_locked` catches the
+    Knowledge step's exception and records `{"error": "knowledge fold failed"}` on the row, and
+    `knowledge/fold.py::SharedProposer` records `counts.knowledge.error` when its own save
+    failed. Both are internal failures, and both are recorded on a row whose session is folded
+    anyway -- so a folded session is not, by itself, a Knowledge that learned.
+
+    A session that legitimately proposed and admitted **nothing** is not a failure: its row
+    states `{"error": None}` with its counts. And a row that carries no `knowledge` key at all
+    -- the baseline arm, and an install with Knowledge off -- returns None, so the baseline's
+    record gains no Knowledge claim: the product leaves the key off, and this reader does the
+    same rather than writing a null placeholder.
+    """
+    if not isinstance(row, dict):
+        return None
+    knowledge = row.get("knowledge")
+    if knowledge is None:
+        return None
+    if not isinstance(knowledge, dict):
+        return {"error": f"not a record: {knowledge!r}"[:200], "proposed": None,
+                "admitted": None}
+    counts = (((row.get("injection") or {}).get("shared_proposals") or {})
+              .get("knowledge") or {})
+    counts = counts if isinstance(counts, dict) else {}
+    errors = [str(value) for value in (knowledge.get("error"), counts.get("error")) if value]
+    return {"error": "; ".join(errors) or None,
+            "proposed": counts.get("proposed"),
+            "admitted": counts.get("admitted")}
 
 
 def read_observations(pins, run_dir, state=None):
@@ -229,7 +277,7 @@ class Export:
         record = session_record(self.pins, self.run_dir, self.session_id, self.state) or {}
         row = session_row(self.pins, self.run_dir, self.session_id, self.state)
         export_json = self.export_json()
-        return {
+        document = {
             "ticket": 140,
             "pins": self.pins.as_dict(),
             "pins_fingerprint": self.fingerprint,
@@ -242,7 +290,11 @@ class Export:
                                                    "cwd", "vibe_home", "transcript")},
             "fold": {"folded": self.session_id in folded(self.pins, self.run_dir, self.state),
                      "entry": folded(self.pins, self.run_dir, self.state).get(
-                         self.session_id)},
+                         self.session_id),
+                     # The write the marker precedes: what the gate's fourth arrival reads, so
+                     # a reader of this attestation can check the same proof (#152).
+                     "session_folded": session_folded(self.pins, self.run_dir, self.session_id,
+                                                      self.state)},
             "save": row,
             "usage": {"input_tokens": (row or {}).get("input_tokens"),
                       "output_tokens": (row or {}).get("output_tokens"),
@@ -256,6 +308,12 @@ class Export:
             "config": (export_json or {}).get("config") or {},
             "plugin_config": getattr(self, "plugin_config", None) or {},
         }
+        # The Knowledge fold's own outcome, added only when the row states one: a baseline row
+        # carries no Knowledge at all, and this attestation then says nothing about it (#152).
+        knowledge = knowledge_fold(row)
+        if knowledge is not None:
+            document["knowledge_fold"] = knowledge
+        return document
 
     def export_dir(self):
         """`<exports>/session-<n>`: the directory the CLI wrote its export into."""
