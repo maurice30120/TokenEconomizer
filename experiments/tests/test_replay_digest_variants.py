@@ -383,8 +383,8 @@ def test_H_and_I_are_reported_apart_from_the_A_G_table(tmp_path):
     assert document["slimming"]["total"]["comments_not_rendered"] > 0
     assert document["slimming"]["total"]["sections"]["comments"] > 0
     assert document["slimming"]["total"]["indent_chars"] > 0
-    assert document["symbolic_split"]["status"] == "blocked"
-    assert document["symbolic_split"]["total"]["recoverable_extract_chars"] is None
+    assert document["symbolic_split"]["status"] == "projection"
+    assert document["symbolic_split"]["total"]["recoverable_extract_chars"] >= 0
     assert document["symbolic_split"]["total"]["dropped_declarations"] >= 1
 
 
@@ -550,3 +550,149 @@ def test_a_missing_checkout_does_not_make_dropped_proofs_invalid(tmp_path):
     assert guard["dropped_refs_valid_fraction"] is None
     assert guard["dropped_validity"][0]["valid_fraction"] is None
     assert guard["dropped_validity"][0]["unavailable_reason"]
+
+
+@pytest.mark.parametrize("variant", "EFG")
+def test_last_render_distinguishes_declarations_on_one_version(tmp_path, variant):
+    import replay_symbolic_variants as fixture
+    code = "def first():\n    return '" + "a"*8200 + "'\n\n" + \
+           "def second():\n    return '" + "b"*8200 + "'\n"
+    def attempt(name, offsets):
+        return {"name": name, "hosts": ["pi"], "calls": [
+            {"kind": "read", "path": "pair.py", "window": [offset, 2]}
+            for offset in offsets]}
+    sessions = fixture.materialise({"files": {"pair.py": code}, "sessions": [
+        attempt("first", [1]), attempt("middle", []), attempt("both", [1, 4]),
+        *[attempt(f"empty{i}", []) for i in range(8)], attempt("reset", [1, 4])
+    ]}, tmp_path)
+    lines = [{"task": s["name"], "attempts": [s], "run_dir": str(tmp_path)}
+             for s in sessions]
+    fold = variants.fold_cycles(lines, variant, host="pi")
+    assert "def first" in fold["cycles"][1]["prompt"]
+    assert "def second" not in fold["cycles"][1]["prompt"]
+    assert list(fold["kept"][2][0]["symbols"]) == ["second"]
+    assert list(fold["kept"][-1][0]["symbols"]) == ["first"]
+
+
+def test_dropped_declaration_still_valid_when_only_its_neighbour_changes(tmp_path):
+    late = "def later(): return 1\ndef other(): return 2\n"
+    lines = _corpus(tmp_path, [("cold", [("s0", [
+        ("read", "src/big.py", "x" * 15960), ("read", "src/late.py", late)
+    ])])])
+    folds = variants.compare(lines)["folds"]
+    _write(tmp_path, "src/late.py", late.replace("return 2", "return 3"))
+    for name in variants.VARIANTS:
+        guard = variants.refusal_guard(lines, folds, name)
+        assert guard["dropped_symbols"] == 2
+        assert guard["dropped_symbols_valid"] == 1
+        assert guard["dropped_symbols_resolving"] == 0
+        assert folds[name]["digest"].evidence(
+            {"ref": "s0/0.1", "symbol": "later"}, str(tmp_path))[-1] == "out-of-digest"
+
+
+def test_saturation_tracks_test_symbols_through_the_render(tmp_path):
+    lines = _corpus(tmp_path, [("cold", [("s0", [
+        ("read", "tests/test_store.py", "def test_store(): return 1\n"),
+        ("comment", "c" * 15900),
+        ("read", "src/store.py", "def store(): return '" + "x"*100 + "'\n")
+    ])])])
+    report = variants.report(lines)
+    for name in variants.VARIANTS:
+        stats = report["saturation"][name]
+        assert stats["saturated_fraction"] == 1
+        cycle = stats["cycles"][0]
+        assert cycle["pool"]["symbols"] == 2
+        assert cycle["kept"]["comment_chars"] == 15900
+        assert cycle["kept"]["test_symbols"] == cycle["render"]["symbols"] == 1
+        assert cycle["render"]["test_symbols"] == 1
+        assert cycle["sessions"][0]["dropped"]["symbols"] == 1
+
+
+def test_I_keeps_a_closed_observed_pair_and_refuses_an_oversize_pair(tmp_path):
+    pair = "def a(): return b()\ndef b(): return 1\n"
+    huge = "def huge(): return '" + "x"*16000 + "'\n"
+    lines = _corpus(tmp_path, [("group", [
+        ("ok", [("read", "a.py", huge + pair)]),
+        ("none", [("read", "b.py", huge + "def c(): return huge()\n")]),
+    ])])
+    split = variants.report(lines)["symbolic_split"]
+    ok, none = split["cycles"][0]["groups"]
+    assert ok["simple"] == [["ok/0.0", "a"]]
+    assert ok["whole"] == []
+    assert ok["selected"] == [["ok/0.0", "a"], ["ok/0.0", "b"]]
+    assert ok["direct_dependencies"] == 1
+    assert none["selected"] == [] and none["lost_dependencies"] == 1
+    assert split["total"]["no_coherent_fit"] == 1
+
+
+def test_D_prefers_the_commented_read_followed_by_a_successful_edit(tmp_path):
+    body = "def read(): return '" + "x"*8100 + "'\n"
+    lines = _corpus(tmp_path, [("cold", [("s", [
+        ("read", "a.py", body), ("comment", "one"),
+        ("read", "b.py", body), ("comment", "two")
+    ])])])
+    with (tmp_path/"cold"/"s.jsonl").open("a") as out:
+        for event in [
+            {"type": "assistant", "message": {"content": [{"type": "tool_use",
+             "name": "Edit", "id": "edit", "input": {"file_path": str(tmp_path/"b.py")}}]}},
+            {"type": "user", "message": {"content": [{"type": "tool_result",
+             "tool_use_id": "edit", "is_error": False, "content": "ok"}]}}
+        ]:
+            out.write("\n" + json.dumps(event))
+    assert _names(variants.fold_cycles(lines, "D")["kept"][0]) == ["b.py"]
+
+
+def test_private_archive_keeps_exact_inputs_and_separates_cost(tmp_path):
+    lines = _corpus(tmp_path, [("cold", [("s", [("read", "a.py", "def a(): pass")])])])
+    private = tmp_path / "private"
+    report = variants.report(lines, archive=private)
+    for name in variants.VARIANTS:
+        record = json.loads((private/f"{name}.json").read_bytes())[0]
+        assert len(record["prompt"]) == report["totals"][name]["prompt_chars"]
+        assert record["digest"]["sessions"][0]["units"][0]["content"] == "def a(): pass"
+        assert record["proposal"] is None
+        costs = json.loads((private/"costs.json").read_bytes())[name]
+        assert costs["cpu_ns"] > 0 and costs["peak_digest_bytes"] > 0
+
+
+def test_overlapping_groups_keep_both_contexts_and_deduplicate_the_shared_read(tmp_path):
+    a, b, c = [(f"{n}.py", f"def {n}(): pass\n") for n in "abc"]
+    lines = _corpus(tmp_path, [("group", [("s", [
+        ("reads", [a, b]), ("comment", "left relation"),
+        ("reads", [b, c]), ("comment", "right relation"),
+        ("read", "large.py", "x"*16000)])])])
+    fold = variants.fold_cycles(lines, "C")
+    prompt = fold["cycles"][0]["prompt"]
+    assert prompt.count("def b") == 1
+    assert "left relation" in prompt and "right relation" in prompt
+    assert fold["cycles"][0]["kept"]["refs"] == 4
+
+
+def test_new_relation_can_keep_old_code_with_its_new_context(tmp_path):
+    old = ("a.py", "def a(): pass\n")
+    lines = _corpus(tmp_path, [("old", [("s", [("read", *old)])]),
+        ("relation", [("t", [("reads", [old, ("b.py", "def b(): return a()")]),
+                              ("comment", "the new relation"),
+                              ("read", "big.py", "x"*16000)])])])
+    for name in "EFG":
+        fold = variants.fold_cycles(lines, name)
+        assert _names(fold["kept"][1]) == ["a.py", "b.py"]
+        assert "the new relation" in fold["cycles"][1]["prompt"]
+
+
+def test_each_batch_verifies_its_own_version_without_a_future_checkout(tmp_path):
+    lines = variants.materialise({"cycles": [
+        {"name": str(i), "sessions": [{"id": f"s{i}", "reads": [
+            {"path": "pair.py", "content": f"class A:\n    def go(self): return {i}\n"
+                                           "class B:\n    def go(self): return 3\n"}
+        ]}]} for i in [1, 2]]}, tmp_path)
+    folds = variants.compare(lines)["folds"]
+    for name in variants.VARIANTS:
+        assert variants.refusal_guard(lines, folds, name)["stale_kept"] == 0
+        assert "return 2" not in folds[name]["cycles"][0]["prompt"]
+        for i, line in enumerate(lines, start=1):
+            root = line["attempts"][0]["root"]
+            digest = folds[name]["digest"]
+            ref = f"s{i}/0.0"
+            assert digest.evidence({"ref": ref, "symbol": "go"}, root)[-1] == "symbol-ambiguous"
+            assert digest.evidence({"ref": ref, "symbol": "A.go"}, root)[0]

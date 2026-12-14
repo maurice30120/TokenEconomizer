@@ -1,38 +1,14 @@
 # Variantes de sélection du digest A–G : cinq cycles déclarés, aucun cycle attesté (#130)
 
-Rejeu hors ligne du **10 décembre 2026**, branche `ticket/130-variant-harness`. Aucun appel modèle,
-aucun réseau, aucun Docker. Le rejeu est
-[`experiments/scripts/replay_digest_variants.py`](../../../experiments/scripts/replay_digest_variants.py) ;
-ses chiffres sont dans [`report.json`](report.json), ses 21 tests dans
-[`experiments/tests/test_replay_digest_variants.py`](../../../experiments/tests/test_replay_digest_variants.py)
-et la page est épinglée à sa sortie par
-[`experiments/tests/test_digest_variants_report.py`](../../../experiments/tests/test_digest_variants_report.py).
+Le 14 décembre 2026, le [rejeu](../../../experiments/scripts/replay_digest_variants.py)
+a produit [report.json](report.json) sous Docker, réseau désactivé, sans modèle ni plugin.
+Le code symbolique de référence est celui du commit `234d6a13b35f5b3244883fef43ba51168149c690`.
+Image locale `te-188-symbolic`, ID
+`sha256:26845c9dd17a9855680d39788c8a945d6dff8b1134d29f2c40c6e9705dd23b04`.
 
-> **Cinq cycles déclarés, pas cinq cycles enregistrés.** La comparaison A–G porte sur
-> `experiments/tests/fixtures/digest-variants-cycles.json`, dont chaque octet est écrit par
-> `materialise` à partir du document : aucune trace d'agent, aucune session de campagne, aucune
-> fixture « courte » qui serait une trace réelle raccourcie. Elle dit ce que chaque ordre ferait de
-> **ces** unités, jamais ce qu'il fera d'un dépôt réel.
->
-> **Le corpus attesté est absent et la page le dit.** Le seul corpus que ce rejeu sait lire est
-> `docs/benchmark/vibe-20261206/manifest.json` ; ses traces sont hors git (#129 AC4), et le rejeu
-> compte alors **28 transcriptions sur 28 et 28 racines de tentative sur 28 manquantes**, refuse de
-> publier un chiffre A–G (`cycles: []`, `totals: {}`, code de sortie 1) et nomme le remède. Un zéro
-> n'est jamais publié : un corpus absent n'est pas un corpus qui a évité du travail.
->
-> **Cette page n'autorise aucune dépense et aucun changement produit.** Le chiffrage de collecte de
-> [la section dédiée](#un-chiffrage-de-collecte--une-proposition-qui-nautorise-rien) est une
-> proposition ; B et E ont été écartées par [l'ADR-0003](../../adr/0003-proposer-sees-only-recurrent-new-code.md)
-> (« considered, and not implemented », « None in the code ») et ne sont mesurées ici qu'hors ligne,
-> sans conséquence produit. La décision d'adopter ou non une variante est #131.
-
-> **Limite de la mesure historique : le rejeu du 10 décembre a tourné sur l'hôte.**
-> Ce résultat n'atteste aucune exécution Docker et n'autorise aucune exception. Les specs actives
-> [#130](https://github.com/maurice30120/TokenEconomizer/issues/130) et
-> [#122](https://github.com/maurice30120/TokenEconomizer/issues/122) exigent Docker pour les nouvelles
-> validations expérimentales. Les vérifications de correction tournent désormais sous Docker,
-> mais le **critère 1 de #130 reste non satisfait** : aucune comparaison sur cycles attestés du
-> corpus réel n'est publiée ici.
+Les cinq cycles sont des lots synthétiques. Chaque lot déclenche un rendu local, sans proposition
+ni admission. Les 28 transcriptions Calculator manquent. TE #160, CL et ExpressJS restent séparés,
+avec résultats A–G **N/A** faute de sessions et captures attestées exploitables.
 
 ## Ce que le rejeu compare, et où il se branche
 
@@ -53,9 +29,9 @@ directement — et c'est `session["units"]`, jamais `_shown`, que ce rejeu inter
 | --- | --- |
 | A | chronologie, c'est-à-dire le `_retain` du produit : le contrôle, jamais une réécriture |
 | B | récurrence seule (lectures et sessions par `(chemin, version)`, les compteurs du produit) |
-| C | groupes : ce qu'**un** Code Memory Comment a joint, entier et contigu |
-| D | signaux de compréhension : lecture complète, lecture partielle recoupée, commentaire présent |
-| E | nouveauté : le code qu'une proposition antérieure a déjà montré passe en dernier, jamais exclu |
+| C | groupes : ce qu'**un** Code Memory Comment a joint, en priorité, sans fermeture transitive. Le plafond peut couper le groupe |
+| D | signaux de compréhension : lecture seule, commentée, puis commentée et suivie d’un Edit ou Write réussi sur le même chemin (Claude uniquement) |
+| E | nouveauté : le dernier rendu seul donne les noms qualifiés déjà montrés par chemin et version. Une relation nouvelle reste prioritaire |
 | F | les quatre combinés, rangs moyens, aucune lecture de l'ordre de lecture comme cinquième vote |
 | G | F sans la récurrence |
 
@@ -94,15 +70,15 @@ cycle 4, et elle déborde de la même façon pour tous les ordres (voir
 [la section dédiée](#quand-la-fenêtre-déborde-lautre-sélection)) ; ce que cela retire au prompt
 n'est donc pas imputable à une sélection.
 
-`extraits` est le code que le proposeur lirait ; `charge du plafond` est ce que le budget paie
+`extraits` est le contenu brut retenu avant rendu symbolique ; `charge du plafond` est ce que le budget paie
 (chemins, refs et commentaires compris). Les deux diffèrent de 320 caractères pour A : les confondre
 créditerait une variante de caractères qu'elle n'a pas libérés. `sym.` compte les preuves de
-déclaration portées par les observations retenues, une par observation : les deux lectures de
+déclaration portées par les observations retenues, par observation : les deux lectures de
 `src/late.py` de B prouvent chacune `later`, d'où le 16 sans qu'une déclaration distincte apparaisse.
 
 ### Cycle par cycle
 
-Même fenêtre, même plafond, même matériel ; `perdus` et `récupérés` se lisent contre A.
+Même fenêtre, même plafond, même matériel ; `perdus` et `récupérés` désignent respectivement les pertes du vivier et les gains contre A.
 
 | cycle | variante | obs. | refs | sym. | extraits (car.) | charge (car.) | prompt (car.) | perdus (o/r/s) | récupérés (o/r/s) |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
@@ -142,15 +118,20 @@ Même fenêtre, même plafond, même matériel ; `perdus` et `récupérés` se l
 | 4 | F | 9 | 9 | 9 | 214 | 358 | 7 475 | 0 / 0 / 0 | 0 / 0 / 0 |
 | 4 | G | 9 | 9 | 9 | 214 | 358 | 7 475 | 0 / 0 / 0 | 0 / 0 / 0 |
 
-Le cycle 2 est le seul cycle saturé : **2 observations retenues sur 3 consolidées, 16 067
-caractères chargés pour un plafond de 16 000 par session**, et un prompt rendu de 22 186
-caractères. Saturer le budget et gonfler le prompt ne sont pas la même mesure : le prompt porte les
-cinq sessions de la fenêtre, pas la seule session saturée.
+Une session sur quinze sature (6,67 %), `s4` au cycle 2. Sa charge maximale avant rétention
+atteint 16 067 caractères, dont 16 034 de contenu brut, 21 de chemins et 12 de refs.
+A en garde 15 976. Le fichier `big.py` représente 99,54 % du contenu initial de la session
+mais ne déclare rien. Après déduplication sur la fenêtre, A et B montrent tous deux 163 caractères
+de code et quatre déclarations dont trois répétées. Les prompts complets font 6 576 et 6 419
+caractères. La différence vient des métadonnées.
 
-Le cycle 4 ne dépasse aucun plafond — il en fait sortir : ses neuf sessions font déborder la
-fenêtre, et le tableau ci-dessus ne montre que ce que la rétention a gardé de ce cycle. Ce que la
-fenêtre, elle, a déposé est mesuré à part, dans
-[« Quand la fenêtre déborde »](#quand-la-fenêtre-déborde-lautre-sélection).
+`saturation` détaille les charges et pertes par session, les concentrations par fichier et la part
+maximale, les extensions et les origines. Le vivier et la rétention comptent les occurrences
+de symboles par observation. Le rendu compte les noms dans les entrées et fragments du catalogue.
+La part de test utilise les répertoires test/tests/__tests__, les noms test_*, *_test.py et
+les infixes .test. ou .spec. Aucun fichier de test dans ces cinq lots Python. Un test dédié
+vérifie la disparition du code de production après un long commentaire sur une lecture de test.
+Propositions, admissions, refus réels et livraisons restent N/A.
 
 ## Démarrage à froid contre cycles ultérieurs
 
@@ -190,11 +171,9 @@ Ce que ce cas montre, et rien de plus :
 - **la fenêtre dépose, la rétention choisit.** Aucune variante ne peut retenir `late` : elles
   réordonnent les observations d'une session, et la fenêtre dépose la session entière. Le tableau
   par cycle montre du reste le cycle 4 identique sous les sept variantes.
-- **ce qui sort peut être gros.** Les sept sessions déposées emportent 16 427 caractères chargés,
-  dont la lecture complète de `src/big.py` (15 960) : le prompt du cycle 4 tombe à 7 046
-  caractères alors que celui du cycle 3 en faisait 22 400. Une fenêtre qui déborde ne fait pas que
-  changer qui est cité : elle change l'ordre de grandeur du prompt, et ce rejeu le publie sans
-  l'imputer à une sélection.
+- Sous A, les sept sessions évincées emportent 16 427 caractères chargés.
+  Le prompt passe pourtant de 6 790 à 7 475 caractères. Le rendu symbolique avait
+  déjà omis le contenu du fichier sans déclaration.
 - **rien ici ne dit qu'une fenêtre de huit convient.** Un seul débordement, sur une fixture
   déclarée, ne mesure ni la fréquence des débordements ni leur effet sur un dépôt réel.
 
@@ -226,7 +205,7 @@ que des chemins, des refs et des caractères — jamais le code, qui n'est pas �
 | 2 | B | `src/late.py` (`s3/0.0`, 91 car.) et `src/big.py` (`s4/0.0`, 15 976 car.) | `src/late.py` (`s3/0.0`, 91 car.) et `src/late.py` (`s4/0.1`, 91 car.) |
 | 2 | F | `src/late.py` (`s3/0.0`, 91 car.) et `src/big.py` (`s4/0.0`, 15 976 car.) | `src/late.py` (`s3/0.0`, 91 car.) et `src/late.py` (`s4/0.1`, 91 car.) |
 
-Les caractères cités sont la **charge du plafond** ; les extraits correspondants sont 91, 15 960 et
+Les caractères cités sont la **charge du plafond** ; les extraits correspondants sont 74, 15 960 et
 74. Ce que la paire montre, et rien de plus : l'ordre récurrent garde la lecture qui revient et
 laisse partir le fichier lu une fois, dans l'unique session où les deux ne tiennent pas ensemble.
 
@@ -262,10 +241,14 @@ que le matériel complet, aucune violation. `stale_kept` vaut 0 **parce que les 
 présentes** (5 cycles sur 5) et que les preuves y tiennent ; sur un corpus dont les racines
 manquent, ce compteur est `null`, jamais 0 — un arbre absent n'est pas une preuve périmée.
 
-## H et I, hors du tableau
+Les refs du tableau concernent les nouvelles sessions. Les sept refs des sessions précédentes
+évincées au cycle 4 sont suivies à part dans `previous_refs_evicted`. En comptant aussi ces
+évictions, huit couples ref et déclaration écartés sur huit vérifient encore leur preuve
+pour chaque variante, aucun ne résout dans le digest réduit. Le contrôle utilise la racine
+attestée de lecture et les instantanés synthétiques par lot. Une preuve valide ne garantit
+aucune utilité. Les preuves de fichier des refs restent une mesure historique distincte.
 
-H n'est pas une sélection et I n'est pas mesurable sans un changement produit : aucune des deux
-n'entre dans le tableau A–G, et `separate: ["H", "I"]` le déclare dans le document.
+## H et I, hors du tableau
 
 **H — alléger le rendu.** Mesuré sur le rendu du produit, section par section, jamais sur une copie
 du renderer.
@@ -286,59 +269,39 @@ Ce que H retirerait est donc de deux ordres : 1 886 caractères d'indentation, q
 contenu, et 687 caractères de commentaires — soit **2,2 % du prompt**, à comparer aux 16 000
 caractères de code que le même budget charge par session.
 
-**I — découper un groupe qui ne tient pas, par symbole.** Rapportée **bloquée**, avec les compteurs
-qui disent pourquoi : une lecture complète est une preuve de fichier sans carte par déclaration
-(`_entry` n'émet pas la liste des symboles, la question ouverte de #130), et `Digest.evidence` n'a
-aucun contrat pour citer une sous-plage d'une lecture complète.
+En rendant seulement les sessions entrées depuis le dernier cycle, le total tombe à 27 291
+caractères. Cette simulation H retire aussi leurs prédécesseurs comme contexte.
+
+**I — sous-groupe de déclarations.** Au premier dépassement de lecture complète, conserver
+la charge des observations antérieures et les frais de chemins, commentaires et refs. Comparer
+le groupe entier, la première déclaration qui tient et le premier groupe fermé d’au moins deux
+déclarations liées par appel direct observé. Seuls les appels Python par nom simple dans le même
+fichier sont reconnus. Une projection de couples ref et nom qualifié vérifiés ne crée aucune
+preuve. Elle ne modifie aucun digest. Les lectures partielles restent atomiques.
 
 | mesure (I) | valeur |
 | --- | ---: |
-| statut | `blocked` |
+| statut | `projection` |
 | observations écartées par le plafond (A) | 1 |
 | dont lectures complètes | 1 |
 | déclarations qu'elles portent | 1 |
 | extraits écartés (car.) | 74 |
-| volume récupérable | **N/A** |
+| volume récupérable | 0 |
 
-`recoverable_extract_chars` vaut `null` et non 0 : ce qu'un découpage récupérerait n'est pas mesuré,
-faute de contrat pour le citer. Le mesurer demande un changement produit, donc une décision, pas un
-rejeu.
-
-## Coût de calcul et de stockage, par variante
-
-Ce qui est mesuré, dans les unités du rejeu :
-
-| variante | stockage : extraits retenus (car.) | calcul : prompt rendu (car.) |
-| --- | ---: | ---: |
-| A, C, D, E, G | 16 411 | 31 179 |
-| B, F | 525 | 30 865 |
-
-Ce qui n'est **pas** mesuré : aucun dollar par variante. Le rejeu ne fait aucun appel payant ; aucun
-run payant par variante n'existe, et un tarif appliqué à un prompt que personne n'a envoyé serait
-une estimation déguisée en mesure. Le plafond de 50 USD (#107) reste à 2,4422 USD publiés au
-8 décembre 2026, non réconciliés avec la dépense Vibe du 6 décembre
-([`../README.md`](../README.md#budget)).
+Sur `s4`, il reste 24 caractères, insuffisants même pour `later`. Dans le test
+`test_I_keeps_a_closed_observed_pair_and_refuses_an_oversize_pair`, le témoin garde
+`a` seul et perd sa dépendance. I garde `a` et `b` du même ref alors que le groupe
+entier dépasse. Le second cas ne peut garder le couple `c` et `huge` et perd sa seule relation.
 
 ## Le corpus attesté n'est pas là
 
-Le manifeste est dans git, ses traces non (#129 AC4). La commande, telle quelle :
-
-```bash
-python experiments/scripts/replay_digest_variants.py \
-  --manifest docs/benchmark/vibe-20261206/manifest.json --out /tmp/replay-130-corpus
-```
-
-Sa sortie, telle quelle — les deux chemins absolus sont abrégés en `<dépôt>` — et son code de sortie
-**1** :
-
-```text
-source: manifest <dépôt>/docs/benchmark/vibe-20261206/manifest.json
-  run replay-20261206 (reference), cell knowledge-only/calculator_s0, declared {'tasks': 21, 'attempts': 28, 'ticks': 4, 'candidates': 0, 'state_counters': {'digest_sessions': 0, 'extractors': 0, 'facts': 0, 'forgotten': 0, 'last_propose': 19, 'now': 21, 'opt_tokens': 22763.613333333335}}
-  corpus root <dépôt>/docs/benchmark/vibe-20261206
-absent: 28 of 28 attested transcripts, 28 of 28 attempt roots
-no A-G figure is published: a corpus that is not there is not a corpus that avoided work
-28 of 28 attested transcripts and 28 of 28 attempt roots are missing: no variant saw an input, so no A-G figure is published (remedy: TE_KEEP_WORKSPACES=1, #129 AC4)
-```
+Le manifeste est dans git, ses traces non (#129 AC4). Le diagnostic Docker avec
+`--manifest docs/benchmark/vibe-20261206/manifest.json` seul et `--out /tmp/absence`
+renvoie le code de sortie **1** et indique
+`28 of 28 attested transcripts and 28 of 28 attempt roots are missing`.
+Le manifeste Calculator indique une cadence de 5. Les lignes historiques sont des tâches,
+sans équivalence présumée avec une conversation native. Un index de capture manquant, vide
+ou non attesté empêche aussi une comparaison Vibe.
 
 Le document écrit alors ne contient **aucun** chiffre A–G : `cycles: []`, `totals: {}`,
 `cold_start: null`, `later: null`, `recurrence_marginal: null`, `guard: {}`, `examples: []`,
@@ -351,116 +314,45 @@ Code Memory ([`vibe-20261206/README.md`](../vibe-20261206/README.md)).
 Aucun chiffre A–G de cette page ne porte donc sur un dépôt réel : la seule chose que le corpus
 attesté établit ici est son absence.
 
-## Un chiffrage de collecte — une proposition qui n'autorise rien
-
-Pour obtenir des traces représentatives, il faut une exécution qui **garde ses espaces de travail**
-(`TE_KEEP_WORKSPACES=1`, #129 AC4) et dont les transcriptions sont archivées hors git. Le tableau
-ci-dessous est une **proposition**, pas un plan approuvé : elle n'autorise aucune dépense et ne
-remplace ni le plan préalable de [`campaign-plan-151`](../campaign-plan-151/README.md) ni la
-qualification #136.
-
-| quoi | valeur proposée | base |
-| --- | --- | --- |
-| bras | `code-memory-only` | les quatre bras de [`../README.md`](../README.md) ; c'est le seul qui remplit un digest |
-| dépôts | `django` (40 tâches) et `sphinx` (44 tâches) | les deux plus gros groupes des **277** tâches figées ([`te-workload-136`](../te-workload-136/README.md)) |
-| Series | **2** — un dépôt, un bras, seed 0, un ordre figé | [Benchmark Series](../../../GLOSSARY.md) |
-| tâches | **84** (40 + 44) | ci-dessus |
-| cadence de proposeur | 5 conversations terminées, soit 8 puis 9 ticks | [ADR-0006](../../adr/0006-product-and-benchmark-proposer-cadences.md) ; le premier tick tombe à la 4ᵉ conversation |
-| conservation | `TE_KEEP_WORKSPACES=1`, transcriptions hors dépôt | #129 AC4 |
-| coût agent, **plancher** | ≈ **1,91 USD** (84 × 0,0227442) | prix unitaire attesté le 6 décembre : 0,477627292 USD pour 21 tâches mono-fichier |
-| coût proposeur, **plafond** | ≈ **0,17 USD** (17 × 0,0099) | prompt borné par le plafond : 8 × 16 000 + 3 459 caractères d'instructions = 131 459 caractères ≈ 32 865 jetons à 0,30 $/Mtok, à 4 caractères par jeton (`pricing.py`), soit ≈ 0,0099 USD le tick |
-| **total, plancher** | ≈ **2,08 USD** | sous les 47,5578 USD restants du plafond de 50 USD |
-| stockage | 84 tentatives, jusqu'à 252 avec les 2 relances autorisées, un espace de travail chacune | disque, non facturé ; **taille non mesurée**, aucun espace de travail de tâche TE n'est dans le dépôt |
-
-Le plancher agent vient d'un corpus **mono-fichier** : une tâche TE lit un dépôt de plusieurs
-centaines de fichiers, donc le vrai prix unitaire est plus haut et inconnu. Le run book le mesure sur
-**une** tâche payante avant tout lancement (`experiments/README.md`, « One paid task ») ; c'est cette
-mesure, et non ce tableau, qui fixe le chiffre. Deux dépôts et non quatre, une seed et non trois :
-c'est le minimum qui remplit la fenêtre de 8 sessions et fait tourner un cycle, la comparaison A–G
-n'ayant besoin que de traces gardées, pas de quatre bras.
-
-## Les critères d'acceptation de #130, un par un
-
-| critère | verdict | preuve, ou absence nommée |
-| --- | --- | --- |
-| 1. Le rapport atteste son exécution Docker et les cycles/cadences du corpus ; aucune reconstruction ne présente un cycle historique par tâche comme un cycle natif par conversation | **non satisfait** | **Aucune attestation Docker du résultat historique** : le rejeu original a tourné sur l'hôte ; ce constat ne remplace pas l'exigence Docker des specs actives. Les corrections sont vérifiées sous Docker. **Aucun cycle attesté** : `cycles: []`. La seconde moitié est tenue par l'absence : il n'y a aucun cycle à présenter, donc aucune reconstruction à confondre |
-| 2. Aucun appel modèle ; primitives natives du digest et du fold, sans modifier le module digest | satisfait | `runner=None`, `model="replay"`, aucun import réseau ni Docker ; `_retain`, `Digest`, `Digest.evidence`, `session_unit`, `_entry`, `_proposal_prompt`, `verify_proof`, `symbol_proofs_in` appelés et non copiés ; `tokeneconomizer/` inchangé sur la branche |
-| 3. A–G sur les mêmes entrées, fenêtre et plafond identiques, sélection seulement en cas de dépassement | satisfait sur ces cinq cycles | 15 sessions vérifiées, 0 divergente ; contrôle identique au produit sur 0 cycle près ; fenêtre 8 et plafond 16 000 par session ; les cycles 0, 1 et **4** ne perdent rien à la rétention, et le cycle 4 fait déborder la **fenêtre**, identique sous les sept variantes ([mesure](#quand-la-fenêtre-déborde-lautre-sélection)) |
-| 4. Par variante et par cycle : observations, refs et symboles retenus, perdus et récupérés, volume d'extraits et volume de prompt **réellement rendu** | satisfait, avec la réserve du volume | tableaux ci-dessus, 35 lignes ; le volume est le rendu **du digest**, pas un prompt de tick payant (voir les limites) |
-| 5. Bilan démarrage à froid / cycles ultérieurs et comparaison F contre G | satisfait sur ces cinq cycles | sections dédiées ; 1 cycle sur 5 où F et G retiennent des refs différentes |
-| 6. Les cas limites de la spec couverts par des fixtures de sessions courtes | satisfait | sept cas déclarés dans la fixture (démarrage à froid, sessions courtes, cycle sans perte, session qui sature le plafond, groupe joint par un Code Memory Comment, cycle à deux sessions, cycle dont les sessions font déborder la fenêtre) ; 21 tests |
-| 7. Aucune variante ne rend citable une preuve écartée ou périmée, vérifié par des tests | satisfait sur ce corpus | tableau du garde : 0 ref écarté résoluble, 0 résolution au-delà du matériel complet, 0 périmée ; `test_no_variant_makes_a_dropped_ref_citable`, `test_no_variant_resolves_a_symbol_the_digest_would_not`, `test_a_stale_proof_stays_unadmittable_under_every_variant` |
-| 8. Le rapport se termine par une recommandation motivée et le coût de calcul et de stockage de chaque variante | **non satisfait** | **aucune recommandation** : elle demanderait un corpus représentatif, et la décision appartient à #131 ; les coûts sont donnés en caractères (stockage = extraits, calcul = prompt rendu) et **aucun dollar par variante n'existe**, faute de run payant |
-| surveillance de la saturation du digest (décision du 8 décembre) | **partiellement satisfait** | mesurés : volume avant/après rétention par cycle, plafond et session saturée (cycle 2), preuves écartées encore valides dans le checkout du cycle (2 sur 2 sous chaque variante, soit 100 %). **non mesurés** : nombre et part de sessions saturées, répartition des caractères entre code, chemins, refs et commentaires, concentration par fichier et part du plus gros fichier — l'instrument en est `experiments/scripts/diagnose_code_memory_stock.py` (#111), et cette page ne les invente pas |
-| question ouverte : granularité des preuves | nommée, non tranchée | `_entry` n'émet pas de liste de symboles pour une lecture complète ; c'est exactement ce qui bloque I (`recoverable_extract_chars: null`). La mesure par cycle, dépôt et langage que la question demande relève de #136 |
-
-## Limites de lecture
-
-- **Le volume de prompt publié est le rendu du digest, et rien de plus.** Le fold ne lance aucun
-  proposeur : il n'admet rien, donc le catalogue de Code Memory est vide
-  (`prompt_volume.catalogue_entries: 0`) et le document le déclare. Les 31 179 caractères de A sont
-  ce que le digest coûte, jamais ce qu'un tick payant a envoyé, et jamais une économie.
-- **Aucune cadence de tick n'est modélisée.** Chaque cycle est rendu, quatre fois, alors qu'un
-  proposeur réel ne tire qu'à sa cadence : les 31 179 caractères ne sont pas ce qu'une cadence de 5
-  paierait.
-- **Un débordement de fenêtre, pas une politique de fenêtre.** La fenêtre déborde une fois, au
-  cycle 4 d'une fixture déclarée : ce rejeu mesure ce qu'une éviction dépose et ce qu'elle laisse,
-  jamais la fréquence des débordements sur un corpus réel, ni le fait que huit soit le bon chiffre.
-- **Les chiffres portent sur un matériel écrit pour l'occasion.** `src/big.py` est un fichier de
-  15 960 caractères de commentaires : il sature le plafond et ne prouve aucune déclaration. La
-  fixture est choisie pour exercer les cas limites, pas pour représenter du code.
-- **`sym.` compte des preuves par observation**, pas des déclarations distinctes.
-- **Aucun chiffre A–G n'existera avant qu'un run garde ses espaces de travail** : c'est le remède
-  nommé ci-dessus, et le run qui le produira reste à autoriser.
-
 ## Reproduire
 
+Depuis la racine avec l’image locale construite depuis `experiments/docker/symbolic-variants`.
+
 ```bash
-python experiments/scripts/replay_digest_variants.py \
-  --fixtures experiments/tests/fixtures/digest-variants-cycles.json --out /tmp/replay-130
-python experiments/scripts/replay_digest_variants.py --publish docs/benchmark/digest-variants-130 \
+private=$(mktemp -d)
+docker run --rm --network none --tmpfs /tmp -v "$PWD:/repo:ro" -w /repo \
+  -v "$PWD/docs/benchmark/digest-variants-130:/out" -v "$private:/private" te-188-symbolic \
+  python experiments/scripts/replay_digest_variants.py --publish /out \
   --fixtures experiments/tests/fixtures/digest-variants-cycles.json \
-  --manifest docs/benchmark/vibe-20261206/manifest.json
-python -m pytest -o addopts='' -q experiments/tests/test_replay_digest_variants.py
-python -m pytest -o addopts='' -q experiments/tests/test_digest_variants_report.py
+  --manifest docs/benchmark/vibe-20261206/manifest.json --archive /private/run1
+docker run --rm --network none --tmpfs /tmp -v "$PWD:/repo:ro" -w /repo te-188-symbolic \
+  python -m pytest -p no:cacheprovider -o addopts='' -q experiments/tests/test_replay_digest_variants.py \
+  experiments/tests/test_digest_variants_report.py experiments/tests/test_replay_comment_budget.py
 ```
 
-La deuxième commande est **la seule qui écrive `report.json` de ce dossier** : `--publish` est le
-writer unique de la forme publiée, et il rassemble en **une** invocation les deux moitiés du
-document — la comparaison de la fixture et l'absence du corpus attesté. Sans `--manifest` il
-s'arrête au lieu de publier une absence que personne n'a regardée. Le document ne porte ni horodatage
-ni chemin de la machine (chemins relatifs au dépôt, `sha256` des octets que git stocke), donc la
-troisième et la quatrième commande peuvent le régénérer dans un répertoire temporaire et exiger les
-mêmes octets. La première commande, elle, écrit le document **de diagnostic** dans `--out` et
-imprime le tableau : c'est elle qui sert à lire, pas à publier.
+`--publish` est l’unique producteur du JSON. Les empreintes SHA-256 normalisent CRLF vers LF.
+La fixture donne `7e2072a4a74301ef941a49bf7148a2a5b208166feb5004f4819fa76d44dc3d5e`
+et le manifeste `8be6fb63ef2f5ad47fd0804143209123c1dee18e2a9558c0dfb732c9ab28d7b9`.
+Les prompts et états exacts, la réponse historique éventuelle et `costs.json` restent hors git.
 
-Tout cela est hors ligne et ne touche ni au corpus ni au dépôt. `report.json` de ce dossier ne porte
-que des compteurs, des empreintes `sha256` et des chemins : jamais une transcription, jamais un
-extrait, jamais un prompt.
+## Coût local et recommandation
 
-**Ce que les empreintes sont, exactement** — le `sha256` des octets **les fins de ligne ramenées à
-LF**, c'est-à-dire les octets que git stocke, jamais ceux du poste de travail. La règle n'est pas
-cosmétique : ce clone pose `core.autocrlf=true`, donc la fin de ligne d'un fichier dépend de la
-façon dont il est arrivé sur le disque — un fichier écrit sur place garde LF, le même fichier
-extrait par git arrive en CRLF — et une empreinte calculée sur les octets bruts ne serait
-reproductible que dans le worktree qui l'a écrite. La règle ci-dessus vaut sans git, sans
-`.gitattributes` et sans `core.autocrlf`, et elle coïncide avec `git cat-file blob HEAD:<chemin>`
-pour les deux fichiers. Les deux valeurs épinglées sont
-`7e2072a4a74301ef941a49bf7148a2a5b208166feb5004f4819fa76d44dc3d5e` pour la fixture et
-`8be6fb63ef2f5ad47fd0804143209123c1dee18e2a9558c0dfb732c9ab28d7b9` pour le manifeste.
+Une passe CPU par variante dans l’ordre A–G, lecture, sélection, rendu et compteurs du fold inclus.
+A supporte le premier chargement du parseur. La taille est le maximum des états du digest
+sérialisés en JSON compact UTF-8. Les durées varient et restent hors du JSON reproductible.
 
-## Ce que cette page ne conclut pas
+| variante | CPU (ms) | pic (octets) |
+| --- | ---: | ---: |
+| A | 110,66 | 18 333 |
+| B | 44,49 | 2 626 |
+| C | 44,90 | 18 333 |
+| D | 41,76 | 18 333 |
+| E | 43,70 | 18 333 |
+| F | 42,33 | 2 626 |
+| G | 46,85 | 18 333 |
 
-- **Elle ne conclut pas qu'une variante vaut mieux qu'une autre.** Sur cinq cycles déclarés, B et F
-  retiennent 525 caractères d'extraits contre 16 411 et rendent un prompt de 30 865 caractères contre
-  31 179 ; elle ne dit pas si c'est mieux, seulement ce que c'est. La décision est #131.
-- **Elle ne conclut rien sur du code réel.** Aucune ligne de cette page ne vient d'un dépôt d'agent.
-- **Elle ne conclut pas que la récurrence est un bon signal.** ADR-0003 l'a écartée comme règle
-  produit ; le seul chiffre publié ici est ce que F ajoute à G, mesure qu'une décision ultérieure
-  aurait à contrer, pas une recommandation.
-- **Elle ne conclut pas que le garde suffit.** Il vérifie ce que la rétention écartée ne peut plus
-  citer et ce qu'aucune variante ne résout au-delà du matériel complet ; il ne dit rien de la
-  qualité des preuves, et une preuve valide n'est pas une preuve utile.
-- **Elle ne conclut pas que H économise.** 687 caractères de commentaires et 1 886 d'indentation sur
-  31 179 : aucun contenu, et aucun effet mesuré sur ce que le proposeur produirait.
-- **Elle ne conclut pas sur I**, qui reste bloquée par un contrat manquant.
+**Garder A.** Le seul gain de B et F répète une déclaration déjà visible et aucune admission
+ne permet d’en établir la valeur. Privilégier les traces attestées de la référence inchangée
+#160 sur les 277 tâches TE, harnais historique #154/#136 sans plugin, une conversation par tâche,
+cadence 5. Toute collecte distincte exige un périmètre et un accord budgétaire propres.
+Aucun nombre de ticks, relance ni prélèvement sur le budget #120 n’est prévu. Le choix reste humain.
