@@ -13,6 +13,20 @@ from .. import ledger, pricing
 
 FALLBACK_WEIGHTS = dict(input=1.0, cache_read=0.10, cache_write=1.25, output=6.0)
 
+# The ledger's row for a delivered card, and the key a record written before the rename carries
+# it under: a former name is READ here and never rewritten, converted or migrated (spec #189).
+# Kept as data, not as an import, so a session with Code Memory off loads none of its package.
+RECORD_KEYS = ("code_memory", "knowledge")     # "knowledge": deprecated alias, read only
+
+
+def record_row(record):
+    """The delivery row of one ledger record, whichever of its keys it was written under."""
+    for key in RECORD_KEYS:
+        row = record.get(key)
+        if isinstance(row, dict):
+            return row
+    return None
+
 
 def effective(usage):
     """(effective_tokens, priced_by) for a usage breakdown; (None, "no_usage") without one."""
@@ -53,9 +67,8 @@ def summarize(records):
     # imported sessions that folded a Code Memory apart from the plugin's own.
     delivered = set()
     for r in sessions:
-        code_memory = r.get("code_memory")
-        cards = code_memory.get("injected_cards") if isinstance(code_memory, dict) else None
-        delivered.update(cards or ())
+        row = record_row(r)
+        delivered.update((row or {}).get("injected_cards") or ())
     return {
         "sessions": len(sessions),
         "imported_sessions": len(imported),
@@ -71,8 +84,7 @@ def summarize(records):
         "turns": sum(int(r.get("turns") or 0) for r in sessions),
         "injected_sessions": sum(1 for r in sessions if r.get("injected_chars")),
         "code_memory_cards": len(delivered),
-        "code_memory_imported_sessions": sum(1 for r in imported
-                                           if isinstance(r.get("code_memory"), dict)),
+        "code_memory_imported_sessions": sum(1 for r in imported if record_row(r) is not None),
     }
 
 

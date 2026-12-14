@@ -46,6 +46,8 @@ import json
 import os
 import sys
 
+from te_bench import former
+
 from . import documents
 
 __all__ = [
@@ -272,7 +274,7 @@ def _code_memory_rows(streams):
     """The stream rows that carry a Code Memory ledger, and that ledger's task shares."""
     shares = []
     for event in streams:
-        code_memory = event.get("code_memory")
+        code_memory = former.field(event, "code_memory")
         if not isinstance(code_memory, dict):
             continue
         ledger = code_memory.get("ledger") or {}
@@ -371,8 +373,8 @@ def saturation(streams):
     # for: it is what is left at the end, not what was dropped and still valid mid-cycle.
     stock = not_measured(no_cycles, "a stream row carrying code_memory.facts")
     if streams:
-        facts = [event["code_memory"] for event in streams
-                 if isinstance(event.get("code_memory"), dict)]
+        facts = [former.field(event, "code_memory") for event in streams
+                 if isinstance(former.field(event, "code_memory"), dict)]
         if facts:
             last = facts[-1]
             injectable = last.get("injectable")

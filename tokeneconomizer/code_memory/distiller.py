@@ -14,7 +14,7 @@ from collections import Counter
 
 from ..microskills.distiller import MAX_CANDS, Distiller, Fact
 from .digest import Digest, session_unit
-from .paths import stock_path
+from .paths import read_path, stock_path
 from .proof import verify_proof
 
 
@@ -245,6 +245,13 @@ class CodeMemoryDistiller(Distiller):
         repository Code Memory never learned in creates nothing, and `save` makes the directory
         its write needs."""
         return stock_path(root, repo)
+
+    @classmethod
+    def _read_path(cls, root, repo):
+        """The file a load opens: this stage's own, or the stock an install that predates the
+        rename filed under the former directory (see `paths.read_path`). Read only -- `save`
+        writes the current file, and the former one keeps every byte it had."""
+        return read_path(root, repo)
 
     def save(self, root):
         """Write the state, creating the directory that holds it: the only writer of this

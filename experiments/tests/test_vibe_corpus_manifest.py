@@ -198,6 +198,67 @@ def test_the_document_carries_the_envelope_the_two_cost_bases_and_the_ledger(tre
         b'{"extractors": [], "facts": []}').hexdigest()
 
 
+def test_a_tree_written_before_the_rename_reads_as_the_same_measurement(tree, former_tree):
+    """Spec #189: a results tree recorded before the rename is READ, never reported as absent.
+
+    The December 6 campaign -- and every results tree the published qualification archives
+    address -- carries `knowledge_config`, `knowledge_channel_installed`, `knowledge` for the
+    stream's ledger block and a `knowledge_state/` stock. A reader that knows only the current
+    spelling answers `code_memory_config: null`, a delivery counter of zero and an EMPTY ledger,
+    which a reader cannot tell from "this arm delivered nothing". Both trees here hold the same
+    five lines, so the same document has to come out of both.
+    """
+    current, former = run_doc(tree), run_doc(former_tree)
+    delivered = {cell["arm"]: cell for cell in former["cells"]}["code-memory-only"]
+
+    # The four values that are null or zero when the former keys are not read.
+    assert delivered["code_memory_config"]["propose_every"] == 1
+    assert delivered["delivery"]["after_tool_calls"] == 3
+    assert delivered["delivery"]["channel_installed"] == 3
+    assert delivered["ledger"]["per_task_totals"] == {
+        "proposals": 0, "admitted": 0, "refusals": {}, "cards": 0, "injected_tokens": 0,
+        "proposer_tokens": 0.0}
+    # The other reads of the same block and of the attested row: the series, and the stock.
+    assert delivered["series"] == "calculator--c71ee411"
+    assert delivered["state"]["sha256"] == next(
+        cell["state"]["sha256"] for cell in current["cells"] if cell["state"])
+
+    # The attachment taxonomy reads `knowledge_attempts`: unattested, released and absent have
+    # to come back as themselves, not as three identical "no attestation" lines.
+    assert [(line["arm"], line["instance"], [a["reason"] for a in line["attempts"]])
+            for line in former["lines"]] == [
+        (line["arm"], line["instance"], [a["reason"] for a in line["attempts"]])
+        for line in current["lines"]]
+
+    # Every interpreted figure is the one the tree written in the current spelling produces.
+    # The stream's own `sha256` is NOT: it digests the bytes the tree recorded, and a recorded
+    # line spells its block the way the recording did -- six bytes shorter here.
+    written_now = {cell["arm"]: cell for cell in current["cells"]}["code-memory-only"]
+    for field in ("series", "code_memory_config", "delivery", "ledger"):
+        assert delivered[field] == written_now[field], field
+
+
+def test_a_row_carrying_both_spellings_is_read_as_the_current_one_says(former_tree):
+    """A document that names both must not have the old spelling overwrite the new measurement.
+
+    That is what the precedence is for: a row that says `code_memory_config: {...}` measured what
+    it says, and a reader that preferred `knowledge_config` beside it would publish a value the
+    writer had already replaced. The two spellings here hold deliberately different figures, so a
+    reader that gets the order wrong answers 1 instead of 9.
+    """
+    row_path = next(path for path in sorted(former_tree.rglob("row.json"))
+                    if "code-memory-only" in str(path))
+    row = json.loads(row_path.read_text(encoding="utf-8"))
+    assert row["knowledge_config"]["propose_every"] == 1
+    row["code_memory_config"] = {"enabled": False, "max_cards": 9, "max_tokens": 9,
+                                 "propose_every": 9}
+    row_path.write_text(json.dumps(row), encoding="utf-8")
+
+    cell = {cell["arm"]: cell for cell in run_doc(former_tree)["cells"]}["code-memory-only"]
+    assert cell["code_memory_config"]["propose_every"] == 9, (
+        "the current spelling lost to the former one beside it")
+
+
 def test_two_runs_of_the_same_tree_render_identical_bytes(tree, tmp_path):
     """The acceptance check: the committed manifest is a regeneration, byte for byte."""
     first = tmp_path / "a" / "manifest.json"

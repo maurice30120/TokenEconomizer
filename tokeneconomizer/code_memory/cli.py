@@ -18,14 +18,16 @@ import json
 import os
 
 from ..microskills.lifecycle import NO_RECORD
-from .paths import stock_path
+from .paths import read_path
 from .proof import available_languages
 from .stage import CodeMemory, proofs_of
 
 
 def state_file(key, mechanism_dir):
-    """Where Code Memory keeps the stock of the repository `key` names (see `paths.stock_path`)."""
-    return stock_path(mechanism_dir, key)
+    """The stock file an inspection opens for the repository `key` names: this install's own,
+    or -- while no save has happened since the rename -- the one an earlier install left under
+    the former name (see `paths.read_path`). Read only: an inspection creates nothing."""
+    return read_path(mechanism_dir, key)
 
 
 def state_summary(key, mechanism_dir):
