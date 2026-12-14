@@ -4,7 +4,7 @@
   "spec": 138,
   "fixture": {
     "path": "experiments/tests/fixtures/symbolic-variants-sessions.json",
-    "sha256": "4b0d8819040beaefd10c40c44e93c122e42fd940d81b5a62b6bf4f467075ec04",
+    "sha256": "a32ca5228d39ef58ea5a3e5038d9bc456ffb08d3a760f1172a9701ef2b3a197f",
     "sessions": 15,
     "hosts": [
       "claude",
@@ -14,12 +14,12 @@
     ]
   },
   "code": {
-    "tokeneconomizer/knowledge/digest.py": "95a9d9cfe35b00fd796c58101eb49e4ebbbab6667b4bec1e37f563b12b0ae18b",
-    "tokeneconomizer/knowledge/distiller.py": "8299e3e39dc41cebac0c1b4b78b5d8f866aab1ae084cb5cf3ffd684c0c6783a5",
-    "tokeneconomizer/knowledge/observation.py": "e95d02d83ba56b247699984752e4ca3645e7ecb9d58d8b56012b36620f0ce971",
-    "tokeneconomizer/knowledge/proof.py": "972a6c36467c8e021272e0dae3517a446e211792186c13b27e18c86c0ec4c505",
-    "experiments/knowledge_variants.py": "151115cd018dd8dd394897aefabf304ad422516a8ae105106ca05ffd8fe0cec6",
-    "tokeneconomizer/knowledge/fold.py": "545f77147ec2c34c741a14fee0c8f02a669a79114a905486d8370c7d26a6ae8e"
+    "tokeneconomizer/code_memory/digest.py": "ce790cc81d1e4d6a426afebff58b6ef66e7988fcfd46c504bb168759e64e7a1d",
+    "tokeneconomizer/code_memory/distiller.py": "607841b00c557753b810823d0b4e293cb2727c00ee5c4cca403b9108bf7ccb0d",
+    "tokeneconomizer/code_memory/observation.py": "6199b6c17acb500db2646f999e9dfddb989c4881af07beb53e593b9f3483d6a8",
+    "tokeneconomizer/code_memory/proof.py": "453f8d75f03bebcb1192c9c2f7cc8ba17df4d817ca7971ddeee4678104164517",
+    "experiments/code_memory_variants.py": "9f7c5c288f0cb65a5fe19a44ba66d070053a0d82b23daa5e9ca61c368aa0d8dd",
+    "tokeneconomizer/code_memory/fold.py": "a301f08f27e779c721ef34f04eab1e1d988b513e76168a35ffc9bff056509aea"
   },
   "sessions": [
     {
@@ -28,8 +28,8 @@
       "id": "complete-reads.claude",
       "synthetic": false,
       "measurement": {
-        "prompt_chars": 6075,
-        "prompt_tokens": 1519,
+        "prompt_chars": 6093,
+        "prompt_tokens": 1524,
         "code_chars": 501,
         "comment_chars": 0,
         "ref_chars": 136,
@@ -160,8 +160,8 @@
       "id": "complete-reads.pi",
       "synthetic": false,
       "measurement": {
-        "prompt_chars": 6019,
-        "prompt_tokens": 1505,
+        "prompt_chars": 6037,
+        "prompt_tokens": 1510,
         "code_chars": 501,
         "comment_chars": 0,
         "ref_chars": 120,
@@ -292,8 +292,8 @@
       "id": "complete-reads.copilot",
       "synthetic": false,
       "measurement": {
-        "prompt_chars": 6089,
-        "prompt_tokens": 1523,
+        "prompt_chars": 6107,
+        "prompt_tokens": 1527,
         "code_chars": 501,
         "comment_chars": 0,
         "ref_chars": 140,
@@ -424,8 +424,8 @@
       "id": "complete-reads.vibe",
       "synthetic": false,
       "measurement": {
-        "prompt_chars": 6047,
-        "prompt_tokens": 1512,
+        "prompt_chars": 6065,
+        "prompt_tokens": 1517,
         "code_chars": 501,
         "comment_chars": 0,
         "ref_chars": 128,
@@ -556,8 +556,8 @@
       "id": "windowed-read.pi",
       "synthetic": false,
       "measurement": {
-        "prompt_chars": 4845,
-        "prompt_tokens": 1212,
+        "prompt_chars": 4863,
+        "prompt_tokens": 1216,
         "code_chars": 134,
         "comment_chars": 0,
         "ref_chars": 30,
@@ -622,8 +622,8 @@
       "id": "windowed-read.vibe",
       "synthetic": false,
       "measurement": {
-        "prompt_chars": 4855,
-        "prompt_tokens": 1214,
+        "prompt_chars": 4873,
+        "prompt_tokens": 1219,
         "code_chars": 134,
         "comment_chars": 0,
         "ref_chars": 32,
@@ -688,8 +688,8 @@
       "id": "printed-whole.claude",
       "synthetic": false,
       "measurement": {
-        "prompt_chars": 4419,
-        "prompt_tokens": 1105,
+        "prompt_chars": 4439,
+        "prompt_tokens": 1110,
         "code_chars": 0,
         "comment_chars": 0,
         "ref_chars": 0,
@@ -741,8 +741,8 @@
       "id": "printed-whole.pi",
       "synthetic": false,
       "measurement": {
-        "prompt_chars": 4411,
-        "prompt_tokens": 1103,
+        "prompt_chars": 4431,
+        "prompt_tokens": 1108,
         "code_chars": 0,
         "comment_chars": 0,
         "ref_chars": 0,
@@ -794,8 +794,8 @@
       "id": "printed-whole.copilot",
       "synthetic": false,
       "measurement": {
-        "prompt_chars": 4421,
-        "prompt_tokens": 1106,
+        "prompt_chars": 4441,
+        "prompt_tokens": 1111,
         "code_chars": 0,
         "comment_chars": 0,
         "ref_chars": 0,
@@ -847,8 +847,8 @@
       "id": "printed-whole.vibe",
       "synthetic": false,
       "measurement": {
-        "prompt_chars": 4825,
-        "prompt_tokens": 1207,
+        "prompt_chars": 4845,
+        "prompt_tokens": 1212,
         "code_chars": 103,
         "comment_chars": 0,
         "ref_chars": 31,
@@ -918,8 +918,8 @@
       "id": "printed-pieces.vibe",
       "synthetic": false,
       "measurement": {
-        "prompt_chars": 4811,
-        "prompt_tokens": 1203,
+        "prompt_chars": 4829,
+        "prompt_tokens": 1208,
         "code_chars": 103,
         "comment_chars": 0,
         "ref_chars": 32,
@@ -989,8 +989,8 @@
       "id": "printed-gap.vibe",
       "synthetic": false,
       "measurement": {
-        "prompt_chars": 4388,
-        "prompt_tokens": 1097,
+        "prompt_chars": 4406,
+        "prompt_tokens": 1102,
         "code_chars": 0,
         "comment_chars": 0,
         "ref_chars": 0,
@@ -1045,8 +1045,8 @@
       "id": "printed-truncated.vibe",
       "synthetic": false,
       "measurement": {
-        "prompt_chars": 4407,
-        "prompt_tokens": 1102,
+        "prompt_chars": 4425,
+        "prompt_tokens": 1107,
         "code_chars": 0,
         "comment_chars": 0,
         "ref_chars": 0,
@@ -1101,8 +1101,8 @@
       "id": "printed-unparsed.vibe",
       "synthetic": false,
       "measurement": {
-        "prompt_chars": 4397,
-        "prompt_tokens": 1100,
+        "prompt_chars": 4415,
+        "prompt_tokens": 1104,
         "code_chars": 0,
         "comment_chars": 0,
         "ref_chars": 0,
@@ -1157,8 +1157,8 @@
       "id": "printed-language.vibe",
       "synthetic": false,
       "measurement": {
-        "prompt_chars": 4383,
-        "prompt_tokens": 1096,
+        "prompt_chars": 4401,
+        "prompt_tokens": 1101,
         "code_chars": 0,
         "comment_chars": 0,
         "ref_chars": 0,
@@ -1213,8 +1213,8 @@
       "id": "printed-outside.vibe",
       "synthetic": false,
       "measurement": {
-        "prompt_chars": 4395,
-        "prompt_tokens": 1099,
+        "prompt_chars": 4413,
+        "prompt_tokens": 1104,
         "code_chars": 0,
         "comment_chars": 0,
         "ref_chars": 0,
@@ -1269,8 +1269,8 @@
       "id": "printed-ambiguous.vibe",
       "synthetic": false,
       "measurement": {
-        "prompt_chars": 4409,
-        "prompt_tokens": 1103,
+        "prompt_chars": 4427,
+        "prompt_tokens": 1107,
         "code_chars": 0,
         "comment_chars": 0,
         "ref_chars": 0,
@@ -1325,8 +1325,8 @@
       "id": "written-only.vibe",
       "synthetic": false,
       "measurement": {
-        "prompt_chars": 4372,
-        "prompt_tokens": 1093,
+        "prompt_chars": 4390,
+        "prompt_tokens": 1098,
         "code_chars": 0,
         "comment_chars": 0,
         "ref_chars": 0,
@@ -1373,8 +1373,8 @@
       "id": "written-echo-synthetic.vibe",
       "synthetic": true,
       "measurement": {
-        "prompt_chars": 4421,
-        "prompt_tokens": 1106,
+        "prompt_chars": 4439,
+        "prompt_tokens": 1110,
         "code_chars": 0,
         "comment_chars": 0,
         "ref_chars": 0,
@@ -1421,8 +1421,8 @@
       "id": "written-echo-textonly-synthetic.vibe",
       "synthetic": true,
       "measurement": {
-        "prompt_chars": 4856,
-        "prompt_tokens": 1214,
+        "prompt_chars": 4874,
+        "prompt_tokens": 1219,
         "code_chars": 40,
         "comment_chars": 0,
         "ref_chars": 54,
@@ -1487,8 +1487,8 @@
       "id": "broken-read.claude",
       "synthetic": false,
       "measurement": {
-        "prompt_chars": 4644,
-        "prompt_tokens": 1161,
+        "prompt_chars": 4662,
+        "prompt_tokens": 1166,
         "code_chars": 0,
         "comment_chars": 0,
         "ref_chars": 31,
@@ -1552,8 +1552,8 @@
       "id": "second-file.claude",
       "synthetic": false,
       "measurement": {
-        "prompt_chars": 4884,
-        "prompt_tokens": 1221,
+        "prompt_chars": 4902,
+        "prompt_tokens": 1226,
         "code_chars": 188,
         "comment_chars": 0,
         "ref_chars": 32,
@@ -1914,8 +1914,8 @@
   ],
   "rails": [
     {
-      "rail": "knowledge-disabled",
-      "surface": "fold.fold_knowledge",
+      "rail": "code-memory-disabled",
+      "surface": "fold.fold_code_memory",
       "verdict": "pass",
       "observed": {
         "row": null,
@@ -1923,8 +1923,8 @@
       }
     },
     {
-      "rail": "knowledge-host-unreadable",
-      "surface": "fold.fold_knowledge",
+      "rail": "code-memory-host-unreadable",
+      "surface": "fold.fold_code_memory",
       "verdict": "pass",
       "observed": {
         "row": null,
@@ -1933,14 +1933,14 @@
     },
     {
       "rail": "microskills-allowance",
-      "surface": "stage.Knowledge.selection",
+      "surface": "stage.CodeMemory.selection",
       "verdict": "pass",
       "observed": {
         "admitted": true,
         "reason": "admitted",
         "uncapped": {
           "cards": 1,
-          "tokens": 45
+          "tokens": 46
         },
         "allowance_30": {
           "cards": 0,
@@ -1948,7 +1948,7 @@
         },
         "allowance_150": {
           "cards": 1,
-          "tokens": 45
+          "tokens": 46
         }
       }
     },
@@ -1957,8 +1957,8 @@
       "surface": "distiller._proposal_prompt",
       "verdict": "pass",
       "observed": {
-        "chars": 6075,
-        "measured": 6075,
+        "chars": 6093,
+        "measured": 6093,
         "same_text": true,
         "one_call_not_two": "the one builder the shared tick sends"
       }
@@ -2020,12 +2020,12 @@
       "why": "the only attested corpus in this checkout is one Vibe replay, so no A/B/C figure over attested sessions is published: the clips it names are out of git, and #130 measures the same absence"
     },
     "cli": {
-      "command": "python3 experiments/knowledge_variants.py SESSION",
+      "command": "python3 experiments/code_memory_variants.py SESSION",
       "exit": 0,
       "lines": [
-        "This session, as Knowledge sends it -- <session>/transcript.jsonl (host claude, root <repo>):",
+        "This session, as Code Memory sends it -- <session>/transcript.jsonl (host claude, root <repo>):",
         "One representation: a declaration is the unit of evidence, and the recovery lane always runs. No model call, and no state read or written.",
-        "  C  prompt=6075c/1519t code=501c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=19l/603c/4i",
+        "  C  prompt=6093c/1524t code=501c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=19l/603c/4i",
         "",
         "What the catalogue no longer shows, per file (the context outside every declaration):",
         "  service.py: 3 line(s), 83 character(s), 2 import(s)",
@@ -2036,7 +2036,7 @@
         "The recovery lane attempted nothing in this session."
       ],
       "rows": [
-        "  C  prompt=6075c/1519t code=501c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=19l/603c/4i"
+        "  C  prompt=6093c/1524t code=501c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=19l/603c/4i"
       ],
       "refusals": []
     }
@@ -2077,7 +2077,7 @@
       "claude": {
         "sessions": 4,
         "reads": 6,
-        "prompt_chars": 20022,
+        "prompt_chars": 20096,
         "lost_lines": 22,
         "lost_chars": 711,
         "lost_imports": 5
@@ -2085,7 +2085,7 @@
       "pi": {
         "sessions": 3,
         "reads": 5,
-        "prompt_chars": 15275,
+        "prompt_chars": 15331,
         "lost_lines": 19,
         "lost_chars": 603,
         "lost_imports": 4
@@ -2093,7 +2093,7 @@
       "copilot": {
         "sessions": 2,
         "reads": 4,
-        "prompt_chars": 10510,
+        "prompt_chars": 10548,
         "lost_lines": 19,
         "lost_chars": 603,
         "lost_imports": 4
@@ -2101,7 +2101,7 @@
       "vibe": {
         "sessions": 13,
         "reads": 8,
-        "prompt_chars": 60566,
+        "prompt_chars": 60802,
         "lost_lines": 19,
         "lost_chars": 603,
         "lost_imports": 4
@@ -2134,8 +2134,8 @@
       "ambiguous-declaration": 1
     },
     "rails": {
-      "knowledge-disabled": "pass",
-      "knowledge-host-unreadable": "pass",
+      "code-memory-disabled": "pass",
+      "code-memory-host-unreadable": "pass",
       "microskills-allowance": "pass",
       "shared-proposer-prompt": "pass",
       "provenance-and-delivery": "pass",

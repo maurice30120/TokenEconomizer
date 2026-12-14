@@ -76,7 +76,7 @@ collection it gains is real but confined to one host.
 
 ## Measured: the symbols-only pipeline of one corpus
 
-Replayed from `experiments/tests/fixtures/symbolic-variants-sessions.json` (sha256 `4b0d8819040b`), 15 declared sessions over claude, copilot, pi, vibe. No model call, no network, no clock: `python3 experiments/scripts/replay_symbolic_variants.py --publish docs/benchmark/symbolic-variants-188` regenerates this section byte for byte.
+Replayed from `experiments/tests/fixtures/symbolic-variants-sessions.json` (sha256 `a32ca5228d39`), 15 declared sessions over claude, copilot, pi, vibe. No model call, no network, no clock: `python3 experiments/scripts/replay_symbolic_variants.py --publish docs/benchmark/symbolic-variants-188` regenerates this section byte for byte.
 
 One representation, published under `C` -- the name this page's earlier tables used for the representation that survived. `A` (the native file pipeline) and `B` (symbols only, no recovery lane) no longer exist as paths, so nothing here compares them: the columns `presentation` and `collection` of the pre-switch tables were differences between representations and are gone with them.
 
@@ -84,28 +84,28 @@ One representation, published under `C` -- the name this page's earlier tables u
 
 | session | host | prompt (chars / tokens) | code chars | comment chars | ref chars | out of symbol (l / c / i) | reads | entries |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| complete-reads | claude | 6075 / 1519 | 501 | 0 | 136 | 19 / 603 / 4 | 4 / 4 | 4 |
-| complete-reads | pi | 6019 / 1505 | 501 | 0 | 120 | 19 / 603 / 4 | 4 / 4 | 4 |
-| complete-reads | copilot | 6089 / 1523 | 501 | 0 | 140 | 19 / 603 / 4 | 4 / 4 | 4 |
-| complete-reads | vibe | 6047 / 1512 | 501 | 0 | 128 | 19 / 603 / 4 | 4 / 4 | 4 |
-| windowed-read | pi | 4845 / 1212 | 134 | 0 | 30 | 0 / 0 / 0 | 1 / 1 | 1 |
-| windowed-read | vibe | 4855 / 1214 | 134 | 0 | 32 | 0 / 0 / 0 | 1 / 1 | 1 |
-| printed-whole | claude | 4419 / 1105 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-whole | pi | 4411 / 1103 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-whole | copilot | 4421 / 1106 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-whole | vibe | 4825 / 1207 | 103 | 0 | 31 | 0 / 0 / 0 | 1 / 1 | 1 |
-| printed-pieces | vibe | 4811 / 1203 | 103 | 0 | 32 | 0 / 0 / 0 | 1 / 1 | 1 |
-| printed-gap | vibe | 4388 / 1097 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-truncated | vibe | 4407 / 1102 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-unparsed | vibe | 4397 / 1100 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-language | vibe | 4383 / 1096 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-outside | vibe | 4395 / 1099 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-ambiguous | vibe | 4409 / 1103 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| written-only | vibe | 4372 / 1093 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| written-echo-synthetic | vibe | 4421 / 1106 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| written-echo-textonly-synthetic | vibe | 4856 / 1214 | 40 | 0 | 54 | 0 / 0 / 0 | 1 / 1 | 1 |
-| broken-read | claude | 4644 / 1161 | 0 | 0 | 31 | 2 / 81 / 0 | 1 / 1 | 1 |
-| second-file | claude | 4884 / 1221 | 188 | 0 | 32 | 1 / 27 / 1 | 1 / 1 | 1 |
+| complete-reads | claude | 6093 / 1524 | 501 | 0 | 136 | 19 / 603 / 4 | 4 / 4 | 4 |
+| complete-reads | pi | 6037 / 1510 | 501 | 0 | 120 | 19 / 603 / 4 | 4 / 4 | 4 |
+| complete-reads | copilot | 6107 / 1527 | 501 | 0 | 140 | 19 / 603 / 4 | 4 / 4 | 4 |
+| complete-reads | vibe | 6065 / 1517 | 501 | 0 | 128 | 19 / 603 / 4 | 4 / 4 | 4 |
+| windowed-read | pi | 4863 / 1216 | 134 | 0 | 30 | 0 / 0 / 0 | 1 / 1 | 1 |
+| windowed-read | vibe | 4873 / 1219 | 134 | 0 | 32 | 0 / 0 / 0 | 1 / 1 | 1 |
+| printed-whole | claude | 4439 / 1110 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-whole | pi | 4431 / 1108 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-whole | copilot | 4441 / 1111 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-whole | vibe | 4845 / 1212 | 103 | 0 | 31 | 0 / 0 / 0 | 1 / 1 | 1 |
+| printed-pieces | vibe | 4829 / 1208 | 103 | 0 | 32 | 0 / 0 / 0 | 1 / 1 | 1 |
+| printed-gap | vibe | 4406 / 1102 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-truncated | vibe | 4425 / 1107 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-unparsed | vibe | 4415 / 1104 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-language | vibe | 4401 / 1101 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-outside | vibe | 4413 / 1104 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-ambiguous | vibe | 4427 / 1107 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| written-only | vibe | 4390 / 1098 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| written-echo-synthetic | vibe | 4439 / 1110 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| written-echo-textonly-synthetic | vibe | 4874 / 1219 | 40 | 0 | 54 | 0 / 0 / 0 | 1 / 1 | 1 |
+| broken-read | claude | 4662 / 1166 | 0 | 0 | 31 | 2 / 81 / 0 | 1 / 1 | 1 |
+| second-file | claude | 4902 / 1226 | 188 | 0 | 32 | 1 / 27 / 1 | 1 / 1 | 1 |
 
 `out of symbol` is the code the session read that stands outside every declaration: imports, module-level initialisation, route and configuration tables. The file view this pipeline replaced carried all of it; a claim about any of it can no longer be cited from the entry, only from a declaration the file holds. `reads` is the session's reads over the refs the catalogue shows -- a session that read nothing shows `—`, never a zero.
 
@@ -149,7 +149,7 @@ A symbol is *covered* when the fixture says the session showed that declaration 
 | `unparsed-file` | 1 |
 | `unsupported-language` | 1 |
 
-The reason strings are the lane's own. A refusal is not a silent drop: a session whose code was presented and refused keeps its named reason in the fold row's `knowledge.recovered` record. The lane runs on every fold; it is Vibe's alone as a per-host limit (`observation._recovered`), which is why the other three hosts refuse nothing and collect nothing.
+The reason strings are the lane's own. A refusal is not a silent drop: a session whose code was presented and refused keeps its named reason in the fold row's `code_memory.recovered` record. The lane runs on every fold; it is Vibe's alone as a per-host limit (`observation._recovered`), which is why the other three hosts refuse nothing and collect nothing.
 
 ### Admissions, with a fake proposer
 
@@ -178,9 +178,9 @@ The candidate is written here and not by a model: these figures say what the ENG
 
 | rail | surface | verdict |
 | --- | --- | --- |
-| knowledge-disabled | `fold.fold_knowledge` | pass |
-| knowledge-host-unreadable | `fold.fold_knowledge` | pass |
-| microskills-allowance | `stage.Knowledge.selection` | pass |
+| code-memory-disabled | `fold.fold_code_memory` | pass |
+| code-memory-host-unreadable | `fold.fold_code_memory` | pass |
+| microskills-allowance | `stage.CodeMemory.selection` | pass |
 | shared-proposer-prompt | `distiller._proposal_prompt` | pass |
 | provenance-and-delivery | `stage.contract_valid` | pass |
 | shell-writes-178 | `observation._vibe_recovered` | pass |
@@ -196,12 +196,12 @@ The candidate is written here and not by a model: these figures say what the ENG
 
 The attested corpus: `docs/benchmark/vibe-20261206/manifest.json` declares 4 cells, of which 0 streams are on disk (4 missing, 0 verified by hash). Hosts with an attested corpus: vibe; no attested corpus: claude, pi, copilot. No figure over attested sessions is published, and none is replaced by a zero.
 
-`python3 experiments/knowledge_variants.py SESSION` on one measured session exits 0 and prints 1 row:
+`python3 experiments/code_memory_variants.py SESSION` on one measured session exits 0 and prints 1 row:
 
 ```
-This session, as Knowledge sends it -- <session>/transcript.jsonl (host claude, root <repo>):
+This session, as Code Memory sends it -- <session>/transcript.jsonl (host claude, root <repo>):
 One representation: a declaration is the unit of evidence, and the recovery lane always runs. No model call, and no state read or written.
-  C  prompt=6075c/1519t code=501c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=19l/603c/4i
+  C  prompt=6093c/1524t code=501c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=19l/603c/4i
 
 What the catalogue no longer shows, per file (the context outside every declaration):
   service.py: 3 line(s), 83 character(s), 2 import(s)
