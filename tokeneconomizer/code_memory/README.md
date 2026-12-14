@@ -270,6 +270,11 @@ a host tool with its own name for reading, or the file-reading tools themselves 
 on a host verified to put that context after the tool's result (`tool_context`: Claude Code,
 Copilot, Pi). A host not verified gets nothing.
 
+Structured paths and explicit paths in a command resolve against the call's working
+directory inside the workspace. For example, `./base.py` in `db` can name
+`db/base.py` only. An unqualified filename in free text remains a weak signal.
+The matcher does not execute shell expansions or follow a preceding `cd`.
+
 What a mention makes eligible follows what it names. A file named by its path or its bare name
 makes every entry covering that file eligible, including the entries about its symbols. A symbol
 named as a whole identifier makes only the entries covering that symbol eligible. A dot between

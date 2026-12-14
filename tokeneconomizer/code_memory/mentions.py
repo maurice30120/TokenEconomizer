@@ -44,28 +44,49 @@ def named_files(host, p, signals=(), cwd="", root=""):
             isinstance(response, dict) and (response.get("isError") or response.get("is_error"))):
         return []
 
-    def outside(path):
+    def resolve(path):
         try:
             if os.name != "nt" and ntpath.splitdrive(path)[0]:
-                return True
+                return None
             workspace = os.path.realpath(root)
-            full = os.path.realpath(os.path.join(cwd, path))
-            return os.path.commonpath((workspace, full)) != workspace
+            full = os.path.realpath(os.path.join(cwd or workspace, path))
+            if os.path.commonpath((workspace, full)) == workspace:
+                return os.path.normcase(full)
         except (ValueError, OSError):
-            return True
+            return None
 
-    path = args.get("file_path") or args.get("path")
-    if isinstance(path, str) and path and outside(path):
-        return []
-    text = " ".join(str(v) for v in args.values() if isinstance(v, str)).replace("\\", "/")
-    # Mask only clear paths, so a separate workspace signal in the same call remains
-    # eligible. Dynamic shell expressions, expansions and changed directories are unknown.
-    text = _EXPLICIT_PATH_RE.sub(
-        lambda m: " " if outside(next(g for g in m.groups() if g is not None)) else m.group(),
-        text)
+    # Keep the original spelling for ranking, but never let a path donate its
+    # basename (or a suffix) to a different file. Free text can still name it.
+    paths = {}
+
+    def extract(match):
+        path = next(g for g in match.groups() if g is not None)
+        target = resolve(path)
+        if target:
+            paths.setdefault(target, []).append(path)
+        return " "
+
+    free = []
+    for key, value in args.items():
+        if not isinstance(value, str) or not value:
+            continue
+        value = value.replace("\\", "/")
+        if key in ("path", "file_path"):
+            target = resolve(value)
+            if not target:
+                return []
+            paths.setdefault(target, []).append(value)
+        else:
+            free.append(_EXPLICIT_PATH_RE.sub(extract, value))
+    text = " ".join(free)
     named = {}
     for signal, file, kind in signals:
-        strength = match_strength(text, signal, kind)
+        candidate = text
+        if paths:
+            target = os.path.normcase(os.path.realpath(os.path.join(root, file)))
+            if target in paths:
+                candidate = " ".join([text, *paths[target]])
+        strength = match_strength(candidate, signal, kind)
         if strength and strength > named.get((signal, file, kind), 0):
             named[(signal, file, kind)] = strength
     return sorted(((signal, file, strength, kind)

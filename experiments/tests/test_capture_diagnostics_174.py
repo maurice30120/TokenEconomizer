@@ -351,6 +351,23 @@ def _called(tmp_path, calls, stage=None, prompt="what does beta do?"):
     return stage, srow, blocks
 
 
+def test_delivery_uses_reported_subdirectory_inside_attested_tree(tmp_path, monkeypatch):
+    tree = _tree(tmp_path)
+    child = tree / "db"
+    child.mkdir()
+    stage = CodeMemoryStage(ARMS["code-memory-only"].cfg().code_memory, "django/django",
+                            str(tmp_path / "cell"), fresh=True, runner=None, agent="vibe")
+    hook = stage.run_kwargs({"instance_id": "django__django-7530"})["code_memory_after_tool"]
+    stage.attest_attempt(attempt_id="attempt-1", index=1, root=str(tree),
+                         transcript=str(tmp_path / "session"))
+    monkeypatch.setattr(stage.code_memory, "nameable",
+                        lambda: [("db/base.py", "db/base.py", "file")])
+    for cwd in (tree, child):
+        hook("bash", {"command": "cat ./base.py"}, "ok", workspace=str(cwd))
+    assert stage.row()["delivery"]["mentions"] == 1
+    assert stage.row()["delivery"]["silent"]["no-mention"] == 1
+
+
 def test_the_delivery_half_is_the_same_each_time_it_is_read_from_one_task(tmp_path):
     """The same rule as the capture half: `row()` is a read, so asking twice yields the same
     delivery record, a caller cannot move the stage's own record by mutating what it was handed,

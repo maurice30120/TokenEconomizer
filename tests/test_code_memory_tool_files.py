@@ -20,6 +20,24 @@ from tests.test_live_hooks import call, env, repo, store_for  # noqa: F401
 STORAGE = "codetour/src/store/storage.ts"
 
 
+@pytest.mark.parametrize("args,cwd,expected", [
+    ({"path": "/w/template/base.py"}, "/w", ["template/base.py"]),
+    ({"path": "./base.py"}, "/w/db", ["db/base.py"]),
+    ({"path": "base.py"}, "/w/template", ["template/base.py"]),
+    ({"command": "cat ./base.py"}, "/w/template", ["template/base.py"]),
+    ({"command": "cat ../db/base.py"}, "/w/template", ["db/base.py"]),
+    ({"command": "cat other/db/base.py"}, "/w", []),
+    ({"command": "cat 'db/base.py' template/base.py"}, "/w",
+     ["db/base.py", "template/base.py"]),
+])
+def test_explicit_mentions_resolve_from_call_directory(args, cwd, expected):
+    from tokeneconomizer.code_memory.mentions import named_files
+    from tokeneconomizer.plugin.hosts import Host
+    signals = [(p, p, "file") for p in ("db/base.py", "template/base.py")]
+    call = dict(tool_name="read" if "path" in args else "bash", tool_input=args)
+    assert [m[1] for m in named_files(Host(), call, signals, cwd, "/w")] == expected
+
+
 def _signals(rel=STORAGE):
     """Nameable signals for one covered file, as `Code Memory.nameable` gives them."""
     return [("moveCurrentCodeTourForward", rel, "symbol"), (rel, rel, "file")]

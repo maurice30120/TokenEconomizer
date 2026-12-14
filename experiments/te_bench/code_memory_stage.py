@@ -430,7 +430,7 @@ class CodeMemoryStage(Stage):
         self.code_memory.workspace = root
         call = HarnessCall(tool, args, output, ok)
         named = mentions.named_files(call, call.payload, self.code_memory.nameable(),
-                                     cwd=root, root=root)
+                                     cwd=_real(workspace) or root, root=root)
         # What this call brought, counted where it is decided (issue #174): a call that named
         # nothing, one the allowance had nothing left for and one nothing injectable covered are
         # three different silences, and the delivery half keeps them apart.
