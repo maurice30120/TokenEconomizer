@@ -22,10 +22,10 @@ WORKLOAD = "read-the-alpha-module"
 REMOTE = "https://example.invalid/te/native-series.git"
 PROMPT = "Read pkg/alpha.py and tell me what it holds"
 
-# The plugin's own words for each kind of request (`knowledge/distiller.py`,
+# The plugin's own words for each kind of request (`code_memory/distiller.py`,
 # `microskills/distiller.py`), and the header the delivery block opens with.
-PROPOSER_MARK = "Mine repository-specific Knowledge"
-BLOCK_HEAD = "# Knowledge from earlier sessions"
+PROPOSER_MARK = "Mine repository-specific Code Memory"
+BLOCK_HEAD = "# Code Memory from earlier sessions"
 # Part of the claim the scripted proposer makes, and nothing else in the run says it.
 CLAIM_MARK = "ALPHA_LINE as the module constant"
 
@@ -48,7 +48,7 @@ BETA = ('"""Beta: reports what alpha holds, without copying it."""\n'
 def _launch(root, **kwargs):
     from te_harness.docker_native import Series
 
-    options = dict(workload=WORKLOAD, agent="vibe", model="fake", arm="knowledge-only",
+    options = dict(workload=WORKLOAD, agent="vibe", model="fake", arm="code-memory-only",
                    seed=0, repo_remote=REMOTE)
     options.update(kwargs)
     return Series.launch(root, **options)
@@ -82,7 +82,7 @@ def _proposer_labels(series):
 
 
 def _blocks(series, label):
-    """Which of one session's requests carried a Knowledge block."""
+    """Which of one session's requests carried a Code Memory block."""
     return [index for index, request in enumerate(series.requests(label))
             if BLOCK_HEAD in series.texts(request)]
 
@@ -110,7 +110,7 @@ def test_an_independent_launch_gets_a_fresh_run_id_and_fresh_state(tmp_path):
     assert document["run_id"] == first.run_id
     assert document["ticket"] == 141
     assert document["identity"]["workload"] == WORKLOAD
-    assert document["identity"]["arm"] == "knowledge-only"
+    assert document["identity"]["arm"] == "code-memory-only"
     assert document["identity"]["versions"]["mistral_vibe"] == "3.2.1"
     # The benchmark cadence, not a lowered one (design D7): five, the arms' own number.
     assert document["identity"]["configuration"]["microskills_propose_every"] == 5
@@ -142,7 +142,7 @@ def test_resume_refuses_any_divergence_naming_the_field(tmp_path, field, change)
     from te_harness.docker_native import NativeRefusal, Series, load_pins
 
     first = _launch(str(tmp_path))
-    options = dict(workload=WORKLOAD, agent="vibe", model="fake", arm="knowledge-only", seed=0,
+    options = dict(workload=WORKLOAD, agent="vibe", model="fake", arm="code-memory-only", seed=0,
                    repo_remote=REMOTE)
     options.update(change)
     if options.get("pins") == "other-version":
@@ -190,7 +190,7 @@ def test_the_default_run_root_is_ignored_by_git(tmp_path):
 
 
 # -- the A/B --------------------------------------------------------------------------------
-def test_a_learns_natively_and_b_delivers_the_relevant_knowledge(pins, image, series_root,
+def test_a_learns_natively_and_b_delivers_the_relevant_code_memory(pins, image, series_root,
                                                                 tmp_path, docker_bin):
     """AC1-AC3: A learns on a real read at the benchmark cadence; B is given it back.
 
@@ -216,7 +216,7 @@ def test_a_learns_natively_and_b_delivers_the_relevant_knowledge(pins, image, se
         config = run(label).as_dict()["plugin_config"]
         assert config["microskills"]["microskills_propose_every"] == 5, config
         assert config["microskills"]["microskills"] == "distiller", config
-        assert config["other"]["knowledge"] is True, config
+        assert config["other"]["code_memory"] is True, config
         assert config["other"]["vibe_sidecall"] is True, config
         assert _proposer_labels(series) == [], "the proposer ticked before its cadence"
     assert series.stock() == [], "the stock was not empty before the proposer ran"
@@ -228,7 +228,7 @@ def test_a_learns_natively_and_b_delivers_the_relevant_knowledge(pins, image, se
     assert len(learned) == 1 and learned[0]["state"] == "ACTIVE", learned
     assert _proposer_labels(series) == ["04"], _proposer_labels(series)
 
-    # The fifth finishes and changes nothing: the Knowledge is what the one tick admitted.
+    # The fifth finishes and changes nothing: the Code Memory is what the one tick admitted.
     run("05")
     assert _proposer_labels(series) == ["04"], _proposer_labels(series)
     assert [(e["id"], e["claim"]) for e in series.stock()] == [(e["id"], e["claim"])
@@ -244,7 +244,7 @@ def test_a_learns_natively_and_b_delivers_the_relevant_knowledge(pins, image, se
     # The digest's own ref form, shown to the proposer and copied into its answer.
     assert re.search(r"[0-9a-f-]{36}/\d+\.\d+", prompt), prompt[-1500:]
 
-    # The Knowledge the native engine admitted, and the proof it verified itself.
+    # The Code Memory the native engine admitted, and the proof it verified itself.
     entry = learned[0]
     assert CLAIM_MARK in entry["claim"], entry
     assert entry["proof"] == [{"path": "pkg/alpha.py",
@@ -279,7 +279,7 @@ def test_a_learns_natively_and_b_delivers_the_relevant_knowledge(pins, image, se
     row = delivery.as_dict()["save"]
     assert row["repo"] == "te/native-series", row          # named by TOKENECONOMIZER_REPO
     blocks = _blocks(series, "06")
-    assert blocks == [1], (blocks, "the Knowledge reached no later model request")
+    assert blocks == [1], (blocks, "the Code Memory reached no later model request")
     carried = series.texts(series.requests("06")[1])
     assert BLOCK_HEAD in carried and CLAIM_MARK in carried, carried[-1500:]
     assert CLAIM_MARK not in series.texts(series.requests("06")[0]), "carried before the read"
@@ -289,14 +289,14 @@ def test_a_learns_natively_and_b_delivers_the_relevant_knowledge(pins, image, se
     assert len(lines) == sum(len(series.requests(label))
                              for label in series.evidence_files()), len(lines)
 
-    # -- AC3: the covered code moves, the Knowledge stops arriving, and comes back ---------
+    # -- AC3: the covered code moves, the Code Memory stops arriving, and comes back ---------
     covered = os.path.join(series.repo_dir, "pkg", "alpha.py")
     original = open(covered, encoding="utf-8").read()
     try:
         with open(covered, "w", encoding="utf-8") as stream:
             stream.write(original.replace('ALPHA_LINE = "observed"', 'ALPHA_LINE = "changed"'))
         series.run_session(PROMPT, script=SCRIPT, label="07", image=image, binary=docker_bin)
-        assert _blocks(series, "07") == [], "the Knowledge was delivered on changed code"
+        assert _blocks(series, "07") == [], "the Code Memory was delivered on changed code"
         assert series.stock()[0]["proof"][0]["sha256"] != _sha256(covered)
     finally:
         with open(covered, "w", encoding="utf-8") as stream:
@@ -324,7 +324,7 @@ def test_a_second_launch_shares_nothing_with_the_first(pins, image, series_root,
     The second Series is launched exactly as the first was -- same `TOKENECONOMIZER_REPO`,
     so the same native repository key -- and still starts with nothing: its state home is
     its own, so the first Series' stock is not reachable from it, and the request it makes
-    carries no Knowledge.
+    carries no Code Memory.
     """
     first = _launch(series_root, checkout=_checkout(tmp_path), pins=pins)
     first.prepare(image=image, binary=docker_bin)
@@ -341,7 +341,7 @@ def test_a_second_launch_shares_nothing_with_the_first(pins, image, series_root,
 
     second.run_session(PROMPT, script=SCRIPT, label="01", image=image, binary=docker_bin)
     assert second.stock() == [], "the second Series inherited a stock"
-    assert _blocks(second, "01") == [], "the second Series received the first's Knowledge"
+    assert _blocks(second, "01") == [], "the second Series received the first's Code Memory"
     # The same repository identity -- and still two isolated stores.
     assert second.repo_keys() and second.repo_keys() == first.repo_keys(), (
         second.repo_keys(), first.repo_keys())

@@ -38,7 +38,7 @@ SP = _load("_sweep_plan", os.path.join(_REPO, "scripts", "sweep_plan.py"))
 
 def _active(cfg):
     """The set of mechanism names this config switches on."""
-    return {name for name in ("injection", "tooling", "spiral", "knowledge")
+    return {name for name in ("injection", "tooling", "spiral", "code_memory")
             if getattr(cfg, name).enabled}
 
 
@@ -478,7 +478,7 @@ def test_every_arm_the_readme_launches_is_registered_and_planned():
             assert arm in RX.ARMS, f"the README launches {arm!r}, which is not registered"
         if script == "main_sweep":
             # Explicit ARMS= may include registered arms outside the historical
-            # default sweep (Knowledge and Vibe's micro-skills lane in particular).
+            # default sweep (Code Memory and Vibe's micro-skills lane in particular).
             domain = env.get("DOMAIN", "swebench")
             repo = "calculator" if domain == "webbench" else "sympy/sympy"
             planned = subprocess.run(

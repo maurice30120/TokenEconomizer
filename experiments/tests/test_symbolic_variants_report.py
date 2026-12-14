@@ -1,6 +1,6 @@
 """The #188 page quotes figures the replay measures, so the page cannot drift from the code.
 
-`docs/benchmark/symbolic-variants-188/README.md` publishes the measurement of the Knowledge pipeline
+`docs/benchmark/symbolic-variants-188/README.md` publishes the measurement of the Code Memory pipeline
 produced by `experiments/scripts/replay_symbolic_variants.py` on the declared fixture
 `experiments/tests/fixtures/symbolic-variants-sessions.json`. It was the A/B/C comparison that
 decided the switch, and since #192 it publishes the pipeline that survived, re-measured: the page's

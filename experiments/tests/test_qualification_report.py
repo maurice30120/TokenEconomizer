@@ -143,10 +143,10 @@ def test_granularity_is_summed_from_the_ledger_the_run_persisted(tmp_path):
     ledger = {"per_task": {"proposals": 3, "admitted": 2, "refusals": {"no-proof": 1},
                            "cards": 1, "injected_tokens": 40, "proposer_tokens": 0.0},
               "cumulative": {"proposals": 3}, "cumulative_base": "series"}
-    _cell(tmp_path, "knowledge-only", "django_s0", development=False,
+    _cell(tmp_path, "code-memory-only", "django_s0", development=False,
           rows=[{"instance": "django__django-7530"}],
           streams=[("stream.jsonl", [{"task": "django__django-7530",
-                                      "knowledge": {"ledger": ledger}}])])
+                                      "code_memory": {"ledger": ledger}}])])
     granularity = report.build(str(tmp_path))["granularity"]
     assert granularity["proposals"] == {"measured": True, "value": 3,
                                         "basis": granularity["proposals"]["basis"]}
@@ -162,10 +162,10 @@ def test_granularity_adds_the_per_task_share_and_never_the_running_total(tmp_pat
                           "injected_tokens": 10, "proposer_tokens": 5.0}, "cumulative": {}}
     second = {"per_task": {"proposals": 2, "admitted": 0, "refusals": {"stale": 2}, "cards": 0,
                            "injected_tokens": 0, "proposer_tokens": 0.0}, "cumulative": {}}
-    _cell(tmp_path, "knowledge-only", "django_s0", development=False,
+    _cell(tmp_path, "code-memory-only", "django_s0", development=False,
           streams=[("stream.jsonl", [
-              {"knowledge": {"ledger": first, "cards_injected": 1}},
-              {"knowledge": {"ledger": second, "cards_injected": 1}}])])
+              {"code_memory": {"ledger": first, "cards_injected": 1}},
+              {"code_memory": {"ledger": second, "cards_injected": 1}}])])
     granularity = report.build(str(tmp_path))["granularity"]
     assert granularity["proposals"]["value"] == 3
     assert granularity["admitted"]["value"] == 1
@@ -213,8 +213,8 @@ def test_per_file_concentration_is_reported_as_having_no_producer_at_all(tmp_pat
 
 
 def test_a_recorded_stream_yields_end_of_series_stock_validity_but_not_the_cycle_instant_one(tmp_path):
-    _cell(tmp_path, "knowledge-only", "django_s0", development=False,
-          streams=[("stream.jsonl", [{"knowledge": {"injectable": 4, "stale_facts": 1,
+    _cell(tmp_path, "code-memory-only", "django_s0", development=False,
+          streams=[("stream.jsonl", [{"code_memory": {"injectable": 4, "stale_facts": 1,
                                                     "ledger": {"per_task": {}}}}])])
     saturation = report.build(str(tmp_path))["saturation"]
     assert saturation["stock_validity_at_end_of_series"]["measured"] is True

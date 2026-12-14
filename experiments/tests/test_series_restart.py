@@ -14,7 +14,7 @@ things break that and both look fine in a row count:
 
 The honest remedy the ticket asks for is a restart into a FRESH series root, with the old
 trials kept on disk but outside the compared trajectory. `run_experiment.py --restart` moves
-the cell root (its rows AND its Knowledge state) under `<results_root>/_restarts/` before it
+the cell root (its rows AND its Code Memory state) under `<results_root>/_restarts/` before it
 runs, and `aggregate.py` refuses to count that archive as an arm.
 
 These tests are offline: synthetic trees, no agent, no dataset.
@@ -182,18 +182,18 @@ def glob_rows(cell):
     return found
 
 
-def test_restart_also_takes_the_series_knowledge_state_with_it(series):
+def test_restart_also_takes_the_series_code_memory_state_with_it(series):
     """The series state lives in the cell root: a restart must start it EMPTY."""
     root, cell = series
-    state_dir = os.path.join(cell, "knowledge_state")
+    state_dir = os.path.join(cell, "code_memory_state")
     os.makedirs(state_dir, exist_ok=True)
     with open(os.path.join(state_dir, "series.json"), "w") as f:
         json.dump({"facts": {"f1": {}}}, f)
 
     archived = RX.restart_cell(cell, root)
 
-    assert os.path.isfile(os.path.join(archived, "knowledge_state", "series.json"))
-    assert not os.path.exists(os.path.join(cell, "knowledge_state"))
+    assert os.path.isfile(os.path.join(archived, "code_memory_state", "series.json"))
+    assert not os.path.exists(os.path.join(cell, "code_memory_state"))
 
 
 def test_two_interrupted_restarts_keep_both_archives_apart(series):

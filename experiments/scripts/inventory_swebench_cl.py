@@ -120,7 +120,7 @@ def main():
                     'historical_sha256_lf': sha(args.historical.read_bytes().replace(b'\r\n', b'\n'))},
         'order': 'official curriculum array (difficulty then created_at); never shuffle by seed',
         'seeds': historical['seeds'],
-        'arms': ['baseline', 'inject-only', 'knowledge-only', 'knowledge-microskills'],
+        'arms': ['baseline', 'inject-only', 'code-memory-only', 'code-memory-microskills'],
         'state': 'fresh per run/repo/arm/seed; persistent across tasks; reset code to each base_commit; no agent patch carryover',
         'split': {'learning_prefix_tasks': 15,
                   'evaluation': 'positions 16..N, predict then native learning; online evaluation, not frozen holdout',

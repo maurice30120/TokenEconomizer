@@ -2,12 +2,12 @@
 
 One task, one conversation, and NO answer key -- exactly #143's provider, plus the one thing a
 sequence needs that a single task does not: a covered module the task really reads, so the
-Series has an observation to prove a Knowledge on and later tasks have something to revalidate.
+Series has an observation to prove a Code Memory on and later tasks have something to revalidate.
 
 Each task's conversation is two real tool calls and a stop:
 
   1. the CLI's own `file_system.read_file` of `COVERED` -- the observation the plugin captures
-     on `post_tool`, the unit its digest retains, and the bytes a Knowledge contract is later
+     on `post_tool`, the unit its digest retains, and the bytes a Code Memory contract is later
      proved against;
   2. one real shell command, `PROBE`, which writes a marker file at the root of `/testbed`.
      This is what gives the official grader a real diff to apply and a real test run to score
@@ -20,7 +20,7 @@ A resolve is therefore neither expected nor invented: every task's row records w
 `get_eval_report` answered, which for this provider is `resolved: false` with
 `patch_successfully_applied: true` and the per-test statuses of a real run.
 
-The proposer tick is answered with ONE Knowledge candidate, grounded on a ref the digest
+The proposer tick is answered with ONE Code Memory candidate, grounded on a ref the digest
 printed (the newest retained observation of `COVERED`). The claim is what that module really
 does at the revision the admitting task presents -- the engine proves the FILE, not the
 sentence -- and it is deliberately version-specific: when a later task presents different
@@ -36,7 +36,7 @@ import re
 import vibe_local
 
 # The module every task of the sequence reads, relative to the checkout the CLI runs in. Its
-# bytes are what a Knowledge contract is proved on, so it is the one file the run must keep
+# bytes are what a Code Memory contract is proved on, so it is the one file the run must keep
 # presentable in each task's own tree: the curriculum pins its digest per instance.
 COVERED = "requests/hooks.py"
 
@@ -45,13 +45,13 @@ PROBE_FILE = "TE_NATIVE_PROBE.md"
 PROBE_LINE = "TokenEconomizer native SWE-Bench-CL probe: this run attempted no fix.\n"
 PROBE = f"printf {PROBE_LINE!r} > /testbed/{PROBE_FILE}"
 
-# The plugin's own words for each kind of proposer request (`knowledge/distiller.py`,
+# The plugin's own words for each kind of proposer request (`code_memory/distiller.py`,
 # `microskills/distiller.py`), not a marker this file invented.
-KNOWLEDGE_PROPOSER_MARKER = "Mine repository-specific Knowledge"
+CODE_MEMORY_PROPOSER_MARKER = "Mine repository-specific Code Memory"
 FACT_PROPOSER_MARKER = "DURABLE, REPO-SPECIFIC operating manual"
 
 # The two headers the digest prints its lists under (`microskills/distiller.DIGEST_HEADER` and
-# `knowledge/distiller.EXCERPTS_HEADER`): the sessions, oldest first, and the catalogue of the
+# `code_memory/distiller.EXCERPTS_HEADER`): the sessions, oldest first, and the catalogue of the
 # observations they retained.
 SESSIONS_HEADER = "Sessions, oldest first"
 CATALOGUE_HEADER = "Retained observations, to be cited by ref"
@@ -61,8 +61,8 @@ CATALOGUE_HEADER = "Retained observations, to be cited by ref"
 # `dispatch_hook()` applies each registered callable to the data, replacing it only when a hook
 # returns something other than None. The engine proves the file through the sha256 of the read,
 # not this sentence.
-KNOWLEDGE_ID = "hooks-dispatch-keeps-the-last-non-none-result"
-KNOWLEDGE_CLAIM = (
+CODE_MEMORY_ID = "hooks-dispatch-keeps-the-last-non-none-result"
+CODE_MEMORY_CLAIM = (
     "requests/hooks.py declares HOOKS = ['response'], builds its registry through "
     "default_hooks() -- one empty list per declared event -- and dispatch_hook() calls each "
     "registered hook for the named event in turn, replacing hook_data only when a hook returns "
@@ -138,18 +138,18 @@ def proposals(prompt):
     """The `facts` one proposer tick is answered with: nothing invented, nothing unrequested."""
     facts = []
     if FACT_PROPOSER_MARKER in prompt:
-        # The Knowledge lane has no micro-skills proposer (`microskills: off`), so a Fact
+        # The Code Memory lane has no micro-skills proposer (`microskills: off`), so a Fact
         # context is not expected here; if one is asked, an empty list is the honest answer.
         return facts
-    if KNOWLEDGE_PROPOSER_MARKER in prompt:
+    if CODE_MEMORY_PROPOSER_MARKER in prompt:
         ref = ref_of_newest(prompt)
         if ref:
-            # `detector` is not a Knowledge's proof -- `sources` is -- but the shared payload
+            # `detector` is not a Code Memory's proof -- `sources` is -- but the shared payload
             # parser drops any candidate without one (`microskills.distiller.parse_payload`),
-            # so a Knowledge's own kind of proof is what it declares here (#142's script does
+            # so a Code Memory's own kind of proof is what it declares here (#142's script does
             # the same). Admission then verifies the file, not the declaration.
-            facts.append({"id": KNOWLEDGE_ID, "claim": KNOWLEDGE_CLAIM,
-                          "injection": KNOWLEDGE_CLAIM, "detector": {"kind": "proof"},
+            facts.append({"id": CODE_MEMORY_ID, "claim": CODE_MEMORY_CLAIM,
+                          "injection": CODE_MEMORY_CLAIM, "detector": {"kind": "proof"},
                           "sources": [{"ref": ref}]})
     return facts
 
@@ -166,7 +166,7 @@ def _tools(request):
 def respond(request):
     """The delta and finish reason for one request (the provider server's contract)."""
     prompt = prompt_of(request)
-    if KNOWLEDGE_PROPOSER_MARKER in prompt or FACT_PROPOSER_MARKER in prompt:
+    if CODE_MEMORY_PROPOSER_MARKER in prompt or FACT_PROPOSER_MARKER in prompt:
         return (vibe_local.text_delta(json.dumps({"extractors": [], "facts": proposals(prompt)})),
                 "stop")
 

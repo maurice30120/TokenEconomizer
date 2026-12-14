@@ -195,7 +195,7 @@ def _stream(cell, lines):
 
 
 def test_a_cumulative_snapshot_is_a_final_value_and_is_never_summed(tmp_path, capsys):
-    """`knowledge.proposer_tokens` counts the SERIES, not the task.
+    """`code_memory.proposer_tokens` counts the SERIES, not the task.
 
     The mechanism reports its spend as a running total, so the stream line of task i carries
     everything tasks 0..i spent -- summing those lines charges task i's spend once per later
@@ -210,7 +210,7 @@ def test_a_cumulative_snapshot_is_a_final_value_and_is_never_summed(tmp_path, ca
         _run(cell, _srow(instance=inst, cost_effective_tokens=100.0,
                          optimizer_tokens=deltas[inst]),
              stamp="20260916T000000Z", idx=i)
-    _stream(cell, [{"instance": i, "knowledge": {"proposer_tokens": cumulative[i]}}
+    _stream(cell, [{"instance": i, "code_memory": {"proposer_tokens": cumulative[i]}}
                    for i in ("t0", "t1", "t2")])
 
     snap = _agg().stream_snapshots(cell)

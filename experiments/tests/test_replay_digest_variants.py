@@ -1,7 +1,7 @@
 """Focused tests for the digest selection variant comparison (#130).
 
 `replay_digest_variants` asks one question of a session's consolidated observations: if the
-Knowledge Digest ordered them another way -- by recurrence, by group, by comprehension signal, by
+Code Memory Digest ordered them another way -- by recurrence, by group, by comprehension signal, by
 novelty, or by a combination -- on the SAME inputs, at the same 8-session window and the same
 16 000-character per-session cap, what would the proposer keep, lose and recover, and what would
 the prompt it is sent cost?
@@ -34,8 +34,8 @@ if _SCRIPTS not in sys.path:
 
 import replay_digest_variants as variants
 import replay_vibe_digest as replay
-from tokeneconomizer.knowledge.digest import BUDGET, Digest, session_unit, unit_chars
-from tokeneconomizer.knowledge.stage import Knowledge
+from tokeneconomizer.code_memory.digest import BUDGET, Digest, session_unit, unit_chars
+from tokeneconomizer.code_memory.stage import CodeMemory
 
 
 def _write(root, rel, content):
@@ -61,7 +61,7 @@ def _read_call(rid, path, content):
 
 def _parallel_call(paths):
     """One assistant message carrying SEVERAL reads, then their results: one call series that
-    returns several reads, which is the shape a Knowledge Comment can join into a group."""
+    returns several reads, which is the shape a Code Memory Comment can join into a group."""
     events = [{"type": "assistant", "message": {"content": [
         {"type": "tool_use", "id": f"p{n}", "name": "Read", "input": {"file_path": path}}
         for n, (path, _content) in enumerate(paths)]}}]
@@ -83,7 +83,7 @@ def _reply(mid, text):
 def _session(tmp_path, name, steps, message="read the files", root=None, at=None):
     """A Claude-style transcript: one prompt, then the given steps in order. A step is
     `("read", rel, content)`, `("reads", [(rel, content), ...])` for one parallel series, or
-    `("comment", text)` for a reply the digest attaches as a Knowledge Comment. `root` is the
+    `("comment", text)` for a reply the digest attaches as a Code Memory Comment. `root` is the
     checkout the reads are written into, `tmp_path` the directory holding the transcript, and
     `at` the ISO time the prompt was emitted -- the ONE thing that decides where a session
     lands in the eight-session window, which is why a case about the window has to set it."""
@@ -307,7 +307,7 @@ def test_no_variant_resolves_a_symbol_the_digest_would_not(tmp_path):
         # the refusal side has to be asked, or the check only ever confirms what resolves.
         assert guard["symbols_checked"] == 3 * 1, name
     digest = folds["A"]["digest"]
-    stage = Knowledge("store", runner=None, model="replay")
+    stage = CodeMemory("store", runner=None, model="replay")
     stage.digest = digest
     stage.workspace = str(tmp_path)
     ref = digest.sessions[0]["units"][0]["refs"][0]
@@ -330,7 +330,7 @@ def test_a_stale_proof_stays_unadmittable_under_every_variant(tmp_path):
     verdicts = {}
     for name in variants.VARIANTS:
         digest = folds[name]["digest"]
-        stage = Knowledge("store", runner=None, model="replay")
+        stage = CodeMemory("store", runner=None, model="replay")
         stage.digest = digest
         stage.workspace = str(tmp_path)
         verdicts[name] = []

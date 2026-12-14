@@ -11,12 +11,12 @@ real mechanism; the claim below is what that module actually does. Nothing here 
 proposes an entry directly, or names a digest ref it did not receive: when the digest the
 proposer was handed carries no ref for `COVERED`, the answer is an empty `facts` list, which
 the engine accepts (design: "an empty facts list ... is accepted"). A model that invents a
-ref would be refused as `out-of-digest`, so this file cannot manufacture the Knowledge either
+ref would be refused as `out-of-digest`, so this file cannot manufacture the Code Memory either
 way; it can only answer the prompt it was asked.
 
 Which request is which:
 
-* a request carrying the Knowledge context (`Mine repository-specific Knowledge`, inside the
+* a request carrying the Code Memory context (`Mine repository-specific Code Memory`, inside the
   shared proposer's prompt, which `sidecall.vibe_call` runs as `vibe -p`) is the paid tick:
   answer it with `{extractors, facts}`;
 * any other request is a session turn: read `COVERED` once, then stop.
@@ -29,9 +29,9 @@ import vibe_local
 # The one file this Series' code reads, relative to the checkout the CLI runs in.
 COVERED = "pkg/alpha.py"
 
-# The plugin's own words for each kind of request (`knowledge/distiller.py`,
+# The plugin's own words for each kind of request (`code_memory/distiller.py`,
 # `microskills/distiller.py`), not a marker this file invented.
-KNOWLEDGE_PROPOSER_MARKER = "Mine repository-specific Knowledge"
+CODE_MEMORY_PROPOSER_MARKER = "Mine repository-specific Code Memory"
 FACT_PROPOSER_MARKER = "DURABLE, REPO-SPECIFIC operating manual"
 
 # What the covered module really does: `describe()` returns the module constant `ALPHA_LINE`,
@@ -55,7 +55,7 @@ def prompt_of(request):
 def ref_for(prompt, path=COVERED):
     """The first digest ref the catalogue entry for `path` lists, or "".
 
-    The catalogue (`knowledge/digest._entry`) writes each entry as
+    The catalogue (`code_memory/digest._entry`) writes each entry as
     `{"path": ..., "version": ..., "refs": [...], ...}`, so the ref belongs to the path that
     precedes it. Only a ref the digest printed is returned: that is the whole point of citing
     one, and `digest.evidence` refuses anything else as `out-of-digest`.
@@ -68,7 +68,7 @@ def ref_for(prompt, path=COVERED):
 def respond(request):
     """The delta and finish reason for one request (the provider server's contract)."""
     prompt = prompt_of(request)
-    if KNOWLEDGE_PROPOSER_MARKER in prompt or FACT_PROPOSER_MARKER in prompt:
+    if CODE_MEMORY_PROPOSER_MARKER in prompt or FACT_PROPOSER_MARKER in prompt:
         ref = ref_for(prompt)
         facts = ([] if not ref else
                  [{"id": ID, "claim": CLAIM, "injection": CLAIM, "sources": [{"ref": ref}],

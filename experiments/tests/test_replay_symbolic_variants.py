@@ -6,7 +6,7 @@ what the catalogue drops, which annotated symbol stays citable, which citation t
 which it refuses by name, which guard rail holds -- so a case that stops holding fails here, while
 the page's figures are pinned by `test_symbolic_variants_report.py`.
 
-The cases used to be stated per representation, A, B and C. #192 made Knowledge symbols-only, so the
+The cases used to be stated per representation, A, B and C. #192 made Code Memory symbols-only, so the
 script folds once and there is one set of cases; the numbers that were `C`'s are the numbers now,
 because C -- symbols only, with the recovery lane always on -- is the pipeline that survived.
 
@@ -232,12 +232,12 @@ def test_a_missing_input_is_named_and_never_counted_as_zero(measured):
 # ---- the rails, the corpus, the cost ----------------------------------------------------------
 
 def test_every_guard_rail_passes_on_a_symbolic_fold(measured, declared):
-    """Knowledge disabled, the unreadable host, the Micro-skills allowance, the shared proposer's
+    """Code Memory disabled, the unreadable host, the Micro-skills allowance, the shared proposer's
     prompt, provenance and delivery, and the shell-write boundary: each one is executed and its
     verdict is `pass`."""
     rails = replay.guardrails(measured["sessions"], declared)
     assert {row["rail"]: row["verdict"] for row in rails} == {
-        "knowledge-disabled": "pass", "knowledge-host-unreadable": "pass",
+        "code-memory-disabled": "pass", "code-memory-host-unreadable": "pass",
         "microskills-allowance": "pass", "shared-proposer-prompt": "pass",
         "provenance-and-delivery": "pass", "shell-writes-178": "pass"}
 

@@ -8,7 +8,7 @@ Pre-agreed test seams:
   2. the pair launch boundary: two isolated copies of one snapshot, fingerprinted before
      each arm, a divergent starting tree refused before launch, and a divergence found
      after execution marked invalid;
-  3. the restored/frozen Knowledge arm: `after_tool` still injects, `after_task` never
+  3. the restored/frozen Code Memory arm: `after_tool` still injects, `after_task` never
      proposes or learns.
 
 Everything here is offline: synthetic trees, the stub runner, canned proposer replies.
@@ -28,7 +28,7 @@ from te_bench.facade import Economizer
 from te_bench.warm_stock import (PairLaunchError, PROTOCOL, check_launch_boundary,
                                  fingerprint_tree, reconcile_pair)
 
-from bench_series import MATH, SeriesRunner, knowledge_candidate
+from bench_series import MATH, SeriesRunner, code_memory_candidate
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DRIVER = os.path.join(_REPO, "scripts", "run_experiment.py")
@@ -60,7 +60,7 @@ def _tasks_file(tmp_path, n=2):
 
 def _driver(results_root, tasks_file, *extra, repo=REPO, env=None):
     """One real CLI invocation of run_experiment.py, offline via the stub runner."""
-    cmd = [sys.executable, DRIVER, "--arm", "knowledge-only", "--agent", "claude",
+    cmd = [sys.executable, DRIVER, "--arm", "code-memory-only", "--agent", "claude",
            "--repo", repo, "--seed", "0", "--adapter", "webbench",
            "--tasks-file", tasks_file, "--results-root", str(results_root),
            "--runner", "stub", *extra]
@@ -68,18 +68,18 @@ def _driver(results_root, tasks_file, *extra, repo=REPO, env=None):
 
 
 def _learn_cell(tmp_path, repo=REPO, tasks=4):
-    """A learning-phase cell: four tasks of `knowledge-only`, one canned proposer reply
-    admitting one real Knowledge (proofs built and verified by the product itself)."""
-    reply = json.dumps({"extractors": [], "facts": [knowledge_candidate("task-1/0.0")]})
-    cell = tmp_path / "learn" / "knowledge-only" / f"{repo}_s0"
+    """A learning-phase cell: four tasks of `code-memory-only`, one canned proposer reply
+    admitting one real Code Memory (proofs built and verified by the product itself)."""
+    reply = json.dumps({"extractors": [], "facts": [code_memory_candidate("task-1/0.0")]})
+    cell = tmp_path / "learn" / "code-memory-only" / f"{repo}_s0"
     runner = SeriesRunner(tmp_path / "learn", [reply])
-    econ = Economizer(ARMS["knowledge-only"].cfg(), agent="claude", repo=repo,
+    econ = Economizer(ARMS["code-memory-only"].cfg(), agent="claude", repo=repo,
                       results_root=str(cell), fresh=True, runner=runner)
     for i in range(tasks):
         task = {"instance_id": f"task-{i + 1}", "_index": i, "repo": repo}
         kwargs = econ.run_kwargs(task)
         run_dir = str(tmp_path / "learn" / "runs" / task["instance_id"])
-        row, saved = runner.run_task(task, arm="knowledge-only", injected="",
+        row, saved = runner.run_task(task, arm="code-memory-only", injected="",
                                      exclude_tools=[], run_dir_path=run_dir, **kwargs)
         srow = {"resolved": row.get("resolved"), "instance": task["instance_id"]}
         econ.after_task(task, row, saved, srow)
@@ -87,7 +87,7 @@ def _learn_cell(tmp_path, repo=REPO, tasks=4):
 
 
 def _stock_file(cell):
-    state_dir = os.path.join(cell, "knowledge_state")
+    state_dir = os.path.join(cell, "code_memory_state")
     found = [f for f in os.listdir(state_dir) if f.endswith(".json")]
     assert len(found) == 1
     return os.path.join(state_dir, found[0])
@@ -122,9 +122,9 @@ def test_cold_defaults_are_unchanged_without_the_warm_flag(tmp_path):
         root = tmp_path / ("cold" + ("-fresh" if extra else ""))
         done = _driver(root, tasks_file, *extra)
         assert done.returncode == 0, done.stderr
-        cell = os.path.join(str(root), "knowledge-only", f"{REPO}_s0")
+        cell = os.path.join(str(root), "code-memory-only", f"{REPO}_s0")
         assert os.path.isdir(cell), "the cold cell keeps the arm's own subdir"
-        assert not os.path.isdir(os.path.join(str(root), "knowledge-only--warm-stock-v1"))
+        assert not os.path.isdir(os.path.join(str(root), "code-memory-only--warm-stock-v1"))
         rows = _rows(cell)
         assert rows and all("protocol" not in r for r in rows)
         assert all("protocol" not in s for s in _stream_lines(cell))
@@ -135,9 +135,9 @@ def test_cold_defaults_are_unchanged_without_the_warm_flag(tmp_path):
 def test_warm_mode_restores_the_stock_freezes_and_marks_the_protocol(tmp_path):
     """`--warm-stock` is the explicit opt-in: the validated snapshot is copied under the
     measurement cell's own series key, results land under `<arm>--warm-stock/`, every row
-    and stream line carries the protocol identity, and the Knowledge row says frozen."""
+    and stream line carries the protocol identity, and the Code Memory row says frozen."""
     learn_cell, econ, _runner = _learn_cell(tmp_path)
-    assert len(econ.knowledge.knowledge.facts) == 1, "the learning phase admitted one entry"
+    assert len(econ.code_memory.code_memory.facts) == 1, "the learning phase admitted one entry"
     source_bytes = open(_stock_file(learn_cell), "rb").read()
 
     root = tmp_path / "warm"
@@ -145,9 +145,9 @@ def test_warm_mode_restores_the_stock_freezes_and_marks_the_protocol(tmp_path):
     assert done.returncode == 0, done.stderr
     assert PROTOCOL in done.stdout
 
-    cell = os.path.join(str(root), "knowledge-only--warm-stock-v1", f"{REPO}_s0")
+    cell = os.path.join(str(root), "code-memory-only--warm-stock-v1", f"{REPO}_s0")
     assert os.path.isdir(cell), "warm results are isolated from the cold arm subdir"
-    assert not os.path.isdir(os.path.join(str(root), "knowledge-only"))
+    assert not os.path.isdir(os.path.join(str(root), "code-memory-only"))
 
     # the stock was RESTORED, not shared: a copy under this cell's own key, byte-identical
     assert open(_stock_file(cell), "rb").read() == source_bytes
@@ -160,9 +160,9 @@ def test_warm_mode_restores_the_stock_freezes_and_marks_the_protocol(tmp_path):
         assert row["protocol"] == PROTOCOL
     for line in _stream_lines(cell):
         assert line["protocol"] == PROTOCOL
-        assert line["knowledge"]["frozen"] is True
-        assert line["knowledge"]["proposer_calls"] == 0
-        assert line["knowledge"]["facts"] == 1, "the restored stock, measured as it is"
+        assert line["code_memory"]["frozen"] is True
+        assert line["code_memory"]["proposer_calls"] == 0
+        assert line["code_memory"]["facts"] == 1, "the restored stock, measured as it is"
 
 
 def test_warm_mode_refuses_the_cold_reset_flag(tmp_path):
@@ -178,21 +178,21 @@ def test_warm_mode_refuses_the_cold_reset_flag(tmp_path):
 def test_a_zero_stock_stops_the_measurement_with_a_diagnosis(tmp_path):
     """An empty stock is a result to publish, not to pad: the run stops before any task."""
     empty = tmp_path / "empty-cell"
-    os.makedirs(os.path.join(str(empty), "knowledge_state"))
-    with open(os.path.join(str(empty), "knowledge_state", "stock.json"), "w") as fh:
+    os.makedirs(os.path.join(str(empty), "code_memory_state"))
+    with open(os.path.join(str(empty), "code_memory_state", "stock.json"), "w") as fh:
         json.dump({"repo": f"{REPO}--deadbeef", "facts": {}}, fh)
     root = tmp_path / "zero"
     done = _driver(root, _tasks_file(tmp_path), "--warm-stock", str(empty))
     assert done.returncode != 0
-    assert "zero Knowledge" in done.stderr
+    assert "zero Code Memory" in done.stderr
     assert not list(root.rglob("row.json")), "no task ran"
 
 
 def test_an_unrelated_stock_stops_the_measurement_with_a_diagnosis(tmp_path):
     """A stock belonging to another repository's series is unrelated: refused, not run."""
     other = tmp_path / "other-cell"
-    os.makedirs(os.path.join(str(other), "knowledge_state"))
-    with open(os.path.join(str(other), "knowledge_state", "stock.json"), "w") as fh:
+    os.makedirs(os.path.join(str(other), "code_memory_state"))
+    with open(os.path.join(str(other), "code_memory_state", "stock.json"), "w") as fh:
         json.dump({"repo": "zustand--deadbeef", "facts": {
             "f1": {"spec": {"id": "f1", "claim": "x", "proof": [{"path": "a.js"}]},
                    "life": {}}}}, fh)
@@ -267,7 +267,7 @@ def test_warm_stock_reverification_passes_and_is_printed_when_the_seed_tree_veri
     assert done.returncode == 0, done.stderr
     assert "contracts_valid_on_root=1" in done.stdout
 
-    cell = os.path.join(str(root), "knowledge-only--warm-stock-v1", f"{REPO}_s0")
+    cell = os.path.join(str(root), "code-memory-only--warm-stock-v1", f"{REPO}_s0")
     manifest = json.load(open(os.path.join(cell, warm_stock.MANIFEST_NAME), encoding="utf-8"))
     assert manifest["diagnosis"]["contracts_valid_on_root"] == 1
 
@@ -302,7 +302,7 @@ def test_warm_stock_announces_instead_of_skipping_when_no_tree_is_knowable(tmp_p
     assert "contracts not re-verified on a tree:" in done.stdout
     assert "contracts_valid_on_root=None" in done.stdout
 
-    cell = os.path.join(str(root), "knowledge-only--warm-stock-v1", f"{REPO}_s0")
+    cell = os.path.join(str(root), "code-memory-only--warm-stock-v1", f"{REPO}_s0")
     manifest = json.load(open(os.path.join(cell, warm_stock.MANIFEST_NAME), encoding="utf-8"))
     assert manifest["diagnosis"]["contracts_valid_on_root"] is None
 
@@ -370,7 +370,7 @@ def test_the_pair_launches_both_arms_from_identical_attested_trees(tmp_path):
     assert manifest["pair_valid"] is True and manifest["problems"] == []
     assert [a["label"] for a in manifest["arms"]] == ["A", "B"]
     assert manifest["arms"][0]["arm"] == "baseline"
-    assert manifest["arms"][1]["arm"] == "knowledge-only"
+    assert manifest["arms"][1]["arm"] == "code-memory-only"
     fps = {a["label"]: a["fingerprint"] for a in manifest["arms"]}
     assert fps["A"] == fps["B"] == manifest["snapshot"]["id"], "identical starting trees"
     assert all(a["launched"] for a in manifest["arms"])
@@ -380,10 +380,10 @@ def test_the_pair_launches_both_arms_from_identical_attested_trees(tmp_path):
     # BOTH arms are isolated and identified: neither sits in a cold-named arm dir, and
     # every row of the pair carries the protocol identity.
     a_cell = pair_root / "A" / "results" / "baseline--warm-stock-v1" / f"{REPO}_s0"
-    b_cell = pair_root / "B" / "results" / "knowledge-only--warm-stock-v1" / f"{REPO}_s0"
+    b_cell = pair_root / "B" / "results" / "code-memory-only--warm-stock-v1" / f"{REPO}_s0"
     assert os.path.isdir(str(a_cell)) and os.path.isdir(str(b_cell))
     assert not os.path.isdir(pair_root / "A" / "results" / "baseline")
-    assert not os.path.isdir(pair_root / "B" / "results" / "knowledge-only")
+    assert not os.path.isdir(pair_root / "B" / "results" / "code-memory-only")
     assert all(r["protocol"] == PROTOCOL for r in _rows(str(a_cell)))
     assert all(r["protocol"] == PROTOCOL for r in _rows(str(b_cell)))
     # the stream lines of BOTH arms carry the protocol identity too (baseline A included)
@@ -450,16 +450,16 @@ def _pair_args(snap, stock, pair_root, order="AB"):
         order=order, results_root=str(pair_root), task_range="")
 
 
-# ---- seam 3: the restored/frozen Knowledge arm ----------------------------------------------
+# ---- seam 3: the restored/frozen Code Memory arm ----------------------------------------------
 
 def _warm_econ(tmp_path, learn_cell, frozen, replies):
     """A measurement-phase Economizer over the restored stock: fresh=False, frozen as asked."""
     warm_cell = tmp_path / "warm-cell"
     warm_stock.restore_stock_snapshot(learn_cell, str(warm_cell), REPO)
     runner = SeriesRunner(tmp_path / "warm", replies)
-    econ = Economizer(ARMS["knowledge-only"].cfg(), agent="claude", repo=REPO,
+    econ = Economizer(ARMS["code-memory-only"].cfg(), agent="claude", repo=REPO,
                       results_root=str(warm_cell), fresh=False, runner=runner,
-                      frozen_knowledge=frozen)
+                      frozen_code_memory=frozen)
     return econ, runner, str(warm_cell)
 
 
@@ -469,7 +469,7 @@ def _measure(econ, runner, tmp_path, first=5, tasks=6):
         task = {"instance_id": f"task-{i}", "_index": i - 1, "repo": REPO}
         kwargs = econ.run_kwargs(task)
         run_dir = str(tmp_path / "warm" / "runs" / task["instance_id"])
-        row, saved = runner.run_task(task, arm="knowledge-only", injected="",
+        row, saved = runner.run_task(task, arm="code-memory-only", injected="",
                                      exclude_tools=[], run_dir_path=run_dir, **kwargs)
         srow = {"resolved": row.get("resolved"), "instance": task["instance_id"]}
         paid, reason = econ.after_task(task, row, saved, srow)
@@ -482,7 +482,7 @@ def test_frozen_warm_stage_delivers_but_never_proposes_or_learns(tmp_path):
     (after_tool still injects), while after_task makes no proposer call, learns nothing
     and saves nothing -- the stock file is byte-identical afterwards."""
     learn_cell, econ, _ = _learn_cell(tmp_path)
-    assert len(econ.knowledge.knowledge.facts) == 1
+    assert len(econ.code_memory.code_memory.facts) == 1
 
     econ, runner, warm_cell = _warm_econ(
         tmp_path, learn_cell, frozen=True,
@@ -493,9 +493,9 @@ def test_frozen_warm_stage_delivers_but_never_proposes_or_learns(tmp_path):
     rows = _measure(econ, runner, tmp_path)
 
     assert len(runner.calls) == 0, "the frozen stage never calls the proposer"
-    assert all(r["paid"] == 0 and r["reason"] == "knowledge-frozen" for r in rows)
-    assert all(r["srow"]["knowledge"]["frozen"] is True for r in rows)
-    assert all(r["srow"]["knowledge"]["facts"] == 1 for r in rows), "no learning"
+    assert all(r["paid"] == 0 and r["reason"] == "code-memory-frozen" for r in rows)
+    assert all(r["srow"]["code_memory"]["frozen"] is True for r in rows)
+    assert all(r["srow"]["code_memory"]["facts"] == 1 for r in rows), "no learning"
     assert open(stock, "rb").read() == before, "the frozen stage never saves"
     # delivery is NOT frozen: every task's read of src/math.js was answered with the card
     assert all(blocks and "mul() multiplies" in blocks[0]
@@ -511,7 +511,7 @@ def test_the_same_restored_stage_without_the_freeze_still_learns(tmp_path):
         replies=[json.dumps({"extractors": [], "facts": []})])
     rows = _measure(econ, runner, tmp_path)
     assert len(runner.calls) >= 1, "an unfrozen restored stage ticks the proposer again"
-    assert not any(r["srow"]["knowledge"].get("frozen") for r in rows)
+    assert not any(r["srow"]["code_memory"].get("frozen") for r in rows)
 
 
 # ---- warm --restart ordering and the zero optimizer preflight -------------------------------
@@ -530,7 +530,7 @@ def test_warm_restart_archives_the_old_cell_before_restoring_the_stock(tmp_path)
 
     done = _driver(root, tasks_file, "--warm-stock", learn_cell)
     assert done.returncode == 0, done.stderr
-    cell = os.path.join(str(root), "knowledge-only--warm-stock-v1", f"{REPO}_s0")
+    cell = os.path.join(str(root), "code-memory-only--warm-stock-v1", f"{REPO}_s0")
     first_rows = _rows(cell)
     assert first_rows and all(r["protocol"] == PROTOCOL for r in first_rows)
 
@@ -539,7 +539,7 @@ def test_warm_restart_archives_the_old_cell_before_restoring_the_stock(tmp_path)
     assert "[restart]" in done.stdout
 
     archives = glob.glob(os.path.join(str(root), "_restarts", "*",
-                                       "knowledge-only--warm-stock-v1", f"{REPO}_s0"))
+                                       "code-memory-only--warm-stock-v1", f"{REPO}_s0"))
     assert len(archives) == 1, "the previous warm cell was archived exactly once"
     assert len(_rows(archives[0])) == len(first_rows), \
         "the archive holds the FIRST run's rows, outside the new trajectory"
@@ -579,7 +579,7 @@ def _driver_with_env(results_root, tasks_file, probe_file, probe_dir, *extra):
                  "import run_experiment as driver; "
                  "guard = patch.object(driver, 'gate_qualified_lane'); "
                  "guard.start(); driver.main()")
-    cmd = [sys.executable, "-c", bootstrap, "--arm", "knowledge-only", "--agent", "claude",
+    cmd = [sys.executable, "-c", bootstrap, "--arm", "code-memory-only", "--agent", "claude",
            "--repo", REPO, "--seed", "0", "--adapter", "webbench",
            "--tasks-file", tasks_file, "--results-root", str(results_root),
            "--runner", "probe_runner:factory",
@@ -594,7 +594,7 @@ def _driver_with_env(results_root, tasks_file, probe_file, probe_dir, *extra):
 def test_warm_mode_pays_zero_optimizer_preflight_and_the_cold_arm_keeps_its_own(tmp_path):
     """TE_OPTIMIZER_PREFLIGHT is "0" exactly in the warm measurement -- the frozen stage
     resolves no proposer and makes no call, so not even a paid endpoint preflight may run
-    for it -- while the historical cold knowledge-only arm keeps "1". Red/green: the probe
+    for it -- while the historical cold code-memory-only arm keeps "1". Red/green: the probe
     reads the variable at runner-build time, inside the real CLI process."""
     learn_cell, _econ, _runner = _learn_cell(tmp_path)
     tasks_file = _tasks_file(tmp_path)

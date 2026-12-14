@@ -45,7 +45,7 @@ BETA = ("def beta(value):\n"
 def recorded_attempt(tmp_path, prints):
     """One attempt directory as the harness leaves it: a `tree`, and one Vibe session whose single
     shell result printed `prints`."""
-    attempt = tmp_path / "series" / "20261212T203640Z__000__vibe__task__knowledge-only__s0"
+    attempt = tmp_path / "series" / "20261212T203640Z__000__vibe__task__code-memory-only__s0"
     (attempt / "tree").mkdir(parents=True)
     (attempt / "tree" / "source.py").write_text(SOURCE)
     session = attempt / "vibe-home" / "logs" / "session" / "unified" / "s1"

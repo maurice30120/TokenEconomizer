@@ -1,4 +1,4 @@
-"""The Knowledge relay on the container lane: transport, registration, refusal.
+"""The Code Memory relay on the container lane: transport, registration, refusal.
 
 The agent runs INSIDE the task container on this lane, so it shares no filesystem with the
 driver and cannot see a unix socket. What it can reach is the runtime's host alias, and the
@@ -26,19 +26,19 @@ import sys
 
 import pytest
 
-from te_bench.knowledge_channel import (DOCKER_HOST_ALIAS, KnowledgeChannel,
-                                        KnowledgeChannelNotArmed)
+from te_bench.code_memory_channel import (DOCKER_HOST_ALIAS, CodeMemoryChannel,
+                                        CodeMemoryChannelNotArmed)
 from te_harness import swebench
-from te_harness.guards import knowledge_hook
-from te_harness.webbench import KnowledgeChannelNotArmed as WebbenchNotArmed
+from te_harness.guards import code_memory_hook
+from te_harness.webbench import CodeMemoryChannelNotArmed as WebbenchNotArmed
 
-BLOCK = "# Knowledge from earlier sessions\n- concat() joins the arrays it is given\n"
+BLOCK = "# Code Memory from earlier sessions\n- concat() joins the arrays it is given\n"
 
 
 def _channel(tcp=True, path=None):
     def after_tool(tool, args=None, output="", *, workspace=None, ok=True):
         return BLOCK
-    return KnowledgeChannel(after_tool, "claude", path=path, tcp=tcp)
+    return CodeMemoryChannel(after_tool, "claude", path=path, tcp=tcp)
 
 
 # ---- the transport ------------------------------------------------------------------------
@@ -56,14 +56,14 @@ def test_a_tcp_channel_answers_the_command_it_registered():
 
 def test_the_tcp_channel_is_bound_to_loopback_only():
     """The container reaches it through the runtime's host alias, which forwards to the host's
-    loopback. A wider bind would put a Knowledge socket on every interface and buy nothing."""
+    loopback. A wider bind would put a Code Memory socket on every interface and buy nothing."""
     channel = _channel(tcp=True).start()
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
             probe.settimeout(2)
             probe.connect(("127.0.0.1", channel.port))
-            probe.sendall(json.dumps({"__te_knowledge_probe__": True}).encode() + b"\n")
-            assert json.loads(probe.recv(4096)) == {"__te_knowledge_probe__": True}
+            probe.sendall(json.dumps({"__te_code_memory_probe__": True}).encode() + b"\n")
+            assert json.loads(probe.recv(4096)) == {"__te_code_memory_probe__": True}
     finally:
         channel.stop()
 
@@ -90,12 +90,12 @@ def test_the_host_alias_is_what_a_container_target_names():
 def test_the_refusal_is_one_exception_for_both_lanes():
     """A host lane and a container lane that both refuse must be catchable as one thing, or a
     caller ends up catching whichever module it imported first."""
-    assert WebbenchNotArmed is KnowledgeChannelNotArmed
+    assert WebbenchNotArmed is CodeMemoryChannelNotArmed
 
 
 # ---- the hook script ----------------------------------------------------------------------
 def _answer(target, payload):
-    done = subprocess.run([sys.executable, knowledge_hook.__file__, target],
+    done = subprocess.run([sys.executable, code_memory_hook.__file__, target],
                           input=json.dumps(payload), capture_output=True, text=True,
                           timeout=30)
     return done.returncode, json.loads(done.stdout or "{}")
@@ -110,9 +110,9 @@ def test_the_hook_reaches_the_channel_however_the_install_spelled_it(spelling):
     try:
         target = {"tcp": channel.target, "unix": channel.target,
                   "bare path": channel.path}[spelling]
-        rc, answer = _answer(target, {"__te_knowledge_probe__": True})
+        rc, answer = _answer(target, {"__te_code_memory_probe__": True})
         assert rc == 0
-        assert answer == {"__te_knowledge_probe__": True}
+        assert answer == {"__te_code_memory_probe__": True}
     finally:
         channel.stop()
 
@@ -120,7 +120,7 @@ def test_the_hook_reaches_the_channel_however_the_install_spelled_it(spelling):
 def test_a_tcp_target_that_names_nothing_answers_empty():
     """A closed port is "nothing this call brought", exactly like a dead unix socket: the hook
     may not become the agent's crash."""
-    rc, answer = _answer("tcp:127.0.0.1:9", {"__te_knowledge_probe__": True})
+    rc, answer = _answer("tcp:127.0.0.1:9", {"__te_code_memory_probe__": True})
     assert rc == 0
     assert answer == {}
 
@@ -135,9 +135,9 @@ def test_the_registration_program_merges_the_entry_under_the_key_it_is_given(tmp
     path.write_text(json.dumps(
         {"hooks": {"PostToolUse": [{"hooks": [{"command": "a-scaffolds-hook"}]}]}}))
     entry = {"hooks": [{"type": "command",
-                        "command": "python /tmp/agent-home/knowledge_hook.py tcp:host:1"}]}
+                        "command": "python /tmp/agent-home/code_memory_hook.py tcp:host:1"}]}
     program = swebench.ClaudeSwebenchRunner._hook_merge_program(
-        entry, "PostToolUse", "knowledge_hook")
+        entry, "PostToolUse", "code_memory_hook")
     for _ in (1, 2):
         done = subprocess.run([sys.executable, "-c", program, str(path)],
                               capture_output=True, text=True, timeout=60)
@@ -150,10 +150,10 @@ def test_the_registration_program_merges_the_entry_under_the_key_it_is_given(tmp
 
 def test_the_claude_lane_registers_no_matcher_and_a_string_timeout():
     """Claude nests the entry and takes `"60"`. It also has to fire on Read/Grep/Edit, which is
-    most of what Knowledge delivers on -- the guard's `Bash` matcher is a different question."""
+    most of what Code Memory delivers on -- the guard's `Bash` matcher is a different question."""
     runner = object.__new__(swebench.ClaudeSwebenchRunner)
     runner.agent = "claude"
-    entry = runner.knowledge_hook_entry("python k.py tcp:h:1")
+    entry = runner.code_memory_hook_entry("python k.py tcp:h:1")
     assert "matcher" not in entry
     assert entry["hooks"][0]["timeout"] == "60"
 
@@ -163,17 +163,17 @@ def test_the_copilot_lane_registers_its_own_key_and_a_numeric_timeout():
     nothing is armed, and the counters read like a hook that never fired."""
     copilot = object.__new__(swebench.CopilotSwebenchRunner)
     copilot.agent = "copilot"
-    entry = copilot.knowledge_hook_entry("python k.py tcp:h:1")
+    entry = copilot.code_memory_hook_entry("python k.py tcp:h:1")
     assert entry["timeout"] == 60
-    assert copilot.KNOWLEDGE_HOOK_KEY == "postToolUse"
-    assert (copilot.knowledge_settings_path("te-probe-1")
+    assert copilot.CODE_MEMORY_HOOK_KEY == "postToolUse"
+    assert (copilot.code_memory_settings_path("te-probe-1")
             == f"{copilot.scaffold_profile.home}/.copilot/settings.json")
 
 
 def test_the_entry_shape_has_one_owner_for_both_lanes():
     """The host and container lanes must not spell the hook differently: a wrong key or a
     string timeout on Copilot is a hook the CLI never fires, while the probe still passes."""
-    from te_bench.knowledge_channel import KnowledgeChannel
+    from te_bench.code_memory_channel import CodeMemoryChannel
     from te_harness import webbench
 
     for agent in ("claude", "copilot"):
@@ -181,8 +181,8 @@ def test_the_entry_shape_has_one_owner_for_both_lanes():
         host.agent = agent
         box = object.__new__(swebench.ClaudeSwebenchRunner)
         box.agent = agent
-        assert host.knowledge_hook_entry("cmd") == box.knowledge_hook_entry("cmd")
-        assert box.knowledge_hook_entry("cmd") == KnowledgeChannel.hook_entry(agent, "cmd")
+        assert host.code_memory_hook_entry("cmd") == box.code_memory_hook_entry("cmd")
+        assert box.code_memory_hook_entry("cmd") == CodeMemoryChannel.hook_entry(agent, "cmd")
 
 
 # ---- the refusal --------------------------------------------------------------------------
@@ -206,7 +206,7 @@ def _armed(monkeypatch, runner, probe_answer, root="/host/tree"):
 
 # ---- the tree the agent read, on the host that verifies it ---------------------------------
 def test_a_container_path_is_read_as_this_hosts_copy():
-    """The agent reports `/testbed/x`; Knowledge verifies real bytes. Unmapped, the stage
+    """The agent reports `/testbed/x`; Code Memory verifies real bytes. Unmapped, the stage
     resolves no root and answers `{}` on every call while the counters climb."""
     channel = _channel(tcp=True)
     channel.mounts = {"/testbed": "/host/tree"}
@@ -216,7 +216,7 @@ def test_a_container_path_is_read_as_this_hosts_copy():
     local = channel.localise(payload)
     assert local["cwd"] == "/host/tree"
     assert local["tool_input"]["file_path"] == "/host/tree/pkg/concat.py"
-    # the file's CONTENT is never rewritten: it is what Knowledge is asked to verify
+    # the file's CONTENT is never rewritten: it is what Code Memory is asked to verify
     assert local["tool_response"]["content"] == "see /testbed/pkg/concat.py"
     assert payload["cwd"] == "/testbed"          # the caller's dict is untouched
 
@@ -225,7 +225,7 @@ def test_a_result_that_names_the_file_it_opened_has_that_path_rewritten_too():
     """A Vibe read's structured result carries `path` BESIDE `content`, and the read-time
     capture refuses a payload whose argument and result name two different absolute files --
     so an unrewritten result path silently captures nothing on every container run (#191).
-    Only the path moves: the content is the bytes Knowledge verifies, and it is untouched."""
+    Only the path moves: the content is the bytes Code Memory verifies, and it is untouched."""
     channel = _channel(tcp=True)
     channel.mounts = {"/testbed": "/host/tree"}
     content = "def beta(value):\n    return value\n"
@@ -253,7 +253,7 @@ def test_the_stage_is_handed_the_attested_root_not_the_container_path():
         seen.append(workspace)
         return BLOCK
 
-    channel = KnowledgeChannel(after_tool, "claude", tcp=True, mounts={"/testbed": "/host/tree"})
+    channel = CodeMemoryChannel(after_tool, "claude", tcp=True, mounts={"/testbed": "/host/tree"})
     channel.mounts = {"/testbed": "/host/tree"}
     channel.answer({"hook_event_name": "PostToolUse", "cwd": "/testbed",
                     "tool_name": "Read", "tool_input": {"file_path": "/testbed/a.py"},
@@ -265,7 +265,7 @@ def test_the_lane_attests_the_tree_it_exported(monkeypatch, tmp_path):
     """Attested BEFORE the agent runs, and it is the exported copy: that is what the fold and
     every contract are verified against."""
     runner = _bound_runner()
-    _armed(monkeypatch, runner, '{"__te_knowledge_probe__": true}')
+    _armed(monkeypatch, runner, '{"__te_code_memory_probe__": true}')
     attested = []
 
     class _Hook:
@@ -275,7 +275,7 @@ def test_the_lane_attests_the_tree_it_exported(monkeypatch, tmp_path):
         def attest_attempt(self, **kwargs):
             attested.append(kwargs)
 
-    channel, installed = runner._open_knowledge_channel(
+    channel, installed = runner._open_code_memory_channel(
         "te-probe-1", _Hook(), str(tmp_path), "task-1")
     try:
         assert installed is True
@@ -288,35 +288,35 @@ def test_the_lane_attests_the_tree_it_exported(monkeypatch, tmp_path):
 
 def test_a_failing_tree_export_refuses_a_bound_run(monkeypatch):
     runner = _bound_runner()
-    _armed(monkeypatch, runner, '{"__te_knowledge_probe__": true}')
+    _armed(monkeypatch, runner, '{"__te_code_memory_probe__": true}')
 
     def boom(name, run_dir):
         raise RuntimeError("docker cp failed")
     monkeypatch.setattr(runner, "_export_tree", boom)
-    with pytest.raises(KnowledgeChannelNotArmed, match="paid"):
-        runner._open_knowledge_channel("te-probe-1", lambda *a, **k: BLOCK, "/run", "t")
+    with pytest.raises(CodeMemoryChannelNotArmed, match="paid"):
+        runner._open_code_memory_channel("te-probe-1", lambda *a, **k: BLOCK, "/run", "t")
 
 
 def test_a_bound_lane_refuses_the_task_when_the_relay_cannot_be_armed(monkeypatch):
     runner = _bound_runner()
     _armed(monkeypatch, runner, "{}")
-    with pytest.raises(KnowledgeChannelNotArmed, match="paid"):
-        runner._open_knowledge_channel("te-probe-1", lambda *a, **k: BLOCK)
+    with pytest.raises(CodeMemoryChannelNotArmed, match="paid"):
+        runner._open_code_memory_channel("te-probe-1", lambda *a, **k: BLOCK)
 
 
 def test_an_unbound_lane_keeps_the_historical_rule(monkeypatch):
     """Outside the comparative protocol a failure still costs the task and flags the row --
-    changing that would change every historical Knowledge run's behaviour."""
+    changing that would change every historical Code Memory run's behaviour."""
     runner = _bound_runner()
     runner.comparative_protocol = None
     _armed(monkeypatch, runner, "{}")
-    assert runner._open_knowledge_channel("te-probe-1", lambda *a, **k: BLOCK) == (None, False)
+    assert runner._open_code_memory_channel("te-probe-1", lambda *a, **k: BLOCK) == (None, False)
 
 
 def test_an_armed_relay_returns_the_channel_that_answered(monkeypatch):
     runner = _bound_runner()
-    _armed(monkeypatch, runner, '{"__te_knowledge_probe__": true}')
-    channel, installed = runner._open_knowledge_channel(
+    _armed(monkeypatch, runner, '{"__te_code_memory_probe__": true}')
+    channel, installed = runner._open_code_memory_channel(
         "te-probe-1", lambda *a, **k: BLOCK)
     try:
         assert installed is True

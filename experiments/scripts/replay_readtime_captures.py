@@ -14,7 +14,7 @@ What this script measures instead, in two halves:
 and drives the product's own `capture.record` on the archived tree. It reports how many results it
 looked at, how many windows it captured, how many declarations those windows state (distinct by
 path and name) and what it refused by name -- then folds the session through the product's lane to
-show that those captures are citable. `SERIES` is a `results/<bench>/knowledge-only--development/
+show that those captures are citable. `SERIES` is a `results/<bench>/code-memory-only--development/
 <repo>_s<seed>` directory, the shape `replay_vibe_digest.py` reads.
 
   THE LIMIT THAT DECIDES THIS FIGURE: the archived tree is the END state of the attempt, not the
@@ -22,7 +22,7 @@ show that those captures are citable. `SERIES` is a `results/<bench>/knowledge-o
   holds locates nowhere here and is refused `text-not-in-file`, though it may well have located at
   the instant it was shown. So the counts below are an INDICATION of what the hook would have
   captured in a real session -- a lower bound on the windows and an over-count of that refusal --
-  and never a production result. Nothing here says how much Knowledge a model would have written
+  and never a production result. Nothing here says how much Code Memory a model would have written
   from it, and no saving is claimed.
 
 `--checkout ROOT` takes the other half: one capture whose inputs are real, produced the way a
@@ -34,7 +34,7 @@ hand-written candidate standing in for the proposer, and reports the capture, th
 admission and the delivery. No model, no network.
 
 Usage:
-    python experiments/scripts/replay_readtime_captures.py --series CORPUS/results-fix/knowledge-only--development/django_s0 --out /tmp/readtime-190
+    python experiments/scripts/replay_readtime_captures.py --series CORPUS/results-fix/code-memory-only--development/django_s0 --out /tmp/readtime-190
     python experiments/scripts/replay_readtime_captures.py --checkout . --out /tmp/readtime-190
 """
 import argparse
@@ -50,12 +50,12 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 if REPO not in sys.path:
     sys.path.insert(0, REPO)
 
-from tokeneconomizer.knowledge import capture                                # noqa: E402
-from tokeneconomizer.knowledge.digest import session_unit                    # noqa: E402
-from tokeneconomizer.knowledge.observation import reads, records             # noqa: E402
-from tokeneconomizer.knowledge.proof import declarations_of, outermost        # noqa: E402
-from tokeneconomizer.knowledge.provenance import Scope                       # noqa: E402
-from tokeneconomizer.knowledge.stage import Knowledge                        # noqa: E402
+from tokeneconomizer.code_memory import capture                                # noqa: E402
+from tokeneconomizer.code_memory.digest import session_unit                    # noqa: E402
+from tokeneconomizer.code_memory.observation import reads, records             # noqa: E402
+from tokeneconomizer.code_memory.proof import declarations_of, outermost        # noqa: E402
+from tokeneconomizer.code_memory.provenance import Scope                       # noqa: E402
+from tokeneconomizer.code_memory.stage import CodeMemory                        # noqa: E402
 from tokeneconomizer.plugin.hosts import Vibe                                # noqa: E402
 from tokeneconomizer.plugin.store import Store                               # noqa: E402
 from tokeneconomizer.trace import vibe as vibe_trace                         # noqa: E402
@@ -290,7 +290,7 @@ def checkout_measurement(root, workdir):
     directory = capture.session_dir(store, "readtime")
     captured = capture.load(directory)
     entry = captured.get("c0")
-    stage = Knowledge("measure")
+    stage = CodeMemory("measure")
     stage.variant = "C"
     stage.workspace = root
     stage.host = "vibe"

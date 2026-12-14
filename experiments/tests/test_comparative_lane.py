@@ -97,7 +97,7 @@ def test_a_task_whose_container_never_started_folds_nothing(tmp_path):
 def test_a_finished_but_unresolved_task_is_still_an_observation(tmp_path):
     """Executed and graded 0 is a measurement; a task that never ran is not."""
     run = _trace(tmp_path, _init("a"), _result())
-    fields = protocol.attest_task("knowledge-only", {"resolved": False}, run, agent="claude")
+    fields = protocol.attest_task("code-memory-only", {"resolved": False}, run, agent="claude")
     assert fields["learned"] is True and fields["conversations"] == 1
     assert fields["learning"] == "one-conversation"
     assert fields["terminal_events"] == 1
@@ -142,7 +142,7 @@ def test_vibes_export_outcome_is_the_terminal_this_lane_has(tmp_path):
     """Vibe's converted trace has no `result` line, because Vibe writes none. What it does
     write is export.json, whose `outcome` is a closed taxonomy: that statement ends the run."""
     run = _vibe_export(tmp_path, {"session_id": "s1", "outcome": "finished", "exit_code": 0})
-    fields = protocol.attest_task("knowledge-only", {"resolved": True}, run, agent="vibe")
+    fields = protocol.attest_task("code-memory-only", {"resolved": True}, run, agent="vibe")
     assert fields["learned"] is True and fields["conversations"] == 1
     assert fields["learning"] == "one-conversation" and fields["terminal_events"] == 1
 
@@ -224,19 +224,19 @@ def _after_tool(tool, args, output, *, workspace, ok):
 def test_an_unarmed_relay_refuses_before_the_agent_on_a_bound_run(tmp_path, monkeypatch):
     """The install is probed, and a probe that does not answer raises -- no CLI, no model."""
     runner = _lane_stub()
-    monkeypatch.setattr(runner, "_register_knowledge_hook", lambda *a, **k: False)
+    monkeypatch.setattr(runner, "_register_code_memory_hook", lambda *a, **k: False)
     protocol.bind(runner)
     with pytest.raises(Exception) as refused:
-        runner._open_knowledge_channel(_after_tool, str(tmp_path), str(tmp_path))
+        runner._open_code_memory_channel(_after_tool, str(tmp_path), str(tmp_path))
     assert "did not answer its probe" in str(refused.value) or "could not be armed" in str(
         refused.value)
 
 
 def test_without_the_binding_the_historical_rule_stands(tmp_path, monkeypatch):
-    """Every historical (and warm-stock) Knowledge run keeps log-and-continue."""
+    """Every historical (and warm-stock) Code Memory run keeps log-and-continue."""
     runner = _lane_stub()
-    monkeypatch.setattr(runner, "_register_knowledge_hook", lambda *a, **k: False)
-    assert runner._open_knowledge_channel(_after_tool, str(tmp_path), str(tmp_path)) == (
+    monkeypatch.setattr(runner, "_register_code_memory_hook", lambda *a, **k: False)
+    assert runner._open_code_memory_channel(_after_tool, str(tmp_path), str(tmp_path)) == (
         None, False)
 
 
@@ -317,7 +317,7 @@ def _runner_module(tmp_path, trace="one", row=None, retry=None):
         "    def __init__(self, agent=None): self.agent = agent or 'claude'\n"
         "    def optimizer_call(self, prompt, model='agent'): return '{}', 40.0\n"
         "    def run_task(self, task, *, arm, injected, exclude_tools, run_dir_path,\n"
-        "                 knowledge_after_tool=None, **kw):\n"
+        "                 code_memory_after_tool=None, **kw):\n"
         "        os.makedirs(run_dir_path, exist_ok=True)\n"
         + body +
         "        open(os.path.join(run_dir_path, 'transcript.jsonl'), 'w').write(\n"

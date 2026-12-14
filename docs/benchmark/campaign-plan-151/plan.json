@@ -61,8 +61,8 @@
       "arms": [
         "baseline",
         "inject-only",
-        "knowledge-only",
-        "knowledge-microskills"
+        "code-memory-only",
+        "code-memory-microskills"
       ],
       "seeds": [
         0,

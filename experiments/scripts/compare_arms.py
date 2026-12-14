@@ -24,8 +24,8 @@ Two modes, one pairing rule:
     python3 scripts/compare_arms.py \
         --cell baseline=$TE_DATA/results/<tree>/baseline/<cell> \
         --cell inject-only=$TE_DATA/results/<tree>/inject-only/<cell> \
-        --cell knowledge-only=$TE_DATA/results/<tree>/knowledge-only/<cell> \
-        --cell knowledge-microskills=$TE_DATA/results/<tree>/knowledge-microskills/<cell>
+        --cell code-memory-only=$TE_DATA/results/<tree>/code-memory-only/<cell> \
+        --cell code-memory-microskills=$TE_DATA/results/<tree>/code-memory-microskills/<cell>
 
     # the historical two-cell comparison, plus the arm's own telemetry
     python3 scripts/compare_arms.py \
@@ -348,7 +348,7 @@ def main():
     ap.add_argument("--arm", help="arm cell to compare against the baseline")
     ap.add_argument("--cell", action="append", default=[], metavar="LABEL=PATH",
                     help="one cell of the multi-arm table; repeat it once per arm "
-                         "(e.g. --cell baseline=<path> --cell knowledge-only=<path>)")
+                         "(e.g. --cell baseline=<path> --cell code-memory-only=<path>)")
     ap.add_argument("--reference", help="arm the deltas are taken against (default: first)")
     ap.add_argument("--allow-mixed-basis", action="store_true",
                     help="compare cells from different agents/models anyway, and say loudly "

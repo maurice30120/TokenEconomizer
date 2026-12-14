@@ -1,15 +1,15 @@
-"""The refusals behind a Knowledge run that kept no proposer journal (#107 follow-up).
+"""The refusals behind a Code Memory run that kept no proposer journal (#107 follow-up).
 
-#113 found that seeds 1-2 of the expressjs Knowledge arm admitted none of the 23 candidates they
+#113 found that seeds 1-2 of the expressjs Code Memory arm admitted none of the 23 candidates they
 proposed, and #107's maintainer asked the next question: were those refused cards true in the tree
 the task ended in? Answering it needs the candidates, and the run did not keep them -- the campaign
-stream records refusals as counts (`knowledge.ledger.per_task.refusals`), and
-`logs/optimizer_calls.jsonl` stopped before these runs. The digest saved in `knowledge_state/` does
+stream records refusals as counts (`code_memory.ledger.per_task.refusals`), and
+`logs/optimizer_calls.jsonl` stopped before these runs. The digest saved in `code_memory_state/` does
 not help either: `Digest.absorb` keeps the newest `SESSIONS`, so the state holds tasks 12-16 only
 and ticks 4 and 9 have no recorded input left.
 
 What DOES survive is everything the fold reads: the rows, the per-attempt transcripts and the
-attested roots. This script re-folds them through the Knowledge stage in the order the harness ran
+attested roots. This script re-folds them through the Code Memory stage in the order the harness ran
 them -- replaying `experiments/scripts/replay_vibe_digest.py` (#95), whose reconciliation proves the
 fold against the saved state -- and answers the proposer ticks with a proposer of its choosing:
 
@@ -27,13 +27,13 @@ proposing a different number of candidates is a finding about the fold, not abou
 
 Usage:
     # what it would cost, with no call at all
-    python experiments/scripts/diagnose_knowledge_refusals.py \\
-        --series CORPUS/results/<bench>/knowledge-only/expressjs_s1 \\
+    python experiments/scripts/diagnose_code_memory_refusals.py \\
+        --series CORPUS/results/<bench>/code-memory-only/expressjs_s1 \\
         --out /tmp/refusals-s1
 
     # the table, after the estimate has been approved
-    python experiments/scripts/diagnose_knowledge_refusals.py \\
-        --series CORPUS/results/<bench>/knowledge-only/expressjs_s1 \\
+    python experiments/scripts/diagnose_code_memory_refusals.py \\
+        --series CORPUS/results/<bench>/code-memory-only/expressjs_s1 \\
         --out /tmp/refusals-s1 --live
 
 Diagnostic only: nothing here writes into a run's directories and nothing is committed.
@@ -56,10 +56,10 @@ for _path in (REPO, _EXPERIMENTS, _SCRIPTS):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import diagnose_knowledge_stock as stock
+import diagnose_code_memory_stock as stock
 import replay_vibe_digest as replay
 from tokeneconomizer import api_pricing, pricing
-from tokeneconomizer.knowledge.proof import resolve_symbol, verify_proof
+from tokeneconomizer.code_memory.proof import resolve_symbol, verify_proof
 from tokeneconomizer.microskills.distiller import parse_payload
 
 MODEL = "deepseek-v4-1-flash-1017"
@@ -72,7 +72,7 @@ EMPTY_REPLY = '{"extractors": [], "facts": []}'
 def refusal_counts(stream_path):
     """`{task: {reason: count}}` from the campaign stream's PER-TASK ledger deltas.
 
-    `knowledge.ledger` carries the same refusals twice: `per_task` is what this cell refused and
+    `code_memory.ledger` carries the same refusals twice: `per_task` is what this cell refused and
     `cumulative` is the running total including every cell before it. Reading the cumulative one
     reports a cell that refused one candidate as having refused thirteen, which is exactly the
     kind of number a diagnosis is supposed to explain rather than invent.
@@ -83,7 +83,7 @@ def refusal_counts(stream_path):
             if not line.strip():
                 continue
             entry = json.loads(line)
-            ledger = (entry.get("knowledge") or {}).get("ledger") or {}
+            ledger = (entry.get("code_memory") or {}).get("ledger") or {}
             refusals = (ledger.get("per_task") or {}).get("refusals") or {}
             if refusals:
                 out[entry["instance"]] = dict(refusals)
@@ -122,7 +122,7 @@ def recorded_tokens(series):
     for run_dir in replay.task_dirs(series):
         with open(os.path.join(run_dir, "row.json"), encoding="utf-8") as fh:
             row = json.load(fh)
-        if not (row.get("knowledge_attempts") or {}).get("attempts"):
+        if not (row.get("code_memory_attempts") or {}).get("attempts"):
             continue
         spent = row.get("optimizer_tokens")
         if spent:
@@ -281,7 +281,7 @@ def replay_series(series, proposer_cls, model=MODEL, replies=None):
 
     replay.RecordedProposer = _Recorded
     try:
-        with _TickDigests(replay.Knowledge) as ticks:
+        with _TickDigests(replay.CodeMemory) as ticks:
             stage, units, cycles, key = replay.replay(series, replies)
             digests = ticks.by_task
     finally:
@@ -384,7 +384,7 @@ def report_for(series, live=False, model=MODEL, calls=None):
         "series": series,
         "final_root": final_root,
         "reconciliation": replay.reconcile(report["stage"], os.path.join(
-            series, "knowledge_state", os.path.basename(report["key"]) + ".json")),
+            series, "code_memory_state", os.path.basename(report["key"]) + ".json")),
         "ticks": [{"task": cycle["task"], "prompt_chars": cycle["prompt_chars"]}
                   for cycle in report["cycles"] if cycle["tick"]],
         "expected_refusals": expected,

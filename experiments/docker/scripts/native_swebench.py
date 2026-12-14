@@ -19,7 +19,7 @@ and the per-test statuses of a real run.
 The two proposer kinds are answered with an empty `facts` list. A single task cannot reach the
 proposer's cadence (the arm's own five finished conversations, `te_bench.mechanism_arms.
 PROPOSE_EVERY`), so the branch exists only so that a lane which somehow ticks is answered
-honestly ("nothing to propose") rather than by a fabricated Fact or Knowledge.
+honestly ("nothing to propose") rather than by a fabricated Fact or Code Memory.
 """
 import json
 
@@ -31,15 +31,15 @@ PROBE_LINE = "TokenEconomizer native SWE-Bench probe: this run attempted no fix.
 PROBE = f"printf {PROBE_LINE!r} > /testbed/{PROBE_FILE}"
 
 # The plugin's own words for each kind of proposer request (`microskills/distiller.py` and
-# `knowledge/distiller.py`), not a marker this file invented.
+# `code_memory/distiller.py`), not a marker this file invented.
 FACT_PROPOSER_MARKER = "DURABLE, REPO-SPECIFIC operating manual"
-KNOWLEDGE_PROPOSER_MARKER = "Mine repository-specific Knowledge"
+CODE_MEMORY_PROPOSER_MARKER = "Mine repository-specific Code Memory"
 
 
 def respond(request):
     """The delta and finish reason for one request (the provider server's contract)."""
     prompt = vibe_local.texts_of(request)
-    if FACT_PROPOSER_MARKER in prompt or KNOWLEDGE_PROPOSER_MARKER in prompt:
+    if FACT_PROPOSER_MARKER in prompt or CODE_MEMORY_PROPOSER_MARKER in prompt:
         # A proposer tick. Empty is an answer: the engine accepts no candidates, and inventing
         # one would be this file supplying a fact it cannot ground.
         return (vibe_local.text_delta(json.dumps({"extractors": [], "facts": []})), "stop")

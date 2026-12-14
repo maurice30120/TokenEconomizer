@@ -1,16 +1,16 @@
-"""A running agent's Knowledge hook, answered by the driver's own hook callable.
+"""A running agent's Code Memory hook, answered by the driver's own hook callable.
 
-The delivery rule is Knowledge's, and Knowledge lives in the driver: the same process folds
+The delivery rule is Code Memory's, and Code Memory lives in the driver: the same process folds
 each finished task, holds the series' state and keeps the conversation's allowance. The agent
 runs in its own process, so it cannot call that rule -- it runs a `PostToolUse` hook, and the
 hook has to carry the call somewhere.
 
-This module is that somewhere, and nothing more. `KnowledgeChannel` serves one task's hook on
-a private unix socket in the run directory; `te_harness/guards/knowledge_hook.py` is the
+This module is that somewhere, and nothing more. `CodeMemoryChannel` serves one task's hook on
+a private unix socket in the run directory; `te_harness/guards/code_memory_hook.py` is the
 loose script the CLI executes, and it prints back whatever the channel answered. So:
 
   * there is ONE implementation of "what does this call bring" -- the driver's hook callable,
-    the same one the offline stub runner calls and the one `knowledge_stage` computes with;
+    the same one the offline stub runner calls and the one `code_memory_stage` computes with;
   * the payload and answer shapes are the plugin's own (`plugin/hosts.HOSTS`), not a second
     reading of each CLI's hook contract;
   * the row's counters are the channel's: a hook that never fires cannot look like one that
@@ -29,13 +29,13 @@ import sys
 import tempfile
 import threading
 
-from tokeneconomizer.knowledge.fold import KNOWLEDGE_HOSTS
+from tokeneconomizer.code_memory.fold import CODE_MEMORY_HOSTS
 from tokeneconomizer.plugin.hosts import HOSTS
 
 # The one payload the channel recognises as the INSTALLER's probe rather than a call the
-# agent made: it is answered without asking Knowledge and without counting, so a lane can
+# agent made: it is answered without asking Code Memory and without counting, so a lane can
 # prove its hook reaches this process without bending the row's counters.
-PROBE = "__te_knowledge_probe__"
+PROBE = "__te_code_memory_probe__"
 
 # The name a task container resolves to this host, for a lane whose agent runs in Docker
 # (`te_harness.swebench`). It is the runtime's own alias, not a rewritten address: on Docker
@@ -44,10 +44,10 @@ PROBE = "__te_knowledge_probe__"
 DOCKER_HOST_ALIAS = "host.docker.internal"
 
 
-class KnowledgeChannelNotArmed(RuntimeError):
-    """A task whose Knowledge relay could not be armed, refused before it is paid for.
+class CodeMemoryChannelNotArmed(RuntimeError):
+    """A task whose Code Memory relay could not be armed, refused before it is paid for.
 
-    Not a transport error and not a row flag: it means the lane asked to deliver Knowledge
+    Not a transport error and not a row flag: it means the lane asked to deliver Code Memory
     and cannot, so under the comparative protocol (#154/#155) the task must not run. Raised
     by a runner that declares `refuses_broken_relay`.
     """
@@ -56,17 +56,17 @@ class KnowledgeChannelNotArmed(RuntimeError):
     def for_task(cls, agent, where="inside its container"):
         """The refusal both lanes raise, so one sentence owns it."""
         return cls(
-            f"{agent}: the Knowledge relay for this task could not be armed {where}, so this "
+            f"{agent}: the Code Memory relay for this task could not be armed {where}, so this "
             f"arm would deliver nothing while the task was paid for. Refused before the "
             f"agent's CLI starts: under the comparative protocol a broken channel is a "
             f"refusal, not a row with nothing injected (#154/#155).")
 
 
-class KnowledgeChannel:
-    """One task's Knowledge hook: a socket, the driver's hook, and what it answered.
+class CodeMemoryChannel:
+    """One task's Code Memory hook: a socket, the driver's hook, and what it answered.
 
     `after_tool` is handed straight through to the plugin's call shape
-    (`after_tool(tool, args, output, *, workspace, ok)`), so the caller decides what Knowledge
+    (`after_tool(tool, args, output, *, workspace, ok)`), so the caller decides what Code Memory
     is; this class only transports the call and counts what came back.
 
     `tcp` picks the transport, and the choice is the LANE's, not a preference: a host lane
@@ -78,13 +78,13 @@ class KnowledgeChannel:
 
     def __init__(self, after_tool, agent, path=None, tcp=False, script=None, mounts=None):
         # Both must hold: the plugin needs an adapter to read this agent's payload and answer
-        # in its shape, and Knowledge must have a delivery channel the plugin verifies. Codex
+        # in its shape, and Code Memory must have a delivery channel the plugin verifies. Codex
         # has the first and not the second, so an arm on it is refused here as it is at the
         # stage -- never served with a shape nothing verifies.
-        if agent not in KNOWLEDGE_HOSTS or agent not in HOSTS:
+        if agent not in CODE_MEMORY_HOSTS or agent not in HOSTS:
             raise RuntimeError(
-                f"no Knowledge delivery channel for {agent!r}: Knowledge is documented for "
-                f"{', '.join(KNOWLEDGE_HOSTS)}, and this lane's hook payload and answer are "
+                f"no Code Memory delivery channel for {agent!r}: Code Memory is documented for "
+                f"{', '.join(CODE_MEMORY_HOSTS)}, and this lane's hook payload and answer are "
                 f"each agent's own, so a host with no adapter cannot deliver it")
         self.after_tool = after_tool
         self.host = HOSTS[agent]()
@@ -98,13 +98,13 @@ class KnowledgeChannel:
         # Where the agent's tree lives on THIS host, keyed by the path it has there. A host
         # lane needs none (the agent and the driver share a filesystem); a container lane must
         # have one, because the path a container reports (`/testbed`) is not a path this
-        # process can read, and Knowledge's whole contract is verified against real bytes.
+        # process can read, and Code Memory's whole contract is verified against real bytes.
         self.mounts = {os.path.normpath(k): os.path.normpath(v)
                        for k, v in (mounts or {}).items()}
         self.path = path or default_path()
         self.port = None
         self.calls = 0          # hook payloads answered, whatever they named
-        self.chars = 0          # characters of Knowledge this task was given
+        self.chars = 0          # characters of Code Memory this task was given
         self._lock = threading.Lock()
         self._srv = None
         self._thread = None
@@ -119,19 +119,19 @@ class KnowledgeChannel:
     @classmethod
     def hook_key(cls, agent):
         """The event name THIS agent spells. Unknown hosts take Claude's, which is the shape
-        `KNOWLEDGE_HOSTS` documents for the rest."""
+        `CODE_MEMORY_HOSTS` documents for the rest."""
         return cls.HOOK_KEYS.get(agent, "PostToolUse")
 
     @staticmethod
     def hook_entry(agent, command):
         """The `PostToolUse` entry this agent's settings file takes.
 
-        No matcher either way: Knowledge fires on Read, Grep and Edit, and the answer-key
+        No matcher either way: Code Memory fires on Read, Grep and Edit, and the answer-key
         guard's `matcher: "Bash"` is a different question. Copilot's entry is FLAT and its
         `timeout` is a NUMBER -- given a string this CLI rejects the whole settings document
         (`hooks.postToolUse[0].timeout: timeout must be a number`), so the file loads, nothing
         is armed, and the counters read like a hook that never fired (measured on Copilot CLI
-        1.0.119, `experiments/scripts/knowledge_copilot_probe.py`).
+        1.0.119, `experiments/scripts/code_memory_copilot_probe.py`).
         """
         if agent == "copilot":
             return {"type": "command", "command": command, "timeout": 60}
@@ -144,7 +144,7 @@ class KnowledgeChannel:
             return self
         if self.tcp:
             # LOOPBACK, never `0.0.0.0`: the runtime's host alias forwards to the host's own
-            # loopback, so a wider bind would put a Knowledge socket on every interface the
+            # loopback, so a wider bind would put a Code Memory socket on every interface the
             # machine has and buy nothing.
             srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -160,11 +160,11 @@ class KnowledgeChannel:
             srv.bind(self.path)
         srv.listen(16)
         # A short accept timeout, so `stop` does not wait out a blocking accept. The hook
-        # itself waits at most `knowledge_hook.TIMEOUT_S`, so nothing can be left hanging.
+        # itself waits at most `code_memory_hook.TIMEOUT_S`, so nothing can be left hanging.
         srv.settimeout(0.2)
         self._srv = srv
         self._stop.clear()
-        self._thread = threading.Thread(target=self._serve, name="knowledge-channel",
+        self._thread = threading.Thread(target=self._serve, name="code-memory-channel",
                                         daemon=True)
         self._thread.start()
         return self
@@ -230,7 +230,7 @@ class KnowledgeChannel:
         the script ran, its interpreter exists and the socket is answered by this channel.
         What this does NOT prove is that
         the CLI invokes the hook at all: the file, the key and the entry shape carry that,
-        and they are per agent (see `webbench.knowledge_hook_entry`).
+        and they are per agent (see `webbench.code_memory_hook_entry`).
 
         `run(argv, payload)` replaces the local subprocess, for a lane whose hook can only be
         executed where the agent is (`te_harness.swebench` runs it through `docker exec`).
@@ -257,12 +257,12 @@ class KnowledgeChannel:
 
         An ABSOLUTE script path, not a module spelling: the CLI runs the hook with the
         agent's workspace as cwd and nothing puts this repository on `sys.path` there, so
-        `-m te_harness.guards.knowledge_hook` would die with ImportError on every call.
+        `-m te_harness.guards.code_memory_hook` would die with ImportError on every call.
         """
         script = self.script
         if not script:
-            from te_harness.guards import knowledge_hook
-            script = knowledge_hook.__file__
+            from te_harness.guards import code_memory_hook
+            script = code_memory_hook.__file__
         return " ".join(shlex.quote(part) for part in
                         (python, script, target or self.target))
 
@@ -270,7 +270,7 @@ class KnowledgeChannel:
     def answer(self, payload):
         """The answer a `PostToolUse` payload gets, in this agent's own shape.
 
-        `{}` when the call names nothing Knowledge covers -- the caller must not tell that
+        `{}` when the call names nothing Code Memory covers -- the caller must not tell that
         apart from "no hook ran", which is why the counters live here.
         """
         if isinstance(payload, dict) and payload.get(PROBE):
@@ -288,12 +288,12 @@ class KnowledgeChannel:
         # The tree the CALL ITSELF reports, and nothing else: a host adapter's fallback (the
         # driver's own cwd) is not a statement about the attempt, and passing it as one would
         # make the driver's directory look like the tree the agent ran in. Where an attempt
-        # runs is attested by the harness on both lanes this wiring serves (`knowledge_stage`,
+        # runs is attested by the harness on both lanes this wiring serves (`code_memory_stage`,
         # ADR 0005); a payload that names no path is bound by that attestation, and on a lane
         # that attests nothing it keeps the historical rule (`workspace` unset).
         workspace = payload.get("cwd") if isinstance(payload, dict) else None
         # The hook may also pin what this call returned, while it is still what it returned
-        # (`knowledge.capture`): offered BEFORE the answer, as the plugin's own hook records
+        # (`code_memory.capture`): offered BEFORE the answer, as the plugin's own hook records
         # its captures before it decides what to inject, and skipped by a hook that has no
         # such seam (the offline stub's, and every plain callable).
         recorder = getattr(self.after_tool, "record_capture", None)
@@ -314,10 +314,10 @@ class KnowledgeChannel:
     # ---- the path the agent used, in the tree this process can read -------------------------
     # The fields a `PostToolUse` payload carries a PATH in. Deliberately a name list, not a
     # recursive rewrite: `tool_response` carries the file's CONTENT, and rewriting a path that
-    # happens to appear inside it would change the bytes Knowledge is asked to verify.
+    # happens to appear inside it would change the bytes Code Memory is asked to verify.
     PATH_KEYS = ("cwd", "file_path", "path", "notebook_path", "glob", "pattern")
     # The result objects whose own `path` field names the file the call returned, and whose
-    # `content` is the bytes Knowledge verifies: only the path is ever rewritten.
+    # `content` is the bytes Code Memory verifies: only the path is ever rewritten.
     RESULT_KEYS = ("tool_output", "tool_response")
 
     def expose_command(self, payload):
@@ -326,7 +326,7 @@ class KnowledgeChannel:
         Mention detection reads a call's text, and the tool's input is where a command lives on
         the hosts that send one. A host that reports only its structured result would make every
         shell call nameless: the channel answers on every call, the counters climb, and nothing
-        is ever delivered -- which is what a Knowledge arm measured on this lane did, over 78
+        is ever delivered -- which is what a Code Memory arm measured on this lane did, over 78
         calls and one injectable stock (`#174`). The command is the call's own statement of what
         it touched; its output is left exactly as it came, never rewritten.
         """
@@ -369,7 +369,7 @@ class KnowledgeChannel:
             # structured result carries `path` next to `content`, and the capture compares the
             # two (`capture._vibe_read` refuses a payload whose argument and result name two
             # different absolute files). Only that PATH field is rewritten -- the content is the
-            # bytes Knowledge verifies, and it is never touched.
+            # bytes Code Memory verifies, and it is never touched.
             if isinstance(out.get(key), dict) and isinstance(out[key].get("path"), str):
                 inner = dict(out[key])
                 inner["path"] = self._host_path(inner["path"])
@@ -429,8 +429,8 @@ def _is_probe_answer(stdout):
 def default_path():
     """A socket path short enough for `AF_UNIX` (104 bytes on macOS), outside the results tree.
 
-    The run directory can nest deep enough that `<run>/knowledge.sock` overflows the limit, and
+    The run directory can nest deep enough that `<run>/code_memory.sock` overflows the limit, and
     a run directory is scanned by the aggregator: a socket file in it would be one more thing
     to explain. Removed on `stop`.
     """
-    return os.path.join(tempfile.mkdtemp(prefix="te-knowledge-"), "hook.sock")
+    return os.path.join(tempfile.mkdtemp(prefix="te-code-memory-"), "hook.sock")

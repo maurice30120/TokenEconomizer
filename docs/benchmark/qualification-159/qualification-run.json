@@ -7,7 +7,7 @@
     },
     {
       "code": "cells-not-executed",
-      "detail": "72 of 72 cell(s) are not executed (baseline/django_s0, inject-only/django_s0, knowledge-only/django_s0, knowledge-microskills/django_s0, baseline/matplotlib_s0, inject-only/matplotlib_s0, \u2026 (+66 more))"
+      "detail": "72 of 72 cell(s) are not executed (baseline/django_s0, inject-only/django_s0, code-memory-only/django_s0, code-memory-microskills/django_s0, baseline/matplotlib_s0, inject-only/matplotlib_s0, \u2026 (+66 more))"
     },
     {
       "code": "grading",
@@ -118,8 +118,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-only",
-      "key": "knowledge-only/django_s0",
+      "arm": "code-memory-only",
+      "key": "code-memory-only/django_s0",
       "missing_images": [
         "django__django-10097",
         "django__django-10554",
@@ -169,8 +169,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-microskills",
-      "key": "knowledge-microskills/django_s0",
+      "arm": "code-memory-microskills",
+      "key": "code-memory-microskills/django_s0",
       "missing_images": [
         "django__django-10097",
         "django__django-10554",
@@ -312,8 +312,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-only",
-      "key": "knowledge-only/matplotlib_s0",
+      "arm": "code-memory-only",
+      "key": "code-memory-only/matplotlib_s0",
       "missing_images": [
         "matplotlib__matplotlib-13989",
         "matplotlib__matplotlib-14623",
@@ -358,8 +358,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-microskills",
-      "key": "knowledge-microskills/matplotlib_s0",
+      "arm": "code-memory-microskills",
+      "key": "code-memory-microskills/matplotlib_s0",
       "missing_images": [
         "matplotlib__matplotlib-13989",
         "matplotlib__matplotlib-14623",
@@ -548,8 +548,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-only",
-      "key": "knowledge-only/scikit_learn_s0",
+      "arm": "code-memory-only",
+      "key": "code-memory-only/scikit_learn_s0",
       "missing_images": [
         "scikit-learn__scikit-learn-9288",
         "scikit-learn__scikit-learn-10297",
@@ -620,8 +620,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-microskills",
-      "key": "knowledge-microskills/scikit_learn_s0",
+      "arm": "code-memory-microskills",
+      "key": "code-memory-microskills/scikit_learn_s0",
       "missing_images": [
         "scikit-learn__scikit-learn-9288",
         "scikit-learn__scikit-learn-10297",
@@ -804,8 +804,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-only",
-      "key": "knowledge-only/sphinx_s0",
+      "arm": "code-memory-only",
+      "key": "code-memory-only/sphinx_s0",
       "missing_images": [
         "sphinx-doc__sphinx-7440",
         "sphinx-doc__sphinx-7454",
@@ -860,8 +860,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-microskills",
-      "key": "knowledge-microskills/sphinx_s0",
+      "arm": "code-memory-microskills",
+      "key": "code-memory-microskills/sphinx_s0",
       "missing_images": [
         "sphinx-doc__sphinx-7440",
         "sphinx-doc__sphinx-7454",
@@ -1060,8 +1060,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-only",
-      "key": "knowledge-only/sympy_s0",
+      "arm": "code-memory-only",
+      "key": "code-memory-only/sympy_s0",
       "missing_images": [
         "sympy__sympy-11618",
         "sympy__sympy-12096",
@@ -1132,8 +1132,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-microskills",
-      "key": "knowledge-microskills/sympy_s0",
+      "arm": "code-memory-microskills",
+      "key": "code-memory-microskills/sympy_s0",
       "missing_images": [
         "sympy__sympy-11618",
         "sympy__sympy-12096",
@@ -1306,8 +1306,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-only",
-      "key": "knowledge-only/xarray_s0",
+      "arm": "code-memory-only",
+      "key": "code-memory-only/xarray_s0",
       "missing_images": [
         "pydata__xarray-4879",
         "pydata__xarray-6386",
@@ -1357,8 +1357,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-microskills",
-      "key": "knowledge-microskills/xarray_s0",
+      "arm": "code-memory-microskills",
+      "key": "code-memory-microskills/xarray_s0",
       "missing_images": [
         "pydata__xarray-4879",
         "pydata__xarray-6386",
@@ -1510,8 +1510,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-only",
-      "key": "knowledge-only/django_s1",
+      "arm": "code-memory-only",
+      "key": "code-memory-only/django_s1",
       "missing_images": [
         "django__django-10097",
         "django__django-10554",
@@ -1561,8 +1561,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-microskills",
-      "key": "knowledge-microskills/django_s1",
+      "arm": "code-memory-microskills",
+      "key": "code-memory-microskills/django_s1",
       "missing_images": [
         "django__django-10097",
         "django__django-10554",
@@ -1704,8 +1704,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-only",
-      "key": "knowledge-only/matplotlib_s1",
+      "arm": "code-memory-only",
+      "key": "code-memory-only/matplotlib_s1",
       "missing_images": [
         "matplotlib__matplotlib-13989",
         "matplotlib__matplotlib-14623",
@@ -1750,8 +1750,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-microskills",
-      "key": "knowledge-microskills/matplotlib_s1",
+      "arm": "code-memory-microskills",
+      "key": "code-memory-microskills/matplotlib_s1",
       "missing_images": [
         "matplotlib__matplotlib-13989",
         "matplotlib__matplotlib-14623",
@@ -1940,8 +1940,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-only",
-      "key": "knowledge-only/scikit_learn_s1",
+      "arm": "code-memory-only",
+      "key": "code-memory-only/scikit_learn_s1",
       "missing_images": [
         "scikit-learn__scikit-learn-9288",
         "scikit-learn__scikit-learn-10297",
@@ -2012,8 +2012,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-microskills",
-      "key": "knowledge-microskills/scikit_learn_s1",
+      "arm": "code-memory-microskills",
+      "key": "code-memory-microskills/scikit_learn_s1",
       "missing_images": [
         "scikit-learn__scikit-learn-9288",
         "scikit-learn__scikit-learn-10297",
@@ -2196,8 +2196,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-only",
-      "key": "knowledge-only/sphinx_s1",
+      "arm": "code-memory-only",
+      "key": "code-memory-only/sphinx_s1",
       "missing_images": [
         "sphinx-doc__sphinx-7440",
         "sphinx-doc__sphinx-7454",
@@ -2252,8 +2252,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-microskills",
-      "key": "knowledge-microskills/sphinx_s1",
+      "arm": "code-memory-microskills",
+      "key": "code-memory-microskills/sphinx_s1",
       "missing_images": [
         "sphinx-doc__sphinx-7440",
         "sphinx-doc__sphinx-7454",
@@ -2452,8 +2452,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-only",
-      "key": "knowledge-only/sympy_s1",
+      "arm": "code-memory-only",
+      "key": "code-memory-only/sympy_s1",
       "missing_images": [
         "sympy__sympy-11618",
         "sympy__sympy-12096",
@@ -2524,8 +2524,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-microskills",
-      "key": "knowledge-microskills/sympy_s1",
+      "arm": "code-memory-microskills",
+      "key": "code-memory-microskills/sympy_s1",
       "missing_images": [
         "sympy__sympy-11618",
         "sympy__sympy-12096",
@@ -2698,8 +2698,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-only",
-      "key": "knowledge-only/xarray_s1",
+      "arm": "code-memory-only",
+      "key": "code-memory-only/xarray_s1",
       "missing_images": [
         "pydata__xarray-4879",
         "pydata__xarray-6386",
@@ -2749,8 +2749,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-microskills",
-      "key": "knowledge-microskills/xarray_s1",
+      "arm": "code-memory-microskills",
+      "key": "code-memory-microskills/xarray_s1",
       "missing_images": [
         "pydata__xarray-4879",
         "pydata__xarray-6386",
@@ -2902,8 +2902,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-only",
-      "key": "knowledge-only/django_s2",
+      "arm": "code-memory-only",
+      "key": "code-memory-only/django_s2",
       "missing_images": [
         "django__django-10097",
         "django__django-10554",
@@ -2953,8 +2953,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-microskills",
-      "key": "knowledge-microskills/django_s2",
+      "arm": "code-memory-microskills",
+      "key": "code-memory-microskills/django_s2",
       "missing_images": [
         "django__django-10097",
         "django__django-10554",
@@ -3096,8 +3096,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-only",
-      "key": "knowledge-only/matplotlib_s2",
+      "arm": "code-memory-only",
+      "key": "code-memory-only/matplotlib_s2",
       "missing_images": [
         "matplotlib__matplotlib-13989",
         "matplotlib__matplotlib-14623",
@@ -3142,8 +3142,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-microskills",
-      "key": "knowledge-microskills/matplotlib_s2",
+      "arm": "code-memory-microskills",
+      "key": "code-memory-microskills/matplotlib_s2",
       "missing_images": [
         "matplotlib__matplotlib-13989",
         "matplotlib__matplotlib-14623",
@@ -3332,8 +3332,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-only",
-      "key": "knowledge-only/scikit_learn_s2",
+      "arm": "code-memory-only",
+      "key": "code-memory-only/scikit_learn_s2",
       "missing_images": [
         "scikit-learn__scikit-learn-9288",
         "scikit-learn__scikit-learn-10297",
@@ -3404,8 +3404,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-microskills",
-      "key": "knowledge-microskills/scikit_learn_s2",
+      "arm": "code-memory-microskills",
+      "key": "code-memory-microskills/scikit_learn_s2",
       "missing_images": [
         "scikit-learn__scikit-learn-9288",
         "scikit-learn__scikit-learn-10297",
@@ -3588,8 +3588,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-only",
-      "key": "knowledge-only/sphinx_s2",
+      "arm": "code-memory-only",
+      "key": "code-memory-only/sphinx_s2",
       "missing_images": [
         "sphinx-doc__sphinx-7440",
         "sphinx-doc__sphinx-7454",
@@ -3644,8 +3644,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-microskills",
-      "key": "knowledge-microskills/sphinx_s2",
+      "arm": "code-memory-microskills",
+      "key": "code-memory-microskills/sphinx_s2",
       "missing_images": [
         "sphinx-doc__sphinx-7440",
         "sphinx-doc__sphinx-7454",
@@ -3844,8 +3844,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-only",
-      "key": "knowledge-only/sympy_s2",
+      "arm": "code-memory-only",
+      "key": "code-memory-only/sympy_s2",
       "missing_images": [
         "sympy__sympy-11618",
         "sympy__sympy-12096",
@@ -3916,8 +3916,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-microskills",
-      "key": "knowledge-microskills/sympy_s2",
+      "arm": "code-memory-microskills",
+      "key": "code-memory-microskills/sympy_s2",
       "missing_images": [
         "sympy__sympy-11618",
         "sympy__sympy-12096",
@@ -4090,8 +4090,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-only",
-      "key": "knowledge-only/xarray_s2",
+      "arm": "code-memory-only",
+      "key": "code-memory-only/xarray_s2",
       "missing_images": [
         "pydata__xarray-4879",
         "pydata__xarray-6386",
@@ -4141,8 +4141,8 @@
       "verdict": "insufficient_evidence"
     },
     {
-      "arm": "knowledge-microskills",
-      "key": "knowledge-microskills/xarray_s2",
+      "arm": "code-memory-microskills",
+      "key": "code-memory-microskills/xarray_s2",
       "missing_images": [
         "pydata__xarray-4879",
         "pydata__xarray-6386",
@@ -4499,8 +4499,8 @@
     "arms": [
       "baseline",
       "inject-only",
-      "knowledge-only",
-      "knowledge-microskills"
+      "code-memory-only",
+      "code-memory-microskills"
     ],
     "by_repo": {
       "django/django": [

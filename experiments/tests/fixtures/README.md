@@ -10,7 +10,7 @@ one per line:
 
 `path` is relative to the results-tree root (`vibe_webbench_deepseekv41flash1017/`), so a test
 recreates the tree by writing each `text` where its `path` says. The 42 `row.json` files are
-the arms' rows (21 `baseline`, 21 `knowledge-only`); the two `_streams/calculator__standalone__
+the arms' rows (21 `baseline`, 21 `code-memory-only`); the two `_streams/calculator__standalone__
 stream.jsonl` files carry the series' cumulative mechanism counters, which is the only place
 the proposer's total survives as a running figure.
 
@@ -32,10 +32,10 @@ index would turn the test into a comparison between the script and its own past 
 
 ## How to read it
 
-The rows are **historical and diagnostic**: the Knowledge-only arm of that campaign proposed
+The rows are **historical and diagnostic**: the Code Memory-only arm of that campaign proposed
 nothing (see #93), so its 1.68 % cost excess measures a proposer called on empty counts, not
-Knowledge's value. The tests here pin what the reports must keep reproducing from these rows —
-`0.477627 USD` (baseline) and `0.485642 USD` (Knowledge-only, `0.006829` of it proposer) — and
+Code Memory's value. The tests here pin what the reports must keep reproducing from these rows —
+`0.477627 USD` (baseline) and `0.485642 USD` (Code Memory-only, `0.006829` of it proposer) — and
 must never be read as a gain figure. Nothing in this fixture is rewritten to make a test pass:
 
 * a figure that moves means the aggregation changed, not the run;
@@ -47,7 +47,7 @@ must never be read as a gain figure. Nothing in this fixture is rewritten to mak
 `digest-variants-cycles.json` is the synthetic corpus `experiments/tests/test_replay_digest_variants.py`
 folds for #130, one cycle per edge case of the parent spec: a single-session cold start, short
 sessions, a cycle where nothing is dropped, a session that saturates the 16 000-character cap, a
-group a **Knowledge Comment** joined, and one cycle that folds two sessions so that recurrence and
+group a **Code Memory Comment** joined, and one cycle that folds two sessions so that recurrence and
 novelty can disagree about the same unit.
 
 It is fixture **data**, not a run output: `replay_digest_variants.materialise` writes every byte of

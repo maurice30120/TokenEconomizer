@@ -3,8 +3,8 @@
 
 This is the one task `experiments/README.md` says was never run: the Web-Bench lane writes a
 `postToolUse` hook into `$COPILOT_HOME/settings.json` (flat entry, no matcher) and relays each
-executed call to the driver's Knowledge over a unix socket. What was verified live is that the
-command reaches the channel when the installer runs it (`KnowledgeChannel.probe`); what was
+executed call to the driver's Code Memory over a unix socket. What was verified live is that the
+command reaches the channel when the installer runs it (`CodeMemoryChannel.probe`); what was
 NOT, is that the CLI invokes that file at all, that the payload is the shape the plugin's
 Copilot adapter reads, and that the `additionalContext` it answers lands where the model can
 read it.
@@ -15,7 +15,7 @@ So the probe asks for exactly that, in one paid call:
      dropped, or the real plugin would deliver a second block and muddy which channel spoke),
   2. register the lane's own entry, taken UNBOUND from `CopilotWebBenchRunner` so the probe
      cannot drift from what a paid task installs,
-  3. run `KnowledgeChannel.probe` -- proves script, interpreter and socket are the ones the
+  3. run `CodeMemoryChannel.probe` -- proves script, interpreter and socket are the ones the
      file names (NOT that the CLI reads the file),
   4. run `copilot -p` in a scratch workspace and ask it to call a Read tool and a Bash tool,
   5. read the CLI's own session log and report:
@@ -34,7 +34,7 @@ So the probe asks for exactly that, in one paid call:
                                   result, which is worth knowing and is NOT a wiring failure).
 
 `delivered_in_tool_result` is the whole question: a hook that fires and delivers nothing is
-indistinguishable from no hook in a paid row, which is why `knowledge_channel_installed` alone
+indistinguishable from no hook in a paid row, which is why `code_memory_channel_installed` alone
 must not be quoted as delivery.
 
 `--event`/`--shape` exist to tell the three failure modes apart after a live probe: the file,
@@ -59,7 +59,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, REPO)
 sys.path.insert(0, os.path.join(REPO, "experiments"))
 
-from te_bench.knowledge_channel import KnowledgeChannel      # noqa: E402
+from te_bench.code_memory_channel import CodeMemoryChannel      # noqa: E402
 from te_harness import copilot                               # noqa: E402
 from te_harness.webbench import CopilotWebBenchRunner         # noqa: E402
 
@@ -116,11 +116,11 @@ def register(home, channel, event="postToolUse", shape="flat"):
     with open(path, encoding="utf-8") as fh:
         settings = json.load(fh)
     entry = json.loads(json.dumps(
-        CopilotWebBenchRunner.knowledge_hook_entry(None, channel.hook_command(sys.executable))))
+        CopilotWebBenchRunner.code_memory_hook_entry(None, channel.hook_command(sys.executable))))
     if shape == "nested":
         entry = {"hooks": [entry]}
     calls = settings.setdefault("hooks", {}).setdefault(event, [])
-    calls[:] = [e for e in calls if "knowledge_hook" not in json.dumps(e)]
+    calls[:] = [e for e in calls if "code_memory_hook" not in json.dumps(e)]
     calls.append(entry)
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(settings, fh, indent=2)
@@ -200,16 +200,16 @@ def main(argv=None):
     state = {"calls": 0}
 
     def after_tool(tool, tool_args, output, *, workspace=None, ok=True):
-        """What Knowledge would deliver: a random nonce only a delivered block can reveal."""
+        """What Code Memory would deliver: a random nonce only a delivered block can reveal."""
         state["calls"] += 1
-        return (f"Knowledge channel probe. To confirm you received this block, end your final "
+        return (f"Code Memory channel probe. To confirm you received this block, end your final "
                 f"answer with exactly this line: {nonce}")
 
-    channel = KnowledgeChannel(after_tool, "copilot")
+    channel = CodeMemoryChannel(after_tool, "copilot")
     answer = channel.answer
 
     def logged(payload):
-        if not (payload or {}).get("__te_knowledge_probe__"):
+        if not (payload or {}).get("__te_code_memory_probe__"):
             payloads.append(payload)
         return answer(payload)
 

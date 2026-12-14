@@ -157,7 +157,7 @@ def test_a_reordered_selection_is_refused_before_any_cell(tmp_path):
 
 def test_an_arm_the_mechanism_module_does_not_name_is_refused(tmp_path):
     tasks = [("django__django-7530", "django/django")]
-    manifest, workload = _documents(tasks, arms=list(qualification.ARMS) + ["knowledge-extra"])
+    manifest, workload = _documents(tasks, arms=list(qualification.ARMS) + ["code-memory-extra"])
     drift = qualification.require_agreement(manifest, workload)
     assert "arms" in [entry["what"] for entry in drift]
 
@@ -528,11 +528,11 @@ def test_the_state_file_is_written_atomically_and_read_back_identically(tmp_path
 
 def test_the_driver_command_runs_a_campaign_by_default_and_development_only_when_asked():
     """A runner that always appends `--development` can never produce a qualified result."""
-    cell = qualification.Cell("knowledge-only", "sympy/sympy", 2)
+    cell = qualification.Cell("code-memory-only", "sympy/sympy", 2)
     campaign = qualification.driver_command(cell, "/tmp/tasks.json", "/tmp/results")
     assert "--development" not in campaign
     assert campaign[campaign.index("--benchmark-protocol") + 1] == comparative.PROTOCOL
-    assert campaign[campaign.index("--arm") + 1] == "knowledge-only"
+    assert campaign[campaign.index("--arm") + 1] == "code-memory-only"
     assert campaign[campaign.index("--seed") + 1] == "2"
     assert campaign[campaign.index("--runner") + 1] == "te_harness.swebench:make_runner"
     # No retry flag and no second attempt surface is offered at all.
@@ -652,7 +652,7 @@ def test_a_campaign_runs_one_driver_call_per_cycle_and_delivers_in_the_later_one
             later = instance == "django__django-10097"
             _graded_task(cell_root, instance,
                          cards_injected=1 if later else 0,
-                         knowledge_injected_chars=120 if later else 0)
+                         code_memory_injected_chars=120 if later else 0)
 
     document = qualification.run(selection, str(tmp_path / "state"), str(tmp_path / "results"),
                                 arms=["baseline"], seeds=[0], cycles=2, execute=executor,
@@ -684,7 +684,7 @@ def test_a_later_cycle_that_delivered_nothing_is_named(tmp_path):
         selection, str(tmp_path / "state"), str(tmp_path / "results"), arms=["baseline"],
         seeds=[0], cycles=2,
         execute=lambda cell, pending: [_graded_task(cell_root, instance, cards_injected=0,
-                                                    knowledge_injected_chars=0)
+                                                    code_memory_injected_chars=0)
                                        for instance in pending],
         probe=Recorder(present=[qualification.image_for(instance) for instance, _ in tasks]),
         echo=False)
@@ -716,7 +716,7 @@ def test_a_campaign_that_meets_every_precondition_can_be_qualified(tmp_path):
             # card the earlier cycle's fold delivered.
             _graded_task(cell_root, instance, arm=cell.arm,
                          cards_injected=1 if index else 0,
-                         knowledge_injected_chars=90 if index else 0)
+                         code_memory_injected_chars=90 if index else 0)
 
     document = qualification.run(
         selection, str(tmp_path / "state"), str(tmp_path / "results"), seeds=[0], cycles=2,
@@ -872,7 +872,7 @@ def test_a_short_window_of_one_repo_can_be_technically_qualified(tmp_path):
         for index, instance in enumerate(pending):
             _graded_task(cell_root, instance, arm=cell.arm,
                          cards_injected=1 if index else 0,
-                         knowledge_injected_chars=90 if index else 0)
+                         code_memory_injected_chars=90 if index else 0)
 
     document = qualification.run(
         selection, str(tmp_path / "state"), str(tmp_path / "results"), seeds=[0],

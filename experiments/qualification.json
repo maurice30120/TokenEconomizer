@@ -40,8 +40,8 @@
         "arms": [
           "baseline",
           "inject-only",
-          "knowledge-only",
-          "knowledge-microskills"
+          "code-memory-only",
+          "code-memory-microskills"
         ],
         "deadline": "TE_NATIVE_DEADLINE (default 900 s, the bounded completion gate)",
         "homes": {
@@ -158,7 +158,7 @@
           "source": "te_bench.mechanism_arms.PROPOSE_EVERY",
           "unit": "finished conversations, never tasks"
         },
-        "arm": "knowledge-only",
+        "arm": "code-memory-only",
         "deadline": "TE_SWEBENCH_NATIVE_DEADLINE (the completion gate)",
         "grade": "get_eval_report (the official grader), never a resolve of our own",
         "homes": {
@@ -270,7 +270,7 @@
           "source": "te_bench.mechanism_arms.PROPOSE_EVERY",
           "unit": "finished conversations, never tasks"
         },
-        "arm": "knowledge-only",
+        "arm": "code-memory-only",
         "curriculum": "experiments/workloads/swebench_cl_requests.json (seven psf/requests instances, no test name, no test patch, no gold patch)",
         "deadline": "TE_SWEBENCH_NATIVE_DEADLINE (the completion gate)",
         "grade": "get_eval_report per task (the official grader)",
@@ -384,7 +384,7 @@
           "source": "te_bench.mechanism_arms.PROPOSE_EVERY",
           "unit": "finished conversations, never tasks"
         },
-        "arm": "knowledge-only",
+        "arm": "code-memory-only",
         "benchmark_retry_rule": "TE_WEBBENCH_RETRY, default 2: the lane a campaign runs is multi-conversation, which is NOT the configuration this proof ran",
         "evaluator": "apps/eval/dist/index.js --auto-run --config <config> --without-local-config, in its own Node+Playwright container",
         "homes": {
@@ -423,7 +423,7 @@
         "attests": [
           "the historical lane's agent, plugin and official evaluator all run in containers",
           "five conversations at the benchmark cadence, each in the tree it was attested against",
-          "the plugin is the only learner: the harness Knowledge bridge is refused (double-learning)",
+          "the plugin is the only learner: the harness Code Memory bridge is refused (double-learning)",
           "no evaluator, no evaluator image and no daemon are named refusals, never a host run"
         ],
         "does_not_attest": [
@@ -664,10 +664,10 @@
         },
         "plugin": {
           "absent": true,
-          "evidence": "no bundle build, no TE_KNOWLEDGE, no plugin hook on this configuration: te_bench/comparative.py refuses a plugin-native lane by module, and nothing on the path installs one"
+          "evidence": "no bundle build, no TE_CODE_MEMORY, no plugin hook on this configuration: te_bench/comparative.py refuses a plugin-native lane by module, and nothing on the path installs one"
         },
         "volume": {
-          "evidence": "each attempt gets its own host tree (ws-attempt<N>), attested to the Knowledge stage before the agent runs, so a capture is verified against the bytes the agent read"
+          "evidence": "each attempt gets its own host tree (ws-attempt<N>), attested to the Code Memory stage before the agent runs, so a capture is verified against the bytes the agent read"
         },
         "hooks": {
           "evidence": "the driver registers its own PostToolUse relay in the agent's settings file and probes the registered command; the plugin registers nothing here"
@@ -691,7 +691,7 @@
       "conversations": 1,
       "campaign": false,
       "tracker": "#155",
-      "note": "ATTESTED 11 December 2026 by one bounded run, artifacts outside the repository (/private/tmp/te-spec154/proof-results): Web-Bench project `react`, tasks task-1..task-5, seed 0, TE_WEBBENCH_RETRY=1 so the protocol's one conversation per task is the lane's own retry rule. Every task attested one CLI invocation and one terminal event (learned: true, learning: one-conversation), Vibe's export.json reported outcome `finished` and exit 0 in all five, the Knowledge relay delivered 11/20/19/20/18 after-tool calls, and the official evaluator graded all five resolved=true on one attempt each (API estimate $0.0723 total). The lane is HOST: the Vibe CLI runs on the host as it always has and only the evaluator is containerised. `campaign` stays false -- a campaign is a bigger claim than five tasks on one seed, and #156's parity is still its own measurement. Its `versions` are this checkout's pins, the ones the proof was made against; the lane's own runtime facts -- Vibe 3.2.1 on the host -- are in `effective`.",
+      "note": "ATTESTED 11 December 2026 by one bounded run, artifacts outside the repository (/private/tmp/te-spec154/proof-results): Web-Bench project `react`, tasks task-1..task-5, seed 0, TE_WEBBENCH_RETRY=1 so the protocol's one conversation per task is the lane's own retry rule. Every task attested one CLI invocation and one terminal event (learned: true, learning: one-conversation), Vibe's export.json reported outcome `finished` and exit 0 in all five, the Code Memory relay delivered 11/20/19/20/18 after-tool calls, and the official evaluator graded all five resolved=true on one attempt each (API estimate $0.0723 total). The lane is HOST: the Vibe CLI runs on the host as it always has and only the evaluator is containerised. `campaign` stays false -- a campaign is a bigger claim than five tasks on one seed, and #156's parity is still its own measurement. Its `versions` are this checkout's pins, the ones the proof was made against; the lane's own runtime facts -- Vibe 3.2.1 on the host -- are in `effective`.",
       "versions": {
         "pins_fingerprint": "9893e4c241d492977877c8d46e18f81cae6b162df1840b9ed87dca846f75430e",
         "base_image": "python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
@@ -723,7 +723,7 @@
           "configuration"
         ],
         "run_id": "<arm>-<repo-slug>-s<seed>-<UTC stamp>",
-        "state_home": "knowledge-only/react_s0/knowledge_state",
+        "state_home": "code-memory-only/react_s0/code_memory_state",
         "vibe_home": "isolated per task under the task's run directory (VIBE_HOME and HOME both isolated)",
         "resume": "explicit only: --resume <run_id>",
         "resume_refusal": "series-diverged"
@@ -739,14 +739,14 @@
         "attests": [
           "five Web-Bench tasks (react task-1..task-5, seed 0) ran on the host through Vibe CLI 3.2.1 with the plugin absent, and each attested exactly one CLI invocation, one terminal event and learned: true",
           "the terminal is Vibe's own statement, not the harness's: every task's export.json carried outcome `finished` (exit 0) and the harness copied it verbatim into vibe-exports.jsonl",
-          "the Knowledge relay was armed and used: 11, 20, 19, 20 and 18 after-tool calls across the five tasks, so a delivery of zero would have been visible",
+          "the Code Memory relay was armed and used: 11, 20, 19, 20 and 18 after-tool calls across the five tasks, so a delivery of zero would have been visible",
           "the official Web-Bench evaluator graded all five tasks resolved=true on one attempt each, at the protocol's one-conversation retry of 1"
         ],
         "does_not_attest": [
           "no campaign: `campaign` stays false, and the driver asks the matrix for a campaign, so a launch still needs either a campaign-qualified row with its own proof or a reviewed gate",
           "no full-stream grading: five tasks of a twenty-task stream puts the evaluator in development mode (2s Playwright timeout), so these grades are stricter than a full stream's",
           "no parity with the native plugin, and no multi-seed measurement: #156 owns both",
-          "no value claim: one arm (knowledge-only), one project, one seed, five tasks"
+          "no value claim: one arm (code-memory-only), one project, one seed, five tasks"
         ],
         "tests": [
           "experiments/tests/test_comparative_protocol.py",
@@ -760,10 +760,10 @@
         },
         "plugin": {
           "absent": true,
-          "evidence": "no bundle build, no TE_KNOWLEDGE, no plugin hook on this configuration: te_bench/comparative.py refuses a plugin-native lane by module, and nothing on the path installs one"
+          "evidence": "no bundle build, no TE_CODE_MEMORY, no plugin hook on this configuration: te_bench/comparative.py refuses a plugin-native lane by module, and nothing on the path installs one"
         },
         "volume": {
-          "evidence": "each attempt gets its own host tree (ws-attempt<N>), attested to the Knowledge stage before the agent runs, so a capture is verified against the bytes the agent read"
+          "evidence": "each attempt gets its own host tree (ws-attempt<N>), attested to the Code Memory stage before the agent runs, so a capture is verified against the bytes the agent read"
         },
         "hooks": {
           "evidence": "the driver registers its own PostToolUse relay in the isolated Vibe config and probes the registered command before the series starts; the plugin registers nothing here"
@@ -786,7 +786,7 @@
       "conversations": 1,
       "campaign": false,
       "tracker": "#155",
-      "note": "UNQUALIFIED, and stated so it cannot read as an omission. This is the comparative benchmark's CONTAINER lane (#154/#155): the historical SWE-bench harness, the real CLI in the task container, the official grader, the plugin absent rather than installed and silenced. Knowledge reaches the driver over a loopback TCP port behind the runtime's host alias (a unix socket bind-mounted into a container answers {} on every call), and the task's tree is copied out and attested as the attempt's root so a proof can be verified against it. What exists today is the wiring, its offline tests and an end-to-end relay probe on a real SWE-bench image (experiments/scripts/knowledge_docker_probe.py); no real CLI run has been made on this configuration, so nothing here is attested and a launch is refused (unqualified-lane). #156 owns the parity measurement that would produce the proof.",
+      "note": "UNQUALIFIED, and stated so it cannot read as an omission. This is the comparative benchmark's CONTAINER lane (#154/#155): the historical SWE-bench harness, the real CLI in the task container, the official grader, the plugin absent rather than installed and silenced. Code Memory reaches the driver over a loopback TCP port behind the runtime's host alias (a unix socket bind-mounted into a container answers {} on every call), and the task's tree is copied out and attested as the attempt's root so a proof can be verified against it. What exists today is the wiring, its offline tests and an end-to-end relay probe on a real SWE-bench image (experiments/scripts/code_memory_docker_probe.py); no real CLI run has been made on this configuration, so nothing here is attested and a launch is refused (unqualified-lane). #156 owns the parity measurement that would produce the proof.",
       "versions": {},
       "hooks": [],
       "effective": {
@@ -804,14 +804,14 @@
         "attests": [],
         "does_not_attest": [
           "no real CLI run on this configuration: the protocol, the container relay and the trace attestation are covered by offline tests, and a mocked test proves no delivery",
-          "the relay probe (experiments/scripts/knowledge_docker_probe.py) proves the registered hook reaches the driver from inside a container; it does NOT prove that the CLI invokes the hook, which needs a live agent turn",
+          "the relay probe (experiments/scripts/code_memory_docker_probe.py) proves the registered hook reaches the driver from inside a container; it does NOT prove that the CLI invokes the hook, which needs a live agent turn",
           "no parity between the historical harness and the native plugin: that is #156",
           "no campaign: no workload, full-parity or budget gate is opened by this row"
         ],
         "tests": [
           "experiments/tests/test_comparative_protocol.py",
           "experiments/tests/test_comparative_lane.py",
-          "experiments/tests/test_knowledge_docker_lane.py"
+          "experiments/tests/test_code_memory_docker_lane.py"
         ]
       },
       "command": "python3 -m te_bench.qualification --require --agent claude --runner te_harness.swebench:make_runner --configuration historical-no-plugin",
@@ -821,7 +821,7 @@
         },
         "plugin": {
           "absent": true,
-          "evidence": "no bundle build, no TE_KNOWLEDGE, no plugin hook on this configuration: te_bench/comparative.py refuses a plugin-native lane by module, and nothing on the path installs one"
+          "evidence": "no bundle build, no TE_CODE_MEMORY, no plugin hook on this configuration: te_bench/comparative.py refuses a plugin-native lane by module, and nothing on the path installs one"
         },
         "volume": {
           "evidence": "the task container is the isolation boundary; the harness copies /testbed out before the agent runs and attests that copy as the attempt's root, so a proof is verified against the bytes the agent read rather than against the container path"
@@ -848,7 +848,7 @@
       "conversations": 1,
       "campaign": false,
       "tracker": "#166",
-      "note": "UNQUALIFIED, and stated so it cannot read as an omission. This is the historical SWE-bench lane on Vibe (#166, the free half): the real CLI inside the instance's official image, the official grader, the plugin ABSENT rather than installed and silenced, and no scaffold. Wiring is now proven in a container: Vibe 3.2.1 ran on django__django-7530, made one tool call, left a real diff, and the official grader applied and scored it (patch_successfully_applied: true). That session attempted no fix, and the resolved:true it produced is the pinned row's known defect -- it scores a test that already passes (ADR-0007) -- not a fix. Ten paid Django tasks have since run in two arms (seed 0, --development): 9 of 10 resolved in each, 20 conversations, 0.65 USD, graded through the derived profile of ADR-0007 -- and the knowledge arm delivered no card at all, so its cost difference is variance, not effect (docs/benchmark/swebench-historical-vibe-paid-run-166.md). A development run is still not a qualification: nothing here is attested and a launch is refused (unqualified-lane). What would qualify it is a run outside development mode over the whole frozen selection.",
+      "note": "UNQUALIFIED, and stated so it cannot read as an omission. This is the historical SWE-bench lane on Vibe (#166, the free half): the real CLI inside the instance's official image, the official grader, the plugin ABSENT rather than installed and silenced, and no scaffold. Wiring is now proven in a container: Vibe 3.2.1 ran on django__django-7530, made one tool call, left a real diff, and the official grader applied and scored it (patch_successfully_applied: true). That session attempted no fix, and the resolved:true it produced is the pinned row's known defect -- it scores a test that already passes (ADR-0007) -- not a fix. Ten paid Django tasks have since run in two arms (seed 0, --development): 9 of 10 resolved in each, 20 conversations, 0.65 USD, graded through the derived profile of ADR-0007 -- and the Code Memory arm delivered no card at all, so its cost difference is variance, not effect (docs/benchmark/swebench-historical-vibe-paid-run-166.md). A development run is still not a qualification: nothing here is attested and a launch is refused (unqualified-lane). What would qualify it is a run outside development mode over the whole frozen selection.",
       "versions": {},
       "hooks": [],
       "effective": {
@@ -886,7 +886,7 @@
           "evidence": "no bundle build and no plugin install: the home is one config.toml that disables every plugin, `require_no_plugin_install` refuses a home that carries one, and te_bench/comparative.py refuses a plugin-native lane by module"
         },
         "volume": {
-          "evidence": "the task container is the isolation boundary; the harness copies /testbed out and attests that copy as the attempt's root when an arm arms Knowledge"
+          "evidence": "the task container is the isolation boundary; the harness copies /testbed out and attests that copy as the attempt's root when an arm arms Code Memory"
         },
         "hooks": {
           "evidence": "the benchmark registers its own pre_tool guard and post_tool relay in the isolated home's hooks.toml and probes the registered command inside the container; the plugin registers nothing here"

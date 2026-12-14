@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""PostToolUse hook: relay one executed tool call to the driver's Knowledge hook.
+"""PostToolUse hook: relay one executed tool call to the driver's Code Memory hook.
 
 The agent runs in its own process -- on the host in the Web-Bench lane, inside the task
-container in the SWE-bench one -- but its Knowledge does not live in the agent's process: it
+container in the SWE-bench one -- but its Code Memory does not live in the agent's process: it
 lives in the driver, which is the same process that folds each finished task and holds the
 conversation's allowance. So the hook does not compute anything -- it carries the call to the
 driver's hook and prints back what that hook answered.
@@ -35,7 +35,7 @@ EMPTY = "{}"
 def _endpoint(target):
     """(family, address) for the channel an install wrote into the hook command.
 
-    `unix:<path>` and `tcp:<host>:<port>` are what `KnowledgeChannel.hook_command` writes; a
+    `unix:<path>` and `tcp:<host>:<port>` are what `CodeMemoryChannel.hook_command` writes; a
     bare path is the form every earlier install used, and it is still a unix socket, so a
     settings file written yesterday keeps working after this script changes.
     """
