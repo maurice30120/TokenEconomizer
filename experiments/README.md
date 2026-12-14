@@ -132,6 +132,54 @@ What the selection adds (`te_bench/comparative.py`):
   bound comparative run an unarmed channel raises instead of spending a paid task on a lane
   that would deliver nothing; every other run keeps the historical log-and-flag rule.
 
+### The frozen stock: this lane's measurement mode (#183)
+
+A stock learned elsewhere can be measured on the historical no-plugin lane -- the one #125/#126
+authorise -- by one launch, with no hand-written state in the cell:
+
+```bash
+PYTHONPATH=experiments:. python3 experiments/scripts/run_experiment.py \
+  --arm knowledge-only --agent claude --adapter webbench --repo expressjs \
+  --tasks-file "$TOKENECONOMIZER_WEBBENCH_TASKS" --results-root "$RESULTS" \
+  --runner te_harness.webbench:make_runner \
+  --benchmark-protocol historical-no-plugin --warm-stock "$STOCK_CELL"
+```
+
+`--warm-stock` beside the selection is that lane's **frozen mode**, not a second protocol: the
+stock is validated (structure, admission proofs, series, and the contracts against the tree when
+it is knowable), restored under the cell's OWN series key, and frozen -- the run delivers after a
+tool call and never proposes, learns or saves (`knowledge.frozen: true`,
+`proposer_calls: 0`, the stock's fingerprint identical before and after). The run states what it
+applied, in three places a reader can compare:
+
+- stdout: `[frozen-stock] protocol=historical-no-plugin lane=historical-no-plugin
+  mode=frozen-stock` (plus the restored stock's source, fact count and contract re-verification);
+- the cell's `warm_stock_manifest.json`: the same `protocol`, `lane`, `mode`, the source and its
+  `sha256`, the series, and the diagnosis;
+- every row and stream line: `benchmark_protocol`, `plugin`, `knowledge_frozen`, `lane`.
+
+A frozen cell is filed under `<arm>--historical-no-plugin/` so it can never be one cell, one
+series and one stock directory with a LEARNING cell of the same arm. That is a directory
+identity, not a protocol name -- the row's `protocol` field stays `warm-stock-v1`'s alone (#106).
+A frozen stock asked for on another lane is refused naming that lane (`frozen-lane`), and the
+lane is put to the qualification matrix (#148) BEFORE the stock is restored, so a lane that may
+not run leaves no restored state behind (`unqualified-lane`, naming the lane).
+
+The pair launcher states the lane once, for both arms, which is what #125/#126 need:
+
+```bash
+python scripts/warm_pair.py --snapshot /path/to/task16-state --stock /path/to/stock-cell \
+  --repo expressjs --seed 0 --adapter webbench --agent vibe --model <model> \
+  --tasks-file "$TOKENECONOMIZER_WEBBENCH_TASKS" --task-range 17-20 --order AB \
+  --results-root /path/to/pairs --runner te_harness.webbench:make_runner \
+  --benchmark-protocol historical-no-plugin     # `--runner stub` for an offline smoke
+```
+
+Arm A (`baseline`) then runs the lane with no stock, arm B (`knowledge-only`) with the frozen
+one, and `pair_manifest.json` carries `protocol`, `lane` and `mode`. Without the flag the pair
+keeps the `warm-stock-v1` identity it had. Offline, this is proved by
+`experiments/tests/test_frozen_stock_lane.py`.
+
 The relay is the historical one (`te_bench/knowledge_channel.py`, the agent's own settings
 file and hook shape): Knowledge is not re-implemented for the comparison. It runs over one
 address, chosen by the lane rather than by preference -- a unix socket in a private directory on
