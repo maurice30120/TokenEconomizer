@@ -39,8 +39,8 @@ Le fichier source TE et les paramètres produit restent inchangés.
 | **Total** | **277** |
 
 Conserver les seeds 0/1/2, le même ordre pour chaque bras et chaque seed, les
-quatre bras prévus (`baseline`, `inject-only`, `knowledge-only`,
-`knowledge-microskills`) et la référence de cadence à cinq tâches pour les bras
+quatre bras prévus (`baseline`, `inject-only`, `code-memory-only`,
+`code-memory-microskills`) et la référence de cadence à cinq tâches pour les bras
 apprenants. Le proposeur partagé et ses conditions natives restent la référence
 ([ADR-0006](../../adr/0006-product-and-benchmark-proposer-cadences.md)) ; aucune
 promesse de déclenchement aux positions 5, 10 ou 15.

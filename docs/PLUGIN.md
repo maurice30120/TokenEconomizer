@@ -53,8 +53,8 @@ at least ten minutes after the session ended, the fold records it as unreadable.
 **The fold's two locks.** `te fold` runs outside the agent's hooks, so it can wait. It takes the
 repository's `fold` lock for its whole run, so that one session is never counted twice, and the
 mechanisms' `mechanisms` lock for the block that rewrites their state (micro-skills, tool pruning,
-Knowledge) — the same lock `te knowledge forget` and `te toolprune apply-pending` take, since each
-of them rewrites that state. A live Knowledge injection does NOT wait on it (#6): it reads the last
+Code Memory) — the same lock `te code-memory forget` and `te toolprune apply-pending` take, since
+each of them rewrites that state. A live Code Memory injection does NOT wait on it (#6): it reads the last
 published state, which the atomic writes make whole whatever a fold is doing, because waiting on a
 fold's lock for a whole session lost the card the call had named. A fold that still
 cannot take the `fold` lock skips; one that cannot take the `mechanisms` lock writes nothing and
@@ -297,9 +297,9 @@ itself, with no model and no quota:
   prompt. `systemMessage` is **never shown**, so a notice was invisible until the plugin printed
   it as a `{"type": "progress", "message": …}` line ahead of its JSON. Copilot displays that as a
   status line (verified on SessionStart, UserPromptSubmit and PostToolUse), and the final object
-  still applies. Knowledge uses that one line to show the block it just delivered, whole: what the
+  still applies. Code Memory uses that one line to show the block it just delivered, whole: what the
   person reads is the text the model was given (docs of the mechanism:
-  `tokeneconomizer/knowledge/README.md`, "What the person sees"). Plugin slash commands **do** run
+  `tokeneconomizer/code_memory/README.md`, "What the person sees"). Plugin slash commands **do** run
   in the TUI, as skills. `-p` does not expand
   them. Copilot substitutes only `$ARGUMENTS` in a command's text: `${CLAUDE_PLUGIN_ROOT}`,
   `${PLUGIN_ROOT}`, `${COPILOT_PLUGIN_ROOT}` and `{{plugin_root}}` arrive literally, and its shell
@@ -762,7 +762,7 @@ was not.)
   call also writes a session log of its own, so side calls stay off until `droid_sidecall` is
   on (or `TE_DROID_SIDECALL=1`).
 
-**Partial reads, per host -- measured 2026-12-07 and 2026-12-08.** Knowledge keeps a read that
+**Partial reads, per host -- measured 2026-12-07 and 2026-12-08.** Code Memory keeps a read that
 returned only part of a file by capturing it in the post-tool hook, at the instant it returned:
 the window is proved against the file's bytes then, and the proofs of the declarations it crossed
 are computed then, because a file edited before the fold would otherwise prove the wrong thing.
@@ -774,7 +774,7 @@ A read of a whole file keeps the file proof it always had; the capture lane neve
 
 | host | what a partial read looks like natively | what the read-time hook receives | capture |
 |---|---|---|---|
-| **Pi** (reference) | result text is the body plus a footer, `[N more lines in file. Use offset=K to continue.]` or `[Showing lines A-B of T ...]`; the count is parsed by `knowledge/capture.py` | `tool_name="read"`, `tool_input={path, offset, limit}` (offset **1-based**), `tool_response={content, isError, exit_code}`, `tool_use_id` | **yes** (extended to the other hosts by #108) |
+| **Pi** (reference) | result text is the body plus a footer, `[N more lines in file. Use offset=K to continue.]` or `[Showing lines A-B of T ...]`; the count is parsed by `code_memory/capture.py` | `tool_name="read"`, `tool_input={path, offset, limit}` (offset **1-based**), `tool_response={content, isError, exit_code}`, `tool_use_id` | **yes** (extended to the other hosts by #108) |
 | **Vibe 3.2.1**, `file_system.read_file` | `structured_content` with `content` (raw text, no gutter, no footer), `offset` (**0-based**), `lines_read`, `file_size_bytes`, `returned_bytes`, `was_truncated`, and *sometimes* `total_lines`/`next_offset` | `tool_name="file_system.read_file"`, `tool_status` (`success`/`failure`), `tool_call_id`, `tool_output` = that structured result, `tool_input={file_path, offset, limit}` -- Vibe renames the log's `path`; **no `isError`, no `tool_use_id`** | **yes** |
 | **Claude Code 2.1.104**, `Read` | `tool_response.file = {filePath, content, numLines, startLine, totalLines}`, raw text and no gutter; `startLine` **1-based** | `tool_name="Read"`, `tool_use_id`, `tool_input={file_path, offset, limit}`; **no `isError`**: a failed read fires `PostToolUseFailure` with `error` and no content | **yes** |
 | **Copilot CLI 1.0.119**, `view` | `toolArgs.view_range=[firstLine, lastLine]`, both **1-based and inclusive**; the result carries the raw text and **no line count at all** | `toolName="view"` (**not** `Read`), `toolCallId`, `toolResult={resultType: "success", textResultForLlm}` | **yes** (window recomputed from the text) |

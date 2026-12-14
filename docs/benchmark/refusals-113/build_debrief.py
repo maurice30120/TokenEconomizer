@@ -22,14 +22,14 @@ import sys
 
 BUNDLE = os.path.dirname(os.path.abspath(__file__))
 CORPUS = os.environ.get(
-    "TE_KNOWLEDGE_CORPUS",
+    "TE_CODE_MEMORY_CORPUS",
     os.path.expanduser("~/te_data/results/vibe_webbench_deepseekv41flash1017/knowledge-only"))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(BUNDLE)))
 sys.path.insert(0, os.path.join(REPO, "experiments", "scripts"))
 sys.path.insert(0, REPO)
 
-import diagnose_knowledge_stock as stock                       # noqa: E402
-from tokeneconomizer.knowledge.proof import verify_proof       # noqa: E402
+import diagnose_code_memory_stock as stock                       # noqa: E402
+from tokeneconomizer.code_memory.proof import verify_proof       # noqa: E402
 
 # The second run is the complete one; the first kept only 160 characters of each claim.
 RUNS = {"run2": (os.path.join(BUNDLE, "s1"), os.path.join(BUNDLE, "s2")),

@@ -10,8 +10,8 @@ comprise** — et chacune de ses tentatives à la trace native dont elle vient :
 
 > **Corpus de diagnostic, explicitement non représentatif** (#136). Les deux runs sont des runs de
 > fumée historiques sur `calculator`, un projet mono-fichier : ils attestent que la chaîne
-> Vibe → Web-Bench → Knowledge tourne et que ses compteurs se réconcilient. Aucun ne mesure la
-> valeur de Knowledge et aucune de leurs figures ne s'y prête.
+> Vibe → Web-Bench → Code Memory tourne et que ses compteurs se réconcilient. Aucun ne mesure la
+> valeur du Code Memory et aucune de leurs figures ne s'y prête.
 
 ## Pourquoi ce fichier est dans le dépôt
 
@@ -94,7 +94,7 @@ refusé plutôt qu'inventé :
 * `schema` — la version du document ; un lecteur refuse ce qu'il ne connaît pas.
 * `generator` — le script et la raison de l'absence d'horodatage.
 * `corpus` — l'arbitrage, valable pour la campagne entière : run de fumée historique,
-  `representative: false`, mono-fichier, explicitement non représentatif de la valeur de Knowledge
+  `representative: false`, mono-fichier, explicitement non représentatif de la valeur du Code Memory
   (#136). Il voyage avec l'artefact pour qu'un lecteur qui n'ouvre que le manifeste l'apprenne aussi.
 * `runs[]` — un run par arborescence de résultats : `id`, `role`, `cell` (le nom du répertoire de la
   cellule, sous l'enveloppe), `envelope`, `ledger`, `cells[]`, `summary[]`, `lines[]`. Deux runs

@@ -39,7 +39,7 @@ that fails the same way several sessions in a row and a working alternative. It 
 confirmations and 4 sessions in which the fact was exercised before it injects anything. A
 repository whose sessions never run tests, builds or failing commands will produce no fact, by
 design. The paid layer (`microskills=envfacts+distiller`, or `on`) asks the model for repository
-knowledge every few sessions, and needs a side call.
+understanding every few sessions, and needs a side call.
 
 ## Install
 
