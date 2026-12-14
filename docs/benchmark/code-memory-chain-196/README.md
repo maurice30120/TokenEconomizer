@@ -156,8 +156,9 @@ kept what the product already produced: `observation.reads` always runs the addi
 writes its record -- `observations`, `whole`, `assembled`, `fragments`, `refused` -- into the
 `recovery` dict its caller passes, and `CodeMemoryStage` passed none, so the record was built and
 thrown away. The stage now keeps it per task (summed over its attempts) on the row, under the same
-`recovered` key the plugin's own fold uses (`tokeneconomizer/plugin/fold.py`'s fold writes it into
-the plugin's session row), and this report reads it from there. A row WITHOUT the key is not a lane
+`recovered` key the plugin's own row uses -- `tokeneconomizer/code_memory/fold.py::fold_code_memory`
+puts it on the record `tokeneconomizer/plugin/fold.py` files as `record["code_memory"]` -- and this
+report reads it from there. A row WITHOUT the key is not a lane
 that found nothing: `_recovered` returns no record at all when nothing in the session was a
 candidate for it -- the host's own reader answered for the result, or it presented no text -- so
 the line says which of the two it is.
