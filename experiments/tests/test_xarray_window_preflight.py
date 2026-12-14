@@ -338,6 +338,11 @@ def test_the_launch_plan_states_the_model_the_estimate_and_the_cap():
     assert estimate["agent"]["usd"] == 0.45545
     assert estimate["proposer"]["per_tick_tokens"] == 5690.9033
     assert estimate["proposer"]["usd"] == 0.013658
+    # The divisor travels with the figure: 4 of the corpus's 21 rows spent anything on the
+    # proposer, and those four rows ARE its four ticks (see the cadence tests above). A mean over
+    # a different denominator would be a different number, so the denominator is published.
+    assert (estimate["proposer"]["tick_rows"], estimate["proposer"]["measured_rows"]) == (4, 21)
+    assert "4 of 21" in estimate["proposer"]["basis"]
     assert estimate["usd"] == 0.469108
     assert estimate["order_of_magnitude"] is True
     assert plan["cap"]["amount_usd"] == 5.0

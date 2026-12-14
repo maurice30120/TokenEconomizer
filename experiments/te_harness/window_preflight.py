@@ -235,9 +235,17 @@ def spend_estimate(task_runs=None, corpus=CORPUS):
       one mean per arm, over 21 finished task-runs each, on this lane and this model
       (`experiments/tests/fixtures/vibe-20261206-rows.jsonl`). The unit is one task-run: one
       task, one conversation, one arm -- no retry, so no second run to pay for.
-    * **proposer spend** is that corpus's own mean per-tick volume (`optimizer_tokens`) times
-      the number of ticks this window would fire, priced at the DEAREST published rate
-      (`MISTRAL_RATES[...]['output']`), so it is an upper bound rather than a guess.
+    * **proposer spend** is `len(ticks) * per_tick_tokens * rate`, and nothing else.
+      `per_tick_tokens` is the mean `optimizer_tokens` of the corpus's code-memory-only rows
+      whose figure is NON-ZERO -- 4 of its 21 rows, which is the divisor as well as the sum --
+      and `rate` is the dearest published one (`MISTRAL_RATES[...]['output']`), so the figure is
+      an upper bound rather than a guess. That mean is a per-TICK volume only because in this
+      corpus a row is one finished conversation and therefore carries at most one tick: at
+      cadence 5 over 21 conversations the ticks are 4, 9, 14 and 19, which is exactly those four
+      rows (`experiments/tests/test_xarray_window_preflight.py` checks the two against each
+      other). A row that folded two conversations would make the mean per ROW, and the figure
+      would then be too big by the ticks that row carried -- the divisor is published with it
+      (`proposer.tick_rows`) so a corpus that changes that can be spotted.
     * the result is an **order of magnitude**, not a quote: the corpus is Web-Bench smoke work,
       so a SWE-bench task may cost several times more. The cross-check recorded beside it is
       #166's ten Django tasks on this lane, whose two arms came to 0.2180 and 0.1950 USD.
@@ -257,8 +265,11 @@ def spend_estimate(task_runs=None, corpus=CORPUS):
         per_task[arm] = round(sum(known) / len(known), 6)
     agent = round(sum(per_task[arm] * per_arm_runs for arm in ARMS), 6)
     ticks = proposer_ticks(per_arm_runs, mechanism_arms.PROPOSE_EVERY)
-    volumes = [float(row.get("optimizer_tokens") or 0)
-               for row in rows.get("code-memory-only") or []]
+    measured = rows.get("code-memory-only") or []
+    # The rows that spent anything on the proposer ARE the ticks of this corpus (one finished
+    # conversation per row, cadence 5), so their mean is a per-tick volume -- and the divisor is
+    # published beside it, because that is the assumption a different corpus could break.
+    volumes = [float(row.get("optimizer_tokens") or 0) for row in measured]
     volumes = [value for value in volumes if value > 0]
     per_tick_tokens = round(sum(volumes) / len(volumes), 4) if volumes else 0.0
     rate = api_pricing.MISTRAL_RATES[MODEL]["output"]
@@ -279,8 +290,13 @@ def spend_estimate(task_runs=None, corpus=CORPUS):
             "ticks": len(ticks),
             "at_conversations": list(ticks),
             "per_tick_tokens": per_tick_tokens,
+            "tick_rows": len(volumes),
+            "measured_rows": len(measured),
             "usd": proposer,
-            "basis": (f"the corpus's mean per-tick proposer volume at MISTRAL_RATES[{MODEL!r}]"
+            "basis": (f"the mean optimizer_tokens of the {len(volumes)} of {len(measured)} "
+                      f"code-memory-only rows of the corpus that spent anything on the proposer "
+                      f"(one finished conversation per row, at most one tick each), times the "
+                      f"{len(ticks)} tick(s) this window would fire, at MISTRAL_RATES[{MODEL!r}]"
                       f"['output'] ({rate} USD/M), the dearest published rate: an upper bound"),
         },
         "usd": round(agent + proposer, 6),

@@ -190,8 +190,10 @@
           4,
           9
         ],
-        "basis": "the corpus's mean per-tick proposer volume at MISTRAL_RATES['deepseek-v4-1-flash-1017']['output'] (1.2 USD/M), the dearest published rate: an upper bound",
+        "basis": "the mean optimizer_tokens of the 4 of 21 code-memory-only rows of the corpus that spent anything on the proposer (one finished conversation per row, at most one tick each), times the 2 tick(s) this window would fire, at MISTRAL_RATES['deepseek-v4-1-flash-1017']['output'] (1.2 USD/M), the dearest published rate: an upper bound",
+        "measured_rows": 21,
         "per_tick_tokens": 5690.9033,
+        "tick_rows": 4,
         "ticks": 2,
         "usd": 0.013658
       },
