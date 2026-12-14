@@ -32,7 +32,7 @@ suppress hooks or add a competing counter or proposer to force a task-based sche
 This decision does not authorize changes to digest, evidence, admission or locking.
 
 Profiles outside the standard comparison remain unchanged in #137, including Codex
-`envfacts+distiller` at ten. Configuration defaults such as `Code MemoryConfig` at three
+`envfacts+distiller` at ten. Configuration defaults such as `CodeMemoryConfig` at three
 must be distinguished from the effective settings of the compared arms; silent profile
 substitution must be rejected.
 

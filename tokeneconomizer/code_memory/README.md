@@ -502,7 +502,7 @@ another worktree is masked, not erased, where that code differs.
 
 The engine exposes those primitives apart from the proposer. One unit per native session -- its
 id, its transcript, its captures and the root of every observation -- is built by
-`digest.session_unit` and absorbed by `Digest.absorb`; `Code MemoryDistiller.absorb` wraps both for
+`digest.session_unit` and absorbed by `Digest.absorb`; `CodeMemoryDistiller.absorb` wraps both for
 a stage that wants the observations without proposing. Absorption advances neither the native
 window nor the proposer's clock: a session with no real user message has no unit, a re-absorbed
 session replaces its unit instead of counting a second one, and a fold is that absorption followed
