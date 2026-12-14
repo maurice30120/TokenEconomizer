@@ -66,8 +66,8 @@ def test_a_fold_whose_lane_attempted_nothing_writes_no_recovered_key(tmp_path, e
 
 def folded_once(tmp_path, env, repo):
     """One install folding the same finished Vibe session from a fresh state home, with NOTHING
-    named beyond the plugin's own settings: no `TE_CODE_MEMORY_VARIANT`, no stage attribute, no
-    caller passing a representation. What comes back is what an installation does."""
+    named beyond the plugin's own settings: no environment variable selecting a representation,
+    no stage attribute, no caller passing one. What comes back is what an installation does."""
     Path(repo, "source.py").write_text(SOURCE)
     effects = [bash_effect("call_1", COMMAND, BETA + "\n")]
     directory = unified_session(tmp_path / "vibe-once", session_entries(COMMAND), effects, sid="s0")

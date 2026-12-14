@@ -175,6 +175,28 @@ def test_the_proposer_charge_is_the_rows_deltas_and_the_series_final_counter(dec
         "the stream's final counter is the same spend the rows carry as deltas"
 
 
+def test_the_stream_cross_check_reads_a_cell_written_before_the_rename(former_tree):
+    """Spec #189: the cumulative `proposer_tokens` of a pre-rename cell is still read.
+
+    `stream_snapshots` recovers the series' running total from the stream lines, and a tree
+    recorded before the rename spells that block `knowledge`. A reader that knows only the current
+    spelling answers `None`, and the cross-check disappears without a word: the index still adds
+    up, because the per-task `optimizer_tokens` deltas are what it sums. So the figure is put
+    there as a literal the reader has to find, not recomputed from the same code.
+    """
+    aggregate = _aggregate()
+    cell = os.path.join(str(former_tree), "code-memory-only", "calculator_s0")
+    stream = os.path.join(cell, "_streams", "calculator__standalone__stream.jsonl")
+    lines = [json.loads(line) for line in open(stream, encoding="utf-8") if line.strip()]
+    assert lines and all("knowledge" in line for line in lines), "the fixture is not pre-rename"
+    for running, line in zip((10.0, 25.5, 40.25), lines):      # a running total, per line
+        line["knowledge"]["proposer_tokens"] = running
+    with open(stream, "w", encoding="utf-8") as handle:
+        handle.write("".join(json.dumps(line) + "\n" for line in lines))
+
+    assert aggregate.stream_snapshots(cell)["proposer_tokens"] == pytest.approx(40.25)
+
+
 def test_a_published_row_carries_every_field_a_reader_needs(december_six):
     """Any one row of the index answers 'what did this task cost, and on what basis?'."""
     rows, cells = published(december_six)

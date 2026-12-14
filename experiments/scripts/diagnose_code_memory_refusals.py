@@ -56,6 +56,8 @@ for _path in (REPO, _EXPERIMENTS, _SCRIPTS):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from te_bench import former
+
 import diagnose_code_memory_stock as stock
 import replay_vibe_digest as replay
 from tokeneconomizer import api_pricing, pricing
@@ -83,7 +85,7 @@ def refusal_counts(stream_path):
             if not line.strip():
                 continue
             entry = json.loads(line)
-            ledger = (entry.get("code_memory") or {}).get("ledger") or {}
+            ledger = former.block(entry).get("ledger") or {}
             refusals = (ledger.get("per_task") or {}).get("refusals") or {}
             if refusals:
                 out[entry["instance"]] = dict(refusals)
@@ -122,7 +124,7 @@ def recorded_tokens(series):
     for run_dir in replay.task_dirs(series):
         with open(os.path.join(run_dir, "row.json"), encoding="utf-8") as fh:
             row = json.load(fh)
-        if not (row.get("code_memory_attempts") or {}).get("attempts"):
+        if not (former.field(row, "code_memory_attempts") or {}).get("attempts"):
             continue
         spent = row.get("optimizer_tokens")
         if spent:
@@ -384,7 +386,8 @@ def report_for(series, live=False, model=MODEL, calls=None):
         "series": series,
         "final_root": final_root,
         "reconciliation": replay.reconcile(report["stage"], os.path.join(
-            series, "code_memory_state", os.path.basename(report["key"]) + ".json")),
+            former.read_dir(series, "code_memory_state"),
+            os.path.basename(report["key"]) + ".json")),
         "ticks": [{"task": cycle["task"], "prompt_chars": cycle["prompt_chars"]}
                   for cycle in report["cycles"] if cycle["tick"]],
         "expected_refusals": expected,

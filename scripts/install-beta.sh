@@ -8,6 +8,7 @@
 # under ~/.tokeneconomizer/beta and (re)installs it into each host. Re-run it to update.
 # `--code-memory` and `--microskills` turn that mechanism on for every repository; without either
 # flag, an interactive run asks and a piped run leaves the settings alone.
+# `--knowledge` is the earlier name of `--code-memory`: deprecated, and still accepted.
 set -euo pipefail
 
 REPO="${TE_BETA_REPO:-maurice30120/TokenEconomizer}"
@@ -24,6 +25,7 @@ Usage: install-beta.sh [--hosts pi,copilot] [--code-memory] [--microskills] [--d
 
   --hosts LIST    hosts to install into: pi, copilot (default: pi,copilot)
   --code-memory   turn Code Memory on for every repository
+  --knowledge     the earlier name of --code-memory (deprecated, still accepted)
   --microskills   turn micro-skills on for every repository
   --dry-run       print what would run, change nothing
   -h, --help      show this help
@@ -36,6 +38,9 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --hosts) HOSTS="${2:?--hosts needs a list}"; shift ;;
     --code-memory) CODE_MEMORY=1 ;;
+    # Deprecated alias of --code-memory (spec #189): still accepted, so a script that names it
+    # keeps working.
+    --knowledge) echo "warning: --knowledge is deprecated; use --code-memory" >&2; CODE_MEMORY=1 ;;
     --microskills) MICROSKILLS=1 ;;
     --dry-run) DRY=1 ;;
     -h|--help) usage; exit 0 ;;

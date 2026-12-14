@@ -25,6 +25,27 @@ from .stage import CodeMemory, code_memory_tokens
 
 NAMED = 500                    # files a session remembers having named
 
+# The session's record of what this mechanism gave it, and the keys a session that started
+# before the rename carries it under (#189). The former names are deprecated aliases: read
+# through `recorded`, and the record is written back under the current names only.
+FORMER_SESSION_KEYS = {
+    "code_memory_given": "knowledge_given",                     # deprecated alias, read only
+    "code_memory_tokens": "knowledge_tokens",                   # deprecated alias, read only
+    "code_memory_read_blocks": "knowledge_read_blocks",         # deprecated alias, read only
+    "code_memory_injected_cards": "knowledge_injected_cards",   # deprecated alias, read only
+    "code_memory_injected_tokens": "knowledge_injected_tokens",  # deprecated alias, read only
+}
+
+
+def recorded(session, key, default=None):
+    """`session[key]`, or what a session that started before the rename recorded under the
+    former name of it (see `FORMER_SESSION_KEYS`). A read: nothing is written and nothing moves,
+    and a caller that writes the value back does so under `key`."""
+    if session.get(key) is not None:
+        return session[key]
+    former = session.get(FORMER_SESSION_KEYS[key])
+    return default if former is None else former
+
 
 def notice_text(files, tool):
     """The line an announcing host shows the person when a card is delivered: what the card is
@@ -103,8 +124,11 @@ class CodeMemoryController:
         """A fresh conversation starts with Code Memory's whole allowance, and with nothing
         named yet: a conversation started, cleared or compacted anew no longer holds the
         context those counters described. Only Code Memory's own session keys are touched."""
-        for key in ("code_memory_given", "code_memory_tokens", "code_memory_read_blocks",
-                    "files_named", "files_read"):   # `files_read`: the earlier name of the list
+        for key in ("code_memory_given", "code_memory_tokens", "code_memory_read_blocks"):
+            s.pop(key, None)
+            # Dropped with the key it is the former name of (#189): never read again.
+            s.pop(FORMER_SESSION_KEYS[key], None)
+        for key in ("files_named", "files_read"):   # `files_read`: the earlier name of the list
             s.pop(key, None)
 
     # ---- the PostToolUse connector ---------------------------------------------------------
@@ -175,10 +199,11 @@ class CodeMemoryController:
 
     def inject(self, s, trigger, files, extra=None):
         """Deliver eligible cards within the budget left in this conversation context."""
-        given = list(s.get("code_memory_given") or [])
+        given = list(recorded(s, "code_memory_given") or [])
         # Old sessions recorded IDs but not the token cost. Keep their deduplication and
         # conservatively wait for a context reset before giving more cards.
-        tokens_used = s.get("code_memory_tokens", self.cfg.code_memory_max_tokens if given else 0)
+        tokens_used = recorded(s, "code_memory_tokens",
+                               self.cfg.code_memory_max_tokens if given else 0)
         facts = self.cfg.code_memory_max_cards - len(given)
         tokens = self.cfg.code_memory_max_tokens - tokens_used
         if facts <= 0 or tokens <= 0:
@@ -199,17 +224,21 @@ class CodeMemoryController:
                             **(extra(stage, fact, signal) if extra else {}))
         if text:
             cost = code_memory_tokens(text)
-            delivered = s.setdefault("code_memory_injected_cards", [])
+            delivered = s.setdefault("code_memory_injected_cards",
+                                     list(recorded(s, "code_memory_injected_cards") or ()))
             for fact, _ in chosen:
                 if fact.id not in delivered:
                     delivered.append(fact.id)
-            s["code_memory_injected_tokens"] = s.get("code_memory_injected_tokens", 0) + cost
+            s["code_memory_injected_tokens"] = recorded(s, "code_memory_injected_tokens", 0) + cost
             s["code_memory_given"] = given
             s["code_memory_tokens"] = tokens_used + cost
             if trigger == "tool" and self.host.name == "pi" and self.p.get("tool_use_id"):
-                s.setdefault("code_memory_read_blocks", {})[self.p["tool_use_id"]] = {
+                # A copy: a former record's blocks are read, never written through.
+                blocks = dict(recorded(s, "code_memory_read_blocks") or {})
+                blocks[self.p["tool_use_id"]] = {
                     "cards": [fact.id for fact, _ in chosen], "tokens": cost,
                 }
+                s["code_memory_read_blocks"] = blocks
         return text
 
     def _named_files(self, s):
@@ -223,12 +252,14 @@ class CodeMemoryController:
         carries are dropped from the session's allowance, and the cards only they delivered
         are giveable again."""
         s = self.native.session()
-        blocks = s.get("code_memory_read_blocks") or {}
+        blocks = dict(recorded(s, "code_memory_read_blocks") or {})
         dropped = [block for call_id, block in blocks.items() if call_id not in retained]
         if dropped:
             ids = {fid for block in dropped for fid in block["cards"]}
-            s["code_memory_given"] = [fid for fid in s["code_memory_given"] if fid not in ids]
-            s["code_memory_tokens"] -= sum(block["tokens"] for block in dropped)
+            s["code_memory_given"] = [fid for fid in recorded(s, "code_memory_given") or ()
+                                     if fid not in ids]
+            s["code_memory_tokens"] = (recorded(s, "code_memory_tokens", 0)
+                                       - sum(block["tokens"] for block in dropped))
             s["code_memory_read_blocks"] = {call_id: block for call_id, block in blocks.items()
                                           if call_id in retained}
             self.native.save(s)

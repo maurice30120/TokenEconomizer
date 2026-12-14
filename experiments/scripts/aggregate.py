@@ -39,6 +39,7 @@ _EXPERIMENTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [_EXPERIMENTS, os.path.dirname(_EXPERIMENTS),
                 os.path.dirname(os.path.abspath(__file__))]
 from tokeneconomizer import ledger                     # noqa: E402
+from te_bench import former                            # noqa: E402
 from tokeneconomizer import pricing             # noqa: E402
 
 FIELDS = [
@@ -519,7 +520,7 @@ def stream_snapshots(cell):
                 if not line:
                     continue
                 try:
-                    v = (json.loads(line).get("code_memory") or {}).get("proposer_tokens")
+                    v = former.block(json.loads(line)).get("proposer_tokens")
                 except ValueError:
                     continue
                 if isinstance(v, (int, float)) and not isinstance(v, bool):

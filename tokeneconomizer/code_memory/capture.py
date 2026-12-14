@@ -49,6 +49,12 @@ MAX_CAPTURES = 12                     # captured reads kept per session
 MAX_SESSION_BYTES = 8 * 1024 * 1024   # captured metadata kept per session
 EXPIRE_SECONDS = 7 * 24 * 3600        # older session directories go
 
+# Where one session's captures are filed, and the lock that keeps two hooks of it apart.
+CAPTURES_SUBDIR = "code_memory_captures"
+# The directory captures were filed in before the rename. `read_dir` opens a session captured
+# there; nothing writes it again, moves it or converts it.
+FORMER_CAPTURES_SUBDIR = "knowledge_captures"       # deprecated alias, read only (spec #189)
+
 # The hosts whose read-time lane is measured: each has a `_<host>_read` shape below, and only
 # they are asked for a capture. A host missing here is not attested -- it keeps whatever read
 # evidence its transcript proves on its own, and no read-time metadata.
@@ -185,10 +191,32 @@ def session_dir(store, session_id):
     The sanitized id alone can name two sessions at once (`a/b` and `a__b` both read
     `a__b`), so the raw id's digest keeps their captures apart.
     """
+    return store.path(CAPTURES_SUBDIR, _session_name(session_id))
+
+
+def read_dir(store, session_id):
+    """The directory a fold reads one session's captures from: the current one, or -- for a
+    session captured by an install that predates the rename, whose fold comes after it -- the
+    one filed under the former name (spec #189).
+
+    Nothing here writes, moves or converts a former directory: the next capture of that session
+    goes to the current one, and the fold consumes what it read (`discard`), exactly as it does
+    for a session captured under the current name.
+    """
+    current = session_dir(store, session_id)
+    if os.path.isdir(current):
+        return current
+    former = store.path(FORMER_CAPTURES_SUBDIR, _session_name(session_id))
+    return former if os.path.isdir(former) else current
+
+
+def _session_name(session_id):
+    """The directory name of one session's captures: its sanitized id and a digest of the raw
+    one, which is what keeps two sessions whose sanitized ids collide apart."""
     raw = str(session_id)
     name = re.sub(r"[^A-Za-z0-9_.-]", "__", raw).rstrip(". ") or "session"
     digest = hashlib.sha256(os.fsencode(raw)).hexdigest()[:12]
-    return store.path("code_memory_captures", f"{name}-{digest}")
+    return f"{name}-{digest}"
 
 
 def vibe_window(offset, lines):
@@ -735,7 +763,7 @@ def _store_capture(store, session_id, entry):
     Two hooks of one session may run at once; a lock that stayed taken skips the capture,
     which fails closed: the read then has nothing to prove itself against at the fold.
     """
-    with store.locked("code_memory_captures") as got:
+    with store.locked(CAPTURES_SUBDIR) as got:
         if not got:
             return
         directory = session_dir(store, session_id)
@@ -762,7 +790,7 @@ def _store_refusal(store, session_id, call_id, text, reason):
     (`MAX_CAPTURES` each): a session that printed a lot of text no file holds still keeps the one
     window that located. The first statement about a call is kept, as for a capture.
     """
-    with store.locked("code_memory_captures") as got:
+    with store.locked(CAPTURES_SUBDIR) as got:
         if not got:
             return
         directory = session_dir(store, session_id)
@@ -835,7 +863,7 @@ def _valid(entry):
 
 
 def _expire(store):
-    parent = store.path("code_memory_captures")
+    parent = store.path(CAPTURES_SUBDIR)
     cutoff = time.time() - EXPIRE_SECONDS
     try:
         with os.scandir(parent) as entries:
