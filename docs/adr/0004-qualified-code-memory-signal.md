@@ -166,3 +166,32 @@ Code Memory at all: its citations are refused `symbol-unresolvable`, and the ent
 catalogue with no code so the refusal can say what is missing rather than `out-of-digest`. The
 `fallback` key disappears from newly built proofs and `no-declaration-proof` from the ledger; a
 report that counted either has to re-measure, and the two published ones did.
+
+## Amendment (2026-12-14, issue #203 -- a file name names the file it designates)
+
+**Decision.** The whole-name rule of this ADR now covers a file name as well. A call names a
+covered file when the path it writes resolves, against the call's working directory inside the
+attested root, to that file: by its full path, by `./base.py` from the file's own directory, or
+by its bare name in free text. A name that belongs to a longer path pointing elsewhere names
+that other file and nothing of the entry. Reading `django/template/backends/base.py` no longer
+makes an entry proved on `django/db/models/base.py` eligible.
+
+**Why.** The rule for symbols was that `obj.parse_token` names a different symbol from
+`parse_token`; no equivalent existed for files, so any call writing a common file name matched
+every entry carrying that name wherever it lived. On the Django development series
+(`docs/benchmark/xarray-window-174/diagnostic-203.md`) two of three admitted cards were
+delivered that way -- 909 characters on one task -- while the agent read another `base.py` for
+an unrelated mechanism. A wrong delivery of this kind is indistinguishable from a correct one in
+the ledger, which is what made it worth fixing rather than measuring again.
+
+**What does NOT change.** A bare file name that sits in free text -- a `grep` pattern, a comment
+-- still names its file as a weak signal, so a homonym can still be delivered to a call that
+writes no path at all; that remainder is the cost of never parsing a command. The seam still
+reads the text of a call and never parses a command, never expands a shell expression and never
+follows a preceding `cd`. A path is resolved with the working directory the host reports, and one
+that resolves outside the attested root names nothing. Symbol matching, the ranking
+(symbol, then full path, then bare name) and the mention records are untouched; `match_strength`
+keeps reading a signal by the kind its contract carries.
+
+**Consequence.** The ranking now means what it states: an exact path outranks a bare name
+because, of the three, only a bare name can be a coincidence of spelling.
