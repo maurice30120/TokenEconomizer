@@ -814,6 +814,100 @@ def test_a_window_is_the_repo_s_first_consecutive_tasks_and_nothing_after_them(t
     assert document["totals"]["task_cells"] == 2
 
 
+def test_a_position_window_starts_where_the_frozen_positions_say_not_at_the_first_task(tmp_path):
+    """#197: a window is a RANGE of the frozen `position`s, which a prefix cannot express.
+
+    Positions 12..21 of `pydata/xarray` are ten tasks in the middle of that repo's order, and
+    `--tasks N` and `--limit` are both prefixes: neither can name them. This selector is keyed
+    off the `position` field the frozen manifest publishes -- the field
+    `experiments/scripts/qualify_te_workload.py` assigns and then asserts -- so the ten ids
+    are the document's answer, not a slice of whatever order a tasks file happens to hold.
+    """
+    tasks = [("django__django-7530", "django/django"),
+             ("django__django-10097", "django/django"),
+             ("django__django-10554", "django/django"),
+             ("django__django-10880", "django/django")]
+    manifest, workload = _documents(tasks, seeds=[0])
+    for position, task in enumerate(manifest["sequences"][0]["tasks"], 1):
+        task["position"] = position
+    selection = qualification.load_selection(_write(tmp_path / "m.json", manifest),
+                                            _write(tmp_path / "w.json", workload))
+    assert selection.positions("django/django", 2, 3) == ["django__django-10097",
+                                                         "django__django-10554"]
+    seen = []
+
+    def executor(cell, pending):
+        seen.append(list(pending))
+        cell_root = tmp_path / "results" / cell.arm / f"{cell.repo_tag}_s{cell.seed}"
+        for instance in pending:
+            _graded_task(cell_root, instance, arm=cell.arm)
+
+    document = qualification.run(
+        selection, str(tmp_path / "state"), str(tmp_path / "results"),
+        arms=["baseline"], seeds=[0], positions=(2, 3), execute=executor,
+        probe=Recorder(present=[qualification.image_for(instance) for instance, _ in tasks]),
+        echo=False)
+    assert seen == [["django__django-10097", "django__django-10554"]]
+    state = qualification.RunState.load(
+        os.path.join(str(tmp_path / "state"), "baseline", "django_s0.json"))
+    assert state.document["task_order"] == ["django__django-10097", "django__django-10554"]
+    assert document["positions"] == [2, 3]
+    # The window keeps the width and the scope `--tasks` gives it, so neither claim drifts.
+    assert document["window"] == 2 and document["scope"] == "technical-short"
+    # The preflight's denominator is the run's own window, never the repo's four tasks.
+    assert document["preflight"]["required"] == 2
+    assert document["totals"]["task_cells"] == 2
+
+
+def test_task_and_positions_together_are_a_usage_error_not_a_traceback(capsys):
+    """`--tasks N` and `--positions A-B` name two different selections: asking for both is usage.
+
+    `run` refuses the pair (`selection-drift: ...`), which is right for a caller in Python, but
+    from the CLI it surfaced as an uncaught traceback -- a mistyped invocation reported as if the
+    frozen document had drifted. It is `parser.error` now, like every other selector that cannot
+    be combined, so the exit status and the message are the parser's.
+    """
+    with pytest.raises(SystemExit) as raised:
+        qualification.main(["--tasks", "10", "--positions", "12-21", "--repo", "pydata/xarray",
+                            "--dry-run"])
+    assert raised.value.code == 2
+    message = capsys.readouterr().err
+    assert "--tasks" in message and "--positions" in message
+    assert "selection-drift" not in message
+
+
+def test_a_window_the_frozen_selection_does_not_hold_is_a_usage_error(capsys):
+    """A well-formed `A-B` that names no frozen window is the parser's to refuse, not a drift."""
+    with pytest.raises(SystemExit) as raised:
+        qualification.main(["--positions", "0-4", "--repo", "pydata/xarray", "--dry-run"])
+    assert raised.value.code == 2
+    message = capsys.readouterr().err
+    assert "0-4" in message and "position" in message
+
+
+def test_a_position_window_the_frozen_selection_does_not_hold_is_refused(tmp_path):
+    """A window off the end, reversed or from another repo is refused, never shortened."""
+    tasks = [("django__django-7530", "django/django"),
+             ("django__django-10097", "django/django")]
+    manifest, workload = _documents(tasks, seeds=[0])
+    for position, task in enumerate(manifest["sequences"][0]["tasks"], 1):
+        task["position"] = position
+    selection = qualification.load_selection(_write(tmp_path / "m.json", manifest),
+                                            _write(tmp_path / "w.json", workload))
+    for first, last in ((2, 5), (1, 0), (0, 1)):
+        with pytest.raises(qualification.SelectionDrift):
+            selection.positions("django/django", first, last)
+    with pytest.raises(qualification.SelectionDrift):
+        selection.positions("sympy/sympy", 1, 1)
+    # A document whose positions are not 1..N cannot be read by position at all: a drift there
+    # would select the wrong tasks while looking like a valid window.
+    manifest["sequences"][0]["tasks"][1]["position"] = 7
+    drifted = qualification.load_selection(_write(tmp_path / "m2.json", manifest),
+                                          _write(tmp_path / "w.json", workload))
+    with pytest.raises(qualification.SelectionDrift):
+        drifted.positions("django/django", 1, 1)
+
+
 def test_a_task_whose_image_is_absent_stays_pending_while_its_neighbours_run(tmp_path):
     """Progressive attestation: one absent image must not refuse the whole cell's work."""
     tasks = [("django__django-7530", "django/django"),

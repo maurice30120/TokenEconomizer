@@ -95,6 +95,172 @@ large enough to swallow any effect of this size:
 When the transport is fixed and a window does produce facts, the same page has to be rewritten:
 **this run measures the lane, not the mechanism**.
 
+## What the arm could read, and what it could capture
+
+The section above says nothing had been learned. These are the reasons, in the order the chain lost
+the evidence, and the reason a replay of these archives cannot recover it either.
+
+**The one reader that could learn asked for a tool this lane's agent never called.** The plugin is
+absent from this lane (`historical-no-plugin`, ADR-0006), so the only thing that can inject is the
+harness's own relay (`experiments/te_bench/code_memory_channel.py`) and the only thing that can learn
+is the fold's Vibe reader, `_vibe_reads` in `tokeneconomizer/code_memory/observation.py`. That reader
+keeps a tool effect only when the tool's structured result names both `path` and `content` — Vibe's
+`file_system.read_file`. This lane's agent reads code the way a shell user does: an instrumented
+session of the run called `file_system.bash` 38 times and `file_system.edit` 7, and never
+`file_system.read_file`. `file_system.bash` answers `{command, returncode, stdout, stderr}` — "no
+path, no content, deliberately", appended text being no evidence. So no read was ever attested, no
+candidate could cite one, and admission had nothing to admit
+([#172](https://github.com/maurice30120/TokenEconomizer/issues/172), defect two).
+
+**The fold was handed the store, not the session inside it (#172, fixed by #173).** The stage
+attests the store the CLI writes into, because a task container mints the session id and writes it
+only at the end (ADR-0008); the session is the directory inside that store. The fold absorbed the
+store, so the reader looked for `CURRENT` one level above where it is, `records` caught the
+`FileNotFoundError` and returned `[]`, `session_unit` found no prompt, and `Digest.absorb(None)` did
+nothing — silently. The finished run's state says it twice:
+
+```console
+digest: {"sessions": []}      # after ten sessions
+window: 8 entries             # the native fold's window is fine
+```
+
+and the proposer was handed a blank manual (`Sessions, oldest first: []`, `Counts: reads 0,
+sessions 0`). [#173](https://github.com/maurice30120/TokenEconomizer/issues/173) resolved the store
+in `tokeneconomizer/trace/vibe.py`, the reader every caller shares, so a session directory, a store
+holding exactly one session, and a refusal for zero or two are decided where the reading happens.
+On the real store of a task of the re-run, `records(store, "vibe")` went from 0 to 82 events, and
+each of the ten runs yields a digest unit with 1–2 sequences. #172's re-run, made after #170's fix
+(merged as #171), shows what survived that repair: the proposer did run (`last_propose` 4 then 9,
+12 971 proposer tokens, never a `proposer_failure`), and delivery was still 0 on all ten tasks.
+
+**Nothing was captured, and nothing can be captured after the fact (#190).** A shell window is
+evidence only through a capture taken at the instant the result is returned: the hook locates the
+printed text in the file as it stands then, and keeps the window and the declarations it crosses,
+never the text (`capture.record`). This lane had no such hook. What the capture lane armed at the
+time was Pi's own reader — `capture.record` takes its host as an argument and still defaults to Pi,
+"whose extension is the only one that ever called this without naming itself" — and a shell result
+had no capture shape to be read through. So the archives hold the transcripts and the attempt's
+trees, and no capture.
+
+**Which is why replaying them recovers nothing.** The
+[#190 replay](readtime-captures-190/README.md) reads all 36 archived sessions of this exercise — the
+paid pass and the re-run #172 measured, the two series `replay_readtime_captures.py --series` names
+— and the fold can only report the absence by name (`capture-missing`): a window with no capture
+proves nothing, and the lane says so instead of re-reading a tree that has moved. What that replay
+answers is the neighbouring question, what the hook *would* have captured on this corpus: 156
+declarations from 1 107 settled results as recorded, 169 when `/testbed` is read as the archived
+tree. Its own page states the two limits that keep those counts an indication: the archived tree is
+the attempt's **end** state and not the file as it stood at each read — which is what the 244
+`text-not-in-file` refusals under the alias are — and the trees as they were at each read are not
+archived at all. Nothing in this repository turns that corpus into a delta for the mechanism.
+
+## The −19.4 %, the hand-written trial, and the #138 series
+
+The total is one number over ten paired conversations, and it is smaller than the spread it sits
+inside. What it covers, and what it does not:
+
+- It is a **development** run: ten of 277 tasks, one repository, one seed, one conversation per
+  task, graded through the derived profile of ADR-0007. Nothing here is a qualification.
+- Its Δ is the trajectory of one agent on these tasks. Across arms it ranges from −81.5 % to
+  +58.7 %; within one arm, on one task, two passes of the same budget gave 1 207 509 tokens in 39
+  turns and 607 603 in 23. An effect of this size is not readable inside that spread.
+- It says nothing about Code Memory, because the arm delivered **0** characters on all ten tasks.
+  It measures the lane.
+
+**The delivery trial with a hand-written entry.** The console block above — a card conjured by hand
+over `validators.py`, matched against the `cat … | sed -n '1,120p'` this run actually issued — is a
+rehearsal of the seam, not a result of this series. One command, one hand-written entry, no agent,
+no fold, no stock: it establishes that the mention matcher would have delivered had anything been
+there to deliver, which is why "delivered nothing" on these ten tasks reads as a statement about the
+stock and not about the seam.
+
+The other hand-written trial is [#190](https://github.com/maurice30120/TokenEconomizer/issues/190)'s
+second half, a shape check for the same reason: a capture whose inputs are real — one declaration of
+`docs/assets/results_overview.py`, printed the way a shell result carries it — folded end to end
+with a **hand-written candidate standing in for the proposer**: one catalogue entry, admitted on a
+symbol proof, 221 characters delivered after a mention. Real file, real payload shape, invented
+proposal, and no claim about what a model would write or about a saving.
+
+**The paid series [#138](https://github.com/maurice30120/TokenEconomizer/issues/138), and the
+delivery verified after it.** #138 ran the same ten Django tasks again, paid, in the `knowledge-only`
+arm — today's `code-memory-only` — at representation C, once the proposer's transport was fixed: 9
+of 10 resolved, as here; 60 917 proposer tokens over two real ticks, which #138's own record places
+on the `django__django-10914` and `django__django-11095` tasks — the fifth and the tenth of the
+window; **6 entries admitted**. In series the result did not move —
+`knowledge_injected_chars` was 0 on all ten rows, because no later task of the window names the file
+those entries cover.
+
+Beside that record, the arithmetic the product's own rule derives, because the two disagree: at
+cadence 5 a tick fires on the **fourth** finished conversation and then every five
+(`tokeneconomizer/microskills/distiller.py`: `Distiller.__init__` starts `last_propose` at -1,
+`Distiller.update` increments `now` and then tests `now - last_propose >= PROPOSE_EVERY`). For this
+window that is `django__django-10880` and `django__django-11087` — the fourth and the ninth — not
+the fifth and the tenth #138 recorded. One of the two is an off-by-one, and this page cannot see
+#138's traces, so it states both and chooses neither; that the rule is what the code does, and not
+what this page wishes it did, is pinned against the product itself in
+`experiments/tests/test_xarray_window_preflight.py`.
+
+The delivery was verified **after** the ten tasks, outside the series, on the state the series had
+really learned: a real tool call naming `tests/queries/test_qs_combinators.py` received 958
+characters in 4 cards. So #138 establishes that an entry can be learned from a read this chain
+proved and then delivered on a mention. It does not establish a delivery *during* a series, and says
+nothing about this page's figures. Its own note is worth carrying: the same arm now produces entries,
+so the cost comparison of #166 no longer measures the same thing.
+
+## Names: the ones this page uses, and the ones its archives carry (#189)
+
+This page is written after [#189](https://github.com/maurice30120/TokenEconomizer/issues/189), which
+renamed Knowledge to **Code Memory** with no alias and no migration: state directories, ledger keys,
+the delivery event type and the arm names all changed, the old files stay on disk untouched, and a
+new stock starts empty (`CLAUDE.md`). So the page says `code-memory-only`,
+`code_memory_injected_chars` and `code_memory.recovered`, while the artifacts of this run say
+`knowledge-only` — the arm directory the #190 replay reads,
+`results-paid/knowledge-only--development/django_s0` — `knowledge_injected_chars` and
+`knowledge.recovered`. The last of those is today the `recovered` key of the fold row
+(`tokeneconomizer/plugin/fold.py`), which is what carries the diagnostics of a composed read: how
+many observations the lane added, how many one window covered (`whole`), how many several covered
+between them (`assembled`), how many windows were weighed as pieces (`fragments`), and one named
+refusal per loss (`cross-root`, `uncovered-line`, `capture-missing`, `no-declaration`,
+`text-not-in-file`, …), as [docs/ARCHITECTURE.md](../ARCHITECTURE.md) states the lane. A reader
+matching a line of the table above to a file on disk maps the two spellings; nothing in the product
+does it for them. The rules the run is read under keep their own pages: [ADR-0004](../adr/0004-qualified-code-memory-signal.md)
+for the name a symbol is signalled by, [ADR-0006](../adr/0006-product-and-benchmark-proposer-cadences.md)
+for the cadence and the counting unit, [ADR-0007](../adr/0007-derived-grading-profile-for-one-instance.md)
+for the derived profile, [ADR-0008](../adr/0008-container-recorded-session-origin.md) for the
+session origin a container lane records.
+
+## What a later series would have to observe
+
+Nothing above measures the effect of a learned and delivered entry, and none of the observations
+below exists for this series. They are what a run has to retain, task by task, for that effect to be
+readable at all:
+
+- **The read.** How many settled tool results a reader answered, how many the presented-result lane
+  captured (the windows, and the declarations they state), and every refusal by name — the stage
+  where this run lost everything.
+- **The fold.** The lane's own record — `observations`, `whole`, `assembled`, `fragments`,
+  `refused` — kept apart so a declaration several windows proved cannot hide behind one a single
+  window did, and what the digest retained of it under the session budget.
+- **The admission.** Proposals, admissions and refusals by reason, against a stock that starts empty
+  and persists between tasks, with the entry's identity and the reads of *this* series it cites.
+- **The delivery.** A natural mention in a later task of the same series, naming the covered path or
+  symbol, with the entry's id and the characters and tokens delivered — and, counted apart, a
+  mention that produced no delivery and a re-read of the covered code afterwards.
+- **The cost and its unit.** Tasks, finished Sessions and proposer cycles counted separately
+  (ADR-0006); the proposer's own tokens; the injected text counted once, and flagged when the agent
+  usage already includes it; `N/A` wherever the traces cannot tell the two cases apart, never a zero.
+- **A variance bound.** At least two passes of the same arm on the same task, on the model and
+  profile the series pins — this page's own bound is 1 207 509 against 607 603 tokens on one task —
+  because an effect smaller than that spread is not one a reader can see.
+- **The archives that make any of it checkable.** The tree as it stood at each read, or the capture
+  taken at that instant; without one, an off-line replay of the series can only state a lower bound
+  (#190).
+
+The chain stood at its first stage when this run ended, and reached the delivery stage only outside a
+series (#138). A run that observes a delivery **during** the series, on an entry whose provenance is
+a read of that same series, is the first whose cost difference would be evidence about Code Memory;
+until one exists, the figures above stay what they were measured as.
+
 ## What this is
 
 A real, paid, end-to-end run of the lane: the official image, the real CLI, a native export
@@ -116,7 +282,7 @@ the Code Memory fold refusing a container-recorded session origin, ADR-0008).
 ## Reproducing it
 
 ```bash
-cd /Users/damien/Documents/TokenEconomizer
+cd <this checkout>
 export MISTRAL_API_KEY="$(security find-generic-password -s ai.mistral.vibe -a MISTRAL_API_KEY -w)"
 env PYTHONPATH=experiments:. \
   VIBE_BIN=<linux tree>/bin/vibe \
