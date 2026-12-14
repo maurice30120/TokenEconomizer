@@ -158,7 +158,7 @@ Ce qui **est** mesuré dans cette section, et qui n'est pas une constante produi
   `bc1a6e8` (Merge #190, capture d'une déclaration à l'instant où l'outil la montre),
   `0568bd6` (Merge #191, alimentation de la voie symbolique),
   `ea1c447` (Merge spec #138, Knowledge n'apprend que des symboles),
-  `aa7689f` (le choix de représentation retiré). Le run lui-même a tourné sur `2321467`.
+  `aa7689f` (le choix de représentation retiré). Le run lui-même a tourné sur `039109a`.
 - **Le stock n'a reçu aucune déclaration à admettre** : le relais a bien observé une lecture
   par conversation (le `post_tool` est installé), et les 40 lignes portent
   `knowledge_injected_chars: 0` — mesuré, pas déduit. Aucune carte n'existe, donc la
@@ -232,7 +232,8 @@ fois pour être rejoué. Le document de run dit ce qui a été trouvé là où i
 
 La suite complète, mesurée **sur l'hôte dans le worktree `t159`** :
 `python -m pytest tests experiments/tests -q -o addopts=""` →
-**4 094 passed, 49 skipped en 359,65 s**. Pour la faire tourner dans un **conteneur** monté en
+**4 094 passed, 49 skipped** (durée machine-dépendante : 359,65 s puis 641,22 s pour deux
+passes identiques, dont une après la fusion de `integration/ordre1-qualification`). Pour la faire tourner dans un **conteneur** monté en
 lecture seule, il faut un vrai clone : un *worktree* n'en est pas un valide, son `.git` étant
 un fichier pointeur qui sort du montage. Les deux fichiers de la machinerie
 (`test_four_arm_qualification.py`, `test_qualification_report.py`) totalisent **70 passed**.
