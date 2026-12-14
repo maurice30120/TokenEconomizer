@@ -27,7 +27,7 @@ most — what it does not establish.
 ## What it measured
 
 Ten comparable pairs, one conversation per task per arm. `injected` is the number of
-characters the Knowledge relay delivered into the agent's context.
+characters the Code Memory relay delivered into the agent's context.
 
 | task | baseline tokens | knowledge tokens | Δ | baseline $ | knowledge $ | injected |
 |---|---:|---:|---:|---:|---:|---:|
@@ -52,7 +52,7 @@ Spent on the whole exercise, including the passes Docker killed and the cells re
 
 ## Why the −19.4 % is not a saving
 
-The Knowledge arm delivered **nothing**: `knowledge_injected_chars` is 0 on all ten tasks,
+The Code Memory arm delivered **nothing**: `knowledge_injected_chars` is 0 on all ten tasks,
 the series' state ends with `facts: {}`, `extractors: {}`, `opt_tokens: 0.0` and
 `last_propose: 10`. The arm ran as a baseline with the relay attached.
 
@@ -73,11 +73,11 @@ instead of reading as a mechanism with nothing to say.
 
 The delivery seam itself was never the problem: it works off the call's TEXT, whatever the
 tool. On the real command this run issued (`cat django/core/validators.py | sed -n '1,120p'`),
-the matcher finds no mention with no Knowledge, and exactly one the moment a card covers that
+the matcher finds no mention with no Code Memory, and exactly one the moment a card covers that
 file:
 
 ```console
-no Knowledge                    -> 0 mentions
+no Code Memory                 -> 0 mentions
 a card covering validators.py   -> 1 mention ('validators.py', 'django/core/validators.py', 2, 'file')
 ```
 
@@ -101,7 +101,7 @@ A real, paid, end-to-end run of the lane: the official image, the real CLI, a na
 per conversation, the answer-key guard, the official grader, and twenty conversations for
 under a dollar. It is the evidence the matrix row was waiting for, and it found two defects
 the offline tests could not (`#168`: the project env's `-e` flags reaching the CLI's argv, and
-the Knowledge fold refusing a container-recorded session origin, ADR-0008).
+the Code Memory fold refusing a container-recorded session origin, ADR-0008).
 
 ## What this is not
 
