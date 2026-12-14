@@ -99,7 +99,8 @@ OFFICIAL_GRADER_KEYS = ("tests_status", "FAIL_TO_PASS", "PASS_TO_PASS")
 # What `swebench._grade` records when it never reached a verdict: a container that would not
 # start, an eval script that printed nothing, a timeout, a parser error. A row carrying one of
 # these was NOT graded, and must not be read as `resolved: false`.
-UNGRADED_MARKERS = ("grading_error", "eval_exec_failed", "eval_timeout", "empty_patch")
+UNGRADED_MARKERS = ("grading_error", "eval_exec_failed", "eval_timeout", "empty_patch",
+                    "grading_unavailable")
 
 
 class SelectionDrift(ValueError):
