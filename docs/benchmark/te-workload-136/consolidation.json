@@ -1,0 +1,1159 @@
+{
+  "accounting": {
+    "learning_cost": {
+      "measured": false,
+      "producer": "a run whose proposer called a model, with its call log (the same instrument as `model_resolution`)",
+      "reason": "the score the issue asks for includes every learning cost; no cycle of this workload called a model, so no learning cost exists to count",
+      "value": null
+    },
+    "model_resolution": {
+      "measured": false,
+      "producer": "a paid run on a real provider whose row records the resolved model id beside the vendor's reported cost",
+      "reason": "a scripted provider measures neither a model resolution nor a provider cost (spec #136): it issues no billed model, so any id or price derived from it would be this document's invention",
+      "value": null
+    },
+    "paid_measurement": {
+      "basis": "native-probe.json provider.paid_measurement",
+      "measured": true,
+      "value": false
+    },
+    "provider": {
+      "basis": "native-probe.json provider.kind: the lane's provider answers from a scripted module",
+      "measured": true,
+      "value": "scripted"
+    },
+    "report_holes": {
+      "basis": "qualification-159/report.json not_measured, the holes that report collected on its own results root",
+      "measured": true,
+      "value": 23
+    },
+    "rows": {
+      "measured": false,
+      "producer": "the run's row.json files, where the run left them",
+      "reason": "a row is what a cell writes per task; the window's forty are run outputs and are not in the tree",
+      "value": null
+    },
+    "usage": {
+      "measured": false,
+      "producer": "the run's own row.json and export.json, where the run left them",
+      "reason": "the window's tokens and requests live in its forty row.json and export.json files, and in the provider's requests.jsonl: all run outputs, outside git, so no committed document can be re-summed for them here",
+      "value": null
+    },
+    "vendor_cost": {
+      "measured": false,
+      "producer": "a paid run's own reported cost, with its model id, provider and date",
+      "reason": "there is no vendor invoice, no price basis and no billed model for a scripted provider; the counter arithmetic of the fake module is not a cost",
+      "value": null
+    },
+    "window_cost": {
+      "measured": false,
+      "producer": "a paid run's billed cost, or the run's rows where it left them",
+      "reason": "the window's cost counters are the scripted module's own arithmetic and are not a vendor cost; the row-level figures are run outputs outside git",
+      "value": null
+    }
+  },
+  "arms": {
+    "arms_observed": {
+      "basis": "qualification-run.json selection.arms",
+      "measured": true,
+      "value": [
+        "baseline",
+        "inject-only",
+        "knowledge-only",
+        "knowledge-microskills"
+      ]
+    },
+    "cells_executed": {
+      "basis": "qualification-run.json totals.cells_executed",
+      "measured": true,
+      "value": 0
+    },
+    "cells_preflighted": {
+      "basis": "qualification-run.json preflight.cells_preflighted",
+      "measured": true,
+      "value": 4
+    },
+    "declared": {
+      "basis": "manifest.json arms -- the four comparative arms",
+      "measured": true,
+      "value": [
+        "baseline",
+        "inject-only",
+        "knowledge-only",
+        "knowledge-microskills"
+      ]
+    },
+    "native_probe_arms": {
+      "basis": "native-probe.json arm: the first TE task ran the baseline only, and its `resolved` is a grader false positive",
+      "measured": true,
+      "value": [
+        "baseline"
+      ]
+    },
+    "observed_conversations": {
+      "basis": "qualification-run.json cells[].conversations.observed",
+      "measured": true,
+      "value": 40
+    },
+    "tasks_per_cell": {
+      "basis": "qualification-run.json cells[].tasks",
+      "measured": true,
+      "value": 10
+    }
+  },
+  "campaign": {
+    "blocked": true,
+    "campaign_qualified": {
+      "basis": "qualification-run.json campaign_qualified",
+      "measured": true,
+      "value": false
+    },
+    "gates": {
+      "basis": "manifest.json gates, the five conditions the freeze published",
+      "measured": true,
+      "value": 5
+    },
+    "note": "the campaign's own prerequisites and its budget approval are untouched here; nothing in this document authorises a paid cell of #133",
+    "paid_model_calls": {
+      "basis": "qualification.json, provenance.json and both grading-control documents, each one's own paid-model-call counter, summed",
+      "measured": true,
+      "value": 0
+    },
+    "reasons": [
+      {
+        "code": "short-window",
+        "detail": "this run covers the first 10 task(s) of each selected repo: a qualified campaign is the whole frozen selection, and #159's short sequence is a technical qualification reported under `technical_qualified`"
+      },
+      {
+        "code": "development-mode",
+        "detail": "the run was made in #157's development mode, which exercises a lane and does not qualify it: every row carries qualification=development and stays out of the official aggregate"
+      },
+      {
+        "code": "partial-selection",
+        "detail": "this run holds 4 of the campaign's 72 cell(s): a qualified campaign is the whole frozen selection, so a narrower run reports what it measured and no more"
+      },
+      {
+        "code": "cells-not-executed",
+        "detail": "4 of 4 cell(s) are not executed (baseline/django_s0, inject-only/django_s0, knowledge-only/django_s0, knowledge-microskills/django_s0)"
+      },
+      {
+        "code": "grading",
+        "detail": "40 executed task(s) were read for a grading verdict and 40 carry none: grading is what the ticket asks the official grader for, and a task nobody graded is unresolved, not resolved"
+      },
+      {
+        "code": "development-marked-row",
+        "detail": "40 row(s) carry a development mark, so the run is not a campaign whatever the flags said"
+      }
+    ],
+    "technical_qualified": {
+      "basis": "qualification-run.json technical_qualified",
+      "measured": true,
+      "value": false
+    },
+    "technical_reasons": [
+      {
+        "code": "cells-not-executed",
+        "detail": "4 of 4 cell(s) are not executed (baseline/django_s0, inject-only/django_s0, knowledge-only/django_s0, knowledge-microskills/django_s0)"
+      },
+      {
+        "code": "grading",
+        "detail": "40 executed task(s) were read for a grading verdict and 40 carry none: a task nobody graded is unresolved, not resolved"
+      },
+      {
+        "code": "later-delivery",
+        "detail": "no task of a later cycle shows a card delivered: the later-delivery path was not exercised, and a cycle that delivered nothing is not evidence of one"
+      }
+    ]
+  },
+  "criteria": [
+    {
+      "criterion": "Qualifier sous Docker le couple agent/runner sur ce workload : versions effectives, images par digest, grader officiel, quatre bras, persistance/reprise et plusieurs cycles du proposeur suivis de t\u00e2ches ult\u00e9rieures.",
+      "criterion_evidence": {
+        "measured": false,
+        "producer": "swebench==3.0.0 -- `swebench.harness.test_spec.test_spec` and `swebench.harness.grading.get_eval_report` -- reached either by an importable `swebench` package, by a checkout named in TE_SWEBENCH_REPO, or by the grader image recorded in qualification.json; the registry this host needs for any of the three is closed",
+        "reason": "the pair is not qualified: the grading half of this criterion has no producer on this host, so its strong half is unmeasured rather than passed",
+        "value": null
+      },
+      "key": "i",
+      "meets": false,
+      "open": [
+        {
+          "code": "official-grading",
+          "producer": "swebench==3.0.0 via an importable package, a TE_SWEBENCH_REPO checkout, or the grader image of qualification.json -- none is available on this host, and the registry is closed"
+        },
+        {
+          "code": "official-image-digests",
+          "producer": "docker image inspect, per task, never a pull: the frozen manifest carries image_digest: null on all 277 tasks, and one digest is attested"
+        },
+        {
+          "code": "grading-across-the-workload",
+          "producer": "eval.sh plus get_eval_report per task, against grading metadata that first passes its own negative control"
+        },
+        {
+          "code": "later-delivery",
+          "producer": "a scripted module that grounds a deliverable card on a read the relay actually observed"
+        }
+      ],
+      "settled": [
+        {
+          "artifact": "docs/benchmark/te-workload-136/manifest.json, re-derived here",
+          "claim": "277 tasks, their per-repository order and the fingerprint of the frozen selection"
+        },
+        {
+          "artifact": "docs/benchmark/qualification-159/qualification-run.json preflight",
+          "claim": "the ten first Django task images are present locally: the preflight inspected ten, required ten, missed none and pulled none"
+        },
+        {
+          "artifact": "docs/benchmark/qualification-159/qualification-run.json cells",
+          "claim": "the Vibe CLI runs inside the official task image and held one native conversation per task, forty times, on four arms"
+        },
+        {
+          "artifact": "docs/benchmark/te-workload-136/native-probe.json and provenance.json",
+          "claim": "the lane's CLI, its Python and the grader candidate are recorded with their versions, and one official task image and the derived one with their digests"
+        },
+        {
+          "artifact": "docs/benchmark/te-workload-136/manifest.json arms, and the window's totals",
+          "claim": "the four arms the frozen manifest declares all held their ten conversations, and none of the four cells is `executed`, because a cell needs a grading verdict"
+        },
+        {
+          "artifact": "docs/benchmark/qualification-159/qualification-run.json delivery and cycles, republished in the page's section 4",
+          "claim": "2 proposer cycles were asked for and run, 5 tasks sat in the later one per cell, and 0 cards were delivered"
+        }
+      ],
+      "title": "Qualify the agent/runner pair on the TE workload under Docker"
+    },
+    {
+      "criterion": "Rapporter configuration effective, traces natives, admissions/livraisons, saturation et comptabilit\u00e9 compl\u00e8te des co\u00fbts ; un provider script\u00e9 ne mesure ni r\u00e9solution d\u2019un mod\u00e8le ni co\u00fbt fournisseur.",
+      "criterion_evidence": {
+        "measured": false,
+        "producer": "a paid run on a real provider, and a proposer that grounds a card",
+        "reason": "the accounting half of this criterion is structurally unmeasurable with a scripted provider, and the saturation indicators need a cycle that learned",
+        "value": null
+      },
+      "key": "ii",
+      "meets": false,
+      "open": [
+        {
+          "code": "model-resolution",
+          "producer": "a paid run on a real provider whose row records the resolved model id: a scripted provider issues none (#136)"
+        },
+        {
+          "code": "vendor-cost",
+          "producer": "a paid run's own reported cost with its model, provider and date"
+        },
+        {
+          "code": "saturation-of-a-cycle",
+          "producer": "experiments/scripts/diagnose_knowledge_stock.py --calls <optimizer_calls.jsonl> --state <knowledge_state.json>, from a cycle whose proposer actually called a model"
+        },
+        {
+          "code": "admissions-and-deliveries",
+          "producer": "a stream row of a cell whose fold admitted a card and whose later cycle delivered it"
+        }
+      ],
+      "settled": [
+        {
+          "artifact": "docs/benchmark/te-workload-136/native-probe.json plugin_config, and docs/benchmark/qualification-159/README.md section 5",
+          "claim": "the effective configuration is published: the plugin settings the probe loaded, and the lane's own config (one provider, no plugin)"
+        },
+        {
+          "artifact": "docs/benchmark/qualification-159/README.md section 2",
+          "claim": "the native traces are named per task: transcript, trace, exports, export journal, run config, patch, eval log and row"
+        },
+        {
+          "artifact": "docs/benchmark/qualification-159/qualification-run.json cells",
+          "claim": "40 conversations on 10 tasks per cell, one per task, with no second attempt"
+        },
+        {
+          "artifact": "docs/benchmark/qualification-159/report.json not_measured",
+          "claim": "the window published 23 named holes for the indicators it could not produce, each with its missing producer"
+        },
+        {
+          "artifact": "this document, accounting",
+          "claim": "this document adds 6 accounting holes of its own, each naming the run artefact or the paid provider that would fill it"
+        }
+      ],
+      "title": "Report the effective configuration, native traces, admissions, deliveries, saturation and complete cost accounting"
+    },
+    {
+      "criterion": "Apparier les cellules historiques selon liste et ordre r\u00e9ellement ex\u00e9cut\u00e9s, versions, mod\u00e8le, seeds, tentatives, cadence et comptabilit\u00e9 ; conserver les r\u00e9sultats historiques s\u00e9par\u00e9ment tant que la parit\u00e9 n\u2019est pas \u00e9tablie.",
+      "criterion_evidence": {
+        "measured": false,
+        "producer": "the three instruments named in `open`",
+        "reason": "no pair is established: 228 tasks can be paired by identity and rank and none is, because 4 published cells lack the grading profile a comparison needs; the key is written so the comparison is mechanical the day the grader exists",
+        "value": null
+      },
+      "key": "iii",
+      "meets": false,
+      "open": [
+        {
+          "code": "grading-profile-per-cell",
+          "producer": "swebench==3.0.0, so each cell can name the scored lists it was graded against"
+        },
+        {
+          "code": "model-and-cost-per-cell",
+          "producer": "paid rows carrying the resolved model id and the vendor cost"
+        },
+        {
+          "code": "cell-manifest-for-the-published-results",
+          "producer": "a committed manifest of the published cells: which list, which order, which retries, which accounting -- none exists"
+        }
+      ],
+      "settled": [
+        {
+          "artifact": "experiments/te_bench/workloads.py, experiments/workloads/swebench.json and manifest.json",
+          "claim": "229 provenance tasks, 49 extensions and 1 exclusion, cross-checked in three committed documents"
+        },
+        {
+          "artifact": "this document's own recomputation over the three above",
+          "claim": "the frozen order keeps every pairable task at its historical rank, per repository, and appends the extensions after them"
+        },
+        {
+          "artifact": "this document, pairing.required_fields",
+          "claim": "the pairing key says, field by field, which fields pair and which cannot, with the instrument each missing one needs"
+        },
+        {
+          "artifact": "docs/benchmark/swebench-historical-vibe-paid-run-166.md and docs/benchmark/vibe-20261206/manifest.json",
+          "claim": "the historical results stay published separately and are not merged into a TE figure"
+        }
+      ],
+      "title": "Pair the historical cells by the list and order actually executed"
+    }
+  ],
+  "effective_versions": {
+    "agent_cli": {
+      "basis": "native-probe.json cli_version -- the CLI the lane ran, in the official task image",
+      "measured": true,
+      "value": "vibe 3.2.1"
+    },
+    "agent_cli_python": {
+      "basis": "native-probe.json lane_stamp.cli_python",
+      "measured": true,
+      "value": "3.12.12"
+    },
+    "agent_pin": {
+      "basis": "native-probe.json lane_stamp.mistral_vibe_pinned",
+      "measured": true,
+      "value": "3.2.1"
+    },
+    "docker_server": {
+      "basis": "qualification.json docker.server_version and qualification-run.json preflight.docker, measured on two different days",
+      "measured": true,
+      "value": {
+        "calibration": "29.5.2",
+        "window": "29.10.1"
+      }
+    },
+    "grader_dependencies": {
+      "basis": "qualification.json docker.dependencies",
+      "measured": true,
+      "value": "experiments/docker/swebench-grader/requirements.lock"
+    },
+    "grader_qualified_for_this_workload": {
+      "basis": "manifest.json versions.grader_qualified_for_this_workload",
+      "measured": true,
+      "value": false
+    },
+    "host_architecture": {
+      "basis": "qualification.json docker.host_architecture",
+      "measured": true,
+      "value": "arm64"
+    },
+    "official_grader_candidate": {
+      "basis": "qualification.json docker.grader",
+      "measured": true,
+      "value": "swebench==3.0.0"
+    },
+    "official_task_platform": {
+      "basis": "qualification.json docker.official_task_platform",
+      "measured": true,
+      "value": "linux/amd64"
+    },
+    "task_emulation": {
+      "basis": "qualification.json docker.task_emulation",
+      "measured": true,
+      "value": true
+    }
+  },
+  "frozen_order": {
+    "arms": {
+      "basis": "manifest.json arms",
+      "measured": true,
+      "value": [
+        "baseline",
+        "inject-only",
+        "knowledge-only",
+        "knowledge-microskills"
+      ]
+    },
+    "excluded": {
+      "basis": "workloads/swebench.json excluded, one task whose eval.sh does not terminate",
+      "measured": true,
+      "value": 1
+    },
+    "excluded_instance": [
+      "scikit-learn__scikit-learn-14710"
+    ],
+    "extension": {
+      "basis": "workloads/swebench.json added[*], the tasks that extend a stream beyond it",
+      "measured": true,
+      "value": 49
+    },
+    "fingerprint": {
+      "basis": "te_harness.pinned_exports.canonical_sha256 over the manifest's frozen keys, compared with the selection_sha256 the document carries",
+      "measured": true,
+      "value": true
+    },
+    "historical_position_note": "every task also carries `historical_position`, which is the position inside its own repository and coincides with `position`; it is not a global rank and does not pair across repositories",
+    "order": "exact groups arrays from experiments/workloads/swebench.json; never reorder or shuffle by seed",
+    "provenance": {
+      "basis": "te_bench/workloads.py SWEBENCH_INSTANCES, the provenance record the published results ran on",
+      "measured": true,
+      "value": 229
+    },
+    "repositories": [
+      {
+        "repo": "django/django",
+        "tasks": {
+          "basis": "manifest.json sequences[django/django]",
+          "measured": true,
+          "value": 40
+        }
+      },
+      {
+        "repo": "matplotlib/matplotlib",
+        "tasks": {
+          "basis": "manifest.json sequences[matplotlib/matplotlib]",
+          "measured": true,
+          "value": 34
+        }
+      },
+      {
+        "repo": "scikit-learn/scikit-learn",
+        "tasks": {
+          "basis": "manifest.json sequences[scikit-learn/scikit-learn]",
+          "measured": true,
+          "value": 60
+        }
+      },
+      {
+        "repo": "sphinx-doc/sphinx",
+        "tasks": {
+          "basis": "manifest.json sequences[sphinx-doc/sphinx]",
+          "measured": true,
+          "value": 44
+        }
+      },
+      {
+        "repo": "sympy/sympy",
+        "tasks": {
+          "basis": "manifest.json sequences[sympy/sympy]",
+          "measured": true,
+          "value": 60
+        }
+      },
+      {
+        "repo": "pydata/xarray",
+        "tasks": {
+          "basis": "manifest.json sequences[pydata/xarray]",
+          "measured": true,
+          "value": 39
+        }
+      }
+    ],
+    "seeds": {
+      "basis": "manifest.json seeds",
+      "measured": true,
+      "value": [
+        0,
+        1,
+        2
+      ]
+    },
+    "selection_sha256": "59811aca4a2d012aee3fbba5a0c4c279112d18cb04323ecd24866ea4cc7bbb21",
+    "tasks": {
+      "basis": "manifest.json sequences, every task of the six streams",
+      "measured": true,
+      "value": 277
+    },
+    "untouched": "the frozen selection, its metadata and the grader lists are untouched here"
+  },
+  "grading": {
+    "blocking_instance": {
+      "basis": "qualification.json blocking_instance",
+      "measured": true,
+      "value": "django__django-7530"
+    },
+    "blocking_reason": "Unchanged source resolves under official grading despite ERROR in the regression test modified by test_patch; that test appears in neither scored list of the pinned snapshots. Independent fresh-image controls reproduce it.",
+    "derived_control": {
+      "basis": "grading-control-derived-v1.json controls_passed: the same two controls on the ADR-0007 profile, where the unchanged tree does not resolve",
+      "measured": true,
+      "value": true
+    },
+    "derived_profile": {
+      "adr": "docs/adr/0007-derived-grading-profile-for-one-instance.md",
+      "changes": {
+        "basis": "manifest-derived-v1.json grading_profile.changes, the scored lists it reclassifies",
+        "measured": true,
+        "value": 2
+      },
+      "execution_qualified": false,
+      "instance": "django__django-7530",
+      "is_corrected_official_data": false,
+      "is_official_data": false,
+      "kind": "local_derived_grading_protocol",
+      "manifest": "docs/benchmark/te-workload-136/manifest-derived-v1.json",
+      "note": "a run graded through this profile is comparable with another run graded through it and with no published SWE-bench figure; the official lists keep reproducing the anomaly and nothing repairs them in place",
+      "official_comparable_score": false,
+      "profile_id": "te277-django7530-grading-v1",
+      "selection_sha256": "5253383784f54d98c7bb45fe6a53616c6cec67975ccd57449a6a8886a0367672"
+    },
+    "grading_profile_per_row": {
+      "measured": false,
+      "producer": "swebench==3.0.0, as above: each row then carries grading_profile_id and the rows sha it was scored against",
+      "reason": "a row's grading profile is only written when a row is graded, and no row of this workload was",
+      "value": null
+    },
+    "native_probe_note": "One scripted native baseline conversation only; resolved is an official grader false positive, not model success",
+    "official_control": {
+      "basis": "grading-control.json controls_passed: the no-agent negative control resolved an unchanged tree, which is the published anomaly, not a resolution",
+      "measured": true,
+      "value": false
+    },
+    "official_verdict": {
+      "measured": false,
+      "producer": "swebench==3.0.0 -- `swebench.harness.test_spec.test_spec` and `swebench.harness.grading.get_eval_report` -- reached either by an importable `swebench` package, by a checkout named in TE_SWEBENCH_REPO, or by the grader image recorded in qualification.json; the registry this host needs for any of the three is closed",
+      "reason": "no task was graded by the official grader on this host: the package is not installed, no checkout is designated and the pinned grader image is absent, so a `resolved` column would be this document's invention",
+      "value": null
+    },
+    "window": {
+      "development_marked": {
+        "basis": "qualification-run.json grading.development_marked",
+        "measured": true,
+        "value": 40
+      },
+      "graded": {
+        "basis": "qualification-run.json grading.graded",
+        "measured": true,
+        "value": 0
+      },
+      "graded_by_official_grader": {
+        "basis": "qualification-run.json grading.graded_by_official_grader",
+        "measured": true,
+        "value": 0
+      },
+      "report_agrees": {
+        "basis": "qualification-159/report.json grading.graded_by_official_grader against the run document it was built from: the two published documents must not disagree about how many tasks were graded",
+        "measured": true,
+        "value": true
+      },
+      "resolved": {
+        "basis": "qualification-run.json grading.resolved: a task nobody graded is unresolved, never resolved",
+        "measured": true,
+        "value": 0
+      },
+      "tasks_read": {
+        "basis": "qualification-run.json grading.tasks_read",
+        "measured": true,
+        "value": 40
+      },
+      "ungraded": {
+        "basis": "qualification-run.json grading.ungraded",
+        "measured": true,
+        "value": 40
+      }
+    }
+  },
+  "images": {
+    "attested_official_task_image": {
+      "basis": "provenance.json docker_verification.image_sha256, and grading-control.json official_image_id",
+      "measured": true,
+      "value": {
+        "image_id": "843450ff83f444aa4626d05cffc0c912b79eb26045f2f625a4f2dd2b58d627f4",
+        "instance_id": "django__django-7530"
+      }
+    },
+    "derived_task_image": {
+      "basis": "native-probe.json images.derived",
+      "measured": true,
+      "value": "te-vibe-swebench/sweb.eval.x86_64.django_1776_django-7530:9893e4c241d4"
+    },
+    "derived_task_image_id": {
+      "basis": "native-probe.json images.derived_id",
+      "measured": true,
+      "value": "sha256:5ba38ac67e26d81de8de7158a36264520839793fe06977a4886f03d8f276a35d"
+    },
+    "grader_image": {
+      "basis": "qualification.json docker.grader_image_id, repeated as grading-control.json grader_image",
+      "measured": true,
+      "value": "sha256:95ea1db978b16d4c47559997e976d7f5a1d7452d76254bf35b9e48a8cd41b6b4"
+    },
+    "local_task_images_missing": {
+      "basis": "qualification-run.json preflight.missing",
+      "measured": true,
+      "value": 0
+    },
+    "local_task_images_present": {
+      "basis": "qualification-run.json preflight.present, docker image inspect and never a pull",
+      "measured": true,
+      "value": 10
+    },
+    "local_task_images_required": {
+      "basis": "qualification-run.json preflight.required",
+      "measured": true,
+      "value": 10
+    },
+    "manifest_image_digest_absent": {
+      "basis": "manifest.json sequences: the tasks whose image_digest is null, which is every one of them",
+      "measured": true,
+      "value": 277
+    }
+  },
+  "not_measured": [
+    {
+      "metric": "criteria[0].criterion_evidence",
+      "producer": "swebench==3.0.0 -- `swebench.harness.test_spec.test_spec` and `swebench.harness.grading.get_eval_report` -- reached either by an importable `swebench` package, by a checkout named in TE_SWEBENCH_REPO, or by the grader image recorded in qualification.json; the registry this host needs for any of the three is closed",
+      "reason": "the pair is not qualified: the grading half of this criterion has no producer on this host, so its strong half is unmeasured rather than passed",
+      "section": "criteria"
+    },
+    {
+      "metric": "criteria[1].criterion_evidence",
+      "producer": "a paid run on a real provider, and a proposer that grounds a card",
+      "reason": "the accounting half of this criterion is structurally unmeasurable with a scripted provider, and the saturation indicators need a cycle that learned",
+      "section": "criteria"
+    },
+    {
+      "metric": "criteria[2].criterion_evidence",
+      "producer": "the three instruments named in `open`",
+      "reason": "no pair is established: 228 tasks can be paired by identity and rank and none is, because 4 published cells lack the grading profile a comparison needs; the key is written so the comparison is mechanical the day the grader exists",
+      "section": "criteria"
+    },
+    {
+      "metric": "proposer_cycles.per_arm_ticks",
+      "producer": "the run's own row.json files (run outputs outside git), or a run document that records each tick on its cell",
+      "reason": "the run document does not carry the per-arm tick counters; the figures published in the window page are read from the run's forty row.json files, so no committed document can be re-summed here for them",
+      "section": "proposer_cycles"
+    },
+    {
+      "metric": "grading.official_verdict",
+      "producer": "swebench==3.0.0 -- `swebench.harness.test_spec.test_spec` and `swebench.harness.grading.get_eval_report` -- reached either by an importable `swebench` package, by a checkout named in TE_SWEBENCH_REPO, or by the grader image recorded in qualification.json; the registry this host needs for any of the three is closed",
+      "reason": "no task was graded by the official grader on this host: the package is not installed, no checkout is designated and the pinned grader image is absent, so a `resolved` column would be this document's invention",
+      "section": "grading"
+    },
+    {
+      "metric": "grading.grading_profile_per_row",
+      "producer": "swebench==3.0.0, as above: each row then carries grading_profile_id and the rows sha it was scored against",
+      "reason": "a row's grading profile is only written when a row is graded, and no row of this workload was",
+      "section": "grading"
+    },
+    {
+      "metric": "accounting.model_resolution",
+      "producer": "a paid run on a real provider whose row records the resolved model id beside the vendor's reported cost",
+      "reason": "a scripted provider measures neither a model resolution nor a provider cost (spec #136): it issues no billed model, so any id or price derived from it would be this document's invention",
+      "section": "accounting"
+    },
+    {
+      "metric": "accounting.vendor_cost",
+      "producer": "a paid run's own reported cost, with its model id, provider and date",
+      "reason": "there is no vendor invoice, no price basis and no billed model for a scripted provider; the counter arithmetic of the fake module is not a cost",
+      "section": "accounting"
+    },
+    {
+      "metric": "accounting.usage",
+      "producer": "the run's own row.json and export.json, where the run left them",
+      "reason": "the window's tokens and requests live in its forty row.json and export.json files, and in the provider's requests.jsonl: all run outputs, outside git, so no committed document can be re-summed for them here",
+      "section": "accounting"
+    },
+    {
+      "metric": "accounting.rows",
+      "producer": "the run's row.json files, where the run left them",
+      "reason": "a row is what a cell writes per task; the window's forty are run outputs and are not in the tree",
+      "section": "accounting"
+    },
+    {
+      "metric": "accounting.window_cost",
+      "producer": "a paid run's billed cost, or the run's rows where it left them",
+      "reason": "the window's cost counters are the scripted module's own arithmetic and are not a vendor cost; the row-level figures are run outputs outside git",
+      "section": "accounting"
+    },
+    {
+      "metric": "accounting.learning_cost",
+      "producer": "a run whose proposer called a model, with its call log (the same instrument as `model_resolution`)",
+      "reason": "the score the issue asks for includes every learning cost; no cycle of this workload called a model, so no learning cost exists to count",
+      "section": "accounting"
+    },
+    {
+      "metric": "pairing.historical_cells[1].cells",
+      "producer": "a committed run document for #166, or the rows where the run left them",
+      "reason": "the twenty conversations' rows are run outputs outside git, and no run document for them is committed; this document will not restate a figure it cannot re-sum",
+      "section": "pairing"
+    }
+  ],
+  "pairing": {
+    "counts": {
+      "extension": {
+        "basis": "workloads/swebench.json added[*], the tail of each sequence",
+        "measured": true,
+        "value": 49
+      },
+      "historical_only": {
+        "basis": "workloads/swebench.json excluded: a task the published results ran and the current selection does not",
+        "measured": true,
+        "value": 1
+      },
+      "pairable": {
+        "basis": "the provenance record, minus the excluded task, per repository",
+        "measured": true,
+        "value": 228
+      },
+      "tasks": {
+        "basis": "manifest.json sequences",
+        "measured": true,
+        "value": 277
+      }
+    },
+    "historical_cells": [
+      {
+        "arms": {
+          "basis": "qualification-run.json selection.arms",
+          "measured": true,
+          "value": [
+            "baseline",
+            "inject-only",
+            "knowledge-only",
+            "knowledge-microskills"
+          ]
+        },
+        "document": "docs/benchmark/qualification-159/README.md and its run/report pair",
+        "graded": {
+          "basis": "qualification-run.json grading.graded",
+          "measured": true,
+          "value": 0
+        },
+        "kind": "te-window-159",
+        "pairs": false,
+        "task_cells_executed": {
+          "basis": "qualification-run.json totals.task_cells_executed",
+          "measured": true,
+          "value": 0
+        },
+        "tasks": {
+          "basis": "qualification-run.json cells[].tasks",
+          "measured": true,
+          "value": 10
+        },
+        "why": "it holds forty conversations on tasks the frozen order places at ranks 1-10, and no grading verdict, no model and no cost: a pair with a graded cell would compare an absence with a measurement",
+        "workload": "the first ten Django tasks of the frozen TE order, seed 0"
+      },
+      {
+        "cells": {
+          "measured": false,
+          "producer": "a committed run document for #166, or the rows where the run left them",
+          "reason": "the twenty conversations' rows are run outputs outside git, and no run document for them is committed; this document will not restate a figure it cannot re-sum",
+          "value": null
+        },
+        "document": "docs/benchmark/swebench-historical-vibe-paid-run-166.md",
+        "kind": "te-paid-166",
+        "pairs": false,
+        "why": "it was graded through the ADR-0007 derived profile, so its resolves are comparable with another run graded through that profile and with no official figure; it also differs from the window in model, provider and cost accounting",
+        "workload": "the same ten Django tasks, seed 0, baseline and knowledge-only"
+      },
+      {
+        "document": "experiments/te_bench/workloads.py SWEBENCH_INSTANCES, and docs/benchmark/swebench-cl-136/README.md",
+        "kind": "provenance-229",
+        "pairs": false,
+        "tasks": {
+          "basis": "te_bench/workloads.py SWEBENCH_INSTANCES",
+          "measured": true,
+          "value": 229
+        },
+        "why": "no committed cell manifest says which of those lists, in which order, with which retries and which accounting the published results actually executed, so a per-cell pair cannot be established from the tree",
+        "workload": "the 229 provenance tasks the published results ran"
+      },
+      {
+        "document": "docs/benchmark/vibe-20261206/manifest.json",
+        "kind": "calculator-replay",
+        "lines": {
+          "basis": "vibe-20261206/manifest.json runs[].lines, the attested rows of each run",
+          "measured": true,
+          "value": 84
+        },
+        "pairs": false,
+        "representative": false,
+        "runs": {
+          "basis": "vibe-20261206/manifest.json runs",
+          "measured": true,
+          "value": 2
+        },
+        "why": "its workload is neither a TE instance nor a TE order: the rows carry no instance_id, so there is nothing to pair them by, and the manifest says the corpus is not representative",
+        "workload": "the calculator project, two runs"
+      }
+    ],
+    "historical_only_instance": "scikit-learn__scikit-learn-14710",
+    "native_probe_pairing": {
+      "instance": {
+        "basis": "native-probe.json instance",
+        "measured": true,
+        "value": "django__django-7530"
+      },
+      "pairs": false,
+      "why": "one task, one arm, a scripted provider and an official grader false positive: it proves the lane reaches the tree, not what the task cost"
+    },
+    "repositories": [
+      {
+        "extension": {
+          "basis": "workloads/swebench.json added[django/django], the tail of the frozen sequence",
+          "measured": true,
+          "value": 0
+        },
+        "historical_only": {
+          "basis": "workloads/swebench.json excluded, intersected with the provenance record for django/django",
+          "measured": true,
+          "value": 0
+        },
+        "pairable": {
+          "basis": "te_bench.workloads.SWEBENCH_INSTANCES[django/django] minus the exclusion in workloads/swebench.json",
+          "measured": true,
+          "value": 40
+        },
+        "rank_basis": "the frozen sequence opens with the provenance order minus the exclusion, so every pairable task keeps its historical rank",
+        "rank_preserved": true,
+        "repo": "django/django",
+        "tasks": {
+          "basis": "manifest.json sequences[django/django]",
+          "measured": true,
+          "value": 40
+        }
+      },
+      {
+        "extension": {
+          "basis": "workloads/swebench.json added[matplotlib/matplotlib], the tail of the frozen sequence",
+          "measured": true,
+          "value": 0
+        },
+        "historical_only": {
+          "basis": "workloads/swebench.json excluded, intersected with the provenance record for matplotlib/matplotlib",
+          "measured": true,
+          "value": 0
+        },
+        "pairable": {
+          "basis": "te_bench.workloads.SWEBENCH_INSTANCES[matplotlib/matplotlib] minus the exclusion in workloads/swebench.json",
+          "measured": true,
+          "value": 34
+        },
+        "rank_basis": "the frozen sequence opens with the provenance order minus the exclusion, so every pairable task keeps its historical rank",
+        "rank_preserved": true,
+        "repo": "matplotlib/matplotlib",
+        "tasks": {
+          "basis": "manifest.json sequences[matplotlib/matplotlib]",
+          "measured": true,
+          "value": 34
+        }
+      },
+      {
+        "extension": {
+          "basis": "workloads/swebench.json added[scikit-learn/scikit-learn], the tail of the frozen sequence",
+          "measured": true,
+          "value": 29
+        },
+        "historical_only": {
+          "basis": "workloads/swebench.json excluded, intersected with the provenance record for scikit-learn/scikit-learn",
+          "measured": true,
+          "value": 1
+        },
+        "historical_only_rank": {
+          "basis": "te_bench.workloads.SWEBENCH_INSTANCES, the provenance order of this repository",
+          "measured": true,
+          "value": 22
+        },
+        "pairable": {
+          "basis": "te_bench.workloads.SWEBENCH_INSTANCES[scikit-learn/scikit-learn] minus the exclusion in workloads/swebench.json",
+          "measured": true,
+          "value": 31
+        },
+        "rank_basis": "the frozen sequence opens with the provenance order minus the exclusion, so every pairable task keeps its historical rank",
+        "rank_preserved": true,
+        "ranks_shifted_for_a_cell_that_ran_it": {
+          "basis": "provenance tasks ranked after the excluded one: a cell that executed the full provenance list numbers every one of them one lower than the frozen selection does",
+          "measured": true,
+          "value": 10
+        },
+        "repo": "scikit-learn/scikit-learn",
+        "tasks": {
+          "basis": "manifest.json sequences[scikit-learn/scikit-learn]",
+          "measured": true,
+          "value": 60
+        }
+      },
+      {
+        "extension": {
+          "basis": "workloads/swebench.json added[sphinx-doc/sphinx], the tail of the frozen sequence",
+          "measured": true,
+          "value": 0
+        },
+        "historical_only": {
+          "basis": "workloads/swebench.json excluded, intersected with the provenance record for sphinx-doc/sphinx",
+          "measured": true,
+          "value": 0
+        },
+        "pairable": {
+          "basis": "te_bench.workloads.SWEBENCH_INSTANCES[sphinx-doc/sphinx] minus the exclusion in workloads/swebench.json",
+          "measured": true,
+          "value": 44
+        },
+        "rank_basis": "the frozen sequence opens with the provenance order minus the exclusion, so every pairable task keeps its historical rank",
+        "rank_preserved": true,
+        "repo": "sphinx-doc/sphinx",
+        "tasks": {
+          "basis": "manifest.json sequences[sphinx-doc/sphinx]",
+          "measured": true,
+          "value": 44
+        }
+      },
+      {
+        "extension": {
+          "basis": "workloads/swebench.json added[sympy/sympy], the tail of the frozen sequence",
+          "measured": true,
+          "value": 20
+        },
+        "historical_only": {
+          "basis": "workloads/swebench.json excluded, intersected with the provenance record for sympy/sympy",
+          "measured": true,
+          "value": 0
+        },
+        "pairable": {
+          "basis": "te_bench.workloads.SWEBENCH_INSTANCES[sympy/sympy] minus the exclusion in workloads/swebench.json",
+          "measured": true,
+          "value": 40
+        },
+        "rank_basis": "the frozen sequence opens with the provenance order minus the exclusion, so every pairable task keeps its historical rank",
+        "rank_preserved": true,
+        "repo": "sympy/sympy",
+        "tasks": {
+          "basis": "manifest.json sequences[sympy/sympy]",
+          "measured": true,
+          "value": 60
+        }
+      },
+      {
+        "extension": {
+          "basis": "workloads/swebench.json added[pydata/xarray], the tail of the frozen sequence",
+          "measured": true,
+          "value": 0
+        },
+        "historical_only": {
+          "basis": "workloads/swebench.json excluded, intersected with the provenance record for pydata/xarray",
+          "measured": true,
+          "value": 0
+        },
+        "pairable": {
+          "basis": "te_bench.workloads.SWEBENCH_INSTANCES[pydata/xarray] minus the exclusion in workloads/swebench.json",
+          "measured": true,
+          "value": 39
+        },
+        "rank_basis": "the frozen sequence opens with the provenance order minus the exclusion, so every pairable task keeps its historical rank",
+        "rank_preserved": true,
+        "repo": "pydata/xarray",
+        "tasks": {
+          "basis": "manifest.json sequences[pydata/xarray]",
+          "measured": true,
+          "value": 39
+        }
+      }
+    ],
+    "required_fields": [
+      {
+        "attestable": true,
+        "field": "instance_id",
+        "key": true,
+        "why": "the identity of the task: without it two rows cannot be said to be about the same problem, and every other field is a comparison of two different things"
+      },
+      {
+        "attestable": true,
+        "field": "repo",
+        "key": true,
+        "why": "the workload is a per-repository stream; a cross-repository pair would compare two codebases and call it an arm"
+      },
+      {
+        "attestable": true,
+        "field": "rank",
+        "key": true,
+        "why": "the position inside the repository's frozen `groups` order: the issue's order is per repository, and a cell that ran a different rank ran a different prefix of discovery"
+      },
+      {
+        "attestable": true,
+        "field": "base_commit",
+        "key": true,
+        "why": "the tree the conversation started from; a different base is a different task"
+      },
+      {
+        "attestable": true,
+        "field": "environment_setup_commit",
+        "key": true,
+        "why": "the dependencies the eval script builds; a different setup commit grades a different environment"
+      },
+      {
+        "attestable": true,
+        "field": "grader_version",
+        "key": true,
+        "why": "the scoring code and its metadata decide `resolved`; `swebench==3.0.0` is the candidate, and the manifest says it is not qualified for this workload"
+      },
+      {
+        "attestable": true,
+        "field": "agent",
+        "key": true,
+        "why": "the CLI whose conversations are being compared (vibe, here, through the historical lane of #154)"
+      },
+      {
+        "attestable": true,
+        "field": "cli_version",
+        "key": true,
+        "why": "a CLI upgrade changes prompts, tools and token counting; the lane pins 3.2.1 while this host's installed CLI is another build"
+      },
+      {
+        "attestable": false,
+        "field": "plugin",
+        "key": true,
+        "producer": "a run on the comparative lane that records the plugin build it loaded (the historical lane's rows carry `plugin: absent`, and are comparable only with other plugin-absent cells)",
+        "why": "the comparative arms carry the plugin; the historical lane is plugin-absent, so a pair across the two lanes is not an arm comparison"
+      },
+      {
+        "attestable": false,
+        "field": "model",
+        "key": true,
+        "producer": "a paid run whose row records the resolved model id, plus the vendor's own reported cost -- `provider.kind: scripted` issues no billed model (#136)",
+        "why": "the billed model id is the agent's capability; a scripted provider is not a model"
+      },
+      {
+        "attestable": true,
+        "field": "seed",
+        "key": true,
+        "why": "the issue fixes seeds 0/1/2 and the proposer and fold are seeded; two different seeds are two draws, not a repeat"
+      },
+      {
+        "attestable": true,
+        "field": "attempts",
+        "key": true,
+        "why": "one conversation per task and no retry on the comparative path; a cell that retried spent a different budget on the same task"
+      },
+      {
+        "attestable": true,
+        "field": "cadence",
+        "key": true,
+        "producer": "",
+        "why": "the proposer ticks every five finished conversations on the historical lane (ADR-0006); a different cadence changes how many cycles a task sees"
+      },
+      {
+        "attestable": true,
+        "field": "state",
+        "key": true,
+        "why": "fresh per run/repo/arm/seed and persistent across tasks, with the code reset to each base_commit: a cell that inherited another cell's stock is a different cell"
+      },
+      {
+        "attestable": false,
+        "field": "grading_profile",
+        "key": true,
+        "producer": "swebench==3.0.0 reachable (`swebench` importable, or TE_SWEBENCH_REPO, or a grader image), per row: `grading_profile_id` and its rows sha",
+        "why": "which scored lists produced `resolved`: an official row and an ADR-0007 row are not comparable, and neither is the other's score"
+      },
+      {
+        "attestable": false,
+        "field": "usage",
+        "key": true,
+        "producer": "a run's `row.json` and `export.json`, read where the run left them",
+        "why": "tokens are the denominator of every cost claim; the window's usage is in the run's own row/export files, which are run outputs outside git"
+      },
+      {
+        "attestable": false,
+        "field": "cost",
+        "key": true,
+        "producer": "a paid run's billed cost with its model id and date -- none exists for TE under this qualification",
+        "why": "a cost figure pairs only with the same provider, model and price basis at the same instant"
+      }
+    ],
+    "verdict": "no historical cell pairs with a TE cell today: the window that ran has no grading verdict, the paid run that was graded used the derived profile, and the calculator replay carries no TE instance identity at all"
+  },
+  "parent": "https://github.com/maurice30120/TokenEconomizer/issues/151",
+  "persistence": {
+    "code_never_accumulates": {
+      "artifact": "docs/benchmark/qualification-159/README.md section 5",
+      "claim": "no patch survives a task, so the four arms see the same trees",
+      "settled": true
+    },
+    "code_reset": {
+      "artifact": "docs/benchmark/qualification-159/README.md section 5",
+      "claim": "one container per task, created fresh from the official image at that task's base_commit",
+      "settled": true
+    },
+    "resume": {
+      "artifact": "qualification-resume.json, a run output outside git, republished with its command in docs/benchmark/qualification-159/README.md section 5",
+      "claim": "a second invocation on the same state root reports every cell already complete, asks the daemon for nothing and adds no conversation",
+      "settled": true
+    },
+    "second_attempts": {
+      "basis": "qualification-run.json cells[].conversations.second_attempts, the retry list",
+      "measured": true,
+      "value": 0
+    },
+    "state_isolation": {
+      "artifact": "docs/benchmark/qualification-159/README.md section 5",
+      "claim": "one vibe-home and one vibe-export per task, created by the lane itself, with no plugin installed on the historical path",
+      "settled": true
+    },
+    "tasks_with_one_conversation": {
+      "basis": "qualification-run.json cells[].conversations.tasks_with_one_conversation",
+      "measured": true,
+      "value": 40
+    }
+  },
+  "proposer_cycles": {
+    "baseline_has_no_proposer": {
+      "artifact": "docs/benchmark/qualification-159/README.md section 4",
+      "claim": "the baseline cell pays no proposer tick, and the three learning cells pay one every five finished conversations",
+      "settled": true
+    },
+    "delivery_not_a_silent_zero": {
+      "artifact": "docs/benchmark/qualification-159/README.md section 4",
+      "claim": "the scripted module answers a tick with an empty candidate list, so nothing is admitted and nothing is deliverable; that is a named hole, not a zero",
+      "settled": true
+    },
+    "later_delivered": {
+      "basis": "qualification-run.json cells[].delivery.later_delivered",
+      "measured": true,
+      "value": 0
+    },
+    "later_tasks": {
+      "basis": "qualification-run.json cells[].delivery.later_tasks",
+      "measured": true,
+      "value": 5
+    },
+    "per_arm_ticks": {
+      "measured": false,
+      "producer": "the run's own row.json files (run outputs outside git), or a run document that records each tick on its cell",
+      "reason": "the run document does not carry the per-arm tick counters; the figures published in the window page are read from the run's forty row.json files, so no committed document can be re-summed here for them",
+      "value": null
+    },
+    "requested": {
+      "basis": "qualification-run.json cycles, the window the driver was asked for",
+      "measured": true,
+      "value": 2
+    }
+  },
+  "schema": 1,
+  "sources": {
+    "calculator_manifest": "docs/benchmark/vibe-20261206/manifest.json",
+    "derived_manifest": "docs/benchmark/te-workload-136/manifest-derived-v1.json",
+    "grading_control": "docs/benchmark/te-workload-136/grading-control.json",
+    "grading_control_derived": "docs/benchmark/te-workload-136/grading-control-derived-v1.json",
+    "historical_workload": "experiments/workloads/swebench.json",
+    "manifest": "docs/benchmark/te-workload-136/manifest.json",
+    "native_probe": "docs/benchmark/te-workload-136/native-probe.json",
+    "provenance": "docs/benchmark/te-workload-136/provenance.json",
+    "qualification": "docs/benchmark/te-workload-136/qualification.json",
+    "window_report": "docs/benchmark/qualification-159/report.json",
+    "window_run": "docs/benchmark/qualification-159/qualification-run.json"
+  },
+  "spec": "https://github.com/maurice30120/TokenEconomizer/issues/136",
+  "status": "consolidated_execution_unqualified",
+  "ticket": 136,
+  "untouched": "the frozen selection, its metadata and the grader lists are untouched here"
+}
