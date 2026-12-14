@@ -41,20 +41,26 @@ def test_a_guard_threshold_is_typed_and_range_checked():
     assert len(cfg.warnings) == 4
 
 
-def test_the_code_memory_representation_is_an_obsolete_setting_a_file_may_still_name():
-    """Code Memory is symbols only (#192), so `code_memory_variant` is obsolete: an install that still
-    names it -- in a config file, or through `TE_CODE_MEMORY_VARIANT` -- is read without complaint,
-    and there is no field left for a name to select, so nothing a person writes can fold under
-    another representation."""
+def test_the_retired_representation_switch_is_read_only_under_the_name_it_was_retired_with():
+    """Code Memory is symbols only (#192), so the representation switch is obsolete: an install
+    that still names it -- in a config file, or through `TE_KNOWLEDGE_VARIANT` -- is read without
+    a complaint, and there is no field left for a name to select.
+
+    The rename must not have recreated it (#193): the name a file may carry is the one it was
+    written under, dated by the deletion that retired it, and no Code Memory spelling of it
+    exists to be wired up again.
+    """
     cfg = LiveConfig()
-    assert not hasattr(cfg, "code_memory_variant")
-    assert cfg.set("code_memory_variant", "C")                 # absorbed, not an unknown key
+    assert not hasattr(cfg, "knowledge_variant")
+    assert cfg.set("knowledge_variant", "C")                   # absorbed, not an unknown key
     assert not cfg.warnings
-    assert "code_memory_variant" in OBSOLETE and "symbols only" in OBSOLETE["code_memory_variant"]
-    # `TE_CODE_MEMORY_VARIANT` is not read either: no name reaches a field that no longer exists, and
-    # an environment that still carries it loads without a complaint.
-    loaded = load_config("/nonexistent", env={"TE_CODE_MEMORY_VARIANT": "C"})
-    assert not hasattr(loaded, "code_memory_variant") and not loaded.warnings
+    assert "symbols only" in OBSOLETE["knowledge_variant"]
+    # No renamed twin: the retired switch is recorded once, under the name it was retired with.
+    assert [key for key in OBSOLETE if "variant" in key] == ["knowledge_variant"]
+    # Its environment variable is not read either: no name reaches a field that no longer exists,
+    # and an environment that still carries it loads without a complaint.
+    loaded = load_config("/nonexistent", env={"TE_KNOWLEDGE_VARIANT": "C"})
+    assert not hasattr(loaded, "knowledge_variant") and not loaded.warnings
 
 
 def test_set_and_unset_keep_thresholds_in_their_own_object(tmp_path):

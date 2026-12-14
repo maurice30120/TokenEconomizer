@@ -1,0 +1,56 @@
+{
+ "digest": {
+  "sessions": []
+ },
+ "extractors": {},
+ "facts": {
+  "store-read": {
+   "life": {
+    "confirms": [],
+    "contradicts": [],
+    "drift": true,
+    "fire_den": 0,
+    "fire_num": 0,
+    "high": false,
+    "key": "store-read",
+    "promoted_at": 0,
+    "retired_at": null,
+    "state": "ACTIVE"
+   },
+   "spec": {
+    "claim": "`Store.read` reads the mapping a `Store` holds.",
+    "detector": {
+     "kind": "proof"
+    },
+    "id": "store-read",
+    "injection": "`Store.read` reads `Store._data` by key.",
+    "proof": [
+     {
+      "kind": "symbol",
+      "path": "store.py",
+      "sha256": "7bcfe5544675f0311e34ebb7b5a959f90ad7a83e674ab46b7ff927e0f2c27540",
+      "symbol": "read"
+     }
+    ],
+    "provenance": {
+     "origin": "/var/folders/yl/dfz5jshd6gv96cxj5qzcg2pc0000gn/T/tmp7r270pet/repo",
+     "sources": [
+      {
+       "path": "store.py",
+       "session": "s0",
+       "symbol": "read"
+      }
+     ]
+    },
+    "rev": 1
+   }
+  }
+ },
+ "forgotten": {},
+ "last_propose": -1,
+ "now": 3,
+ "opt_tokens": 0.0,
+ "raw_cmds": [],
+ "repo": "acme/widget",
+ "window": []
+}

@@ -139,6 +139,15 @@ ALIASES = {
     "spiral_aggr": "loopguard_aggr",
     "spiral_nudges": "loopguard_nudges",
     "spiral_thresholds": "loopguard_thresholds",
+    # Code Memory, as its settings were called before the rename (spec #189): the deprecated
+    # aliases are read as the same settings, and a current name set beside its own alias wins.
+    "knowledge": "code_memory",                                     # deprecated alias
+    "knowledge_max_cards": "code_memory_max_cards",                  # deprecated alias
+    "knowledge_max_tokens": "code_memory_max_tokens",                # deprecated alias
+    # The former names of the settings that no longer exist (see OBSOLETE below), so a file
+    # written before the rename still loads without a warning.
+    "knowledge_injection": "code_memory_injection",                  # deprecated alias
+    "knowledge_startup_share": "code_memory_startup_share",          # deprecated alias
 }
 _THRESHOLD_PREFIXES = ("loopguard.", "spiral.")
 
@@ -154,9 +163,11 @@ OBSOLETE = {
     "code_memory_startup_share": "Code Memory is given only after a tool call, so no share is "
                                  "reserved at startup: every conversation has the whole "
                                  "`code_memory_max_cards` and `code_memory_max_tokens` allowance",
-    "code_memory_variant": "Code Memory folds and proves symbols only: a declaration is the unit of "
-                           "evidence, on every host, so there is no representation to select and "
-                           "`TE_CODE_MEMORY_VARIANT` is read as this same obsolete name",
+    # The retired representation switch keeps the name it was retired with (#138): #193 renamed
+    # the mechanism, not this, and no Code Memory spelling of it exists to be selected again.
+    "knowledge_variant": "Code Memory folds and proves symbols only: a declaration is the unit of "
+                         "evidence, on every host, so there is no representation to select and "
+                         "`TE_KNOWLEDGE_VARIANT` is read as this same obsolete name",
 }
 
 # The loop guard's thresholds a person may pin (`loopguard.<name>=<value>`), with their type
@@ -366,7 +377,13 @@ class LiveConfig:
 
 
 # Environment variables, old names first so that a new name set alongside its old one wins.
-_ENV = {"TE_MODE": "mode", "TE_SHADOW": "shadow", "TE_CODE_MEMORY": "code_memory",
+_ENV = {"TE_MODE": "mode", "TE_SHADOW": "shadow",
+        # Deprecated aliases of the three `TE_CODE_MEMORY*` names just below (spec #189): read
+        # as the same settings, and the current name wins when both are set.
+        "TE_KNOWLEDGE": "code_memory",                        # deprecated alias, read only
+        "TE_KNOWLEDGE_MAX_CARDS": "code_memory_max_cards",    # deprecated alias, read only
+        "TE_KNOWLEDGE_MAX_TOKENS": "code_memory_max_tokens",  # deprecated alias, read only
+        "TE_CODE_MEMORY": "code_memory",
         "TE_CODE_MEMORY_MAX_CARDS": "code_memory_max_cards",
         "TE_CODE_MEMORY_MAX_TOKENS": "code_memory_max_tokens",
         "TE_PAID_MODEL": "paid_model", "TE_VOCABULARY": "vocabulary",

@@ -34,3 +34,14 @@ def tree(tmp_path):
 def diagnostic(tmp_path):
     """The synthetic stopped-stream cell: two unreached rows, no attempt attestation."""
     return vibe_cells.diagnostic_cell(tmp_path / "full")
+
+
+@pytest.fixture()
+def former_tree(tmp_path):
+    """The same five-line replay, spelled the way a tree recorded before the rename is.
+
+    Only the spelling differs from `tree`: the rows, the stream and the stock hold the same
+    figures under the former names (`knowledge_config`, `knowledge_attempts`, `knowledge`),
+    which is what a reader of a historic results tree still receives (spec #189).
+    """
+    return vibe_cells.respell_formerly(vibe_cells.december_cell(tmp_path / "former"))

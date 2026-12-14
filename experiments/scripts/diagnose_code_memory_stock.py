@@ -39,11 +39,12 @@ import sys
 
 _SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(_SCRIPTS))
-for _path in (REPO, _SCRIPTS):
+for _path in (REPO, os.path.dirname(_SCRIPTS), _SCRIPTS):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
 import replay_vibe_digest as replay
+from te_bench import former
 from tokeneconomizer import pricing
 from tokeneconomizer.code_memory.distiller import (COMMENTS_HEADER, DIGEST_HEADER,
                                                  EXCERPTS_HEADER, SIGNALS_HEADER)
@@ -189,7 +190,7 @@ def task_roots(series):
     for run_dir in replay.task_dirs(series):
         with open(os.path.join(run_dir, "row.json"), encoding="utf-8") as fh:
             row = json.load(fh)
-        attested = row.get("code_memory_attempts") or {}
+        attested = former.field(row, "code_memory_attempts") or {}
         task = attested.get("task") or os.path.basename(run_dir).split("__")[3]
         for attempt in attested.get("attempts") or []:
             roots.append((task, f"attempt{attempt['index']}", attempt["root"]))
@@ -252,7 +253,8 @@ def attempt_index(series):
     for run_dir in replay.task_dirs(series):
         with open(os.path.join(run_dir, "row.json"), encoding="utf-8") as fh:
             row = json.load(fh)
-        for attempt in ((row.get("code_memory_attempts") or {}).get("attempts") or []):
+        for attempt in ((former.field(row, "code_memory_attempts") or {}).get("attempts")
+                        or []):
             out[attempt["id"]] = (run_dir, attempt)
     return out
 

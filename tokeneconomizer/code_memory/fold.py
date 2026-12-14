@@ -42,7 +42,9 @@ def fold_code_memory(ctx, adapter, transcript, session_id, runner_for=None, impo
     stage.workspace = ctx.repo.root
     stage.host = ctx.host.name
     before = stage.opt_tokens
-    captures = capture.session_dir(ctx.store, session_id)
+    # The session's captures, wherever they were filed: a session whose hook ran before the
+    # rename was captured under the former directory, and its fold may come after it (#189).
+    captures = capture.read_dir(ctx.store, session_id)
     # What the additive lane recovered from the code this session's tools presented, and what it
     # refused by name. The lane always runs (`digest.session_unit`), so a host whose results its
     # own reader answered, and a session recorded before the capture existed, both reach it and

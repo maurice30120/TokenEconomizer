@@ -20,6 +20,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import sys
 from contextlib import redirect_stdout
 from unittest.mock import patch
@@ -323,12 +324,14 @@ def test_the_launcher_has_nothing_left_to_select():
     from tokeneconomizer.config import CodeMemoryConfig
     driver = _driver()
     assert not hasattr(CodeMemoryConfig(), "variant")
-    assert not hasattr(driver, "select_code_memory_variant")
+    assert not [name for name in dir(driver) if "variant" in name]
     with patch.object(sys, "argv", ["run_experiment.py", "--help"]):
         with pytest.raises(SystemExit), redirect_stdout(io.StringIO()) as printed:
             driver.main()
     flags = printed.getvalue()
-    assert "--code-memory-variant" not in flags
+    # No option names one: the launcher's help may discuss the stock's own variant, a different
+    # mechanism that shares the word, but it offers no flag to select a representation.
+    assert not re.findall(r"--[a-z-]*variant[a-z-]*", flags)
     assert "--code-memory-trust-header" in flags      # the launcher's other Code Memory flag stays
 
 
