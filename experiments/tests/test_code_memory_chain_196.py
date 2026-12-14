@@ -30,6 +30,9 @@ if SCRIPTS not in sys.path:
 
 import replay_code_memory_chain as replay  # noqa: E402
 from fixtures import unified_session  # noqa: E402
+from te_bench.code_memory_stage import CodeMemoryStage  # noqa: E402
+from tokeneconomizer.config import CodeMemoryConfig  # noqa: E402
+from tokeneconomizer.trace import vibe as vibe_trace  # noqa: E402
 
 SOURCE = ("import os\n"
           "\n"
@@ -293,6 +296,14 @@ def test_the_report_tells_the_four_cases_apart_and_states_each_columns_unit(tmp_
     assert "read reader answers for" in lines["calculator-4"]["reason"]
     assert lines["calculator-5"]["case"] == "capture-refused"
     assert lines["calculator-5"]["reason"] == "text-not-in-file"
+    # The lane's refusal is on the row by name, so the report publishes it by name rather than
+    # leaving the reader to infer it from a zero (`fold.fragments` was N/A before this).
+    assert lines["calculator-5"]["recovery"]["refused"] == {"text-not-in-file": 1}
+    assert any(line.startswith("lane calculator-5:") and "text-not-in-file x1" in line
+               for line in replay.render(report))
+    # Two whole reads of two declarations: the lane weighed nothing as a piece.
+    assert lines["calculator-6"]["recovery"] == {"observations": 2, "whole": 2, "assembled": 0,
+                                                 "fragments": 0, "refused": {}}
     assert lines["calculator-6"]["fold"]["observations"] == 2
     assert lines["calculator-6"]["digest"]["retained"] == 1
     assert lines["calculator-6"]["case"] == "observation-dropped-from-digest"
@@ -333,6 +344,11 @@ def test_one_observation_assembled_from_two_results_of_one_session(tmp_path):
     first = report["tasks"][0]
     assert (first["fold"]["observations"], first["fold"]["whole"],
             first["fold"]["assembled"]) == (1, 0, 1)
+    # The lane weighed two windows as pieces and assembled the one declaration they cover; the
+    # figure is the product's record through the harness row, not a second computation here.
+    assert first["fold"]["fragments"] == 2
+    assert first["recovery"] == {"observations": 1, "whole": 0, "assembled": 1,
+                                 "fragments": 2, "refused": {}}
     (assembled,) = first["fold"]["assembled_declarations"]
     assert assembled["symbols"] == ["beta"]
     assert assembled["reads"] == [{"offset": 9, "lines": 2}, {"offset": 11, "lines": 2}]
@@ -341,14 +357,60 @@ def test_one_observation_assembled_from_two_results_of_one_session(tmp_path):
     assert report["tasks"][1]["delivery"]["cards"] == 1
 
 
-def test_a_rung_the_traces_cannot_decide_is_marked_not_established(tmp_path):
-    """AC2's other half: what the trace cannot decide is N/A, never a zero.
+def test_the_harness_row_carries_the_lane_s_own_record(tmp_path):
+    """#196 asks for "les observations assemblées": the record exists, and the harness dropped it.
 
-    Two different N/A's. The first is permanent: how many windows were weighed as pieces is
-    recorded by `observation._recovered`, which the harness's fold never asks for, so the report
-    says so instead of recomputing the lane its own way. The second is per task: a recording whose
-    session names a checkout it did not run in is refused by the fold, so no observation was ever
-    built -- and `None` with the reason beats a 0 that reads as a fold which found nothing.
+    `observation.reads` always runs the recovery lane and writes its record into the `recovery`
+    dict its caller passes; `CodeMemoryStage` passed none, so the record was produced and thrown
+    away, and the report had to print `fold.fragments` as N/A. The stage now keeps it -- summed
+    over the task's attempts, one attempt at a time -- on the row the harness writes, under the
+    same `recovered` key the plugin's own fold uses for the same record.
+
+    The trace is two shell results that each printed part of `beta`: the lane weighs two windows
+    as pieces, assembles the one declaration they cover between them, and refuses nothing.
+    """
+    series, _calls = recorded_series(tmp_path, {
+        "calculator-1": [shell("sed -n '9,10p' source.py", BETA_HEAD),
+                         shell("sed -n '11,12p' source.py", BETA_TAIL)],
+    })
+    (attempt,) = replay.attempts(series)
+    (session,) = replay.unified_sessions(attempt)
+    tree = os.path.join(attempt, "tree")
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    stage = CodeMemoryStage(CodeMemoryConfig(enabled=True, max_cards=4, max_tokens=300,
+                                             propose_every=1),
+                            replay.REPO_SLUG, str(workdir), fresh=True, agent="vibe",
+                            runner=replay.RecordedProposer(
+                                {"calculator-1": json.dumps({"extractors": [], "facts": []})}))
+    hook = stage.run_kwargs({"instance_id": "calculator-1",
+                             "repo": replay.REPO_SLUG})["code_memory_after_tool"]
+    hook.attests_attempts()
+    hook.attest_attempt(attempt_id="calculator-1#attempt1", index=1, root=tree,
+                        transcript=session)
+    for effect in replay.settled(session):
+        hook.record_capture(replay.post_tool(dict(effect, input=effect.get("input")),
+                                            os.path.basename(session)))
+    run_dir = tmp_path / "run" / "task001"
+    run_dir.mkdir(parents=True)
+    vibe_trace.to_claude(session, str(run_dir / "transcript.jsonl"))
+    srow = {}
+    stage.after_task({"instance_id": "calculator-1", "repo": replay.REPO_SLUG}, {},
+                     str(run_dir), srow)
+    assert srow["code_memory"]["recovered"] == {"observations": 1, "whole": 0, "assembled": 1,
+                                                "fragments": 2, "refused": {}}
+
+
+def test_a_rung_the_traces_cannot_decide_is_marked_not_established(tmp_path):
+    """AC2: what the trace cannot decide is N/A, never a zero -- and what it can, it states.
+
+    Two N/A's, both per task. A recording whose session names a checkout it did not run in is
+    refused by the fold, so no observation was ever built and no window was ever weighed; `None`
+    with the reason beats a 0 that reads as a fold which found nothing. And where nothing in a
+    session was a candidate for the additive lane, the row carries no recovery record at all --
+    which is not the same fact as a lane that weighed windows and found none, so the report names
+    the missing record instead of printing a zero. Nothing is N/A for the whole document any more:
+    `fold.fragments` has a producer now (the harness row), so it is a column like any other.
     """
     series, calls = recorded_series(tmp_path, {
         "calculator-1": [shell("sed -n '9,12p' source.py", BETA)],
@@ -368,14 +430,21 @@ def test_a_rung_the_traces_cannot_decide_is_marked_not_established(tmp_path):
     report = replay.main(["--series", series, "--calls", calls,
                           "--out", str(tmp_path / "out")])
     first, second = report["tasks"]
-    assert "_recovered" in report["not_established"]["fold.fragments"]
+    assert report["not_established"] == {}, "no column is N/A for the whole document"
+    # The task that folded states the lane's own count; the task that did not has no record.
+    assert first["recovery"] == {"observations": 1, "whole": 1, "assembled": 0, "fragments": 0,
+                                 "refused": {}}
+    assert first["fold"]["fragments"] == 0
+    assert second["recovery"] is None and second["fold"]["fragments"] is None
     assert second["verdict"] == "refused-to-fold"
     assert second["stopped_at"] == "fold"
     assert "does not match" in second["reason"]
     assert second["fold"]["observations"] is None
     assert "fold.observations" in second["not_established"]
-    assert any(f"N/A {second['task']} fold.observations" in line
-               for line in replay.render(report))
+    assert "no recovery record" in second["not_established"]["fold.fragments"]
+    rendered = replay.render(report)
+    assert any(f"N/A {second['task']} fold.observations" in line for line in rendered)
+    assert any(f"N/A {second['task']} fold.fragments" in line for line in rendered)
 
 
 def test_replaying_one_trace_twice_writes_the_same_bytes_with_no_model_call(tmp_path):

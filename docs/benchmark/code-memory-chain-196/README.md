@@ -43,6 +43,7 @@ drives, and reads the records they leave:
 | read | the session's settled tool results | `trace.vibe.tool_effects`, the session's own projection |
 | capture | the capture store, **before** the fold discards it | `capture.load` / `capture.refusals` |
 | fold | the observations `session_unit` handed to `_retain` | `replay_vibe_digest._RetentionProbe` (the #95 measurement seam) |
+| fold (the lane) | how many windows the additive lane weighed as pieces, how many observations it added and assembled, and what it refused by name | `observation._recovered`'s own record, kept on the harness row as `recovered` |
 | digest | what the session's budget kept, and whether it is citable | `Digest.sessions`, `digest.citable` |
 | admission | the per-task ledger and the row | `CodeMemoryStage.ledger()["per_task"]` / `row()` |
 | delivery | the cards this task's calls were given | `CodeMemoryStage`'s `_given`, and `mentions.named_files` on the same call |
@@ -61,8 +62,8 @@ figure in its own unit -- declarations, observations, digest units, proposals, c
 figure is ever summed with another column's:
 
 ```
-task      case              verdict     reached    stopped   read capt decl obs asm kept drop prop adm cards reason
-<task-2>  capture-refused   delivered   delivery   -         1    0    0    0   0   0    0    0    0   1     -
+task      case              verdict     reached    stopped   read capt decl obs asm frag kept drop prop adm cards reason
+<task-2>  capture-refused   delivered   delivery   -         1    0    0    0   0   0    0    0    0    0   1     -
 ```
 
 That block, and the `followed entries` one below, are the shape the synthetic trace of
@@ -115,16 +116,29 @@ fact that no model is called.
 
 ## What is `N/A`, and why it is not a bug
 
-Two kinds of `N/A`, neither computed a second way:
+Per task, a column is `None` when its record does not exist for that task, and the report carries
+the reason in `not_established` and prints `N/A` with it -- a `0` there would read as a rung that
+ran and found nothing, which is a different fact. A fold the stage refused is one such case: no
+observation was built, so no window was weighed.
 
-- `fold.fragments` -- how many windows were weighed as pieces -- is counted by
-  `observation._recovered` into a recovery record that the harness's fold never asks for. The
-  `assembled` column beside it is the digest's own record of the same assembly (an observation
-  whose `observed.reads` lists more than one range), so the number of assembled observations IS
-  established and the number of pieces weighed is not.
-- Per task, a column is `None` when the rung was never reached at all -- a fold the stage refused,
-  for instance. The report then carries the reason in `not_established` and prints `N/A` with it.
-  A `0` there would read as a rung that ran and found nothing, which is a different fact.
+`fold.fragments` is a column like the others, not a permanent `N/A`. It was one until the harness
+kept what the product already produced: `observation.reads` always runs the additive lane and
+writes its record -- `observations`, `whole`, `assembled`, `fragments`, `refused` -- into the
+`recovery` dict its caller passes, and `CodeMemoryStage` passed none, so the record was built and
+thrown away. The stage now keeps it per task (summed over its attempts) on the row, under the same
+`recovered` key the plugin's own fold uses (`tokeneconomizer/plugin/fold.py`'s fold writes it into
+the plugin's session row), and this report reads it from there. A row WITHOUT the key is not a lane
+that found nothing: `_recovered` returns no record at all when nothing in the session was a
+candidate for it -- the host's own reader answered for the result, or it presented no text -- so
+the line says which of the two it is.
+
+Two counts of "assembled" are published and are deliberately not merged, because they do not count
+the same thing: the digest's `asm` counts every observation whose `observed.reads` lists more than
+one range, whichever path built it (the host's own reader or the lane), while the lane's
+`recovery.assembled` counts only the ones the lane itself assembled. On the traces this repository
+has they agree; a session whose host reader assembled a unit on its own would move `asm` and not
+the lane's count, and a reader who needs to know which record said so can tell from the column's
+name.
 
 ## Reproducing this
 

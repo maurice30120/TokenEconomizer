@@ -70,6 +70,10 @@ COLUMNS = {
     "fold.observations": "one code observation the fold built from this task's results",
     "fold.whole": "one observation one result already covered alone (a whole read included)",
     "fold.assembled": "one observation several results of one session assembled",
+    "fold.fragments": "one window the additive lane weighed as a piece (`observation._recovered`)",
+    "recovery.observations": "one observation the additive lane added to this task's fold",
+    "recovery.assembled": "one observation the lane assembled from several windows of one version",
+    "recovery.refused": "one tool result the lane refused, counted under its named reason",
     "digest.retained": "one digest unit (one declaration) the session's budget kept",
     "digest.dropped": "one consolidated observation the session's budget dropped",
     "admission.proposals": "one candidate the recorded reply submitted to admission",
@@ -282,7 +286,9 @@ def _fold(stage, runner, line, session, attempt_id, workdir, entries):
         # is stated as None -- the fold was never reached, so no observation was built, dropped or
         # retained, and a 0 would read as a fold that found nothing.
         line["fold"] = {"unit": "observations", "error": str(exc), "observations": None,
-                        "whole": None, "assembled": None, "assembled_declarations": None}
+                        "whole": None, "assembled": None, "fragments": None,
+                        "assembled_declarations": None}
+        line["recovery"] = None
         line["digest"] = {"unit": "digest units", "retained": None, "dropped": None,
                           "citable": None}
         line["admission"] = {"unit": "proposals", "refused_to_fold": str(exc), "admitted": None,
@@ -293,6 +299,13 @@ def _fold(stage, runner, line, session, attempt_id, workdir, entries):
     admitted = [fid for fid, rev in after.items() if fid not in before or rev > before[fid]]
     row = srow.get("code_memory") or stage.row()
     line.update(_digest_line(stage, probe, attempt_id))
+    # The additive lane's own record, as the harness row now carries it (#196): how many
+    # observations it added, how many one window covered alone and how many several covered
+    # between them, how many windows it weighed as pieces, and what it refused by name. The
+    # digest's `assembled` above is a second record of the same assembly, taken from the units
+    # the session's budget read; the two are printed apart so neither is read as the other.
+    line["recovery"] = _lane_record(row.get("recovered"))
+    line["fold"]["fragments"] = line["recovery"]["fragments"] if line["recovery"] else None
     ledger = row["ledger"]["per_task"]
     line["admission"] = {"unit": "proposals", "proposals": ledger["proposals"],
                          "admitted": ledger["admitted"],
@@ -343,6 +356,22 @@ def _digest_line(stage, probe, attempt_id):
             "digest": {"unit": "digest units", "retained": len(kept),
                        "dropped": (len(built) - len(kept)) if probe.consolidated else None,
                        "citable": sum(1 for unit in kept if citable(unit))}}
+
+
+def _lane_record(record):
+    """The additive lane's record as the row carries it, or None when it carries none.
+
+    The five keys are the product's own, summed over the task's attempts by the stage, and nothing
+    here recomputes them: `observation._recovered` weighs the windows and names each refusal, and
+    the row is where the harness keeps its answer. A row without the key is not a lane that found
+    nothing -- `_recovered` returns no record at all when no settled result was a candidate for it
+    -- so the report says which, instead of printing a 0 (`None`, and the reason beside it).
+    """
+    if not isinstance(record, dict) or not record:
+        return None
+    return {"observations": record.get("observations"), "whole": record.get("whole"),
+            "assembled": record.get("assembled"), "fragments": record.get("fragments"),
+            "refused": dict(sorted((record.get("refused") or {}).items()))}
 
 
 def _reads_of(unit):
@@ -561,6 +590,12 @@ def _not_established(line):
                                     "observation was built or dropped")
     if line["digest"].get("dropped") is None:
         out["digest.dropped"] = out.get("fold.observations", "no session was measured")
+    if line["fold"].get("fragments") is None:
+        out["fold.fragments"] = (
+            "this task's row carries no recovery record: no settled result of its session was a "
+            "candidate for the additive lane -- the host's own reader answered for it, or it "
+            "presented no text -- or the lane raised, which the product reports by yielding no "
+            "record at all rather than an empty one")
     return out
 
 
@@ -620,7 +655,7 @@ def render(report):
              "unit of each column:"]
     lines += [f"  {name:<22} {unit}" for name, unit in sorted(report["columns"].items())]
     head = ["task", "case", "verdict", "reached", "stopped", "read", "capt", "decl", "obs",
-            "asm", "kept", "drop", "prop", "adm", "cards", "reason"]
+            "asm", "frag", "kept", "drop", "prop", "adm", "cards", "reason"]
     rows = []
     for line in report["tasks"]:
         rows.append([line["task"], line.get("case") or "-", line["verdict"],
@@ -630,6 +665,7 @@ def render(report):
                      _figure(line["capture"].get("declaration_count")),
                      _figure(line["fold"].get("observations")),
                      _figure(line["fold"].get("assembled")),
+                     _figure(line["fold"].get("fragments")),
                      _figure(line["digest"].get("retained")),
                      _figure(line["digest"].get("dropped")),
                      _figure(line["admission"].get("proposals")),
@@ -647,6 +683,14 @@ def render(report):
     for line in report["tasks"]:
         for column, why in sorted((line.get("not_established") or {}).items()):
             lines.append(f"N/A {line['task']} {column}: {why}")
+    for line in report["tasks"]:
+        # The lane's refusals, by the name the product gave them: what the fold never got to see
+        # of a task's own code, which no count of observations can state on its own.
+        refused = (line.get("recovery") or {}).get("refused") or {}
+        if refused:
+            lines.append(f"lane {line['task']}: what the additive lane refused, by name: "
+                         + ", ".join(f"{reason} x{count}"
+                                     for reason, count in sorted(refused.items())))
     lines.append("followed entries:")
     for entry in report["entries"]:
         where = ", ".join(f"{one['task']} on a {one['tool']} call"
@@ -668,14 +712,10 @@ def _figure(value):
 
 
 # The columns no trace can decide, because the fact lives somewhere the harness's row does not
-# carry. Stated once, for the whole document, rather than recomputed a second way.
-NOT_ESTABLISHED = {
-    "fold.fragments": (
-        "how many windows were weighed as pieces is recorded by `observation._recovered` in its "
-        "recovery record, which the harness's fold never asks for: the assembled count is the "
-        "digest's own record of the same assembly, and the number of pieces weighed is N/A here "
-        "rather than recomputed a second way"),
-}
+# carry. Empty since #196's fix: `fold.fragments` was the one figure with no producer, and the
+# stage now keeps the lane's record on its row. It stays a mapping so that a column which turns
+# out to have no record has somewhere honest to go, rather than a 0 standing in for it.
+NOT_ESTABLISHED = {}
 
 # What this replay cannot establish, stated once and printed with every report.
 LIMITS = (
