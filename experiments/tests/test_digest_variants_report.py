@@ -18,7 +18,7 @@ What is pinned, and what deliberately is not:
 
 The two absences are pinned as absences, because they are the page's claim: no counter is published
 for the attested corpus (28 of 28 transcripts and 28 of 28 attempt roots missing, `cycles: []`,
-`totals: {}`), and I's recoverable volume is `null`, never 0.
+`totals: {}`), and no paid cost is inferred.
 
 If the page or the fixture is not in this checkout the whole module SKIPS with the missing path in
 the reason: a pin that silently passes would be worse than no pin at all.
@@ -407,16 +407,14 @@ def test_H_and_I_are_reported_apart_and_never_as_eighth_and_ninth_rows():
         slimming["saved_by_dropping_comments"]
     split = document["symbolic_split"]
     i_rows = {row[0]: row for row in _table(text, "mesure (I)")}
-    assert split["status"] == "blocked" and "blocked" in i_rows["statut"][1]
+    assert split["status"] == "projection" and "projection" in i_rows["statut"][1]
     assert _number(i_rows["observations écartées par le plafond (A)"][1]) == \
         split["total"]["dropped_units"]
     assert _number(i_rows["dont lectures complètes"][1]) == split["total"]["dropped_complete_units"]
     assert _number(i_rows["déclarations qu'elles portent"][1]) == \
         split["total"]["dropped_declarations"]
     assert _number(i_rows["extraits écartés (car.)"][1]) == split["total"]["dropped_extract_chars"]
-    # N/A is the claim: a null, never a zero that would read as a measurement.
-    assert split["total"]["recoverable_extract_chars"] is None
-    assert i_rows["volume récupérable"][1].strip("*") == "N/A"
+    assert _number(i_rows["volume récupérable"][1]) == split["total"]["recoverable_extract_chars"]
 
 
 def _pair(units):
@@ -549,8 +547,8 @@ def test_every_counter_report_json_could_not_measure_is_null_with_its_reason():
         assert report[key] is None, f"{key} is not measured and must be null"
         assert report[f"{key}_reason"].strip(), f"{key} is null without a reason beside it"
     split_total = report["symbolic_split"]["total"]
-    assert split_total["recoverable_extract_chars"] is None
-    assert split_total["recoverable_extract_chars_reason"].strip()
+    assert split_total["recoverable_extract_chars"] == 0
+    assert split_total["no_coherent_fit"] == 1
     assert report["absence"]["a_g_figures"] is None
     assert report["absence"]["a_g_figures_reason"].strip()
     assert report["collection"]["authorises"] is None

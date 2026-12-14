@@ -16,18 +16,9 @@ three retention variants: `current`, the product's `_retain` itself; `code-first
 the fold, the cadence, admission, the attested roots and the eight-session window are the ones the
 recorded run used, and retention only ever SELECTS from what the fold produced.
 
-Two figures decide the question. `pressure` splits a session's overflow into the characters its
-observations alone cost and the characters its comments cost: only a session the comments push over
--- observations within the budget, total past it -- is one where an uncharged or a separate comment
-budget can recover anything. And `measures` reports what each variant keeps that the product does
-not, observations and comments alike.
-
-Before any truncation, `measure_comment_lengths` reads the comment lengths the corpus itself holds
--- median, p95, maximum, individually and cumulatively per session, and the cumulative volume once
-identical texts count once -- and `proposed_cap` turns the largest of them into the allowance
-`independent` is tested with. 4 000 and 8 000 characters are compared beside it because the ticket
-names them as hypotheses; neither is a validated value, and a corpus too thin to reach either is
-reported as exactly that.
+The window diagnostic uses only the native session fold, the recorded cadence and
+the two proposed caps. It renders a fixed empty stock, with no reply or admission.
+The older --series mode remains a historical diagnostic only.
 
 Usage:
     python experiments/scripts/replay_comment_budget.py \
@@ -40,6 +31,7 @@ Writes `comment_budget.json` and prints the comparison. Diagnostic only: nothing
 the corpus is only ever read.
 """
 import argparse
+from collections import Counter
 import json
 import math
 import os
@@ -50,6 +42,11 @@ sys.path.insert(0, REPO)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import replay_vibe_digest as replay
+import replay_digest_variants as corpus
+from tokeneconomizer.code_memory import capture
+from tokeneconomizer.code_memory.stage import CodeMemory
+from tokeneconomizer.code_memory.proof import verify_proof
+from tokeneconomizer.code_memory.digest import _version, session_unit
 from tokeneconomizer.code_memory.digest import (BUDGET, SESSIONS, _comments, _retain, citable,
                                               unit_chars)
 
@@ -107,16 +104,17 @@ def _with_comments(units, kept, allowance):
     """
     owners = {ref: unit for unit in kept if citable(unit) for ref in unit["refs"]}
     mine = {id(unit): [] for unit in kept}
-    used = 0
+    used, charged = 0, set()
     for unit in units:
         for comment in unit.get("comments") or ():
             refs = [ref for ref in comment["refs"] if ref in owners]
             if not refs:
                 continue
-            size = len(comment["text"])
+            size = 0 if comment["text"] in charged else len(comment["text"])
             if used + size > allowance:
                 continue
             used += size
+            charged.add(comment["text"])
             mine[id(owners[refs[0]])].append(dict(comment, refs=refs))
     return [dict(unit, comments=mine[id(unit)]) for unit in kept]
 
@@ -145,7 +143,7 @@ def retained(units, variant, comment_cap=None):
     raise ValueError(f"unknown retention variant {variant!r}")
 
 
-def figures(session, kept):
+def figures(session, kept, deduplicate=False):
     """One variant's figures for one session, in the vocabulary the replay already uses: the
     observations and refs it keeps, the comments the digest shows with their characters and
     occurrences, the relations -- a comment's refs -- it preserves, and `chars`, what the variant
@@ -159,23 +157,23 @@ def figures(session, kept):
     shadow = dict(session, units=kept)
     shown = [(shadow, unit) for unit in kept if citable(unit)]
     comments = _comments([shadow], shown)
+    charge = (sum(map(observation_chars, kept)) + sum(len(c["text"]) for c in comments)
+              if deduplicate else sum(map(unit_chars, kept)))
     return {"observations": len(kept), "citable": len(shown),
             "refs": sum(len(unit["refs"]) for _session, unit in shown),
             "comments": len(comments),
             "comment_chars": sum(len(entry["text"]) for entry in comments),
             "comment_occurrences": sum(entry["occurrences"] for entry in comments),
             "comment_refs": [ref for entry in comments for ref in entry["refs"]],
-            "chars": sum(unit_chars(unit) for unit in kept)}
+            "chars": charge}
 
 
 def pressure(units):
     """What pushes one session over its budget: the characters its observations alone cost, the
     characters its comments cost, and which of the two crossed `BUDGET`.
 
-    Only a session the comments push over -- observations within the budget, the total past it --
-    is one where charging the comments nothing, or against a budget of their own, can recover
-    anything. A session the observations alone push over cannot: no accounting of its comments
-    makes its code fit, so no comment variant moves a single observation there.
+    Either source of pressure can coexist with a recoverable prefix. Measure
+    differences directly, even when observations alone overflow.
     """
     observations = sum(observation_chars(unit) for unit in units)
     comments = sum(comment_chars(unit) for unit in units)
@@ -189,8 +187,8 @@ def compare(session, units, caps=()):
     units: the control as the product retains them, the code-first witness under the single
     budget, and the independent witness once per comment allowance tested."""
     return {"current": figures(session, retained(units, "current")),
-            "code-first": figures(session, retained(units, "code-first")),
-            "independent": {cap: figures(session, retained(units, "independent", cap))
+            "code-first": figures(session, retained(units, "code-first"), True),
+            "independent": {cap: figures(session, retained(units, "independent", cap), True)
                             for cap in caps}}
 
 
@@ -216,29 +214,24 @@ def measure_comment_lengths(sessions):
 
     `sessions` is one consolidated unit list per absorbed session. The figures are the individual
     comment lengths, the cumulative volume one session carries, and that volume once an identical
-    text counts once -- in the session that wrote it first, so the per-session deduplicated volumes
-    sum to the corpus's own. A session that recorded no comment contributes a measured 0 to the
+    text counts once -- separately in each session. The corpus-wide total counts each text once.
+    A session that recorded no comment contributes a measured 0 to the
     per-session figures (it exists and holds none), while the length statistics are `None` when no
     session holds any: those would be a shape invented for no measurement, and are printed N/A.
     """
     lengths, per_session, deduplicated = [], [], []
-    counted, duplicates = set(), 0
+    counted = set()
     for units in sessions:
         texts = [comment["text"] for comment in _comments_in_order(units)]
         lengths += [len(text) for text in texts]
         per_session.append(sum(len(text) for text in texts))
-        mine = 0
-        for text in texts:
-            if text in counted:
-                duplicates += 1
-                continue
-            counted.add(text)
-            mine += len(text)
-        deduplicated.append(mine)
+        deduplicated.append(sum(map(len, set(texts))))
+        counted.update(texts)
+    duplicates = len(lengths) - len(counted)
     return {"sessions": len(sessions),
             "sessions_with_comments": sum(1 for value in per_session if value),
             "comments": len(lengths), "duplicates": duplicates,
-            "total_chars": sum(lengths), "deduplicated_chars": sum(deduplicated),
+            "total_chars": sum(lengths), "deduplicated_chars": sum(map(len, counted)),
             "length": _shape(lengths),
             "per_session": _shape(per_session),
             "deduplicated_per_session": _shape(deduplicated)}
@@ -427,10 +420,106 @@ def _print(series, m, caps):
     print(f"control differs from the product in {m['control_differs_from_the_product']} attempts")
 
 
+def _window(stage, roots):
+    """Count what the native catalogue renders, verifying each citation at its own origin."""
+    digest = stage.digest
+    view = digest.view()
+    items = {
+        "observations": {(u["path"], _version(u)) for s in digest.sessions
+                         for u in s["units"] if citable(u)},
+        "refs": {r for e in view["excerpts"] for r in e["refs"]},
+        "comments": {e["text"] for e in view["comments"]},
+        "relations": {(e["text"], r) for e in view["comments"] for r in e["refs"]},
+    }
+    proofs = Counter()
+    for session in digest.sessions:
+        root = roots[session["session"]]
+        for unit in session["units"]:
+            symbols = corpus.unit_symbols(unit, unit.get("origin") or root)
+            for ref in unit["refs"]:
+                if ref not in items["refs"]:
+                    continue
+                if not symbols:
+                    proofs["no-symbol"] += 1
+                for symbol in symbols:
+                    proof, _, origin, reason = digest.evidence({"ref": ref, "symbol": symbol}, root)
+                    if reason is None:
+                        proof.pop("observed", None)  # provenance, as in native admission
+                        reason = "valid" if verify_proof(origin, proof) else "stale-proof"
+                    proofs[reason] += 1
+    return items, {"prompt_chars": len(stage._proposal_prompt()), "proofs": dict(proofs),
+                   "kept": {k: len(v) for k, v in items.items()}}
+
+
+def _difference(left, right):
+    delta = {k: len(v - right[k]) for k, v in left.items()}
+    delta["refs"] = sorted(left["refs"] - right["refs"])
+    return delta
+
+
+def compare_windows(lines, host, every):
+    """Replay once, branching only at retention. Render with a fixed empty stock.
+
+    A window is rendered where the product would ask the proposer, not every `every` tasks: the
+    ticks come from `proposal_ticks`, the same rule the digest replay folds with, so one cadence
+    has one owner.
+    """
+    if every < 1:
+        raise ValueError("positive proposal cadence required")
+    stages = {name: CodeMemory("comments", runner=None, model="replay")
+              for name in ("current", "code-first", "4000", "8000")}
+    ticks = corpus.proposal_ticks(lines, every)
+    roots, inputs, cycles = {}, [], []
+    for index, line in enumerate(lines):
+        for attempt in line["attempts"]:
+            root, iid = attempt["root"], attempt["id"]
+            path = os.path.join(line["run_dir"], attempt["transcript"])
+            captures = attempt.get("captures")
+            present = os.path.isdir(path) if attempt.get("native") else os.path.isfile(path)
+            if not attempt["transcript"] or not present or not os.path.isdir(root):
+                raise ValueError(f"{iid}: missing transcript or checkout")
+            if host == "vibe" and (not captures or not capture.load(captures)):
+                raise ValueError(f"{iid}: missing captures")
+            with replay._RetentionProbe() as probe:
+                session = session_unit(path, root, iid, host=host, captures=captures)
+            if session is None:
+                continue
+            units, = probe.consolidated
+            inputs.append(units)
+            roots[iid] = root
+            for name, stage in stages.items():
+                kept = (retained(units, "independent", int(name)) if name.isdigit()
+                        else retained(units, name))
+                if name == "current" and kept != session["units"]:
+                    raise ValueError("control diverges from native retention")
+                stage.digest.absorb(dict(session, units=kept))
+        if index not in ticks:
+            continue
+        row = {"task": line["task"], "cold_start": not cycles}
+        control, row["current"] = _window(stages["current"], roots)
+        for name, stage in stages.items():
+            if name != "current":
+                items, stats = _window(stage, roots)
+                row[name] = dict(stats, gained=_difference(items, control),
+                                 lost=_difference(control, items))
+        cycles.append(row)
+    if not inputs:
+        raise ValueError("no recorded session")
+    return {"every": every, "cycles": cycles, "measurement": measure_comment_lengths(inputs),
+            "pressure": [pressure(units) for units in inputs]}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--series", required=True, help="the cell the run wrote, e.g. .../expressjs_s0")
-    ap.add_argument("--calls", required=True, help="the run's optimizer_calls.jsonl")
+    inputs = ap.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--fixtures")
+    inputs.add_argument("--manifest")
+    ap.add_argument("--artifacts", help="private #217 series directory for this manifest")
+    ap.add_argument("--run")
+    ap.add_argument("--root")
+    ap.set_defaults(workdir=None)
+    inputs.add_argument("--series", help="the cell the run wrote, e.g. .../expressjs_s0")
+    ap.add_argument("--calls", help="the run's optimizer_calls.jsonl")
     ap.add_argument("--state", help="the series' saved code_memory_state file, to reconcile against")
     ap.add_argument("--out", required=True, help="where comment_budget.json goes")
     ap.add_argument("--cap", type=int, action="append", default=None,
@@ -439,6 +528,16 @@ def main():
     args = ap.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
+    if not args.series:
+        lines, source, host = corpus.load_corpus(args)
+        every = 1 if args.fixtures else source["every"]
+        report = compare_windows(lines, host, every)
+        report["source"] = {k: v for k, v in source.items() if k != "workdir"}
+        with open(os.path.join(args.out, "comment_windows.json"), "w", encoding="utf-8") as fh:
+            json.dump(report, fh, indent=2)
+        return
+    if not args.calls:
+        ap.error("--series requires --calls")
     stage, units, cycles, key, log = fold(args.series, replay.recorded_replies(args.calls))
     measurement = measure_comment_lengths(log)
     proposed = proposed_cap(measurement)
