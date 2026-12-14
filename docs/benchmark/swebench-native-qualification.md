@@ -176,9 +176,9 @@ scripted provider can solve the instance.
 * **Emulation.** The host is arm64 and the official images are `linux/amd64`
   (`TE_SWEBENCH_PLATFORM`, default `linux/amd64`): wall-clock is not comparable to a native
   x86_64 run.
-* **No harness-side learning.** This lane deliberately has no `knowledge_after_tool` parameter:
+* **No harness-side learning.** This lane deliberately has no `code_memory_after_tool` parameter:
   the native plugin is the one learner, so a harness injection is refused (`second-learner`) and
-  `run_experiment.py`'s Knowledge arms refuse this runner at `require_knowledge_channel`. The
+  `run_experiment.py`'s Code Memory arms refuse this runner at `require_code_memory_channel`. The
   qualified entry point is `VibeSwebenchRunner.run_task`, driven by the Docker suite.
 * **One Series per task.** `#144` is what carries one Series across a curriculum; here each task
   launches its own, which is why a single task cannot reach the proposer cadence (five finished
@@ -198,7 +198,7 @@ scripted provider can solve the instance.
 | `not-at-base` | `/testbed` is not the instance's `base_commit` tree, or is dirty before the run |
 | `no-native-trace` | the CLI wrote no unified session journal for the run |
 | `many-sessions` | one task-run wrote more than one session record (this lane does not retry) |
-| `second-learner` | the harness handed the lane an injection (`injected=` or `knowledge_after_tool=`) |
+| `second-learner` | the harness handed the lane an injection (`injected=` or `code_memory_after_tool=`) |
 | `unqualified-arm` | the arm is not in the arm table, or needs a scaffold this lane cannot install |
 | `open-network` | `TE_ALLOW_NETWORK_TOOLS=1` |
 | `plugin-disabled` | `TE_DISABLE=1` (every plugin hook would no-op) |
