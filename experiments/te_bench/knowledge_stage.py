@@ -67,6 +67,7 @@ from tokeneconomizer.plugin.store import Store
 from tokeneconomizer.stage import Stage
 
 from .attempt_context import AttemptContext
+from . import knowledge_measures as _measures
 
 # The one refusal that means a capture was never MADE for a result the lane weighed, as opposed to
 # a capture that was made and refused it: `observation` names it, and the row reports the two
@@ -305,6 +306,10 @@ class KnowledgeStage(Stage):
         # the task folds and reported by `row()`. It is built during the fold because a successful
         # fold DISCARDS the capture store: the row is the record, and nothing re-reads it later.
         self._capture_row = self._empty_capture()
+        # What DELIVERY did on this task's calls (issue #174): the other half of the same
+        # question, and a different held key on purpose -- a capture that folded into an
+        # observation is evidence, and a card a call was given is a delivery.
+        self._delivery_row = self._empty_delivery()
 
     # ---- what the harness attests -----------------------------------------------------------
     def attests_attempts(self):
@@ -375,8 +380,9 @@ class KnowledgeStage(Stage):
         self.attempts = AttemptContext(self.series,
                                        task.get("instance_id") if isinstance(task, dict) else None)
         self.attests, self.invalid, self.skipped, self._open = False, None, None, None
-        # A new task reports its OWN capture, never the previous one's (#174).
+        # A new task reports its OWN capture and delivery, never the previous one's (#174).
         self._capture_row = self._empty_capture()
+        self._delivery_row = self._empty_delivery()
         self._close_task()
         if self.shared is not None:
             # A row states this task's tick: the previous task's stock and outcome are not
@@ -418,11 +424,18 @@ class KnowledgeStage(Stage):
         call = HarnessCall(tool, args, output, ok)
         named = mentions.named_files(call, call.payload, self.knowledge.nameable(),
                                      cwd=root, root=root)
+        # What this call brought, counted where it is decided (issue #174): a call that named
+        # nothing, one the allowance had nothing left for and one nothing injectable covered are
+        # three different silences, and the delivery half keeps them apart.
+        self._delivery_row["calls"] += 1
         if not named:
+            self._note_delivery("no-mention")
             return ""
+        self._delivery_row["mentions"] += 1
         facts = self.cfg.max_cards - len(self._given)
         tokens = self.cfg.max_tokens - self._tokens
         if facts <= 0 or tokens <= 0:
+            self._note_delivery("allowance-spent")
             return ""
         text, chosen = self.knowledge.selection(mentions=named, max_facts=facts,
                                                 max_tokens=tokens, given=self._given,
@@ -432,6 +445,10 @@ class KnowledgeStage(Stage):
             self._tokens += cost
             self.injected_tokens += cost
             self.injected += len(chosen)
+            self._delivery_row["cards"] += len(chosen)
+            self._delivery_row["chars"] += len(text)
+        else:
+            self._note_delivery("nothing-injectable")
         return text
 
     def _open_conversation(self, attempt):
@@ -461,6 +478,7 @@ class KnowledgeStage(Stage):
         if self.frozen:
             self._capture_not_folded("frozen: the measurement phase folds nothing, so there is "
                                      "no capture to read")
+            self._close_delivery()
             srow["knowledge"] = self.row()
             return 0, "knowledge-frozen"
         if self.attempts.attested:
@@ -534,14 +552,19 @@ class KnowledgeStage(Stage):
                 # it stored and the reasons it recorded instead, so a task whose results were never
                 # relayed is told apart from one nobody weighed (#174).
                 self._note_capture_store(attempt)
-                recovery, measures = {}, {}
+                recovery = {}
                 self.knowledge.absorb(attempt.transcript, iid=attempt.id,
                                       captures=attempt.captures,
                                       # Only this attempt's tree: an observation keeps the root
                                       # it was read in, never the one that happens to be current.
                                       scope=Scope(None, (attempt.root,)),
-                                      recovery=recovery, measures=measures)
-                self._note_capture_fold(recovery, measures)
+                                      recovery=recovery)
+                # Measured HERE, not asked of the product: what this fold cost the digest and
+                # which declarations its reads stated is the benchmark's question, and #121/#152
+                # keep it out of the product (`te_bench.knowledge_measures`).
+                self._note_capture_fold(recovery, _measures.fold_measures(
+                    attempt.transcript, attempt.root, attempt.id, host=self.knowledge.host,
+                    captures=attempt.captures, scope=Scope(None, (attempt.root,))))
             self.knowledge.workspace = final.root
             # One task, one fold: the cadence advances once and the proposer ticks at most
             # once, however many attempts the task took.
@@ -557,6 +580,7 @@ class KnowledgeStage(Stage):
                 # plugin's does, because only a read-time capture is evidence.
                 _capture.discard(attempt.captures)
         self._close_capture()
+        self._close_delivery()
         return self.knowledge.opt_tokens - before
 
     # ---- what the read-time capture and the fold actually did (issue #174) -------------------
@@ -678,6 +702,93 @@ class KnowledgeStage(Stage):
                           "counters cannot say whether the agent read nothing or read in a shape "
                           "neither lane sees")
         return limits
+
+    # ---- and what delivery did with the calls (issue #174) -----------------------------------
+    @staticmethod
+    def _empty_delivery():
+        """The delivery record of a task before any call is made.
+
+        `unit` is what every count in the record is in: ONE CARD -- one admitted entry handed to
+        one call after a mention. `state` stays `n/a` until the task closes, because a stage whose
+        calls have not ended has nothing to report and must not read as a conversation that was
+        given nothing.
+        """
+        return {"unit": "card", "state": "n/a", "calls": 0, "mentions": 0, "cards": 0,
+                "chars": 0, "silent": {}, "limits": []}
+
+    def _note_delivery(self, reason):
+        """One call that brought no block, and the reason the DELIVERY half gives it.
+
+        Three silences, kept apart on purpose: the call named nothing, the conversation's
+        allowance was spent, or nothing the stock holds was injectable for the mention. A report
+        that summed them would say "no delivery" about three different faults.
+        """
+        self._delivery_row["silent"][reason] = self._delivery_row["silent"].get(reason, 0) + 1
+
+    def _close_delivery(self):
+        """Say WHICH delivery case this task is, and what its counters could not settle.
+
+        Precedence: a call the harness could not attribute, a card that was handed over, the
+        reason a mentioning call was answered with nothing, a call that named nothing, and last
+        the case the counters cannot settle at all. That last one is N/A, never a zero: a
+        conversation that made no tool call and a relay that never reached the driver leave the
+        same record here, and nothing in this record can tell them apart.
+        """
+        row = self._delivery_row
+        named = {reason: count for reason, count in row["silent"].items()
+                 if reason != "no-mention"}
+        if self.invalid:
+            row["state"] = "unattributable"
+        elif row["cards"]:
+            row["state"] = "delivered"
+        elif named:
+            row["state"] = sorted(named, key=lambda reason: (-named[reason], reason))[0]
+        elif row["calls"]:
+            row["state"] = "no-mention"
+        else:
+            row["state"] = "n/a"
+        row["limits"] = self._delivery_limits(row)
+
+    @staticmethod
+    def _delivery_limits(row):
+        """What this delivery record cannot say, stated where it is read.
+
+        The general limit is the record's own provenance: these are the driver's counts of the
+        blocks it answered with, not the tokens the agent's turn cost, and a call the relay never
+        carried is invisible to it.
+        """
+        limits = ["counted when the task closed: these are the blocks the relay answered with, "
+                  "and their characters are not the tokens the agent's turn cost"]
+        if row["state"] == "n/a":
+            limits.append("no call reached the relay, so this record cannot say whether the "
+                          "conversation made no tool call at all or the channel did not carry "
+                          "them: read the trace's own calls beside it")
+        elif row["state"] == "unattributable":
+            limits.append("a call named a tree no attested attempt answers to, so nothing it "
+                          "mentioned could be proved and nothing was selected")
+        elif row["state"] == "no-mention":
+            limits.append("the calls named no file or symbol the stock could cover, which is not "
+                          "the same fact as a stock with nothing injectable")
+        elif row["state"] == "nothing-injectable":
+            limits.append("the mention resolved and no admitted entry was injectable for it: what "
+                          "emptied the stock is on the admission ledger, by refusal")
+        elif row["state"] == "allowance-spent":
+            limits.append("this conversation's card or token allowance was spent before the call "
+                          "came, so the mention could not be answered")
+        return limits
+
+    def delivery_row(self):
+        """This task's delivery, as the row carries it (issue #174).
+
+        Every key is a COPY, for the reason `capture_row`'s are: a report may read the row as
+        often as it likes and get the same record. It never carries what a capture or an
+        admission did -- `delivery` answers the one question `cards_injected` answers with a
+        number, and it answers it by case.
+        """
+        row = self._delivery_row
+        return {"unit": row["unit"], "state": row["state"], "calls": row["calls"],
+                "mentions": row["mentions"], "cards": row["cards"], "chars": row["chars"],
+                "silent": dict(row["silent"]), "limits": list(row["limits"])}
 
     @staticmethod
     def _validate_vibe_transcript(attempt):
@@ -847,6 +958,7 @@ class KnowledgeStage(Stage):
         the benchmark row keeps its own verdict, which this stage has no business changing.
         """
         self.skipped = reason
+        self._close_delivery()
         return 0
 
     # ---- what the row says -----------------------------------------------------------------
@@ -882,6 +994,7 @@ class KnowledgeStage(Stage):
                "workspace": self.workspace,
                "attempts": self.attempts.row(),
                "capture": self.capture_row(),
+               "delivery": self.delivery_row(),
                "ledger": self.ledger()}
         if self.shared is not None:
             # No second attribution and no zero-as-free: this stage made no paid call, and the

@@ -323,3 +323,155 @@ def test_the_report_is_the_same_each_time_it_is_read_from_one_trace(tmp_path):
                            optimizer_model="agent", agent="vibe")
     _stage, other = _folded(tmp_path / "again", stage=again)
     assert _capture(other) == _capture(srow)
+
+
+# ---- and the delivery half, read the same way (#174) ----------------------------------------
+def _called(tmp_path, calls, stage=None, prompt="what does beta do?"):
+    """One task whose calls went through the hook, and the row it produced.
+
+    `calls` pairs a `bash` command with what it printed; each is handed to the stage the way a
+    runner's relay hands one over, so what is measured is the delivery path, not a list.
+    """
+    tree = _tree(tmp_path)
+    session = _session([(f"call_{index}", command, stdout)
+                        for index, (command, stdout) in enumerate(calls, start=1)],
+                       prompt, tree, tmp_path)
+    stage = stage or KnowledgeStage(ARMS["knowledge-only"].cfg().knowledge, "django/django",
+                                    str(tmp_path / "cell"), fresh=True, runner=None,
+                                    optimizer_model="agent", agent="vibe")
+    hook = stage.run_kwargs({"instance_id": "django__django-7530"})["knowledge_after_tool"]
+    stage.attest_attempt(attempt_id="attempt-1", index=1, root=str(tree),
+                         transcript=str(session))
+    blocks = [hook("bash", {"command": command}, stdout, workspace=str(tree))
+              for command, stdout in calls]
+    srow = {}
+    stage.after_task({"instance_id": "django__django-7530"}, {}, str(tmp_path / "run"), srow)
+    return stage, srow, blocks
+
+
+def test_the_delivery_half_is_the_same_each_time_it_is_read_from_one_task(tmp_path):
+    """The same rule as the capture half: `row()` is a read, so asking twice yields the same
+    delivery record, a caller cannot move the stage's own record by mutating what it was handed,
+    and the same trace folded in another cell reaches the same one."""
+    calls = [("grep -n 'def beta' source.py", ""), ("ls -la", "")]
+    stage, srow, _blocks = _called(tmp_path, calls)
+    first = stage.row()["delivery"]
+    assert first == stage.row()["delivery"] == srow["knowledge"]["delivery"]
+    first["cards"] = 99
+    first["silent"]["invented"] = 1
+    assert stage.row()["delivery"]["cards"] == 0
+    assert stage.row()["delivery"]["silent"] == {"no-mention": 2}
+    again = KnowledgeStage(ARMS["knowledge-only"].cfg().knowledge, "django/django",
+                           str(tmp_path / "cell2"), fresh=True, runner=None,
+                           optimizer_model="agent", agent="vibe")
+    _stage, other, _ = _called(tmp_path / "again", calls, stage=again)
+    assert other["knowledge"]["delivery"] == srow["knowledge"]["delivery"]
+
+
+def test_a_mention_the_stock_cannot_answer_is_not_a_call_that_named_nothing(tmp_path):
+    """The two silences a stock can produce, kept apart, because they mean different things: a
+    call that named nothing (`no-mention`) is nothing to look up, while a call that named a file
+    the stock HOLDS and whose contract no longer verifies is `nothing-injectable` -- the entry is
+    there, it is simply not deliverable. #166 read both as "no delivery driven"."""
+    stage, srow = _folded(tmp_path)
+    (entry,) = stage.knowledge.digest.view()["excerpts"]
+    held = set(stage.knowledge.facts)
+    admitted, _outcome = stage.knowledge._admit({
+        "id": "declaration", "claim": "beta is declared in source.py",
+        "injection": "source.py's beta returns value * 2", "detector": {"kind": "proof"},
+        "sources": [{"ref": entry["refs"][0], "symbol": "beta"}]})
+    assert admitted is True and len(set(stage.knowledge.facts) - held) == 1
+    # the checkout moves under the entry: the contract no longer verifies, so nothing it holds
+    # can be handed over -- and the row says WHICH silence this is
+    (tmp_path / "tree" / "source.py").write_text(SOURCE.replace("value * 2", "value * 3"))
+    task = {"instance_id": "django__django-7530"}
+    hook = stage.run_kwargs(task)["knowledge_after_tool"]
+    stage.attest_attempt(attempt_id="attempt-2", index=2, root=str(tmp_path / "tree"),
+                         transcript=str(tmp_path / "session"))
+    assert hook("bash", {"command": "grep -n 'def beta' source.py"}, "",
+                workspace=str(tmp_path / "tree")) == ""
+    srow = {}
+    stage.after_task(task, {}, str(tmp_path / "run2"), srow)
+    delivery = srow["knowledge"]["delivery"]
+    assert delivery["state"] == "nothing-injectable"
+    assert delivery["mentions"] == 1 and delivery["cards"] == 0
+    assert delivery["silent"] == {"nothing-injectable": 1}
+    assert any("no admitted entry was injectable" in limit for limit in delivery["limits"])
+
+
+def test_a_task_whose_relay_heard_no_call_says_n_a_instead_of_a_zero(tmp_path):
+    """The one case the counters cannot settle: no call reached the relay at all. A conversation
+    that made no tool call and a channel that never carried one leave the same record, so the row
+    says N/A and names the limit -- a zero here would read as a delivery that found nothing."""
+    _stage, srow, _blocks = _called(tmp_path, [])
+    delivery = srow["knowledge"]["delivery"]
+    assert delivery["state"] == "n/a"
+    assert (delivery["calls"], delivery["cards"], delivery["chars"]) == (0, 0, 0)
+    assert delivery["unit"] == "card"
+    assert any("cannot say whether the conversation made no tool call" in limit
+               for limit in delivery["limits"])
+
+
+# ---- the product states none of it (#121/#152, and #174's fourth finding) ------------------
+def test_the_diagnostic_that_names_a_symbol_lives_outside_the_product():
+    """#121 and #152 forbid changing the product, its cadence, its digest or its contract for a
+    benchmark's needs. The two figures #174 needed are therefore the benchmark's own: the
+    product's `session_unit` still publishes retention and NO symbols, `Distiller.absorb` takes no
+    `measures` argument at all, and the names -- including a symbol the budget evicted -- come
+    from `te_bench.knowledge_measures`, which reads the two functions the product does export.
+    """
+    import inspect
+
+    from tokeneconomizer.knowledge import digest as product_digest
+    from tokeneconomizer.knowledge import distiller as product_distiller
+    from tokeneconomizer.knowledge import observation as product_observation
+    from te_bench import knowledge_measures
+
+    assert list(inspect.signature(product_digest.session_unit).parameters)[-1] == "measures"
+    assert "symbols" not in inspect.getsource(product_digest.session_unit)
+    for method in (product_distiller.KnowledgeDistiller.absorb,
+                   product_distiller.KnowledgeDistiller.update):
+        assert "measures" not in inspect.signature(method).parameters, \
+            "the product must not be asked to carry a benchmark's measurement (#121/#152)"
+    # what the benchmark names instead: the declarations of EVERY read, pre-retention
+    assert knowledge_measures.__all__ == ["declared", "fold_measures"]
+    assert product_observation.reads.__doc__
+
+
+def test_the_benchmarks_measures_name_the_symbols_of_units_the_budget_evicted(tmp_path):
+    """The measurement that moved OUT of the product (#174's fourth finding, #121/#152).
+
+    A session whose first unit already overflows its 16 000-character budget retains nothing, so
+    every ref it built is evicted. The declarations it READ are still what the row has to name --
+    reading them off the retained units alone would report the evicted observation as if nothing
+    had been observed at all. `te_bench.knowledge_measures.fold_measures` answers that from the
+    two functions the product already exports, so the product states neither the names nor the
+    keyword that would carry them.
+    """
+    from tokeneconomizer.knowledge import capture as _capture
+    from tokeneconomizer.knowledge.digest import BUDGET
+    from tokeneconomizer.knowledge.provenance import Scope
+    from te_bench import knowledge_measures
+
+    body = "".join(f"    line_{number} = {number}\n" for number in range(900))
+    source = f"def beta(value):\n{body}    return value\n"
+    assert len(source) > BUDGET
+    tree = _tree(tmp_path, source)
+    session = _session([("call_1", "sed -n '1,900p' source.py", source)], "read it", tree,
+                       tmp_path)
+    stage = KnowledgeStage(ARMS["knowledge-only"].cfg().knowledge, "django/django",
+                           str(tmp_path / "cell"), fresh=True, runner=None,
+                           optimizer_model="agent", agent="vibe")
+    hook = stage.run_kwargs({"instance_id": "django__django-7530"})["knowledge_after_tool"]
+    stage.attest_attempt(attempt_id="attempt-1", index=1, root=str(tree),
+                         transcript=str(session))
+    effect = _effect("call_1", "sed -n '1,900p' source.py", source)
+    hook("bash", {"command": "sed -n '1,900p' source.py"}, source, workspace=str(tree))
+    stage.record_capture(_payload(effect, "s1"))
+    captures = _capture.session_dir(stage.store, "attempt-1")
+    measured = knowledge_measures.fold_measures(str(session), str(tree), "s1", host="vibe",
+                                                captures=captures,
+                                                scope=Scope(None, (str(tree),)))
+    assert measured["retained"] == 0 and measured["units"] == 1   # nothing fits the budget
+    assert measured["symbols"] == ["beta"]
+    assert measured["evicted"] == ["s1/0.0"]
