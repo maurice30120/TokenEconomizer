@@ -128,16 +128,6 @@ class WindowRefusal(RuntimeError):
         return {"code": self.code, "message": str(self)}
 
 
-def _display(path):
-    """A path as a committed document carries it; the rule the run documents already use.
-
-    `four_arm_qualification._display` shows anything inside the checkout relative and anything
-    outside it as given, because a reader reproducing a command needs the absolute path. It is
-    imported rather than copied: two relpath rules are two answers to one question.
-    """
-    return four_arm_qualification._display(path)
-
-
 def _task_rows(manifest):
     """`{instance_id: manifest task}` for a workload manifest, in the document's own order."""
     return {task.get("instance_id"): task
@@ -178,9 +168,9 @@ def freeze(selection=None, positions=POSITIONS, repo=REPO):
                    "grader_fields_sha256": held[instance_id].get("grader_fields_sha256") or ""}
                   for instance_id in order],
         "selection": {
-            "manifest": _display(selection.manifest_path),
+            "manifest": four_arm_qualification._display(selection.manifest_path),
             "manifest_selection_sha256": manifest.get("selection_sha256") or "",
-            "workload": _display(selection.workload_path),
+            "workload": four_arm_qualification._display(selection.workload_path),
             "workload_slice": f"groups[{repo!r}][{int(positions[0]) - 1}:{int(positions[1])}]",
             "selector": "four_arm_qualification.Selection.positions",
         },
@@ -235,9 +225,17 @@ def spend_estimate(task_runs=None, corpus=CORPUS):
       one mean per arm, over 21 finished task-runs each, on this lane and this model
       (`experiments/tests/fixtures/vibe-20261206-rows.jsonl`). The unit is one task-run: one
       task, one conversation, one arm -- no retry, so no second run to pay for.
-    * **proposer spend** is that corpus's own mean per-tick volume (`optimizer_tokens`) times
-      the number of ticks this window would fire, priced at the DEAREST published rate
-      (`MISTRAL_RATES[...]['output']`), so it is an upper bound rather than a guess.
+    * **proposer spend** is `len(ticks) * per_tick_tokens * rate`, and nothing else.
+      `per_tick_tokens` is the mean `optimizer_tokens` of the corpus's code-memory-only rows
+      whose figure is NON-ZERO -- 4 of its 21 rows, which is the divisor as well as the sum --
+      and `rate` is the dearest published one (`MISTRAL_RATES[...]['output']`), so the figure is
+      an upper bound rather than a guess. That mean is a per-TICK volume only because in this
+      corpus a row is one finished conversation and therefore carries at most one tick: at
+      cadence 5 over 21 conversations the ticks are 4, 9, 14 and 19, which is exactly those four
+      rows (`experiments/tests/test_xarray_window_preflight.py` checks the two against each
+      other). A row that folded two conversations would make the mean per ROW, and the figure
+      would then be too big by the ticks that row carried -- the divisor is published with it
+      (`proposer.tick_rows`) so a corpus that changes that can be spotted.
     * the result is an **order of magnitude**, not a quote: the corpus is Web-Bench smoke work,
       so a SWE-bench task may cost several times more. The cross-check recorded beside it is
       #166's ten Django tasks on this lane, whose two arms came to 0.2180 and 0.1950 USD.
@@ -257,8 +255,11 @@ def spend_estimate(task_runs=None, corpus=CORPUS):
         per_task[arm] = round(sum(known) / len(known), 6)
     agent = round(sum(per_task[arm] * per_arm_runs for arm in ARMS), 6)
     ticks = proposer_ticks(per_arm_runs, mechanism_arms.PROPOSE_EVERY)
-    volumes = [float(row.get("optimizer_tokens") or 0)
-               for row in rows.get("code-memory-only") or []]
+    measured = rows.get("code-memory-only") or []
+    # The rows that spent anything on the proposer ARE the ticks of this corpus (one finished
+    # conversation per row, cadence 5), so their mean is a per-tick volume -- and the divisor is
+    # published beside it, because that is the assumption a different corpus could break.
+    volumes = [float(row.get("optimizer_tokens") or 0) for row in measured]
     volumes = [value for value in volumes if value > 0]
     per_tick_tokens = round(sum(volumes) / len(volumes), 4) if volumes else 0.0
     rate = api_pricing.MISTRAL_RATES[MODEL]["output"]
@@ -272,15 +273,20 @@ def spend_estimate(task_runs=None, corpus=CORPUS):
             "usd": agent,
             "per_task_usd": per_task,
             "basis": (f"measured per-task agent spend on this lane and model in "
-                      f"{_display(corpus)} (21 finished task-runs per arm, priced there by "
-                      f"tokeneconomizer.api_pricing)"),
+                      f"{four_arm_qualification._display(corpus)} (21 finished task-runs per "
+                      f"arm, priced there by tokeneconomizer.api_pricing)"),
         },
         "proposer": {
             "ticks": len(ticks),
             "at_conversations": list(ticks),
             "per_tick_tokens": per_tick_tokens,
+            "tick_rows": len(volumes),
+            "measured_rows": len(measured),
             "usd": proposer,
-            "basis": (f"the corpus's mean per-tick proposer volume at MISTRAL_RATES[{MODEL!r}]"
+            "basis": (f"the mean optimizer_tokens of the {len(volumes)} of {len(measured)} "
+                      f"code-memory-only rows of the corpus that spent anything on the proposer "
+                      f"(one finished conversation per row, at most one tick each), times the "
+                      f"{len(ticks)} tick(s) this window would fire, at MISTRAL_RATES[{MODEL!r}]"
                       f"['output'] ({rate} USD/M), the dearest published rate: an upper bound"),
         },
         "usd": round(agent + proposer, 6),
@@ -321,11 +327,11 @@ def gates(matrix=None, plan_path=None):
     verdict = campaign_plan.assess(campaign_plan.load(plan_path))
     return {
         "lane": dict(decision.as_dict(),
-                     source=_display(qualification.MATRIX_PATH),
+                     source=four_arm_qualification._display(qualification.MATRIX_PATH),
                      asked="te_bench.qualification.decide(development=True)",
                      development_authorized=bool(decision.development)),
         "campaign_plan": {
-            "path": _display(plan_path),
+            "path": four_arm_qualification._display(plan_path),
             "verdict": verdict.verdict,
             "codes": sorted({finding.code for finding in verdict.findings}),
             "consulted": False,
@@ -363,9 +369,9 @@ def grading_profile(window, manifest_path=None, derived_path=DERIVED_MANIFEST,
     return {
         "profile": pin.get("grading_profile_id") or profile.get("profile_id") or "",
         "kind": pin.get("grading_metadata_origin") or profile.get("kind") or "",
-        "derived_manifest": _display(derived_path),
-        "pin": _display(pin_path),
-        "adr": _display(ADR),
+        "derived_manifest": four_arm_qualification._display(derived_path),
+        "pin": four_arm_qualification._display(pin_path),
+        "adr": four_arm_qualification._display(ADR),
         "binding": "TE_SWEBENCH_GRADING",
         "changed_instances": changed,
         "changes": list(profile.get("changes") or []),
@@ -376,7 +382,7 @@ def grading_profile(window, manifest_path=None, derived_path=DERIVED_MANIFEST,
             "is_official_data": False,
             "is_corrected_official_data": False,
             "execution_qualified": bool(pin.get("execution_qualified")),
-            "source": _display(ADR),
+            "source": four_arm_qualification._display(ADR),
         },
         "note": ("the derived profile's changed scored lists concern "
                  + (", ".join(changed) or "no instance")
@@ -430,7 +436,7 @@ def launch_plan(window, estimate=None, execution_state_root=EXECUTION_STATE_ROOT
             "--tasks-file", "<data>/swebench/swebench_tasks.json",
             "--out", "<data>/xarray-window-174-run.json",
         ],
-        "working_directory": _display(_ROOT),
+        "working_directory": four_arm_qualification._display(_ROOT),
         "placeholders": {
             "<python>": "an interpreter carrying the harness's pins, not this checkout's venv "
                         "path: a committed command may not name somebody's home directory",
@@ -606,10 +612,10 @@ def build(state_root=PREFLIGHT_STATE_ROOT, results_root=PREFLIGHT_RESULTS_ROOT,
                           if task["state"] not in ("executed",)],
         "runner_document": runner,
         "roots": {
-            "preflight": {"state_root": _display(state_root),
-                          "results_root": _display(results_root)},
-            "execution": {"state_root": _display(execution_state_root),
-                          "results_root": _display(execution_results_root)},
+            "preflight": {"state_root": four_arm_qualification._display(state_root),
+                          "results_root": four_arm_qualification._display(results_root)},
+            "execution": {"state_root": four_arm_qualification._display(execution_state_root),
+                          "results_root": four_arm_qualification._display(execution_results_root)},
             "distinct": True,
             "why": ("#184 does not yet guarantee that execution state survives a preflight, so "
                     "this preflight writes only under its own roots and leaves the execution "

@@ -184,10 +184,21 @@ proposal, and no claim about what a model would write or about a saving.
 **The paid series [#138](https://github.com/maurice30120/TokenEconomizer/issues/138), and the
 delivery verified after it.** #138 ran the same ten Django tasks again, paid, in the `knowledge-only`
 arm — today's `code-memory-only` — at representation C, once the proposer's transport was fixed: 9
-of 10 resolved, as here; 60 917 proposer tokens over two real ticks, on the `django__django-10914`
-and `django__django-11095` tasks; **6 entries admitted**. In series the result did not move —
+of 10 resolved, as here; 60 917 proposer tokens over two real ticks, which #138's own record places
+on the `django__django-10914` and `django__django-11095` tasks — the fifth and the tenth of the
+window; **6 entries admitted**. In series the result did not move —
 `knowledge_injected_chars` was 0 on all ten rows, because no later task of the window names the file
 those entries cover.
+
+Beside that record, the arithmetic the product's own rule derives, because the two disagree: at
+cadence 5 a tick fires on the **fourth** finished conversation and then every five
+(`tokeneconomizer/microskills/distiller.py`: `Distiller.__init__` starts `last_propose` at -1,
+`Distiller.update` increments `now` and then tests `now - last_propose >= PROPOSE_EVERY`). For this
+window that is `django__django-10880` and `django__django-11087` — the fourth and the ninth — not
+the fifth and the tenth #138 recorded. One of the two is an off-by-one, and this page cannot see
+#138's traces, so it states both and chooses neither; that the rule is what the code does, and not
+what this page wishes it did, is pinned against the product itself in
+`experiments/tests/test_xarray_window_preflight.py`.
 
 The delivery was verified **after** the ten tasks, outside the series, on the state the series had
 really learned: a real tool call naming `tests/queries/test_qs_combinators.py` received 958
@@ -271,7 +282,7 @@ the Code Memory fold refusing a container-recorded session origin, ADR-0008).
 ## Reproducing it
 
 ```bash
-cd /Users/damien/Documents/TokenEconomizer
+cd <this checkout>
 export MISTRAL_API_KEY="$(security find-generic-password -s ai.mistral.vibe -a MISTRAL_API_KEY -w)"
 env PYTHONPATH=experiments:. \
   VIBE_BIN=<linux tree>/bin/vibe \

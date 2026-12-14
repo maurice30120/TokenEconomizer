@@ -10,8 +10,11 @@ The second is the BUDGET of claims around a preflight that has spent nothing: no
 no image pulled, no model called, execution roots untouched, and a spend estimate whose basis a
 reader can recompute from the committed corpus. Everything here is offline and free.
 """
+import http.client
 import json
 import os
+import socket
+import urllib.request
 
 import pytest
 
@@ -19,6 +22,10 @@ from te_bench import comparative, mechanism_arms
 from te_harness import campaign_plan
 from te_harness import four_arm_qualification as runner
 from te_harness import window_preflight as preflight
+from tokeneconomizer.microskills import Distiller
+from tokeneconomizer.microskills import distiller as distiller_module
+
+from fixtures import write_claude_transcript
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 COMMITTED = os.path.join(ROOT, "docs", "benchmark", "xarray-window-174")
@@ -80,6 +87,26 @@ def test_the_committed_selection_regenerates_byte_identically():
     # No timestamp, by construction: a date here would make every regeneration a diff.
     assert not {"date", "generated_at", "timestamp"} & set(genuine)
     assert [task["position"] for task in genuine["tasks"]] == list(range(12, 22))
+
+
+def test_the_selection_is_the_regeneration_target_and_the_record_is_one_host():
+    """Two committed documents, two different claims -- and the package says which is which.
+
+    `selection.json` is derived from the frozen manifest alone: no timestamp and no host fact, so
+    it regenerates byte for byte anywhere (`test_the_committed_selection_regenerates_byte_identically`
+    is the pin). `preflight.json` cannot, and pretending otherwise would be the claim this test
+    exists to stop: it records THIS host -- the Docker version the probe asked, which of the ten
+    task images are present, and the roots the preflight wrote under. It is committed anyway
+    (a maintainer approves the plan from it), so what is pinned of it is its window, its structure
+    and its figures, and its host facts are asserted to be there rather than wished away.
+    """
+    selection = json.dumps(_committed("selection.json"))
+    for host_fact in ("/tmp/te174", "docker", "present", "missing"):
+        assert host_fact not in selection, f"{host_fact!r} is a host fact in a regeneration target"
+    record = _preflight()
+    asked = record["runner_document"]["preflight"]
+    assert asked["docker"] and (asked["present"], asked["missing"], asked["required"]) == (0, 10, 10)
+    assert record["roots"]["preflight"]["state_root"].startswith("/tmp/te174-preflight")
 
 
 def test_the_window_pins_one_statement_per_task_for_both_arms():
@@ -160,6 +187,60 @@ def test_the_proposer_ticks_follow_the_code_s_own_counter():
     assert preflight.proposer_ticks(10, 3) == [2, 5, 8]
 
 
+def _folded_by_the_product(tmp_path, conversations, every):
+    """The conversations at which the PRODUCT's distiller proposes, over `conversations` folds.
+
+    `tokeneconomizer.microskills.distiller` is driven itself -- `CodeMemory` inherits the clock
+    from it -- one synthetic finished conversation per fold, and the runner records the clock it
+    was asked at. A change to the rule there (`last_propose` starting at 0, the increment moved
+    after the test) moves these positions, which is the whole point: the literals above pin this
+    module against itself, this pins it against the code whose arithmetic the plan publishes.
+    """
+    asked, holder = [], {}
+
+    def runner(prompt, model="agent"):
+        asked.append(holder["d"].now)          # the clock AFTER the fold, 1-based
+        return json.dumps({"extractors": [], "facts": []}), 1.0
+
+    distiller_ = Distiller("acme/widget", runner=runner)
+    holder["d"] = distiller_
+    saved = distiller_module.PROPOSE_EVERY
+    distiller_module.PROPOSE_EVERY = every
+    try:
+        for index in range(conversations):
+            transcript = str(tmp_path / f"t{index}.jsonl")
+            write_claude_transcript(transcript, [("bash", {"command": "pytest"}, "1 passed")])
+            distiller_.update(transcript, iid=f"w-{index}", resolved=True)
+    finally:
+        distiller_module.PROPOSE_EVERY = saved
+    return asked, distiller_
+
+
+@pytest.mark.parametrize("conversations,every",
+                         [(1, 5), (3, 5), (4, 5), (5, 5), (10, 5), (21, 5), (10, 3)])
+def test_the_tick_positions_this_module_predicts_are_the_product_s_own(tmp_path, conversations,
+                                                                      every):
+    """`proposer_ticks` is a copy of a rule the product owns: the copy is checked against it."""
+    asked, folded = _folded_by_the_product(tmp_path, conversations, every)
+    assert folded.now == conversations, "one fold, one tick of the product's clock"
+    assert asked == preflight.proposer_ticks(conversations, every)
+    assert folded.last_propose == (asked[-1] if asked else -1)
+
+
+def test_the_corpus_the_estimate_is_priced_from_ticks_where_the_rule_says():
+    """The committed corpus is a second, independent witness of the same arithmetic.
+
+    Its four non-zero `optimizer_tokens` rows are conversations 4, 9, 14 and 19 of 21 at cadence
+    5 -- the positions `proposer_ticks(21, 5)` computes -- and each tick spends on its own row,
+    one conversation per task-run, which is what makes the mean a per-TICK volume.
+    """
+    rows = preflight._corpus_rows()
+    spent = [index for index, row in enumerate(rows["code-memory-only"], 1)
+             if float(row.get("optimizer_tokens") or 0) > 0]
+    assert spent == preflight.proposer_ticks(21, 5)
+    assert {row["code_memory_config"]["propose_every"] for row in rows["code-memory-only"]} == {5}
+
+
 # --- nothing executed, nothing pulled, no root shared ----------------------------------------
 
 def test_the_preflight_marks_no_task_executed_and_leaves_the_execution_roots_alone(tmp_path):
@@ -187,6 +268,42 @@ def test_the_preflight_marks_no_task_executed_and_leaves_the_execution_roots_alo
     assert document["roots"]["execution"] == {"state_root": execution_state,
                                               "results_root": execution_results}
     assert document["roots"]["distinct"] is True
+
+
+def _refuse_the_network(monkeypatch):
+    """Close every way out of this process, so "spends nothing" is checked and not asserted."""
+    def refuse(*args, **kwargs):
+        raise AssertionError("this path constructed a network client")
+
+    for module, name in ((socket, "socket"), (socket, "create_connection"),
+                         (http.client, "HTTPConnection"), (http.client, "HTTPSConnection"),
+                         (urllib.request, "urlopen")):
+        monkeypatch.setattr(module, name, refuse)
+
+
+def test_the_preflight_build_cannot_construct_a_paid_client(tmp_path, monkeypatch):
+    """`paid_model_calls: 0` is a literal in `build`, so a test that reads it can never fail.
+
+    Here the build path is made unable to spend: every socket raises, and the driver executor --
+    the only object in this package that owns a paid lane -- raises if it is constructed at all.
+    The record still says 0 calls and 0 USD, and that is a fact about the code path now rather
+    than a sentence about it.
+    """
+    _refuse_the_network(monkeypatch)
+
+    def off_limits(*args, **kwargs):
+        raise AssertionError("the preflight constructed a driver executor")
+
+    monkeypatch.setattr(runner, "DriverExecutor", off_limits)
+    document = preflight.build(
+        str(tmp_path / "preflight" / "state"), str(tmp_path / "preflight" / "results"),
+        str(tmp_path / "execution" / "state"), str(tmp_path / "execution" / "results"),
+        probe=type("Probe", (), {"available": lambda self: "test",
+                                 "present": lambda self, tag: False})())
+    assert document["spent"] == {"paid_model_calls": 0, "usd": 0.0}
+    assert document["plan"]["spent"] == {"paid_model_calls": 0, "usd": 0.0}
+    assert document["runner_document"]["totals"]["task_cells_executed"] == 0
+    assert document["executed_tasks"] == []
 
 
 def test_two_roots_that_share_a_directory_are_refused(tmp_path):
@@ -241,6 +358,11 @@ def test_the_launch_plan_states_the_model_the_estimate_and_the_cap():
     assert estimate["agent"]["usd"] == 0.45545
     assert estimate["proposer"]["per_tick_tokens"] == 5690.9033
     assert estimate["proposer"]["usd"] == 0.013658
+    # The divisor travels with the figure: 4 of the corpus's 21 rows spent anything on the
+    # proposer, and those four rows ARE its four ticks (see the cadence tests above). A mean over
+    # a different denominator would be a different number, so the denominator is published.
+    assert (estimate["proposer"]["tick_rows"], estimate["proposer"]["measured_rows"]) == (4, 21)
+    assert "4 of 21" in estimate["proposer"]["basis"]
     assert estimate["usd"] == 0.469108
     assert estimate["order_of_magnitude"] is True
     assert plan["cap"]["amount_usd"] == 5.0

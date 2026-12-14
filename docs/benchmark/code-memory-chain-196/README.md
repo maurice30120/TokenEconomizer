@@ -30,8 +30,19 @@ maintainer would do next, and today all four read as the same zero:
 | capture refused, by name | the hook ran and the window did not locate (`text-not-in-file`, `no-path-hint`, `unattested-path`, `unsupported-language`, `ambiguous-declaration`, ...) |
 | observation dropped from the digest | the window located and the fold built it, and the session's own budget dropped it before the proposer ever read it |
 
-The reason strings are the product's own (`tokeneconomizer/code_memory/capture.py`,
-`observation._vibe_recovered`, `digest._retain`). None is invented here.
+The reason strings of the second and third cases are the product's own
+(`tokeneconomizer/code_memory/capture.py`, `observation._vibe_recovered`, `digest._retain`). None is
+invented here.
+
+The second case has two shapes, and the report tells them apart in `reason` rather than in `case`,
+because they are the same fact seen from two places: a capture that was never taken leaves the store
+EMPTY (the hook did not run, or was not installed, or refused silently), and the report writes its
+own sentence about the results that presented text; a store the wiring LOST -- deleted, redirected,
+unmounted before the fold -- is the harness's own `capture-lost: attempt N's captures are gone
+from ...` on the row, with `reason_source: harness`, and the fold's columns stay `N/A` with that
+sentence beside them. `CodeMemoryStage.attest_attempt` creates the directory before the agent runs,
+which is what makes the two distinguishable at all: a directory that is gone at fold time was lost,
+and one that is there and empty never held anything.
 
 ## What it composes
 
@@ -43,6 +54,7 @@ drives, and reads the records they leave:
 | read | the session's settled tool results | `trace.vibe.tool_effects`, the session's own projection |
 | capture | the capture store, **before** the fold discards it | `capture.load` / `capture.refusals` |
 | fold | the observations `session_unit` handed to `_retain` | `replay_vibe_digest._RetentionProbe` (the #95 measurement seam) |
+| fold (the lane) | how many windows the additive lane weighed as pieces, how many observations it added and assembled, and what it refused by name | `observation._recovered`'s own record, kept on the harness row as `recovered` |
 | digest | what the session's budget kept, and whether it is citable | `Digest.sessions`, `digest.citable` |
 | admission | the per-task ledger and the row | `CodeMemoryStage.ledger()["per_task"]` / `row()` |
 | delivery | the cards this task's calls were given | `CodeMemoryStage`'s `_given`, and `mentions.named_files` on the same call |
@@ -61,8 +73,8 @@ figure in its own unit -- declarations, observations, digest units, proposals, c
 figure is ever summed with another column's:
 
 ```
-task      case              verdict     reached    stopped   read capt decl obs asm kept drop prop adm cards reason
-<task-2>  capture-refused   delivered   delivery   -         1    0    0    0   0   0    0    0    0   1     -
+task      case              verdict     reached    stopped   read capt decl obs asm frag kept drop prop adm cards reason
+<task-2>  capture-refused   delivered   delivery   -         1    0    0    0   0   0    0    0    0    0   1     -
 ```
 
 That block, and the `followed entries` one below, are the shape the synthetic trace of
@@ -88,10 +100,29 @@ proposer was never asked, and the line says so (`no-proposer-tick`). `delivery.i
 the entries the stock held when this task's calls ran, which separates "nothing was deliverable"
 from "nothing named what was there".
 
-`stopped_at` is the rung AFTER the last one that produced anything, and `reason` is why it
-produced nothing -- one of the product's own strings, the row's own `proposer_failure`, or a count.
-A task whose admission an earlier task's later mention completed has `stopped_at: null`: its chain
-did not stop, it continued.
+`stopped_at` is the rung AFTER the last one that produced anything -- and `reached` is that last
+one. Both are derived from one walk of the rungs, including for a task the fold refused: a task
+whose capture held reached the capture even when the fold then refused to learn from it, and the
+line says `reached: capture`, not `reached: read` because the fold was refused. A task whose
+admission an earlier task's later mention completed has `stopped_at: null`: its chain did not stop,
+it continued.
+
+`reason` is why that rung produced nothing, and `reason_source` says whose string it is, because
+three kinds are printed there and they are not interchangeable:
+
+- `product` -- a refusal the product recorded: a capture or observation refusal (`text-not-in-file`,
+  `capture-missing`, `uncovered-line`, ...), an admission refusal, or the row's own
+  `proposer_failure` (a tick whose side call raised, #170);
+- `harness` -- the benchmark stage's own sentence on the row: `skipped: capture-lost: attempt 1's
+  captures are gone from ...`, `invalid: ...`, or why it refused to fold the task at all;
+- `report` -- a sentence this script writes out of the columns (`1 result(s) presented text and the
+  capture store answered for none of them`, the cadence sentence, `the recorded reply proposed
+  nothing that was admitted`, ...).
+
+An earlier version of this page said `reason` was "one of the product's own strings or a count",
+and the script has always written prose of its own there: the column now says which voice is
+speaking. A count is never a reason on its own -- a count in the sentence is part of a report's own
+reading, and is labelled as such.
 
 ## One entry, from admission to delivery
 
@@ -115,16 +146,30 @@ fact that no model is called.
 
 ## What is `N/A`, and why it is not a bug
 
-Two kinds of `N/A`, neither computed a second way:
+Per task, a column is `None` when its record does not exist for that task, and the report carries
+the reason in `not_established` and prints `N/A` with it -- a `0` there would read as a rung that
+ran and found nothing, which is a different fact. A fold the stage refused is one such case: no
+observation was built, so no window was weighed.
 
-- `fold.fragments` -- how many windows were weighed as pieces -- is counted by
-  `observation._recovered` into a recovery record that the harness's fold never asks for. The
-  `assembled` column beside it is the digest's own record of the same assembly (an observation
-  whose `observed.reads` lists more than one range), so the number of assembled observations IS
-  established and the number of pieces weighed is not.
-- Per task, a column is `None` when the rung was never reached at all -- a fold the stage refused,
-  for instance. The report then carries the reason in `not_established` and prints `N/A` with it.
-  A `0` there would read as a rung that ran and found nothing, which is a different fact.
+`fold.fragments` is a column like the others, not a permanent `N/A`. It was one until the harness
+kept what the product already produced: `observation.reads` always runs the additive lane and
+writes its record -- `observations`, `whole`, `assembled`, `fragments`, `refused` -- into the
+`recovery` dict its caller passes, and `CodeMemoryStage` passed none, so the record was built and
+thrown away. The stage now keeps it per task (summed over its attempts) on the row, under the same
+`recovered` key the plugin's own row uses -- `tokeneconomizer/code_memory/fold.py::fold_code_memory`
+puts it on the record `tokeneconomizer/plugin/fold.py` files as `record["code_memory"]` -- and this
+report reads it from there. A row WITHOUT the key is not a lane
+that found nothing: `_recovered` returns no record at all when nothing in the session was a
+candidate for it -- the host's own reader answered for the result, or it presented no text -- so
+the line says which of the two it is.
+
+Two counts of "assembled" are published and are deliberately not merged, because they do not count
+the same thing: the digest's `asm` counts every observation whose `observed.reads` lists more than
+one range, whichever path built it (the host's own reader or the lane), while the lane's
+`recovery.assembled` counts only the ones the lane itself assembled. On the traces this repository
+has they agree; a session whose host reader assembled a unit on its own would move `asm` and not
+the lane's count, and a reader who needs to know which record said so can tell from the column's
+name.
 
 ## Reproducing this
 

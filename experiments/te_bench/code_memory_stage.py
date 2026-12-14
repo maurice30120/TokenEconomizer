@@ -282,6 +282,12 @@ class CodeMemoryStage(Stage):
         self.attests = False        # whether THIS task's runner attested its attempts
         self.invalid = None         # why this task's measurement cannot be attributed
         self.skipped = None         # why this task was not learned from, None when it was
+        # What `observation._recovered` -- the additive lane -- reported for THIS task's fold:
+        # how many observations it added, how many one window covered alone, how many several
+        # covered between them, how many windows it weighed as pieces, and what it refused by
+        # name. None when the lane attempted nothing, so "the lane says nothing was presented"
+        # stays distinguishable from "the lane never ran" (#196).
+        self.recovered = None
         self._open = None           # the attempt whose conversation is under way
         # Read-time captures belong to the series, beside its state, exactly as the plugin
         # keeps them beside its own: one store, one lock, the existing layout.
@@ -441,6 +447,7 @@ class CodeMemoryStage(Stage):
         if self.frozen:
             srow["code_memory"] = self.row()
             return 0, "code-memory-frozen"
+        self.recovered = None       # never the previous task's lane record
         if self.attempts.attested:
             paid = self._fold_attempts(task, run_dir_path, srow)
         elif self.attests:
@@ -491,13 +498,22 @@ class CodeMemoryStage(Stage):
         previous = _distiller.PROPOSE_EVERY
         _distiller.PROPOSE_EVERY = int(self.cfg.propose_every or previous)
         try:
+            recovered = {}
             for attempt in attempts:
                 self.code_memory.workspace = attempt.root
+                record = {}
                 self.code_memory.absorb(attempt.transcript, iid=attempt.id,
                                       captures=attempt.captures,
                                       # Only this attempt's tree: an observation keeps the root
                                       # it was read in, never the one that happens to be current.
-                                      scope=Scope(None, (attempt.root,)))
+                                      scope=Scope(None, (attempt.root,)),
+                                      # The additive lane's own record (#196). `observation.reads`
+                                      # always runs the lane and fills the dict a caller passes,
+                                      # and stores nothing: a caller that passes none produces the
+                                      # record and throws it away.
+                                      recovery=record)
+                if record:
+                    _merge_recovery(recovered, record)
             self.code_memory.workspace = final.root
             # One task, one fold: the cadence advances once and the proposer ticks at most
             # once, however many attempts the task took.
@@ -506,6 +522,10 @@ class CodeMemoryStage(Stage):
             self.code_memory.save(self.results_root)
         finally:
             _distiller.PROPOSE_EVERY = previous
+        # The lane's record, kept where the plugin's own fold keeps it on its row
+        # (`code_memory.fold.fold_code_memory`'s `recovered`), and only when the lane said
+        # something: an absent key is "the lane attempted nothing", never "it found nothing".
+        self.recovered = recovered or None
         self._publish_shared()
         for attempt in attempts:
             if attempt.captures:
@@ -710,6 +730,13 @@ class CodeMemoryStage(Stage):
         failure = getattr(self.code_memory, "last_propose_failure", "")
         if failure:
             out["proposer_failure"] = failure
+        if self.recovered:
+            # The additive lane's own count for this task (#196): what it added, how many of
+            # those one window covered alone and how many several covered between them, how many
+            # windows it weighed as pieces, and what it refused by name. A report that has to say
+            # how much of a task's code the fold ever saw reads it here rather than recomputing
+            # the lane a second way.
+            out["recovered"] = self.recovered
         if self.invalid:
             out["invalid"] = self.invalid
         if getattr(self, "skipped", None):
@@ -721,6 +748,24 @@ class CodeMemoryStage(Stage):
             out["frozen"] = True
             out["proposer_calls"] = 0
         return out
+
+
+def _merge_recovery(target, record):
+    """Count one attempt's lane record into the task's: the counts sum, the reasons keep their names.
+
+    A task with several attempts folds one attempt at a time, and `observation.reads` reports itself
+    into a fresh dict per attempt, so the task's record is their sum. The reasons are summed per
+    name -- never merely unioned -- because `n` results refused for one reason and `m` for another
+    is what a reader has to be able to tell apart (#196, #199).
+    """
+    for key in ("observations", "whole", "assembled", "fragments"):
+        if key in record:
+            target[key] = int(target.get(key) or 0) + int(record[key] or 0)
+    if "refused" in record:
+        refused = target.setdefault("refused", {})
+        for reason, count in (record.get("refused") or {}).items():
+            refused[reason] = int(refused.get(reason) or 0) + int(count or 0)
+    return target
 
 
 class _CaptureContext:

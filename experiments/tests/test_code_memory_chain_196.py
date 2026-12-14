@@ -18,10 +18,14 @@ is not in git. The Vibe sessions are written by the shared `fixtures.unified_ses
 trees are copies of one file, which is all the chain reads.
 """
 import hashlib
+import http.client
 import json
 import os
 import re
+import shutil
+import socket
 import sys
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.join(os.path.dirname(HERE), "scripts")
@@ -30,6 +34,9 @@ if SCRIPTS not in sys.path:
 
 import replay_code_memory_chain as replay  # noqa: E402
 from fixtures import unified_session  # noqa: E402
+from te_bench.code_memory_stage import CodeMemoryStage  # noqa: E402
+from tokeneconomizer.config import CodeMemoryConfig  # noqa: E402
+from tokeneconomizer.trace import vibe as vibe_trace  # noqa: E402
 
 SOURCE = ("import os\n"
           "\n"
@@ -293,6 +300,20 @@ def test_the_report_tells_the_four_cases_apart_and_states_each_columns_unit(tmp_
     assert "read reader answers for" in lines["calculator-4"]["reason"]
     assert lines["calculator-5"]["case"] == "capture-refused"
     assert lines["calculator-5"]["reason"] == "text-not-in-file"
+    # `reason` carries three kinds of string, and the line says whose each one is: a refusal the
+    # PRODUCT recorded (`text-not-in-file`), the harness stage's own row sentence, or a sentence
+    # this report writes out of the columns. A reader cannot tell them apart from the text alone.
+    assert lines["calculator-5"]["reason_source"] == "product"
+    assert lines["calculator-4"]["reason_source"] == "report"
+    assert lines["calculator-3"]["reason_source"] == "report"
+    # The lane's refusal is on the row by name, so the report publishes it by name rather than
+    # leaving the reader to infer it from a zero (`fold.fragments` was N/A before this).
+    assert lines["calculator-5"]["recovery"]["refused"] == {"text-not-in-file": 1}
+    assert any(line.startswith("lane calculator-5:") and "text-not-in-file x1" in line
+               for line in replay.render(report))
+    # Two whole reads of two declarations: the lane weighed nothing as a piece.
+    assert lines["calculator-6"]["recovery"] == {"observations": 2, "whole": 2, "assembled": 0,
+                                                 "fragments": 0, "refused": {}}
     assert lines["calculator-6"]["fold"]["observations"] == 2
     assert lines["calculator-6"]["digest"]["retained"] == 1
     assert lines["calculator-6"]["case"] == "observation-dropped-from-digest"
@@ -333,6 +354,11 @@ def test_one_observation_assembled_from_two_results_of_one_session(tmp_path):
     first = report["tasks"][0]
     assert (first["fold"]["observations"], first["fold"]["whole"],
             first["fold"]["assembled"]) == (1, 0, 1)
+    # The lane weighed two windows as pieces and assembled the one declaration they cover; the
+    # figure is the product's record through the harness row, not a second computation here.
+    assert first["fold"]["fragments"] == 2
+    assert first["recovery"] == {"observations": 1, "whole": 0, "assembled": 1,
+                                 "fragments": 2, "refused": {}}
     (assembled,) = first["fold"]["assembled_declarations"]
     assert assembled["symbols"] == ["beta"]
     assert assembled["reads"] == [{"offset": 9, "lines": 2}, {"offset": 11, "lines": 2}]
@@ -341,14 +367,139 @@ def test_one_observation_assembled_from_two_results_of_one_session(tmp_path):
     assert report["tasks"][1]["delivery"]["cards"] == 1
 
 
-def test_a_rung_the_traces_cannot_decide_is_marked_not_established(tmp_path):
-    """AC2's other half: what the trace cannot decide is N/A, never a zero.
+def test_a_capture_store_lost_before_the_fold_is_not_a_capture_never_taken(tmp_path, monkeypatch):
+    """The fourth case's two shapes, on one series: absent, and lost.
 
-    Two different N/A's. The first is permanent: how many windows were weighed as pieces is
-    recorded by `observation._recovered`, which the harness's fold never asks for, so the report
-    says so instead of recomputing the lane its own way. The second is per task: a recording whose
-    session names a checkout it did not run in is refused by the fold, so no observation was ever
-    built -- and `None` with the reason beats a 0 that reads as a fold which found nothing.
+    `CodeMemoryStage.attest_attempt` creates the capture directory before the agent runs, so at
+    fold time a missing directory is a store the WIRING lost, not one the hook never wrote. The
+    product cannot see the difference -- `_recovered` finds no captures either way -- but the
+    harness stage can, and says so on the row (`skipped: capture-lost: attempt 1's captures are
+    gone from ...`). The report keeps the case (the evidence existed and did not survive), and
+    puts the difference in `reason`, whose `reason_source` is the harness, not the product.
+    """
+    series, calls = recorded_series(tmp_path, {
+        # A window nobody captured: the absent shape.
+        "calculator-1": [window(8, 4)],
+        # A declaration the hook DID capture, whose store is deleted before the fold.
+        "calculator-2": [shell("sed -n '9,12p' source.py", BETA)],
+    })
+    original = CodeMemoryStage.after_task
+
+    def losing(self, task, row, run_dir_path, srow):
+        """One task's capture store, deleted by the wiring before the fold reads it."""
+        if task.get("instance_id") == "calculator-2":
+            for attempt in self.attempts.attempts:
+                if attempt.captures and os.path.isdir(attempt.captures):
+                    shutil.rmtree(attempt.captures)
+        return original(self, task, row, run_dir_path, srow)
+
+    monkeypatch.setattr(CodeMemoryStage, "after_task", losing)
+    report = replay.main(["--series", series, "--calls", calls, "--out", str(tmp_path / "out")])
+    absent, lost = report["tasks"]
+    # Read before the fold, so the captures are on the line even though they are gone: what was
+    # lost is the fold's chance to use them, and the case is the same one -- named for both.
+    assert (absent["case"], lost["case"]) == ("capture-absent-or-lost",
+                                              "capture-absent-or-lost")
+    assert lost["capture"]["declaration_count"] == 1
+    assert lost["verdict"] == "capture-absent-or-lost" and lost["stopped_at"] == "fold"
+    assert "no capture and no named refusal" in absent["reason"]
+    assert lost["reason"].startswith("capture-lost: ")
+    assert lost["reason_source"] == "harness" and absent["reason_source"] == "report"
+    # The fold was reached and refused to learn from a store that was gone: the columns are N/A
+    # with the row's own sentence beside them, never a 0 that reads as a fold finding nothing.
+    assert lost["fold"]["observations"] is None
+    assert "capture-lost" in lost["not_established"]["fold.observations"]
+    # A series whose evidence was lost learns nothing: no entry follows it.
+    assert report["entries"] == []
+
+
+def test_a_refused_fold_says_which_rung_it_reached(tmp_path):
+    """`stage_reached` is derived, not assumed: the refused-to-fold branch once said "read".
+
+    A fold can refuse a task whose capture DID hold -- here the recording's own origin names
+    another checkout (ADR-0008) -- and then the chain reaches the capture, not the read. The
+    verdict is one word either way; the position has to be the trace's.
+    """
+    series, calls = recorded_series(tmp_path, {
+        "calculator-1": [shell("sed -n '9,12p' source.py", BETA)],
+        "calculator-2": [shell("grep -n 'def beta' source.py", "9:def beta(value):\n")],
+    })
+    session = os.path.join(series, sorted(os.listdir(series))[0], "vibe-home", "logs",
+                           "session", "unified")
+    (sid,) = os.listdir(session)
+    meta = os.path.join(session, sid, "meta.json")
+    with open(meta, encoding="utf-8") as stream:
+        document = json.load(stream)
+    document["origin_directory"] = os.path.join(str(tmp_path), "another-checkout")
+    with open(meta, "w", encoding="utf-8") as stream:
+        json.dump(document, stream)
+    report = replay.main(["--series", series, "--calls", calls, "--out", str(tmp_path / "out")])
+    refused = report["tasks"][0]
+    assert refused["verdict"] == "refused-to-fold"
+    assert refused["capture"]["declaration_count"] == 1
+    assert refused["stage_reached"] == "capture", "the fold ran, and the capture before it held"
+    assert refused["stopped_at"] == "fold"
+    assert refused["reason"].startswith("calculator-1#attempt1: Vibe session origin")
+    assert refused["reason_source"] == "harness"
+    # The chain stopped at the fold whatever the task's evidence was; the position says how far
+    # the evidence itself got, which is the fact a maintainer reads it for.
+    assert refused["fold"]["observations"] is None
+
+
+def test_the_harness_row_carries_the_lane_s_own_record(tmp_path):
+    """#196 asks for "les observations assemblées": the record exists, and the harness dropped it.
+
+    `observation.reads` always runs the recovery lane and writes its record into the `recovery`
+    dict its caller passes; `CodeMemoryStage` passed none, so the record was produced and thrown
+    away, and the report had to print `fold.fragments` as N/A. The stage now keeps it -- summed
+    over the task's attempts, one attempt at a time -- on the row the harness writes, under the
+    same `recovered` key the plugin's own fold uses for the same record.
+
+    The trace is two shell results that each printed part of `beta`: the lane weighs two windows
+    as pieces, assembles the one declaration they cover between them, and refuses nothing.
+    """
+    series, _calls = recorded_series(tmp_path, {
+        "calculator-1": [shell("sed -n '9,10p' source.py", BETA_HEAD),
+                         shell("sed -n '11,12p' source.py", BETA_TAIL)],
+    })
+    (attempt,) = replay.attempts(series)
+    (session,) = replay.unified_sessions(attempt)
+    tree = os.path.join(attempt, "tree")
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    stage = CodeMemoryStage(CodeMemoryConfig(enabled=True, max_cards=4, max_tokens=300,
+                                             propose_every=1),
+                            replay.REPO_SLUG, str(workdir), fresh=True, agent="vibe",
+                            runner=replay.RecordedProposer(
+                                {"calculator-1": json.dumps({"extractors": [], "facts": []})}))
+    hook = stage.run_kwargs({"instance_id": "calculator-1",
+                             "repo": replay.REPO_SLUG})["code_memory_after_tool"]
+    hook.attests_attempts()
+    hook.attest_attempt(attempt_id="calculator-1#attempt1", index=1, root=tree,
+                        transcript=session)
+    for effect in replay.settled(session):
+        hook.record_capture(replay.post_tool(dict(effect, input=effect.get("input")),
+                                            os.path.basename(session)))
+    run_dir = tmp_path / "run" / "task001"
+    run_dir.mkdir(parents=True)
+    vibe_trace.to_claude(session, str(run_dir / "transcript.jsonl"))
+    srow = {}
+    stage.after_task({"instance_id": "calculator-1", "repo": replay.REPO_SLUG}, {},
+                     str(run_dir), srow)
+    assert srow["code_memory"]["recovered"] == {"observations": 1, "whole": 0, "assembled": 1,
+                                                "fragments": 2, "refused": {}}
+
+
+def test_a_rung_the_traces_cannot_decide_is_marked_not_established(tmp_path):
+    """AC2: what the trace cannot decide is N/A, never a zero -- and what it can, it states.
+
+    Two N/A's, both per task. A recording whose session names a checkout it did not run in is
+    refused by the fold, so no observation was ever built and no window was ever weighed; `None`
+    with the reason beats a 0 that reads as a fold which found nothing. And where nothing in a
+    session was a candidate for the additive lane, the row carries no recovery record at all --
+    which is not the same fact as a lane that weighed windows and found none, so the report names
+    the missing record instead of printing a zero. Nothing is N/A for the whole document any more:
+    `fold.fragments` has a producer now (the harness row), so it is a column like any other.
     """
     series, calls = recorded_series(tmp_path, {
         "calculator-1": [shell("sed -n '9,12p' source.py", BETA)],
@@ -368,14 +519,56 @@ def test_a_rung_the_traces_cannot_decide_is_marked_not_established(tmp_path):
     report = replay.main(["--series", series, "--calls", calls,
                           "--out", str(tmp_path / "out")])
     first, second = report["tasks"]
-    assert "_recovered" in report["not_established"]["fold.fragments"]
+    assert report["not_established"] == {}, "no column is N/A for the whole document"
+    # The task that folded states the lane's own count; the task that did not has no record.
+    assert first["recovery"] == {"observations": 1, "whole": 1, "assembled": 0, "fragments": 0,
+                                 "refused": {}}
+    assert first["fold"]["fragments"] == 0
+    assert second["recovery"] is None and second["fold"]["fragments"] is None
     assert second["verdict"] == "refused-to-fold"
     assert second["stopped_at"] == "fold"
     assert "does not match" in second["reason"]
     assert second["fold"]["observations"] is None
     assert "fold.observations" in second["not_established"]
-    assert any(f"N/A {second['task']} fold.observations" in line
-               for line in replay.render(report))
+    assert "no recovery record" in second["not_established"]["fold.fragments"]
+    rendered = replay.render(report)
+    assert any(f"N/A {second['task']} fold.observations" in line for line in rendered)
+    assert any(f"N/A {second['task']} fold.fragments" in line for line in rendered)
+
+
+def _refuse_the_network(monkeypatch):
+    """Make every way out of this process raise, so "no paid call" is checked and not asserted."""
+    def refuse(*args, **kwargs):
+        raise AssertionError("this path constructed a network client")
+
+    for module, name in ((socket, "socket"), (socket, "create_connection"),
+                         (http.client, "HTTPConnection"), (http.client, "HTTPSConnection"),
+                         (urllib.request, "urlopen")):
+        monkeypatch.setattr(module, name, refuse)
+
+
+def test_the_replay_cannot_reach_a_model_even_when_it_tries_to(tmp_path, monkeypatch):
+    """AC4's `paid_model_calls: 0` is a literal, so a test that only reads it can never fail.
+
+    Here the process cannot open a socket at all, and the stage the replay builds is inspected:
+    its proposer is the run's own log, and the report still says 0 calls, 2 ticks and 2 ticks
+    answered from the record. A live client smuggled into the fold, or a tick that went to a
+    provider, would either raise or leave a different runner on the stage.
+    """
+    series, calls = recorded_series(tmp_path)
+    _refuse_the_network(monkeypatch)
+    built = []
+    original = replay.CodeMemoryStage.__init__
+
+    def recording(self, *args, **kwargs):
+        original(self, *args, **kwargs)
+        built.append(self)
+
+    monkeypatch.setattr(replay.CodeMemoryStage, "__init__", recording)
+    report = replay.main(["--series", series, "--calls", calls, "--out", str(tmp_path / "out")])
+    (stage,) = built
+    assert isinstance(stage.code_memory.runner, replay.RecordedProposer)
+    assert report["proposer"] == {"ticks": 2, "answered_from_record": 2, "paid_model_calls": 0}
 
 
 def test_replaying_one_trace_twice_writes_the_same_bytes_with_no_model_call(tmp_path):
@@ -396,6 +589,23 @@ def test_replaying_one_trace_twice_writes_the_same_bytes_with_no_model_call(tmp_
     assert first["tasks"] == second["tasks"]
     assert first["proposer"] == {"ticks": 2, "answered_from_record": 2, "paid_model_calls": 0}
     assert second["proposer"]["paid_model_calls"] == 0
+
+
+def test_a_proposer_failure_is_read_by_its_exception_name_not_by_a_prefix():
+    """The product reports a failed tick as TEXT, so the report parses the name out of it.
+
+    `last_propose_failure` is `f"{type(exc).__name__}: {exc}"`: there is no structured field for
+    the exception. A prefix test (`startswith("LookupError")`) would have counted a failure whose
+    message merely began that way, and would have missed a qualified name -- the two things this
+    asserts. A row with no failure, or a message with no name, is not evidence that a reply was
+    missing, so it is not subtracted.
+    """
+    assert replay._failure_name("LookupError: no recorded proposer reply for 'calculator-1'") \
+        == "LookupError"
+    assert replay._failure_name("builtins.LookupError: gone") == "LookupError"
+    assert replay._failure_name("TimeoutError") == "TimeoutError"
+    assert replay._failure_name("LookupError-ish: not a name") == "LookupError-ish"
+    assert replay._failure_name("") == "" and replay._failure_name(None) == ""
 
 
 def test_a_tick_the_log_has_no_reply_for_fails_on_the_row_instead_of_calling_a_model(tmp_path):

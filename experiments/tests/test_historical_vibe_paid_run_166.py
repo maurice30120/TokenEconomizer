@@ -20,6 +20,8 @@ import re
 
 import pytest
 
+from tokeneconomizer.code_memory import observation
+
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _REPO = os.path.dirname(os.path.dirname(_HERE))
 _PAGE = os.path.join(_REPO, "docs", "benchmark", "swebench-historical-vibe-paid-run-166.md")
@@ -40,6 +42,11 @@ _NEIGHBOURS = (
 _ISSUES = (138, 172, 173, 189, 190)
 
 _LINK = re.compile(r"\]\(([^)\s]+)\)")
+
+# A home directory in a committed command is one operator's tree written into everybody's: the
+# command is meant to be run from wherever a reader checked the repository out (`<this checkout>`,
+# as `te_harness.window_preflight.launch_plan` spells it), and it names a person besides.
+_HOME_PATH = re.compile(r"/(?:Users|home|private)/[\w.-]+")
 
 
 @pytest.fixture(autouse=True)
@@ -87,11 +94,30 @@ def test_the_page_names_the_issues_it_attributes_the_chain_to():
         assert url in text, f"the page does not link #{number}"
 
 
-def test_the_page_cites_the_diagnostics_of_a_composed_read():
-    """The absence of a capture and the assembled window are named, not summed into a zero."""
+def test_the_page_states_the_record_of_a_composed_read_it_cites():
+    """The lane's record is named by its own keys, and its reasons are the product's.
+
+    Word presence was the whole of this test once ("capture-missing" in the text, "assembled" in
+    the text), which no page can fail: a passing mention satisfied it, and so would an invented
+    fifth key or a reason the product does not have. What the page is checked on now is the
+    record's SHAPE -- `observation._recovered` documents it as `observations`, `whole`,
+    `assembled`, `fragments` and one named reason per refusal, and the product keeps that
+    vocabulary in prose rather than as a constant, so that docstring is the source read here --
+    and the reasons the page lists must be a subset of it.
+    """
     text = _page()
-    assert "capture-missing" in text
-    assert "assembled" in text
+    for key in ("observations", "whole", "assembled", "fragments"):
+        assert f"`{key}`" in text, f"the page does not name the lane's `{key}`"
+    documented = set(re.findall(r"`([a-z][a-z-]+)`", observation._recovered.__doc__ or ""))
+    assert {"capture-missing", "cross-root", "uncovered-line"} <= documented, \
+        "the product's own docstring no longer documents the vocabulary this page cites"
+    # The sentence wraps, so it is matched on the page with its line breaks folded away.
+    listed = re.search(r"one named refusal per loss \(([^)]*)\)", re.sub(r"\s+", " ", text))
+    assert listed, "the page does not list the lane's refusal reasons"
+    reasons = set(re.findall(r"`([a-z][a-z-]+)`", listed.group(1)))
+    assert reasons, "the page lists no reason"
+    assert reasons <= documented, f"the page names reasons the product does not: {sorted(reasons - documented)}"
+    assert {"capture-missing", "text-not-in-file"} <= reasons
 
 
 def test_every_relative_link_the_page_carries_resolves():
@@ -104,3 +130,11 @@ def test_every_relative_link_the_page_carries_resolves():
         if not os.path.exists(path):
             broken.append(target)
     assert broken == []
+
+
+def test_the_reproduction_command_names_no_home_directory():
+    """The one command a reader copies may not carry somebody's home path or a username in it."""
+    assert _HOME_PATH.findall(_page()) == []
+def test_the_reproduction_command_names_no_home_directory():
+    """The one command a reader copies may not carry somebody's home path or a username in it."""
+    assert _HOME_PATH.findall(_page()) == []

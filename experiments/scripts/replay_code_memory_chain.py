@@ -70,6 +70,10 @@ COLUMNS = {
     "fold.observations": "one code observation the fold built from this task's results",
     "fold.whole": "one observation one result already covered alone (a whole read included)",
     "fold.assembled": "one observation several results of one session assembled",
+    "fold.fragments": "one window the additive lane weighed as a piece (`observation._recovered`)",
+    "recovery.observations": "one observation the additive lane added to this task's fold",
+    "recovery.assembled": "one observation the lane assembled from several windows of one version",
+    "recovery.refused": "one tool result the lane refused, counted under its named reason",
     "digest.retained": "one digest unit (one declaration) the session's budget kept",
     "digest.dropped": "one consolidated observation the session's budget dropped",
     "admission.proposals": "one candidate the recorded reply submitted to admission",
@@ -157,16 +161,33 @@ def chain(series, replies, workdir, alias=None, propose_every=1):
     for order, attempt in enumerate(sorted(_attempts(series), key=slot_of), 1):
         tasks.append(_task(stage, runner, attempt, order, workdir, alias, entries))
     followed = _followed(entries)
+    # A tick the log cannot answer is not an answered tick. Which ones those are is on the row
+    # (`proposer_failure`, the product's own last_propose_failure), and the product records it as
+    # TEXT -- `f"{type(exc).__name__}: {exc}"` -- so the exception's name is parsed out of it.
+    unanswered = sum(1 for task in tasks
+                     if _failure_name(task.get("admission", {}).get("proposer_failure"))
+                     == "LookupError")
     return {"tasks": judged(tasks, followed, propose_every), "entries": followed,
             "proposer": {"ticks": len(runner.prompts),
-                         "answered_from_record": len(runner.prompts) - sum(
-                             1 for task in tasks
-                             if str(task.get("admission", {}).get("proposer_failure", ""))
-                             .startswith("LookupError")),
+                         "answered_from_record": len(runner.prompts) - unanswered,
                          # There is no path from this module to a model: the only runner the
                          # stage is given is the recorded log, and a tick it cannot answer
                          # raises inside the product's own call (`proposer_failure`).
                          "paid_model_calls": 0}}
+
+
+def _failure_name(text):
+    """The exception NAME a proposer failure records, out of the text the product writes.
+
+    `microskills.distiller` records a failed tick as `f"{type(exc).__name__}: {exc}"`
+    (`last_propose_failure`, surfaced on the row as `proposer_failure`). There is no structured
+    field for the exception -- the product reports it as text -- so the name is read from the
+    text: everything before the first colon, unqualified if it is dotted. Anything else (an empty
+    row, a message with no name) yields "" and is counted as answered, because a failure this
+    cannot recognise is not evidence that a reply was missing.
+    """
+    head = str(text or "").split(":", 1)[0].strip()
+    return head.rsplit(".", 1)[-1] if head else ""
 
 
 def _attempts(series):
@@ -282,7 +303,9 @@ def _fold(stage, runner, line, session, attempt_id, workdir, entries):
         # is stated as None -- the fold was never reached, so no observation was built, dropped or
         # retained, and a 0 would read as a fold that found nothing.
         line["fold"] = {"unit": "observations", "error": str(exc), "observations": None,
-                        "whole": None, "assembled": None, "assembled_declarations": None}
+                        "whole": None, "assembled": None, "fragments": None,
+                        "assembled_declarations": None}
+        line["recovery"] = None
         line["digest"] = {"unit": "digest units", "retained": None, "dropped": None,
                           "citable": None}
         line["admission"] = {"unit": "proposals", "refused_to_fold": str(exc), "admitted": None,
@@ -293,6 +316,13 @@ def _fold(stage, runner, line, session, attempt_id, workdir, entries):
     admitted = [fid for fid, rev in after.items() if fid not in before or rev > before[fid]]
     row = srow.get("code_memory") or stage.row()
     line.update(_digest_line(stage, probe, attempt_id))
+    # The additive lane's own record, as the harness row now carries it (#196): how many
+    # observations it added, how many one window covered alone and how many several covered
+    # between them, how many windows it weighed as pieces, and what it refused by name. The
+    # digest's `assembled` above is a second record of the same assembly, taken from the units
+    # the session's budget read; the two are printed apart so neither is read as the other.
+    line["recovery"] = _lane_record(row.get("recovered"))
+    line["fold"]["fragments"] = line["recovery"]["fragments"] if line["recovery"] else None
     ledger = row["ledger"]["per_task"]
     line["admission"] = {"unit": "proposals", "proposals": ledger["proposals"],
                          "admitted": ledger["admitted"],
@@ -343,6 +373,22 @@ def _digest_line(stage, probe, attempt_id):
             "digest": {"unit": "digest units", "retained": len(kept),
                        "dropped": (len(built) - len(kept)) if probe.consolidated else None,
                        "citable": sum(1 for unit in kept if citable(unit))}}
+
+
+def _lane_record(record):
+    """The additive lane's record as the row carries it, or None when it carries none.
+
+    The five keys are the product's own, summed over the task's attempts by the stage, and nothing
+    here recomputes them: `observation._recovered` weighs the windows and names each refusal, and
+    the row is where the harness keeps its answer. A row without the key is not a lane that found
+    nothing -- `_recovered` returns no record at all when no settled result was a candidate for it
+    -- so the report says which, instead of printing a 0 (`None`, and the reason beside it).
+    """
+    if not isinstance(record, dict) or not record:
+        return None
+    return {"observations": record.get("observations"), "whole": record.get("whole"),
+            "assembled": record.get("assembled"), "fragments": record.get("fragments"),
+            "refused": dict(sorted((record.get("refused") or {}).items()))}
 
 
 def _reads_of(unit):
@@ -425,6 +471,29 @@ def judged(tasks, entries, propose_every):
     return tasks
 
 
+def _reached(line):
+    """The last rung that produced anything, and the one after it: the chain's position, once.
+
+    The rungs are visited in ONE order (`STAGES`), so walking it lives here and nowhere else:
+    `_verdict` asks for the position and `_why` asks for the rung that follows it, and neither
+    re-states the walk a second time. The rung after the last one is None -- the chain completed.
+    """
+    produced = {"read": line["read"].get("results"),
+                "capture": line["capture"].get("declaration_count"),
+                "fold": line["fold"].get("observations"),
+                "digest": line["digest"].get("retained"),
+                "admission": line["admission"].get("admitted"),
+                "delivery": line["delivery"].get("cards")}
+    reached = None
+    for rung in STAGES:
+        if produced.get(rung):
+            reached = rung
+    if reached is None:
+        return None, STAGES[0]
+    following = STAGES[STAGES.index(reached) + 1:]
+    return reached, (following[0] if following else None)
+
+
 def _verdict(line, delivered_here, propose_every):
     """This task's two answers: the case its own evidence fell into, and where its chain ended.
 
@@ -435,28 +504,29 @@ def _verdict(line, delivered_here, propose_every):
     `verdict` is the end state in one word, `stopped_at` the rung that produced nothing (None
     when the chain completed, or continued into a later task), and `reason` why it produced
     nothing -- only ever something the traces establish.
+
+    `reason_source` names WHOSE string `reason` is, because the column carries three kinds and a
+    reader must not read one as another: `product` (a refusal `capture`/`observation`/`admission`
+    recorded, or the row's own `proposer_failure`), `harness` (the benchmark stage's own sentence
+    on the row: `skipped`, `invalid`, or why the fold refused the task), and `report` (a sentence
+    THIS script writes, out of the columns). Without it "one of the product's own strings" would
+    be a claim the column does not keep.
     """
     read, captured = line["read"], line["capture"]
     fold, digest = line["fold"], line["digest"]
     admission, delivery = line["admission"], line["delivery"]
-    reached = None
-    for rung, produced in (("read", read.get("results")),
-                           ("capture", captured.get("declaration_count")),
-                           ("fold", fold.get("observations")),
-                           ("digest", digest.get("retained")),
-                           ("admission", admission.get("admitted")),
-                           ("delivery", delivery.get("cards"))):
-        if produced:
-            reached = rung
-    stopped = None
+    reached, following = _reached(line)
+    if fold.get("error"):
+        # The fold ran and refused: the position is DERIVED like every other one, because a task
+        # whose capture held reached further than one whose session recorded nothing at all.
+        return {"case": None, "verdict": "refused-to-fold", "stage_reached": reached,
+                "stopped_at": "fold", "reason": fold["error"], "reason_source": "harness"}
+    stopped, reason, source = None, None, None
     if reached == "delivery" or (reached == "admission" and delivered_here):
         reason = None
     else:
-        stopped = STAGES[STAGES.index(reached) + 1] if reached else STAGES[0]
-        reason = _why(line, reached, propose_every)
-    if fold.get("error"):
-        return {"case": None, "verdict": "refused-to-fold", "stage_reached": "read",
-                "stopped_at": "fold", "reason": fold["error"]}
+        stopped = following
+        reason, source = _why(line, following, propose_every)
     case = _case(line)
     if reached == "delivery":
         verdict = "delivered"
@@ -471,7 +541,7 @@ def _verdict(line, delivered_here, propose_every):
     else:
         verdict = "admission-refused"
     return {"case": case, "verdict": verdict, "stage_reached": reached,
-            "stopped_at": stopped, "reason": reason}
+            "stopped_at": stopped, "reason": reason, "reason_source": source}
 
 
 def _case(line):
@@ -484,6 +554,11 @@ def _case(line):
     """
     read, captured = line["read"], line["capture"]
     fold, digest = line["fold"], line["digest"]
+    if _lost(line["admission"]):
+        # The captures were read and then the store went missing before the fold: the evidence
+        # existed and was lost, which is this case's own second name -- not a fold that found
+        # nothing in evidence it had.
+        return "capture-absent-or-lost"
     if not captured.get("declaration_count"):
         if captured.get("refused"):
             return "capture-refused"
@@ -497,17 +572,28 @@ def _case(line):
     return None
 
 
-def _why(line, reached, propose_every):
-    """Why the rung after `reached` produced nothing -- only what the traces establish."""
+def _why(line, following, propose_every):
+    """Why the rung `following` produced nothing, and whose string says so.
+
+    Returns `(reason, source)`, the source being `_verdict`'s `reason_source`: the product's own
+    refusal, the benchmark stage's own sentence on the row, or a sentence this report writes out
+    of the columns. A reader has to be able to tell those three apart -- a product refusal is a
+    fact about the mechanism, a report sentence is a reading of the counters.
+    """
     read, captured = line["read"], line["capture"]
     fold, digest = line["fold"], line["digest"]
     admission = line["admission"]
-    following = STAGES[STAGES.index(reached) + 1] if reached else STAGES[0]
     if following == "read":
-        return "the session recorded no settled tool result at all"
+        return "the session recorded no settled tool result at all", "report"
+    lost = _lost(admission)
+    if lost:
+        # Ahead of every per-rung sentence: the row states WHY no rung after the capture produced
+        # anything, and a capture that was never taken and one that was taken and lost are
+        # different failures -- only the first is about the hook.
+        return lost, "harness"
     if following == "capture":
         if captured.get("refused"):
-            return _named(captured["refused"])
+            return _named(captured["refused"]), "product"
         if read.get("presented"):
             reason = (f"{read['presented']} result(s) presented text and the capture store "
                       "answered for none of them: no capture and no named refusal")
@@ -515,38 +601,54 @@ def _why(line, reached, propose_every):
                 reason += (f"; {read['reader']} of them name their file, so the host's own read "
                             "reader answers for it -- and a window is evidence only through a "
                             "capture taken when the read returned")
-            return reason
-        return "the session recorded no settled result that presented text"
+            return reason, "report"
+        return "the session recorded no settled result that presented text", "report"
     if following == "fold":
         return (f"{captured.get('declaration_count')} declaration(s) captured and the fold "
-                "built no observation from them")
+                "built no observation from them"), "report"
     if following == "digest":
         return (f"{digest.get('dropped')} of {fold.get('observations')} consolidated "
-                "observation(s) did not fit this session's budget")
+                "observation(s) did not fit this session's budget"), "report"
     if following == "admission":
         if admission.get("ticked") is False:
             return (f"the fold made no proposer call: this task did not reach the cadence it "
-                    f"replayed at ({propose_every})")
-        for key in ("proposer_failure", "skipped", "invalid"):
+                    f"replayed at ({propose_every})"), "report"
+        if admission.get("proposer_failure"):
+            return admission["proposer_failure"], "product"
+        for key in ("skipped", "invalid"):
             if admission.get(key):
-                return admission[key]
+                return admission[key], "harness"
         if not digest.get("citable"):
             return ("the digest retained observations and no declaration any of them crossed "
-                    "could be proved, so the proposer was shown none")
-        reason = (_named(admission.get("refusals") or {})
-                  or "the recorded reply proposed nothing that was admitted")
+                    "could be proved, so the proposer was shown none"), "report"
+        named = _named(admission.get("refusals") or {})
+        if named:
+            return named, "product"
+        reason = "the recorded reply proposed nothing that was admitted"
         if digest.get("dropped"):
             # A drop this task also suffered would otherwise be missing from the one sentence a
             # maintainer reads: admission refused, AND part of the evidence never reached it.
             reason += (f"; {digest['dropped']} of {fold.get('observations')} consolidated "
                        "observation(s) never reached it, the session's budget dropped them")
-        return reason
-    return "no later task of this series named it"
+        return reason, "report"
+    return "no later task of this series named it", "report"
 
 
 def _named(reasons):
     """The named reasons one rung refused with, as one string: the reason itself when it is one."""
     return ", ".join(sorted(reasons))
+
+
+def _lost(admission):
+    """The row's own sentence when the wiring LOST the capture store before the fold, else "".
+
+    `CodeMemoryStage.attest_attempt` creates the capture directory before the agent runs, so a
+    store that is gone at fold time was lost -- deleted, redirected, unmounted -- rather than
+    never written. The stage says which attempt's and where, on the row (`skipped`), and that
+    sentence is the only place those two cases can be told apart: `_recovered` never sees either.
+    """
+    skipped = str(admission.get("skipped") or "")
+    return skipped if skipped.startswith("capture-lost") else ""
 
 
 def _not_established(line):
@@ -557,10 +659,19 @@ def _not_established(line):
     """
     out = {}
     if line["fold"].get("observations") is None:
-        out["fold.observations"] = ("the fold never reached a session of this task, so no "
-                                    "observation was built or dropped")
+        skipped = str(line["admission"].get("skipped") or "")
+        out["fold.observations"] = (
+            f"no observation was built or dropped, and the row says why: {skipped}" if skipped
+            else "the fold never reached a session of this task, so no observation was built "
+                 "or dropped")
     if line["digest"].get("dropped") is None:
         out["digest.dropped"] = out.get("fold.observations", "no session was measured")
+    if line["fold"].get("fragments") is None:
+        out["fold.fragments"] = (
+            "this task's row carries no recovery record: no settled result of its session was a "
+            "candidate for the additive lane -- the host's own reader answered for it, or it "
+            "presented no text -- or the lane raised, which the product reports by yielding no "
+            "record at all rather than an empty one")
     return out
 
 
@@ -620,7 +731,7 @@ def render(report):
              "unit of each column:"]
     lines += [f"  {name:<22} {unit}" for name, unit in sorted(report["columns"].items())]
     head = ["task", "case", "verdict", "reached", "stopped", "read", "capt", "decl", "obs",
-            "asm", "kept", "drop", "prop", "adm", "cards", "reason"]
+            "asm", "frag", "kept", "drop", "prop", "adm", "cards", "reason"]
     rows = []
     for line in report["tasks"]:
         rows.append([line["task"], line.get("case") or "-", line["verdict"],
@@ -630,6 +741,7 @@ def render(report):
                      _figure(line["capture"].get("declaration_count")),
                      _figure(line["fold"].get("observations")),
                      _figure(line["fold"].get("assembled")),
+                     _figure(line["fold"].get("fragments")),
                      _figure(line["digest"].get("retained")),
                      _figure(line["digest"].get("dropped")),
                      _figure(line["admission"].get("proposals")),
@@ -647,6 +759,14 @@ def render(report):
     for line in report["tasks"]:
         for column, why in sorted((line.get("not_established") or {}).items()):
             lines.append(f"N/A {line['task']} {column}: {why}")
+    for line in report["tasks"]:
+        # The lane's refusals, by the name the product gave them: what the fold never got to see
+        # of a task's own code, which no count of observations can state on its own.
+        refused = (line.get("recovery") or {}).get("refused") or {}
+        if refused:
+            lines.append(f"lane {line['task']}: what the additive lane refused, by name: "
+                         + ", ".join(f"{reason} x{count}"
+                                     for reason, count in sorted(refused.items())))
     lines.append("followed entries:")
     for entry in report["entries"]:
         where = ", ".join(f"{one['task']} on a {one['tool']} call"
@@ -668,14 +788,10 @@ def _figure(value):
 
 
 # The columns no trace can decide, because the fact lives somewhere the harness's row does not
-# carry. Stated once, for the whole document, rather than recomputed a second way.
-NOT_ESTABLISHED = {
-    "fold.fragments": (
-        "how many windows were weighed as pieces is recorded by `observation._recovered` in its "
-        "recovery record, which the harness's fold never asks for: the assembled count is the "
-        "digest's own record of the same assembly, and the number of pieces weighed is N/A here "
-        "rather than recomputed a second way"),
-}
+# carry. Empty since #196's fix: `fold.fragments` was the one figure with no producer, and the
+# stage now keeps the lane's record on its row. It stays a mapping so that a column which turns
+# out to have no record has somewhere honest to go, rather than a 0 standing in for it.
+NOT_ESTABLISHED = {}
 
 # What this replay cannot establish, stated once and printed with every report.
 LIMITS = (
