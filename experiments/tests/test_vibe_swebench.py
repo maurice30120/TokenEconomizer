@@ -626,3 +626,138 @@ def test_the_between_task_calls_get_a_cli_this_host_can_run(runner, monkeypatch,
     with pytest.raises(RuntimeError) as refused:
         runner.optimizer_call("propose")
     assert lane.HOST_BIN_ENV in str(refused.value)
+
+
+# ---- the scripted provider (#159): a fake provider, a real CLI, no spend -----------------
+#
+# The lane's own two endpoints: the TASK CONTAINER reads the provider by its network alias,
+# the HOST mechanisms read it through the published port. They are different strings over the
+# same provider, so they are two explicit variables rather than one value used twice -- and a
+# lane that could not tell them apart would send the host CLI to a name it cannot resolve.
+
+def test_the_container_endpoint_is_not_the_host_endpoint(tmp_path):
+    """One provider, two names: `provider:<port>` in the container, loopback on the host."""
+    home = tmp_path / "home"
+    vibe.write_config(home, MODEL, base_url="http://provider:8000/v1")
+    text = (home / "config.toml").read_text(encoding="utf-8")
+    assert 'api_base = "http://provider:8000/v1"' in text
+
+
+def test_the_endpoint_defaults_to_the_host_one(monkeypatch, tmp_path):
+    """Unset, the config is the pinned Mistral endpoint -- the pilot seam is opt-in."""
+    monkeypatch.delenv("TE_VIBE_API_BASE", raising=False)
+    home = tmp_path / "home"
+    vibe.write_config(home, MODEL)
+    assert f'api_base = "{vibe.ENDPOINT}"' in (home / "config.toml").read_text(encoding="utf-8")
+
+
+def test_a_scripted_provider_names_everything_it_needs_and_pulls_nothing(monkeypatch):
+    """Refusals by name: a lane that guessed would silently reach Mistral or pull an image."""
+    for name in (lane.PROVIDER_SCRIPT_ENV, lane.PROVIDER_IMAGE_ENV, lane.PROVIDER_EVIDENCE_ENV,
+                 lane.CONTAINER_BASE_ENV, lane.PROVIDER_NETWORK_ENV):
+        monkeypatch.delenv(name, raising=False)
+    assert lane.scripted_provider_requested() is False
+    monkeypatch.setenv(lane.PROVIDER_SCRIPT_ENV, "/nope/probe.py")
+    assert lane.scripted_provider_requested() is True
+    with pytest.raises(lane.VibeSwebenchRefusal) as raised:
+        lane.ScriptedProvider.from_environment()
+    assert raised.value.code == "no-provider-script"
+
+
+def test_a_scripted_provider_is_created_on_the_runs_own_network(monkeypatch, tmp_path):
+    """`docker network create` then `docker run` with the alias and the published port.
+
+    The alias is what the container's `api_base` names; the published port is what the HOST
+    mechanisms call. Both are stated, and no `pull` is ever requested.
+    """
+    script = tmp_path / "probe.py"
+    script.write_text("def respond(request):\n    return None, 'stop'\n", encoding="utf-8")
+    monkeypatch.setenv(lane.PROVIDER_SCRIPT_ENV, str(script))
+    monkeypatch.setenv(lane.PROVIDER_IMAGE_ENV, "te-provider:test")
+    monkeypatch.setenv(lane.PROVIDER_EVIDENCE_ENV, str(tmp_path / "evidence"))
+    monkeypatch.setenv(lane.CONTAINER_BASE_ENV, "http://provider:8123/v1")
+    monkeypatch.setenv(lane.PROVIDER_NETWORK_ENV, "t159-probe-net")
+    monkeypatch.setenv(lane.PROVIDER_PORT_ENV, "8123")
+    # The host half of the same provider: the mechanisms' proposer runs HERE.
+    monkeypatch.setenv("TE_VIBE_API_BASE", "http://127.0.0.1:8123/v1")
+    calls = []
+    monkeypatch.setattr(lane.base, "_run",
+                        lambda cmd, **kw: calls.append(cmd) or types.SimpleNamespace(
+                            returncode=0, stdout="", stderr=""))
+    provider = lane.ScriptedProvider.from_environment()
+    monkeypatch.setattr(lane, "wait_ready",
+                        lambda path, **kw: (os.makedirs(os.path.dirname(path), exist_ok=True),
+                                            open(path, "w").write("{}"), True)[-1])
+    provider.start()
+    created = calls[0]
+    assert created[:3] == ["docker", "network", "create"]
+    run = calls[1]
+    assert run[1] == "run" and "--network" in run and "t159-probe-net" in run
+    assert run[run.index("--network-alias") + 1] == lane.PROVIDER_ALIAS
+    assert "127.0.0.1:8123:8123" in run
+    assert "pull" not in " ".join(run)
+    assert provider.container_base == "http://provider:8123/v1"
+    assert provider.host_base == "http://127.0.0.1:8123/v1"
+
+
+def test_a_host_endpoint_pointing_elsewhere_is_refused(monkeypatch, tmp_path):
+    """A scripted provider with `TE_VIBE_API_BASE` unset would fold through a REAL endpoint."""
+    script = tmp_path / "probe.py"
+    script.write_text("def respond(request):\n    return None, 'stop'\n", encoding="utf-8")
+    monkeypatch.setenv(lane.PROVIDER_SCRIPT_ENV, str(script))
+    monkeypatch.setenv(lane.PROVIDER_IMAGE_ENV, "te-provider:test")
+    monkeypatch.setenv(lane.PROVIDER_EVIDENCE_ENV, str(tmp_path / "evidence"))
+    monkeypatch.setenv(lane.CONTAINER_BASE_ENV, "http://provider:8000/v1")
+    monkeypatch.delenv("TE_VIBE_API_BASE", raising=False)
+    with pytest.raises(lane.VibeSwebenchRefusal) as raised:
+        lane.ScriptedProvider.from_environment()
+    assert raised.value.code == "api-base-mismatch"
+
+
+def test_a_new_provider_does_not_wipe_the_requests_its_predecessors_answered(monkeypatch,
+                                                                            tmp_path):
+    """A window runs one provider per cycle: the requests together are the delivery trail."""
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    (evidence / lane.PROVIDER_REQUESTS).write_text('{"messages": []}\n', encoding="utf-8")
+    (evidence / lane.PROVIDER_READY).write_text("{}", encoding="utf-8")
+    calls = []
+    monkeypatch.setattr(lane.base, "_run",
+                        lambda cmd, **kw: calls.append(cmd) or types.SimpleNamespace(
+                            returncode=0, stdout="", stderr=""))
+    monkeypatch.setattr(lane, "wait_ready", lambda path, **kw: True)
+    provider = lane.ScriptedProvider(script=__file__, image="te-provider:test",
+                                     evidence=str(evidence),
+                                     container_base="http://provider:8000/v1",
+                                     network="t159-probe-net", port=8000, name="t159-provider")
+    provider.start()
+    assert (evidence / lane.PROVIDER_REQUESTS).read_text(encoding="utf-8") != ""
+    # The stale liveness file is removed; the server writes its own once the port is bound.
+    assert not (evidence / lane.PROVIDER_READY).exists()
+    assert "--name" in calls[1] and "t159-provider" in calls[1]
+
+
+def test_the_endpoint_the_row_records_is_the_one_the_container_read(installed, monkeypatch,
+                                                                    tmp_path):
+    """`run_config.json`'s `routing.base_url` is what the CLI resolved, not the host's answer.
+
+    Measured on the first window (#159): with a scripted provider the container reads
+    `http://provider:<port>/v1` while the host processes read loopback, and the lane recorded
+    the HOST value -- an endpoint the container never resolved, on the very file a reader
+    consults to know where a row was routed.
+    """
+    script = tmp_path / "probe.py"
+    script.write_text("def respond(request):\n    return None, 'stop'\n", encoding="utf-8")
+    monkeypatch.setenv(lane.PROVIDER_SCRIPT_ENV, str(script))
+    monkeypatch.setenv(lane.PROVIDER_IMAGE_ENV, "te-provider:test")
+    monkeypatch.setenv(lane.PROVIDER_EVIDENCE_ENV, str(tmp_path / "evidence"))
+    monkeypatch.setenv(lane.CONTAINER_BASE_ENV, "http://provider:8000/v1")
+    monkeypatch.setenv("TE_VIBE_API_BASE", "http://127.0.0.1:8000/v1")
+    runner = lane.make_runner(agent="vibe", model=MODEL)
+    assert runner.routing_base == "http://provider:8000/v1"
+
+
+def test_without_a_scripted_provider_the_endpoint_stays_the_hosts(installed, monkeypatch):
+    monkeypatch.setenv("TE_VIBE_API_BASE", "http://127.0.0.1:8123/v1")
+    monkeypatch.delenv(lane.PROVIDER_SCRIPT_ENV, raising=False)
+    assert lane.make_runner(agent="vibe", model=MODEL).routing_base == "http://127.0.0.1:8123/v1"

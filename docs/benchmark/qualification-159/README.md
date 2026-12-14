@@ -1,336 +1,306 @@
 # Qualification technique des quatre bras (#159)
 
-Statut : **machinerie livrée, exécution du corpus refusée — preuve insuffisante, 0 cellule exécutée.**
+Statut : **fenêtre courte exécutée — quatre bras, un dépôt, seed 0, dix tâches consécutives,
+quarante conversations, une par tâche, sans retry. Zéro cellule qualifiée : le grading n'est
+pas mesuré sur cet hôte.**
 
-Cette page publie ce que la machinerie des quatre bras mesure réellement, et ce qu'elle ne peut pas
-mesurer ici. Elle suit la règle de `docs/benchmark/digest-variants-130/README.md:394` : un chiffre
-sans producteur est publié **non mesuré**, avec son motif, jamais comme un zéro. Depuis le
-11 décembre 2026 la règle vaut aussi pour l'absence d'arbre : `measured` n'est vrai que si le
-chiffre a été **calculé sur un artefact existant**. Le préflight ci-dessous n'a produit aucune
-cellule ; le rapport est donc bâti sur un `--results-root` qui **n'existe pas**, et tout ce qui en
-dériverait — lignes, cellules marquées, agrégat — y est un trou nommé, pas un zéro.
+Le 11 décembre 2026 cette page publiait un refus de périmètre : 1 image présente sur 277,
+0 cellule exécutée. L'hôte a changé. Les **dix premières tâches Django de l'ordre TE gelé**
+ont leurs images officielles, la CLI Vibe 3.2.1 s'exécute dans ces images, et un fournisseur
+factice répond en conteneur sur le réseau du run. La fenêtre a donc tourné — et ce qu'elle a
+mesuré, comme ce qu'elle n'a pas pu mesurer, est publié ci-dessous.
 
-Documents machine : [`qualification-run.json`](qualification-run.json) (plan, préflight, grading et
-verdict) et [`report.json`](report.json) (rapport, mesuré / non mesuré), tous deux générés, sans
-horodatage et reproductibles (§8).
+La règle de `docs/benchmark/digest-variants-130/README.md:394` s'applique sans exception : un
+chiffre sans producteur est publié **non mesuré**, avec le producteur qui lui manque, jamais
+comme un zéro. Un chiffre **mesuré** est calculé sur un artefact qui existe, et le chemin de
+cet artefact est nommé.
 
-## 1. Ce qui a été exécuté, et ce qui ne l'a pas été
+Documents machine : [`qualification-run.json`](qualification-run.json) (plan, préflight,
+conversations, refus, cycles, livraison, grading, et les deux verdicts de campagne et technique) et
+[`report.json`](report.json) (mesuré / non mesuré, et le **second verdict** — la parité avec le
+plugin natif, §8), tous deux générés, sans horodatage et
+reproductibles (§9). Aucune figure n'y est écrite à la main.
 
-**Exécuté pour de vrai dans cette session :**
+**Les noms que ces documents portent sont ceux de leur run.** Le run a tourné le 14 décembre 2026 sur
+`039109a`, avant que #189 ne renomme Knowledge en **Code Memory** sans alias. Ses bras s'appellent
+donc `knowledge-only` et `knowledge-microskills`, et ses lignes portent
+`knowledge_injected_chars` — les noms d'aujourd'hui sont `code-memory-only`,
+`code-memory-microskills` et `code_memory_injected_chars` (`CLAUDE.md`). Les deux fichiers sont des
+enregistrements, pas des vues d'arbre : ils ne sont pas réécrits, et un lecteur qui cherche un bras
+dans le dépôt fait la correspondance lui-même — rien dans le produit ne la fait pour lui.
 
-| Geste | Résultat mesuré |
+## 1. Ce que l'hôte sait faire — établi dans cet ordre, avant d'exécuter
+
+| Capacité | Verdict | La mesure |
+| --- | --- | --- |
+| **(a)** Construction de l'image native (`docker_native/image.py`) | **impossible** | La base épinglée (by digest) `python:3.12-slim@sha256:5b5fe805…` est **absente** : `docker image inspect` → `No such image`. Aucune image `python:*` locale. Le build fait `pip install --no-cache-dir "mistral-vibe==3.2.1"`, qui exige le registre. 13 images locales au total, un tirage nouveau est bloqué. |
+| **(b)** Le chemin de grading officiel (`swebench.py::_grade`) | **impossible** | `docker image inspect te136-grader:3.0.0` → `No such image` (elle existait le 11 décembre, elle n'est plus là) ; `import swebench` dans le venv → `ModuleNotFoundError` ; `TE_SWEBENCH_REPO` non défini. |
+| **(b′)** Le profil dérivé ADR-0007 | **ne remplace pas (b)** | La table dérivée existe (277 lignes, lue sur cet hôte). Elle corrige les **deux listes scorées d'une seule instance** et l'`eval.sh` qu'elle produit est *identique octet pour octet* à l'original : le scoring passe toujours par `swebench==3.0.0`'s `make_test_spec` + `get_eval_report`. Sans le paquet, le profil dérivé ne produit aucun verdict. C'est la découverte de cette session, et elle contredit la page du 11 décembre. |
+| **(c)** Les quatre bras du harnais historique (#154) | **exécutables** | L'arbre Linux `/Users/damien/vibe-linux` (interpréteur ELF x86-64, `mistral_vibe-3.2.1.dist-info`) **s'exécute dans l'image officielle** : `docker exec … vibe --version` → `vibe 3.2.1`. Les 10 images des tâches sont présentes, le préflight le confirme (`present: 10`, `required: 10`, `missing: 0`). |
+
+Deux propriétés de l'hôte ont décidé la forme du run, toutes deux mesurées :
+
+- **le pont par défaut n'a aucune route** : depuis un conteneur, `host.docker.internal`
+  résout (`192.168.65.254`) puis `Network is unreachable`. Le fournisseur ne peut donc pas
+  être un processus hôte ; il est un **conteneur**, sur le réseau du run, joint par son alias
+  `provider` depuis la tâche et par `127.0.0.1:<port>` publié depuis les mécanismes hôte ;
+- **conteneur à conteneur fonctionne** sur un réseau utilisateur créé pour le run
+  (`HTTP 200` mesuré dans les deux sens), et c'est la seule voie.
+
+## 2. Ce qui a été exécuté
+
+Fenêtre : `django/django`, **les dix premières tâches de l'ordre TE gelé**, seed 0, quatre
+bras, **deux cycles consécutifs de 5 + 5**. Une conversation par tâche, sans seconde tentative.
+
+| Geste | Résultat mesuré | Artefact |
+| --- | --- | --- |
+| Cellules planifiées | **4** (4 bras × 1 dépôt × 1 seed) | `qualification-run.json → totals.cells` |
+| Cellules-tâches du scope | **40** (10 tâches × 4 bras × 1 seed) | `totals.task_cells` |
+| Images de tâche requises / présentes / absentes | **10 / 10 / 0** | `preflight` (`docker image inspect`, jamais un tirage) |
+| Conversations tenues | **40**, soit **10 par cellule**, `missing: []` | `cells[].conversations.observed` |
+| Tâches à plus d'une conversation | **0** (aucun `second-attempt`) | `cells[].conversations.per_task` |
+| Cellules exécutées (verdict du runner) | **0** | `totals.cells_executed` |
+| Tâches gradées | **0** sur 40 lues | `grading` |
+| Requêtes auxquelles le fournisseur a répondu | **126** = 40 × 3 (conversations) + 6 (ticks) | `provider/requests.jsonl` du run |
+
+Une conversation = **3 tours et 3 requêtes** au fournisseur (`requests.jsonl` par run) : un
+`file_system.bash` réel qui écrit un marqueur dans `/testbed`, une lecture réelle d'un fichier
+du checkout de la tâche, puis l'arrêt. Le diff qui en sort est réel et petit :
+
+```diff
+diff --git a/TE_VIBE_PROBE.md b/TE_VIBE_PROBE.md
+new file mode 100644
++TokenEconomizer historical Vibe SWE-Bench probe: this run attempted no fix.
+```
+
+**Traces natives conservées par tâche** (sous `results/<bras>--development/django_s0/<run>/`) :
+`transcript.jsonl`, `vibe-trace.jsonl`, `vibe-exports.jsonl`, `vibe-export/` (le journal de
+session que la CLI écrit elle-même), `run_config.json`, `model_patch.diff`, `eval.log`,
+`row.json`. Ce sont des sorties de run : elles restent hors de git (`.gitignore`), et les
+chemins ci-dessus sont ceux de cet hôte.
+
+## 3. Le grading : non mesuré — et c'est la limite de comparabilité
+
+Les 40 tâches portent `eval_report: {"grading_unavailable": …}` et `resolved: false`, avec
+`grading.tasks_read: 40`, `graded: 0`, `ungraded: 40`, `graded_by_official_grader: 0`.
+
+> **Aucun chiffre de cette page n'est comparable à un score SWE-bench publié.** `resolved`
+> vaut 0 ici parce que **rien n'a été gradé**, pas parce que quarante tâches ont échoué. Un
+> run gradé par le profil dérivé ne serait comparable qu'à un autre run gradé par ce même
+> profil, et aucun des deux ne l'est avec une figure officielle (ADR-0007).
+
+Producteur manquant, nommé : `swebench==3.0.0` (`swebench.harness.test_spec.test_spec` et
+`swebench.harness.grading.get_eval_report`), atteint soit par un checkout désigné par
+`TE_SWEBENCH_REPO`, soit par l'image `te136-grader:3.0.0` ; dans les deux cas il faut le
+registre, qui est fermé ici. Le harnais enregistre ce refus **sur la ligne** (`_grade` →
+`grading_unavailable`, un des `UNGRADED_MARKERS`) au lieu de mourir avant la première cellule :
+c'est ce qui permet à la fenêtre de publier ses conversations.
+
+Ce que la fenêtre **n'a pas** fait, et ne prétend pas : elle n'a pas exécuté `eval.sh`, elle
+n'a pas de `patch_successfully_applied`, elle n'a pas de `FAIL_TO_PASS` vérifié. Une tâche
+non gradée est non résolue, et elle reste dans le dénominateur.
+
+## 4. Cycles du proposeur, et la livraison qui n'a pas eu lieu
+
+Cadence inchangée : `PROPOSE_EVERY = 5` (`te_bench/mechanism_arms.py`), un tick après cinq
+conversations finies. Mesuré sur les lignes, bras par bras :
+
+| Bras | Conversations | Ticks du proposeur | Tokens du proposeur | Cartes livrées |
+| --- | --- | --- | --- | --- |
+| `baseline` | 10 | **0** (bras sans proposeur) | 0 | 0 |
+| `inject-only` | 10 | **2** | 18.0 + 18.0 | 0 |
+| `knowledge-only` | 10 | **2** | 18.0 + 18.0 | 0 |
+| `knowledge-microskills` | 10 | **2** | 18.0 + 18.0 | 0 |
+
+Les ticks tombent sur les 5ᵉ et 10ᵉ conversations de chaque bras apprenant : `optimizer_tokens`
+passe de 0 à 18.0 exactement là. C'est la mesure que la page #166 lisait comme un échec
+(`last_propose` avancé, `opt_tokens` à 0) ; ici l'appel **a eu lieu** et a été payé dans la
+comptabilité du run.
+
+**La livraison ultérieure n'a pas eu lieu, et ce n'est pas un zéro silencieux.** Le module
+scripté répond à un tick avec une liste de candidats **vide** — proposer une carte serait
+fournir une preuve que ce module ne peut pas fonder. Rien n'est donc admis, donc rien n'est
+livrable : `cells[].delivery` vaut `{"later_tasks": 5, "later_delivered": 0}` sur les quatre
+cellules, et `later-delivery` est l'un des motifs du verdict technique (§7).
+
+Producteur manquant pour « une livraison ultérieure » : un module scripté qui fonde une carte
+de Code Memory sur la lecture que le relais a réellement observée (la forme de
+`tests/drivers/webbench_vibe_local.py`'s `script`). Ce module n'a pas été écrit pour
+cette voie, donc **la voie de livraison n'est pas exercée** : c'est un trou nommé, pas une
+livraison à zéro.
+
+**Un fournisseur scripté ne mesure ni la résolution d'un modèle ni un coût fournisseur**
+(#136). Les tokens ci-dessus sont l'arithmétique du module factice (10 + 2 par requête), pas
+l'usage d'un modèle : aucun appel payant, aucune clé réelle, et `run_config.json` porte
+`scripted -- no model was called and no vendor cost exists`.
+
+## 5. Persistance, isolation, reprise
+
+| Propriété | Ce qui la prouve |
 | --- | --- |
-| Préflight sur les 277 images du manifeste, via `docker image inspect` | **1 présente, 276 absentes** (`django__django-7530` seule), démon Docker 29.5.2 |
-| Plan des 72 cellules (6 dépôts × 4 bras × 3 seeds), en **2 cycles** | 72 cellules, **3 324** cellules tâche×bras×seed |
-| Cellules exécutées | **0** |
-| Cellules par tâche exécutées | **0** |
-| Tâches lues pour un verdict de grading | **0** |
+| **Isolation** | Une `vibe-home` et une `vibe-export` par tâche, montées sur `/tmp/vibe-home` et `/tmp/vibe-export`, créées par `vibe.write_config` seul : un provider, un modèle, `disabled_plugins = ["*"]`, télémétrie et mises à jour à `false` — et **aucun plugin installé** (`plugin: absent` sur les 40 lignes, qui est la voie #154). |
+| **Persistance entre tâches** | L'état d'apprentissage est celui du driver, à la racine de la cellule : `manual_state/`, `code_memory_state/` (le stock persistant), `code_memory_captures/` (#174/#190). Il survit d'une tâche à la suivante et d'un cycle au suivant. |
+| **Reset structurel du code** | Une tâche = un conteneur, créé neuf depuis l'image officielle à son `base_commit` ; aucun patch ne survit. `require_code_reset` n'a rien refusé (aucun `patch-accumulation`). |
+| **Reprise** | Relancer la même commande sur les mêmes racines d'état donne `resumed: "already complete"` sur les **4 cellules**, **0 nouvelle conversation** et **40 lignes avant comme après** : une tâche qui a dépensé sa conversation est terminale, quel que soit le refus qui l'a arrêtée. Cette seconde invocation n'a **rien** demandé au démon (elle n'avait rien à tenter, donc rien à tirer) : son document republie le préflight que l'état a enregistré, avec `recorded: true` et `cells_preflighted: 0`. |
 
-**Non exécuté, et le motif réel — pas une impossibilité technique :**
+## 6. Saturation, couverture des déclarations, comptabilité
 
-1. **276 des 277 images de tâche sont absentes de l'hôte.** Aucune cellule n'est un sous-ensemble
-   d'un dépôt : une cellule vaut un dépôt entier (34 à 60 tâches). Même le dépôt dont une image est
-   présente — `django/django`, 40 tâches — est incomplet à 39 images près. **Aucune cellule ne peut
-   donc être menée de bout en bout sur cet hôte**, quel que soit le temps qu'on y mettrait.
-2. **La tâche dont l'image est présente n'a pas été exécutée, par décision de périmètre.** C'est le
-   point désagréable à écrire : `django__django-7530` *aurait* pu tourner. Le périmètre retenu pour
-   ce ticket est « machinerie + non-go explicite » ; une seule tâche sur 3 324 cellules ne produit
-   aucun agrégat comparable et n'aurait pas changé le verdict. Ce n'est pas une limite de l'outil,
-   c'est un choix, et il est daté ici.
-3. **Le grader n'est pas le blocage.** L'image `te136-grader:3.0.0` existe localement (171 285 206 o,
-   vérifié) et embarque `swebench==3.0.0` ; le grading tourne **dans ce conteneur**, comme le fait
-   déjà `experiments/scripts/check_te_grading_control.py`. Grader la tâche présente est donc une
-   **étape suivante disponible**, pas une impossibilité. Ce que la machinerie de grading de #159
-   ajoute est la lecture du verdict par tâche, pas le grading lui-même : il reste au runner du
-   driver (`te_harness/swebench.py::_grade`), qui n'a pas tourné ici.
+Le rapport publie **23 trous nommés**, chacun avec son producteur manquant — 7 saturation,
+8 granularité, 4 comptabilité, 3 dimensions, 1 marquage. Ils n'ont pas bougé, et c'est le
+résultat correct : ce sont des mesures d'un **arbre de résultats**, or l'arbre de ce run est
+une sortie de run, hors de git.
 
-**Limite d'hôte à déclarer, pas un verdict :** `TE_SWEBENCH_REPO` n'est pas défini dans cet
-environnement, et `te_harness/swebench.py` refuse alors de deviner (`_import_swebench` lève). C'est
-une lacune de configuration de cette machine, à corriger avant toute exécution de cellule ; elle ne
-dit rien du corpus.
-
-### L'arithmétique de l'espace
-
-| Mesure | Valeur | Base |
+| Indicateur demandé par #136 | État | Producteur manquant |
 | --- | --- | --- |
-| Image de tâche présente | 1 211 737 920 o ≈ **1,13 Gio** | `docker image inspect … --format '{{.Size}}'` |
-| Espace disponible dans la VM Docker | **82 Go** (147 Go au total, 58 Go utilisés) | `docker run --rm --network none --entrypoint df te136-grader:3.0.0 -h /` |
-| 276 images restantes, à la taille mesurée | ≈ **311 Gio**, soit ~3,8× l'espace disponible | 276 × 1,13 Gio |
-| 276 images restantes, à l'hypothèse de travail ~4,5 Go | ≈ **1,2 To** | chiffre de travail du brief #159 |
+| Plafond du digest (16 000 caractères) | **mesuré : 16 000** | constante produit (`tokeneconomizer/code_memory/digest.py::BUDGET`), pas une mesure de ce run |
+| Volume de code avant/après rétention | **non mesuré** | `diagnose_code_memory_stock._tick_rows` exige le journal d'appels du proposeur enregistré |
+| Nombre et proportion de sessions saturées | **non mesuré** | `replay_vibe_digest.measures()` pour le nombre ; **aucun producteur** pour la proportion |
+| Observations et symboles écartés, volume et motif | **non mesuré** | `measures()` sur le même corpus ; aucun producteur ne compte les symboles écartés |
+| Concentration par fichier, part du plus gros fichier | **non mesuré — aucun producteur** | aucun module ne la calcule |
+| Propositions, admissions, refus, cartes, jetons injectés | **non mesuré** | une ligne de flux d'une cellule qui a plié ; ici le proposeur n'a rien proposé |
+| Preuves fichier vs symbole | **non mesuré** | le registre ne persiste pas le type de preuve par cycle |
+| Par dépôt / par cycle / par langage | **non mesuré** (les trois) | une ligne par tâche groupée par le manifeste ; le `cycle` par tâche de l'état ; **aucune table dépôt → langage n'existe** |
 
-Les deux colonnes disent la même chose : le corpus ne tient pas dans la VM actuelle, ni avec la
-taille mesurée d'une image ni avec l'hypothèse de travail. Le chiffre de 66 Gio libres cité avant la
-panne de la VM est périmé ; la mesure ci-dessus le remplace.
+Ce qui **est** mesuré dans cette section, et qui n'est pas une constante produit :
 
-## 2. La machinerie livrée
-
-| Module | Rôle |
-| --- | --- |
-| `experiments/te_harness/four_arm_qualification.py` | Le runner : ordre du manifeste, fenêtre courte et consécutive (`--tasks`), préflight d'images tâche par tâche, comptage des conversations, état de reprise, lecture du grading, cycles et livraison ultérieure, commande du driver, verdict de campagne et verdict technique distincts |
-| `experiments/te_harness/qualification_report.py` | Le rapport : saturation, granularité, comptabilité, grading, dimensions, chacun mesuré ou nommé non mesuré |
-| `experiments/te_harness/documents.py` | La lecture et l'écriture byte-stables des deux documents, en un seul endroit : un fichier illisible n'y est jamais un fichier absent |
-| `experiments/tests/test_four_arm_qualification.py` | 38 tests : préflight, admission par tâche, conversations, terminalité, reprise, grading, cycles, fenêtre courte, verdicts |
-| `experiments/tests/test_qualification_report.py` | 26 tests : marquage, forme des chiffres, absence d'arbre, dimensions, grading, cellule de bout en bout, reproductibilité du document commité |
-
-Sept propriétés, chacune testée :
-
-1. **L'ordre du manifeste est asserté, pas supposé.** `docs/benchmark/te-workload-136/manifest.json`
-   et `experiments/workloads/swebench.json` doivent décrire la même campagne — mêmes dépôts, mêmes
-   identifiants, même ordre, mêmes seeds, mêmes bras que `mechanism_arms.FOUR_ARMS`, et le même
-   `image_tag` que celui que le harnais nomme. Un ordre différent est un refus (`selection-drift`)
-   avant toute cellule.
-2. **Le préflight n'utilise que `docker image inspect`, qui ne peut pas tirer d'image — et il
-   tourne à CHAQUE tentative, reprise comprise.** `_start` fait un `docker run` nu, et `docker run`
-   *pull* silencieusement en cas d'absence. Le préflight ne peut donc pas être un contrôle unique
-   posé au début de la campagne : la reprise d'une cellule interroge de nouveau le démon sur
-   exactement les tâches qu'elle s'apprête à confier au driver, et une image disparue entre deux
-   invocations devient un refus, jamais un tirage. **L'admission est par tâche, plus par
-   cellule** : une image absente laisse sa tâche `pending` avec son motif, et ses voisines de
-   cellule sont exécutées. La cellule ne peut toujours pas s'annoncer `executed` avec ce trou —
-   c'est la cellule qui porte le verdict, pas la tâche. Régression :
-   `test_a_task_whose_image_is_absent_stays_pending_while_its_neighbours_run`, avec
-   `test_a_resumed_cell_whose_image_is_gone_is_refused_before_the_executor_runs`.
-3. **Une conversation par tâche, comptée depuis la trace.** `comparative.conversations_in_trace`
-   compte les marqueurs `system`/`init` du CLI. Le comptage porte sur **toute la cellule**, pas sur
-   les seules tâches restantes : le répertoire de run d'une tâche déjà finie est encore là, et le
-   résoudre contre une liste plus étroite le transformerait en `unattributed-run` — c'est
-   exactement le refus fabriqué que
-   `test_resuming_a_partial_cell_runs_the_unfinished_ones_and_no_others` reproduit désormais. Une
-   tâche à deux répertoires de run est `second-attempt` (le retry que #154 supprime) ; un répertoire
-   qui ne nomme aucune tâche de la sélection est `unattributed-run`. Aucun des trois n'est moyenné.
-4. **La reprise est terminale dans les deux sens.** L'état est écrit par tâche, atomiquement
-   (`.tmp` puis `os.replace`). Reprendre une cellule finie n'exécute rien. Une tâche qui a **dépensé
-   sa conversation** est terminale, quel que soit le motif du refus — `multi-conversation`, mais
-   aussi une conversation dont la ligne n'existe pas (`ungraded`) : #136 dit « sans seconde
-   tentative ni retry », donc la re-proposer serait le retry. Une tâche qui n'a **rien** dépensé
-   (image absente) reste `pending` et sera représentée. Régressions :
-   `test_a_task_that_consumed_a_conversation_is_terminal_and_never_retried` et
-   `test_a_task_that_consumed_no_conversation_is_offered_again`.
-5. **Le grading est lu, jamais inventé.** Pour chaque tâche exécutée, le runner relit le `row.json`
-   que le driver a persisté (`read_grading`) et distingue trois états : `official` (le rapport
-   `get_eval_report` du grader officiel), `stated` (une ligne qui affirme un verdict sans rapport
-   officiel — un stub), et rien du tout. Un verdict seulement *affirmé* ne qualifie pas une
-   campagne. Une tâche avec une conversation et sans ligne gradée est refusée **et terminale** :
-   rejouer serait une seconde tentative. Régressions :
-   `test_an_executed_task_records_the_grading_verdict_the_row_carries`,
-   `test_a_row_that_only_states_a_verdict_is_graded_but_not_by_the_official_grader`,
-   `test_a_task_with_a_conversation_and_no_graded_row_is_refused_and_not_retried`.
-6. **Plusieurs cycles, et livraison ultérieure.** `--cycles n` découpe la sélection en fenêtres
-   consécutives qui la couvrent une fois (`cycle_windows`), et chaque fenêtre est une invocation du
-   driver sur la **même** racine de cellule : rien ne passe `--fresh`, donc le second cycle hérite de
-   ce que le premier a replié. La livraison d'une tâche tardive est lue sur sa ligne
-   (`cards_injected`/`code_memory_injected_chars`), et un cycle tardif qui n'a rien livré est un refus
-   nommé (`later-delivery`), pas un zéro silencieux. Régressions :
-   `test_the_selection_is_split_into_consecutive_cycles_that_cover_it_once`,
-   `test_a_campaign_runs_one_driver_call_per_cycle_and_delivers_in_the_later_one`,
-   `test_a_later_cycle_that_delivered_nothing_is_named`.
-7. **Le verdict suit la preuve, il ne la précède pas.** `campaign_qualified` est **calculé** :
-   sélection entière, images présentes, cellules exécutées, chaque tâche gradée par le grader
-   officiel, aucune ligne marquée développement, plusieurs cycles avec livraison ultérieure. Chaque
-   précondition manquante devient une entrée de `campaign_reasons`. Le document est donc **capable
-   de dire `true`** — `test_a_campaign_that_meets_every_precondition_can_be_qualified` le prouve — et
-   il dit `false` aujourd'hui avec ses trois motifs. Une fenêtre courte (`--tasks n`) porte un
-   second verdict, `technical_qualified`, calculé sur ses propres conditions : un dépôt, quatre
-   bras, un seed, plusieurs cycles, toutes ses tâches gradées, livraison tardive observée. Les deux
-   ne se remplacent pas : `test_a_short_window_of_one_repo_can_be_technically_qualified` montre une
-   fenêtre techniquement qualifiée dont `campaign_reasons` vaut `["short-window"]`. Régressions :
-   `test_todays_run_reaches_no_qualification_and_publishes_a_reason_per_blocker`,
-   `test_a_development_run_is_never_a_qualification_even_when_everything_else_holds`.
-
-Le reset du code est structurel : chaque tâche tourne dans son propre conteneur, créé neuf, donc
-aucun patch ne survit à la tâche suivante. Ce que l'état ajoute, c'est la **preuve** que la campagne
-n'en est pas sortie : une seule entrée par tâche, portant le `base_commit` que la sélection gèle pour
-elle. Deux entrées, ou un autre commit, sont un refus (`patch-accumulation`).
-
-Le mode est celui de #157, sans second système : `campaign` est le défaut, `--development` est
-explicite. Le driver reçoit `--development` **seulement** quand il est demandé — un runner qui
-l'appendait toujours ne pourrait jamais produire de résultat qualifié, et le non-go serait une
-constante déguisée en constat. Avec `--development`, la matrice est **toujours** interrogée
-(`campaign=True`), le refus est **toujours** annoncé avec son propre motif, et les lignes sont
-écrites sous `<bras>--development` avec `qualification=development` ; `aggregate.py
---include-development` refuse l'index canonique de son côté, et le rapport refuse ici un agrégat
-officiel contenant une ligne marquée.
-
-## 3. Saturation — décision du 8 décembre 2026
-
-L'instrument est `experiments/scripts/diagnose_code_memory_stock.py`, et il ne replie rien lui-même : il
-pilote `replay_vibe_digest` sur un **journal d'appels du proposeur enregistré**
-(`--calls optimizer_calls.jsonl`) et un `code_memory_state.json` sauvegardé. Un fournisseur scripté
-n'écrit ni l'un ni l'autre, et aucune cellule n'a tourné ici : il n'existe donc aucun cycle à mesurer.
-
-| Indicateur demandé | État | Motif |
-| --- | --- | --- |
-| Plafond de 16 000 caractères | **mesuré** : 16 000 | constante produit (`tokeneconomizer/code_memory/digest.py::BUDGET`), pas une mesure de ce run |
-| Volume de code avant/après rétention | **non mesuré** | `diagnose_code_memory_stock._tick_rows` en a le producteur, mais il exige le journal d'appels payant |
-| Nombre **et proportion** de sessions saturées | **non mesuré** | le nombre a un producteur (`replay_vibe_digest.measures()` → `sessions_over_budget`) ; la **proportion n'a aucun producteur** dans le dépôt |
-| Observations et symboles écartés, volume et motif | **non mesuré** | `discarded_observations`, `discarded_refs`, `discarded_comment_chars` existent dans `measures()`, même corpus requis ; **aucun producteur ne compte les symboles écartés** |
-| Part des preuves écartées encore valides à l'instant du cycle | **non mesuré** | seul le garde de `replay_digest_variants` le fait, sur un corpus de rejeu ; ce run n'a pas de cycle |
-| Concentration par fichier, part du plus gros fichier | **non mesuré — aucun producteur** | aucun module du dépôt ne calcule la concentration par fichier ; c'est le trou nommé par `digest-variants-130:394` |
-| Saturation du budget **vs** taille du prompt effectivement envoyé après déduplication | **non mesuré** | les deux moitiés sont instrumentées différemment (l'une par `measures()`, l'autre par `prompt_chars` de `diagnose_code_memory_stock`) et aucune n'a tourné |
-| Validité du stock en **fin de série** | **non mesuré** | dérivable de la dernière ligne de flux quand un run en écrit une (`injectable`, `stale_facts`) ; aucun flux n'existe ici. Ce n'est **pas** la part des preuves écartées encore valides à l'instant du cycle, et le rapport garde les deux entrées séparées |
-
-Soit **7 trous de saturation** dans `report.json`.
-
-## 4. Granularité des preuves
-
-| Indicateur demandé | État | Motif |
-| --- | --- | --- |
-| Propositions, admissions, refus (par motif), cartes livrées, jetons injectés | **non mesuré** | sommables sur `code_memory.ledger.per_task` (la base qui s'additionne) quand un flux existe ; aucun flux ici |
-| Preuves fichier vs symbole proposées / admises / refusées / livrées | **non mesuré** | le registre compte propositions, admissions et refus, et **ne porte aucun champ disant si la preuve était fichier ou symbole** ; le type de preuve vit sur le fait (`code_memory/proof.py`) et n'est jamais persisté par cycle |
-| Lectures intégrales vs partielles | **non mesuré** | `digest._entry` n'émet pas de liste de symboles pour une lecture complète, contrairement à `_fragment` |
-| Preuves encore valides à l'instant du cycle | **non mesuré** | même garde (`replay_digest_variants`) sur un corpus de rejeu |
-
-Ce qui **est** dérivable d'un run réel, et que le module calcule déjà : propositions, admissions,
-refusés par motif, cartes livrées et jetons injectés, sommés sur `ledger.per_task` — jamais les
-totaux courants `cards_injected`/`proposer_tokens` qui double-comptent quand on les somme sur un
-flux. `proposals` est **dérivé** par le produit (`admitted + somme(refusals)`), pas lu comme un
-compteur du fournisseur. Soit **8 trous de granularité**.
-
-## 5. Comptabilité et grading
-
-`report.json` sépare ce qui est dérivable de ce qui ne l'est pas :
-
-- **dérivable** : les compteurs propres aux lignes (`opt_tokens`, `cards_injected`, `resolved`) ;
-- **non dérivable ici** : le coût, et jusqu'au **nombre de lignes**. La racine de résultats n'existe
-  pas : `accounting.rows` est donc `non mesuré` avec son motif, et non `mesuré : 0`. C'est le même
-  fait que celui que l'agrégat officiel appelle « l'absence d'un run », et il ne peut pas être un
-  zéro dans une section et une absence dans la suivante. **4 trous de comptabilité.**
-- **grading** : les cinq chiffres (gradées, non gradées, gradées par le grader officiel, résolues,
-  marquées développement) sont **mesurés à 0** — sur les enregistrements par tâche du document de
-  run, qui dit qu'aucune tâche n'a été lue. Un zéro mesuré sur « aucune ligne lue » est un fait ;
-  le motif du non-go est publié séparément, dans `campaign_reasons` (code `grading`).
-
-**Un fournisseur scripté ne mesure ni la résolution d'un modèle ni le coût fournisseur** (spec
-#136). Cette page mesure donc la **couche** — le harnais, ses traces, sa comptabilité d'événements —
-et rien de la valeur d'un modèle. Aucune conclusion de rentabilité ne peut en être tirée.
-
-## 6. Les trois dimensions de #136 : cycle, dépôt, langage
-
-#136 demande de mesurer « par cycle, dépôt et langage ». Le rapport publie désormais les trois
-comme lignes propres (`dimensions`), au lieu de les laisser hors du décompte :
-
-| Dimension | État | Producteur manquant |
-| --- | --- | --- |
-| Par dépôt | **non mesuré** | une ligne par tâche, groupée par la table tâche → dépôt du manifeste gelé (recopiée dans le document de run) ; sans ligne, le compte de la sélection n'est pas une mesure du corpus |
-| Par cycle | **non mesuré** | le `cycle` par tâche de l'état de reprise (`<state_root>/<bras>/<cellule>.json`), joint aux lignes par ce rapport, ou un champ `cycle` sur la ligne |
-| Par langage | **non mesuré — aucun producteur** | aucune table dépôt → langage n'existe dans le dépôt, ni dans le manifeste, ni dans une ligne SWE-bench ; une table inventée ici serait celle de ce rapport, pas celle du workload |
-
-Ce qui **est** mesuré dans cette section : `selection_tasks`, le nombre de tâches par dépôt de la
-**sélection gelée** (277 : Django 40, Matplotlib 34, scikit-learn 60, Sphinx 44, SymPy 60, xarray
-39). C'est une mesure du document figé, pas du corpus. **3 trous de dimension.**
+- **SHA du pipeline symbolique #138/#190** (exigé par le ticket), lu dans git :
+  `bc1a6e8` (Merge #190, capture d'une déclaration à l'instant où l'outil la montre),
+  `0568bd6` (Merge #191, alimentation de la voie symbolique),
+  `ea1c447` (Merge spec #138, Knowledge n'apprend que des symboles),
+  `aa7689f` (le choix de représentation retiré). Le run lui-même a tourné sur `039109a`.
+- **Le stock n'a reçu aucune déclaration à admettre** : le relais a bien observé une lecture
+  par conversation (le `post_tool` est installé), et les 40 lignes portent
+  `knowledge_injected_chars: 0` — mesuré, pas déduit. Aucune carte n'existe, donc la
+  saturation du digest et la granularité des preuves n'ont **rien** à mesurer ici : c'est un
+  trou, pas un zéro.
 
 ## 7. Le verdict, et ce qui le ferait basculer
 
-`campaign_qualified: false`, et `report.json` → `campaign_reasons` porte les trois motifs mesurés :
+`campaign_qualified: false` — motifs mesurés : `short-window`, `development-mode`,
+`partial-selection`, `cells-not-executed`, `grading`, `development-marked-row`.
+
+`technical_qualified: false` — la fenêtre courte porte son propre verdict, et il refuse pour
+trois motifs, dans cet ordre :
 
 | Code | Ce qu'il dit |
 | --- | --- |
-| `images-absent` | 276 images de tâche absentes ; aucune cellule qui en contient une n'a été tentée |
-| `cells-not-executed` | 72 des 72 cellules ne sont pas exécutées |
-| `grading` | 0 tâche exécutée lue pour un verdict de grading : une tâche que personne n'a gradée est non résolue, pas résolue |
+| `cells-not-executed` | 4 des 4 cellules ne sont pas exécutées : aucune tâche n'a de verdict de grading |
+| `grading` | 40 tâches ont dépensé leur conversation et **40 n'ont aucune ligne gradée** |
+| `later-delivery` | 5 tâches par cellule sont dans un cycle ultérieur et aucune ne montre de carte livrée |
 
-Le verdict **n'est pas une constante** : il devient `true` quand, et seulement quand, la sélection
-**entière** est mesurée et que toutes les préconditions du §2.7 tiennent — 277 images présentes,
-72 cellules exécutées, chaque tâche à une conversation, chaque ligne gradée par le grader officiel,
-aucune ligne marquée développement, ≥ 2 cycles avec au moins une livraison dans le cycle tardif,
-mode `campaign`. `experiments/tests/test_four_arm_qualification.py` exerce ce cas sur une sélection
-réduite, avec un exécuteur scripté : c'est la machinerie qui est prouvée, jamais une exécution du
-corpus.
+Le mode est `development` (#157) : `experiments/qualification.json` garde la voie historique à
+`qualified: false`, et un run de développement est explicitement non qualifiant. Ce n'est pas
+une omission — c'est la seule façon de lancer la voie sans une qualification qui n'existe pas
+encore.
 
-## 8. Reproduire
+Ce qui ferait basculer `technical_qualified` à `true`, et rien d'autre : `swebench==3.0.0`
+disponible (verdict officiel par tâche), un module scripté qui fonderait une carte livrable
+dans le cycle tardif, et une exécution hors mode développement. Les trois sont des faits sur
+l'hôte et sur le module, pas des réglages.
 
-```bash
-# le plan, le préflight et le verdict, sans conteneur ni appel modèle (sortie 2 = preuve insuffisante)
-PYTHONPATH=experiments:. python3 -m te_harness.four_arm_qualification \
-  --dry-run --cycles 2 --state-root /tmp/te159-run/state --results-root /tmp/te159-run/results \
-  --out docs/benchmark/qualification-159/qualification-run.json
+Ce verdict-là est le verdict **technique** de la fenêtre. #159 en demande un second, de nature
+différente, pour la parité harnais / plugin natif : il est au §8, il ne le remplace pas et il ne
+s'en déduit pas.
 
-# le rapport machine, bâti sur la racine de résultats ci-dessus (qui n'existe pas)
-PYTHONPATH=experiments:. python3 -m te_harness.qualification_report \
-  --results-root /tmp/te159-run/results \
-  --run docs/benchmark/qualification-159/qualification-run.json \
-  --out docs/benchmark/qualification-159/report.json
+## 8. Le second verdict : la parité avec le plugin natif (#156, absorbé ici)
 
-# les tests, hors ligne, gratuits
-PYTHONPATH=experiments:. python3 -m pytest experiments/tests/test_four_arm_qualification.py \
-  experiments/tests/test_qualification_report.py -q
-```
+Le dernier point de #159 absorbe #156 — sans considérer ses preuves comme acquises — et demande un
+verdict de parité **distinct** du verdict technique, publié dans ce même paquet, sur une seule
+séquence commune. Il est dans `report.json → parity` : `verdict: "offline-only"`,
+`parity_established: false`, motif `container-level-not-measured`. Ce n'est ni une parité, ni un
+zéro : c'est le verdict de ce qui est établi hors ligne et de ce qui n'a pas été mesuré.
 
-### La qualification technique courte, et les images qu'elle demande
+**Établi hors ligne, par treize tests**, nommés un par un par leur *node id* dans
+`report.json → parity.established.proofs` — pour qu'un lecteur les exécute au lieu de croire le
+verdict :
 
-L'arbitrage du 11 décembre 2026 sépare deux mesures. La qualification technique courte prend **un
-dépôt**, **quatre bras**, **un seed**, une **fenêtre consécutive** de dix tâches coupée dans l'ordre
-du manifeste (`--tasks 10`), et **deux cycles** : 40 conversations, pas 3324. Elle se prépare image
-par image — `docker image inspect` ne tire rien, donc une image absente laisse sa tâche `pending`
-avec son motif et ses voisines tournent :
+| Ce que les tests comparent | Les tests |
+| --- | --- |
+| Les **captures** des deux chemins sur la même lecture : même entrée stockée (chemin, offset, lignes, version lue, empreinte du résultat, même table de symboles), même observation retenue sous la même `ref` (`calculator-1/0.0`), même racine attestée, le contrôle négatif d'un stock armé jamais écrit, et un `tool_use_id` répondu une seule fois | `experiments/tests/test_parity_156_captures.py` (5 tests) |
+| **Une séquence commune** de douze conversations (`calculator-1` … `calculator-12`), cadence réglée à 5 **dans le test seul** : ticks aux conversations 4 et 9 des deux côtés, entrée du proposeur identique octet pour octet, mêmes admissions puis même refus (`out-of-digest`), même état par `ref` (aucun double apprentissage), même texte livré sur les douze, tick partagé payé une fois | `experiments/tests/test_parity_156_sequence.py` (8 tests) |
+| La **reprise** après interruption entre la 8ᵉ et la 9ᵉ conversation, comparée comme résultats observables à un run ininterrompu, et une conversation déjà pliée jamais repliée, reproposée ni repayée | les deux derniers tests du même fichier |
 
-```bash
-PYTHONPATH=experiments:. python3 -m te_harness.four_arm_qualification \
-  --repo django/django --tasks 10 --seed 0 --cycles 2 --development \
-  --state-root /tmp/te159-short/state --results-root /tmp/te159-short/results \
-  --tasks-file /tmp/te159-short/tasks.json --out /tmp/te159-short/run.json
-```
+**Non mesuré, avec le producteur qui lui manque** : la parité au niveau **conteneur**. La voie
+conteneur du plugin se construit depuis l'image de base épinglée
+`python:3.12-slim@sha256:5b5fe805…` (`experiments/docker/pins.json`), que cet hôte n'a pas
+(`docker image inspect` → `No such image`) et qu'il ne peut pas tirer. La fenêtre exécutée est la
+voie historique (`lane: historical-no-plugin`, `plugin: absent` sur les 40 lignes), donc la moitié
+« plugin » d'une comparaison au niveau conteneur n'existe pas ici. Producteur manquant : un hôte qui
+détient cette image épinglée, `te_harness.docker_native.image.build()`, puis la même séquence de
+douze conversations dans les deux voies conteneur. C'est un trou nommé, publié comme tel.
 
-`--development` est le mode de #157 : la voie n'est pas qualifiée pour une campagne et chaque ligne
-porte `qualification=development`. C'est une identification, pas une revendication. Le verdict de la
-fenêtre est `technical_qualified`, distinct de `campaign_qualified`, qui reste faux
-(`campaign_reasons: ["short-window"]`).
+Les deux défauts de cadence restent ce qu'ils sont : la référence benchmark vaut 5 et le défaut
+produit 3, et le test règle 5 sans toucher ni l'un ni l'autre. Le rapport de parité complet, avec ses
+écarts légitimes (UUID, transport, clés d'état, structures de reprise) et ses limites, est
+[`docs/benchmark/parity-156/README.md`](../parity-156/README.md) : cette page ne le réécrit pas, elle
+porte le verdict que #159 doit publier, à côté du verdict technique et non à sa place.
 
-Les images s'attestent **progressivement**, pour les dix tâches de la fenêtre seulement : ni les
-277, ni un `docker pull` implicite. Si l'espace manque, libérer une image ciblée après sauvegarde de
-ce qu'elle a produit est une décision d'opérateur ; le runner ne nettoie rien, ne tire rien, ne
-reconstruit rien. La campagne complète (277 tâches × 4 bras × 3 seeds) reste une mesure séparée,
-sur une machine adaptée, après validation du budget : la fenêtre courte ne la remplace pas et ne la
-préjuge pas.
+## 9. Reproduire
 
-Mesuré le 11 décembre 2026 : **60 passed** pour les deux fichiers ci-dessus, et **3 867 passed,
-55 skipped** pour la suite entière, exécutée hors ligne (`--network none`, utilisateur 65534) dans
-un vrai clone monté en lecture seule sous l'image `te-148-offline-tests` :
+Le run de cette page (`--tasks 10 --cycles 2`, une conversation par tâche) :
 
 ```bash
-git clone --no-hardlinks <dépôt> te-clones/fix136 && cd te-clones/fix136
-git checkout fix/136-153-review
-docker run --rm --user 65534:65534 --network none \
-  -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
-  -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory \
-  -e GIT_CONFIG_VALUE_0=/workspace \
-  -v "$PWD:/workspace:ro" --tmpfs /tmp:exec,size=2g \
-  -w /workspace te-148-offline-tests \
-  python -m pytest -o addopts= -q -p no:cacheprovider
+# l'hôte, mesuré : la CLI Linux (montée dans l'image), la CLI hôte (mécanismes), l'arbre du run
+export TE_VIBE_ROOT=/Users/damien/vibe-linux VIBE_BIN=/Users/damien/vibe-linux/bin/vibe
+export TE_VIBE_HOST_BIN=/Users/damien/.local/bin/vibe
+export MISTRAL_API_KEY=te-scripted-not-a-key          # jamais une vraie clé : le fournisseur est factice
+export TE_VIBE_API_BASE=http://127.0.0.1:8125/v1      # les mécanismes, sur l'hôte
+export TE_VIBE_CONTAINER_API_BASE=http://provider:8125/v1   # la tâche, par l'alias du réseau
+export TE_VIBE_PROVIDER_SCRIPT=$PWD/experiments/docker/scripts/vibe_swebench_probe.py
+export TE_VIBE_PROVIDER_IMAGE=te-188-symbolic:latest  # déjà locale : rien n'est tiré
+export TE_VIBE_PROVIDER_EVIDENCE=<racine>/provider TE_VIBE_PROVIDER_NETWORK=t159-window
+export TE_VIBE_PROVIDER_PORT=8125 TE_VIBE_PROVIDER_NAME=t159-provider-window
+export TE_SWEBENCH_GRADING=<la table dérivée ADR-0007, 277 lignes>
+
+cd experiments && python -m te_harness.four_arm_qualification \
+  --state-root <racine>/state --results-root <racine>/results \
+  --tasks-file <les tâches du manifeste gelé, instance_id + repo + problem_statement> \
+  --repo django/django --seed 0 --tasks 10 --cycles 2 --development \
+  --agent vibe --runner te_harness.vibe_swebench:make_runner \
+  --model deepseek-v4-1-flash-1017 --out qualification-run.json
+
+python -m te_harness.qualification_report --run qualification-run.json \
+  --results-root "" --out report.json          # "" : le rapport n'écrit aucun chemin
 ```
 
-**Ce qui se reproduit à l'octet :** `report.json`. Il ne dépend que du document de run commité et de
-l'**absence** de la racine de résultats (le rapport n'écrit aucun chemin), et
-`test_the_committed_report_is_reproducible_from_the_committed_run_document` le régénère et compare
-les octets.
+**Ce qui se reproduit à l'octet :** `report.json`, régénéré depuis le
+`qualification-run.json` commité **et l'absence de la racine de résultats** ;
+`experiments/tests/test_qualification_report.py` le reconstruit et compare les octets.
 
-**Ce qui ne se reproduit pas ailleurs, et pourquoi :** les chiffres de `qualification-run.json` sont
-une **mesure de l'inventaire d'images de cet hôte** — 1 présente sur 277, démon 29.5.2, plus la
-taille d'image du §1. Le même commandement sur un hôte dont le magasin d'images diffère produit
-d'autres nombres, et c'est le résultat correct : le document dit ce qu'il a trouvé là où il a
-tourné, pas ce qu'un autre hôte devrait trouver. Le reste du document — ordre, bras, seeds,
-3 324 cellules tâche×bras×seed, 72 cellules — se recalcule à l'identique depuis le manifeste gelé.
+La seconde invocation de la même commande sur les mêmes racines écrit
+`qualification-resume.json` (sortie de run, hors de git) : c'est l'artefact des quatre lignes
+« reprise » du §5, et le seul document que cette page cite sans le commiter. La commande
+ci-dessus le produit à l'identique.
 
-Un *worktree* n'est pas un clone valide pour la suite : son `.git` est un fichier pointeur qui sort
-du montage en lecture seule et produit des échecs qui n'existent pas dans un vrai clone.
+**Ce qui ne se reproduit pas ailleurs, et pourquoi :** les conversations elles-mêmes. Elles
+demandent cet hôte (l'arbre Linux, les dix images, le démon), et le run n'est pas payé deux
+fois pour être rejoué. Le document de run dit ce qui a été trouvé là où il a tourné.
 
-Pour exécuter réellement une cellule il faut, en plus : les images de tâche du dépôt concerné
-(277 × ~1,13 Gio mesuré), `TE_SWEBENCH_REPO` défini, et le fichier de tâches que lit le driver. Le
-préflight refusera la cellule tant que la première condition n'est pas remplie.
+La suite complète, mesurée **sur l'hôte dans ce worktree** :
+`python -m pytest tests experiments/tests -q -o addopts=""` →
+**4 157 passed, 49 skipped** (durée machine-dépendante : 154,73 s ici ; 359,65 s puis 641,22 s
+pour deux passes identiques de la vague précédente, dont une après la fusion de
+`integration/ordre1-qualification`). Pour la faire tourner dans un **conteneur** monté en
+lecture seule, il faut un vrai clone : un *worktree* n'en est pas un valide, son `.git` étant
+un fichier pointeur qui sort du montage. Les deux fichiers de la machinerie
+(`test_four_arm_qualification.py`, `test_qualification_report.py`) totalisent **74 passed**.
 
-## 9. Ce que cette page ne dit pas
+## 10. Ce que cette page ne dit pas
 
-- Elle **ne qualifie pas** 277 tâches : 0 cellule a tourné, et le mode développement est
-  explicitement non qualifiant (`experiments/qualification.json` garde
-  `claude/te_harness.swebench:make_runner/historical-no-plugin` à `qualified: false`).
-- Elle **ne publie aucun agrégat** : un agrégat officiel bâti sur des lignes marquées développement
-  est refusé par le rapport, et l'agrégat vide est `insufficient_evidence`, pas « effet nul ».
-- Elle **ne supprime aucune tâche** : les 276 tâches sans image sont nommées une par une dans
-  `qualification-run.json`, et aucune n'est exclue du dénominateur.
-- Elle **n'invente aucun chiffre de saturation, de granularité, de dimension ou de coût** :
-  **23 trous nommés** dans `report.json` — 7 saturation, 8 granularité, 4 comptabilité,
-  3 dimensions, 1 marquage — chacun avec son producteur manquant. La liste est collectée par
-  `_holes`, qui parcourt `SECTIONS`, et un test vérifie que les deux ensembles coïncident : une
-  grandeur ajoutée au document ne peut pas atterrir hors de la liste.
-- Elle **ne mesure rien de l'exécution** : aucune tâche n'a de conversation, donc la cellule n'a ni
-  traces ni lignes ; `grading` est mesuré à 0 sur un ensemble vide d'enregistrements, pas sur un run.
+- Elle **ne qualifie pas** 277 tâches : le scope est une fenêtre de dix, sur un dépôt, un seed.
+  Les 72 cellules et 3 324 cellules-tâches de la campagne restent hors de ce run.
+- Elle **ne publie aucun score** : 0 tâche gradée. Un `resolved` de 0 ici n'est pas un effet
+  nul, c'est une absence de verdict.
+- Elle **ne mesure aucun effet d'un modèle** : le fournisseur est scripté, il n'apprend rien
+  et ne coûte rien. Elle mesure la **couche** — le harnais, ses traces, ses compteurs, sa
+  reprise.
+- Elle **ne supprime aucune tâche** : les dix tâches de la fenêtre sont nommées une par une
+  dans `qualification-run.json`, et celles dont l'image manquerait resteraient `pending` avec
+  leur motif, jamais exclues du dénominateur.
+- Elle **n'invente aucun chiffre** : 23 trous nommés dans `report.json`, chacun avec le
+  producteur qui lui manque, et aucune valeur écrite à la main dans les deux documents.
+- Elle **ne publie aucune parité** : le second verdict (§8) est `offline-only` et
+  `parity_established: false`, et la moitié conteneur de la comparaison n'est pas mesurée — son
+  producteur manquant est nommé, jamais remplacé par un zéro.
+- Elle **ne prétend pas que la livraison fonctionne** : les cycles du proposeur sont observés,
+  la livraison ne l'est pas, et c'est un motif du verdict.

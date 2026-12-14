@@ -23,6 +23,12 @@ differently. It asks four things of a lane, and every one is read from the lane 
   its session id. A conversation that announces its start and never its end did not finish, so
   it is not a learning unit either -- the trace's terminal event is what says it did.
 
+The lane also states the one MODE it can measure a stock learned elsewhere in (#183): a frozen
+stock is restored into the cell and delivered, and this lane never proposes, learns or saves
+during the run (`frozen_fields`, `require_frozen`). The mode is not a second protocol -- the
+protocol and the lane stay `PROTOCOL` -- and it is the lane's own, never `historical-host`'s,
+whose learning happens in the container.
+
 Two things this module deliberately is NOT:
 
 * **not a selection by arm name.** `baseline` is also a warm-stock and a paired-run arm. The
@@ -45,6 +51,7 @@ __all__ = [
     "require_single_attempt", "require_known_terminal", "conversations_in_trace",
     "trace_facts", "terminal_events", "attest_task", "export_trace",
     "TERMINAL_EVENTS", "EXPORT_TRACE", "EXPORT_TRACES", "VIBE_OUTCOMES",
+    "FROZEN", "FROZEN_LANES", "require_frozen", "frozen_fields",
 ]
 
 # The protocol's name, as a launch states it. Deliberately not the `protocol` row key: that one
@@ -56,6 +63,18 @@ PROTOCOL = "historical-no-plugin"
 # lane identity, so a plan asks about `historical-no-plugin` and a historical run asks about
 # `historical-host` -- two lanes, two rows, never a wildcard that means whichever exists.
 HISTORICAL_CONFIGURATION = "historical-host"
+
+# The MODE in which this lane measures a stock learned elsewhere (ticket #183): the stock is
+# restored into the cell, delivered after a tool call, and never proposed, learned from or
+# saved during the run. A mode, never a protocol -- the protocol and the lane stay `PROTOCOL`,
+# so a frozen cell is filed under a name this module already states and no report can read it
+# as a protocol of its own (the `protocol` row key is the warm-stock measurement's, #106).
+FROZEN = "frozen-stock"
+
+# The lanes a frozen stock may be measured on. `historical-host` builds the plugin this
+# checkout packages: its learning is the container's (#137/#154), so a supplied stock would be
+# delivered by a lane that also learns, and the measurement would be of neither mode.
+FROZEN_LANES = (PROTOCOL,)
 
 # One task executed = one finished conversation = one learning unit (#154).
 CONVERSATIONS_PER_TASK = 1
@@ -145,6 +164,45 @@ def plugin_statement(configuration=None):
         f"nobody states cannot be asked about a plan's versions.plugin, and an unknown "
         f"state is not the same answer as 'no constraint'.",
         code="unknown-configuration")
+
+
+# ---- the frozen stock (#183) --------------------------------------------------------------
+def require_frozen(configuration):
+    """The lane a frozen stock is measured on, or a refusal NAMING the lane that was asked for.
+
+    A frozen stock is the comparative lane's own measurement mode (#183): the stock was learned
+    elsewhere, this lane restores it and never learns from the run, so the two refusals the
+    tickets #125/#126 relied on -- a protocol selector that accepts one name, a warm-stock
+    launch that refuses the historical lane -- no longer leave the mode unreachable. What stays
+    refused is a frozen stock on a lane that cannot host it: `historical-host` builds the plugin
+    this checkout packages and learns inside the container, so a supplied stock there would be
+    delivered by a lane that also learns, and the cell would be filed under a lane whose plugin
+    condition is the opposite of "frozen".
+    """
+    name = str(configuration or "")
+    if name not in FROZEN_LANES:
+        raise ComparativeRefusal(
+            f"frozen-lane: a frozen Code Memory stock is measured on the lane this module states "
+            f"for it ({', '.join(FROZEN_LANES)}: the historical harness, one conversation per "
+            f"task, no plugin on it), not on {name or 'an unnamed lane'!r}. A lane whose "
+            f"learning is the container's -- {HISTORICAL_CONFIGURATION!r} -- would deliver a "
+            f"supplied stock from a lane that also learns, and its cell would be filed under a "
+            f"plugin condition the frozen mode contradicts. Launch the frozen pairs on "
+            f"--benchmark-protocol {PROTOCOL}.",
+            code="frozen-lane")
+    return name
+
+
+def frozen_fields(configuration=None):
+    """What a frozen run DECLARES on every row: the mode it applied, and the lane it ran on.
+
+    One function, so the declaration and the refusal cannot disagree: a lane that may not host
+    a frozen stock is refused here (`require_frozen`), before the run states anything about
+    itself. The values are the launch's own answer, not a caller's -- `run_experiment.py` asks
+    with the configuration it resolved (`lane_configuration`), and `warm_stock`'s in-cell
+    manifest carries the same three words.
+    """
+    return {"code_memory_frozen": True, "lane": require_frozen(configuration)}
 
 
 # ---- selection ---------------------------------------------------------------------------
@@ -327,7 +385,12 @@ def require_protocol(arm, runner=None, spec=""):
     require_one_conversation(runner)
     if _activates_code_memory(arm):
         require_relay(runner, spec)
-        if not getattr(runner, "refuses_broken_relay", False):
+        # A SYNTHETIC lane (`spec == 'stub'`) starts no CLI and probes no channel: it calls the
+        # hook itself, so the guarantee this rule protects -- no paid task spent on a lane whose
+        # delivery channel cannot be armed -- has nothing left to protect. It is read off the
+        # launch's own marker, the one `gate_qualified_lane` already treats as no lane at all,
+        # and its rows say `learning: synthetic` rather than attesting a delivery.
+        if not str(spec or "") == "stub" and not getattr(runner, "refuses_broken_relay", False):
             raise ComparativeRefusal(
                 f"relay-not-refusing: {spec or type(runner).__name__!r} accepts the Code Memory "
                 f"relay but does not refuse a task whose relay cannot be armed, so a broken "

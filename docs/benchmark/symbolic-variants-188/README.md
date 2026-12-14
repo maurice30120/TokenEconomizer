@@ -76,7 +76,7 @@ collection it gains is real but confined to one host.
 
 ## Measured: the symbols-only pipeline of one corpus
 
-Replayed from `experiments/tests/fixtures/symbolic-variants-sessions.json` (sha256 `a32ca5228d39`), 15 declared sessions over claude, copilot, pi, vibe. No model call, no network, no clock: `python3 experiments/scripts/replay_symbolic_variants.py --publish docs/benchmark/symbolic-variants-188` regenerates this section byte for byte.
+Replayed from `experiments/tests/fixtures/symbolic-variants-sessions.json` (sha256 `8de0f5af000e`), 15 declared sessions over claude, copilot, pi, vibe. No model call, no network, no clock: `python3 experiments/scripts/replay_symbolic_variants.py --publish docs/benchmark/symbolic-variants-188` regenerates this section byte for byte.
 
 One representation, published under `C` -- the name this page's earlier tables used for the representation that survived. `A` (the native file pipeline) and `B` (symbols only, no recovery lane) no longer exist as paths, so nothing here compares them: the columns `presentation` and `collection` of the pre-switch tables were differences between representations and are gone with them.
 

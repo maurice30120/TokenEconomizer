@@ -44,6 +44,15 @@ proposer with micro-skills: `BenchmarkSharedProposer` wraps
 the micro-skills fold's single call proposes both kinds. Its `ledger` states what each task's
 cycle proposed, admitted, refused and delivered -- per task, and for the series -- so a report
 never has to sum a running total.
+
+The row also carries `capture`: what this task's READ-TIME CAPTURE and its fold actually produced
+(issue #174). A report must never confuse three questions, and they are three keys: `capture` says
+what the hook kept and what the fold made of it (observations, whole and assembled apart, and the
+refusals by the product's own reason), `ledger.per_task` says what admission did with a proposal,
+and `cards_injected` says what delivery did after a mention. A task is then one of a closed set of
+states -- `observed`, `not-in-digest`, `capture-refused`, `capture-absent`, `capture-lost`,
+`no-eligible-read`, `host-read`, `n/a` -- and where the counters cannot tell two cases apart the
+record says so in `limits` instead of publishing a zero that reads as a finding.
 """
 import os
 
@@ -58,6 +67,12 @@ from tokeneconomizer.plugin.store import Store
 from tokeneconomizer.stage import Stage
 
 from .attempt_context import AttemptContext
+from . import code_memory_measures as _measures
+
+# The one refusal that means a capture was never MADE for a result the lane weighed, as opposed to
+# a capture that was made and refused it: `observation` names it, and the row reports the two
+# cases apart (`capture-absent` / `capture-refused`).
+ABSENT_CAPTURE = "capture-missing"
 
 
 # The delivery header of ticket #115's A/B, and the experiment's own text: it describes the
@@ -293,6 +308,14 @@ class CodeMemoryStage(Stage):
         # keeps them beside its own: one store, one lock, the existing layout.
         self.store = Store(results_root)
         self.hook = CodeMemoryHook(self)
+        # What this task's read-time capture and its fold produced (issue #174), accumulated as
+        # the task folds and reported by `row()`. It is built during the fold because a successful
+        # fold DISCARDS the capture store: the row is the record, and nothing re-reads it later.
+        self._capture_row = self._empty_capture()
+        # What DELIVERY did on this task's calls (issue #174): the other half of the same
+        # question, and a different held key on purpose -- a capture that folded into an
+        # observation is evidence, and a card a call was given is a delivery.
+        self._delivery_row = self._empty_delivery()
 
     # ---- what the harness attests -----------------------------------------------------------
     def attests_attempts(self):
@@ -363,6 +386,9 @@ class CodeMemoryStage(Stage):
         self.attempts = AttemptContext(self.series,
                                        task.get("instance_id") if isinstance(task, dict) else None)
         self.attests, self.invalid, self.skipped, self._open = False, None, None, None
+        # A new task reports its OWN capture and delivery, never the previous one's (#174).
+        self._capture_row = self._empty_capture()
+        self._delivery_row = self._empty_delivery()
         self._close_task()
         if self.shared is not None:
             # A row states this task's tick: the previous task's stock and outcome are not
@@ -404,11 +430,18 @@ class CodeMemoryStage(Stage):
         call = HarnessCall(tool, args, output, ok)
         named = mentions.named_files(call, call.payload, self.code_memory.nameable(),
                                      cwd=root, root=root)
+        # What this call brought, counted where it is decided (issue #174): a call that named
+        # nothing, one the allowance had nothing left for and one nothing injectable covered are
+        # three different silences, and the delivery half keeps them apart.
+        self._delivery_row["calls"] += 1
         if not named:
+            self._note_delivery("no-mention")
             return ""
+        self._delivery_row["mentions"] += 1
         facts = self.cfg.max_cards - len(self._given)
         tokens = self.cfg.max_tokens - self._tokens
         if facts <= 0 or tokens <= 0:
+            self._note_delivery("allowance-spent")
             return ""
         text, chosen = self.code_memory.selection(mentions=named, max_facts=facts,
                                                 max_tokens=tokens, given=self._given,
@@ -418,6 +451,10 @@ class CodeMemoryStage(Stage):
             self._tokens += cost
             self.injected_tokens += cost
             self.injected += len(chosen)
+            self._delivery_row["cards"] += len(chosen)
+            self._delivery_row["chars"] += len(text)
+        else:
+            self._note_delivery("nothing-injectable")
         return text
 
     def _open_conversation(self, attempt):
@@ -445,6 +482,9 @@ class CodeMemoryStage(Stage):
         call, which is the whole point of the reuse measurement.
         """
         if self.frozen:
+            self._capture_not_folded("frozen: the measurement phase folds nothing, so there is "
+                                     "no capture to read")
+            self._close_delivery()
             srow["code_memory"] = self.row()
             return 0, "code-memory-frozen"
         self.recovered = None       # never the previous task's lane record
@@ -454,8 +494,13 @@ class CodeMemoryStage(Stage):
             # The runner attests its attempts and this task had none: the stream broke before
             # it ran (an unreached Web-Bench task). It is not a task the series executed, so
             # it learns nothing and the cadence does not move for it.
+            self._capture_not_folded("no-executed-attempt: the stream stopped before this task")
             paid = self._skip(srow, "no-executed-attempt: the stream stopped before this task")
         else:
+            # No attestation at all (the offline stub): nothing armed a capture store, so this
+            # row cannot say anything about a read-time capture (#174).
+            self._capture_not_folded("the runner attested no attempt, so no capture store was "
+                                     "armed for this task: N/A, never a zero")
             paid = self._fold_unattested(task, row, run_dir_path, srow)
         srow["code_memory"] = self.row()
         return paid, "code_memory"
@@ -474,11 +519,19 @@ class CodeMemoryStage(Stage):
         self.code_memory.final_root = final.root
         if not final.usable():
             reason = f"no-usable-final-root: attempt {final.index} ran in {final.root}, which is gone"
+            self._capture_not_folded(f"the task did not fold: {reason}")
             if self.agent == "vibe":
                 raise RuntimeError(reason)
             return self._skip(srow, reason)
         lost = [a for a in attempts if a.captures and not os.path.isdir(a.captures)]
         if lost:
+            # The harness's own loss diagnostic, and the one case where a capture is LOST rather
+            # than absent: the store was armed for this attempt and is gone, so what it held can
+            # never be told from what was never captured -- `capture` says which (#174).
+            self._capture_row["state"] = "capture-lost"
+            self._capture_row["limits"] = [
+                "the store the harness armed for this attempt is gone, so its captures are lost "
+                "rather than absent: the row cannot say what it held"]
             return self._skip(srow, "capture-lost: " + ", ".join(
                 f"attempt {a.index}'s captures are gone from {a.captures}" for a in lost))
         # An attempt's transcript is the one its own agent wrote (ticket #73: a native
@@ -492,7 +545,9 @@ class CodeMemoryStage(Stage):
             elif not (a.transcript and os.path.isfile(a.transcript)):
                 unrecorded.append(f"attempt {a.index} recorded no session at {a.transcript}")
         if unrecorded:
-            return self._skip(srow, "native-transcript-lost: " + ", ".join(unrecorded))
+            reason = "native-transcript-lost: " + ", ".join(unrecorded)
+            self._capture_not_folded(f"the task did not fold: {reason}")
+            return self._skip(srow, reason)
         transcript = os.path.join(run_dir_path, "transcript.jsonl")
         before = self.code_memory.opt_tokens
         previous = _distiller.PROPOSE_EVERY
@@ -501,6 +556,10 @@ class CodeMemoryStage(Stage):
             recovered = {}
             for attempt in attempts:
                 self.code_memory.workspace = attempt.root
+                # What the hook kept for this attempt, before the fold is handed it: the captures
+                # it stored and the reasons it recorded instead, so a task whose results were never
+                # relayed is told apart from one nobody weighed (#174).
+                self._note_capture_store(attempt)
                 record = {}
                 self.code_memory.absorb(attempt.transcript, iid=attempt.id,
                                       captures=attempt.captures,
@@ -514,6 +573,12 @@ class CodeMemoryStage(Stage):
                                       recovery=record)
                 if record:
                     _merge_recovery(recovered, record)
+                # Measured HERE, not asked of the product: what this fold cost the digest and
+                # which declarations its reads stated is the benchmark's question, and #121/#152
+                # keep it out of the product (`te_bench.code_memory_measures`).
+                self._note_capture_fold(record, _measures.fold_measures(
+                    attempt.transcript, attempt.root, attempt.id, host=self.code_memory.host,
+                    captures=attempt.captures, scope=Scope(None, (attempt.root,))))
             self.code_memory.workspace = final.root
             # One task, one fold: the cadence advances once and the proposer ticks at most
             # once, however many attempts the task took.
@@ -532,7 +597,218 @@ class CodeMemoryStage(Stage):
                 # The fold has taken what it can from them; a failed fold keeps them, as the
                 # plugin's does, because only a read-time capture is evidence.
                 _capture.discard(attempt.captures)
+        self._close_capture()
+        self._close_delivery()
         return self.code_memory.opt_tokens - before
+
+    # ---- what the read-time capture and the fold actually did (issue #174) -------------------
+    @staticmethod
+    def _empty_capture():
+        """The capture record of a task before anything is known about it.
+
+        `unit` is what every count in the record is in: ONE OBSERVATION -- one declaration of one
+        file version, covered by one stored window or by several between them -- so a reader never
+        has to guess whether a number is reads, windows, declarations or units. `state` is filled
+        when the task's fold closes, and starts at `n/a` because a stage that has not folded has
+        nothing to report and must not look like a fold that found nothing.
+        """
+        return {"unit": "observation", "state": "n/a",
+                "observations": 0, "whole": 0, "assembled": 0, "fragments": 0,
+                "symbols": set(), "refused": {}, "captures": 0, "hook_refusals": {},
+                "digest": {"reads": 0, "units": 0, "retained": 0, "evicted": 0},
+                "limits": []}
+
+    def _capture_not_folded(self, limit):
+        """This task reached no fold of a capture lane: N/A, with the reason beside it."""
+        self._capture_row["state"] = "n/a"
+        self._capture_row["limits"] = [limit]
+
+    def _note_capture_store(self, attempt):
+        """What the HOOK left for one attempt: the captures it stored, and the reasons it
+        recorded instead of one.
+
+        Both come from the store the harness armed before the attempt ran, and both are read
+        BEFORE the fold is given them, because a successful fold discards the store. A store that
+        holds nothing for a result is the diagnostic the fold needs: no capture and no refusal
+        means the relay never called the hook, which is not the same fact as a hook that weighed
+        the result and refused it by name.
+        """
+        if not attempt.captures:
+            return
+        stored = _capture.load(attempt.captures)
+        missed = _capture.refusals(attempt.captures)
+        self._capture_row["captures"] += len(stored)
+        for reason in missed.values():
+            self._capture_row["hook_refusals"][reason] = (
+                self._capture_row["hook_refusals"].get(reason, 0) + 1)
+
+    def _note_capture_fold(self, recovery, measures):
+        """What the FOLD made of that store: the observations, the refusals by name, and what the
+        digest kept of them.
+
+        `recovery` is the additive lane's own record (`observation._recovered`) and is absent when
+        the lane attempted nothing at all; `measures` is this benchmark's report of the same fold
+        (`te_bench.code_memory_measures`): the product's retention figures plus the declarations the
+        fold stated, which the product does not state (#121/#152). The
+        two kinds of observation are counted apart -- one window covered a declaration, or several
+        of one version covered it between them -- so neither can hide behind the other.
+        """
+        row = self._capture_row
+        row["observations"] += int(recovery.get("observations") or 0)
+        row["whole"] += int(recovery.get("whole") or 0)
+        row["assembled"] += int(recovery.get("assembled") or 0)
+        row["fragments"] += int(recovery.get("fragments") or 0)
+        for reason, count in (recovery.get("refused") or {}).items():
+            row["refused"][reason] = row["refused"].get(reason, 0) + int(count)
+        row["symbols"].update(measures.get("symbols") or ())
+        for key in ("reads", "units", "retained"):
+            row["digest"][key] += int(measures.get(key) or 0)
+        row["digest"]["evicted"] += len(measures.get("evicted") or ())
+
+    def _close_capture(self):
+        """Say WHICH case this task is, and what its counters could not settle.
+
+        The four cases #174 exists to tell apart, in precedence order: an observation that reached
+        the digest, an observation the digest did not retain, a capture the hook refused by name,
+        and a capture that was never made for a result the lane weighed. Two more are reported
+        rather than folded into those: the host's OWN reader answering every read (no capture was
+        needed, so the absence of one proves nothing) and a task nothing was weighed in at all.
+        """
+        row = self._capture_row
+        refusals = row["refused"]
+        # Both sources count: the fold reports the reasons it read out of the store, and the store
+        # itself is the hook's own record -- the second is all a row can say when the recording
+        # itself could not be read, and neither can be read as an absence of a capture.
+        named = set(refusals) | set(row["hook_refusals"])
+        other = sorted(reason for reason in named if reason != ABSENT_CAPTURE)
+        retain = row["digest"]["retained"]
+        if row["observations"] and retain:
+            row["state"] = "observed"
+        elif row["observations"]:
+            row["state"] = "not-in-digest"
+        elif other:
+            row["state"] = "capture-refused"
+        elif ABSENT_CAPTURE in refusals:
+            row["state"] = "capture-absent"
+        elif row["digest"]["reads"]:
+            row["state"] = "host-read"
+        else:
+            row["state"] = "no-eligible-read"
+        row["limits"] = self._capture_limits(row)
+
+    @staticmethod
+    def _capture_limits(row):
+        """What this record cannot say, stated where it is read rather than left to a footnote.
+
+        One general limit applies to every folded task: the counts are those the fold had at the
+        row, because a successful fold discards the capture store and the digest keeps only its
+        eight newest sessions, so a session retained here can be dropped later. The rest are the
+        limits of the state itself.
+        """
+        limits = ["counted when the task folded: a successful fold discards its capture store and "
+                  "the digest keeps only its 8 newest sessions, so this record is what the fold "
+                  "had, not what the store holds now"]
+        if row["state"] == "not-in-digest":
+            limits.append("the observation was built and dropped by its session's own 16 000-"
+                          "character budget, so nothing of this task could be cited")
+        elif row["state"] == "capture-absent":
+            limits.append("no capture and no refusal is stored for the results the lane weighed: "
+                          "the relay did not record them, and the store cannot say why")
+        elif row["state"] == "host-read":
+            limits.append("this record counts the recovery lane only: the host's own reader "
+                          "answered these reads, so no capture was needed and none was made")
+        elif row["state"] == "no-eligible-read":
+            limits.append("no result of this task was weighed and no read reached the digest: the "
+                          "counters cannot say whether the agent read nothing or read in a shape "
+                          "neither lane sees")
+        return limits
+
+    # ---- and what delivery did with the calls (issue #174) -----------------------------------
+    @staticmethod
+    def _empty_delivery():
+        """The delivery record of a task before any call is made.
+
+        `unit` is what every count in the record is in: ONE CARD -- one admitted entry handed to
+        one call after a mention. `state` stays `n/a` until the task closes, because a stage whose
+        calls have not ended has nothing to report and must not read as a conversation that was
+        given nothing.
+        """
+        return {"unit": "card", "state": "n/a", "calls": 0, "mentions": 0, "cards": 0,
+                "chars": 0, "silent": {}, "limits": []}
+
+    def _note_delivery(self, reason):
+        """One call that brought no block, and the reason the DELIVERY half gives it.
+
+        Three silences, kept apart on purpose: the call named nothing, the conversation's
+        allowance was spent, or nothing the stock holds was injectable for the mention. A report
+        that summed them would say "no delivery" about three different faults.
+        """
+        self._delivery_row["silent"][reason] = self._delivery_row["silent"].get(reason, 0) + 1
+
+    def _close_delivery(self):
+        """Say WHICH delivery case this task is, and what its counters could not settle.
+
+        Precedence: a call the harness could not attribute, a card that was handed over, the
+        reason a mentioning call was answered with nothing, a call that named nothing, and last
+        the case the counters cannot settle at all. That last one is N/A, never a zero: a
+        conversation that made no tool call and a relay that never reached the driver leave the
+        same record here, and nothing in this record can tell them apart.
+        """
+        row = self._delivery_row
+        named = {reason: count for reason, count in row["silent"].items()
+                 if reason != "no-mention"}
+        if self.invalid:
+            row["state"] = "unattributable"
+        elif row["cards"]:
+            row["state"] = "delivered"
+        elif named:
+            row["state"] = sorted(named, key=lambda reason: (-named[reason], reason))[0]
+        elif row["calls"]:
+            row["state"] = "no-mention"
+        else:
+            row["state"] = "n/a"
+        row["limits"] = self._delivery_limits(row)
+
+    @staticmethod
+    def _delivery_limits(row):
+        """What this delivery record cannot say, stated where it is read.
+
+        The general limit is the record's own provenance: these are the driver's counts of the
+        blocks it answered with, not the tokens the agent's turn cost, and a call the relay never
+        carried is invisible to it.
+        """
+        limits = ["counted when the task closed: these are the blocks the relay answered with, "
+                  "and their characters are not the tokens the agent's turn cost"]
+        if row["state"] == "n/a":
+            limits.append("no call reached the relay, so this record cannot say whether the "
+                          "conversation made no tool call at all or the channel did not carry "
+                          "them: read the trace's own calls beside it")
+        elif row["state"] == "unattributable":
+            limits.append("a call named a tree no attested attempt answers to, so nothing it "
+                          "mentioned could be proved and nothing was selected")
+        elif row["state"] == "no-mention":
+            limits.append("the calls named no file or symbol the stock could cover, which is not "
+                          "the same fact as a stock with nothing injectable")
+        elif row["state"] == "nothing-injectable":
+            limits.append("the mention resolved and no admitted entry was injectable for it: what "
+                          "emptied the stock is on the admission ledger, by refusal")
+        elif row["state"] == "allowance-spent":
+            limits.append("this conversation's card or token allowance was spent before the call "
+                          "came, so the mention could not be answered")
+        return limits
+
+    def delivery_row(self):
+        """This task's delivery, as the row carries it (issue #174).
+
+        Every key is a COPY, for the reason `capture_row`'s are: a report may read the row as
+        often as it likes and get the same record. It never carries what a capture or an
+        admission did -- `delivery` answers the one question `cards_injected` answers with a
+        number, and it answers it by case.
+        """
+        row = self._delivery_row
+        return {"unit": row["unit"], "state": row["state"], "calls": row["calls"],
+                "mentions": row["mentions"], "cards": row["cards"], "chars": row["chars"],
+                "silent": dict(row["silent"]), "limits": list(row["limits"])}
 
     @staticmethod
     def _validate_vibe_transcript(attempt):
@@ -702,9 +978,27 @@ class CodeMemoryStage(Stage):
         the benchmark row keeps its own verdict, which this stage has no business changing.
         """
         self.skipped = reason
+        self._close_delivery()
         return 0
 
     # ---- what the row says -----------------------------------------------------------------
+    def capture_row(self):
+        """This task's read-time capture and fold, as the row carries them (issue #174).
+
+        Every key is a COPY: the row is a read a report may take as often as it likes, and asking
+        it twice yields the same record however deep the caller inspects it. What the record never
+        carries is an admission (`code_memory.ledger`) or a delivery (`cards_injected`): a capture
+        that became an observation is evidence, which is a different claim from a card a call was
+        given, and #166 was unreadable precisely because the two were read as one.
+        """
+        row = self._capture_row
+        return {"unit": row["unit"], "state": row["state"],
+                "observations": row["observations"], "whole": row["whole"],
+                "assembled": row["assembled"], "fragments": row["fragments"],
+                "symbols": sorted(row["symbols"]), "refused": dict(row["refused"]),
+                "captures": row["captures"], "hook_refusals": dict(row["hook_refusals"]),
+                "digest": dict(row["digest"]), "limits": list(row["limits"])}
+
     def row(self):
         """This series' Code Memory, as the row carries it: the state it is keyed by, how much
         it holds, what the tasks' calls were given, and what the proposer cost."""
@@ -719,6 +1013,8 @@ class CodeMemoryStage(Stage):
                "proposer_tokens": round(self.code_memory.opt_tokens, 3),
                "workspace": self.workspace,
                "attempts": self.attempts.row(),
+               "capture": self.capture_row(),
+               "delivery": self.delivery_row(),
                "ledger": self.ledger()}
         if self.shared is not None:
             # No second attribution and no zero-as-free: this stage made no paid call, and the

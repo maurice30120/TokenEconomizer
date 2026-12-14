@@ -49,7 +49,13 @@ et ne les recopie pas.
   [Vibe, le port et le cadrage de la campagne](https://github.com/maurice30120/TokenEconomizer/issues/121),
   [la qualité du proposeur](https://github.com/maurice30120/TokenEconomizer/issues/122) et
   [le stock chaud](https://github.com/maurice30120/TokenEconomizer/issues/120). Le regroupement ne
-  les ferme pas et ne remplace aucun de leurs critères.
+  les ferme pas et ne remplace aucun de leurs critères. Ce que le plugin natif a été validé
+  contre — versions, pins, les cinq hooks, l'Injected Block, la Relevant Knowledge, `TE_DISABLE=1`,
+  Toolprune, fold, contrat, sauvegarde et livraison — est une page générée :
+  [`vibe-plugin-validation-121/README.md`](vibe-plugin-validation-121/README.md). Elle est
+  régénérée depuis les fichiers versionnés, refuse de publier un item qu'elle ne prouve pas, et
+  publie comme non prouvés les deux items que cet hôte ne peut pas exécuter, avec ce qui leur
+  manque.
 - **#136 est le prérequis transversal** : sans qualification de l'exécution sur le workload TE, ni
   la référence, ni les comparaisons de campagne ne peuvent être interprétées comme des résolutions.
 - **Pi reste une campagne séparée et différée** : #123, #134, #135, #145 et #147 sont hors du
@@ -64,6 +70,15 @@ et ne les recopie pas.
   Le protocole se **sélectionne explicitement** (`--benchmark-protocol historical-no-plugin`,
   relayé par `BENCHMARK_PROTOCOL`) : le nom d'un bras ne suffit pas, car `baseline` et
   `code-memory-only` sont aussi des cellules warm-stock et appariées, inchangées par défaut.
+  Le **stock gelé** est le mode de mesure de cette voie (#183) : `--warm-stock` à côté de la
+  sélection valide un stock fourni, le copie sous la clé de série de la cellule et le gèle --
+  aucune proposition, aucun apprentissage, aucune sauvegarde pendant le run, compteurs du
+  proposeur à zéro et empreinte du stock identique avant et après. Le run déclare le protocole,
+  la voie et le mode qu'il a réellement appliqués (stdout, `warm_stock_manifest.json` de la
+  cellule, et `benchmark_protocol`/`lane`/`code_memory_frozen` sur chaque ligne) ; un mode gelé
+  demandé sur une autre voie est refusé en la nommant, et un stock appartenant à une autre série
+  est refusé en nommant les deux séries. `scripts/warm_pair.py --benchmark-protocol` porte la
+  même déclaration sur la paire : le bras A sans stock, le bras B sur le stock gelé.
   Deux voies le portent : Web-Bench (`te_harness.webbench:make_runner`), dont l'agent tourne sur
   l'hôte à côté du pilote, et SWE-Bench (`te_harness.swebench:make_runner`), dont l'agent, le
   dépôt et le grader officiel tournent dans le conteneur. Le relais Code Memory est le même dans

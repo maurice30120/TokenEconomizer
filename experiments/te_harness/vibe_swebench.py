@@ -147,6 +147,39 @@ PLUGIN_ENV = "TE_VIBE_PLUGIN"
 # `run_config.json` for a reader who wonders why the image is gone.
 RELEASE_ENV = "TE_SWEBENCH_RELEASE_IMAGE"
 
+# -- the scripted provider (#159) ------------------------------------------------------------
+#
+# #136's technical qualification runs on a SCRIPTED provider: the real CLI answers, a decision
+# module answers it, and no model is called. This lane's CLI runs INSIDE the official task
+# image, and that image reaches neither the host nor the registry, so the provider is a
+# container on the run's own network -- the same design the native lane uses (D2). Two names
+# for one provider, because the two callers live on different sides of the container boundary:
+#
+#   the task container   http://provider:<port>/v1     the network alias
+#   the host mechanisms  http://127.0.0.1:<port>/v1    the published port
+#
+# Every piece is named by an environment variable and refused by name when absent: a lane that
+# defaulted one would either reach Mistral (`TE_VIBE_API_BASE` unset) or `docker pull` an image
+# nobody attested. Nothing here pulls, builds or retags.
+PROVIDER_SCRIPT_ENV = "TE_VIBE_PROVIDER_SCRIPT"
+PROVIDER_IMAGE_ENV = "TE_VIBE_PROVIDER_IMAGE"
+PROVIDER_EVIDENCE_ENV = "TE_VIBE_PROVIDER_EVIDENCE"
+CONTAINER_BASE_ENV = "TE_VIBE_CONTAINER_API_BASE"
+PROVIDER_NETWORK_ENV = "TE_VIBE_PROVIDER_NETWORK"
+PROVIDER_PORT_ENV = "TE_VIBE_PROVIDER_PORT"
+# The operator's own name for the container. A shared host runs several lanes at once and the
+# pid form below is unique but anonymous; naming it is how a reader of `docker ps` knows which
+# window a container belongs to. Unset, the pid form is used.
+PROVIDER_NAME_ENV = "TE_VIBE_PROVIDER_NAME"
+PROVIDER_ALIAS = "provider"
+PROVIDER_PORT = 8000
+PROVIDER_READY = "ready.json"
+PROVIDER_REQUESTS = "requests.jsonl"
+# The server is this checkout's own, mounted read-only; the kit it imports is the local
+# pilot's (`tests/drivers/vibe_local.py`), never a copy.
+PROVIDER_SERVER = os.path.join("experiments", "docker", "provider_server.py")
+PROVIDER_KIT = os.path.join("tests", "drivers")
+
 # The container paths are FIXED, not derived from the host: `<run>/vibe-home` and
 # `<run>/vibe-export` are mounted here, so every artifact the CLI writes is evidence on the
 # host before the container is removed (export.json, the native session journal, the warning
@@ -431,6 +464,163 @@ def require_container_install(root):
     return root
 
 
+# -- the scripted provider container (#159) --------------------------------------------------
+def scripted_provider_requested(env=None):
+    """Whether this invocation asked for a scripted provider at all."""
+    env = os.environ if env is None else env
+    return bool((env.get(PROVIDER_SCRIPT_ENV) or "").strip())
+
+
+def checkout_root():
+    """The repository this package lives in: `experiments/docker/provider_server.py` is in it.
+
+    `experiments/te_harness/vibe_swebench.py` -> three levels up is the checkout.
+    """
+    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def wait_ready(path, timeout=180.0, name="", binary=None):
+    """Wait for the provider's OWN readiness file, never a probe request.
+
+    A probe request would land in `requests.jsonl` and change the arithmetic a fold is checked
+    against; the server writes the file once its port is bound, so the file is the fact.
+    """
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if os.path.isfile(path):
+            return True
+        state = base._run(["docker", "inspect", "-f", "{{.State.Running}}", name])
+        if (state.stdout or "").strip() != "true":
+            logs = base._run(["docker", "logs", "--tail", "20", name])
+            raise VibeSwebenchRefusal(
+                f"no-provider: the provider container exited before it bound: "
+                f"{((logs.stdout or '') + (logs.stderr or '')).strip()[-1200:]}",
+                code="no-provider")
+        time.sleep(0.2)
+    raise VibeSwebenchRefusal(
+        f"no-provider: the provider never bound {os.path.dirname(path) or path} in {timeout}s",
+        code="no-provider")
+
+
+class ScriptedProvider:
+    """One provider container for the whole invocation, answering the real CLI (#159).
+
+    A groove comment: it is started at the first container of the cell and stopped at process
+    exit, because the mechanisms' between-task calls happen AFTER `run_task` returns and must
+    reach the same `requests.jsonl` as the task's own conversation. One provider per run is
+    also the design the native lane records (D2).
+    """
+
+    def __init__(self, script, image, evidence, container_base, network, port, name=""):
+        self.script = os.path.abspath(script)
+        self.image = image
+        self.evidence = os.path.abspath(evidence)
+        self.container_base = container_base.rstrip("/")
+        self.network = network
+        self.port = int(port)
+        self.name = (name or f"te-vibe-provider-{os.getpid()}")[:63]
+        self._started = False
+
+    @classmethod
+    def from_environment(cls, env=None):
+        """Read every piece from the environment, or refuse naming the one that is absent."""
+        env = os.environ if env is None else env
+
+        def named(name, code, remedy):
+            value = (env.get(name) or "").strip()
+            if not value:
+                raise VibeSwebenchRefusal(f"{code}: {name} is not set. {remedy}", code=code)
+            return value
+
+        script = named(PROVIDER_SCRIPT_ENV, "no-provider-script",
+                       "This lane needs the decision module the fake provider answers with.")
+        if not os.path.isfile(script):
+            raise VibeSwebenchRefusal(f"no-provider-script: {script} is not a file",
+                                      code="no-provider-script")
+        image = named(PROVIDER_IMAGE_ENV, "no-provider-image",
+                      "Name an image that is ALREADY local; this lane never pulls one.")
+        evidence = named(PROVIDER_EVIDENCE_ENV, "no-provider-evidence",
+                         "The provider writes `requests.jsonl` there; it is the evidence.")
+        container_base = named(CONTAINER_BASE_ENV, "no-provider-base",
+                               f"It must name the provider by its network alias, e.g. "
+                               f"http://{PROVIDER_ALIAS}:{PROVIDER_PORT}/v1.")
+        port = int((env.get(PROVIDER_PORT_ENV) or PROVIDER_PORT))
+        network = (env.get(PROVIDER_NETWORK_ENV) or "").strip() or f"te-vibe-{os.getpid()}"
+        host_base = f"http://127.0.0.1:{port}/v1"
+        if vibe.api_base(env) != host_base:
+            raise VibeSwebenchRefusal(
+                f"api-base-mismatch: {vibe.api_base(env)!r} is what the host mechanisms would "
+                f"call, and this provider answers on {host_base!r}. Set TE_VIBE_API_BASE to "
+                f"the published port, or the fold's proposer would reach a real endpoint.",
+                code="api-base-mismatch")
+        return cls(script=script, image=image, evidence=evidence,
+                   container_base=container_base, network=network, port=port,
+                   name=(env.get(PROVIDER_NAME_ENV) or "").strip())
+
+    @property
+    def host_base(self):
+        return f"http://127.0.0.1:{self.port}/v1"
+
+    @property
+    def requests_path(self):
+        return os.path.join(self.evidence, PROVIDER_REQUESTS)
+
+    @property
+    def ready_path(self):
+        return os.path.join(self.evidence, PROVIDER_READY)
+
+    def start(self, timeout=180.0):
+        os.makedirs(self.evidence, exist_ok=True)
+        # `ready.json` is this container's own liveness and would be a lie inherited from the
+        # last one. `requests.jsonl` is NOT removed: a window runs one provider per cycle and
+        # per cell, and the requests they answered are the run's evidence together -- wiping
+        # each predecessor's is how a delivery trail ends up empty after the last start.
+        if os.path.exists(self.ready_path):
+            os.remove(self.ready_path)
+        # `network create` on an existing network is a no-op for our purposes: the exit code
+        # is 1 and the message says "already exists". Nothing is deleted, so a second
+        # invocation on the same roots does not cut a live container off.
+        created = base._run(["docker", "network", "create", self.network])
+        if created.returncode != 0 and "already exists" not in (
+                (created.stderr or "") + (created.stdout or "")).lower():
+            raise VibeSwebenchRefusal(
+                f"no-provider: `docker network create {self.network}` failed: "
+                f"{(created.stderr or created.stdout or '').strip()[-400:]}", code="no-provider")
+        root = checkout_root()
+        run = base._run([
+            "docker", "run", "-d", "--name", self.name,
+            "--network", self.network, "--network-alias", PROVIDER_ALIAS,
+            # The host side of the SAME provider: the mechanisms' proposer is a host process
+            # and cannot resolve the alias.
+            "-p", f"127.0.0.1:{self.port}:{self.port}",
+            "-v", f"{os.path.dirname(self.script)}:/script:ro",
+            "-v", f"{root}:/te:ro",
+            "-v", f"{self.evidence}:/evidence",
+            "--entrypoint", "python3", self.image,
+            f"/te/{PROVIDER_SERVER}",
+            "--script", f"/script/{os.path.basename(self.script)}",
+            "--requests", f"/evidence/{PROVIDER_REQUESTS}",
+            "--ready", f"/evidence/{PROVIDER_READY}",
+            "--kit", f"/te/{PROVIDER_KIT}",
+            "--host", "0.0.0.0", "--port", str(self.port)])
+        if run.returncode != 0:
+            raise VibeSwebenchRefusal(
+                f"no-provider: `docker run` failed for {self.image}: "
+                f"{(run.stderr or run.stdout or '').strip()[-600:]}", code="no-provider")
+        self._started = True
+        wait_ready(self.ready_path, timeout=timeout, name=self.name)
+        return self
+
+    def stop(self):
+        if not self._started:
+            return
+        try:
+            base._run(["docker", "rm", "-f", self.name], timeout=300)
+        except Exception:                                            # noqa: BLE001
+            pass
+        self._started = False
+
+
 # -- the isolated home -----------------------------------------------------------------------
 def paths(run_dir):
     """`(home, export)` for one task-run: created on the host, mounted into the container."""
@@ -492,16 +682,17 @@ def home_manifest(home):
     }
 
 
-def install_home(home, model):
+def install_home(home, model, base_url=None):
     """Create the benchmark's Vibe home. Returns its manifest; raises on a plugin install.
 
     `vibe.write_config` is the ONLY writer: it pins the provider, the model and the tariff,
     disables telemetry, update checks and every plugin. Nothing else is created -- no
     `plugins/`, no `tools/`, no MCP configuration -- so the manifest can state that by
-    measuring the directory rather than by claiming it.
+    measuring the directory rather than by claiming it. `base_url` is the endpoint the
+    CONTAINER reads (#159); unset, it is the one the host processes read.
     """
     require_no_plugin_install(home)
-    vibe.write_config(home, model)
+    vibe.write_config(home, model, base_url=base_url)
     return home_manifest(home)
 
 
@@ -719,7 +910,12 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
         # The endpoint this lane actually WROTE into the isolated config: the pinned Mistral
         # endpoint, unless the local pilot pointed it at loopback (`vibe.api_base`). Recorded
         # as written, so a row cannot claim a route it did not take.
-        self.routing_base = vibe.api_base()
+        # What the CLI in the task container actually reads. With a scripted provider (#159)
+        # that is the container alias, NOT the host's `TE_VIBE_API_BASE`: the same provider
+        # answers on two names, and recording the host one would state an endpoint the
+        # container never resolved. The row's `run_config.json` must say what was read.
+        self.routing_base = (ScriptedProvider.from_environment().container_base
+                             if scripted_provider_requested() else vibe.api_base())
         self.optimizer_transport = "vibe-cli"
         self.scaffold = self.scaffold_name = None
         self.optimizer_max_tokens = int(os.environ.get("TE_OPTIMIZER_MAX_TOKENS", "16384"))
@@ -738,6 +934,7 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
         # needs it for the mounts), the relay's address and command, and what the home and
         # the container's CLI turned out to be.
         self._run_dir = ""
+        self._provider = None
         self._code_memory_target = ""
         self._code_memory_command = ""
         self._home = {}
@@ -791,15 +988,21 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
         the guard's refusals -- readable on the host before the container is removed.
         """
         home, export = self._paths()
-        self._home = install_home(home, self.model)
+        provider = self._scripted_provider()
+        self._home = install_home(home, self.model,
+                                  base_url=provider.container_base if provider else None)
         os.makedirs(export, exist_ok=True)
         base._run(["docker", "rm", "-f", name])
         self._reap_exited(name)
-        cmd = (["docker", "run", "-d", "--name", name, "--entrypoint", "bash",
-                "-v", f"{home}:{CONTAINER_HOME}",
-                "-v", f"{export}:{CONTAINER_EXPORT}",
-                "-v", f"{self.vibe_root}:{self.vibe_root}:ro",
-                "-e", f"HOME={AGENT_HOME}", "-w", TESTBED] + base._cpu_limit_args())
+        cmd = ["docker", "run", "-d", "--name", name, "--entrypoint", "bash",
+               "-v", f"{home}:{CONTAINER_HOME}",
+               "-v", f"{export}:{CONTAINER_EXPORT}",
+               "-v", f"{self.vibe_root}:{self.vibe_root}:ro"]
+        if provider is not None:
+            # The provider's alias resolves on this network and nowhere else. It is a docker
+            # flag, so it stays on docker's side of the container name.
+            cmd += ["--network", provider.network]
+        cmd += ["-e", f"HOME={AGENT_HOME}", "-w", TESTBED] + base._cpu_limit_args()
         base._LIVE_CONTAINERS.add(name)
         p = base._run(cmd + [base.image_for(instance_id), "-lc", "sleep infinity"],
                       timeout=int(os.environ.get("TE_DOCKER_START_TIMEOUT", "900")))
@@ -810,6 +1013,25 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
         # Measured, not assumed: what the CLI in THIS image says it is.
         self._container_cli = self._probe_container_cli(name)
         return name
+
+    def _scripted_provider(self):
+        """The run's one scripted provider, started at the first container (#159).
+
+        `None` when this invocation asked for none, which is the paid lane. The container is
+        kept for the whole process because the mechanisms' between-task calls happen AFTER
+        `run_task` returns and must land in the same `requests.jsonl` as the task's own
+        conversation -- one provider per run, as the native lane records it (D2).
+        """
+        if not scripted_provider_requested():
+            return None
+        if self._provider is None:
+            self._provider = ScriptedProvider.from_environment().start()
+            import atexit
+            atexit.register(self._provider.stop)
+            base._log(f"vibe: scripted provider {self._provider.name} on "
+                      f"{self._provider.network}, container base {self._provider.container_base}, "
+                      f"host base {self._provider.host_base}")
+        return self._provider
 
     def _probe_container_cli(self, name):
         """`<mounted vibe> --version` inside the task container, best effort and recorded.
@@ -1199,6 +1421,24 @@ class VibeHistoricalSwebenchRunner(base.ClaudeSwebenchRunner):
                         "source": api_pricing.SOURCE, "verified_on": api_pricing.VERIFIED_ON,
                         "basis": "mistral_standard_api_reference"},
         }
+        provider = (self._provider if self._provider is not None
+                    else (ScriptedProvider.from_environment()
+                          if scripted_provider_requested() else None))
+        if provider is not None:
+            # What the CLI actually READ, not what a tariff says it should have read: the task
+            # container reached a container on the run's own network, and the mechanisms
+            # reached the same provider on the published loopback port. Both are stated, so a
+            # row cannot claim to have routed to Mistral while it talked to a scripted module.
+            cfg["vibe"]["scripted_provider"] = {
+                "container": provider.name, "network": provider.network,
+                "image": provider.image, "script": provider.script,
+                "container_base": provider.container_base,
+                "host_base": provider.host_base,
+                "requests": provider.requests_path,
+                "model_calls": "scripted -- no model was called and no vendor cost exists",
+            }
+            cfg.setdefault("routing", {})["base_url"] = provider.container_base
+            cfg["routing"]["host_base_url"] = provider.host_base
         cfg["image_release"] = {
             "release_after_task": release_requested(),
             "env": RELEASE_ENV,

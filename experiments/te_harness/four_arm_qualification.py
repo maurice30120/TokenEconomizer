@@ -56,7 +56,7 @@ from . import documents
 __all__ = [
     "SCHEMA", "MANIFEST", "WORKLOAD", "ARMS", "SEEDS", "TASK_STATES",
     "TERMINAL_TASK_STATES", "VERDICTS", "OFFICIAL_GRADER_KEYS", "UNGRADED_MARKERS",
-    "SelectionDrift", "PreflightRefusal", "StateRefusal",
+    "DRIVER_DIRS", "SelectionDrift", "PreflightRefusal", "StateRefusal",
     "Selection", "Cell", "Preflight", "Accounting", "RunState", "DockerProbe", "RowReader",
     "load_selection", "require_agreement", "image_preflight", "cells",
     "account_conversations", "require_code_reset", "driver_command", "run",
@@ -99,7 +99,8 @@ OFFICIAL_GRADER_KEYS = ("tests_status", "FAIL_TO_PASS", "PASS_TO_PASS")
 # What `swebench._grade` records when it never reached a verdict: a container that would not
 # start, an eval script that printed nothing, a timeout, a parser error. A row carrying one of
 # these was NOT graded, and must not be read as `resolved: false`.
-UNGRADED_MARKERS = ("grading_error", "eval_exec_failed", "eval_timeout", "empty_patch")
+UNGRADED_MARKERS = ("grading_error", "eval_exec_failed", "eval_timeout", "empty_patch",
+                    "grading_unavailable")
 
 
 class SelectionDrift(ValueError):
@@ -562,6 +563,20 @@ def _attribute(name, known):
     return max(matches, key=len)
 
 
+# The driver's own bookkeeping under a cell root, and NOT task attempts:
+#
+#   `_streams`           the run's stream index
+#   `manual_state`       the driver's cross-task state
+#   `code_memory_state`    the arm's persistent learning stock (what makes a later cycle later)
+#   `code_memory_captures` the read-time capture diagnostic (#174/#190)
+#
+# Measured on the first real window (#159, 14 December 2026): counting any of them as a run
+# directory gave the cell an `unattributed-run` refusal it could never clear -- a refusal about
+# the harness's own files, standing in front of the ones the cell had actually earned. The list
+# is the driver's, so it is named here rather than inferred from a name's shape.
+DRIVER_DIRS = ("_streams", "manual_state", "code_memory_state", "code_memory_captures")
+
+
 def directories_by_task(cell_root, expected):
     """`({instance: [run-dir name, ...]}, [unattributed names])` under one cell root."""
     known = set(expected)
@@ -569,6 +584,8 @@ def directories_by_task(cell_root, expected):
     root = str(cell_root)
     if os.path.isdir(root):
         for name in sorted(os.listdir(root)):
+            if name in DRIVER_DIRS:
+                continue
             if not os.path.isdir(os.path.join(root, name)):
                 continue
             instance = _attribute(name, known)
@@ -1077,7 +1094,8 @@ def campaign_verdict(documents_, missing=(), development=False, cycles=1, campai
 def run(selection, state_root, results_root, tasks_file=None, execute=None, probe=None,
         arms=None, seeds=None, repos=None, limit=0, agent="claude",
         runner="te_harness.swebench:make_runner", model="agent", echo=True,
-        development=False, cycles=1, read_row=None, window=0, positions=None):
+        development=False, cycles=1, read_row=None, window=0, positions=None,
+        dry_run=False):
     """Plan the campaign, preflight it, then resume every cell as far as it can go.
 
     Returns the run document. Nothing in it is estimated: a cell is `executed` only when the
@@ -1094,6 +1112,13 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
     run. That is the difference between "prepare and attest progressively" and "refuse the
     whole cell because one image is missing"; the cell still cannot report `executed` while one
     of its tasks was never attempted.
+
+    `dry_run` is the blank launch (#184): it publishes the plan and the preflight and stops
+    there. It resolves the state each cell's resume would read, asks the daemon about exactly
+    the tasks that resume would hand the driver, and **writes nothing** -- no state file, no
+    `pending` marker, no verdict, no row. That is what lets a plan and the execution it
+    prepares share one pair of roots: a blank launch that recorded what it did not observe
+    would leave the next invocation reading its own phantom refusals as `already complete`.
     """
     positions = tuple(int(value) for value in positions) if positions else ()
     if positions and window:
@@ -1128,10 +1153,13 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
         """
         return window_tasks(selection, cell.repo, window=window, positions=positions)
 
+    recorded = {}
     for cell in chosen:
         expected = expected_tasks(cell)
         state = RunState.load(os.path.join(state_root, cell.arm,
                                            f"{cell.repo_tag}_s{cell.seed}.json"))
+        if isinstance(state.document.get("preflight"), dict) and state.document["preflight"]:
+            recorded[cell.key] = state.document["preflight"]
         state.document.setdefault("arm", cell.arm)
         state.document.setdefault("repo", cell.repo)
         state.document.setdefault("seed", cell.seed)
@@ -1139,6 +1167,29 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
         pending = state.pending(expected)
         cell_document = dict(cell.as_dict(), tasks=len(expected), pending=len(pending))
         planned.append(cell_document)
+        if dry_run:
+            # #184: the blank launch plans and preflights, and stops there. Nothing below this
+            # branch may run and nothing here may save: a task recorded as `refused`/`no-trace`
+            # would be a refusal this invocation never observed (it read a cell root no driver
+            # has written), and the next execution on the same roots would read the state as
+            # `already complete` and call the executor zero times. The plan is the state the
+            # next invocation would resume, without the writing that would change it.
+            if not pending:
+                cell_document["resumed"] = "already complete"
+                continue
+            try:
+                preflight = image_preflight(selection, probe=probe, instances=pending)
+            except PreflightRefusal as refusal:
+                cell_document.update(reason=str(refusal), code=refusal.code,
+                                     missing_images=refusal.missing)
+                continue
+            preflights[cell.key] = preflight.as_document()
+            if preflight.missing:
+                # The preflight evidence is the plan's own answer: these are the tasks a
+                # resume would find unattempted, named by the probe that never pulls.
+                cell_document["missing_images"] = list(preflight.missing_ids)
+                cell_document["reason"] = _missing_reason(preflight)
+            continue
         if not pending:
             # Nothing can be attempted, so nothing can pull: no preflight is owed here. The
             # verdict is still derived -- from the cell root and the state -- because a cell
@@ -1160,6 +1211,11 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
             # previous invocation must be a refusal, not a silent pull.
             preflight = image_preflight(selection, probe=probe, instances=pending)
             preflights[cell.key] = preflight.as_document()
+            # Written to the cell's own state so a later invocation can republish what was
+            # MEASURED here. Without it a resume owes no preflight -- correctly, nothing can be
+            # attempted -- and then had no figure to publish and published one anyway.
+            state.document["preflight"] = preflight.as_document()
+            state.save()
             if preflight.missing:
                 # Progressive attestation: a task whose image is absent spends nothing and is
                 # recorded as such, so a later invocation can prepare that image and resume it.
@@ -1230,9 +1286,11 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
             cell_document.update(verdict="insufficient_evidence",
                                  reason=str(refusal), code=refusal.code,
                                  missing_images=refusal.missing)
-    return _document(selection, planned, preflights, state_root, results_root,
+    # A resume that owed no preflight republishes the one its state recorded, and says so.
+    return _document(selection, planned, preflights or recorded, state_root, results_root,
                      tasks_file, execute is None, development=development, cycles=cycles,
-                     window=window, positions=positions)
+                     window=window, positions=positions, dry_run=dry_run,
+                     preflight_recorded=bool(not preflights and recorded))
 
 
 def _missing_reason(preflight):
@@ -1267,7 +1325,8 @@ def results_cell_dir(results_root, cell):
 
 
 def _document(selection, documents_, preflights, state_root, results_root, tasks_file,
-              real, development=False, cycles=1, window=0, positions=()):
+              real, development=False, cycles=1, window=0, positions=(),
+              dry_run=False, preflight_recorded=False):
     executed = [cell for cell in documents_ if cell.get("verdict") == "executed"]
     refused = [cell for cell in documents_ if cell.get("verdict") != "executed"]
     missing = sorted({instance for document in refused
@@ -1291,6 +1350,15 @@ def _document(selection, documents_, preflights, state_root, results_root, tasks
     # the campaign's 3324 task-cells, and a narrower run reports its own smaller number rather
     # than the campaign's.
     task_cells = sum(document.get("tasks", 0) for document in documents_)
+    # What produced this document, named: the driver, an injected executor, or nothing at all.
+    # A blank launch (#184) says it attempted nothing instead of borrowing the driver's name
+    # for a plan.
+    if dry_run:
+        executor = "none (dry run: nothing was attempted)"
+    elif real:
+        executor = "driver (te_harness.swebench)"
+    else:
+        executor = "injected"
     return {
         "schema": SCHEMA,
         "ticket": 159,
@@ -1308,7 +1376,8 @@ def _document(selection, documents_, preflights, state_root, results_root, tasks
         "state_root": _display(state_root),
         "results_root": _display(results_root),
         "tasks_file": _display(tasks_file),
-        "executor": "driver (te_harness.swebench)" if real else "injected",
+        "executor": executor,
+        "dry_run": bool(dry_run),
         "cells": documents_,
         # The preflight's own identity, once. Each cell already carries the instance ids that
         # stopped IT, so repeating those ids here would count a task twelve times for the
@@ -1316,7 +1385,11 @@ def _document(selection, documents_, preflights, state_root, results_root, tasks
         "preflight": {
             "probe": (next(iter(preflights.values()), {}) or {}).get("probe", ""),
             "docker": (next(iter(preflights.values()), {}) or {}).get("docker", ""),
-            "cells_preflighted": len(preflights),
+            # True when these figures come from the state of an earlier invocation, because
+            # THIS one ran no preflight: a resume owes none, and inventing `present` from
+            # `required - missing` would publish a count nobody asked the daemon for.
+            "recorded": bool(preflight_recorded),
+            "cells_preflighted": 0 if preflight_recorded else len(preflights),
             "required": len(scoped),
             "present": len(set(scoped) - set(missing)),
             "missing": len(set(missing)),
@@ -1418,6 +1491,8 @@ def main(argv=None):
     except documents.DocumentRefusal as refusal:
         print(str(refusal), file=sys.stderr)
         return 1
+    # The blank launch: the plan and its preflight, written to `--out`, and no cell resume
+    # state touched (#184). It takes the same roots the execution will, which is the point.
     try:
         if args.dry_run:
             out = args.out or os.path.join(args.state_root or ".", "qualification-plan.json")
@@ -1425,10 +1500,7 @@ def main(argv=None):
                            arms=args.arm, seeds=args.seed, repos=args.repo,
                            limit=args.limit, agent=args.agent, runner=args.runner,
                            development=args.development, cycles=args.cycles,
-                           window=args.tasks, positions=positions,
-                           execute=lambda cell, pending: None)
-            document["executor"] = "none (dry run: nothing was attempted)"
-            document["dry_run"] = True
+                           window=args.tasks, positions=positions, dry_run=True)
             write(out, document)
             print(render(document))
             return 0 if document["verdict"] == "executed" else 2
