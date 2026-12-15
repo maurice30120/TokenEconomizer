@@ -63,6 +63,9 @@ and lives in its own package, `tokeneconomizer/code_memory/`:
   still verifies.
 - `mentions.py` — what a tool call names (the seam the queue decision, the injection and the
   `files_named` record share).
+- `workspace.py` — what the workspace tree itself holds, asked once per name: whether two files
+  carry the one a bare-name mention writes. A bounded, pruned walk; a tree it cannot see whole
+  answers "ambiguous", so such a mention names nothing.
 - `controller.py` — Code Memory's share of one live hook call, the session keys a fresh
   conversation resets included.
 - `cli.py` — its own commands (`te code-memory`, `te code-memory forget`/`unforget`), and
