@@ -9,8 +9,12 @@ Le corps du ticket #192 clôt la moitié **intersessions** avec un calcul reprod
 rouvre pas ici. Cette page porte la seule moitié actionnable, la **proximité dans une même
 session**, et uniquement elle : une variante de sélection, ses tests, un prototype minimal hors
 produit, un exemple avant/après et une recommandation. #130 reste propriétaire du rapport de
-sélection global : `docs/benchmark/digest-variants-130/` ne bouge pas d'un octet, et J n'y est
-jamais projeté.
+sélection global : J n'y est jamais projeté, et aucune de ses figures de sélection n'a bougé.
+Son document a en revanche été **republié** en #220, parce que le texte du prompt a changé :
+l'instruction de qualification des symboles ajoute **448 caractères par rendu**, mesurés, ce qui
+porte son prompt total de 31 179 à 33 419 caractères et sa section `instructions` de 18 400 à
+20 640. Ses compteurs de sélection — observations, refs, symboles, extraits, charge du plafond —
+sont, eux, identiques.
 
 ## Où le calcul se branche
 
@@ -54,10 +58,10 @@ Fenêtre 8 sessions, plafond 16 000 caractères par session.
 
 | cycle | cas | paires | A (témoin) obs / sym. / extraits | J obs / sym. / extraits | prompt A → J |
 | --- | --- | ---: | --- | --- | ---: |
-| `close-cluster` | A/B/C lues à la suite, D lue loin, commentaire sur A | 3 | 2 / 1 / 15 926 | 3 / **3** / 77 | 4 993 → 5 264 |
-| `grouped-result` | un résultat expose trois déclarations, déplacées ensemble | 1 | 1 / 0 / 15 900 | 2 / **4** / 100 | 4 582 → 4 938 |
-| `no-signal` | deux lectures déclarantes séparées de trois événements | 0 | 4 / 2 / 253 | 4 / 2 / 253 | 5 258 → 5 258 |
-| `fits-the-cap` | une session qui tient dans le plafond | 5 | 6 / 4 / 301 | 6 / 4 / 301 | 5 711 → 5 711 |
+| `close-cluster` | A/B/C lues à la suite, D lue loin, commentaire sur A | 3 | 2 / 1 / 15 926 | 3 / **3** / 77 | 5 441 → 5 712 |
+| `grouped-result` | un résultat expose trois déclarations, déplacées ensemble | 1 | 1 / 0 / 15 900 | 2 / **4** / 100 | 5 030 → 5 386 |
+| `no-signal` | deux lectures déclarantes séparées de trois événements | 0 | 4 / 2 / 253 | 4 / 2 / 253 | 5 706 → 5 706 |
+| `fits-the-cap` | une session qui tient dans le plafond | 5 | 6 / 4 / 301 | 6 / 4 / 301 | 6 159 → 6 159 |
 | **total** | 4 cycles, 23 observations consolidées | **9** | 13 / 7 / 32 380 | 15 / **13** / 731 | 22 336 → 22 963 |
 
 Gagné par J : 4 observations, 4 refs, 6 symboles, 151 caractères d'extraits. Perdu : 2 observations,
@@ -72,8 +76,8 @@ remplissage, `d.py` (`delta`), deux lectures de remplissage.
 
 | | lectures retenues | symboles citables | prompt |
 | --- | --- | ---: | ---: |
-| **A — chronologie** | `bulk.py`, `a.py` (la suivante ne tient plus) | 1 | 4 993 car. |
-| **J — proximité** | `b.py`, `a.py`, `c.py` (le groupe), `bulk.py` ne tient plus | 3 | 5 264 car. |
+| **A — chronologie** | `bulk.py`, `a.py` (la suivante ne tient plus) | 1 | 5 441 car. |
+| **J — proximité** | `b.py`, `a.py`, `c.py` (le groupe), `bulk.py` ne tient plus | 3 | 5 712 car. |
 
 `d.py` reste dehors dans les deux cas : à trois événements de `c.py`, elle n'a aucune paire, donc
 aucun poids. Le commentaire écrit après la lecture de `a.py` suit cette lecture dans le rendu et
@@ -123,5 +127,7 @@ python -m pytest experiments/tests/test_digest_proximity_192.py -q
 
 - Aucune trace réelle : la fixture est déclarée, pas enregistrée.
 - Aucune génération, donc aucun effet sémantique, ni sur les lectures évitées ni sur la résolution.
-- Le rapport publié de #130 n'a pas été régénéré : il ne contient aucune figure de J, et ses tests
-  de pin passent inchangés.
+- Le rapport publié de #130 a été **republié** : il ne contient aucune figure de J, mais son
+  prompt porte désormais l'instruction de qualification des symboles de #220, donc ses volumes de
+  prompt ont bougé de +448 caractères par rendu et ses tests de pin exigent les nouveaux octets.
+  Ses figures de sélection, elles, sont celles d'avant.
