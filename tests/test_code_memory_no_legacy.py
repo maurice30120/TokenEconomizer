@@ -74,3 +74,33 @@ def test_a_stock_under_the_former_directory_is_not_read_even_under_the_current_f
         "sessions_folded": 0, "stored": 0, "active": 0}
     assert old.read_bytes() == before
     assert os.listdir(old.parent) == [old.name]
+
+
+# ---- the capture directory --------------------------------------------------------------
+def test_the_fold_reads_no_capture_directory_under_the_former_name(
+        tmp_path, memory, repo, monkeypatch):  # noqa: F811
+    """A session captured by an install that predates the rename folds with NO captures: the fold
+    opens `code_memory_captures/` and nothing else, so the old directory proves no read and keeps
+    every byte it has."""
+    from types import SimpleNamespace
+    from tokeneconomizer.code_memory import capture
+    from tokeneconomizer.code_memory.fold import fold_code_memory
+    from tokeneconomizer.code_memory.stage import CodeMemory
+    ctx = context_of(memory, repo)
+    current = Path(capture.session_dir(ctx.store, "s1"))
+    current.mkdir(parents=True)
+    (current / "index.json").write_text("{}")
+    former = Path(ctx.store.path(FORMER_CAPTURES_DIR, current.name))
+    former.parent.mkdir(parents=True, exist_ok=True)
+    current.rename(former)
+    before = (former / "index.json").read_bytes()
+
+    seen = {}
+    monkeypatch.setattr(CodeMemory, "update",
+                        lambda self, *a, **kwargs: seen.update(kwargs))
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text("{}\n")
+    fold_code_memory(ctx, SimpleNamespace(env_vocabulary=lambda: {}), str(transcript), "s1")
+
+    assert seen["captures"] == str(current), "the fold read a directory the rename left behind"
+    assert (former / "index.json").read_bytes() == before
