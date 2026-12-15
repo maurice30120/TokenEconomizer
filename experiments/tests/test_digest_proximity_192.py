@@ -400,3 +400,63 @@ def test_the_published_a_g_document_projects_no_proximity_figure(tmp_path):
     assert "proximity" not in published
     assert set(published["totals"]) == set(variants.VARIANTS)
     assert published["separate"] == ["H", "I"]
+
+
+_FIXTURES_192 = os.path.join(_TESTS, "fixtures", "digest-proximity-192-cycles.json")
+
+
+def _published_measurement(tmp_path):
+    """The four declared cycles of #192, folded through the one replay path and reported."""
+    document = variants.load_fixtures(_FIXTURES_192)
+    lines = variants.materialise(document, tmp_path / "corpus")
+    measured = variants.report(lines, source={"kind": "fixtures", "synthetic": True,
+                                             "cycles": len(document["cycles"]),
+                                             "sessions": sum(len(cycle["sessions"])
+                                                             for cycle in document["cycles"])})
+    return document, measured, lines
+
+
+def test_the_committed_fixture_reproduces_the_page_s_before_after(tmp_path):
+    # The page docs/benchmark/digest-proximity-192/README.md quotes these figures, and this test is
+    # what makes them a measurement rather than a claim. A figure that moves means the harness or
+    # the render changed, and the page has to move with it.
+    document, measured, lines = _published_measurement(tmp_path)
+    assert set(document["cases"]) == {
+        "A/B/C read one after the other, D read far from them, and a comment on A",
+        "one result exposing three declarations, moved as one read",
+        "two declaring reads three events apart: no signal, no reordering",
+        "a session that fits the cap: no selection, no regrouped render"}
+    near = measured["proximity"]
+    assert near["totals"]["cycles"] == 4 and near["totals"]["pairs"] == 9
+    assert near["totals"]["reads_in_a_pair"] == 9
+    assert near["totals"]["control"]["symbols"] == 7
+    assert near["totals"]["proximity"]["symbols"] == 13
+    assert near["totals"]["gained"] == {"observations": 4, "refs": 4, "symbols": 6,
+                                       "extract_chars": 151}
+    assert near["totals"]["lost"] == {"observations": 2, "refs": 2, "symbols": 0,
+                                     "extract_chars": 31_800}
+    assert near["totals"]["control"]["prompt_chars"] == 20_544
+    assert near["totals"]["proximity"]["prompt_chars"] == 21_171
+    # The proof contract, unchanged: eight refs J dropped, none of them citable, and not one
+    # symbol resolved that the digest would refuse.
+    assert near["guard"]["violations"] == []
+    assert near["guard"]["dropped_refs"] == 8
+    assert near["guard"]["dropped_refs_resolving"] == 0
+    assert near["guard"]["resolved_more_than_the_digest_would"] == 0
+    first = near["cycles"][0]
+    assert [row["path"] for row in first["before"]] == ["src/bulk.py", "src/a.py"]
+    assert [row["path"] for row in first["after"]] == ["src/b.py", "src/a.py", "src/c.py"]
+    # The two cycles with a signal select; the two without one are the control byte for byte,
+    # render included -- a regrouping at identical observations is not what this variant does.
+    for index in (2, 3):
+        cycle = near["cycles"][index]
+        assert cycle["control"] == cycle["proximity"]
+        assert cycle["gained"]["observations"] == 0 and cycle["lost"]["observations"] == 0
+    # The comment the reader wrote rides the read it was attached to, all the way into the render,
+    # and the render still shows it once: the variant moves reads, it never re-renders them.
+    fold = variants.fold_cycles(lines, "J")
+    kept = fold["kept"][0]
+    assert [(unit["path"], [comment["text"] for comment in unit.get("comments") or ()])
+            for unit in kept] == [("src/b.py", []), ("src/a.py", ["the alpha read"]),
+                                  ("src/c.py", [])]
+    assert fold["cycles"][0]["prompt"].count("the alpha read") == 1

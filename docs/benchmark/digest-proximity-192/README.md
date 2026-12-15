@@ -1,0 +1,126 @@
+# Proximité intrasession : quatre cycles déclarés, aucune trace attestée (#192)
+
+> **Exploration hors produit, 15 décembre 2026.** Aucun changement de comportement, aucun appel
+> modèle, aucun stockage, aucun graphe, aucune infrastructure de mesure. Les artefacts attestés
+> #217/#219 ne sont **pas** sur cette machine : la fixture ci-dessous est synthétique et
+> **rien n'a été validé sur des traces réelles**.
+
+Le corps du ticket #192 clôt la moitié **intersessions** avec un calcul reproductible ; il ne la
+rouvre pas ici. Cette page porte la seule moitié actionnable, la **proximité dans une même
+session**, et uniquement elle : une variante de sélection, ses tests, un prototype minimal hors
+produit, un exemple avant/après et une recommandation. #130 reste propriétaire du rapport de
+sélection global : `docs/benchmark/digest-variants-130/` ne bouge pas d'un octet, et J n'y est
+jamais projeté.
+
+## Où le calcul se branche
+
+Un seul chemin de rejeu : [`replay_digest_variants.py`](../../../experiments/scripts/replay_digest_variants.py)
+déjà livré par #130. La variante **J** s'installe par le **même seam** que les variantes A–G —
+`digest._retain` remplacé le temps d'un `absorb`, restauré dans un `finally` — et passe par la même
+fonction de sélection pure (`retained`) et le même `_retain` du produit. Elle ne consolide rien,
+n'invente aucune unité, n'édite aucun extrait et ne dépasse aucun plafond : elle **réordonne** les
+observations consolidées d'une session, et le plafond de 16 000 caractères décide.
+
+Conséquence directe, et c'est la ligne que le ticket trace : **une session qui tient dans le
+plafond est rendue exactement comme le témoin**, ordre et prompt identiques. Un regroupement de
+présentation à observations identiques n'est pas ce que fait cette variante ; elle ne réordonne que
+pour **sélectionner quand le plafond est dépassé**, comme A–G.
+
+## La distance
+
+`1/(1+d)`, où `d` compte les **événements de lecture** entre deux lectures d'une même session. Aucun
+seuil produit, aucun τ : la fenêtre locale est celle de la primitive réutilisée telle quelle,
+`audit_reuse.proximity` (#209) — distance minimale par paire non ordonnée et par session, une
+répétition ou un réessai compté au plus une fois. Importée, jamais réécrite.
+
+Trois règles rendent la mesure honnête sur ce que les traces attestent :
+
+- **Un item par lecture**, jamais un par symbole : plusieurs déclarations renvoyées par un même
+  résultat partagent une position, donc la distance entre elles vaut 0 et aucun chiffre ici ne les
+  ordonne. L'ordre à l'intérieur d'un résultat n'est pas démontré, il n'est donc pas inventé.
+- **Une session, un ordre de lecture** : une lecture qui ferme une session ne s'apparie jamais avec
+  celle qui ouvre la suivante.
+- **Des paires seulement** : deux paires proches ne font pas un groupe de trois. Aucune fermeture
+  transitive, aucune relation fonctionnelle déduite, aucune preuve : admission et citations
+  symboliques restent celles du produit. Deux lectures d'un **même chemin** sont écartées — une
+  répétition ou un réessai est un fichier exploré deux fois, pas un groupe de deux.
+
+## Les quatre cycles déclarés
+
+Fixture : [`digest-proximity-192-cycles.json`](../../../experiments/tests/fixtures/digest-proximity-192-cycles.json),
+écrite **depuis** ce document par `materialise` — aucun agent n'a produit ces transcriptions.
+Fenêtre 8 sessions, plafond 16 000 caractères par session.
+
+| cycle | cas | paires | A (témoin) obs / sym. / extraits | J obs / sym. / extraits | prompt A → J |
+| --- | --- | ---: | --- | --- | ---: |
+| `close-cluster` | A/B/C lues à la suite, D lue loin, commentaire sur A | 3 | 2 / 1 / 15 926 | 3 / **3** / 77 | 4 993 → 5 264 |
+| `grouped-result` | un résultat expose trois déclarations, déplacées ensemble | 1 | 1 / 0 / 15 900 | 2 / **4** / 100 | 4 582 → 4 938 |
+| `no-signal` | deux lectures déclarantes séparées de trois événements | 0 | 4 / 2 / 253 | 4 / 2 / 253 | 5 258 → 5 258 |
+| `fits-the-cap` | une session qui tient dans le plafond | 5 | 6 / 4 / 301 | 6 / 4 / 301 | 5 711 → 5 711 |
+| **total** | 4 cycles, 23 observations consolidées | **9** | 13 / 7 / 32 380 | 15 / **13** / 731 | 20 544 → 21 171 |
+
+Gagné par J : 4 observations, 4 refs, 6 symboles, 151 caractères d'extraits. Perdu : 2 observations,
+2 refs, **0 symbole**, 31 800 caractères d'extraits — les deux lectures de remplissage de 15 900
+caractères qui ne déclarent rien.
+
+## Exemple avant/après — `close-cluster`
+
+Neuf lectures, dans cet ordre : `bulk.py` (15 900 caractères, aucune déclaration), `a.py`
+(`alpha`, commentaire « the alpha read »), `b.py` (`beta`), `c.py` (`gamma`), deux lectures de
+remplissage, `d.py` (`delta`), deux lectures de remplissage.
+
+| | lectures retenues | symboles citables | prompt |
+| --- | --- | ---: | ---: |
+| **A — chronologie** | `bulk.py`, `a.py` (la suivante ne tient plus) | 1 | 4 993 car. |
+| **J — proximité** | `b.py`, `a.py`, `c.py` (le groupe), `bulk.py` ne tient plus | 3 | 5 264 car. |
+
+`d.py` reste dehors dans les deux cas : à trois événements de `c.py`, elle n'a aucune paire, donc
+aucun poids. Le commentaire écrit après la lecture de `a.py` suit cette lecture dans le rendu et
+n'y apparaît **qu'une fois** ; aucune ref n'est dupliquée, aucun extrait n'est réécrit.
+
+## Ce que ces chiffres disent — et ce qu'ils ne disent pas
+
+Ils disent qu'à budget, fenêtre et plafond identiques, sur ces quatre sessions **déclarées**, un
+ordre par proximité retient davantage de déclarations citables que le préfixe chronologique, au prix
+d'un prompt **plus long** de 627 caractères (20 544 → 21 171) et d'une observation retenue en plus,
+mais d'aucun symbole perdu. Le volume d'extraits présenté s'effondre (32 380 → 731 caractères)
+simplement parce que les lectures écartées sont des fichiers de remplissage sans déclaration : c'est
+un artefact du corpus déclaré, pas un argument.
+
+Ils ne disent rien d'une **économie de tokens**, d'une meilleure Code Memory, ni d'une génération :
+aucune proposition, admission ni livraison n'a été produite, aucune refus n'a été demandé à un
+modèle, et aucun compte de tokens n'existe dans ce rejeu. Une proximité n'est jamais une preuve de
+relation fonctionnelle. La fenêtre de la primitive vaut 2 : au-delà de deux événements, la variante
+ne mesure **rien** — une lecture éloignée ne pèse pas moins, elle ne pèse pas du tout. Enfin un
+corpus réel comporte des sessions longues où presque toute lecture a un voisin : le signal y sera
+plus rare et plus bruité que sur ces quatre cas.
+
+## Commandes de reproduction
+
+```bash
+# les quatre cycles déclarés, dans le seul chemin de rejeu (aucun appel modèle, aucun réseau)
+python experiments/scripts/replay_digest_variants.py \
+    --fixtures experiments/tests/fixtures/digest-proximity-192-cycles.json --out /tmp/replay-192
+
+# les mêmes chiffres, vérifiés : le test les fige, la page ne peut pas dériver seule
+python -m pytest experiments/tests/test_digest_proximity_192.py -q
+```
+
+## Recommandation
+
+- **Aucun changement produit maintenant.** Pas de branchement dans `tokeneconomizer/`, pas de
+  stockage, pas de graphe, pas de seuil. La variante reste dans le rejeu.
+- **Un A/B borné est le seul essai qui pourrait trancher** : digest groupé contre témoin
+  chronologique, **prompt identique**, même fenêtre et même plafond, cadence inchangée, sur des
+  traces attestées, en mesurant les lectures évitées et le taux de résolution des citations. L'A/B
+  multisymbole de #132 reste un essai distinct : ne pas changer le prompt et le regroupement dans le
+  même essai.
+- **Ne rien conclure avant cet essai.** Les chiffres ci-dessus sont synthétiques ; les artefacts
+  attestés #217/#219 sont absents de cette machine, et le corpus #160 également.
+
+## Ce qui n'a pas pu être vérifié ici
+
+- Aucune trace réelle : la fixture est déclarée, pas enregistrée.
+- Aucune génération, donc aucun effet sémantique, ni sur les lectures évitées ni sur la résolution.
+- Le rapport publié de #130 n'a pas été régénéré : il ne contient aucune figure de J, et ses tests
+  de pin passent inchangés.
