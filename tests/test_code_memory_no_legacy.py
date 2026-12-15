@@ -10,6 +10,7 @@ Every old spelling below is data written by a test, not a name the product or th
 """
 import json
 import os
+import shutil
 from pathlib import Path
 
 import pytest
@@ -217,3 +218,46 @@ def test_the_former_settings_and_environment_variables_cannot_turn_code_memory_o
     assert from_file.code_memory is False
     assert (from_file.code_memory_max_cards, from_file.code_memory_max_tokens) == (
         defaults.code_memory_max_cards, defaults.code_memory_max_tokens)
+
+
+# ---- the command and the installer's flag ----------------------------------------------
+def test_the_former_command_is_not_a_command_and_its_help_is_not_offered(
+        memory, repo, monkeypatch, capsys):  # noqa: F811
+    """`te knowledge` was the earlier name of `te code-memory`: it is refused as an unknown
+    command, and neither help text offers it."""
+    from tokeneconomizer.plugin import cli
+    from tokeneconomizer.plugin.cli import build_parser
+    from tests.test_code_memory_controller import cover
+    cover(memory, repo, "source.txt", "Source is observed")
+    for name, value in memory.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.chdir("/")
+    capsys.readouterr()
+    assert cli.main(["--host", "claude", "--cwd", repo, "code-memory"]) == 0
+    assert "Source is observed" in capsys.readouterr().out
+    with pytest.raises(SystemExit) as refused:
+        cli.main(["--host", "claude", "--cwd", repo, "knowledge"])
+    assert refused.value.code != 0
+    assert "knowledge" not in build_parser().format_help()
+
+
+BASH = shutil.which("bash")
+INSTALLER = Path(__file__).parent.parent / "scripts" / "install-beta.sh"
+
+
+@pytest.mark.skipif(BASH is None, reason="needs bash")
+def test_the_installer_refuses_the_former_flag_and_does_not_offer_it():
+    """`--knowledge` was the earlier name of `--code-memory`: the installer rejects it as an
+    unknown option and turns nothing on, and its help names only the current flag."""
+    import subprocess
+
+    def run(*argv):
+        # `--hosts none` is refused before anything is downloaded, so this stays offline.
+        return subprocess.run([BASH, str(INSTALLER), *argv, "--hosts", "none"],
+                              capture_output=True, text=True, timeout=60)
+    former = run("--knowledge")
+    assert former.returncode == 2 and "unknown option: --knowledge" in former.stderr
+    assert "deprecated" not in former.stderr
+    help_text = subprocess.run([BASH, str(INSTALLER), "--help"], capture_output=True, text=True,
+                               timeout=60).stdout
+    assert "--code-memory" in help_text and "--knowledge" not in help_text
