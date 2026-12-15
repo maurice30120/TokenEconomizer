@@ -308,6 +308,17 @@ it holds two (`base.py` for `django/db/models/base.py` and for
 between, and an entry on just one of them changes nothing. The matcher does not execute shell
 expansions or follow a preceding `cd`.
 
+Two failures answer the same way, and neither is logged. A tree the walk cannot cross or
+decode, and a tree larger than the walk's cap, both make the question undecidable, which is
+reported as ambiguous: the mention names nothing rather than a guess, and the call's other
+mentions still stand. That is a **fail-closed** answer, not the hook's fail-open one, and it
+leaves no trace: `errors.log` is written by `tokeneconomizer/plugin/`, a package the
+mechanisms never import (`tests/test_plugin_package.py` pins that), and no other logging seam
+exists for them. `CLAUDE.md`'s pairing of a hook's `{}` with a line in `errors.log` covers an
+exception at the hook's own boundary (`plugin/hook.py`), which this code never reaches; so a
+mention dropped here is visible only as the card that did not arrive. Closing that gap means a
+logging seam the mechanisms may use, and none exists yet.
+
 What a mention makes eligible follows what it names, and an entry whose target is test code
 names nothing (#220), so no call at all makes it eligible.
 A file named by its path, or by its bare
