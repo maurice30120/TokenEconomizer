@@ -104,8 +104,13 @@ def named_files(host, p, signals=(), cwd="", root=""):
                 tree = tree if tree is not None else Workspace(root)
                 strength = 0 if tree.ambiguous(file) else strength
             except Exception:
-                # Fail open, as the hook does: a question about the tree that cannot be
-                # answered injects nothing rather than a guess, and costs no other mention.
+                # Fail CLOSED for this mention alone: a question about the tree that cannot be
+                # answered drops the name rather than guessing one -- the same answer an
+                # ambiguous name gets, and the call's other mentions still stand. Nothing is
+                # logged: no seam from a mechanism reaches `errors.log` (the plugin owns that
+                # file and a mechanism may not import it), so the swallow is silent by
+                # construction. `code_memory/README.md` states that gap; this is not the hook's
+                # own fail-open boundary (`plugin/hook.py`), which does log a traceback.
                 strength = 0
         if strength and strength > named.get((signal, file, kind), 0):
             named[(signal, file, kind)] = strength

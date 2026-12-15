@@ -86,5 +86,10 @@ class Workspace:
                 if seen > self.cap:
                     return found, False
         except (OSError, ValueError):
+            # The walk gave up on this tree -- a directory it cannot cross, a path it cannot
+            # decode -- so the name's answer is "not certain", which `ambiguous` reports as
+            # ambiguous: the mention names nothing rather than a guess. Like the swallow in
+            # `mentions.py`, this leaves no trace: `errors.log` belongs to the plugin, and no
+            # mechanism may import it (`tests/test_plugin_package.py` pins that).
             return found, False
         return found, True

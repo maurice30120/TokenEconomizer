@@ -165,8 +165,9 @@ def test_a_name_is_looked_up_once_per_call(tmp_path, monkeypatch):
 
 def test_a_workspace_question_that_cannot_be_answered_names_nothing_and_costs_no_other_mention(
         tmp_path, monkeypatch):
-    """The hook's fail-open answer, applied to this question alone: a name that cannot be shown
-    to designate one file injects nothing, and the call's other mentions are still named."""
+    """The fail-closed answer, applied to this question alone: a name that cannot be shown to
+    designate one file injects nothing (not the hook's fail-open boundary, which logs), and
+    the call's other mentions are still named."""
     import tokeneconomizer.code_memory.mentions as mentions_mod
 
     class Broken(mentions_mod.Workspace):

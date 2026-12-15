@@ -67,8 +67,9 @@ class CodeMemory(CodeMemoryDistiller):
 
     def signals(self, fact):
         """A Code Memory's signals, one per source, as `(signal, kind)` pairs: the symbol its
-        contract names, else its file. A source whose target is test code names nothing (#220):
-        the entry it belongs to is offered nowhere, and `covering_symbol` walks this list."""
+        contract names, else its file. An entry whose target is test code names nothing at all
+        (#220): `deliverable_proofs` withholds every proof of it, so it is offered nowhere, and
+        `covering_symbol` walks this list."""
         out = []
         for proof in deliverable_proofs(fact):
             kind = "symbol" if proof.get("kind") == "symbol" and proof.get("symbol") else "file"
@@ -78,9 +79,9 @@ class CodeMemory(CodeMemoryDistiller):
         return out
 
     def files(self, fact):
-        """The files a Code Memory covers: one per source, and none for a source whose target is
-        test code (#220) -- which is what makes the entry unreachable by a file mention, and what
-        `read_before` reads."""
+        """The files a Code Memory covers: one per source, and none at all for an entry whose
+        target is test code (#220) -- which is what makes it unreachable by a file mention, and
+        what `read_before` reads."""
         out = []
         for proof in deliverable_proofs(fact):
             path = proof.get("path")
@@ -97,7 +98,7 @@ class CodeMemory(CodeMemoryDistiller):
         names a covered file by its path or bare name even when the Code Memory's signal is a
         symbol, and no matcher has to guess the kind from the signal's shape. The plugin's
         tool-call seam matches these against a call's text; what counts is what a triple says,
-        never a parsed command. A source whose target is test code contributes no triple (#220),
+        never a parsed command. An entry whose target is test code contributes no triple (#220),
         and this is the only list a call is matched against."""
         out = []
         for fact in self.facts.values():

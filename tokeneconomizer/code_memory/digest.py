@@ -109,10 +109,13 @@ def session_unit(transcript, root, iid, host="claude", captures=None, scope=None
     # and `_catalogue` never renders it for the proposer. The filter is a precondition of the
     # digest's own machinery and has no option, so a session that read no test code keeps exactly
     # the units, refs and charge it always did.
-    observed = [read for read in found if not is_test_path(read[1]["path"])]
-    excluded = len(found) - len(observed)
-    excluded_chars = sum(len((read[1]["record"] or {}).get("content") or "")
-                         for read in found if is_test_path(read[1]["path"]))
+    observed, excluded, excluded_chars = [], 0, 0
+    for read in found:
+        if is_test_path(read[1]["path"]):
+            excluded += 1
+            excluded_chars += len((read[1]["record"] or {}).get("content") or "")
+        else:
+            observed.append(read)
     found = observed
     replies = sorted(_replies(events, host), key=lambda reply: reply[0])
     dated = [emitted for _position, emitted, _text in prompts if emitted is not None]

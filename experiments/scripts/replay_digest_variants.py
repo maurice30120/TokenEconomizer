@@ -109,6 +109,10 @@ SEPARATE = ("H", "I")
 # worth keeping together?). It needs no product change, no storage and no graph: it is one order of
 # the units a session already consolidated.
 PROXIMITY = ("J",)
+# The three arms #192 compares, under the names its report publishes them by: the chronology
+# the product runs, the comment grouping #130 already owns, and this local proximity. The
+# names are the report's keys, never a second spelling of the variant letters.
+ARMS = {"control": "A", "comment_groups": "C", "proximity": "J"}
 # What a variant can gain or lose against the control, in the counters the report publishes.
 RECOVERED = ("observations", "refs", "symbols", "extract_chars")
 SCHEMA = "digest-variants/1"
@@ -290,10 +294,12 @@ def proximity_pairs(units):
 
     Two reads that expose no symbol earn nothing, and a read that exposes nothing the other does not
     already expose is a repeat rather than a group of distinct symbols: both are skipped, so they
-    cannot inflate a score. Two reads of the SAME file are skipped for the same reason -- a repeat
-    on one version, or a retry after an edit, is one file explored twice, never a group of two. (The
-    ticket's own rule stands for identity: another fingerprint starts another declaration, which is
-    how they are told apart at all; it is their PATH that says they are the same file.)
+    cannot inflate a score. Two reads of the SAME VERSION of a file are skipped for the same reason
+    -- a repeat of one version counts once per event, so it is one file explored once, never a
+    group of two. The ticket's identity rule is the other half of that sentence: a different
+    fingerprint starts another identity, so a re-read of one path after an edit is two identities
+    near each other and does pair; it is the `(path, version)` pair, not the path, that says the
+    two reads are one.
     """
     items = [(index, tuple(sorted(_symbols(unit), key=repr))) for index, unit in enumerate(units)]
     found = {}
@@ -303,7 +309,8 @@ def proximity_pairs(units):
         here, there = set(left[1]), set(right[1])
         if here <= there or there <= here:
             continue
-        if {declaration[0] for declaration in here} & {declaration[0] for declaration in there}:
+        if ({declaration[:2] for declaration in here}
+                & {declaration[:2] for declaration in there}):
             continue
         found[(left[0], right[0])] = 1 / (1 + abs(left[0] - right[0]))
     return found
@@ -673,6 +680,16 @@ def _gained(kept, control):
     known = {ref for unit in control for ref in unit["refs"]}
     return [(unit, [ref for ref in unit["refs"] if ref not in known])
             for unit in kept if any(ref not in known for ref in unit["refs"])]
+
+
+def _recovered_refs(kept, control):
+    """The refs one order recovers: the ones it kept that the control's digest cannot resolve.
+
+    The same measurement `_recovered` counts, kept as refs so two orders can be compared read by
+    read -- which is what says whether a local group is what a comment already named, or other
+    reads beside it.
+    """
+    return {ref for _unit, refs in _gained(kept, control) for ref in refs}
 
 
 def _recovered(kept, control, root):
@@ -1161,6 +1178,86 @@ def examples(folds, limit=3):
     return out
 
 
+def _comment_groups(folds):
+    """#192's third arm: the comment grouping, folded beside the chronology and beside proximity.
+
+    The ticket asks for a three-way comparison on the same observations -- chronology, comment
+    groups, local proximity -- and for the comments' contribution to be MEASURED separately rather
+    than asserted as a baseline. C is #130's own grouping (`_by_groups`), so nothing here
+    re-implements it: one comment defines one group, and the group's reads come first, in the order
+    the comment names them.
+
+    What the block reports, cycle by cycle, is `groups` (the comment groups the agent's own text
+    forms, and the largest of them), `reads_with_a_comment`, each arm's `kept` counters and
+    rendered `prompt_chars`, whether C and J keep the same refs, and the refs each recovers over
+    the control -- shared, comment-group-only and proximity-only. The totals repeat that as counts:
+    a ref is a `session/sequence.rank` name, so one spelling can stand for a read in each cycle and
+    only a per-cycle list says WHICH read was recovered.
+
+    `comment_section_chars` is the prompt volume the comments themselves take on each arm's own
+    render, read off the product's sections: the one cost a comment can be charged without a model.
+    """
+    cycles = []
+    for index, control in enumerate(folds["A"]["cycles"]):
+        units = folds["J"]["inputs"][index]
+        groups = grouped(units)
+        from_groups = _recovered_refs(folds["C"]["kept"][index], folds["A"]["kept"][index])
+        from_proximity = _recovered_refs(folds["J"]["kept"][index], folds["A"]["kept"][index])
+        cycles.append({
+            "cycle": control["cycle"], "cold_start": control["cold_start"],
+            "groups": len(groups),
+            "largest_group": max((len(group) for group in groups), default=0),
+            "reads_with_a_comment": sum(1 for unit in units if unit.get("comments")),
+            "control": {"kept": control["kept"], "prompt_chars": control["prompt_chars"]},
+            "comment_groups": {"kept": folds["C"]["cycles"][index]["kept"],
+                               "prompt_chars": folds["C"]["cycles"][index]["prompt_chars"]},
+            "proximity": {"kept": folds["J"]["cycles"][index]["kept"],
+                          "prompt_chars": folds["J"]["cycles"][index]["prompt_chars"]},
+            "same_refs": _refs(folds["C"]["kept"][index]) == _refs(folds["J"]["kept"][index]),
+            "recovered": {"comment_groups": sorted(from_groups),
+                          "proximity": sorted(from_proximity),
+                          "shared": sorted(from_groups & from_proximity),
+                          "comment_groups_only": sorted(from_groups - from_proximity),
+                          "proximity_only": sorted(from_proximity - from_groups)},
+            "comment_section_chars": {name: folds[arm]["cycles"][index]["sections"]["comments"]
+                                      for name, arm in ARMS.items()},
+        })
+    control_totals = totals(folds["A"]["cycles"])
+    group_totals = totals(folds["C"]["cycles"])
+    proximity_totals = totals(folds["J"]["cycles"])
+    return {
+        "what": "C against J against the chronology, on the SAME consolidated observations: the "
+                "three-way comparison #192 asks for, with the comments' contribution measured "
+                "apart",
+        "variant": "C", "name": NAMES["C"],
+        "against": {"variant": "J", "name": NAMES["J"]},
+        "grouping": "one Code Memory Comment defines one group: the reads of the call series it "
+                    "followed, in the order the comment names them (#130)",
+        "cycles": cycles,
+        "totals": {
+            "cycles": len(cycles),
+            "groups": sum(cycle["groups"] for cycle in cycles),
+            "reads_with_a_comment": sum(cycle["reads_with_a_comment"] for cycle in cycles),
+            "control": control_totals, "comment_groups": group_totals,
+            "proximity": proximity_totals,
+            "recovered": {name: sum(len(cycle["recovered"][name]) for cycle in cycles)
+                          for name in ("comment_groups", "proximity", "shared",
+                                       "comment_groups_only", "proximity_only")},
+            "cycles_differing": sum(1 for cycle in cycles if not cycle["same_refs"]),
+            "prompt_chars": {
+                "comment_groups": group_totals["prompt_chars"] - control_totals["prompt_chars"],
+                "proximity": proximity_totals["prompt_chars"] - control_totals["prompt_chars"]},
+            "comment_section_chars": {
+                name: totals(folds[arm]["cycles"])["sections"]["comments"]
+                for name, arm in ARMS.items()},
+        },
+        "limits": "a count of recovered refs is not a claim of relevance: the comments a group "
+                  "carries cost prompt characters on every arm, no proposal, admission or delivery "
+                  "was generated here, and a comment group says what the agent wrote, never what "
+                  "the code does.",
+    }
+
+
 def proximity_report(folds, lines, symbols, limit=3):
     """#192's variant, measured APART from the A-G table: the pairs, and what they keep that the
     control does not.
@@ -1177,6 +1274,13 @@ def proximity_report(folds, lines, symbols, limit=3):
     `guard` is the same `refusal_guard` the A-G table runs, asked of J: no read it dropped is
     citable, and it resolves no symbol the digest would not. `limits` states what the figures
     cannot support, so no reader takes a higher symbol count for a better Code Memory.
+
+    `comment_groups` answers the other half of the ticket's question, on the SAME consolidated
+    observations: chronology (A), the comment grouping #130 already owns (C) and this local
+    proximity (J), folded side by side, with the comments' contribution measured rather than
+    asserted. What each order recovers over the control is kept as refs, so the block says which of
+    the reads proximity picks up a comment had already named and which ones no comment mentions --
+    and it charges each arm its own rendered prompt, the comment section included.
     """
     cycles = []
     for index, control in enumerate(folds["A"]["cycles"]):
@@ -1200,6 +1304,7 @@ def proximity_report(folds, lines, symbols, limit=3):
             "after": _brief(folds["J"]["kept"][index]) if gained else [],
         })
     pairs_total = sum(cycle["pairs"] for cycle in cycles)
+    comment_groups = _comment_groups(folds)
     return {
         "what": "J - reads near each other in ONE session, as a selection variant of the same "
                 "consolidated observations, at the same window and the same 16 000-character cap",
@@ -1212,8 +1317,9 @@ def proximity_report(folds, lines, symbols, limit=3):
                             "position and are never ordered inside it",
                   "size": 2,
                   "closure": "pairs only: two close pairs do not make a group of three",
-                  "same_file": "two reads of one path are skipped: a repeat or a retry is one "
-                               "file explored twice, not a group of two"},
+                  "same_file": "two reads of the SAME version of one path are skipped: a repeat "
+                               "counts once per event and is one file explored once. A re-read at "
+                               "a new fingerprint is another identity (#192) and does pair"},
         "cycles": cycles,
         "totals": {"cycles": len(cycles), "pairs": pairs_total,
                    "reads_in_a_pair": sum(cycle["reads_in_a_pair"] for cycle in cycles),
@@ -1227,6 +1333,7 @@ def proximity_report(folds, lines, symbols, limit=3):
                                    - totals(folds["A"]["cycles"])["prompt_chars"]},
         "selection": {"applies": "only when the session exceeds the cap, like every variant",
                       "short_session": "identical to the control, order and render both"},
+        "comment_groups": comment_groups,
         "guard": refusal_guard(lines, folds, "J"),
         "saturation": saturation(folds["J"], symbols),
         "examples": [{"cycle": cycle["cycle"], "before": cycle["before"], "after": cycle["after"]}

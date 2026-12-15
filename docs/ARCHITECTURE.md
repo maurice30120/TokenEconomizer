@@ -66,6 +66,9 @@ and lives in its own package, `tokeneconomizer/code_memory/`:
 - `workspace.py` — what the workspace tree itself holds, asked once per name: whether two files
   carry the one a bare-name mention writes. A bounded, pruned walk; a tree it cannot see whole
   answers "ambiguous", so such a mention names nothing.
+- `testcode.py` — the one rule that says a path is test code (`is_test_path`): directory
+  components, basenames and infixes, no option and no weighting. `digest.session_unit` drops a
+  read it recognises, and `distiller` refuses to offer an entry whose target it holds.
 - `controller.py` — Code Memory's share of one live hook call, the session keys a fresh
   conversation resets included.
 - `cli.py` — its own commands (`te code-memory`, `te code-memory forget`/`unforget`), and
@@ -154,9 +157,13 @@ Test code is never an observation (#220). `testcode.is_test_path` classifies a f
 path -- one predicate, the standard library, no option -- and the fold drops a read it
 recognises before building any candidate, so the read is in no ref, charges none of the
 16 000 characters and never reaches the proposer. Selection applies the same rule to a stored
-reference: a proof whose target is test code contributes no signal and no file
-(`distiller.deliverable_proofs`), so an entry the stock already holds for one is kept unedited
-and offered nowhere -- not injectable, and not in the proposer's catalogue either.
+reference: an entry whose target is test code contributes no signal and no file
+(`distiller.deliverable_proofs`, one predicate in `distiller.targets_test_code`), so an entry the
+stock already holds for one is kept unedited and offered nowhere -- not injectable, and not in the
+proposer's catalogue either -- and admission refuses such a candidate by name
+(`test-code-target`) rather than admitting an entry no delivery could ever offer. The exclusion is
+the entry's, never the proof's: an entry proved on one production and one test declaration is
+delivered nowhere, because its stored card text may name the test symbol.
 
 A stock learned before #192 may still hold whole-file proofs, and one it holds still verifies:
 `proof.verify_file`, `verify_proof`'s file branch and `distiller.CONTRACT_FIELDS["file"]` stay

@@ -111,13 +111,17 @@ is component-based rather than a substring test, so `attestation.py`, `latest.py
 basename; a `_test` or `_tests` stem in any extension; a `.test.` or `.spec.` infix; the bare
 names `tests.py`, `test.py` and `conftest.py`), and it has no option, no re-activation parameter
 and no weighting. A session that read no test code keeps exactly the units, the refs and the
-charge it always did. A stored entry that stands on test code alone is kept in the stock,
+charge it always did. A stored entry whose target is test code -- one of its proofs, since an
+entry is delivered as one card and its stored text may name that symbol -- is kept in the stock,
 unedited, and offered nowhere: it names no signal, so no call can match it, and it is not in the
 proposer's catalogue either, so no proposal can revive it. The agent still reads and edits tests
 freely; it is the memory that is silent about them. What the exclusion took is reported rather
 than derived: a fold that measures itself records `excluded_test_reads` and
 `excluded_test_chars` beside the counts it already reported (`digest.session_unit`'s
-`measures`), because no retained unit can account for a read that is not one.
+`measures`), because no retained unit can account for a read that is not one. The exclusion
+has not been checked against a recorded session, and cannot be here: the only recorded series
+in this tree admitted no Code Memory entry at all over its 21 tasks, so its coverage is the
+declared fixtures of `tests/test_code_memory_test_code.py`.
 
 A session also keeps what the agent itself wrote: the visible `text` blocks of its assistant
 messages, attached to the reads of the call series they followed. A reply's text joins the
@@ -307,8 +311,19 @@ it holds two (`base.py` for `django/db/models/base.py` and for
 between, and an entry on just one of them changes nothing. The matcher does not execute shell
 expansions or follow a preceding `cd`.
 
-What a mention makes eligible follows what it names, and a source whose target is test code
-names nothing (#220), so an entry standing on one alone is made eligible by no call at all.
+Two failures answer the same way, and neither is logged. A tree the walk cannot cross or
+decode, and a tree larger than the walk's cap, both make the question undecidable, which is
+reported as ambiguous: the mention names nothing rather than a guess, and the call's other
+mentions still stand. That is a **fail-closed** answer, not the hook's fail-open one, and it
+leaves no trace: `errors.log` is written by `tokeneconomizer/plugin/`, a package the
+mechanisms never import (`tests/test_plugin_package.py` pins that), and no other logging seam
+exists for them. `CLAUDE.md`'s pairing of a hook's `{}` with a line in `errors.log` covers an
+exception at the hook's own boundary (`plugin/hook.py`), which this code never reaches; so a
+mention dropped here is visible only as the card that did not arrive. Closing that gap means a
+logging seam the mechanisms may use, and none exists yet.
+
+What a mention makes eligible follows what it names, and an entry whose target is test code
+names nothing (#220), so no call at all makes it eligible.
 A file named by its path, or by its bare
 name when that name designates one file, makes every entry covering that file eligible,
 including the entries about its symbols. A symbol named as a whole identifier makes only the

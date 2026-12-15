@@ -14,6 +14,14 @@ still records that it did.
 
 Nothing here asserts a matcher's internals: the units a digest holds, the refs it cites, the
 admission outcome, the delivered text and `files_named` are the surface.
+
+What this file cannot do is check the exclusion against a RECORDED session, which CLAUDE.md asks
+of a change to what the plugin learns. Nothing recorded in this tree can: the December 6 2026
+replay is the only recorded material here, its transcripts are out of git by design, and its
+Code Memory arm admitted no entry at all over 21 tasks --
+`experiments/tests/test_vibe_row_reconciliation.py::test_the_recorded_campaign_admitted_no_code_memory`
+pins that, and is the tripwire for the day a recorded stock appears. Every fixture below is
+therefore declared by hand, and none of it is a replay.
 """
 import json
 import os
@@ -242,6 +250,26 @@ def stored(stage, root, path, symbol, claim):
     return fact
 
 
+def _proved(root, path, symbol):
+    """The symbol proof `_admit` builds for one declaration of `path`, the file as it stands now."""
+    proof, reason = resolve_symbol(str(root), path, (Path(root) / path).read_bytes(), symbol)
+    assert reason is None, reason
+    return proof
+
+
+def stored_mixed(stage, root, path, symbol, test_path, test_symbol, claim):
+    """An ACTIVE entry an earlier version admitted on TWO proofs, one production and one test code:
+    the shape that made a per-proof filter deliverable while it dropped only half of it."""
+    spec = {"id": path, "claim": claim, "injection": claim, "detector": {}, "rev": 1,
+            "proof": [_proved(root, path, symbol), _proved(root, test_path, test_symbol)],
+            "provenance": {"sources": [{"path": path, "session": "s0", "symbol": symbol},
+                                       {"path": test_path, "session": "s0",
+                                        "symbol": test_symbol}]}}
+    fact = stage.FACT_CLS(spec)
+    stage.facts[path] = fact
+    return fact
+
+
 def stocked(tmp_path):
     write(tmp_path, "src/store.py", STORE)
     write(tmp_path, "tests/test_store.py", TEST_STORE)
@@ -265,6 +293,48 @@ def test_a_stored_entry_about_test_code_is_never_named_injectable_or_proposable(
     for text in ("cat tests/test_store.py", "call test_store()", "pytest tests/test_store.py"):
         assert stage.selection(mentions=named_mentions(stage, text)) == ("", [])
     assert stage.proposer_catalogue() == []
+
+
+def test_a_stored_entry_that_proves_one_test_and_one_production_declaration_is_offered_nowhere(
+        tmp_path):
+    """The exclusion is about the ENTRY's target, never about one proof of it (#220).
+
+    An entry proved on one production declaration and one test declaration keeps its stored
+    `injection` text, and that text is delivered as one card: a half-deliverable entry would put a
+    sentence about the test symbol in front of the model while claiming production only. So one
+    test-code proof withholds the whole entry -- no mention reaches it, it is in no catalogue, and
+    the stock keeps every byte it has.
+    """
+    stage = stocked(tmp_path)
+    fact = stored_mixed(stage, tmp_path, "src/store.py", "store",
+                        "tests/test_store.py", "test_store",
+                        "Store returns one, as `test_store` checks")
+    assert stage.contract_valid(fact) is True           # the contract really holds, both halves
+    assert [proof["path"] for proof in fact.spec["proof"]] == ["src/store.py",
+                                                               "tests/test_store.py"]
+    assert stage.facts == {"src/store.py": fact}        # kept, not erased and not migrated
+    assert stage.signals(fact) == [] and stage.files(fact) == []
+    assert stage.nameable() == []
+    assert stage.covering("src/store.py") == []
+    assert stage.covering_symbol("store") == []
+    for text in ("cat src/store.py", "call store()", "cat tests/test_store.py"):
+        assert stage.selection(mentions=named_mentions(stage, text)) == ("", [])
+    assert stage.proposer_catalogue() == []
+    assert fact.injection == "Store returns one, as `test_store` checks"   # stored text untouched
+
+
+def test_admission_refuses_a_candidate_any_of_whose_proofs_target_test_code(tmp_path):
+    """The same rule where the entry is born: admission refuses a candidate whose proofs include a
+    test-code target, with its own reason, and stores nothing."""
+    stage = stocked(tmp_path)
+    spec = {"id": "mixed", "claim": "Store returns one", "injection": "Store returns one",
+            "detector": {}, "rev": 1, "proof": [_proved(tmp_path, "src/store.py", "store"),
+                                               _proved(tmp_path, "tests/test_store.py",
+                                                       "test_store")],
+            "provenance": {"sources": [{"path": "src/store.py", "session": "s0"},
+                                      {"path": "tests/test_store.py", "session": "s0"}]}}
+    assert stage._admit_code_memory(spec) == (False, "test-code-target")
+    assert stage.facts == {}
 
 
 def test_a_production_entry_beside_it_still_injects_under_the_same_rules(tmp_path):
