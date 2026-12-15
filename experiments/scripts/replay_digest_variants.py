@@ -79,6 +79,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import replay_vibe_digest as replay
 from manifest_vibe_corpus import native_trace_fingerprint
 from digest_selection_metrics import saturation, subgroup
+# The intrasession distance #192's variant needs already exists: #209's reuse audit computes the
+# minimum distance per unordered pair per session, counting a repeat or a retry at most once. It is
+# imported, never re-written, and one item per READ (below) is what makes its window an event count.
+from audit_reuse import proximity
 import tokeneconomizer.code_memory.digest as digest_engine
 from tokeneconomizer.code_memory import capture
 from tokeneconomizer.code_memory.digest import (BUDGET, SESSIONS, Digest, _entry, _retain,
@@ -94,10 +98,17 @@ from tokeneconomizer.code_memory.stage import CodeMemory
 VARIANTS = ("A", "B", "C", "D", "E", "F", "G")
 NAMES = {"A": "chronology (current)", "B": "recurrence alone", "C": "groups",
          "D": "comprehension signals", "E": "novelty", "F": "the four combined",
-         "G": "the four combined, without recurrence"}
+         "G": "the four combined, without recurrence",
+         "J": "intrasession proximity (#192)"}
 # Measured and published apart: H changes the render, I projects resolved names, and neither may
 # be read as an eighth member of the A-G table (#130).
 SEPARATE = ("H", "I")
+# #192's intrasession proximity: a selection variant, reordered like the others and charged by the
+# same `_retain`, but reported APART from the A-G table -- #130 owns that comparison, and this one
+# answers a different question (do reads that happened near each other in ONE session name a group
+# worth keeping together?). It needs no product change, no storage and no graph: it is one order of
+# the units a session already consolidated.
+PROXIMITY = ("J",)
 # What a variant can gain or lose against the control, in the counters the report publishes.
 RECOVERED = ("observations", "refs", "symbols", "extract_chars")
 SCHEMA = "digest-variants/1"
@@ -254,6 +265,77 @@ def _by_groups(units):
     return [units[index] for index in order]
 
 
+def _symbols(unit):
+    """The production symbols one consolidated read exposes, as qualified identities.
+
+    `_declarations` is the harness's own notion of what a unit proves, and it also names a complete
+    read that declares nothing -- a `None` symbol, for which the catalogue still renders a ref.
+    Proximity is about SYMBOLS, so that placeholder is dropped here: a read of a text file, of an
+    unparsed file or of a comment-only module consumes a read event and names no symbol, which is
+    exactly the difference the ticket draws between an observed symbol and a file read.
+    """
+    return {declaration for declaration in _declarations(unit) if declaration[2] is not None}
+
+
+def proximity_pairs(units):
+    """The local pairs `audit_reuse.proximity` reports, each weighted 1/(1+d) on READ POSITIONS.
+
+    One item per READ -- its position in the session's read order, with the set of symbols it
+    exposed -- never one item per symbol. That is what keeps `d` a count of read events, and it is
+    also what stops an order being invented inside one result: several declarations returned by the
+    same read share one position, so the distance between any two of them is 0 and no figure here
+    distinguishes them. What the primitive contributes is its own semantics, not a copy of them: its
+    local window, at most one contribution per unordered pair per session (so a repeat or a retry
+    never counts twice), and pairs only -- no transitive closure, which the ticket forbids.
+
+    Two reads that expose no symbol earn nothing, and a read that exposes nothing the other does not
+    already expose is a repeat rather than a group of distinct symbols: both are skipped, so they
+    cannot inflate a score. Two reads of the SAME file are skipped for the same reason -- a repeat
+    on one version, or a retry after an edit, is one file explored twice, never a group of two. (The
+    ticket's own rule stands for identity: another fingerprint starts another declaration, which is
+    how they are told apart at all; it is their PATH that says they are the same file.)
+    """
+    items = [(index, tuple(sorted(_symbols(unit), key=repr))) for index, unit in enumerate(units)]
+    found = {}
+    for left, right in proximity([items]):
+        if not left[1] or not right[1]:
+            continue
+        here, there = set(left[1]), set(right[1])
+        if here <= there or there <= here:
+            continue
+        if {declaration[0] for declaration in here} & {declaration[0] for declaration in there}:
+            continue
+        found[(left[0], right[0])] = 1 / (1 + abs(left[0] - right[0]))
+    return found
+
+
+def proximity_scores(units):
+    """What each read's neighbourhood weighs: the sum of the 1/(1+d) of the pairs it belongs to.
+
+    A read the primitive reports no pair for weighs nothing, and a session where nothing is near
+    anything is a session every score of which is 0 -- the case the ticket calls "no signal".
+    """
+    scores = [0.0] * len(units)
+    pairs = proximity_pairs(units)
+    for (left, right), weight in pairs.items():
+        scores[left] += weight
+        scores[right] += weight
+    return pairs, scores
+
+
+def _by_proximity(units):
+    """Order by the weight each read's neighbourhood carries, ties in the product's read order.
+
+    The order is a preference between READS, never between the declarations one read returned, and
+    it is no closure: a read earns only the pairs it is itself in. Ties fall back to the read order
+    `_retain` would have charged, so a session with no signal at all comes back unchanged rather
+    than permuted.
+    """
+    _pairs, scores = proximity_scores(units)
+    position = {id(unit): index for index, unit in enumerate(units)}
+    return sorted(units, key=lambda unit: (-scores[position[id(unit)]], position[id(unit)]))
+
+
 def _signal_keys(units, context):
     """Each unit's key under each of the four signals #122 names, as the group it falls in.
 
@@ -326,6 +408,8 @@ def _preferred(units, variant, context):
         return _combined(units, context)
     if variant == "G":
         return _combined(units, context, without=("recurrence",))
+    if variant in PROXIMITY:
+        return _by_proximity(units)
     return list(units)
 
 
@@ -340,8 +424,12 @@ def retained(units, variant, context=None):
 
     A is the product's `_retain` itself, never a copy: the control is today's behaviour, and
     `fold_cycles` re-checks that every fold of A matches a fold with no variant installed.
+
+    J (#192) is the same contract: a reordering of the same units, charged by the same `_retain`, so
+    it can only ever select among observations the product consolidated, and it changes nothing at
+    all when the session fits the cap.
     """
-    if variant not in VARIANTS:
+    if variant not in VARIANTS + PROXIMITY:
         raise ValueError(f"unknown selection variant {variant!r}")
     context = context or {}
     if sum(unit_chars(unit) for unit in units) <= BUDGET:
@@ -703,7 +791,8 @@ def report(lines, host="claude", key="replay", source=None, shown=None, archive=
     (F against G). Whether that is worth a product change is #131's question, not this script's.
     """
     ticks = proposal_ticks(lines, (source or {}).get("every", 1))
-    compared = compare(lines, host=host, key=key, shown=shown, ticks=ticks)
+    compared = compare(lines, host=host, key=key, shown=shown, ticks=ticks,
+                       names=VARIANTS + PROXIMITY)
     folds = compared["folds"]
     if archive:
         _archive(archive, folds, lines)
@@ -765,6 +854,9 @@ def report(lines, host="claude", key="replay", source=None, shown=None, archive=
     # Apart from the table, never in it: H is a render and I is a projection (#130).
     document["slimming"] = slimming(folds)
     document["symbolic_split"] = symbolic_split(folds, lines)
+    # Apart from the table, never in it: J answers #192's local question, and #130 keeps ownership
+    # of the A-G comparison this harness publishes (`published()` does not project J at all).
+    document["proximity"] = proximity_report(folds, lines, symbols)
     return document
 
 
@@ -1069,6 +1161,83 @@ def examples(folds, limit=3):
     return out
 
 
+def proximity_report(folds, lines, symbols, limit=3):
+    """#192's variant, measured APART from the A-G table: the pairs, and what they keep that the
+    control does not.
+
+    The question is only the local one -- do reads that happened near each other in ONE session
+    name a group worth selecting together when the cap is exceeded -- so nothing here is a claim
+    about recurrence between sessions (#212 owns that), about a functional relation between two
+    declarations, or about a token saved. A pair is two READS of one session: several declarations
+    returned by one result share one position and are never ordered, and two close pairs do not
+    make a group of three (pairs only, no transitive closure). What the control and the variant
+    would each keep is reported cycle by cycle and in total, because a table of totals hides a
+    variant that swaps which observation it keeps without changing how many.
+
+    `guard` is the same `refusal_guard` the A-G table runs, asked of J: no read it dropped is
+    citable, and it resolves no symbol the digest would not. `limits` states what the figures
+    cannot support, so no reader takes a higher symbol count for a better Code Memory.
+    """
+    cycles = []
+    for index, control in enumerate(folds["A"]["cycles"]):
+        here = folds["J"]["cycles"][index]
+        root = lines[index]["attempts"][0]["root"] if lines[index]["attempts"] else ""
+        pairs, scores = proximity_scores(folds["J"]["inputs"][index])
+        gained = _gained(folds["J"]["kept"][index], folds["A"]["kept"][index])
+        cycles.append({
+            "cycle": control["cycle"], "cold_start": control["cold_start"],
+            # The candidates, and how the weighting split them: 1/(1+1) for adjacent reads and
+            # 1/(1+2) for the furthest pair the primitive reports.
+            "pairs": len(pairs),
+            "weights": {"1/(1+1)": sum(1 for weight in pairs.values() if weight == 1 / 2),
+                        "1/(1+2)": sum(1 for weight in pairs.values() if weight == 1 / 3)},
+            "reads_in_a_pair": sum(1 for score in scores if score),
+            "control": {"kept": control["kept"], "prompt_chars": control["prompt_chars"]},
+            "proximity": {"kept": here["kept"], "prompt_chars": here["prompt_chars"]},
+            "gained": here["recovered"],
+            "lost": _recovered(folds["A"]["kept"][index], folds["J"]["kept"][index], root),
+            "before": _brief(folds["A"]["kept"][index]) if gained else [],
+            "after": _brief(folds["J"]["kept"][index]) if gained else [],
+        })
+    pairs_total = sum(cycle["pairs"] for cycle in cycles)
+    return {
+        "what": "J - reads near each other in ONE session, as a selection variant of the same "
+                "consolidated observations, at the same window and the same 16 000-character cap",
+        "variant": "J", "name": NAMES["J"],
+        "distance": "1/(1+d), where d counts the read events between two reads of one session; the "
+                    "local window is the primitive's own, so no product threshold is introduced",
+        "primitive": "audit_reuse.proximity (#209): minimum distance per unordered pair per "
+                     "session, a repeat or a retry counted at most once",
+        "group": {"member": "one read, whole: the declarations one result returned share one "
+                            "position and are never ordered inside it",
+                  "size": 2,
+                  "closure": "pairs only: two close pairs do not make a group of three",
+                  "same_file": "two reads of one path are skipped: a repeat or a retry is one "
+                               "file explored twice, not a group of two"},
+        "cycles": cycles,
+        "totals": {"cycles": len(cycles), "pairs": pairs_total,
+                   "reads_in_a_pair": sum(cycle["reads_in_a_pair"] for cycle in cycles),
+                   "control": totals(folds["A"]["cycles"]),
+                   "proximity": totals(folds["J"]["cycles"]),
+                   "gained": {field: sum(cycle["gained"][field] for cycle in cycles)
+                              for field in RECOVERED},
+                   "lost": {field: sum(cycle["lost"][field] for cycle in cycles)
+                            for field in RECOVERED},
+                   "prompt_chars": totals(folds["J"]["cycles"])["prompt_chars"]
+                                   - totals(folds["A"]["cycles"])["prompt_chars"]},
+        "selection": {"applies": "only when the session exceeds the cap, like every variant",
+                      "short_session": "identical to the control, order and render both"},
+        "guard": refusal_guard(lines, folds, "J"),
+        "saturation": saturation(folds["J"], symbols),
+        "examples": [{"cycle": cycle["cycle"], "before": cycle["before"], "after": cycle["after"]}
+                     for cycle in cycles if cycle["before"]][:limit],
+        "limits": "a higher symbol count is not a better Code Memory: no proposal, admission or "
+                  "delivery was generated, no token was measured, and the traces that would make "
+                  "this representative are not in the tree. Proximity is never proof of a "
+                  "functional relation, and satisfaction of the cap is not relevance.",
+    }
+
+
 def load_fixtures(path):
     """The committed synthetic corpus, read from its declarative document.
 
@@ -1309,7 +1478,7 @@ def absent_document(source, presence):
             "variants": {name: NAMES[name] for name in VARIANTS}, "separate": list(SEPARATE),
             "cycles": [], "totals": {}, "cold_start": None, "later": None,
             "recurrence_marginal": None, "guard": {}, "examples": [],
-            "slimming": None, "symbolic_split": None}
+            "slimming": None, "symbolic_split": None, "proximity": None}
 
 
 def write_document(document, out):
@@ -1545,6 +1714,15 @@ def _print(document, stream=None):
           f"{split['total']['dropped_declarations']} declarations, "
           f"{split['total']['dropped_extract_chars']} chars; recoverable "
           f"{_figure(split['total']['recoverable_extract_chars'])}", file=stream)
+    near = document["proximity"]
+    print(f"J, apart from the table (#192): {near['totals']['pairs']} local pairs over "
+          f"{near['totals']['reads_in_a_pair']} reads; against the control J gains "
+          f"{near['totals']['gained']['observations']} obs / "
+          f"{near['totals']['gained']['symbols']} symbols and loses "
+          f"{near['totals']['lost']['observations']} obs / "
+          f"{near['totals']['lost']['symbols']} symbols, prompt "
+          f"{near['totals']['control']['prompt_chars']} -> "
+          f"{near['totals']['proximity']['prompt_chars']} chars", file=stream)
     print(f"examples: {len(document['examples'])} before/after pairs (paths, refs, characters)",
           file=stream)
     print(f"prompt volume: {document['prompt_volume']['states']}; "

@@ -1,0 +1,166 @@
+{
+ "note": "Synthetic fixture for #192's intrasession-proximity variant (J), DECLARED rather than recorded. Every byte of the corpus is written from this document by `replay_digest_variants.materialise`, so no agent produced these transcripts and no file is copied from a benchmark: the attested #217/#219 artefacts are not on this machine, so NOTHING here is validated on real traces. `chars` stands for a deterministic comment-only file of exactly that many characters, which is how a session reaches the 16 000-character cap without a wall of literal. The document carries no figure: the figures a page quotes are measured by `experiments/tests/test_digest_proximity_192.py`, which folds this same document.",
+ "host": "claude",
+ "root": "repo",
+ "cases": [
+  "A/B/C read one after the other, D read far from them, and a comment on A",
+  "one result exposing three declarations, moved as one read",
+  "two declaring reads three events apart: no signal, no reordering",
+  "a session that fits the cap: no selection, no regrouped render"
+ ],
+ "cycles": [
+  {
+   "name": "close-cluster",
+   "cases": [
+    "A/B/C read one after the other, D read far from them, and a comment on A"
+   ],
+   "sessions": [
+    {
+     "id": "s0",
+     "at": "2026-12-15T09:00:00Z",
+     "message": "work out what the alpha path does",
+     "reads": [
+      {
+       "path": "src/bulk.py",
+       "chars": 15900
+      },
+      {
+       "path": "src/a.py",
+       "content": "def alpha():\n    return 1\n",
+       "comment": "the alpha read"
+      },
+      {
+       "path": "src/b.py",
+       "content": "def beta():\n    return 2\n"
+      },
+      {
+       "path": "src/c.py",
+       "content": "def gamma():\n    return 3\n"
+      },
+      {
+       "path": "src/gap1.py",
+       "chars": 100
+      },
+      {
+       "path": "src/gap2.py",
+       "chars": 100
+      },
+      {
+       "path": "src/d.py",
+       "content": "def delta():\n    return 4\n"
+      },
+      {
+       "path": "src/gap3.py",
+       "chars": 100
+      },
+      {
+       "path": "src/gap4.py",
+       "chars": 100
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "grouped-result",
+   "cases": [
+    "one result exposing three declarations, moved as one read"
+   ],
+   "sessions": [
+    {
+     "id": "s0",
+     "at": "2026-12-15T09:05:00Z",
+     "message": "read the module and the one beside it",
+     "reads": [
+      {
+       "path": "src/bulk.py",
+       "chars": 15900
+      },
+      {
+       "path": "src/many.py",
+       "content": "def one():\n    return 1\ndef two():\n    return 2\ndef three():\n    return 3\n"
+      },
+      {
+       "path": "src/other.py",
+       "content": "def other():\n    return 4\n"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "no-signal",
+   "cases": [
+    "two declaring reads three events apart: no signal, no reordering"
+   ],
+   "sessions": [
+    {
+     "id": "s0",
+     "at": "2026-12-15T09:10:00Z",
+     "message": "look at both ends of the module",
+     "reads": [
+      {
+       "path": "src/first.py",
+       "content": "def first():\n    return 1\n"
+      },
+      {
+       "path": "src/gap1.py",
+       "chars": 100
+      },
+      {
+       "path": "src/gap2.py",
+       "chars": 100
+      },
+      {
+       "path": "src/second.py",
+       "content": "def second():\n    return 2\n"
+      },
+      {
+       "path": "src/bulk.py",
+       "chars": 15900
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fits-the-cap",
+   "cases": [
+    "a session that fits the cap: no selection, no regrouped render"
+   ],
+   "sessions": [
+    {
+     "id": "s0",
+     "at": "2026-12-15T09:15:00Z",
+     "message": "read the three small modules",
+     "reads": [
+      {
+       "path": "src/a.py",
+       "content": "def alpha():\n    return 1\n"
+      },
+      {
+       "path": "src/b.py",
+       "content": "def beta():\n    return 2\n"
+      },
+      {
+       "path": "src/c.py",
+       "content": "def gamma():\n    return 3\n"
+      },
+      {
+       "path": "src/far.py",
+       "content": "def far():\n    return 4\n"
+      },
+      {
+       "path": "src/gap.py",
+       "chars": 100
+      },
+      {
+       "path": "src/gap2.py",
+       "chars": 100
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

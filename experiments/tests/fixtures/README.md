@@ -59,3 +59,21 @@ of exactly that many characters, which is how a session reaches the cap without 
 Nothing here is regenerated. A cycle that stops exercising its case (nothing dropped where the cap
 should bite, no variant recovering anything) is a fault in the harness, not a document to edit: the
 tests assert the cases, and `replay_digest_variants.py --fixtures` prints what they measure.
+
+# The declared intrasession-proximity cases (#192)
+
+`digest-proximity-192-cycles.json` is the synthetic corpus
+`experiments/tests/test_digest_proximity_192.py` folds for #192's variant **J**, the intrasession
+proximity order, in the same replay #130 ships. Four cycles, one session each: A/B/C read one after
+the other with D read far from them and a comment on A; one result exposing three declarations and
+moved as one read; two declaring reads three events apart, which is no signal at all; and a session
+that fits the 16 000-character cap, where nothing may be reordered.
+
+It is fixture **data** on the same terms as `digest-variants-cycles.json`: every byte is written from
+this document by `replay_digest_variants.materialise`, no agent produced these transcripts, and
+`chars` stands for a deterministic comment-only file of exactly that many characters. It carries no
+figure either: `docs/benchmark/digest-proximity-192/README.md` quotes what this document measures, and
+the test that folds it here is what pins those figures.
+
+The attested #217/#219 artefacts and the #160 corpus are not on this machine, so nothing folded from
+this document is validated on real traces. It is a declared edge-case corpus, not evidence.
