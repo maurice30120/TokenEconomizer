@@ -293,8 +293,8 @@ def test_an_attached_comment_travels_with_its_read_and_is_rendered_once(tmp_path
         assert cycle["prompt"].count("the alpha read") == 1, name
         assert cycle["prompt"].count("def alpha") == 1, name
         assert sum(unit_chars(unit) for unit in kept) <= BUDGET, name
-    # The comment is on the read that carries the cluster, so it survives a selection that keeps
-    # the cluster and is dropped with it: it is never repeated and never detached.
+    # The comment is on a read of the cluster, so the selection that keeps the cluster keeps it,
+    # once: a comment rides on a read, it is never detached from one nor rendered twice.
     carried = [unit for unit in folds["J"]["kept"][0]
                if [comment["text"] for comment in unit.get("comments") or ()] == ["the alpha read"]]
     assert [unit["path"] for unit in carried] == ["src/a.py"]
