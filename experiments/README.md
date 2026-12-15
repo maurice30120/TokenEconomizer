@@ -1867,6 +1867,16 @@ the corpus and a costed collection that authorises nothing are in
 the script is `scripts/replay_digest_variants.py` and it needs no Docker, no network and no
 model.
 
+## The small experiments of #132 and #221 — prepared arms, nothing run
+
+The creation prompt and its two frozen additions, the separate monosymbol/multisymbol proposer
+A/B, and the contextual delivery header are prepared as arms in `code_memory_creation_arms.py`
+and `code_memory_header_arms.py`, with their tests beside them. Each arm's text is frozen there
+and belongs to no product path; nothing is executed, no model is called and no stock is built.
+What each arm changes, what it must hold constant, and the human steps each run still needs —
+a chosen task, hand-delivered texts, a ceiling agreed before any spend — are in
+[`protocol-132-221.md`](protocol-132-221.md).
+
 ## Results
 
 Each lane writes one results tree, `$TOKENECONOMIZER_RESULTS/<agent>_<benchmark>_<model>/`
