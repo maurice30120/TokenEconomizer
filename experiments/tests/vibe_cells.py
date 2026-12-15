@@ -20,22 +20,6 @@ MODEL = "deepseek-v4-1-flash-1017"
 RATES = {"input": 0.3, "cache_read": 0.007, "output": 1.2}
 SESSION_ID = "b988997b-0000-4000-8000-000000000001"
 
-# How a results tree RECORDED BEFORE the rename spells what this fixture writes (spec #189).
-# Listed here by hand, never imported from the reader that has to accept them: a spelling the
-# reader forgets must fail the test that uses this, not travel with it.
-FORMER_SPELLING = (
-    ("code_memory_attempts", "knowledge_attempts"),
-    ("code_memory_config", "knowledge_config"),
-    ("code_memory_channel_installed", "knowledge_channel_installed"),
-    ("code_memory_after_tool_calls", "knowledge_after_tool_calls"),
-    ("code_memory_injected_chars", "knowledge_injected_chars"),
-    ("code_memory_workspace", "knowledge_workspace"),
-    ("code_memory_observed_transcript", "knowledge_observed_transcript"),
-    # The block a stream line carries its ledger under, and the stock's directory.
-    ("code_memory", "knowledge"),
-    ("code_memory_state", "knowledge_state"),
-)
-
 # What each synthetic run says about itself: the ids the manifest must carry, and the
 # sentence it must quote for a stream that stopped before the last task.
 REPLAY_ID = "replay-20261206"
@@ -324,30 +308,3 @@ def diagnostic_cell(tmp_path, name="vibe_webbench"):
     return tree
 
 
-def respell_formerly(tree):
-    """Rewrite a synthetic tree in the spelling a pre-rename results tree carries (spec #189).
-
-    Every key of `FORMER_SPELLING` is MOVED to its former name -- in each `row.json` and in each
-    stream line -- and the stock's directory is renamed with it, so a reader that knows only the
-    current names sees a tree with no config, no counters, no ledger and no stock.
-    """
-    moves = dict(FORMER_SPELLING)
-
-    def respell(document):
-        for current, former in moves.items():
-            if current in document:
-                document[former] = document.pop(current)
-        return document
-
-    tree = Path(tree)
-    for path in sorted(tree.rglob("row.json")):
-        path.write_text(json.dumps(respell(json.loads(path.read_text(encoding="utf-8")))),
-                        encoding="utf-8")
-    for path in sorted(tree.rglob("_streams/*.jsonl")):
-        lines = [json.dumps(respell(json.loads(line)))
-                 for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-        path.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
-    stock = tree / "code-memory-only" / "calculator_s0" / "code_memory_state"
-    if stock.is_dir():
-        stock.rename(stock.with_name("knowledge_state"))
-    return tree
