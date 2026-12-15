@@ -66,6 +66,9 @@ and lives in its own package, `tokeneconomizer/code_memory/`:
 - `workspace.py` — what the workspace tree itself holds, asked once per name: whether two files
   carry the one a bare-name mention writes. A bounded, pruned walk; a tree it cannot see whole
   answers "ambiguous", so such a mention names nothing.
+- `testcode.py` — the one rule that says a path is test code (`is_test_path`): directory
+  components, basenames and infixes, no option and no weighting. `digest.session_unit` drops a
+  read it recognises, and `distiller` refuses to offer an entry whose target it holds.
 - `controller.py` — Code Memory's share of one live hook call, the session keys a fresh
   conversation resets included.
 - `cli.py` — its own commands (`te code-memory`, `te code-memory forget`/`unforget`), and
