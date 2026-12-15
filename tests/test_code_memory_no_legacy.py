@@ -176,3 +176,20 @@ def test_the_cards_a_session_was_given_under_the_former_keys_never_reach_the_led
 
     row = next(r for r in store.read_lines("ledger.jsonl") if r.get("session_id") == "read")
     assert "injected_cards" not in (row.get("code_memory") or {})
+
+
+# ---- the ledger's record key ------------------------------------------------------------
+def test_a_ledger_record_under_the_former_key_counts_nothing():
+    """The ledger row of a delivery is read under its own key alone: a record that carries the
+    former one names no cards and no imported session, which is what a reader of the summary
+    must not be told happened."""
+    from tokeneconomizer.plugin import accounting
+    summary = accounting.summarize([
+        {"kind": "session", "knowledge": {"injected_cards": ["a", "b"]}},
+        {"kind": "session", "imported": True, "knowledge": {"injected_cards": ["b"]}},
+        {"kind": "session", "code_memory": {"injected_cards": ["c"]}},
+        {"kind": "session", "imported": True, "code_memory": {"injected_cards": ["d", "c"]}},
+    ])
+    # The current key's own records: one imported session, and the one card a session delivered.
+    assert summary["code_memory_cards"] == 1
+    assert summary["code_memory_imported_sessions"] == 1
