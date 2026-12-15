@@ -109,6 +109,10 @@ SEPARATE = ("H", "I")
 # worth keeping together?). It needs no product change, no storage and no graph: it is one order of
 # the units a session already consolidated.
 PROXIMITY = ("J",)
+# The three arms #192 compares, under the names its report publishes them by: the chronology
+# the product runs, the comment grouping #130 already owns, and this local proximity. The
+# names are the report's keys, never a second spelling of the variant letters.
+ARMS = {"control": "A", "comment_groups": "C", "proximity": "J"}
 # What a variant can gain or lose against the control, in the counters the report publishes.
 RECOVERED = ("observations", "refs", "symbols", "extract_chars")
 SCHEMA = "digest-variants/1"
@@ -1172,11 +1176,6 @@ def examples(folds, limit=3):
             if shown >= limit:
                 break
     return out
-
-
-# The three arms #192 compares, under the names the block publishes them by: the chronology
-# the product runs, the comment grouping #130 already owns, and this local proximity.
-ARMS = {"control": "A", "comment_groups": "C", "proximity": "J"}
 
 
 def _comment_groups(folds):
