@@ -193,3 +193,27 @@ def test_a_ledger_record_under_the_former_key_counts_nothing():
     # The current key's own records: one imported session, and the one card a session delivered.
     assert summary["code_memory_cards"] == 1
     assert summary["code_memory_imported_sessions"] == 1
+
+
+# ---- the settings, the config file and the environment variables -------------------------
+def test_the_former_settings_and_environment_variables_cannot_turn_code_memory_on(tmp_path):
+    """Code Memory's former setting names select nothing: neither a config file written under
+    them nor the old environment variables change a single one of its settings."""
+    from tokeneconomizer.plugin.config import LiveConfig, load_config
+    defaults = LiveConfig()
+
+    from_env = load_config(str(tmp_path), env={"TE_KNOWLEDGE": "on",
+                                              "TE_KNOWLEDGE_MAX_CARDS": "2",
+                                              "TE_KNOWLEDGE_MAX_TOKENS": "40"})
+    assert from_env.code_memory is False
+    assert (from_env.code_memory_max_cards, from_env.code_memory_max_tokens) == (
+        defaults.code_memory_max_cards, defaults.code_memory_max_tokens)
+
+    root = tmp_path / "home"
+    root.mkdir()
+    (root / "config.json").write_text(json.dumps({
+        "knowledge": "on", "knowledge_max_cards": 2, "knowledge_max_tokens": 40}))
+    from_file = load_config(str(root), env={})
+    assert from_file.code_memory is False
+    assert (from_file.code_memory_max_cards, from_file.code_memory_max_tokens) == (
+        defaults.code_memory_max_cards, defaults.code_memory_max_tokens)
