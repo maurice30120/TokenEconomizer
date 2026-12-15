@@ -38,6 +38,12 @@ the same budget, identical comments deduplicate with their occurrences and their
 none of them is ever a proof.
 
 Everything here is deterministic: no filesystem order, no set iteration, no wall clock.
+
+Test code is never an observation (spec #220): a read of a test file is dropped in `session_unit`
+before the candidates are built, so it is never retained, never charged to a session's budget and
+never shown to the proposer. `testcode.is_test_path` is the rule, it has no option, and it applies
+to the file -- a symbol never leaves its file anywhere in this pipeline, so a declaration inside a
+test file goes with it.
 """
 from ..trace.claude import claude_prompts, claude_replies
 from ..trace.copilot import copilot_prompts, copilot_replies
@@ -46,6 +52,7 @@ from ..trace.vibe import vibe_prompts, vibe_replies
 from .observation import reads, records
 from .proof import declarations_of, outermost, resolve_symbol
 from .provenance import Scope
+from .testcode import is_test_path
 
 SESSIONS = 8         # sessions in the digest, newest by their newest message emission time
 BUDGET = 16_000      # characters of observations one session retains; its messages are not charged
@@ -85,7 +92,10 @@ def session_unit(transcript, root, iid, host="claude", captures=None, scope=None
     units they became,
     how many of those the budget retained, the refs it evicted and the characters it charged.
     Retention is unchanged by it -- `_retain` keeps a prefix, and what it dropped is what follows
-    the last unit it kept.
+    the last unit it kept. It also reports the test code the exclusion of #220 took before any of
+    that (`excluded_test_reads`, `excluded_test_chars`): those reads are no observation of this
+    digest, so how much of a corpus they were cannot be derived from the units and has to be said
+    here, where the fold still knows.
     """
     events = records(transcript, host)
     prompts = sorted(_prompts(events, host), key=lambda prompt: prompt[0])
@@ -93,6 +103,17 @@ def session_unit(transcript, root, iid, host="claude", captures=None, scope=None
         return None
     found = reads(events, root, host=host, captures=captures,
                   scope=scope if scope is not None else Scope(root), recovery=recovery)
+    # Test code is not a subject of Code Memory (spec #220): the read is dropped HERE, where every
+    # host lane and the recovery lane have converged into one ordered list, so nothing downstream
+    # can see it -- `_candidates` opens no unit for it, `_retain` charges none of its characters,
+    # and `_catalogue` never renders it for the proposer. The filter is a precondition of the
+    # digest's own machinery and has no option, so a session that read no test code keeps exactly
+    # the units, refs and charge it always did.
+    observed = [read for read in found if not is_test_path(read[1]["path"])]
+    excluded = len(found) - len(observed)
+    excluded_chars = sum(len((read[1]["record"] or {}).get("content") or "")
+                         for read in found if is_test_path(read[1]["path"]))
+    found = observed
     replies = sorted(_replies(events, host), key=lambda reply: reply[0])
     dated = [emitted for _position, emitted, _text in prompts if emitted is not None]
     session = {"id": f"{iid}/0", "session": iid, "emitted": max(dated, default=None),
@@ -138,7 +159,9 @@ def session_unit(transcript, root, iid, host="claude", captures=None, scope=None
                          "retained": len(session["units"]),
                          "evicted": [ref for unit in units[len(session["units"]):]
                                      for ref in unit["refs"]],
-                         "charged": sum(unit_chars(unit) for unit in session["units"])})
+                         "charged": sum(unit_chars(unit) for unit in session["units"]),
+                         "excluded_test_reads": excluded,
+                         "excluded_test_chars": excluded_chars})
     return session
 
 
