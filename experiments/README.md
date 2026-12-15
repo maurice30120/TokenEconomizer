@@ -139,7 +139,7 @@ authorise -- by one launch, with no hand-written state in the cell:
 
 ```bash
 PYTHONPATH=experiments:. python3 experiments/scripts/run_experiment.py \
-  --arm knowledge-only --agent claude --adapter webbench --repo expressjs \
+  --arm code-memory-only --agent claude --adapter webbench --repo expressjs \
   --tasks-file "$TOKENECONOMIZER_WEBBENCH_TASKS" --results-root "$RESULTS" \
   --runner te_harness.webbench:make_runner \
   --benchmark-protocol historical-no-plugin --warm-stock "$STOCK_CELL"
@@ -148,7 +148,7 @@ PYTHONPATH=experiments:. python3 experiments/scripts/run_experiment.py \
 `--warm-stock` beside the selection is that lane's **frozen mode**, not a second protocol: the
 stock is validated (structure, admission proofs, series, and the contracts against the tree when
 it is knowable), restored under the cell's OWN series key, and frozen -- the run delivers after a
-tool call and never proposes, learns or saves (`knowledge.frozen: true`,
+tool call and never proposes, learns or saves (`code_memory.frozen: true`,
 `proposer_calls: 0`, the stock's fingerprint identical before and after). The run states what it
 applied, in three places a reader can compare:
 
@@ -175,7 +175,7 @@ python scripts/warm_pair.py --snapshot /path/to/task16-state --stock /path/to/st
   --benchmark-protocol historical-no-plugin     # `--runner stub` for an offline smoke
 ```
 
-Arm A (`baseline`) then runs the lane with no stock, arm B (`knowledge-only`) with the frozen
+Arm A (`baseline`) then runs the lane with no stock, arm B (`code-memory-only`) with the frozen
 one, and `pair_manifest.json` carries `protocol`, `lane` and `mode`. Without the flag the pair
 keeps the `warm-stock-v1` identity it had. Offline, this is proved by
 `experiments/tests/test_frozen_stock_lane.py`.
@@ -1498,7 +1498,7 @@ per-task figures up to know both: the per-task ones sum EXACTLY to the cumulativ
 asserted). A task whose fold proposed nothing reports zeros rather than repeating the previous
 cycle, and validity (`skipped`, `invalid`) is stated only on the task it applies to.
 
-What the READ-TIME CAPTURE and its fold actually produced is `knowledge -> capture` (ticket #174),
+What the READ-TIME CAPTURE and its fold actually produced is `code_memory -> capture` (ticket #174),
 and it is a different question from the two above: a capture that became an observation is
 evidence, never an admission and never a delivery. `unit` says what every count below is in -- one
 observation, meaning one declaration of one file version covered by one stored window or by
@@ -1525,15 +1525,15 @@ them from the two functions the product already exports (`digest.session_unit`'s
 its contract for a benchmark's needs. `digest.session_unit` publishes retention and says nothing
 about symbols; `Distiller.absorb` takes no `measures` argument. A second fold per attempt is what
 that costs, and it is the price of measuring without bending the thing being measured. `observations`, `whole`, `assembled`,
-`fragments` and `refused` are the fold's existing `knowledge.recovered` record, summed over the
+`fragments` and `refused` are the fold's existing `code_memory.recovered` record, summed over the
 task's attempts; `capture-missing` and `capture-lost` keep the absence and loss diagnostics that
 were already the product's. `limits` states, on every folded task
 and for the case at hand, what the counters cannot settle: a successful fold DISCARDS its capture
 store and the digest keeps only its 8 newest sessions, so the record is what the fold had at the row
-and nothing re-reads it later. `knowledge.capture` is a read: asking for the row twice returns the
+and nothing re-reads it later. `code_memory.capture` is a read: asking for the row twice returns the
 same record.
 
-What DELIVERY did is `knowledge -> delivery` (ticket #174), and it is the third question -- the one
+What DELIVERY did is `code_memory -> delivery` (ticket #174), and it is the third question -- the one
 `cards_injected` answers with a number and this answers by case. `unit` is `card` (one admitted
 entry handed to one call after a mention), and `state` says which silence, if any, the task's calls
 brought:

@@ -16,7 +16,7 @@ What happens at each hook, and how each agent was verified to behave, is in
 | `history.py` | `te history import`: a repository's Claude Code sessions from before the plugin, folded once, oldest first, to learn from |
 | `denylist.py` | writing the deny list into each agent's settings (by itself under `auto`, on `toolprune apply` under `propose`), and taking it back |
 | `toolcheck.py` | asking the agent CLIs what a session loads, and what a deny list removed |
-| `config.py` | settings, their sources, and the earlier names they are still read under |
+| `config.py` | settings, their sources, and the earlier names they are still read under -- none for Code Memory, whose old names are reported as unknown (spec #189) |
 | `context.py`, `paths.py`, `store.py` | where state lives, which repository a session is in, locked atomic JSON |
 | `repos.py` | which repository's state a session belongs to over time: session pins, `te repos`, `repos migrate` and `merge` |
 | `adapter.py` | the `DomainAdapter` for a real repository |
