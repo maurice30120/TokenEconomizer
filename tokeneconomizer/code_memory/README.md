@@ -290,14 +290,20 @@ Copilot, Pi). A host not verified gets nothing.
 
 Structured paths and explicit paths in a command resolve against the call's working
 directory inside the workspace. For example, `./base.py` in `db` can name
-`db/base.py` only. An unqualified filename in free text remains a weak signal.
-The matcher does not execute shell expansions or follow a preceding `cd`.
+`db/base.py` only. An unqualified filename in free text remains a weak signal, on one
+condition: it names a file only when the workspace holds a single file by that name. When
+it holds two (`base.py` for `django/db/models/base.py` and for
+`django/template/backends/base.py`), the mention names nothing — no homonym is arbitrated
+between, and an entry on just one of them changes nothing. The matcher does not execute shell
+expansions or follow a preceding `cd`.
 
 What a mention makes eligible follows what it names, and a source whose target is test code
-names nothing (#220), so an entry standing on one alone is made eligible by no call at all. A file named by its path or its bare name
-makes every entry covering that file eligible, including the entries about its symbols. A symbol
-named as a whole identifier makes only the entries covering that symbol eligible. A dot between
-two identifiers joins them into one name, so the whole dotted chain has to be written:
+names nothing (#220), so an entry standing on one alone is made eligible by no call at all.
+A file named by its path, or by its bare
+name when that name designates one file, makes every entry covering that file eligible,
+including the entries about its symbols. A symbol named as a whole identifier makes only the
+entries covering that symbol eligible. A dot between two identifiers joins them into one name,
+so the whole dotted chain has to be written:
 `Store.read` matches, while `Outer.Store.read`, `Store.read.more` and `obj.parse_token` name
 other symbols. Punctuation delimits the name, so `...Store.read`, `Store.read.`,
 `"Store.read"` and `Store.read()` all name `Store.read`. The path a symbol was inferred in is
@@ -323,7 +329,8 @@ session state remembers the files the session named (`files_named`, emptied with
 remembered whenever the host reports the call, also where it cannot inject after one. A
 structured path outside the workspace is ignored. Simple explicit absolute and relative paths
 in call text outside the workspace are masked before matching; shell expressions, expansions,
-and changes of directory are not interpreted, so ambiguous mentions may still match. A card
+and changes of directory are not interpreted, so a mention of an ambiguous bare name names
+nothing rather than being guessed at. A card
 already given in the session is not given again, and the conversation's card and token budget
 is the only cap.
 

@@ -84,12 +84,16 @@ def test_same_prompt_and_decisions_with_audit_and_delivery_link(tmp_path, monkey
 
 
 def test_no_tick_is_distinct_from_an_empty_batch(tmp_path, monkeypatch):
+    """A cycle whose cadence did not fire is not the row of a tick that proposed an empty batch.
+    The fixture reads production code: since #220 a read of test code is no observation at all, so
+    a session that read only tests retains nothing and is never proposed on -- the case
+    `tests/test_code_memory_test_code.py` pins on the product itself."""
     root = audited(tmp_path, monkeypatch, {
         "calculator-1": [],
-        "calculator-2": [shell("sed -n '9,12p' test_math.py", BETA)]},
-        files={"calculator-2": ("test_math.py", SOURCE)}, cadence=3)
+        "calculator-2": [shell("sed -n '9,12p' math.py", BETA)]},
+        files={"calculator-2": ("math.py", SOURCE)}, cadence=3)
     first, second = [json.loads(p.read_text()) for p in sorted(root.rglob("cycle.json"))]
-    assert second["attempts"][0]["units"][0]["category"] == "test"
+    assert second["attempts"][0]["units"][0]["category"] == "production"
     assert first["candidates"] is None
     assert second["presented"] and second["candidates"] == []
     assert first["attempts"][0]["charged"] == 0
@@ -104,9 +108,12 @@ def test_both_replays_join_verified_indexes_after_purge(tmp_path, monkeypatch):
     from tokeneconomizer.code_memory.paths import workspace_id
     from manifest_vibe_corpus import native_trace_fingerprint
 
+    # The fixture reads production code, so the joined indexes still have an observation to
+    # carry: since #220 a read of test code is excluded from the digest before retention, and an
+    # artifact can no longer report one.
     series, log = recorded_series(tmp_path, {
-        "calculator-1": [shell("sed -n '9,12p' conftest.py", BETA)]},
-        {"calculator-1": ("conftest.py", SOURCE)})
+        "calculator-1": [shell("sed -n '9,12p' math.py", BETA)]},
+        {"calculator-1": ("math.py", SOURCE)})
     work = tmp_path / "work"
     attempt, = Path(series).iterdir()
     session, = replay.unified_sessions(str(attempt))
@@ -137,9 +144,9 @@ def test_both_replays_join_verified_indexes_after_purge(tmp_path, monkeypatch):
     report = json.loads((work / "report.json").read_text())
     assert report["cycles"][0]["consolidated"]["symbols"] == 1
     cycle, = report["saturation"]["A"]["cycles"]
-    assert cycle["pool"]["test_symbols"] == cycle["render"]["test_symbols"] == 1
+    assert cycle["pool"]["test_symbols"] == cycle["render"]["test_symbols"] == 0
     assert json.loads(next(archive.rglob("cycle.json")).read_text())[
-        "attempts"][0]["units"][0]["category"] == "test"
+        "attempts"][0]["units"][0]["category"] == "production"
     index, = archive.rglob("index.json")
     index.write_bytes(index.read_bytes() + b" ")
     with pytest.raises(ValueError, match="index"):

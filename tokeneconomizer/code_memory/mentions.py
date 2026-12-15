@@ -4,12 +4,19 @@
 call and the recorder of what the session named take their answer from here, nowhere else.
 It used to live on the host adapter; it reads only the host's existing `tool_call` contract
 and its capabilities, so the adapter stays free of Code Memory and no adapter changes.
+
+A bare file name in free text names a file only when the workspace holds a single file by that
+name: an ambiguous name names nothing and nothing is delivered on it (#220 Lot 2). No homonym
+is arbitrated between, on the stock or otherwise, so an entry on one of them changes no
+answer; the question is asked of the tree, by `workspace.Workspace`, once per name and once
+per call. A written path that resolves to one file is untouched by that rule.
 """
 import ntpath
 import os
 import re
 
-from .stage import match_strength
+from .stage import FILE_NAME, match_strength
+from .workspace import Workspace
 
 _PATH_PREFIX = r"(?:[A-Za-z]:[\\/]|/|\.\.?/|[\w.-]+/)"
 _EXPLICIT_PATH_RE = re.compile(
@@ -27,13 +34,14 @@ def named_files(host, p, signals=(), cwd="", root=""):
     from the signal's shape.
 
     A mention is a Code Memory Signal found in the call's text -- its symbol as its whole name,
-    a dotted chain included, its path, or its bare file name -- whatever the tool: a shell `grep`,
-    `sed` or `cat` naming a covered file, an edit or a write naming it, a host tool with its own
-    name for reading. `signals` triples each nameable signal with the workspace-relative file
-    it belongs to and what it is. A mention is never a parsed command: no shell parser lives
-    here, so an `ls` naming a covered file and a `cat > file` writing over one name it too,
-    and a search that shows three lines of a file names as much as a full read; the Contract
-    check at injection time, not this trigger, covers the stale card that can follow.
+    a dotted chain included, its path, or its bare file name when the workspace holds one file
+    by that name -- whatever the tool: a shell `grep`, `sed` or `cat` naming a covered file,
+    an edit or a write naming it, a host tool with its own name for reading. `signals` triples
+    each nameable signal with the workspace-relative file it belongs to and what it is. A
+    mention is never a parsed command: no shell parser lives here, so an `ls` naming a covered
+    file and a `cat > file` writing over one name it too, and a search that shows three lines
+    of a file names as much as a full read; the Contract check at injection time, not this
+    trigger, covers the stale card that can follow.
 
     A failed call names nothing. Structured paths and simple explicit paths in text are
     checked against the workspace; shell expressions are not interpreted.
@@ -79,14 +87,26 @@ def named_files(host, p, signals=(), cwd="", root=""):
         else:
             free.append(_EXPLICIT_PATH_RE.sub(extract, value))
     text = " ".join(free)
-    named = {}
+    named, tree = {}, None
     for signal, file, kind in signals:
+        target = (os.path.normcase(os.path.realpath(os.path.join(root, file)))
+                  if paths else None)
         candidate = text
-        if paths:
-            target = os.path.normcase(os.path.realpath(os.path.join(root, file)))
-            if target in paths:
-                candidate = " ".join([text, *paths[target]])
+        if target in paths:
+            candidate = " ".join([text, *paths[target]])
         strength = match_strength(candidate, signal, kind)
+        if strength == FILE_NAME and kind == "file" and target not in paths:
+            # A bare name in free text names a file only when the workspace holds one file by
+            # that name: an ambiguous one names nothing, and nothing is arbitrated on the
+            # stock, so a homonym carrying no entry of its own still vetoes the mention. A
+            # path an argument resolved to is untouched -- it already designates one file.
+            try:
+                tree = tree if tree is not None else Workspace(root)
+                strength = 0 if tree.ambiguous(file) else strength
+            except Exception:
+                # Fail open, as the hook does: a question about the tree that cannot be
+                # answered injects nothing rather than a guess, and costs no other mention.
+                strength = 0
         if strength and strength > named.get((signal, file, kind), 0):
             named[(signal, file, kind)] = strength
     return sorted(((signal, file, strength, kind)
