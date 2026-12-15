@@ -154,3 +154,194 @@ def test_three_close_reads_outrank_a_far_one_in_one_session(tmp_path):
     assert sum(unit_chars(unit) for unit in kept) <= BUDGET
     # The primitive is the one #209's audit already ships, never a second implementation.
     assert variants.proximity is audit_reuse.proximity
+
+
+def test_a_repeated_read_is_one_read_and_a_retry_earns_no_group(tmp_path):
+    # A read repeated on the SAME version consolidates into one unit carrying both refs: one read
+    # event, so it can neither pair with itself nor be counted twice.
+    _session_, units = _fold(tmp_path, "repeat.jsonl", [
+        ("read", "src/a.py", _symbol("a", "alpha")),
+        ("read", "src/a.py", _symbol("a", "alpha")),
+        ("read", "src/b.py", _symbol("b", "beta"))])
+    assert [unit["path"] for unit in units] == ["src/a.py", "src/b.py"]
+    assert units[0]["refs"] == ["s0/0.0", "s0/0.1"]
+    assert sorted(variants.proximity_pairs(units)) == [(0, 1)]
+    assert variants.proximity_pairs(units)[0, 1] == pytest.approx(1 / 2)
+    # A retry after an edit is another version, so another identity -- and still the same FILE. A
+    # group is two different files explored near each other, so the retry never earns a weight of
+    # its own, however many versions of it the session read.
+    _session_, retried = _fold(tmp_path, "retry.jsonl", [
+        ("read", "src/a.py", _symbol("a", "alpha")),
+        ("read", "src/a.py", "def alpha():\n    return 7\n"),
+        ("read", "src/b.py", _symbol("b", "beta"))])
+    assert len(retried) == 3
+    versions = [{declaration[1] for declaration in variants._symbols(unit)} for unit in retried[:2]]
+    assert versions[0] and versions[1] and versions[0] != versions[1]
+    pairs = variants.proximity_pairs(retried)
+    assert (0, 1) not in pairs, "a retry of one file is not a group of two"
+    assert sorted(pairs) == [(0, 2), (1, 2)]
+
+
+def _corpus(tmp_path, cycles):
+    """A synthetic corpus in the shape the fold reads: one directory per cycle (a task), one
+    transcript per session (an attempt). `cycles` is `[(name, [(iid, steps), ...]), ...]` -- the
+    sibling replay's `lines` shape, so the fold here is the loop an attested corpus goes through."""
+    lines = []
+    for name, sessions in cycles:
+        run_dir = tmp_path / name
+        run_dir.mkdir(parents=True, exist_ok=True)
+        attempts = []
+        for iid, steps in sessions:
+            transcript = _session(run_dir, f"{iid}.jsonl", steps, root=tmp_path)
+            attempts.append({"id": iid, "index": len(attempts), "root": str(tmp_path),
+                             "transcript": os.path.basename(transcript)})
+        lines.append({"task": name, "run_dir": str(run_dir), "attempts": attempts,
+                      "resolved": None, "reply": None})
+    return lines
+
+
+def test_one_result_never_gives_its_symbols_an_order(tmp_path):
+    # A single result returns three declarations. They share ONE read position, so the distance
+    # between any two of them is 0 and no figure here may order them or split them: the unit is
+    # what the budget charges and what a proposal cites, so it stays whole.
+    grouped = ("def alpha():\n    return 1\ndef beta():\n    return 2\ndef gamma():\n    return 3\n"
+               + "#" + "-" * 8_000 + "\n")
+    _session_, units = _fold(tmp_path, "grouped.jsonl", [
+        ("read", "src/many.py", grouped),
+        ("read", "src/next.py", _symbol("n", "next") + "#" + "-" * 8_000 + "\n")])
+    assert len(units) == 2
+    assert len(variants._symbols(units[0])) == 3
+    pairs, scores = variants.proximity_scores(units)
+    # Three declarations in one result is ONE pair's worth of neighbourhood, never three: the pair
+    # is between reads, so nothing here says alpha is nearer beta than it is gamma.
+    assert sorted(pairs) == [(0, 1)] and pairs[0, 1] == pytest.approx(1 / 2)
+    assert scores == [pytest.approx(1 / 2), pytest.approx(1 / 2)]
+    # Selection honours the read as the group: the second read does not fit, and the first one is
+    # kept with every declaration it returned and with its ref.
+    kept = variants.retained(list(units), "J")
+    assert [unit["path"] for unit in kept] == ["src/many.py"]
+    assert variants._symbols(kept[0]) == variants._symbols(units[0])
+    assert kept[0]["refs"] == ["s0/0.0"]
+
+
+def test_two_sessions_are_two_read_orders_and_never_pool(tmp_path):
+    # A neighbourhood is one session's read order. A read that closes one session never pairs with
+    # the read that opens the next, whatever their declarations: pooling them would invent a
+    # proximity the logs do not attest.
+    lines = _corpus(tmp_path, [("cold", [("s0", [("read", "src/a.py", _symbol("a", "alpha"))]),
+                                         ("s1", [("read", "src/b.py", _symbol("b", "beta"))])])])
+    fold = variants.fold_cycles(lines, "J")
+    per_session = fold["inputs_by_session"]
+    assert [len(units) for units in per_session] == [1, 1]
+    assert [variants.proximity_pairs(units) for units in per_session] == [{}, {}]
+    # And the fold's own guard still holds: the variant saw exactly the inputs the product
+    # consolidated, cycle by cycle.
+    compared = variants.compare(lines, names=("A", "J"))
+    assert compared["inputs_differing"] == 0
+    assert compared["control_differs"] == 0
+
+
+def test_a_session_with_no_signal_keeps_the_product_order(tmp_path):
+    # Two declarations three read events apart, with reads that prove nothing between them:
+    # nothing is near anything, so every score is 0 and the variant must return the product's own
+    # order rather than invent one. The cap is exceeded, so this is a selection and not a render.
+    _session_, units = _fold(tmp_path, "silent.jsonl", [
+        ("read", "src/a.py", _symbol("a", "alpha") + "#" + "-" * 8_900 + "\n"),
+        ("read", "src/g1.py", _filler(100)),
+        ("read", "src/g2.py", _filler(100)),
+        ("read", "src/b.py", _symbol("b", "beta") + "#" + "-" * 8_900 + "\n")])
+    assert sum(unit_chars(unit) for unit in units) > BUDGET
+    _pairs, scores = variants.proximity_scores(units)
+    assert scores == [0, 0, 0, 0]
+    today = variants.retained(list(units), "A")
+    kept = variants.retained(list(units), "J")
+    assert [unit["path"] for unit in kept] == [unit["path"] for unit in today]
+    assert [unit["refs"] for unit in kept] == [unit["refs"] for unit in today]
+
+
+def _near_lines(tmp_path, comment=None):
+    """The ten-read session of the first test, as a corpus the fold reads -- optionally with a Code
+    Memory Comment written just after the read of `src/a.py`, which is what joins reads into a
+    group for the existing C variant."""
+    steps = [("read", "src/x.py", _symbol("x", "exposed") + "#" + "-" * 7_940 + "\n"),
+             ("read", "src/fill.py", _filler(7_000)),
+             ("read", "src/a.py", _symbol("a", "alpha") + "#" + "-" * 560 + "\n")]
+    if comment:
+        steps.append(("comment", comment))
+    steps += [("read", "src/b.py", _symbol("b", "beta") + "#" + "-" * 561 + "\n"),
+              ("read", "src/c.py", _symbol("c", "gamma") + "#" + "-" * 560 + "\n"),
+              ("read", "src/gap1.py", _filler(100)),
+              ("read", "src/gap2.py", _filler(100)),
+              ("read", "src/d.py", _symbol("d", "delta") + "#" + "-" * 562 + "\n"),
+              ("read", "src/gap3.py", _filler(100)),
+              ("read", "src/gap4.py", _filler(100))]
+    return _corpus(tmp_path, [("cold", [("s0", steps)])])
+
+
+def test_an_attached_comment_travels_with_its_read_and_is_rendered_once(tmp_path):
+    # The comment the agent wrote after reading a.py rides on that read (the product's own rule).
+    # Moving the read must move what was said about it, and must never render it twice: the render
+    # is the product's, and the variant only decides which reads reach it.
+    lines = _near_lines(tmp_path, comment="the alpha read")
+    folds = {name: variants.fold_cycles(lines, name) for name in ("A", "J")}
+    for name in ("A", "J"):
+        cycle = folds[name]["cycles"][0]
+        kept, consolidated = folds[name]["kept"][0], folds[name]["inputs"][0]
+        refs = [ref for unit in kept for ref in unit["refs"]]
+        assert len(refs) == len(set(refs)), name
+        assert set(refs) <= {ref for unit in consolidated for ref in unit["refs"]}, name
+        assert cycle["prompt"].count("the alpha read") == 1, name
+        assert cycle["prompt"].count("def alpha") == 1, name
+        assert sum(unit_chars(unit) for unit in kept) <= BUDGET, name
+    # The comment is on the read that carries the cluster, so it survives a selection that keeps
+    # the cluster and is dropped with it: it is never repeated and never detached.
+    carried = [unit for unit in folds["J"]["kept"][0]
+               if [comment["text"] for comment in unit.get("comments") or ()] == ["the alpha read"]]
+    assert [unit["path"] for unit in carried] == ["src/a.py"]
+    assert "the alpha read" in folds["J"]["cycles"][0]["prompt"]
+
+
+def test_a_session_that_fits_is_not_regrouped_for_the_render(tmp_path):
+    # Every read fits the cap. Selection has nothing to select, so a variant that only reorders in
+    # order to select must leave the render exactly as the control renders it: a presentation
+    # regrouping at identical observations is not this variant's business (the ticket's line).
+    lines = _corpus(tmp_path, [("cold", [("s0", [
+        ("read", "src/a.py", _symbol("a", "alpha")),
+        ("read", "src/b.py", _symbol("b", "beta")),
+        ("read", "src/c.py", _symbol("c", "gamma")),
+        ("read", "src/far.py", _symbol("f", "far")),
+        ("read", "src/gap.py", _filler(100)),
+        ("read", "src/gap2.py", _filler(100))])])])
+    control = variants.fold_cycles(lines, "A")
+    proximity = variants.fold_cycles(lines, "J")
+    assert sum(unit_chars(unit) for unit in control["inputs"][0]) <= BUDGET
+    assert [unit["path"] for unit in proximity["kept"][0]] == \
+        [unit["path"] for unit in control["kept"][0]]
+    assert proximity["cycles"][0]["prompt"] == control["cycles"][0]["prompt"]
+    assert proximity["cycles"][0]["lost"] == control["cycles"][0]["lost"] == \
+        {field: 0 for field in control["cycles"][0]["lost"]}
+
+
+def test_a_group_too_large_for_the_cap_stops_at_a_read_and_never_splits_it(tmp_path):
+    # Three reads: a pair near each other, each larger than the room the other leaves, and a third
+    # read too far away to be in their neighbourhood. The cap is the product's, so a group the cap
+    # cannot hold is cut BETWEEN reads, never inside one, and the small read after the break is not
+    # slipped in ahead of it.
+    _session_, units = _fold(tmp_path, "toobig.jsonl", [
+        ("read", "src/a.py", _symbol("a", "alpha") + "#" + "-" * 10_000 + "\n"),
+        ("read", "src/b.py", _symbol("b", "beta") + "#" + "-" * 10_000 + "\n"),
+        ("read", "src/gap1.py", _filler(100)),
+        ("read", "src/gap2.py", _filler(100)),
+        ("read", "src/c.py", _symbol("c", "gamma"))])
+    assert [unit["path"] for unit in units] == [
+        "src/a.py", "src/b.py", "src/gap1.py", "src/gap2.py", "src/c.py"]
+    assert variants.proximity_scores(units)[1] == [
+        pytest.approx(1 / 2), pytest.approx(1 / 2), 0, 0, 0]
+    assert unit_chars(units[0]) + unit_chars(units[1]) > BUDGET
+    kept = variants.retained(list(units), "J")
+    # The cap cuts the group between its two reads and keeps the first one whole: same content,
+    # its own ref, and neither the second read nor the small one after the break is rescued.
+    assert [unit["path"] for unit in kept] == ["src/a.py"]
+    assert kept[0]["content"] == units[0]["content"]
+    assert {ref for unit in kept for ref in unit["refs"]} == {"s0/0.0"}
+    assert sum(unit_chars(unit) for unit in kept) <= BUDGET

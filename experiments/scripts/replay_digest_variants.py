@@ -290,14 +290,20 @@ def proximity_pairs(units):
 
     Two reads that expose no symbol earn nothing, and a read that exposes nothing the other does not
     already expose is a repeat rather than a group of distinct symbols: both are skipped, so they
-    cannot inflate a score.
+    cannot inflate a score. Two reads of the SAME file are skipped for the same reason -- a repeat on
+    one version, or a retry after an edit, is one file explored twice, never a group of two. (The
+    ticket's own rule stands for identity: another fingerprint starts another declaration, which is
+    how they are told apart at all; it is their PATH that says they are the same file.)
     """
     items = [(index, tuple(sorted(_symbols(unit), key=repr))) for index, unit in enumerate(units)]
     found = {}
     for left, right in proximity([items]):
         if not left[1] or not right[1]:
             continue
-        if set(left[1]) <= set(right[1]) or set(right[1]) <= set(left[1]):
+        here, there = set(left[1]), set(right[1])
+        if here <= there or there <= here:
+            continue
+        if {declaration[0] for declaration in here} & {declaration[0] for declaration in there}:
             continue
         found[(left[0], right[0])] = 1 / (1 + abs(left[0] - right[0]))
     return found
