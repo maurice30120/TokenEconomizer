@@ -13,7 +13,9 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   - `loopguard/` — the per-call failure-loop guard and its per-repository envelope
   - `code_memory/` — Code Memory (experimental, off by default): what sessions verifiably read,
     the evidence-backed entries proposed from it, and the injection of Relevant Code Memory
-    after a tool call names a covered file or symbol (symbol or file contracts)
+    after a tool call names a covered file or symbol (symbol or file contracts). Production
+    code only: `testcode.is_test_path` is the one rule that drops test code from the digest
+    and from delivery, with no option (#220)
   - `trace/` — each agent's session-log format (Claude Code, Codex, Copilot CLI, Pi, opencode,
     Cursor, Grok Build, Hermes Agent, Antigravity CLI, Factory Droid)
   - `plugin/` — the runtime: hook dispatch, per-repository state, settings, the `te` CLI
