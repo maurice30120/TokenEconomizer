@@ -156,7 +156,7 @@ def test_three_close_reads_outrank_a_far_one_in_one_session(tmp_path):
     assert variants.proximity is audit_reuse.proximity
 
 
-def test_a_repeated_read_is_one_read_and_a_retry_earns_no_group(tmp_path):
+def test_a_repeated_read_is_one_read(tmp_path):
     # A read repeated on the SAME version consolidates into one unit carrying both refs: one read
     # event, so it can neither pair with itself nor be counted twice.
     _session_, units = _fold(tmp_path, "repeat.jsonl", [
@@ -167,19 +167,31 @@ def test_a_repeated_read_is_one_read_and_a_retry_earns_no_group(tmp_path):
     assert units[0]["refs"] == ["s0/0.0", "s0/0.1"]
     assert sorted(variants.proximity_pairs(units)) == [(0, 1)]
     assert variants.proximity_pairs(units)[0, 1] == pytest.approx(1 / 2)
-    # A retry after an edit is another version, so another identity -- and still the same FILE. A
-    # group is two different files explored near each other, so the retry never earns a weight of
-    # its own, however many versions of it the session read.
-    _session_, retried = _fold(tmp_path, "retry.jsonl", [
+
+
+def test_a_reread_at_a_new_fingerprint_is_another_identity_and_pairs(tmp_path):
+    # The ticket's own rule: a repeat of the same version counts once per event, and a different
+    # fingerprint starts another identity. A re-read of one path after an edit is therefore a
+    # SECOND identity near the first, and the two pair; only a repeat of the same version is one
+    # file explored once and earns nothing.
+    _session_, reread = _fold(tmp_path, "reread.jsonl", [
         ("read", "src/a.py", _symbol("a", "alpha")),
-        ("read", "src/a.py", "def alpha():\n    return 7\n"),
+        ("read", "src/a.py", _symbol("r", "renamed")),
         ("read", "src/b.py", _symbol("b", "beta"))])
-    assert len(retried) == 3
-    versions = [{declaration[1] for declaration in variants._symbols(unit)} for unit in retried[:2]]
+    assert len(reread) == 3
+    versions = [{declaration[1] for declaration in variants._symbols(unit)} for unit in reread[:2]]
     assert versions[0] and versions[1] and versions[0] != versions[1]
-    pairs = variants.proximity_pairs(retried)
-    assert (0, 1) not in pairs, "a retry of one file is not a group of two"
-    assert sorted(pairs) == [(0, 2), (1, 2)]
+    pairs = variants.proximity_pairs(reread)
+    assert (0, 1) in pairs, "a re-read at a new fingerprint is another identity, so it pairs"
+    assert pairs[0, 1] == pytest.approx(1 / 2)
+    # And the same fingerprint never pairs: two reads of one version are one unit, one read event,
+    # which is the case the previous test pins.
+    _session_, same = _fold(tmp_path, "same.jsonl", [
+        ("read", "src/a.py", _symbol("a", "alpha")),
+        ("read", "src/a.py", _symbol("a", "alpha")),
+        ("read", "src/b.py", _symbol("b", "beta"))])
+    assert len(same) == 2 and same[0]["refs"] == ["s0/0.0", "s0/0.1"]
+    assert sorted(variants.proximity_pairs(same)) == [(0, 1)]
 
 
 def _corpus(tmp_path, cycles):

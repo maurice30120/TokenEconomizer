@@ -290,10 +290,12 @@ def proximity_pairs(units):
 
     Two reads that expose no symbol earn nothing, and a read that exposes nothing the other does not
     already expose is a repeat rather than a group of distinct symbols: both are skipped, so they
-    cannot inflate a score. Two reads of the SAME file are skipped for the same reason -- a repeat
-    on one version, or a retry after an edit, is one file explored twice, never a group of two. (The
-    ticket's own rule stands for identity: another fingerprint starts another declaration, which is
-    how they are told apart at all; it is their PATH that says they are the same file.)
+    cannot inflate a score. Two reads of the SAME VERSION of a file are skipped for the same reason
+    -- a repeat of one version counts once per event, so it is one file explored once, never a
+    group of two. The ticket's identity rule is the other half of that sentence: a different
+    fingerprint starts another identity, so a re-read of one path after an edit is two identities
+    near each other and does pair; it is the `(path, version)` pair, not the path, that says the
+    two reads are one.
     """
     items = [(index, tuple(sorted(_symbols(unit), key=repr))) for index, unit in enumerate(units)]
     found = {}
@@ -303,7 +305,8 @@ def proximity_pairs(units):
         here, there = set(left[1]), set(right[1])
         if here <= there or there <= here:
             continue
-        if {declaration[0] for declaration in here} & {declaration[0] for declaration in there}:
+        if ({declaration[:2] for declaration in here}
+                & {declaration[:2] for declaration in there}):
             continue
         found[(left[0], right[0])] = 1 / (1 + abs(left[0] - right[0]))
     return found
@@ -1212,8 +1215,9 @@ def proximity_report(folds, lines, symbols, limit=3):
                             "position and are never ordered inside it",
                   "size": 2,
                   "closure": "pairs only: two close pairs do not make a group of three",
-                  "same_file": "two reads of one path are skipped: a repeat or a retry is one "
-                               "file explored twice, not a group of two"},
+                  "same_file": "two reads of the SAME version of one path are skipped: a repeat "
+                               "counts once per event and is one file explored once. A re-read at "
+                               "a new fingerprint is another identity (#192) and does pair"},
         "cycles": cycles,
         "totals": {"cycles": len(cycles), "pairs": pairs_total,
                    "reads_in_a_pair": sum(cycle["reads_in_a_pair"] for cycle in cycles),

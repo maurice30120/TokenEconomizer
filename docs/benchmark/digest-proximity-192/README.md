@@ -42,8 +42,9 @@ Trois règles rendent la mesure honnête sur ce que les traces attestent :
   celle qui ouvre la suivante.
 - **Des paires seulement** : deux paires proches ne font pas un groupe de trois. Aucune fermeture
   transitive, aucune relation fonctionnelle déduite, aucune preuve : admission et citations
-  symboliques restent celles du produit. Deux lectures d'un **même chemin** sont écartées — une
-  répétition ou un réessai est un fichier exploré deux fois, pas un groupe de deux.
+  symboliques restent celles du produit. Deux lectures d'une **même version** d'un même chemin sont
+  écartées — une répétition compte une fois par événement, c'est un fichier exploré une fois. Une
+  relecture à **nouvelle empreinte** est une autre identité, donc elle s'apparie.
 
 ## Les quatre cycles déclarés
 
