@@ -50,13 +50,13 @@ commentaires compris).
 
 | variante | obs. | refs | sym. | extraits (car.) | charge du plafond (car.) | perdus (obs / refs / sym.) | récupérés (obs / refs / sym.) | prompt rendu (car.) |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
-| A — chronologie (aujourd'hui) | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 31 179 |
-| B — récurrence seule | 16 | 16 | 16 | 525 | 846 | 1 / 1 / 0 | 1 / 1 / 1 | 30 865 |
-| C — groupes | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 31 179 |
-| D — signaux de compréhension | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 31 179 |
-| E — nouveauté | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 31 179 |
-| F — les quatre combinés | 16 | 16 | 16 | 525 | 846 | 1 / 1 / 0 | 1 / 1 / 1 | 30 865 |
-| G — F sans la récurrence | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 31 179 |
+| A — chronologie (aujourd'hui) | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 33 419 |
+| B — récurrence seule | 16 | 16 | 16 | 525 | 846 | 1 / 1 / 0 | 1 / 1 / 1 | 33 105 |
+| C — groupes | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 33 419 |
+| D — signaux de compréhension | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 33 419 |
+| E — nouveauté | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 33 419 |
+| F — les quatre combinés | 16 | 16 | 16 | 525 | 846 | 1 / 1 / 0 | 1 / 1 / 1 | 33 105 |
+| G — F sans la récurrence | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 33 419 |
 
 C, D, E et G **coïncident avec A sur ces entrées** — ce sont des chiffres mesurés, pas des lignes
 recopiées — et B coïncide avec F. La raison est unique et vaut d'être lue avant les totaux : le
@@ -82,47 +82,47 @@ Même fenêtre, même plafond, même matériel ; `perdus` et `récupérés` dés
 
 | cycle | variante | obs. | refs | sym. | extraits (car.) | charge (car.) | prompt (car.) | perdus (o/r/s) | récupérés (o/r/s) |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 0 | A | 1 | 1 | 1 | 29 | 47 | 4 617 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | B | 1 | 1 | 1 | 29 | 47 | 4 617 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | C | 1 | 1 | 1 | 29 | 47 | 4 617 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | D | 1 | 1 | 1 | 29 | 47 | 4 617 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | E | 1 | 1 | 1 | 29 | 47 | 4 617 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | F | 1 | 1 | 1 | 29 | 47 | 4 617 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | G | 1 | 1 | 1 | 29 | 47 | 4 617 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | A | 3 | 3 | 3 | 93 | 199 | 5 721 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | B | 3 | 3 | 3 | 93 | 199 | 5 721 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | C | 3 | 3 | 3 | 93 | 199 | 5 721 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | D | 3 | 3 | 3 | 93 | 199 | 5 721 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | E | 3 | 3 | 3 | 93 | 199 | 5 721 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | F | 3 | 3 | 3 | 93 | 199 | 5 721 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | G | 3 | 3 | 3 | 93 | 199 | 5 721 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 2 | A | 2 | 2 | 1 | 16 034 | 16 067 | 6 576 | 1 / 1 / 1 | 0 / 0 / 0 |
-| 2 | B | 2 | 2 | 2 | 148 | 182 | 6 419 | 1 / 1 / 0 | 1 / 1 / 1 |
-| 2 | C | 2 | 2 | 1 | 16 034 | 16 067 | 6 576 | 1 / 1 / 1 | 0 / 0 / 0 |
-| 2 | D | 2 | 2 | 1 | 16 034 | 16 067 | 6 576 | 1 / 1 / 1 | 0 / 0 / 0 |
-| 2 | E | 2 | 2 | 1 | 16 034 | 16 067 | 6 576 | 1 / 1 / 1 | 0 / 0 / 0 |
-| 2 | F | 2 | 2 | 2 | 148 | 182 | 6 419 | 1 / 1 / 0 | 1 / 1 / 1 |
-| 2 | G | 2 | 2 | 1 | 16 034 | 16 067 | 6 576 | 1 / 1 / 1 | 0 / 0 / 0 |
-| 3 | A | 1 | 1 | 1 | 41 | 60 | 6 790 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | B | 1 | 1 | 1 | 41 | 60 | 6 633 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | C | 1 | 1 | 1 | 41 | 60 | 6 790 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | D | 1 | 1 | 1 | 41 | 60 | 6 790 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | E | 1 | 1 | 1 | 41 | 60 | 6 790 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | F | 1 | 1 | 1 | 41 | 60 | 6 633 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | G | 1 | 1 | 1 | 41 | 60 | 6 790 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | A | 9 | 9 | 9 | 214 | 358 | 7 475 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | B | 9 | 9 | 9 | 214 | 358 | 7 475 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | C | 9 | 9 | 9 | 214 | 358 | 7 475 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | D | 9 | 9 | 9 | 214 | 358 | 7 475 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | E | 9 | 9 | 9 | 214 | 358 | 7 475 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | F | 9 | 9 | 9 | 214 | 358 | 7 475 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | G | 9 | 9 | 9 | 214 | 358 | 7 475 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | A | 1 | 1 | 1 | 29 | 47 | 5 065 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | B | 1 | 1 | 1 | 29 | 47 | 5 065 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | C | 1 | 1 | 1 | 29 | 47 | 5 065 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | D | 1 | 1 | 1 | 29 | 47 | 5 065 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | E | 1 | 1 | 1 | 29 | 47 | 5 065 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | F | 1 | 1 | 1 | 29 | 47 | 5 065 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | G | 1 | 1 | 1 | 29 | 47 | 5 065 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | A | 3 | 3 | 3 | 93 | 199 | 6 169 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | B | 3 | 3 | 3 | 93 | 199 | 6 169 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | C | 3 | 3 | 3 | 93 | 199 | 6 169 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | D | 3 | 3 | 3 | 93 | 199 | 6 169 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | E | 3 | 3 | 3 | 93 | 199 | 6 169 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | F | 3 | 3 | 3 | 93 | 199 | 6 169 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | G | 3 | 3 | 3 | 93 | 199 | 6 169 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 2 | A | 2 | 2 | 1 | 16 034 | 16 067 | 7 024 | 1 / 1 / 1 | 0 / 0 / 0 |
+| 2 | B | 2 | 2 | 2 | 148 | 182 | 6 867 | 1 / 1 / 0 | 1 / 1 / 1 |
+| 2 | C | 2 | 2 | 1 | 16 034 | 16 067 | 7 024 | 1 / 1 / 1 | 0 / 0 / 0 |
+| 2 | D | 2 | 2 | 1 | 16 034 | 16 067 | 7 024 | 1 / 1 / 1 | 0 / 0 / 0 |
+| 2 | E | 2 | 2 | 1 | 16 034 | 16 067 | 7 024 | 1 / 1 / 1 | 0 / 0 / 0 |
+| 2 | F | 2 | 2 | 2 | 148 | 182 | 6 867 | 1 / 1 / 0 | 1 / 1 / 1 |
+| 2 | G | 2 | 2 | 1 | 16 034 | 16 067 | 7 024 | 1 / 1 / 1 | 0 / 0 / 0 |
+| 3 | A | 1 | 1 | 1 | 41 | 60 | 7 238 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | B | 1 | 1 | 1 | 41 | 60 | 7 081 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | C | 1 | 1 | 1 | 41 | 60 | 7 238 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | D | 1 | 1 | 1 | 41 | 60 | 7 238 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | E | 1 | 1 | 1 | 41 | 60 | 7 238 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | F | 1 | 1 | 1 | 41 | 60 | 7 081 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | G | 1 | 1 | 1 | 41 | 60 | 7 238 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | A | 9 | 9 | 9 | 214 | 358 | 7 923 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | B | 9 | 9 | 9 | 214 | 358 | 7 923 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | C | 9 | 9 | 9 | 214 | 358 | 7 923 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | D | 9 | 9 | 9 | 214 | 358 | 7 923 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | E | 9 | 9 | 9 | 214 | 358 | 7 923 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | F | 9 | 9 | 9 | 214 | 358 | 7 923 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | G | 9 | 9 | 9 | 214 | 358 | 7 923 | 0 / 0 / 0 | 0 / 0 / 0 |
 
 Une session sur quinze sature (6,67 %), `s4` au cycle 2. Sa charge maximale avant rétention
 atteint 16 067 caractères, dont 16 034 de contenu brut, 21 de chemins et 12 de refs.
 A en garde 15 976. Le fichier `big.py` représente 99,54 % du contenu initial de la session
 mais ne déclare rien. Après déduplication sur la fenêtre, A et B montrent tous deux 163 caractères
-de code et quatre déclarations dont trois répétées. Les prompts complets font 6 576 et 6 419
+de code et quatre déclarations dont trois répétées. Les prompts complets font 7 024 et 6 867
 caractères. La différence vient des métadonnées.
 
 `saturation` détaille les charges et pertes par session, les concentrations par fichier et la part
@@ -141,9 +141,9 @@ ordonner quand une seule observation existe — et ne se séparent qu'ensuite.
 
 | période | cycles | variantes | obs. | refs | sym. | extraits (car.) | prompt (car.) |
 | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| démarrage à froid | 1 | A–G (identiques) | 1 | 1 | 1 | 29 | 4 617 |
-| cycles ultérieurs | 4 | A, C, D, E, G | 15 | 15 | 14 | 16 382 | 26 562 |
-| cycles ultérieurs | 4 | B, F | 15 | 15 | 15 | 496 | 26 248 |
+| démarrage à froid | 1 | A–G (identiques) | 1 | 1 | 1 | 29 | 5 065 |
+| cycles ultérieurs | 4 | A, C, D, E, G | 15 | 15 | 14 | 16 382 | 28 354 |
+| cycles ultérieurs | 4 | B, F | 15 | 15 | 15 | 496 | 28 040 |
 
 La fenêtre **monte à 6** aux cycles 0 à 3, puis **déborde au cycle 4** : le rejeu mesure donc les
 deux sélections, la rétention dans une session et la fenêtre entre sessions. Les deux sont tenues
@@ -172,7 +172,7 @@ Ce que ce cas montre, et rien de plus :
   réordonnent les observations d'une session, et la fenêtre dépose la session entière. Le tableau
   par cycle montre du reste le cycle 4 identique sous les sept variantes.
 - Sous A, les sept sessions évincées emportent 16 427 caractères chargés.
-  Le prompt passe pourtant de 6 790 à 7 475 caractères. Le rendu symbolique avait
+  Le prompt passe pourtant de 7 238 à 7 923 caractères. Le rendu symbolique avait
   déjà omis le contenu du fichier sans déclaration.
 - **rien ici ne dit qu'une fenêtre de huit convient.** Un seul débordement, sur une fixture
   déclarée, ne mesure ni la fréquence des débordements ni leur effet sur un dépôt réel.
@@ -255,21 +255,25 @@ du renderer.
 
 | mesure (H) | valeur |
 | --- | ---: |
-| prompt rendu par A | 31 179 |
-| section `instructions` | 18 400 |
+| prompt rendu par A | 33 419 |
+| section `instructions` | 20 640 |
 | section `sessions` | 5 638 |
 | section `excerpts` | 5 209 |
 | section `comments` | 1 382 |
 | section `signals` | 550 |
 | indentation (`json.dumps(..., indent=1)`) | 1 886 |
-| prompt re-rendu **sans** la section des commentaires | 30 492 |
+| prompt re-rendu **sans** la section des commentaires | 32 732 |
 | économisé par le non-rendu des commentaires | 687 |
 
+La section `instructions` porte, depuis #220, la règle de qualification des symboles que le texte
+livré doit nommer : le prompt mesuré ici est celui qui la contient, et c'est ce qui décale ses
+volumes par rapport à la publication de #130 — les compteurs de rétention, eux, n'ont pas bougé.
+
 Ce que H retirerait est donc de deux ordres : 1 886 caractères d'indentation, qui ne changent aucun
-contenu, et 687 caractères de commentaires — soit **2,2 % du prompt**, à comparer aux 16 000
+contenu, et 687 caractères de commentaires — soit **2,1 % du prompt**, à comparer aux 16 000
 caractères de code que le même budget charge par session.
 
-En rendant seulement les sessions entrées depuis le dernier cycle, le total tombe à 27 291
+En rendant seulement les sessions entrées depuis le dernier cycle, le total tombe à 29 531
 caractères. Cette simulation H retire aussi leurs prédécesseurs comme contexte.
 
 **I — sous-groupe de déclarations.** Au premier dépassement de lecture complète, conserver
