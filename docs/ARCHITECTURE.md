@@ -138,6 +138,14 @@ Retention, refs, the eight-session window, the 16 000 characters per session, th
 cadence, the quotas and the fold row sit above the entry's rendering and are unchanged: an
 evicted or unshown ref is still `out-of-digest`.
 
+Test code is never an observation (#220). `testcode.is_test_path` classifies a file from its
+path -- one predicate, the standard library, no option -- and the fold drops a read it
+recognises before building any candidate, so the read is in no ref, charges none of the
+16 000 characters and never reaches the proposer. Selection applies the same rule to a stored
+reference: a proof whose target is test code contributes no signal and no file
+(`distiller.deliverable_proofs`), so an entry the stock already holds for one is kept unedited
+and offered nowhere -- not injectable, and not in the proposer's catalogue either.
+
 A stock learned before #192 may still hold whole-file proofs, and one it holds still verifies:
 `proof.verify_file`, `verify_proof`'s file branch and `distiller.CONTRACT_FIELDS["file"]` stay
 for exactly that stored stock, which is never migrated. What is gone is the ability to build a

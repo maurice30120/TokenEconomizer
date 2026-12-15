@@ -101,6 +101,24 @@ the current shape is dropped rather than converted: a window written by the per-
 (`sequences` in the state file) starts empty once, and so does a per-session entry that kept bare
 `messages` instead of its work sequences; the next fold refills it.
 
+Test code is never an observation (spec #220). A read of a test file is dropped as the session
+is folded, before anything is retained: it is in no work sequence's refs, it is charged none of
+the 16 000 characters, and the proposer never reads it. The rule is the path, so a declaration
+inside a test file goes with its file -- a symbol never leaves the file it was read in -- and it
+is component-based rather than a substring test, so `attestation.py`, `latest.py`, `contest/` and
+`testament.py` stay production code. `tokeneconomizer/code_memory/testcode.py` is that one rule
+(directory components `test`, `tests`, `testing`, `spec`, `specs`, `__tests__`; a `test_*`
+basename; a `_test` or `_tests` stem in any extension; a `.test.` or `.spec.` infix; the bare
+names `tests.py`, `test.py` and `conftest.py`), and it has no option, no re-activation parameter
+and no weighting. A session that read no test code keeps exactly the units, the refs and the
+charge it always did. A stored entry that stands on test code alone is kept in the stock,
+unedited, and offered nowhere: it names no signal, so no call can match it, and it is not in the
+proposer's catalogue either, so no proposal can revive it. The agent still reads and edits tests
+freely; it is the memory that is silent about them. What the exclusion took is reported rather
+than derived: a fold that measures itself records `excluded_test_reads` and
+`excluded_test_chars` beside the counts it already reported (`digest.session_unit`'s
+`measures`), because no retained unit can account for a read that is not one.
+
 A session also keeps what the agent itself wrote: the visible `text` blocks of its assistant
 messages, attached to the reads of the call series they followed. A reply's text joins the
 series whose results are already there, and then that reply's own tool calls close the series --
@@ -275,7 +293,8 @@ directory inside the workspace. For example, `./base.py` in `db` can name
 `db/base.py` only. An unqualified filename in free text remains a weak signal.
 The matcher does not execute shell expansions or follow a preceding `cd`.
 
-What a mention makes eligible follows what it names. A file named by its path or its bare name
+What a mention makes eligible follows what it names, and a source whose target is test code
+names nothing (#220), so an entry standing on one alone is made eligible by no call at all. A file named by its path or its bare name
 makes every entry covering that file eligible, including the entries about its symbols. A symbol
 named as a whole identifier makes only the entries covering that symbol eligible. A dot between
 two identifiers joins them into one name, so the whole dotted chain has to be written:
