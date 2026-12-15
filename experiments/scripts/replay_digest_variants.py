@@ -1183,8 +1183,7 @@ def proximity_report(folds, lines, symbols, limit=3):
         here = folds["J"]["cycles"][index]
         root = lines[index]["attempts"][0]["root"] if lines[index]["attempts"] else ""
         pairs, scores = proximity_scores(folds["J"]["inputs"][index])
-        gained = [(unit, refs) for unit, refs in _gained(folds["J"]["kept"][index],
-                                                         folds["A"]["kept"][index])]
+        gained = _gained(folds["J"]["kept"][index], folds["A"]["kept"][index])
         cycles.append({
             "cycle": control["cycle"], "cold_start": control["cold_start"],
             # The candidates, and how the weighting split them: 1/(1+1) for adjacent reads and

@@ -32,7 +32,7 @@ if _SCRIPTS not in sys.path:
 import audit_reuse
 import replay_digest_variants as variants
 import replay_vibe_digest as replay
-from tokeneconomizer.code_memory.digest import BUDGET, Digest, session_unit, unit_chars
+from tokeneconomizer.code_memory.digest import BUDGET, session_unit, unit_chars
 
 
 def _write(root, rel, content):
