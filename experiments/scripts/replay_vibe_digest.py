@@ -341,6 +341,11 @@ def _fold(key, every, lines, strict=True):
     (#96, story 11). A manifest-driven fold is allowed to be degraded instead -- a corpus
     that is not on disk has no transcripts and no replies -- so it records what it could
     not do and carries on with the next task rather than failing the whole report.
+
+    An attested transcript is what the row names, file or directory: Vibe writes its session
+    as a unified session DIRECTORY, so an attempt of a recorded cell attests a
+    `vibe-export-*/session` directory rather than a jsonl file. Presence is what this walk
+    asks; whether the recording is readable is `vibe.messages`' answer, which fails closed.
     """
     runner = RecordedProposer({line["task"]: line["reply"] for line in lines
                                if line.get("reply") is not None})
@@ -361,7 +366,7 @@ def _fold(key, every, lines, strict=True):
                                "skipped": "no attested attempt: unreached or unattested"})
                 continue
             readable = [a for a in attempts
-                        if os.path.isfile(os.path.join(run_dir, a["transcript"]))]
+                        if os.path.exists(os.path.join(run_dir, a["transcript"]))]
             if not readable:
                 # The traces are out of git (AC4), so a manifest alone has no transcript to
                 # read. Name that, and do not pretend the task folded.
@@ -381,7 +386,7 @@ def _fold(key, every, lines, strict=True):
                 # Only this attempt's tree: an observation keeps the root it was read in.
                 stage.workspace = attempt["root"]
                 transcript = os.path.join(run_dir, attempt["transcript"])
-                present = os.path.isfile(transcript)
+                present = os.path.exists(transcript)
                 if not present:
                     units.append(_unit_row(attempt, None, None, transcript_present=False))
                     continue

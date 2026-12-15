@@ -1771,7 +1771,11 @@ cd experiments && python -m pytest tests/test_warm_avoided_work.py -q
 
 **Status: measured on one recorded cell, and the answer is negative. No product change.** #49's
 own rule is to change nothing when the gain is not demonstrated; on the corpus available the gain
-is zero, so this section records the measurement rather than a variant to adopt.
+is zero, so this section records the measurement rather than a variant to adopt. That corpus is a
+Web-Bench ExpressJS cell of the arm recorded before the rename — **not** the attested TE corpus of
+#136/#160 — so the null is a diagnostic: the representative comparison still needs those traces,
+and no #130 selection variant enters it (the 8-session window and the 16 000-character cap are
+fixed).
 
 The question is narrow. `code_memory/digest.py::unit_chars` charges a session's code, its paths and
 its refs **and its comments** against the single 16 000-character `BUDGET`, and `_retain` stops at
@@ -1797,11 +1801,20 @@ control is not the product's output (`control differs from the product in 0 atte
 ```bash
 cd experiments && python scripts/replay_comment_budget.py \
   --series "$TOKENECONOMIZER_RESULTS/vibe_webbench_<model>/code-memory-only/expressjs_s0" \
-  --calls "$TOKENECONOMIZER_RESULTS/logs/optimizer_calls.jsonl" \
+  --calls <a log holding THIS cell's replies> \
   --state <that cell>/code_memory_state/<series>.json --out /tmp/replay-49
 ```
 
-**Measured** on the seed-0 ExpressJS `code-memory-only` cell of 2026-12-08, before any truncation:
+Two things about the inputs. Filter `--calls` to the cell being folded: the log
+names replies by bare task id, so a whole-run `optimizer_calls.jsonl` that holds
+several cells folds this one with another's replies in silence. And a cell
+recorded before the rename (stock under `knowledge_state/`, `knowledge_*` row keys)
+is copied outside the repository and translated there, never read through a
+fallback — the recipe is in
+[`docs/benchmark/comment-budget-49.md`](../docs/benchmark/comment-budget-49.md#the-one-recorded-cell-this-machine-holds).
+
+**Measured** on the seed-0 ExpressJS cell of 2026-12-08 (recorded as
+`knowledge-only`, 16 tasks, 20 attempts, 3 proposer ticks), before any truncation:
 
 | figure | value |
 |---|---|
@@ -1831,12 +1844,16 @@ that control, a zero from any corpus would be indistinguishable from an instrume
 **What this corpus cannot say — `N/A`, never a 0.** The recorded proposer replies were produced
 from the digest as it stood, so what a variant would have made citable is not measurable from them:
 a variant that showed more code might have been answered differently. The one thing the traces do
-establish is that no recorded candidate was refused `out-of-digest` (`0`, against 2
-`not-in-final-root`, 3 `stale-proof` and 4 `symbol-absent`), so the 33 observations dropped by the
-budget cost this run no refusal it can be shown to have had. One cell, one repository, 20 attempts
-and 8 sessions carrying a comment is also too thin to settle the allowance; a corpus with genuinely
-long comments is what would. **Recommendation: do not implement, and close #49 on this evidence or
-re-open it with such a corpus.**
+establish is that no recorded candidate was refused `out-of-digest` (`0`), so the 33 observations
+dropped by the budget cost this run no refusal it can be shown to have had. The other refusals moved
+when the digest did: of the same 12 recorded candidates the first run refused 9 and admitted 3 (the
+3 facts the state holds), and the re-run on 2026-12-15 refuses all 12 — 8 `symbol-needed` and 4
+`symbol-absent`, where the first run counted 4 `symbol-absent`, 3 `stale-proof` and 2
+`not-in-final-root`. Admission now proves a declaration and no longer accepts a whole-file proof,
+which is an admission change, not a retention one, and this measurement sits before admission.
+One cell, one repository, 20 attempts and 8 sessions carrying a comment is also too thin to settle
+the allowance; a corpus with genuinely long comments is what would. **Recommendation: do not
+implement, and close #49 on this evidence or re-open it with such a corpus.**
 
 ```bash
 cd experiments && python -m pytest tests/test_replay_comment_budget.py -q
