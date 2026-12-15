@@ -69,9 +69,9 @@ C n'est pas réécrit ici : c'est `_by_groups`, un commentaire définit un group
 | `comment-group` | un commentaire joint deux lectures d'une même série d'appels | 3 | 2 / 1 / 15 966 | 2 / 2 / 52 | 3 / **3** / 77 | 5 272 → 5 511 → 5 745 |
 | **total** | 5 cycles, 27 observations consolidées | **12** | 15 / 8 / 48 346 | 15 / 9 / 32 432 | 18 / **16** / 808 | 27 608 → 27 847 → 28 708 |
 
-Gagné par J sur A : 6 observations, 6 refs, 8 symboles, 202 caractères d'extraits — dont ceux que
-le commentaire de `comment-group` nommait déjà. Perdu : 3 observations, 3 refs, **0 symbole**,
-47 740 caractères d'extraits, les trois lectures de remplissage qui ne déclarent rien.
+Gagné par J sur A : 6 observations, 6 refs, 8 symboles, 202 caractères d'extraits — dont `c.py`,
+que le commentaire de `comment-group` nommait aussi. Perdu : 3 observations, 3 refs, **0
+symbole**, 47 740 caractères d'extraits, les trois lectures de remplissage qui ne déclarent rien.
 
 ## L'apport des commentaires, mesuré à part
 
