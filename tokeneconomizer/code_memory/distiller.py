@@ -171,7 +171,13 @@ def proposal_instructions(repo, catalogue):
         '"injection": "Explanation grounded in the retained code", '
         '"sources": [{"ref": "session/0.0"}], '
         '"detector": {"kind": "proof"}}]}\n\n'
-        "Use a short id and declarative claim/injection. The required detector is "
+        "Use a short id and declarative claim/injection. Name every symbol the claim or "
+        "injection mentions by the qualified form the digest lists for it -- its container "
+        "chain, outermost first, as `Store.read`, and the bare name only for a declaration no "
+        "container holds; never a short name that several observed declarations answer to. Name "
+        "the file as well, once, only when two observed files declare the same qualified name, "
+        "never a path per symbol, and coin no qualification the digest does not list. The "
+        "required detector is "
         "the proof marker {\"kind\": \"proof\"}, and it carries nothing else: a "
         "Code Memory is judged on the proof the engine builds from its sources -- "
         "verified at admission and again before every delivery -- never on a "
