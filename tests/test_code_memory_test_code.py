@@ -23,10 +23,10 @@ import pytest
 
 from tokeneconomizer.code_memory.digest import BUDGET, Digest, session_unit, unit_chars
 from tokeneconomizer.code_memory.distiller import COMMENTS_HEADER, EXCERPTS_HEADER
-from tokeneconomizer.code_memory.stage import CodeMemory, match_strength
+from tokeneconomizer.code_memory.stage import CodeMemory
 from tests.test_code_memory_workflow import (fold_session, named_mentions, observed_module,
                                             observed_stage)
-from tests.test_live_hooks import call, env, repo, run_session, store_for  # noqa: F401
+from tests.test_live_hooks import call, repo, store_for  # noqa: F401
 
 
 # ---- the detection rule: one predicate, explicit, and its choices are written down ------------
