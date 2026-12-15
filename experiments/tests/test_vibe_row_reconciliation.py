@@ -129,6 +129,39 @@ def test_the_recorded_tree_is_the_forty_two_rows_of_the_sixth_of_december(decemb
     assert not [r for r in rows if r["unreached"] or r["not_graded"] or r["usage_incomplete"]]
 
 
+def test_the_recorded_campaign_admitted_no_code_memory(december_six):
+    """The one recorded Code Memory stock in this tree is EMPTY, and that is a limitation to state.
+
+    CLAUDE.md asks that a change to what the plugin learns or decides be checked against recorded
+    sessions, not only against unit tests. The recorded sessions this repository holds are the
+    December 6 2026 replay -- 42 rows and two streams, its transcripts out of git by design -- and
+    its Code Memory arm records exactly what the exclusion of #220 would act on: 21 tasks, 388
+    tool calls, and not one admitted entry, injectable entry or injected card, the proposer having
+    been called on empty counts (#93). So the test-code exclusion has NO recorded session to be
+    checked against, and its coverage is the synthetic fixtures of
+    `tests/test_code_memory_test_code.py`, which the page beside it must not present as a replay.
+
+    This test is the tripwire on that sentence rather than a claim about the product: the day a
+    recorded stock holding an entry appears here, it fails, and the exclusion has to be exercised
+    on it.
+    """
+    stream = (december_six / "code-memory-only" / "calculator_s0" / "_streams"
+              / "calculator__standalone__stream.jsonl")
+    tasks = [json.loads(line)["code_memory"] for line in
+             stream.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert len(tasks) == 21
+    assert {task["facts"] for task in tasks} == {0}
+    assert {task["injectable"] for task in tasks} == {0}
+    assert {task["cards_injected"] for task in tasks} == {0}
+    assert {task["stale_facts"] for task in tasks} == {0}
+    # The calls the hook did answer, and the cumulative ledger's own zeros: a card injected, an
+    # entry admitted or a refusal recorded would all break the sentence above.
+    assert tasks[-1]["after_tool_calls"] == 388
+    assert tasks[-1]["ledger"]["cumulative"]["admitted"] == 0
+    assert tasks[-1]["ledger"]["cumulative"]["cards"] == 0
+    assert {tuple(sorted(task["ledger"]["cumulative"]["refusals"])) for task in tasks} == {()}
+
+
 def test_the_two_arms_reaggregate_to_the_published_dollars(december_six):
     """0.477627 USD and 0.485642 USD, to the last published digit, from the recorded rows."""
     aggregate = _aggregate()

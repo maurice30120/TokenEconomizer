@@ -14,6 +14,14 @@ still records that it did.
 
 Nothing here asserts a matcher's internals: the units a digest holds, the refs it cites, the
 admission outcome, the delivered text and `files_named` are the surface.
+
+What this file cannot do is check the exclusion against a RECORDED session, which CLAUDE.md asks
+of a change to what the plugin learns. Nothing recorded in this tree can: the December 6 2026
+replay is the only recorded material here, its transcripts are out of git by design, and its
+Code Memory arm admitted no entry at all over 21 tasks --
+`experiments/tests/test_vibe_row_reconciliation.py::test_the_recorded_campaign_admitted_no_code_memory`
+pins that, and is the tripwire for the day a recorded stock appears. Every fixture below is
+therefore declared by hand, and none of it is a replay.
 """
 import json
 import os

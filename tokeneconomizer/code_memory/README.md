@@ -118,7 +118,10 @@ proposer's catalogue either, so no proposal can revive it. The agent still reads
 freely; it is the memory that is silent about them. What the exclusion took is reported rather
 than derived: a fold that measures itself records `excluded_test_reads` and
 `excluded_test_chars` beside the counts it already reported (`digest.session_unit`'s
-`measures`), because no retained unit can account for a read that is not one.
+`measures`), because no retained unit can account for a read that is not one. The exclusion
+has not been checked against a recorded session, and cannot be here: the only recorded series
+in this tree admitted no Code Memory entry at all over its 21 tasks, so its coverage is the
+declared fixtures of `tests/test_code_memory_test_code.py`.
 
 A session also keeps what the agent itself wrote: the visible `text` blocks of its assistant
 messages, attached to the reads of the call series they followed. A reply's text joins the
