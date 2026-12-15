@@ -791,7 +791,8 @@ def report(lines, host="claude", key="replay", source=None, shown=None, archive=
     (F against G). Whether that is worth a product change is #131's question, not this script's.
     """
     ticks = proposal_ticks(lines, (source or {}).get("every", 1))
-    compared = compare(lines, host=host, key=key, shown=shown, ticks=ticks)
+    compared = compare(lines, host=host, key=key, shown=shown, ticks=ticks,
+                       names=VARIANTS + PROXIMITY)
     folds = compared["folds"]
     if archive:
         _archive(archive, folds, lines)
@@ -853,6 +854,9 @@ def report(lines, host="claude", key="replay", source=None, shown=None, archive=
     # Apart from the table, never in it: H is a render and I is a projection (#130).
     document["slimming"] = slimming(folds)
     document["symbolic_split"] = symbolic_split(folds, lines)
+    # Apart from the table, never in it: J answers #192's local question, and #130 keeps ownership
+    # of the A-G comparison this harness publishes (`published()` does not project J at all).
+    document["proximity"] = proximity_report(folds, lines, symbols)
     return document
 
 
@@ -1157,6 +1161,84 @@ def examples(folds, limit=3):
     return out
 
 
+def proximity_report(folds, lines, symbols, limit=3):
+    """#192's variant, measured APART from the A-G table: the pairs, and what they keep that the
+    control does not.
+
+    The question is only the local one -- do reads that happened near each other in ONE session
+    name a group worth selecting together when the cap is exceeded -- so nothing here is a claim
+    about recurrence between sessions (#212 owns that), about a functional relation between two
+    declarations, or about a token saved. A pair is two READS of one session: several declarations
+    returned by one result share one position and are never ordered, and two close pairs do not
+    make a group of three (pairs only, no transitive closure). What the control and the variant
+    would each keep is reported cycle by cycle and in total, because a table of totals hides a
+    variant that swaps which observation it keeps without changing how many.
+
+    `guard` is the same `refusal_guard` the A-G table runs, asked of J: no read it dropped is
+    citable, and it resolves no symbol the digest would not. `limits` states what the figures
+    cannot support, so no reader takes a higher symbol count for a better Code Memory.
+    """
+    cycles = []
+    for index, control in enumerate(folds["A"]["cycles"]):
+        here = folds["J"]["cycles"][index]
+        root = lines[index]["attempts"][0]["root"] if lines[index]["attempts"] else ""
+        pairs, scores = proximity_scores(folds["J"]["inputs"][index])
+        gained = [(unit, refs) for unit, refs in _gained(folds["J"]["kept"][index],
+                                                         folds["A"]["kept"][index])]
+        cycles.append({
+            "cycle": control["cycle"], "cold_start": control["cold_start"],
+            # The candidates, and how the weighting split them: 1/(1+1) for adjacent reads and
+            # 1/(1+2) for the furthest pair the primitive reports.
+            "pairs": len(pairs),
+            "weights": {"1/(1+1)": sum(1 for weight in pairs.values() if weight == 1 / 2),
+                        "1/(1+2)": sum(1 for weight in pairs.values() if weight == 1 / 3)},
+            "reads_in_a_pair": sum(1 for score in scores if score),
+            "control": {"kept": control["kept"], "prompt_chars": control["prompt_chars"]},
+            "proximity": {"kept": here["kept"], "prompt_chars": here["prompt_chars"]},
+            "gained": here["recovered"],
+            "lost": _recovered(folds["A"]["kept"][index], folds["J"]["kept"][index], root),
+            "before": _brief(folds["A"]["kept"][index]) if gained else [],
+            "after": _brief(folds["J"]["kept"][index]) if gained else [],
+        })
+    pairs_total = sum(cycle["pairs"] for cycle in cycles)
+    return {
+        "what": "J - reads near each other in ONE session, as a selection variant of the same "
+                "consolidated observations, at the same window and the same 16 000-character cap",
+        "variant": "J", "name": NAMES["J"],
+        "distance": "1/(1+d), where d counts the read events between two reads of one session; the "
+                    "local window is the primitive's own, so no product threshold is introduced",
+        "primitive": "audit_reuse.proximity (#209): minimum distance per unordered pair per "
+                     "session, a repeat or a retry counted at most once",
+        "group": {"member": "one read, whole: the declarations one result returned share one "
+                            "position and are never ordered inside it",
+                  "size": 2,
+                  "closure": "pairs only: two close pairs do not make a group of three",
+                  "same_file": "two reads of one path are skipped: a repeat or a retry is one "
+                               "file explored twice, not a group of two"},
+        "cycles": cycles,
+        "totals": {"cycles": len(cycles), "pairs": pairs_total,
+                   "reads_in_a_pair": sum(cycle["reads_in_a_pair"] for cycle in cycles),
+                   "control": totals(folds["A"]["cycles"]),
+                   "proximity": totals(folds["J"]["cycles"]),
+                   "gained": {field: sum(cycle["gained"][field] for cycle in cycles)
+                              for field in RECOVERED},
+                   "lost": {field: sum(cycle["lost"][field] for cycle in cycles)
+                            for field in RECOVERED},
+                   "prompt_chars": totals(folds["J"]["cycles"])["prompt_chars"]
+                                   - totals(folds["A"]["cycles"])["prompt_chars"]},
+        "selection": {"applies": "only when the session exceeds the cap, like every variant",
+                      "short_session": "identical to the control, order and render both"},
+        "guard": refusal_guard(lines, folds, "J"),
+        "saturation": saturation(folds["J"], symbols),
+        "examples": [{"cycle": cycle["cycle"], "before": cycle["before"], "after": cycle["after"]}
+                     for cycle in cycles if cycle["before"]][:limit],
+        "limits": "a higher symbol count is not a better Code Memory: no proposal, admission or "
+                  "delivery was generated, no token was measured, and the traces that would make "
+                  "this representative are not in the tree. Proximity is never proof of a "
+                  "functional relation, and satisfaction of the cap is not relevance.",
+    }
+
+
 def load_fixtures(path):
     """The committed synthetic corpus, read from its declarative document.
 
@@ -1397,7 +1479,7 @@ def absent_document(source, presence):
             "variants": {name: NAMES[name] for name in VARIANTS}, "separate": list(SEPARATE),
             "cycles": [], "totals": {}, "cold_start": None, "later": None,
             "recurrence_marginal": None, "guard": {}, "examples": [],
-            "slimming": None, "symbolic_split": None}
+            "slimming": None, "symbolic_split": None, "proximity": None}
 
 
 def write_document(document, out):
@@ -1633,6 +1715,15 @@ def _print(document, stream=None):
           f"{split['total']['dropped_declarations']} declarations, "
           f"{split['total']['dropped_extract_chars']} chars; recoverable "
           f"{_figure(split['total']['recoverable_extract_chars'])}", file=stream)
+    near = document["proximity"]
+    print(f"J, apart from the table (#192): {near['totals']['pairs']} local pairs over "
+          f"{near['totals']['reads_in_a_pair']} reads; against the control J gains "
+          f"{near['totals']['gained']['observations']} obs / "
+          f"{near['totals']['gained']['symbols']} symbols and loses "
+          f"{near['totals']['lost']['observations']} obs / "
+          f"{near['totals']['lost']['symbols']} symbols, prompt "
+          f"{near['totals']['control']['prompt_chars']} -> "
+          f"{near['totals']['proximity']['prompt_chars']} chars", file=stream)
     print(f"examples: {len(document['examples'])} before/after pairs (paths, refs, characters)",
           file=stream)
     print(f"prompt volume: {document['prompt_volume']['states']}; "

@@ -345,3 +345,58 @@ def test_a_group_too_large_for_the_cap_stops_at_a_read_and_never_splits_it(tmp_p
     assert kept[0]["content"] == units[0]["content"]
     assert {ref for unit in kept for ref in unit["refs"]} == {"s0/0.0"}
     assert sum(unit_chars(unit) for unit in kept) <= BUDGET
+
+
+def test_the_report_measures_the_proximity_variant_apart_from_the_a_g_table(tmp_path):
+    # #130 owns the A-G comparison and its published document. J is measured beside it, with the
+    # same guard the table runs, and it must not become an eighth row.
+    lines = _near_lines(tmp_path)
+    document = variants.report(lines)
+    assert variants.VARIANTS == ("A", "B", "C", "D", "E", "F", "G")
+    assert variants.SEPARATE == ("H", "I")
+    assert variants.PROXIMITY == ("J",)
+    assert set(document["totals"]) == set(variants.VARIANTS)
+    for cycle in document["cycles"]:
+        assert set(cycle["variants"]) == set(variants.VARIANTS)
+    near = document["proximity"]
+    assert near["variant"] == "J" and near["name"] == variants.NAMES["J"]
+    cycle = near["cycles"][0]
+    # Four local pairs in this session, all between reads: two adjacent and two two events apart.
+    assert cycle["pairs"] == 4
+    assert cycle["weights"] == {"1/(1+1)": 2, "1/(1+2)": 2}
+    assert cycle["reads_in_a_pair"] == 4
+    # What the variant keeps that the control does not: b and c, with their symbols; and it loses
+    # nothing the control kept. Both sides render, so the prompt volume is a measurement.
+    assert cycle["gained"]["observations"] == 2 and cycle["gained"]["symbols"] == 2
+    # What it costs: the control kept one read of a file that declares nothing, and J drops it.
+    # The observation is lost, and no symbol goes with it -- which is the whole of the trade.
+    assert cycle["lost"]["observations"] == 1 and cycle["lost"]["symbols"] == 0
+    assert [row["path"] for row in cycle["before"]] == ["src/x.py", "src/fill.py", "src/a.py"]
+    assert cycle["control"]["prompt_chars"] > 0 and cycle["proximity"]["prompt_chars"] > 0
+    assert [row["path"] for row in cycle["after"]] == ["src/a.py", "src/b.py", "src/c.py",
+                                                       "src/x.py"]
+    # The same proof check the table runs: nothing J dropped is citable, and it resolves no symbol
+    # the digest would not.
+    assert near["guard"]["violations"] == []
+    assert near["guard"]["dropped_refs_resolving"] == 0
+    assert near["guard"]["resolved_more_than_the_digest_would"] == 0
+    assert near["examples"] and near["examples"][0]["cycle"] == cycle["cycle"]
+    # No merit claim travels with the figures.
+    assert "not a better Code Memory" in near["limits"]
+    assert "no token was measured" in near["limits"]
+
+
+def test_the_published_a_g_document_projects_no_proximity_figure(tmp_path):
+    # The committed report.json is #130's, and a reader of it must not find J there: the published
+    # shape projects A-G explicitly, so adding J to the diagnostic document adds no byte to it.
+    lines = _near_lines(tmp_path)
+    measured = variants.report(lines, source={"kind": "fixtures", "synthetic": True,
+                                              "cycles": 1, "sessions": 1})
+    presence = {"attempts": 0, "transcripts_present": 0, "transcripts_missing": 0,
+                "roots_present": 0, "roots_missing": 0}
+    fixture = os.path.join(_TESTS, "fixtures", "digest-variants-cycles.json")
+    manifest = os.path.join(_REPO, "docs", "benchmark", "vibe-20261206", "manifest.json")
+    published = variants.published(measured, presence, fixture, manifest)
+    assert "proximity" not in published
+    assert set(published["totals"]) == set(variants.VARIANTS)
+    assert published["separate"] == ["H", "I"]
