@@ -64,10 +64,12 @@ tests assert the cases, and `replay_digest_variants.py --fixtures` prints what t
 
 `digest-proximity-192-cycles.json` is the synthetic corpus
 `experiments/tests/test_digest_proximity_192.py` folds for #192's variant **J**, the intrasession
-proximity order, in the same replay #130 ships. Four cycles, one session each: A/B/C read one after
+proximity order, in the same replay #130 ships. Five cycles, one session each: A/B/C read one after
 the other with D read far from them and a comment on A; one result exposing three declarations and
-moved as one read; two declaring reads three events apart, which is no signal at all; and a session
-that fits the 16 000-character cap, where nothing may be reordered.
+moved as one read; two declaring reads three events apart, which is no signal at all; a session
+that fits the 16 000-character cap, where nothing may be reordered; and one cycle where a comment
+follows a call series that returned two reads, so the grouping #130 already measures (C) has a
+group to select and can be folded beside J on the same observations.
 
 It is fixture **data** on the same terms as `digest-variants-cycles.json`: every byte is written from
 this document by `replay_digest_variants.materialise`, no agent produced these transcripts, and

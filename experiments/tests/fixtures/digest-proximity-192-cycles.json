@@ -6,7 +6,8 @@
   "A/B/C read one after the other, D read far from them, and a comment on A",
   "one result exposing three declarations, moved as one read",
   "two declaring reads three events apart: no signal, no reordering",
-  "a session that fits the cap: no selection, no regrouped render"
+  "a session that fits the cap: no selection, no regrouped render",
+  "a comment joins two reads of one call series: the grouping #130 already measures, contrasted with proximity on the same observations"
  ],
  "cycles": [
   {
@@ -157,6 +158,42 @@
       {
        "path": "src/gap2.py",
        "chars": 100
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "comment-group",
+   "cases": [
+    "a comment joins two reads of one call series: the grouping #130 already measures, contrasted with proximity on the same observations"
+   ],
+   "sessions": [
+    {
+     "id": "s0",
+     "at": "2026-12-15T09:20:00Z",
+     "message": "work out what the alpha and gamma path does",
+     "reads": [
+      {
+       "path": "src/slab.py",
+       "chars": 15940
+      },
+      {
+       "series": [
+        {
+         "path": "src/a.py",
+         "content": "def alpha():\n    return 1\n"
+        },
+        {
+         "path": "src/c.py",
+         "content": "def gamma():\n    return 3\n"
+        }
+       ],
+       "comment": "the alpha and gamma path"
+      },
+      {
+       "path": "src/b.py",
+       "content": "def beta():\n    return 2\n"
       }
      ]
     }

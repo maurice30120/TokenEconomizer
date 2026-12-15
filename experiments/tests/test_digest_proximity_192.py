@@ -398,6 +398,56 @@ def test_the_report_measures_the_proximity_variant_apart_from_the_a_g_table(tmp_
     assert "no token was measured" in near["limits"]
 
 
+def test_comment_groups_are_measured_against_proximity_on_the_same_observations(tmp_path):
+    # #192 asks for chronology, comment groups and local proximity on the SAME observations, and
+    # for the comments' contribution measured apart rather than asserted. C is folded here beside A
+    # and J: what comment grouping alone recovers, what proximity recovers, and which refs the two
+    # share -- so a reader can see whether proximity is picking up what the comments already named.
+    document, measured, _lines = _published_measurement(tmp_path)
+    near = measured["proximity"]
+    block = near["comment_groups"]
+    assert block["variant"] == "C" and block["name"] == variants.NAMES["C"]
+    assert block["against"] == {"variant": "J", "name": variants.NAMES["J"]}
+    # The four cycles that carry no comment joining two reads: C is the control there, so the
+    # comment grouping recovers nothing and keeps the chronology's own refs. Whether C and J
+    # agree is a different question, and the block answers it per cycle.
+    for cycle in block["cycles"][:4]:
+        assert cycle["groups"] == 0 and cycle["largest_group"] == 0
+        assert cycle["comment_groups"]["kept"] == cycle["control"]["kept"]
+    assert [cycle["same_refs"] for cycle in block["cycles"]] == [False, False, True,
+                                                                True, False]
+    assert block["totals"]["cycles_differing"] == 3
+    # The cycle where a comment does join two reads of one call series: C keeps the group the
+    # comment names (a and c), J keeps the group proximity finds (`c`, `a`, and `b`, which no
+    # comment mentions), and the two are not the same selection.
+    grouped = block["cycles"][4]
+    assert grouped["groups"] == 1 and grouped["largest_group"] == 2
+    assert grouped["comment_groups"]["kept"]["observations"] == 2
+    assert grouped["comment_groups"]["kept"]["symbols"] == 2
+    assert grouped["proximity"]["kept"]["observations"] == 3
+    assert grouped["same_refs"] is False
+    assert grouped["recovered"] == {
+        "comment_groups": ["s0/0.2"], "proximity": ["s0/0.2", "s0/0.3"],
+        "shared": ["s0/0.2"], "comment_groups_only": [], "proximity_only": ["s0/0.3"]}
+    # Totalled, the two contributions stay apart: the comments recover one observation here, and
+    # proximity five more that no comment names -- which is the measurement, not a claim of merit.
+    totals = block["totals"]
+    assert totals["cycles"] == 5 and totals["groups"] == 1
+    assert totals["reads_with_a_comment"] == 2
+    assert totals["recovered"] == {"comment_groups": 1, "proximity": 6, "shared": 1,
+                                  "comment_groups_only": 0, "proximity_only": 5}
+    # C's own cost, in the product's own render: what the group costs the prompt.
+    assert totals["control"]["prompt_chars"] == 27_608
+    assert totals["comment_groups"]["prompt_chars"] == 27_847
+    assert totals["proximity"]["prompt_chars"] == 28_708
+    assert totals["prompt_chars"] == {"comment_groups": 239, "proximity": 1_100}
+    # And the comment section itself, measured on each arm's render: the cost of the comments a
+    # selection carries, which is the half a comment measurement can settle without a model.
+    assert totals["comment_section_chars"] == {"control": 874, "comment_groups": 1_076,
+                                              "proximity": 1_076}
+    assert "not a claim" in block["limits"]
+
+
 def test_the_published_a_g_document_projects_no_proximity_figure(tmp_path):
     # The committed report.json is #130's, and a reader of it must not find J there: the published
     # shape projects A-G explicitly, so adding J to the diagnostic document adds no byte to it.
@@ -437,25 +487,30 @@ def test_the_committed_fixture_reproduces_the_page_s_before_after(tmp_path):
         "A/B/C read one after the other, D read far from them, and a comment on A",
         "one result exposing three declarations, moved as one read",
         "two declaring reads three events apart: no signal, no reordering",
-        "a session that fits the cap: no selection, no regrouped render"}
+        "a session that fits the cap: no selection, no regrouped render",
+        "a comment joins two reads of one call series: the grouping #130 already measures, "
+        "contrasted with proximity on the same observations"}
     near = measured["proximity"]
-    assert near["totals"]["cycles"] == 4 and near["totals"]["pairs"] == 9
-    assert near["totals"]["reads_in_a_pair"] == 9
-    assert near["totals"]["control"]["symbols"] == 7
-    assert near["totals"]["proximity"]["symbols"] == 13
-    assert near["totals"]["gained"] == {"observations": 4, "refs": 4, "symbols": 6,
-                                       "extract_chars": 151}
-    assert near["totals"]["lost"] == {"observations": 2, "refs": 2, "symbols": 0,
-                                     "extract_chars": 31_800}
-    # The rendered prompt grew by 1 792 characters when #220's qualified-symbol instruction
-    # lengthened `proposal_instructions`; both arms shift by the same amount, so the 627-character
-    # difference this variant is about is unchanged and only the absolute figures are re-measured.
-    assert near["totals"]["control"]["prompt_chars"] == 22_336
-    assert near["totals"]["proximity"]["prompt_chars"] == 22_963
-    # The proof contract, unchanged: eight refs J dropped, none of them citable, and not one
+    assert near["totals"]["cycles"] == 5 and near["totals"]["pairs"] == 12
+    assert near["totals"]["reads_in_a_pair"] == 12
+    assert near["totals"]["control"]["symbols"] == 8
+    assert near["totals"]["proximity"]["symbols"] == 16
+    assert near["totals"]["gained"] == {"observations": 6, "refs": 6, "symbols": 8,
+                                       "extract_chars": 202}
+    assert near["totals"]["lost"] == {"observations": 3, "refs": 3, "symbols": 0,
+                                     "extract_chars": 47_740}
+    # Every prompt volume here is measured on the prompt the product renders TODAY, #220's
+    # qualified-symbol instruction included: the two arms shift by the same amount, so the
+    # difference this variant is about is the difference below and nothing else.
+    assert near["totals"]["control"]["prompt_chars"] == 27_608
+    assert near["totals"]["proximity"]["prompt_chars"] == 28_708
+    assert [(cycle["control"]["prompt_chars"], cycle["proximity"]["prompt_chars"])
+            for cycle in near["cycles"]] == [(5_441, 5_712), (5_030, 5_386), (5_706, 5_706),
+                                             (6_159, 6_159), (5_272, 5_745)]
+    # The proof contract, unchanged: nine refs J dropped, none of them citable, and not one
     # symbol resolved that the digest would refuse.
     assert near["guard"]["violations"] == []
-    assert near["guard"]["dropped_refs"] == 8
+    assert near["guard"]["dropped_refs"] == 9
     assert near["guard"]["dropped_refs_resolving"] == 0
     assert near["guard"]["resolved_more_than_the_digest_would"] == 0
     first = near["cycles"][0]
