@@ -57,7 +57,7 @@ Fenêtre 8 sessions, plafond 16 000 caractères par session.
 | `grouped-result` | un résultat expose trois déclarations, déplacées ensemble | 1 | 1 / 0 / 15 900 | 2 / **4** / 100 | 4 582 → 4 938 |
 | `no-signal` | deux lectures déclarantes séparées de trois événements | 0 | 4 / 2 / 253 | 4 / 2 / 253 | 5 258 → 5 258 |
 | `fits-the-cap` | une session qui tient dans le plafond | 5 | 6 / 4 / 301 | 6 / 4 / 301 | 5 711 → 5 711 |
-| **total** | 4 cycles, 23 observations consolidées | **9** | 13 / 7 / 32 380 | 15 / **13** / 731 | 20 544 → 21 171 |
+| **total** | 4 cycles, 23 observations consolidées | **9** | 13 / 7 / 32 380 | 15 / **13** / 731 | 22 336 → 22 963 |
 
 Gagné par J : 4 observations, 4 refs, 6 symboles, 151 caractères d'extraits. Perdu : 2 observations,
 2 refs, **0 symbole**, 31 800 caractères d'extraits — les deux lectures de remplissage de 15 900
@@ -82,7 +82,7 @@ n'y apparaît **qu'une fois** ; aucune ref n'est dupliquée, aucun extrait n'est
 
 Ils disent qu'à budget, fenêtre et plafond identiques, sur ces quatre sessions **déclarées**, un
 ordre par proximité retient davantage de déclarations citables que le préfixe chronologique, au prix
-d'un prompt **plus long** de 627 caractères (20 544 → 21 171) et d'une observation retenue en plus,
+d'un prompt **plus long** de 627 caractères (22 336 → 22 963) et d'une observation retenue en plus,
 mais d'aucun symbole perdu. Le volume d'extraits présenté s'effondre (32 380 → 731 caractères)
 simplement parce que les lectures écartées sont des fichiers de remplissage sans déclaration : c'est
 un artefact du corpus déclaré, pas un argument.

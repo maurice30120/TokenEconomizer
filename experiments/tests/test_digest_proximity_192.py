@@ -435,8 +435,11 @@ def test_the_committed_fixture_reproduces_the_page_s_before_after(tmp_path):
                                        "extract_chars": 151}
     assert near["totals"]["lost"] == {"observations": 2, "refs": 2, "symbols": 0,
                                      "extract_chars": 31_800}
-    assert near["totals"]["control"]["prompt_chars"] == 20_544
-    assert near["totals"]["proximity"]["prompt_chars"] == 21_171
+    # The rendered prompt grew by 1 792 characters when #220's qualified-symbol instruction
+    # lengthened `proposal_instructions`; both arms shift by the same amount, so the 627-character
+    # difference this variant is about is unchanged and only the absolute figures are re-measured.
+    assert near["totals"]["control"]["prompt_chars"] == 22_336
+    assert near["totals"]["proximity"]["prompt_chars"] == 22_963
     # The proof contract, unchanged: eight refs J dropped, none of them citable, and not one
     # symbol resolved that the digest would refuse.
     assert near["guard"]["violations"] == []
