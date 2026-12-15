@@ -36,18 +36,35 @@ def proof_is_test(proof):
     return is_test_path(proof.get("path"))
 
 
+def targets_test_code(spec):
+    """Whether one Code Memory targets test code anywhere in its contract (#220).
+
+    One predicate for the two places the decision is taken -- admission and delivery -- so a
+    candidate cannot be refused at one and delivered at the other.
+    """
+    return any(proof_is_test(proof) for proof in proofs_of(spec))
+
+
 def deliverable_proofs(fact):
-    """The contracts of one Code Memory that may still reach a tool call: its proofs minus those
-    whose target is test code (#220).
+    """The contracts of one Code Memory that may still reach a tool call: all of them, or none when
+    ANY of them targets test code (#220).
+
+    The exclusion is the ENTRY's, not the proof's. What justifies it is the card: an entry's stored
+    `injection` is delivered as one text, and nothing makes that text name only the production half
+    of what the entry proves. An entry proved on one production and one test declaration would
+    therefore put a sentence about the test symbol in front of the model while presenting itself as
+    production. So one test-code proof withholds the entry whole.
 
     Selection matches a call against a Code Memory's signals and files, and both are read from
-    these proofs (`stage.CodeMemory.signals`, `.files`, `.nameable`), so dropping a test-code
-    proof here is what makes the entry unreachable by any call and keeps `read_before` honest. An
-    entry with no proof left is offered nowhere -- not injectable, and not in
-    `proposer_catalogue` either, so a proposal cannot resurrect it -- while the stock keeps it
-    exactly as it was written: the filter never rewrites, migrates or forgets a stored byte.
+    these proofs (`stage.CodeMemory.signals`, `.files`, `.nameable`), so withholding them here is
+    what makes the entry unreachable by any call and keeps `read_before` honest. An entry with
+    nothing deliverable is offered nowhere -- not injectable, and not in `proposer_catalogue`
+    either, so a proposal cannot resurrect it -- while the stock keeps it exactly as it was
+    written: the filter never rewrites, migrates or forgets a stored byte.
     """
-    return [proof for proof in proofs_of(fact.spec) if not proof_is_test(proof)]
+    if targets_test_code(fact.spec):
+        return []
+    return proofs_of(fact.spec)
 
 
 # What makes a proof the contract it is, by the native evidence it stands on: a whole file's
@@ -361,8 +378,8 @@ class CodeMemoryDistiller(Distiller):
         Validity is local, exactly as it is at delivery: an entry whose proofs these files no
         longer hold is masked from the catalogue -- it would be masked from the conversation too
         -- and kept in the stock, because another checkout may still verify it and nothing here
-        erases what it cannot prove. An entry that stands on test code alone is masked for the
-        same reason (#220): it is deliverable nowhere, so it is not offered to be revised either
+        erases what it cannot prove. An entry whose target is test code is masked for the same
+        reason (#220): it is deliverable nowhere, so it is not offered to be revised either
         (`deliverable_proofs`). The catalogue is a listing, not a selection: it is what the
         proposer may revise, and it is never cut to the cards or the tokens of one delivery.
         """
@@ -488,7 +505,14 @@ class CodeMemoryDistiller(Distiller):
         revision, standing on its own proofs -- and the entry it varies is left exactly as it was,
         because another checkout may still verify it. A description and a contract that are both
         already in the stock are refused as an exact duplicate instead (`exact_duplicate`).
+
+        A candidate whose contract targets test code is refused `test-code-target` before any of
+        that: the rule has no option (#220), and the same predicate decides it here and at
+        delivery (`targets_test_code`), so a proposal cannot be admitted on a contract that could
+        never be offered.
         """
+        if targets_test_code(spec):
+            return False, "test-code-target"
         original_id = spec["id"]
         if original_id in self.forgotten:
             return False, "forgotten"

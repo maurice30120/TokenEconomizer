@@ -111,7 +111,8 @@ is component-based rather than a substring test, so `attestation.py`, `latest.py
 basename; a `_test` or `_tests` stem in any extension; a `.test.` or `.spec.` infix; the bare
 names `tests.py`, `test.py` and `conftest.py`), and it has no option, no re-activation parameter
 and no weighting. A session that read no test code keeps exactly the units, the refs and the
-charge it always did. A stored entry that stands on test code alone is kept in the stock,
+charge it always did. A stored entry whose target is test code -- one of its proofs, since an
+entry is delivered as one card and its stored text may name that symbol -- is kept in the stock,
 unedited, and offered nowhere: it names no signal, so no call can match it, and it is not in the
 proposer's catalogue either, so no proposal can revive it. The agent still reads and edits tests
 freely; it is the memory that is silent about them. What the exclusion took is reported rather
@@ -307,8 +308,8 @@ it holds two (`base.py` for `django/db/models/base.py` and for
 between, and an entry on just one of them changes nothing. The matcher does not execute shell
 expansions or follow a preceding `cd`.
 
-What a mention makes eligible follows what it names, and a source whose target is test code
-names nothing (#220), so an entry standing on one alone is made eligible by no call at all.
+What a mention makes eligible follows what it names, and an entry whose target is test code
+names nothing (#220), so no call at all makes it eligible.
 A file named by its path, or by its bare
 name when that name designates one file, makes every entry covering that file eligible,
 including the entries about its symbols. A symbol named as a whole identifier makes only the
