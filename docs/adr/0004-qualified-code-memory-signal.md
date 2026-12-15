@@ -4,9 +4,10 @@
 
 Accepted and implemented. A symbol contract carries the container qualification when its
 declaration has a container. The injection gate and the `files_named` record share the
-whole-name matching rule below on all three hosts. ADR 0002 keeps its rule unchanged:
-Code Memory still reaches the agent only after a tool call that names it, and only on a host
-verified to put context after the tool's result. This record settles what a name has to be,
+whole-name matching rule below on all three hosts, and a bare file name names a file only when
+it designates one. ADR 0002 keeps its rule unchanged: Code Memory still reaches the agent only
+after a tool call that names it, and only on a host verified to put context after the tool's
+result. This record settles what a name has to be,
 never when Code Memory is given.
 
 ## Context
@@ -195,3 +196,35 @@ keeps reading a signal by the kind its contract carries.
 
 **Consequence.** The ranking now means what it states: an exact path outranks a bare name
 because, of the three, only a bare name can be a coincidence of spelling.
+
+## Amendment (2026-12-15, issue #220 Lot 2 -- an ambiguous name names nothing)
+
+**Decision.** The bare-name signal the #203 amendment kept now has one condition: a bare file
+name sitting in free text names its file only when the workspace holds **one** file by that
+name. When it holds two -- `django/db/models/base.py` and `django/template/backends/base.py`
+for a call writing `base.py` -- the mention names nothing and nothing is delivered on it.
+
+**Why.** The remainder #203 accepted was not a small one: on the same Django series the
+homonym still reached calls that wrote no path at all, and a delivery that arrives on the
+wrong homonym is, as #203 already said, indistinguishable from a correct one in the ledger.
+The maintainer's decision of 15/12/2026 is that an ambiguous mention injects nothing, rather
+than being resolved by a heuristic.
+
+**What is not done about it.** No homonym is arbitrated between: the rule depends on the call
+and on the tree, never on which of the two files a Code Memory happens to cover, so an entry
+on one of them injects no more than entries on both. No shell parsing, no `cd` following and
+no ranking heuristic are added to break the tie -- the tie is not broken, the mention is
+dropped. `match_strength` is unchanged: the ambiguity rule is a veto on a `FILE_NAME` match,
+not a fourth strength, so symbol matching, the ranking (symbol, then full path, then bare
+name) and the mention records stand as they were.
+
+**What does NOT change.** Explicit and call-directory-relative paths keep their resolution: a
+path the call writes, resolving inside the workspace to one file, still names that file at
+`PATH` strength, and a structured `path`/`file_path` naming it still does at `FILE_NAME`. A
+bare name the workspace holds once keeps the weak signal it has always had. The remaining
+fallbacks are #203's own: the seam never parses a command and never follows a preceding `cd`.
+
+**Consequence.** Under-delivery, not wrong delivery, is now the failure mode of a mention --
+and under-delivery is invisible in the ledger, which is why the case is pinned by tests
+(`tests/test_code_memory_mention_ambiguity.py`) and why the scan answering "is this name
+ambiguous" is bounded and answers "ambiguous" when it cannot see the whole tree.

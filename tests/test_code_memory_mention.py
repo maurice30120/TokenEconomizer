@@ -1,9 +1,11 @@
 """A tool call names a file or a symbol, and only what it names becomes eligible.
 
 The `parser.py` example of the ticket: an entry about `parse_token`, one about `write_token`
-and one about the module's third declaration. Naming the file -- by its path or its bare name --
-makes all three eligible; naming only `parse_token` makes the first one eligible and nothing
-else, so the path a symbol was inferred in never counts as a file mention.
+and one about the module's third declaration. Naming the file -- by its path, or by its bare
+name when the workspace holds one file by that name (`test_code_memory_mention_ambiguity.py`
+pins the ambiguous case) -- makes all three eligible; naming only `parse_token` makes the first
+one eligible and nothing else, so the path a symbol was inferred in never counts as a file
+mention.
 
 There is no file contract to name any more (#192): every entry stands on a declaration, and a
 file's own name reaches an entry through its path, never through a whole-file proof. The one
