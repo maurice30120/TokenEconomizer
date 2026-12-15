@@ -79,6 +79,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import replay_vibe_digest as replay
 from manifest_vibe_corpus import native_trace_fingerprint
 from digest_selection_metrics import saturation, subgroup
+# The intrasession distance #192's variant needs already exists: #209's reuse audit computes the
+# minimum distance per unordered pair per session, counting a repeat or a retry at most once. It is
+# imported, never re-written, and one item per READ (below) is what makes its window an event count.
+from audit_reuse import proximity
 import tokeneconomizer.code_memory.digest as digest_engine
 from tokeneconomizer.code_memory import capture
 from tokeneconomizer.code_memory.digest import (BUDGET, SESSIONS, Digest, _entry, _retain,
@@ -94,10 +98,17 @@ from tokeneconomizer.code_memory.stage import CodeMemory
 VARIANTS = ("A", "B", "C", "D", "E", "F", "G")
 NAMES = {"A": "chronology (current)", "B": "recurrence alone", "C": "groups",
          "D": "comprehension signals", "E": "novelty", "F": "the four combined",
-         "G": "the four combined, without recurrence"}
+         "G": "the four combined, without recurrence",
+         "J": "intrasession proximity (#192)"}
 # Measured and published apart: H changes the render, I projects resolved names, and neither may
 # be read as an eighth member of the A-G table (#130).
 SEPARATE = ("H", "I")
+# #192's intrasession proximity: a selection variant, reordered like the others and charged by the
+# same `_retain`, but reported APART from the A-G table -- #130 owns that comparison, and this one
+# answers a different question (do reads that happened near each other in ONE session name a group
+# worth keeping together?). It needs no product change, no storage and no graph: it is one order of
+# the units a session already consolidated.
+PROXIMITY = ("J",)
 # What a variant can gain or lose against the control, in the counters the report publishes.
 RECOVERED = ("observations", "refs", "symbols", "extract_chars")
 SCHEMA = "digest-variants/1"
@@ -254,6 +265,71 @@ def _by_groups(units):
     return [units[index] for index in order]
 
 
+def _symbols(unit):
+    """The production symbols one consolidated read exposes, as qualified identities.
+
+    `_declarations` is the harness's own notion of what a unit proves, and it also names a complete
+    read that declares nothing -- a `None` symbol, for which the catalogue still renders a ref.
+    Proximity is about SYMBOLS, so that placeholder is dropped here: a read of a text file, of an
+    unparsed file or of a comment-only module consumes a read event and names no symbol, which is
+    exactly the difference the ticket draws between an observed symbol and a file read.
+    """
+    return {declaration for declaration in _declarations(unit) if declaration[2] is not None}
+
+
+def proximity_pairs(units):
+    """The local pairs `audit_reuse.proximity` reports, each weighted 1/(1+d) on READ POSITIONS.
+
+    One item per READ -- its position in the session's read order, with the set of symbols it
+    exposed -- never one item per symbol. That is what keeps `d` a count of read events, and it is
+    also what stops an order being invented inside one result: several declarations returned by the
+    same read share one position, so the distance between any two of them is 0 and no figure here
+    distinguishes them. What the primitive contributes is its own semantics, not a copy of them: its
+    local window, at most one contribution per unordered pair per session (so a repeat or a retry
+    never counts twice), and pairs only -- no transitive closure, which the ticket forbids.
+
+    Two reads that expose no symbol earn nothing, and a read that exposes nothing the other does not
+    already expose is a repeat rather than a group of distinct symbols: both are skipped, so they
+    cannot inflate a score.
+    """
+    items = [(index, tuple(sorted(_symbols(unit), key=repr))) for index, unit in enumerate(units)]
+    found = {}
+    for left, right in proximity([items]):
+        if not left[1] or not right[1]:
+            continue
+        if set(left[1]) <= set(right[1]) or set(right[1]) <= set(left[1]):
+            continue
+        found[(left[0], right[0])] = 1 / (1 + abs(left[0] - right[0]))
+    return found
+
+
+def proximity_scores(units):
+    """What each read's neighbourhood weighs: the sum of the 1/(1+d) of the pairs it belongs to.
+
+    A read the primitive reports no pair for weighs nothing, and a session where nothing is near
+    anything is a session every score of which is 0 -- the case the ticket calls "no signal".
+    """
+    scores = [0.0] * len(units)
+    pairs = proximity_pairs(units)
+    for (left, right), weight in pairs.items():
+        scores[left] += weight
+        scores[right] += weight
+    return pairs, scores
+
+
+def _by_proximity(units):
+    """Order by the weight each read's neighbourhood carries, ties in the product's read order.
+
+    The order is a preference between READS, never between the declarations one read returned, and
+    it is no closure: a read earns only the pairs it is itself in. Ties fall back to the read order
+    `_retain` would have charged, so a session with no signal at all comes back unchanged rather
+    than permuted.
+    """
+    _pairs, scores = proximity_scores(units)
+    position = {id(unit): index for index, unit in enumerate(units)}
+    return sorted(units, key=lambda unit: (-scores[position[id(unit)]], position[id(unit)]))
+
+
 def _signal_keys(units, context):
     """Each unit's key under each of the four signals #122 names, as the group it falls in.
 
@@ -326,6 +402,8 @@ def _preferred(units, variant, context):
         return _combined(units, context)
     if variant == "G":
         return _combined(units, context, without=("recurrence",))
+    if variant in PROXIMITY:
+        return _by_proximity(units)
     return list(units)
 
 
@@ -340,8 +418,12 @@ def retained(units, variant, context=None):
 
     A is the product's `_retain` itself, never a copy: the control is today's behaviour, and
     `fold_cycles` re-checks that every fold of A matches a fold with no variant installed.
+
+    J (#192) is the same contract: a reordering of the same units, charged by the same `_retain`, so
+    it can only ever select among observations the product consolidated, and it changes nothing at
+    all when the session fits the cap.
     """
-    if variant not in VARIANTS:
+    if variant not in VARIANTS + PROXIMITY:
         raise ValueError(f"unknown selection variant {variant!r}")
     context = context or {}
     if sum(unit_chars(unit) for unit in units) <= BUDGET:
