@@ -50,11 +50,10 @@ MAX_CAPTURES = 12                     # captured reads kept per session
 MAX_SESSION_BYTES = 8 * 1024 * 1024   # captured metadata kept per session
 EXPIRE_SECONDS = 7 * 24 * 3600        # older session directories go
 
-# Where one session's captures are filed, and the lock that keeps two hooks of it apart.
+# Where one session's captures are filed, and the lock that keeps two hooks of it apart. It is
+# the only directory a capture is written to and read from: a session captured under any other
+# name folds with no captures (spec #189).
 CAPTURES_SUBDIR = "code_memory_captures"
-# The directory captures were filed in before the rename. `read_dir` opens a session captured
-# there; nothing writes it again, moves it or converts it.
-FORMER_CAPTURES_SUBDIR = "knowledge_captures"       # deprecated alias, read only (spec #189)
 
 # The hosts whose read-time lane is measured: each has a `_<host>_read` shape below, and only
 # they are asked for a capture. A host missing here is not attested -- it keeps whatever read
@@ -193,22 +192,6 @@ def session_dir(store, session_id):
     `a__b`), so the raw id's digest keeps their captures apart.
     """
     return store.path(CAPTURES_SUBDIR, _session_name(session_id))
-
-
-def read_dir(store, session_id):
-    """The directory a fold reads one session's captures from: the current one, or -- for a
-    session captured by an install that predates the rename, whose fold comes after it -- the
-    one filed under the former name (spec #189).
-
-    Nothing here writes, moves or converts a former directory: the next capture of that session
-    goes to the current one, and the fold consumes what it read (`discard`), exactly as it does
-    for a session captured under the current name.
-    """
-    current = session_dir(store, session_id)
-    if os.path.isdir(current):
-        return current
-    former = store.path(FORMER_CAPTURES_SUBDIR, _session_name(session_id))
-    return former if os.path.isdir(former) else current
 
 
 def _session_name(session_id):
