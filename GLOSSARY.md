@@ -202,7 +202,7 @@ A file covered by a Code Memory entry, or a symbol it covers, as identified by i
 
 **Relevant Code Memory**:
 A Code Memory entry with a valid **Code Memory Contract** and at least one **Code Memory Signal** explicitly named by the current tool call. The agent may receive it immediately after that call when its host supports delivery at that point.
-Its text names the symbols it describes by their **Code Memory Signal** identity: the qualified form, outermost container first, and the file as well -- once -- only when two observed files declare the same qualified name. The delivery is the entry's own text verbatim, so the qualification is in what the model reads, never in the metadata alone.
+The proposer is **asked** to name every symbol its claim and injection mention by that symbol's **Code Memory Signal** identity: the qualified form, outermost container first, and the file as well -- once -- only when two observed files declare the same qualified name. What the engine does is carry the entry's own text verbatim: it qualifies nothing at delivery and rewrites nothing, so the qualified name is in what the model reads only when the proposer wrote it there -- a rule as good as the proposer's obedience (ADR 0004), never an enforced property of a delivered card.
 _Avoid_: matching code memory, applicable code memory
 
 **Code Memory Allowance**:
