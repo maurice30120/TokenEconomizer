@@ -228,3 +228,32 @@ fallbacks are #203's own: the seam never parses a command and never follows a pr
 and under-delivery is invisible in the ledger, which is why the case is pinned by tests
 (`tests/test_code_memory_mention_ambiguity.py`) and why the scan answering "is this name
 ambiguous" is bounded and answers "ambiguous" when it cannot see the whole tree.
+
+## Amendment (2026-12-15, issue #220 Lot 4 -- the delivered text writes the qualified name)
+
+**Decision.** The identity this ADR fixes for a contract and for a mention is also the one the
+Code Memory's own text writes. The proposer is instructed to name every symbol its `claim` and
+its `injection` mention by the qualified form the digest lists for that declaration -- the
+container chain, outermost first, as `DatabaseClient.runshell_db`, and the bare name only for a
+declaration no container holds -- never a short name that several observed declarations answer
+to, and to name the file as well, once, only when two observed files declare the same qualified
+name.
+
+**Why.** The value of a card is that the model can find the declarations again. A delivered text
+naming `runshell_db` alone leaves the reader to guess which container declares it, and where two
+observed files declare one qualified name, the name alone designates two declarations. The
+maintainer's decision of 15/12/2026 is that the qualification lives in the text the LLM actually
+reads, never in the metadata or the contract alone.
+
+**What is NOT done about it.** No contract, no storage and no trigger change, and the engine
+rewrites nothing at delivery: the card is the admitted `injection` verbatim
+(`stage.CodeMemory._card_line`). Admission is unchanged, so `sources[].symbol` may still carry the
+short form of a name the cited read declares once and is resolved as before; a refusal for a short
+name in the prose would be a new admission rule, and it is not this amendment. No module name is
+derived from a path -- the file is the disambiguator, not an invented dotted module -- and no path
+is repeated per symbol.
+
+**Consequence.** The rule is only as good as the proposer's obedience, and the deterministic tests
+that cover it prove transport and instruction, not the quality of a real model's text; the A/B
+that would decide that belongs to #132 (`tests/test_code_memory_qualified_symbols.py` pins what
+can be pinned today).

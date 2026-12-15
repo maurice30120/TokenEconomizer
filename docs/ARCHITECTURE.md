@@ -141,6 +141,15 @@ Retention, refs, the eight-session window, the 16 000 characters per session, th
 cadence, the quotas and the fold row sit above the entry's rendering and are unchanged: an
 evicted or unshown ref is still `out-of-digest`.
 
+The qualified name is also what the entry's own text writes (#220). The proposer is told to name
+every symbol its claim and injection mention by the form the digest lists for it -- the container
+chain, outermost first, the bare name only for a declaration no container holds -- never a short
+name several observed declarations answer to, and the file once, only when two observed files
+declare the same qualified name. Nothing is derived for it, so no module name is invented, and no
+path is repeated per symbol. The card is the admitted text, verbatim
+(`stage.CodeMemory._card_line`): the identity travels in the prose the model reads, not in the
+metadata alone, and the engine qualifies nothing at delivery.
+
 Test code is never an observation (#220). `testcode.is_test_path` classifies a file from its
 path -- one predicate, the standard library, no option -- and the fold drops a read it
 recognises before building any candidate, so the read is in no ref, charges none of the

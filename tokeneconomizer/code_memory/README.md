@@ -163,6 +163,16 @@ relation inside one file needs one ref, as long as that read covers the whole in
 the retained observations do not establish an interaction, the proposer is told to return an
 empty `facts` list, and that is an accepted answer.
 
+The symbols that text names are named by their qualified identity (spec #220). The catalogue
+already lists each declaration under the name a contract carries -- the container chain,
+outermost first, `DatabaseClient.runshell_db`, and the bare name only for a declaration no
+container holds -- so the prompt asks for exactly that form in `claim` and `injection`, never a
+short name that several observed declarations answer to, and for the file as well, once, only
+when two observed files declare the same qualified name. Nothing is invented: no module name is
+derived from a path, and no path is repeated per symbol. The card is the admitted `injection`
+verbatim (`stage.CodeMemory._card_line`), so the qualification reaches the model in the text it
+reads rather than in the metadata alone, and the engine rewrites nothing at delivery.
+
 The agent's comments are shown next to the refs they are about, labelled untrusted data, and
 the contract tells the proposer to keep a finding (what the retained code shows), a hypothesis
 (what the agent guessed) and a future requirement (what a request or a note expects and the
