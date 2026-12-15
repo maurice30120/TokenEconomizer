@@ -128,23 +128,19 @@ def test_a_replayed_event_searches_for_its_mentions_again(env, repo, monkeypatch
 def test_a_fresh_conversation_resets_code_memory_tracking_and_nothing_else(
         repo, code_memory_on):
     """The session keys a fresh conversation drops are Code Memory's alone: what it was given,
-    what that cost, the blocks a compaction tracked and the files it named go -- including the
-    earlier name of that list -- and the rest of the session's record stays. The new
-    conversation then has its whole allowance again."""
+    what that cost, the blocks a compaction tracked and the files it named go, and the rest of
+    the session's record stays. The new conversation then has its whole allowance again."""
     cover(code_memory_on, repo, "source.txt", "Source is observed")
     assert "Source is observed" in json.dumps(
         call(code_memory_on, _post(repo, "fresh", "cat source.txt")))
     doc = store_for(code_memory_on, repo).read("sessions/fresh.json")
     assert doc["code_memory_given"] and doc["files_named"] == ["source.txt"]
-    doc["files_read"] = ["source.txt"]        # a state an earlier version wrote
-    doc.pop("files_named")
-    store_for(code_memory_on, repo).write("sessions/fresh.json", doc)
 
     call(code_memory_on, {"hook_event_name": "SessionStart", "source": "clear",
                         "session_id": "fresh", "cwd": repo})
     doc = store_for(code_memory_on, repo).read("sessions/fresh.json")
     for key in ("code_memory_given", "code_memory_tokens", "code_memory_read_blocks",
-                "files_named", "files_read"):
+                "files_named"):
         assert key not in doc
     assert doc["session_id"] == "fresh" and doc["source"] == "clear"
     assert "Source is observed" in json.dumps(

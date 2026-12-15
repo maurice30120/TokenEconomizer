@@ -335,10 +335,9 @@ def test_multiple_files_share_a_budget_and_pi_compaction_tracks_the_whole_block(
     assert ("first card" in out) != ("second card" in out)
 
 
-def test_the_session_list_says_named_and_an_older_files_read_state_still_loads(
-        tmp_path, env, repo, monkeypatch):
-    """The record claims no read that did not happen: the session keeps `files_named`, and a
-    pre-change state whose list holds `files_read` is read as it was."""
+def test_the_session_list_says_named(tmp_path, env, repo, monkeypatch):
+    """The record claims no read that did not happen: the call's files go in `files_named`, and
+    nothing else does."""
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.controller import LiveController
     from tokeneconomizer.plugin.hosts import Pi
@@ -350,14 +349,4 @@ def test_the_session_list_says_named_and_an_older_files_read_state_still_loads(
                "tool_response": {"content": "ok"}}
     LiveController(ctx, payload)._code_memory().on_tool()
     doc = ctx.store.read("sessions/k6.json")
-    assert doc.get("files_named") == ["source.py"] and "files_read" not in doc
-    # A pre-change state file is read as it was and migrated on the next write.
-    ctx.store.write("sessions/k7.json",
-                    {"session_id": "k7", "files_read": ["source.py"]})
-    prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "k7", "cwd": repo,
-              "prompt": "check source.py"}
-    LiveController(ctx, prompt).user_prompt()
-    assert ctx.store.read("sessions/k7.json").get("files_read") == ["source.py"]
-    LiveController(ctx, dict(payload, session_id="k7"))._code_memory().on_tool()  # migrated
-    doc = ctx.store.read("sessions/k7.json")
     assert doc.get("files_named") == ["source.py"] and "files_read" not in doc

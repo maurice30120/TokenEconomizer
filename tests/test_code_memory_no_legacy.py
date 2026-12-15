@@ -104,3 +104,75 @@ def test_the_fold_reads_no_capture_directory_under_the_former_name(
 
     assert seen["captures"] == str(current), "the fold read a directory the rename left behind"
     assert (former / "index.json").read_bytes() == before
+
+
+# ---- the session keys a delivery counts in ----------------------------------------------
+def test_an_allowance_recorded_under_the_former_session_keys_is_not_honoured(memory, repo):  # noqa: F811
+    """A session document that carries only the former names counts for nothing: the hook hands
+    the card over, as it would to a session that had been given none -- and it rewrites none of
+    the names it did not read."""
+    from tokeneconomizer.code_memory.stage import CodeMemory
+    from tests.test_code_memory_controller import cover
+    ctx = context_of(memory, repo)
+    cover(memory, repo, "source.txt", "Source is observed")
+    (fid,) = CodeMemory.load(ctx.repo.key, ctx.mech_dir).facts
+    store = store_for(memory, repo)
+    before = {"knowledge_given": [fid], "knowledge_tokens": 0}
+    store.write("sessions/read.json", dict(before))
+
+    out = call(memory, {"hook_event_name": "PostToolUse", "session_id": "read", "cwd": repo,
+                        "tool_name": "Bash", "tool_input": {"command": "cat source.txt"},
+                        "tool_response": {"content": "ok"}})
+    assert "Source is observed" in json.dumps(out), "an old key withheld the card"
+    after = store.read("sessions/read.json")
+    assert {key: after[key] for key in before} == before
+
+
+def test_the_files_a_session_named_are_not_read_from_the_former_key(memory, repo):  # noqa: F811
+    """`files_read` is the pre-tool-trigger name of the list: it is neither read nor dropped. The
+    call is recorded afresh, and a delivery made after it does not claim the file had been read
+    before -- nothing in this session named it."""
+    from tokeneconomizer.code_memory.stage import CodeMemory
+    from tests.test_code_memory_controller import cover
+    ctx = context_of(memory, repo)
+    cover(memory, repo, "source.txt", "Source is observed")
+    (fid,) = CodeMemory.load(ctx.repo.key, ctx.mech_dir).facts
+    store = store_for(memory, repo)
+    store.write("sessions/read.json", {"session_id": "read", "files_read": ["source.txt"]})
+
+    call(memory, {"hook_event_name": "PostToolUse", "session_id": "read", "cwd": repo,
+                  "tool_name": "Bash", "tool_input": {"command": "cat source.txt"},
+                  "tool_response": {"content": "ok"}})
+    doc = store.read("sessions/read.json")
+    assert doc["files_named"] == ["source.txt"]
+    assert doc["files_read"] == ["source.txt"], "the old list was read, migrated or dropped"
+    entry = next(e for e in store.read_lines("events.jsonl") if e.get("code_memory_id") == fid)
+    assert entry["read_before"] is False, "the old list said a file had been read"
+
+
+def test_the_cards_a_session_was_given_under_the_former_keys_never_reach_the_ledger(
+        tmp_path, memory, repo):  # noqa: F811
+    """The fold merges the cards a session's own record carries, under the current key only: a
+    document written before the rename rows no delivery at all."""
+    from tests.test_code_memory_controller import cover
+    cover(memory, repo, "source.txt", "Source is observed")
+    assert "Source is observed" in json.dumps(
+        call(memory, {"hook_event_name": "PostToolUse", "session_id": "read", "cwd": repo,
+                      "tool_name": "Bash", "tool_input": {"command": "cat source.txt"},
+                      "tool_response": {"content": "ok"}}))
+
+    store = store_for(memory, repo)
+    document = store.read("sessions/read.json")
+    assert document["code_memory_injected_cards"]
+    store.write("sessions/read.json",
+                {key.replace("code_memory_", "knowledge_", 1): value
+                 for key, value in document.items()})
+
+    transcript = tmp_path / "read.jsonl"
+    transcript.write_text(json.dumps(
+        {"type": "user", "message": {"role": "user", "content": "explain source.txt"}}) + "\n")
+    call(memory, {"hook_event_name": "SessionEnd", "session_id": "read", "cwd": repo,
+                  "reason": "other", "transcript_path": str(transcript)})
+
+    row = next(r for r in store.read_lines("ledger.jsonl") if r.get("session_id") == "read")
+    assert "injected_cards" not in (row.get("code_memory") or {})
