@@ -8,8 +8,8 @@ import json
 import os
 import re
 
-from .distiller import (COMMENTS_HEADER, deliverable_proofs, DIGEST_HEADER,  # re-exported
-                        EXCERPTS_HEADER, CodeMemoryDistiller, SIGNALS_HEADER, proofs_of)
+from .distiller import (COMMENTS_HEADER, DIGEST_HEADER, EXCERPTS_HEADER,  # re-exported
+                        CodeMemoryDistiller, deliverable_proofs, SIGNALS_HEADER, proofs_of)
 from .paths import workspace_id  # re-exported: the key the benchmark harness names its series by
 
 
