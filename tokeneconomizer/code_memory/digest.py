@@ -531,6 +531,20 @@ def _readable(session):
             and isinstance(session.get("units"), list))
 
 
+def _production_only(session):
+    """One readable saved session with the units about test code taken out of it.
+
+    A window saved before #220 existed can hold a unit for a test file. Restoring it as it stands
+    would make that unit citable again -- `_shown` and `evidence` both read the units a session
+    holds, not what a fold would write today -- so the filter is re-applied here, where the
+    in-memory window is rebuilt, and every reader downstream sees a clean one. Nothing is written
+    back: the state file keeps its bytes until the next save rewrites the window the fold holds.
+    """
+    return dict(session,
+                units=[unit for unit in session["units"]
+                       if not (isinstance(unit, dict) and is_test_path(unit.get("path")))])
+
+
 def _crossed_name(symbols, symbol):
     """The name a partial read proves for a proposal's `symbol`: the qualified one it writes, or
     the single crossed declaration a short name designates. A short name several crossed
@@ -670,7 +684,9 @@ class Digest:
         digest became per session holds per-prompt work sequences under `sequences`; they are
         not sessions, so they are not restored. A session entry that cannot be read as the
         current shape -- the per-session state that kept one bare `messages` list instead of the
-        work sequences -- is dropped, never converted: the next fold refills the window."""
+        work sequences -- is dropped, never converted: the next fold refills the window. A
+        readable session comes back without its units about test code (`_production_only`), so no
+        Code Memory can be proposed on one however long it has sat in this file."""
         sessions = (state or {}).get("sessions") if isinstance(state, dict) else None
-        return cls([session for session in sessions if _readable(session)]
+        return cls([_production_only(session) for session in sessions if _readable(session)]
                    if isinstance(sessions, list) else [])

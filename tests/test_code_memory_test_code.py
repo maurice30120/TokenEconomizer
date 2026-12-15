@@ -215,3 +215,131 @@ def test_a_production_only_session_selects_exactly_what_it_always_did(tmp_path):
     assert measured["reads"] == 3 and measured["retained"] == 3 and measured["evicted"] == []
     assert measured["charged"] == sum(unit_chars(unit) for unit in session["units"])
     assert measured["excluded_test_reads"] == 0 and measured["excluded_test_chars"] == 0
+
+
+# ---- the stock half: never injectable, never proposable, whatever the call names -------------
+#
+# An entry admitted before this decision keeps every byte of its proof: nothing here migrates,
+# rewrites or forgets a stored stock. What changes is that its target is read before it is
+# offered. `signals`, `files` and `nameable` are the only lists a tool call is matched against, so
+# dropping a test-code proof from them makes the entry unreachable -- and
+# `proposer_catalogue` drops the same proof so the proposer is not shown an entry to revise.
+
+from tokeneconomizer.code_memory.proof import resolve_symbol  # noqa: E402
+
+
+def stored(stage, root, path, symbol, claim):
+    """An ACTIVE entry an earlier version admitted, proved on one declaration of `path`: the
+    `_admit`-shaped spec, with the symbol proof `_admit` builds. Its contract really holds, so
+    what hides it is the exclusion and not a stale proof."""
+    proof, reason = resolve_symbol(str(root), path, (Path(root) / path).read_bytes(), symbol)
+    assert reason is None, reason
+    spec = {"id": path, "claim": claim, "injection": claim, "detector": {}, "rev": 1,
+            "proof": [proof], "provenance": {"sources": [{"path": path, "session": "s0",
+                                                          "symbol": symbol}]}}
+    fact = stage.FACT_CLS(spec)
+    stage.facts[path] = fact
+    return fact
+
+
+def stocked(tmp_path):
+    write(tmp_path, "src/store.py", STORE)
+    write(tmp_path, "tests/test_store.py", TEST_STORE)
+    stage = CodeMemory("repo")
+    stage.workspace = str(tmp_path)
+    return stage
+
+
+def test_a_stored_entry_about_test_code_is_never_named_injectable_or_proposable(tmp_path):
+    """The entry is in the stock, its contract holds, and it is still offered nowhere: no mention
+    of its file or of its symbol can reach it, and the proposer does not read it either."""
+    stage = stocked(tmp_path)
+    fact = stored(stage, tmp_path, "tests/test_store.py", "test_store",
+                  "The tests exercise the store")
+    assert stage.contract_valid(fact) is True
+    assert stage.facts == {"tests/test_store.py": fact}      # kept, not erased and not migrated
+    assert stage.signals(fact) == [] and stage.files(fact) == []
+    assert stage.nameable() == []
+    assert stage.covering("tests/test_store.py") == []
+    assert stage.covering_symbol("test_store") == []
+    for text in ("cat tests/test_store.py", "call test_store()", "pytest tests/test_store.py"):
+        assert stage.selection(mentions=named_mentions(stage, text)) == ("", [])
+    assert stage.proposer_catalogue() == []
+
+
+def test_a_production_entry_beside_it_still_injects_under_the_same_rules(tmp_path):
+    """`Les Code Memories ciblant du code de production restent éligibles`: the exclusion takes
+    the test entry and nothing else -- the production entry keeps its signals, its card and its
+    place in the catalogue, and the test entry is not offered even to be revised."""
+    stage = stocked(tmp_path)
+    stored(stage, tmp_path, "tests/test_store.py", "test_store", "The tests exercise the store")
+    stored(stage, tmp_path, "src/store.py", "store", "Store returns one")
+    assert stage.nameable() == [("store", "src/store.py", "symbol"), ("src/store.py",
+                                                                     "src/store.py", "file")]
+    text, chosen = stage.selection(mentions=named_mentions(stage, "cat src/store.py"))
+    assert [fact.id for fact, _signal in chosen] == ["src/store.py"]
+    assert "Store returns one" in text
+    assert [entry["id"] for entry in stage.proposer_catalogue()] == ["src/store.py"]
+
+
+def test_a_reloaded_window_does_not_resurrect_a_test_unit():
+    """A window saved before the exclusion existed still holds test units. Rebuilding it must not
+    make them citable again: the filter is re-applied to what a state holds, not only to what a
+    fold writes."""
+    session = {"id": "s0/0", "session": "s0", "emitted": 1.0, "seq": 0,
+               "sequences": [{"index": 0, "message": "work"}],
+               "units": [{"path": "tests/test_store.py", "content": TEST_STORE,
+                          "refs": ["s0/0.0"], "proof": {"path": "tests/test_store.py",
+                                                        "sha256": "0" * 64}},
+                         {"path": "src/store.py", "content": STORE, "refs": ["s0/0.1"],
+                          "proof": {"path": "src/store.py", "sha256": "1" * 64}}]}
+    digest = Digest.restore({"sessions": [session]})
+    assert [unit["path"] for held in digest.sessions for unit in held["units"]] == ["src/store.py"]
+    assert [entry["path"] for entry in digest.view()["excerpts"]] == ["src/store.py"]
+    assert digest.evidence({"ref": "s0/0.0", "symbol": "test_store"}, "/")[-1] == "out-of-digest"
+
+
+def learned(settings, repo_dir, path, symbol, claim):
+    """Commit one entry to the repository's stock as a fold admits one: a symbol proof over one
+    declaration of `path`, the file as it stands now."""
+    from tokeneconomizer.code_memory.stage import CodeMemory
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode
+    full = Path(repo_dir) / path
+    proof, reason = resolve_symbol(str(repo_dir), path, full.read_bytes(), symbol)
+    assert reason is None, reason
+    ctx = LiveContext.build(ClaudeCode(), str(repo_dir), settings)
+    stage = CodeMemory.load(ctx.repo.key, ctx.mech_dir)
+    stage.workspace = str(repo_dir)
+    stage.facts[path] = stage.FACT_CLS(
+        {"id": path, "claim": claim, "injection": claim, "detector": {}, "rev": 1,
+         "proof": [proof], "provenance": {"sources": [{"path": path, "session": "s0",
+                                                      "symbol": symbol}]}})
+    stage.save(ctx.mech_dir)
+
+
+def read_call(settings, repo_dir, path, sid):
+    """The PostToolUse of a Read of one file, as the hook receives it."""
+    return call(settings, {"hook_event_name": "PostToolUse", "session_id": sid, "cwd": repo_dir,
+                           "tool_name": "Read", "tool_input": {"file_path": path},
+                           "tool_response": {"content": "read"}})
+
+
+def test_the_agent_still_reads_and_edits_tests_while_only_production_is_delivered(repo, tmp_path):
+    """The exclusion is Code Memory's, not the session's: a Read of a test file is answered
+    exactly as it would be without Code Memory -- no card, no refusal -- and a later Read of the
+    production file in the same session still gets the card. Nothing about the agent's freedom to
+    read or edit tests changes, and a test mention never swallows a production one."""
+    settings = dict(os.environ, TOKENECONOMIZER_HOME=str(tmp_path / "home"), TE_FOLD_SYNC="1",
+                    TE_CODE_MEMORY="on", TE_MICROSKILLS="off", TE_LOOPGUARD="off",
+                    TE_TOOLPRUNE="off", GIT_CEILING_DIRECTORIES=str(tmp_path),
+                    PATH=os.environ.get("PATH", ""))
+    write(repo, "tests/test_store.py", TEST_STORE)
+    write(repo, "src/store.py", STORE)
+    learned(settings, repo, "tests/test_store.py", "test_store", "The tests exercise the store")
+    learned(settings, repo, "src/store.py", "store", "Store returns one")
+    assert read_call(settings, repo, "tests/test_store.py", "sid") == {}
+    assert "Store returns one" in json.dumps(read_call(settings, repo, "src/store.py", "sid"))
+    logged = store_for(settings, repo).read_lines("events.jsonl")
+    assert [row.get("code_memory_id") for row in logged if row.get("code_memory_id")] == \
+        ["src/store.py"]

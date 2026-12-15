@@ -8,8 +8,8 @@ import json
 import os
 import re
 
-from .distiller import (COMMENTS_HEADER, DIGEST_HEADER, EXCERPTS_HEADER,  # re-exported
-                        CodeMemoryDistiller, SIGNALS_HEADER, proofs_of)
+from .distiller import (COMMENTS_HEADER, deliverable_proofs, DIGEST_HEADER,  # re-exported
+                        EXCERPTS_HEADER, CodeMemoryDistiller, SIGNALS_HEADER, proofs_of)
 from .paths import workspace_id  # re-exported: the key the benchmark harness names its series by
 
 
@@ -67,9 +67,10 @@ class CodeMemory(CodeMemoryDistiller):
 
     def signals(self, fact):
         """A Code Memory's signals, one per source, as `(signal, kind)` pairs: the symbol its
-        contract names, else its file."""
+        contract names, else its file. A source whose target is test code names nothing (#220):
+        the entry it belongs to is offered nowhere, and `covering_symbol` walks this list."""
         out = []
-        for proof in proofs_of(fact.spec):
+        for proof in deliverable_proofs(fact):
             kind = "symbol" if proof.get("kind") == "symbol" and proof.get("symbol") else "file"
             signal = proof.get("symbol") if kind == "symbol" else proof.get("path")
             if isinstance(signal, str) and signal and (signal, kind) not in out:
@@ -77,9 +78,11 @@ class CodeMemory(CodeMemoryDistiller):
         return out
 
     def files(self, fact):
-        """The files a Code Memory covers: one per source."""
+        """The files a Code Memory covers: one per source, and none for a source whose target is
+        test code (#220) -- which is what makes the entry unreachable by a file mention, and what
+        `read_before` reads."""
         out = []
-        for proof in proofs_of(fact.spec):
+        for proof in deliverable_proofs(fact):
             path = proof.get("path")
             if isinstance(path, str) and path:
                 path = os.path.normpath(path).replace("\\", "/")
@@ -94,12 +97,13 @@ class CodeMemory(CodeMemoryDistiller):
         names a covered file by its path or bare name even when the Code Memory's signal is a
         symbol, and no matcher has to guess the kind from the signal's shape. The plugin's
         tool-call seam matches these against a call's text; what counts is what a triple says,
-        never a parsed command."""
+        never a parsed command. A source whose target is test code contributes no triple (#220),
+        and this is the only list a call is matched against."""
         out = []
         for fact in self.facts.values():
             if not fact.injectable():
                 continue
-            for proof in proofs_of(fact.spec):
+            for proof in deliverable_proofs(fact):
                 path = proof.get("path")
                 if not isinstance(path, str) or not path:
                     continue

@@ -16,11 +16,38 @@ from ..microskills.distiller import MAX_CANDS, Distiller, Fact
 from .digest import Digest, session_unit
 from .paths import read_path, stock_path
 from .proof import verify_proof
+from .testcode import is_test_path
 
 
 def proofs_of(spec):
     """The contracts a Code Memory was admitted on: one per source the engine resolved."""
     return [p for p in spec.get("proof") or () if isinstance(p, dict)]
+
+
+def proof_is_test(proof):
+    """Whether one stored contract is about test code, read from the file it was proved in.
+
+    The path is the whole question: a symbol proof's declaration lives in the file its `path`
+    names, and a symbol is never detached from its file anywhere in this pipeline, so there is no
+    "test declaration in a production file" and no "production declaration in a test file" to tell
+    apart (`testcode`). A proof that names no readable path is not test code: the exclusion only
+    ever drops what it recognises.
+    """
+    return is_test_path(proof.get("path"))
+
+
+def deliverable_proofs(fact):
+    """The contracts of one Code Memory that may still reach a tool call: its proofs minus those
+    whose target is test code (#220).
+
+    Selection matches a call against a Code Memory's signals and files, and both are read from
+    these proofs (`stage.CodeMemory.signals`, `.files`, `.nameable`), so dropping a test-code
+    proof here is what makes the entry unreachable by any call and keeps `read_before` honest. An
+    entry with no proof left is offered nowhere -- not injectable, and not in
+    `proposer_catalogue` either, so a proposal cannot resurrect it -- while the stock keeps it
+    exactly as it was written: the filter never rewrites, migrates or forgets a stored byte.
+    """
+    return [proof for proof in proofs_of(fact.spec) if not proof_is_test(proof)]
 
 
 # What makes a proof the contract it is, by the native evidence it stands on: a whole file's
@@ -335,12 +362,14 @@ class CodeMemoryDistiller(Distiller):
         Validity is local, exactly as it is at delivery: an entry whose proofs these files no
         longer hold is masked from the catalogue -- it would be masked from the conversation too
         -- and kept in the stock, because another checkout may still verify it and nothing here
-        erases what it cannot prove. The catalogue is a listing, not a selection: it is what the
+        erases what it cannot prove. An entry that stands on test code alone is masked for the
+        same reason (#220): it is deliverable nowhere, so it is not offered to be revised either
+        (`deliverable_proofs`). The catalogue is a listing, not a selection: it is what the
         proposer may revise, and it is never cut to the cards or the tokens of one delivery.
         """
         return [{"id": fact.id, "claim": fact.claim}
                 for fact in self.facts.values()
-                if fact.injectable() and self.contract_valid(fact)]
+                if fact.injectable() and deliverable_proofs(fact) and self.contract_valid(fact)]
 
     def _proposal_prompt(self):
         return (proposal_instructions(self.repo, self.proposer_catalogue())
