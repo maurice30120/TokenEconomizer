@@ -380,6 +380,94 @@ def test_the_veto_is_traced_in_the_events_log_where_the_plugin_already_writes(
             if e["kind"] == "code_memory_veto"] == vetoes
 
 
+def _learned_homonym_stock(tmp_path, env, repo, monkeypatch):
+    """The state the trace needs, learned through the plugin's own five sessions: two cards, each
+    proving `Store.read` in its own file, so a bare mention of the name is ambiguous."""
+    import pytest
+    pytest.importorskip("tree_sitter_language_pack")
+    from pathlib import Path
+    from tests.test_code_memory_workflow import learn_code_memory
+    for rel, code in HOMONYMS.items():
+        (Path(repo) / rel).write_text(code)
+    return learn_code_memory(
+        tmp_path, env, repo, monkeypatch, HOMONYMS,
+        [{"id": "cache", "claim": "Cache read fills the store", "source": "cache.py",
+          "symbol": "Store.read"},
+         {"id": "database", "claim": "Database read empties the store", "source": "database.py",
+          "symbol": "Store.read"}])
+
+
+def test_a_fold_between_the_detection_and_the_selection_traces_the_veto_once(
+        tmp_path, env, repo, monkeypatch):
+    """A search is not an occurrence. The event's mentions are searched again when a fold
+    committed between the detection and the selection (#6), and the same veto fires again on the
+    same call -- so the record is kept once per occurrence, or the count the trace exists for
+    reads twice what the calls say. The card the call did name still arrives, and the fold's own
+    card is selected on as it always was."""
+    from tests.test_code_memory_controller import cover
+    from tests.test_live_hooks import call, store_for  # noqa: F401
+    enabled = _learned_homonym_stock(tmp_path, env, repo, monkeypatch)
+    cover(enabled, repo, "notes.txt", "card for notes.txt")
+    import tokeneconomizer.code_memory.mentions as mentions_mod
+    real, calls = mentions_mod.named_files, []
+
+    def folding(host, p, signals=(), cwd="", root="", vetoes=None):
+        found = real(host, p, signals, cwd=cwd, root=root, vetoes=vetoes)
+        if not calls:
+            cover(enabled, repo, "extra.txt", "card the fold added")
+        calls.append(p)
+        return found
+
+    monkeypatch.setattr(mentions_mod, "named_files", folding)
+    call(enabled, {"hook_event_name": "SessionStart", "source": "startup",
+                   "session_id": "folded", "cwd": repo})
+    out = json.dumps(call(enabled, {
+        "hook_event_name": "PostToolUse", "session_id": "folded", "cwd": repo,
+        "tool_name": "Bash", "tool_input": {"command": "cat notes.txt; grep -n Store.read"},
+        "tool_response": {"content": "ok"}}))
+    assert "card for notes.txt" in out
+    assert len(calls) == 2      # the event's detection, then the one under the lock
+    vetoes = [e for e in store_for(enabled, repo).read_lines("events.jsonl")
+              if e["kind"] == "code_memory_veto"]
+    assert [(e["name"], e["candidates"], e["reason"]) for e in vetoes] == [
+        ("Store.read", ["cache.py", "database.py"], "ambiguous-symbol")]
+
+
+def test_a_trace_that_cannot_be_written_costs_no_card_and_is_recorded(
+        tmp_path, env, repo, monkeypatch):
+    """The trace is worth less than the card, so its write fails open: the hook answers, the card
+    the call did name is delivered, and the veto drops exactly what it always dropped. It does not
+    fail in SILENCE either -- a step that fails open without failing the hook leaves a traceback
+    in `errors.log`, written straight to the file so a broken store cannot starve it (the seam the
+    plugin hands every Code Memory step)."""
+    from pathlib import Path
+    from tokeneconomizer.plugin.paths import state_root
+    from tokeneconomizer.plugin.store import Store
+    from tests.test_code_memory_controller import cover
+    from tests.test_live_hooks import call, store_for  # noqa: F401
+    enabled = _learned_homonym_stock(tmp_path, env, repo, monkeypatch)
+    cover(enabled, repo, "notes.txt", "card for notes.txt")
+    real = Store.append
+
+    def failing(self, name, record):
+        if record.get("kind") == "code_memory_veto":
+            raise OSError("the events log is not writable")
+        return real(self, name, record)
+
+    monkeypatch.setattr(Store, "append", failing)
+    call(enabled, {"hook_event_name": "SessionStart", "source": "startup",
+                   "session_id": "broken", "cwd": repo})
+    out = json.dumps(call(enabled, {
+        "hook_event_name": "PostToolUse", "session_id": "broken", "cwd": repo,
+        "tool_name": "Bash", "tool_input": {"command": "cat notes.txt; grep -n Store.read"},
+        "tool_response": {"content": "ok"}}))
+    assert "card for notes.txt" in out
+    assert not [e for e in store_for(enabled, repo).read_lines("events.jsonl")
+                if e["kind"] == "code_memory_veto"]
+    log = (Path(state_root(enabled)) / "errors.log").read_text(encoding="utf-8")
+    assert "OSError: the events log is not writable" in log
+
+
 def test_only_the_card_of_the_file_the_call_resolved_is_delivered(
         tmp_path, env, repo, monkeypatch):
     """The chain, end to end: two cards prove the same qualified name in two files, a bare
