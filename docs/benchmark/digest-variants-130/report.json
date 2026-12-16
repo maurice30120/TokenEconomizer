@@ -1,5 +1,5 @@
 {
- "schema": "digest-variants-report/1",
+ "schema": "digest-variants-report/2",
  "page": "docs/benchmark/digest-variants-130/README.md",
  "harness_schema": "digest-variants/1",
  "paths": {
@@ -35,9 +35,7 @@
    "rows": 0,
    "rows_reason": null
   },
-  "states": "a projection of the container marker, the interpreter version and the route table this process read while it published: measured here, never claimable by an option",
-  "proves": "that --publish ran inside a container whose route table lists no route, under the interpreter version it names, and that the same invocation wrote every other figure in this file",
-  "does_not_prove": "which image ran: no image id or tag is observable from inside, so the pinned image is named by the page and the Dockerfile, not by this run; nor anything about the corpus, which is the same synthetic fixture in either lane"
+  "state": "a projection of this process's own container marker, interpreter version and route table: measured here, never claimable by an option"
  },
  "protocol": {
   "cycle": "fixture batch",

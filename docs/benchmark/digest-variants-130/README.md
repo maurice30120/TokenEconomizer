@@ -1,22 +1,30 @@
 # Variantes de sélection du digest A–G : cinq cycles déclarés, aucun cycle attesté (#130)
 
-Le 14 décembre 2026, le [rejeu](../../../experiments/scripts/replay_digest_variants.py)
-a produit [report.json](report.json) sous Docker, réseau désactivé, sans modèle ni plugin.
+Le **16 décembre 2026**, le [rejeu](../../../experiments/scripts/replay_digest_variants.py)
+a produit [report.json](report.json) dans un conteneur `--network none`, sans modèle ni plugin.
 Le code symbolique de référence est celui du commit `234d6a13b35f5b3244883fef43ba51168149c690`.
-Image locale `te-188-symbolic`, ID
-`sha256:26845c9dd17a9855680d39788c8a945d6dff8b1134d29f2c40c6e9705dd23b04`.
+L'image est celle du `Dockerfile` suivi du dépôt, construite **avec** le réseau — l'installation de
+l'analyseur syntaxique en a besoin — puis rejouée **sans** lui, et nommée `te-188-symbolic` pour que
+les commandes de cette page et l'exécution désignent la même image. Voir
+[Reproduire](#reproduire) pour la commande de construction et l'ID qu'elle a produit.
 
 Le document **atteste lui-même** cette exécution, au lieu que cette page l'affirme : son bloc
 `environment` est projeté de ce que le processus a observé de son propre run à l'instant de
 publier, jamais d'une option. Il y a vu le marqueur `/.dockerenv`, un `/proc/net/route` à **0
 route** (l'en-tête seul) et l'interpréteur **3.12.16**. Un `--publish` lancé sur l'hôte écrit le
-même fichier au bloc près : `lane: host`, le même compteur de routes à `null` **avec son motif**
-— macOS n'a pas de `/proc` — et Python 3.12.13, ce qui sépare les deux couloirs sans rien supposer.
+même fichier au bloc près : `lane: host` et le même compteur de routes à `null` **avec son motif**
+— macOS n'a pas de `/proc` — ce qui sépare les deux couloirs sans rien supposer.
 Ce que le bloc prouve : `--publish` a tourné dans un conteneur dont la table de routage ne porte
 aucune route, sous l'interpréteur qu'il nomme, et la même invocation a écrit tous les autres
 chiffres du fichier. Ce qu'il ne prouve pas : l'**image** — aucun identifiant d'image n'est
 observable de l'intérieur, donc l'image épinglée est nommée par cette page et par le `Dockerfile`,
 pas par ce run — et rien du corpus, qui est la même fixture déclarée dans les deux couloirs.
+
+La date et l'ID de l'image vivent donc ici, et le JSON n'en porte aucun des deux : le document reste
+sans horodatage pour être identique octet pour octet d'un checkout à l'autre, et un identifiant
+d'image n'y serait pas une mesure mais une déclaration. De tout ce paragraphe, le bloc ne garde
+qu'une phrase : ce dont il est la projection ; un document machine atteste, il ne plaide pas.
+`digest-variants-report/2` est la version du schéma qui ajoute ce bloc.
 
 Les cinq cycles sont des lots synthétiques. Chaque lot déclenche un rendu local, sans proposition
 ni admission. Les 28 transcriptions Calculator manquent. TE #160, CL et ExpressJS restent séparés,
@@ -278,13 +286,17 @@ du renderer.
 | économisé par le non-rendu des commentaires | 504 |
 
 La section `instructions` porte, depuis #220, la règle de qualification des symboles que le texte
-livré doit nommer ; les commits `1e2170f` et `65f9ba8` l'ont ensuite resserrée, et le rendu du digest
+livré doit nommer ; les commits `1e2170f` et `65fd9ba` l'ont ensuite resserrée, et le rendu du digest
 est du JSON compact. Le prompt mesuré ici est donc plus court que celui de la première publication
 de #130, et c'est ce qui décale ses volumes : les compteurs de rétention, eux, n'ont pas bougé.
+L'indentation du rendu en particulier **ne coûte plus rien**, et son compteur vaut 0 **parce que ces
+deux commits de compaction ont retiré l'indentation du rendu** — ce n'est pas un effet de
+l'attestation Docker : le rejeu mesure les mêmes octets, dans le même couloir, avant comme après. Le
+compteur reste publié pour que le jour où un rendu indenté reviendrait se voie au lieu de
+disparaître, et H reste une mesure de rendu, jamais une décision : aucune variante n'est retenue ici,
+c'est #131.
 
-Ce que H retirerait n'est plus de deux ordres. L'indentation ne coûte **plus rien** : le rendu étant
-compact, le compteur qui la mesure vaut 0, et il reste publié pour que le jour où un rendu indenté
-reviendrait se voie au lieu de disparaître. Il ne reste donc que les commentaires, 504 caractères —
+Ce que H retirerait n'est plus de deux ordres. Il ne reste que les commentaires, 504 caractères —
 soit **1,8 % du prompt**, à comparer aux 16 000 caractères de code que le même budget charge par
 session. C'est ce qui fait du non-rendu des commentaires le seul allègement que ce harnais sait
 encore rendre exactement.
@@ -336,9 +348,24 @@ attesté établit ici est son absence.
 
 ## Reproduire
 
-Depuis la racine avec l’image locale construite depuis `experiments/docker/symbolic-variants`. Le
-`--publish` écrit dans un répertoire de travail et non dans l’arbre, monté en lecture seule : un
-fichier écrit depuis le conteneur y appartiendrait à root, donc la seule écriture de l’hôte est la
+Deux étapes, et une seule a le droit de toucher au réseau : **la construction** de l'image depuis le
+`Dockerfile` suivi, et **le rejeu**, qui ne le peut pas.
+
+```bash
+# le réseau est nécessaire ici : l'image installe pytest et les analyseurs épinglés
+docker build -t te-188-symbolic experiments/docker/symbolic-variants
+```
+
+Construite le **16 décembre 2026**, cette image porte l'ID
+`sha256:b766dd5b0b069d8db06d602c9b59f1e500b60b55deacd49f19bbb2f6e9835b27`, l'index de manifeste que
+Docker imprime ; ses attestations de construction ne sont pas stables d'une construction à l'autre,
+alors que sa configuration — `sha256:ac1fce278458d784af5c2758d631e0ed5692e40afaa747411775eaa3187207ae`
+— est identique d'une construction à l'autre, et c'est donc elle qu'un lecteur compare. Le rejeu,
+lui, tourne sous `--network none`, et c'est ce couloir que le document atteste et que le test de
+reproduction exige octet pour octet.
+
+Le `--publish` écrit dans un répertoire de travail et non dans l'arbre, monté en lecture seule : un
+fichier écrit depuis le conteneur y appartiendrait à root, donc la seule écriture de l'hôte est la
 copie du résultat dans le paquet.
 
 ```bash
@@ -349,19 +376,31 @@ docker run --rm --network none --tmpfs /tmp -v "$PWD:/repo:ro" -w /repo \
   --fixtures experiments/tests/fixtures/digest-variants-cycles.json \
   --manifest docs/benchmark/vibe-20261206/manifest.json --archive /private/run1
 cp "$out/report.json" docs/benchmark/digest-variants-130/report.json
-docker run --rm --network none --tmpfs /tmp -v "$PWD:/repo:ro" -w /repo te-188-symbolic \
-  python -m pytest -p no:cacheprovider -o addopts='' -q experiments/tests/test_replay_digest_variants.py \
-  experiments/tests/test_digest_variants_report.py experiments/tests/test_replay_comment_budget.py
 ```
 
-`--publish` est l’unique producteur du JSON, et il écrit son propre bloc `environment` : la
-commande ci-dessus atteste `lane: container`, `/.dockerenv`, `0` route et Python 3.12.16, et c’est
-le même run qui écrit tous les chiffres. Relancer `--publish` sur l’hôte produit le même fichier à
-ce bloc près — `lane: host`, routes `null` avec motif, Python 3.12.13 : le test de reproduction
-compare alors tout le reste octet par octet et épingle séparément l’attestation de conteneur, tandis
-que dans le conteneur il exige l’égalité du fichier entier. Aucune option ne permet de déclarer un
-couloir ; le marqueur, l’interpréteur et la table de routage sont mesurés. Les empreintes SHA-256
-normalisent CRLF vers LF. La fixture donne
+Les trois modules, dans le conteneur et sous `--network none`, le **16 décembre 2026** :
+
+```bash
+docker run --rm --network none --tmpfs /tmp -v "$PWD:/repo:ro" -w /repo te-188-symbolic \
+  python -m pytest -p no:cacheprovider -o addopts='' -q \
+  experiments/tests/test_replay_digest_variants.py \
+  experiments/tests/test_digest_variants_report.py \
+  experiments/tests/test_replay_comment_budget.py
+```
+
+Les trois y passent le **16 décembre 2026**, et ils passent aussi sur l'hôte : c'est le même code, et
+l'hôte exerce l'autre couloir de l'attestation (`lane: host`, compteur de routes `null` avec son
+motif). C'est ce que « rejouer et attester les validations sous Docker » demande : la validation qui
+compte est celle du conteneur, pas celle qui l'affirme.
+
+`--publish` est l'unique producteur du JSON, et il écrit son propre bloc `environment` : la commande
+ci-dessus atteste `lane: container`, `/.dockerenv`, `0` route et l'interpréteur du conteneur, et
+c'est le même run qui écrit tous les chiffres. Relancer `--publish` sur l'hôte produit le même
+fichier à ce bloc près — `lane: host`, routes `null` avec motif : le test de reproduction compare
+alors tout le reste octet par octet, `environment` retiré des deux fichiers plutôt que re-sérialisé,
+et épingle séparément l'attestation de conteneur, tandis que dans le conteneur il exige l'égalité du
+fichier entier. Aucune option ne permet de déclarer un couloir ; le marqueur, l'interpréteur et la
+table de routage sont mesurés. Les empreintes SHA-256 normalisent CRLF vers LF. La fixture donne
 `7e2072a4a74301ef941a49bf7148a2a5b208166feb5004f4819fa76d44dc3d5e` et le manifeste
 `8be6fb63ef2f5ad47fd0804143209123c1dee18e2a9558c0dfb732c9ab28d7b9`. Les prompts et états exacts,
 la réponse historique éventuelle et `costs.json` restent hors git.

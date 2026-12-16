@@ -65,7 +65,9 @@ version, and the route table it read -- so the committed document states the lan
 instead of a page claiming one. That block is measurable, not settable: there is no option to claim
 a lane, a host publishes `lane: host` with the route count null and the reason beside it, and
 `experiments/tests/test_digest_variants_report.py` pins the committed block as a CONTAINER
-attestation. Its reproduction test therefore has two lanes: inside the container the regenerated
+attestation. It is also what `digest-variants-report/2` adds to the shape: `/1` had no top-level
+`environment` key, and a `/2` document carries one, its single `state` sentence saying what it is a
+projection of. Its reproduction test therefore has two lanes: inside the container the regenerated
 file must equal the committed one byte for byte, and on a host every other byte must match while the
 attestation is compared against the observation it records. The absence block is a measurement of
 the attested corpus: `--publish` without `--manifest` exits rather than publishing an absence nobody
@@ -138,7 +140,11 @@ SECTIONS = (("sessions", DIGEST_HEADER), ("excerpts", EXCERPTS_HEADER),
 # measurement, so none of it may drift into a run. The one block that IS a measurement of the run is
 # `environment`, and it is declared further down with the attestation it projects: it is the only
 # key two lanes write differently, and the pin reads that split as a lane, never as a drift.
-PUBLISHED = "digest-variants-report/1"
+# `/2` is the version that carries that block: the shape gained a top-level key, so a reader
+# re-deriving a `/1` document is told it is another shape rather than handed one silently. What
+# moved inside the block since `/1` -- the three prose fields folded into one `state` -- travels
+# with the same bump.
+PUBLISHED = "digest-variants-report/2"
 PAGE = "docs/benchmark/digest-variants-130/README.md"
 PUBLISHED_SCRIPT = "experiments/scripts/replay_digest_variants.py"
 PUBLISHED_SIBLINGS = {"fixture_readme": "experiments/tests/fixtures/README.md",
@@ -175,19 +181,14 @@ COLLECTION = {"status": "proposal_only", "authorises": None,
 # workstation: Docker Desktop's `--network none` still leaves `ip_vti0`, `lo`, `sit0` and `tunl0`,
 # so "only lo exists" is a property of the machine, not of the isolation. And an image id is not
 # observable from inside at all, which is why the pinned image is named by the page and the
-# Dockerfile and never by this block (see ATTESTED_NOT_PROVEN).
+# Dockerfile and never by this block; the page carries that caveat, with the corpus's, as prose.
 CONTAINER_MARKERS = ("/.dockerenv", "/run/.containerenv")
 ROUTE_TABLE = "/proc/net/route"
-ATTESTED_STATES = ("a projection of the container marker, the interpreter version and the route "
-                   "table this process read while it published: measured here, never claimable by "
-                   "an option")
-ATTESTED_PROVES = ("that --publish ran inside a container whose route table lists no route, under "
-                   "the interpreter version it names, and that the same invocation wrote every "
-                   "other figure in this file")
-ATTESTED_NOT_PROVEN = ("which image ran: no image id or tag is observable from inside, so the "
-                       "pinned image is named by the page and the Dockerfile, not by this run; "
-                       "nor anything about the corpus, which is the same synthetic fixture in "
-                       "either lane")
+# What the block IS, in the one sentence a machine document may spend on itself. The argument --
+# what the block proves, and that it cannot name an image -- is the page's, because #130 asks the
+# report to attest, not to plead.
+ATTESTED_STATE = ("a projection of this process's own container marker, interpreter version and "
+                  "route table: measured here, never claimable by an option")
 
 
 def _container_marker():
@@ -231,9 +232,14 @@ def environment_block(observation):
     is not the attestation this document publishes, and publishing it half-measured would be worse
     than failing.
 
-    The prose fields say what the block proves and what it cannot, because a JSON reader should not
-    have to infer it: the marker and the route table are facts about the process, the image id is
-    not one of them.
+    The one prose field says what the block is a projection of, and stops there: an attestation
+    states its own provenance, and what it proves or cannot prove -- that no image id is observable
+    from inside, or that the fixture is the same in either lane -- is the page's to argue, in prose
+    where a reader expects an argument. The observation it projects is a plain six-key dict, which
+    is this module's idiom throughout rather than a type worth introducing: the primitives are
+    local for the same reason, since `docker_native/attestation.py` is #121's
+    plugin-validation report writer with its own schema and refusals, not a shared attestation
+    library, and importing it here would couple two benchmark packages over six keys.
     """
     marker = observation["marker"]
     rows = observation["rows"]
@@ -249,8 +255,7 @@ def environment_block(observation):
                             "version": observation["version"]},
             "network": {"route_table": ROUTE_TABLE, "rows": rows,
                         "rows_reason": observation["rows_reason"]},
-            "states": ATTESTED_STATES, "proves": ATTESTED_PROVES,
-            "does_not_prove": ATTESTED_NOT_PROVEN}
+            "state": ATTESTED_STATE}
 
 
 def observed_environment():
@@ -1818,8 +1823,10 @@ def published(measured, presence, fixture, manifest):
     The one block that is not a projection of the fold is `environment`: it is projected from what
     THIS process observed about the run it is in (`observed_environment`), so a host and a container
     publish different bytes there and every other byte is theirs to share. It carries no path of
-    the machine and no timestamp -- a lane, an interpreter version and a route count -- which is why
-    the file is still machine-free in everything a reader would call machine-specific.
+    the machine and no timestamp -- a lane, an interpreter version, a route count and one sentence
+    saying what it is a projection of -- which is why the file is still machine-free in everything a
+    reader would call machine-specific. It is also what `digest-variants-report/2` adds: `/1` had no
+    such top-level key.
     """
     fields = ("observations", "refs", "symbols", "extract_chars", "chars")
     material = {field: 0 for field in fields}
