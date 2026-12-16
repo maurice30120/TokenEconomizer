@@ -814,7 +814,8 @@ that did exclude them.
 
 All state is local, under `$TOKENECONOMIZER_HOME` (default `~/.tokeneconomizer`), one directory
 per repository and host: the mechanisms' own state, `ledger.jsonl` (one priced record per
-session), `events.jsonl` (every injection, redirect and still-stuck notice), and per-session guard state.
+session), `events.jsonl` (every injection, redirect and still-stuck notice, plus the one line a
+vetoed Code Memory mention leaves), and per-session guard state.
 Uninstalling the plugin leaves this directory; delete it to forget. `te repos` lists what it
 holds.
 

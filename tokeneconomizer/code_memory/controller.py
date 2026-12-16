@@ -61,6 +61,9 @@ class CodeMemoryController:
         self.native = native
         # (signals, files): this event's detection, with the nameable signals it ran against.
         self._mentions = None
+        # The vetoes this event has already traced (#223): a fold between the detection and the
+        # selection runs the search again, and a second search is not a second occurrence.
+        self._traced = []
 
     # ---- the stage -----------------------------------------------------------------------
     def stage(self):
@@ -85,18 +88,24 @@ class CodeMemoryController:
         """The mentions of this event's call, and the ambiguity vetoes it made, each traced in
         the existing events log as it happens (#223): the qualified name, the candidate files
         the stock knows that declare it, and why nothing was delivered for it. One trace per
-        veto -- a mention with one candidate is not news, and a mention the call resolved is
-        not a veto at all -- and a trace that cannot be written costs no card, since nothing
-        depends on it but the reading."""
+        occurrence per event -- a mention with one candidate is not news, a mention the call
+        resolved is not a veto at all, and a search the fold runs again re-detects the same call
+        rather than a second one -- and a trace that cannot be written costs no card, nothing
+        depending on it but the reading: it is recorded as any step that fails open is."""
         vetoes = []
         files = mentions.named_files(self.host, self.p, signals,
                                      cwd=self.host.cwd(self.p, self.ctx.env),
                                      root=self.ctx.repo.root, vetoes=vetoes)
         for veto in vetoes:
+            if veto in self._traced:
+                continue
+            # Taken before the write, so a second search owes this occurrence no retry: one
+            # attempt per occurrence, whether or not it lands.
+            self._traced.append(veto)
             try:
                 self.native.log("code_memory_veto", **veto)
             except Exception:
-                pass
+                self.native.record_error()
         return files
 
     def _selecting(self, stage):
