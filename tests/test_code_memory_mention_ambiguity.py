@@ -10,6 +10,12 @@ What does not change is the resolution of explicit and call-directory-relative p
 path that resolves to one file inside the workspace still names it, and the ranking
 (symbol, then full path, then bare name) is untouched -- the ambiguity rule is a veto on the
 weakest signal, never a fourth rank.
+
+A file at the workspace root has no path to write, so `base.py` there is a bare name like any
+other and shares the veto (`stage.match_strength`). And because an unread homonym is the one way
+the answer could be wrong, the walk reports the directories it cannot list instead of skipping
+them: an unreadable subtree, an absent root or a decode failure all answer "ambiguous"
+(`workspace._scan`), which is the same answer a name two files carry gets.
 """
 import json
 from pathlib import Path
@@ -102,10 +108,118 @@ def test_a_bare_name_the_workspace_holds_once_still_names_its_file(tmp_path):
         ("Model", "db/base.py", 3, "symbol"), ("db/base.py", "db/base.py", 1, "file")]
 
 
-def test_a_root_that_is_not_on_disk_keeps_the_answer_it_gave_before():
-    """A workspace with no tree to read holds no other file by that name: the seam's existing
-    answers -- the ones its tests pin -- are unchanged for them."""
-    assert _names(_bash("cat base.py"), _signals(DJANGO), "/w", "/w") == [DJANGO]
+def test_a_root_that_is_not_on_disk_names_nothing():
+    """The fail-closed contract of #220 Lot 2, applied to the premise every answer rests on: a
+    workspace no walk can list is one whose homonyms are unknown, so a bare name in it is a name
+    that cannot be shown to designate one file. It names nothing, rather than the one file the
+    stock happens to cover."""
+    from tokeneconomizer.code_memory.workspace import Workspace
+    assert Workspace("/w").ambiguous("base.py") is True
+    assert _names(_bash("cat base.py"), _signals(DJANGO), "/w", "/w") == []
+
+
+# ---- a file at the workspace root ------------------------------------------------------------
+ROOT_FILE = "base.py"
+NESTED = "pkg/base.py"
+
+
+def test_a_root_file_is_a_bare_name_and_shares_the_veto(tmp_path):
+    """`base.py` at the root has no path to write, so it is named by its bare name and ranked as
+    one. Ranking it as a written path -- which is what asking the path first does when the path is
+    the name -- would exempt it from the veto that a name in a subdirectory obeys."""
+    from tokeneconomizer.code_memory.stage import FILE_NAME, PATH, match_strength
+    assert match_strength("cat base.py", ROOT_FILE, "file") == FILE_NAME
+    assert match_strength("cat base.py", NESTED, "file") == FILE_NAME
+    assert match_strength("cat pkg/base.py", NESTED, "file") == PATH
+    root = tmp_path / "w"
+    (root / "pkg").mkdir(parents=True)
+    for rel in (ROOT_FILE, NESTED):
+        (root / rel).write_text("class Model:\n    pass\n")
+    # The root file is covered, the other homonym carries no entry at all: the rule is about the
+    # workspace, so the bare name names nothing either way.
+    assert _names(_bash("cat base.py"), _signals(ROOT_FILE), root, root) == []
+    assert _names(_bash("cat base.py"), _signals(NESTED), root, root) == []
+    # A written path still designates its one file, the root's own `./` included.
+    assert _names(_bash("cat ./base.py"), _signals(ROOT_FILE), root, root) == [ROOT_FILE]
+    assert _names(_bash(f"cat {NESTED}"), _signals(NESTED), root, root) == [NESTED]
+
+
+def test_a_root_homonym_delivers_nothing_at_the_hook_and_its_path_still_does(
+        tmp_path, env, repo, monkeypatch):
+    """The same chain as the nested case, with the memory on the root file: a bare `cat base.py`
+    puts no card in front of the model and writes no `code_memory` event, while the path the call
+    wrote still delivers."""
+    pytest.importorskip("tree_sitter_language_pack")
+    from tests.test_code_memory_workflow import learn_code_memory
+    paths = {ROOT_FILE: "class Model:\n    pass\n", NESTED: "class Chain:\n    pass\n"}
+    for rel, code in paths.items():
+        (Path(repo) / rel).parent.mkdir(parents=True, exist_ok=True)
+        (Path(repo) / rel).write_text(code)
+    enabled = learn_code_memory(
+        tmp_path, env, repo, monkeypatch, paths,
+        [{"id": "root", "claim": CARD, "source": ROOT_FILE, "symbol": "Model"}])
+
+    def post(command, sid):
+        call(enabled, {"hook_event_name": "SessionStart", "source": "startup",
+                       "session_id": sid, "cwd": repo})
+        return call(enabled, {
+            "hook_event_name": "PostToolUse", "session_id": sid, "cwd": repo,
+            "tool_name": "Bash", "tool_input": {"command": command},
+            "tool_response": {"content": "ok"}})
+
+    assert post("grep -n pass base.py", "bare") == {}
+    store = store_for(enabled, repo)
+    assert not [e for e in store.read_lines("events.jsonl") if e["kind"] == "code_memory"]
+    assert not store.read("sessions/bare.json").get("files_named")
+    out = post(f"cat ./{ROOT_FILE}", "written")
+    assert CARD in json.dumps(out)
+    assert store.read("sessions/written.json").get("files_named") == [ROOT_FILE]
+
+
+# ---- a walk that cannot finish -----------------------------------------------------------------
+def test_a_walk_that_cannot_list_a_subtree_names_nothing(tmp_path, monkeypatch):
+    """`os.walk` skips a directory it cannot list unless it is given an `onerror`, and a subtree
+    left out in silence is exactly where a homonym hides: the name would look unique and inject.
+    The error is taken, so one file found is not a certain answer -- and the question is asked of
+    the walk, not answered by the stock."""
+    import tokeneconomizer.code_memory.workspace as workspace_mod
+    root = tmp_path / "w"
+    (root / "pkg").mkdir(parents=True)
+    (root / "pkg/base.py").write_text("x = 1\n")
+
+    def interrupted(top, onerror=None, **kwargs):
+        assert onerror is not None, "the walk is given os.walk's own errors"
+        yield str(root / "pkg"), [], ["base.py"]
+        onerror(OSError(13, "cannot list a sibling"))
+
+    monkeypatch.setattr(workspace_mod.os, "walk", interrupted)
+    assert workspace_mod.Workspace(root).ambiguous("pkg/base.py") is True
+    assert _names(_bash("cat base.py"), _signals("pkg/base.py"), root, root) == []
+    # The call's other mentions are preserved: the veto is this mention's alone.
+    assert _names(_bash("cat base.py pkg/app.py"), _signals("pkg/base.py", "pkg/app.py"),
+                  root, root) == ["pkg/app.py"]
+
+
+def test_an_unreadable_subdirectory_is_an_error_the_walk_reports(tmp_path):
+    """The production path, without a stand-in: a directory this process may not list. Where the
+    platform still reads it (a root run, a POSIX mode macOS ignores) the name stays unique, which
+    is the same answer an unreadable tree never hid a homonym in."""
+    import os as os_mod
+    root = tmp_path / "w"
+    (root / "pkg").mkdir(parents=True)
+    (root / "pkg/base.py").write_text("x = 1\n")
+    locked = root / "locked"
+    locked.mkdir()
+    (locked / "base.py").write_text("x = 2\n")
+    locked.chmod(0o000)
+    try:
+        unreadable = bool(os_mod.geteuid()) if hasattr(os_mod, "geteuid") else False
+        if not unreadable:
+            pytest.skip("this process can read a directory it does not own")
+        from tokeneconomizer.code_memory.workspace import Workspace
+        assert Workspace(root).ambiguous("pkg/base.py") is True
+    finally:
+        locked.chmod(0o755)
 
 
 def test_a_homonym_the_walk_never_reads_does_not_make_a_name_ambiguous(tmp_path):

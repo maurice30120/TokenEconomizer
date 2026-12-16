@@ -48,9 +48,8 @@ EXERCISE_CMD = "printf 'pytest: 1 passed in 0.01s'"
 CODE_MEMORY_CLAIM = 'source.txt holds the observed alpha line.'
 CODE_MEMORY_INJECTION = 'source.txt holds the observed alpha line.'
 CODE_MEMORY_CONTENT = 'alpha line\n'
-CODE_MEMORY_BLOCK = ('# Code Memory from earlier sessions\n'
-                   'Use Code Memory if it covers the point and sources match code. '
-                   'Read code for gaps or contradictions.\n'
+CODE_MEMORY_BLOCK = ("You're exploring this part of the code. "
+                   "Use the following knowledge from previous sessions to guide your exploration.\n"
                    f'- "{CODE_MEMORY_INJECTION}"\n')
 CODE_MEMORY_ID = 'vibe-reads-source'
 CODE_MEMORY_PROPOSER_MARKER = 'Mine repository-specific Code Memory'

@@ -48,7 +48,9 @@ call names a covered file or symbol. It is off by default (`code_memory=on`, `TE
 and lives in its own package, `tokeneconomizer/code_memory/`:
 
 - `stage.py` — selection and injection preparation: the eligible entries a mention makes
-  relevant, ranked and cut to the conversation's allowance.
+  relevant, ranked and cut to the conversation's allowance. The block it composes opens with the
+  product's one introduction (#221, adopted 15/12/2026) and continues with one line per card:
+  nothing selects a header by host or by the kind of mention that triggered the delivery.
 - `distiller.py` — the proposer, admission and state specialized for Code Memory, over the
   micro-skills `Distiller`'s generic extension points.
 - `fold.py` — the fold step on a finished session, and the proposer it shares with the native
@@ -62,7 +64,9 @@ and lives in its own package, `tokeneconomizer/code_memory/`:
 - `proof.py` — Tree-sitter symbol contracts, and the file proofs a stock learned before #192
   still verifies.
 - `mentions.py` — what a tool call names (the seam the queue decision, the injection and the
-  `files_named` record share).
+  `files_named` record share). A symbol's bare name obeys the same shape of rule as a file's: a
+  qualified name two files declare designates neither, so it names nothing unless the call also
+  named one of those files, and selection then asks for the `(file, symbol)` pair on one proof.
 - `workspace.py` — what the workspace tree itself holds, asked once per name: whether two files
   carry the one a bare-name mention writes. A bounded, pruned walk; a tree it cannot see whole
   answers "ambiguous", so such a mention names nothing.

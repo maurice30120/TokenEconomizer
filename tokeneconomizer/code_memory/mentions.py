@@ -10,6 +10,13 @@ name: an ambiguous name names nothing and nothing is delivered on it (#220 Lot 2
 is arbitrated between, on the stock or otherwise, so an entry on one of them changes no
 answer; the question is asked of the tree, by `workspace.Workspace`, once per name and once
 per call. A written path that resolves to one file is untouched by that rule.
+
+A symbol's bare name obeys the same shape of rule, asked of the declarations rather than of the
+tree: a qualified name two observed files declare designates neither, so a mention of it
+delivers nothing unless the call also named one of those files -- by a path it wrote, or by a
+bare name the workspace resolves to one file. The stock does not arbitrate there either -- a
+declaration one of the homonyms proves is not evidence that the call meant it -- and no symbol
+index is consulted: what a call's text says, plus the paths it wrote, is all this seam reads.
 """
 import ntpath
 import os
@@ -87,7 +94,20 @@ def named_files(host, p, signals=(), cwd="", root=""):
         else:
             free.append(_EXPLICIT_PATH_RE.sub(extract, value))
     text = " ".join(free)
+    # A symbol's name is not its identity: two files may declare the same qualified name, and a
+    # mention of the bare name then designates neither. The stock is where the declarations are
+    # known from, so the name is ambiguous when it answers to more than one file there -- and only
+    # a file the call NAMED, by a path it wrote or by a bare name the workspace resolves to one
+    # file, can say which declaration was meant. The stock never arbitrates: an entry on one
+    # homonym is not evidence that the call meant it.
+    homonymous = {}
+    for signal, file, kind in signals:
+        if kind == "symbol":
+            files = homonymous.setdefault(signal, [])
+            if file not in files:
+                files.append(file)
     named, tree = {}, None
+    file_named = set()
     for signal, file, kind in signals:
         target = (os.path.normcase(os.path.realpath(os.path.join(root, file)))
                   if paths else None)
@@ -112,8 +132,19 @@ def named_files(host, p, signals=(), cwd="", root=""):
                 # construction. `code_memory/README.md` states that gap; this is not the hook's
                 # own fail-open boundary (`plugin/hook.py`), which does log a traceback.
                 strength = 0
-        if strength and strength > named.get((signal, file, kind), 0):
+        if not strength:
+            continue
+        if kind == "file":
+            file_named.add(file)
+        if strength > named.get((signal, file, kind), 0):
             named[(signal, file, kind)] = strength
+    # The symbol half, once every file the call named is known: a qualified name two files
+    # declare names a declaration only where the call also named one of those files. A dropped
+    # mention is this mention's alone -- the call's other mentions stand, and a multisymbol
+    # entry stays reachable through any symbol the call did identify.
+    named = {key: strength for key, strength in named.items()
+             if not (key[2] == "symbol" and len(homonymous.get(key[0], ())) > 1
+                     and key[1] not in file_named)}
     return sorted(((signal, file, strength, kind)
                    for (signal, file, kind), strength in named.items()),
                   key=lambda named_file: -named_file[2])

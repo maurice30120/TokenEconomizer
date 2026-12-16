@@ -43,64 +43,79 @@ def _signals(rel=STORAGE):
     return [("moveCurrentCodeTourForward", rel, "symbol"), (rel, rel, "file")]
 
 
-@pytest.mark.parametrize("payload,signals,cwd,root,expected", [
+@pytest.fixture
+def workspace(tmp_path):
+    """The tree the call is made in, holding the covered file: a bare name is answered by the
+    workspace, so a question asked of a root that is not on disk names nothing (#220 Lot 2)."""
+    for rel in (STORAGE, "template/base.py", "db/base.py"):
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x = 1\n")
+    return tmp_path
+
+
+@pytest.mark.parametrize("payload,cwd,expected", [
     # A file-reading tool names the covered file it read, by full path or by bare name.
-    ({"tool_name": "Read", "tool_input": {"file_path": STORAGE}}, _signals(),
-     "/w", "/w", [(STORAGE, STORAGE, 2, "file")]),
-    ({"tool_name": "read", "tool_input": {"path": "src/store/storage.ts"}}, _signals(),
-     "/w/codetour", "/w", [(STORAGE, STORAGE, 1, "file")]),
-    ({"tool_name": "view", "tool_input": {"path": STORAGE}}, _signals(),
-     "/w", "/w", [(STORAGE, STORAGE, 2, "file")]),
+    ({"tool_name": "Read", "tool_input": {"file_path": STORAGE}}, "",
+     [(STORAGE, STORAGE, 2, "file")]),
+    ({"tool_name": "read", "tool_input": {"path": "src/store/storage.ts"}}, "codetour",
+     [(STORAGE, STORAGE, 1, "file")]),
+    ({"tool_name": "view", "tool_input": {"path": STORAGE}}, "",
+     [(STORAGE, STORAGE, 2, "file")]),
     # A shell call names the covered file its command mentions, whatever the command.
-    ({"tool_name": "bash", "tool_input": {"command": "grep -n observed storage.ts"}}, _signals(),
-     "/w", "/w", [(STORAGE, STORAGE, 1, "file")]),
-    ({"tool_name": "bash", "tool_input": {"command": "sed -n '1,20p' storage.ts"}}, _signals(),
-     "/w", "/w", [(STORAGE, STORAGE, 1, "file")]),
-    ({"tool_name": "bash", "tool_input": {"command": "cat storage.ts"}}, _signals(),
-     "/w", "/w", [(STORAGE, STORAGE, 1, "file")]),
-    ({"tool_name": "bash", "tool_input": {"command": "ls storage.ts"}}, _signals(),
-     "/w", "/w", [(STORAGE, STORAGE, 1, "file")]),
+    ({"tool_name": "bash", "tool_input": {"command": "grep -n observed storage.ts"}}, "",
+     [(STORAGE, STORAGE, 1, "file")]),
+    ({"tool_name": "bash", "tool_input": {"command": "sed -n '1,20p' storage.ts"}}, "",
+     [(STORAGE, STORAGE, 1, "file")]),
+    ({"tool_name": "bash", "tool_input": {"command": "cat storage.ts"}}, "",
+     [(STORAGE, STORAGE, 1, "file")]),
+    ({"tool_name": "bash", "tool_input": {"command": "ls storage.ts"}}, "",
+     [(STORAGE, STORAGE, 1, "file")]),
     # A write and an edit name the file they touch, whatever key carries the path.
-    ({"tool_name": "write", "tool_input": {"path": STORAGE, "content": "x = 1\n"}},
-     _signals(), "/w", "/w", [(STORAGE, STORAGE, 2, "file")]),
+    ({"tool_name": "write", "tool_input": {"path": STORAGE, "content": "x = 1\n"}}, "",
+     [(STORAGE, STORAGE, 2, "file")]),
     ({"tool_name": "edit", "tool_input": {"path": STORAGE,
-                                          "edits": [{"oldText": "a", "newText": "b"}]}},
-     _signals(), "/w", "/w", [(STORAGE, STORAGE, 2, "file")]),
+                                          "edits": [{"oldText": "a", "newText": "b"}]}}, "",
+     [(STORAGE, STORAGE, 2, "file")]),
     ({"tool_name": "Edit", "tool_input": {"file_path": STORAGE, "old_string": "a",
-                                          "new_string": "b"}}, _signals(), "/w", "/w",
+                                          "new_string": "b"}}, "",
      [(STORAGE, STORAGE, 2, "file")]),
 ])
-def test_the_seam_names_every_call_that_mentions_a_signal(payload, signals, cwd, root, expected):
+def test_the_seam_names_every_call_that_mentions_a_signal(workspace, payload, cwd, expected):
     from tokeneconomizer.code_memory.mentions import named_files
     from tokeneconomizer.plugin.hosts import Host
     host = Host()
     p = dict(payload, hook_event_name="PostToolUse", tool_response={"content": "ok"})
-    assert named_files(host, p, signals, cwd=cwd, root=root) == expected
+    root = str(workspace)
+    assert named_files(host, p, _signals(), cwd=str(workspace / cwd) if cwd else root,
+                       root=root) == expected
 
 
-def test_the_seam_names_nothing_for_a_call_that_mentions_nothing_a_failure_or_a_missing_path():
+def test_the_seam_names_nothing_for_a_call_that_mentions_nothing_a_failure_or_a_missing_path(
+        workspace):
     from tokeneconomizer.code_memory.mentions import named_files
     from tokeneconomizer.plugin.hosts import Host
     host = Host()
     base = {"hook_event_name": "PostToolUse", "tool_response": {"content": "ok"}}
     signals = _signals()
+    root = str(workspace)
     # A call that names nothing covered names nothing.
     assert named_files(host, dict(base, tool_name="bash",
                                  tool_input={"command": "git status"}),
-                            signals, cwd="/w", root="/w") == []
+                            signals, cwd=root, root=root) == []
     # A failed call names nothing, whatever its text.
     assert named_files(host, dict(base, tool_name="read", tool_input={"path": "storage.ts"},
                                  tool_response={"content": "no", "isError": True}),
-                            signals, cwd="/w", root="/w") == []
+                            signals, cwd=root, root=root) == []
     assert named_files(host, dict(base, tool_name="bash",
                                  tool_input={"command": "cat storage.ts"},
                                  tool_response={"content": "no", "isError": False, "exit_code": 1}),
-                            signals, cwd="/w", root="/w") == []
+                            signals, cwd=root, root=root) == []
     # A read whose path lies outside the workspace names nothing, even when the bare name
     # matches a covered file: that mention is ignored.
     assert named_files(host, dict(base, tool_name="read",
                                  tool_input={"path": "../outside/storage.ts"}),
-                            signals, cwd="/w", root="/w") == []
+                            signals, cwd=root, root=root) == []
     for tool, args in [("edit", {"path": "/tmp/storage.ts"}),
                        ("write", {"path": "../outside/storage.ts"}),
                        ("bash", {"command": "cat /tmp/storage.ts"}),
@@ -110,10 +125,10 @@ def test_the_seam_names_nothing_for_a_call_that_mentions_nothing_a_failure_or_a_
                        ("bash", {"command": r"cat dir\..\..\outside\storage.ts"}),
                        ("bash", {"command": r"cat \\server\share\storage.ts"})]:
         assert named_files(host, dict(base, tool_name=tool, tool_input=args),
-                                signals, cwd="/w", root="/w") == []
+                                signals, cwd=root, root=root) == []
     assert named_files(host, dict(base, tool_name="bash",
                                  tool_input={"command": "cat /tmp/storage.ts storage.ts"}),
-                            signals, cwd="/w", root="/w") == [(STORAGE, STORAGE, 1, "file")]
+                            signals, cwd=root, root=root) == [(STORAGE, STORAGE, 1, "file")]
 
 
 def test_shell_path_through_symlink_outside_workspace_is_ignored(tmp_path):
@@ -129,7 +144,7 @@ def test_shell_path_through_symlink_outside_workspace_is_ignored(tmp_path):
     assert named_files(Host(), payload, _signals(), cwd=str(root), root=str(root)) == []
 
 
-def test_the_seam_ranks_a_mention_with_the_code_memory_signal_matcher(monkeypatch):
+def test_the_seam_ranks_a_mention_with_the_code_memory_signal_matcher(workspace, monkeypatch):
     """A symbol as a whole identifier outranks the file by its full path, which outranks the
     bare file name; the matcher runs on the call's own text, never on a parsed command."""
     import tokeneconomizer.code_memory.mentions as mentions_mod
@@ -149,7 +164,7 @@ def test_the_seam_ranks_a_mention_with_the_code_memory_signal_matcher(monkeypatc
     def call(command):
         return named_files(host, dict(base, tool_name="bash",
                                      tool_input={"command": command}), _signals(),
-                                cwd="/w", root="/w")
+                                cwd=str(workspace), root=str(workspace))
     assert call("grep moveCurrentCodeTourForward storage.ts") == [
         ("moveCurrentCodeTourForward", STORAGE, 3, "symbol"), (STORAGE, STORAGE, 1, "file")]
     assert call("grep -n x codetour/src/store/storage.ts") == [(STORAGE, STORAGE, 2, "file")]

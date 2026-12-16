@@ -257,3 +257,54 @@ is repeated per symbol.
 that cover it prove transport and instruction, not the quality of a real model's text; the A/B
 that would decide that belongs to #132 (`tests/test_code_memory_qualified_symbols.py` pins what
 can be pinned today).
+
+## Amendment (2026-12-15, review of #220 Lot 2 -- a root file's name, and a walk that hides)
+
+**Decision.** Two residuals of the Lot 2 amendment are closed. A file at the workspace root has no
+path to write -- `base.py` IS its whole name -- so `match_strength` names it by its bare name, the
+weakest signal, and it obeys the ambiguity veto exactly as a name in a subdirectory does; a `/` is
+what makes a name a path. And the walk takes `os.walk`'s `onerror`: a directory it cannot list now
+makes the answer "not certain", which the veto reports as ambiguous, instead of being skipped in
+silence.
+
+**Why.** The first was an accident of spelling: asking the path before the name ranked a root file
+at `PATH`, and the veto is asked of `FILE_NAME` alone, so `cat base.py` could deliver the root
+file's memory while another `base.py` sat in the tree. The second was the one way the answer could
+be wrong without anyone noticing -- an unread subtree is where a homonym hides -- and the fail-closed
+contract this ADR adopted is only as good as the walk it rests on.
+
+**What is NOT done about it.** No new mechanism: no shell analysis, no index, and no change to the
+ranking (symbol, then full path, then bare name) beyond refusing to call a bare name a path.
+Explicit and call-directory-relative paths keep the resolution they had, so `./base.py` and
+`pkg/base.py` still name their file. An absent or unreadable root is the same error at the first
+`scandir`, so it answers "ambiguous" too: the tree a mention is made in is the premise of every
+answer it gives.
+
+**Consequence.** Under-delivery grows by exactly one case -- a mention made in a workspace that
+cannot be read whole -- and it stays the failure mode, which is the one the ledger cannot see.
+`tests/test_code_memory_mention_ambiguity.py` pins both, including the hook-level proof that the
+root file's card arrives on a written path and on nothing else.
+
+## Amendment (2026-12-15, review of #220 -- a symbol's name is not its declaration)
+
+**Decision.** A mention of a symbol selects a contract by the `(file, symbol)` pair, read from ONE
+proof, and an upstream veto guards the mention itself: a qualified name that two observed files
+declare designates neither, so a mention of it delivers nothing unless the call also named one of
+those files -- by a path it wrote, or by a bare name the workspace resolves to one file.
+
+**Why.** `CodeMemory.named` compared the symbol alone, so `cache.py::Store.read` and
+`database.py::Store.read` -- two contracts, two declarations -- were both eligible for a mention
+resolved to either file. The text a call wrote is what says which declaration was meant; the stock
+is not, and a stored entry on one homonym is no evidence that the call meant it.
+
+**What is NOT done about it.** No contract change, no storage, no persistent index, no graph and no
+new shell analysis: the ambiguity is judged from the nameable signals the stock already lists, plus
+the paths the call already wrote. A multisymbol entry stays reachable through any symbol the call
+did identify, every proof it holds is still checked before delivery, and the call's other mentions
+stand when one is dropped. The limit is stated rather than papered over: a file that declares the
+same qualified name but has no entry in this stock is invisible to the veto, so it does not make the
+name ambiguous -- a symbol index is what closing that would take, and this ADR does not add one.
+
+**Consequence.** Two declarations of one name stop arriving together, and a bare symbol name alone
+stops being a trigger. `tests/test_code_memory_qualified_symbols.py` pins the pair-on-one-proof
+rule, the veto, the multisymbol case and the uncarded-homonym limit, at the seam and end to end.

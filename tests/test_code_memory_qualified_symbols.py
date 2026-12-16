@@ -26,6 +26,7 @@ real model writes better text, and the A/B that would decide it belongs to #132.
 import json
 
 from tests.test_code_memory_representation import claude_session, folded_digest
+from tests.test_live_hooks import call, env, repo, store_for  # noqa: F401
 
 # A ticket-shaped mechanism: one class, two declarations whose bare names collide with nothing in
 # this file but whose qualified names are what an unambiguous card must write.
@@ -182,3 +183,158 @@ def test_a_cross_file_homonym_arrives_with_both_files_named_once(tmp_path):
     assert [(card, signal) for card, signal in chosen] == [(fact, "Store.read")]
     assert "- " + json.dumps(injection, ensure_ascii=False) in block
     assert block.count("Store.read") == 2 and "a.py" in block and "b.py" in block
+
+# ---- the symbol homonym at delivery ----------------------------------------------------------
+HOMONYMS = {"cache.py": STORE, "database.py": STORE}
+
+
+def homonym_stage(tmp_path):
+    """A stock of two cards, each proving `Store.read` in its own file: two files declare one
+    qualified name, and each card is told apart only by the path its own proof carries."""
+    stage, root = stage_of(tmp_path, HOMONYMS)
+    for index, (iid, claim) in enumerate((("cache", "Cache read fills the store"),
+                                          ("database", "Database read empties the store"))):
+        assert stage._admit({"id": iid, "claim": claim,
+                             "sources": [{"ref": f"s0/0.{index}", "symbol": "Store.read"}]}) \
+            == (True, "admitted")
+    return stage, root
+
+
+def test_a_symbol_two_files_prove_selects_the_card_proving_it_in_the_named_file(tmp_path):
+    """The defect this closes: `covering_symbol` compared the name alone, so a mention resolved
+    to `cache.py` made the `database.py` card eligible too -- two different contracts, one name.
+    The pair is what identifies a declaration, and it is read from one proof."""
+    stage, _root = homonym_stage(tmp_path)
+    cache, database = stage.facts.values()
+    assert stage.symbolic(cache) == [("cache.py", "Store.read")]
+    assert stage.symbolic(database) == [("database.py", "Store.read")]
+    assert [fact.id for fact, _s in stage.named([("Store.read", "cache.py", 3, "symbol")])] \
+        == [cache.id]
+    assert [fact.id for fact, _s in stage.named([("Store.read", "database.py", 3, "symbol")])] \
+        == [database.id]
+    # A card that proves the symbol in a file it does not prove it in is not selected on it.
+    assert stage.named([("Store.read", "elsewhere.py", 3, "symbol")]) == []
+
+
+def test_the_path_and_the_symbol_are_compared_on_one_proof_never_on_two(tmp_path):
+    """A multisymbol card proves `Store.read` in one file and `Store.open` in another. Its
+    contract must not answer a mention of `Store.read` in the file that only proves
+    `Store.open`: pairing the two fields across two proofs would invent a declaration."""
+    stage, _root = stage_of(tmp_path, {"a.py": STORE,
+                                       "b.py": "class Store:\n    def open(self):\n"
+                                               "        return 2\n"})
+    assert stage._admit({"id": "pair", "claim": "the read opens what the other reads",
+                         "sources": [{"ref": "s0/0.0", "symbol": "Store.read"},
+                                     {"ref": "s0/0.1", "symbol": "Store.open"}]}) \
+        == (True, "admitted")
+    (fact,) = stage.facts.values()
+    assert stage.symbolic(fact) == [("a.py", "Store.read"), ("b.py", "Store.open")]
+    # Each mention answers on the proof that carries both its fields ...
+    assert [f.id for f, _s in stage.named([("Store.read", "a.py", 3, "symbol")])] == [fact.id]
+    assert [f.id for f, _s in stage.named([("Store.open", "b.py", 3, "symbol")])] == [fact.id]
+    # ... and neither answers where only half of the pair is proved.
+    assert stage.named([("Store.read", "b.py", 3, "symbol")]) == []
+    assert stage.named([("Store.open", "a.py", 3, "symbol")]) == []
+
+
+def _seam(command, root, signals, cwd=None):
+    """The call's mentions, through the seam both callers share."""
+    from tokeneconomizer.code_memory.mentions import named_files
+    from tokeneconomizer.plugin.hosts import Host
+    p = {"hook_event_name": "PostToolUse", "tool_response": {"content": "ok"},
+         "tool_name": "bash", "tool_input": {"command": command}}
+    return named_files(Host(), p, signals, cwd=str(cwd or root), root=str(root))
+
+
+def _claims(stage, mentions):
+    """The claim of each card a mention list selects: the identity a reader of the text sees."""
+    return [fact.spec["claim"] for fact, _signal in stage.named(mentions)]
+
+
+def test_a_symbol_homonym_without_a_written_path_names_nothing(tmp_path):
+    """The upstream half: a name in the text is not a declaration. Two files prove
+    `Store.read`, so `grep -n Store.read` names neither -- and a path the call actually wrote,
+    resolved to one of them, is what says which was meant. Nothing here reads a symbol index."""
+    stage, root = homonym_stage(tmp_path)
+    signals = stage.nameable()
+    assert _seam("grep -n Store.read", root, signals) == []
+    assert [(m[0], m[1]) for m in _seam("grep -n Store.read cache.py", root, signals)] == [
+        ("Store.read", "cache.py"), ("cache.py", "cache.py")]
+    assert _claims(stage, _seam("grep -n Store.read cache.py", root, signals)) == [
+        "Cache read fills the store"]
+    # The same call names database.py by its path: that one answers, and a path never donates
+    # its basename to the other file.
+    assert _claims(stage, _seam("grep -n Store.read database.py", root, signals)) == [
+        "Database read empties the store"]
+
+
+def test_two_independent_mentions_in_one_call_resolve_apart(tmp_path):
+    """One call, two mentions: the ambiguous bare name is dropped and the resolved write stands.
+    A refusal is this mention's alone, never the call's."""
+    stage, root = homonym_stage(tmp_path)
+    assert [(m[0], m[1], m[3]) for m in _seam("cat cache.py; grep -n Store.read", root,
+                                              stage.nameable())] == [
+        ("Store.read", "cache.py", "symbol"), ("cache.py", "cache.py", "file")]
+
+
+def test_a_symbol_no_other_file_proves_is_still_a_mention_on_its_own(tmp_path):
+    """The other side of the same rule: ambiguity is what vetoes, not symbolhood. One file
+    declaring `Store.read` is named by the bare name as it always was."""
+    stage, root = stage_of(tmp_path, {"only.py": STORE})
+    assert stage._admit({"id": "only", "claim": "The only read",
+                         "sources": [{"ref": "s0/0.0", "symbol": "Store.read"}]}) \
+        == (True, "admitted")
+    assert [(m[0], m[1]) for m in _seam("grep -n Store.read", root, stage.nameable())] == [
+        ("Store.read", "only.py")]
+
+
+def test_an_uncarded_homonym_is_a_limit_and_not_a_guessed_answer(tmp_path):
+    """The mechanism has no symbol index and #220 adds none: an ambiguity it cannot see is not
+    one it arbitrates. A file that declares `Store.read` with no entry in this stock is invisible
+    here, so the covered declaration is still named -- the documented limit, pinned so that a
+    later change to it is a decision and not a drift."""
+    stage, root = stage_of(tmp_path, HOMONYMS)
+    assert stage._admit({"id": "cache", "claim": "Cache read fills the store",
+                         "sources": [{"ref": "s0/0.0", "symbol": "Store.read"}]}) \
+        == (True, "admitted")
+    assert [(m[0], m[1]) for m in _seam("grep -n Store.read", root, stage.nameable())] == [
+        ("Store.read", "cache.py")]
+
+
+def test_only_the_card_of_the_file_the_call_resolved_is_delivered(
+        tmp_path, env, repo, monkeypatch):
+    """The chain, end to end: two cards prove the same qualified name in two files, a bare
+    mention delivers neither, and a mention the call resolved to one file delivers that one card
+    -- not its homonym's."""
+    import pytest
+    pytest.importorskip("tree_sitter_language_pack")
+    from tests.test_code_memory_workflow import learn_code_memory
+    from tests.test_live_hooks import call, store_for  # noqa: F401
+    from pathlib import Path
+    files = {"cache.py": STORE, "database.py": STORE}
+    for rel, code in files.items():
+        (Path(repo) / rel).write_text(code)
+    enabled = learn_code_memory(
+        tmp_path, env, repo, monkeypatch, files,
+        [{"id": "cache", "claim": "Cache read fills the store", "source": "cache.py",
+          "symbol": "Store.read"},
+         {"id": "database", "claim": "Database read empties the store", "source": "database.py",
+          "symbol": "Store.read"}])
+
+    def post(command, sid):
+        call(enabled, {"hook_event_name": "SessionStart", "source": "startup",
+                       "session_id": sid, "cwd": repo})
+        return json.dumps(call(enabled, {
+            "hook_event_name": "PostToolUse", "session_id": sid, "cwd": repo,
+            "tool_name": "Bash", "tool_input": {"command": command},
+            "tool_response": {"content": "ok"}}))
+
+    bare = post("grep -n Store.read", "bare")
+    assert "Cache read fills the store" not in bare
+    assert "Database read empties the store" not in bare
+    cache = post("grep -n Store.read cache.py", "cache")
+    assert "Cache read fills the store" in cache
+    assert "Database read empties the store" not in cache
+    database = post("grep -n Store.read database.py", "database")
+    assert "Database read empties the store" in database
+    assert "Cache read fills the store" not in database

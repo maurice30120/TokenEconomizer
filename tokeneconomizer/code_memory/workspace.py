@@ -11,8 +11,11 @@ ways: it never descends a directory it cannot mean (dependency and build trees, 
 it stops as soon as two files carry the name -- one more than the question needs -- and it stops
 after `SCAN_CAP` files, answering "ambiguous". A tree too large to be sure about is exactly the
 case the decision covers: an ambiguous name injects nothing, so an undecidable one injects
-nothing either. It fails the same way: anything going wrong while looking answers "ambiguous"
-and the hook carries on with its other mentions, never with a guess.
+nothing either. It fails the same way: anything going wrong while looking -- an unreadable
+subdirectory, an absent root, a path it cannot decode -- answers "ambiguous" and the hook carries
+on with its other mentions, never with a guess. `_scan` takes `os.walk`'s errors for that reason:
+a walk that silently skipped a subtree it could not list would hide a homonym and make a name look
+unique.
 
 `realpath` and `normcase` are what the mention seam already uses, so a name reached twice
 through a symlink is one file, not a homonym, and the case-insensitive comparison follows the
@@ -69,10 +72,25 @@ class Workspace:
     def _scan(self, name):
         """Up to two distinct real files under the workspace whose name is `name`, and whether
         the answer is certain. Distinct, so a file reached twice -- directly and through a
-        symlink -- is one file; two of them already answer, so the walk stops there."""
-        found, seen = [], 0
+        symlink -- is one file; two of them already answer, so the walk stops there.
+
+        `os.walk` calls its `onerror` for a directory it cannot list and then carries on, so
+        without one a subtree the process cannot read would be left out of the answer in
+        silence: its homonym would hide, the name would look unique, and the mention would
+        inject. The error is taken instead, and the answer stops being certain -- the walk has
+        something it did not look at. A root that is absent or unreadable is the same error at
+        the first call, so it answers "not certain" too: the tree a mention is made in is the
+        premise of every answer it gives."""
+        found, seen, failed = [], 0, False
+
+        def unreadable(_error):
+            nonlocal failed
+            failed = True
+
         try:
-            for dirpath, dirnames, filenames in os.walk(self.root):
+            for dirpath, dirnames, filenames in os.walk(self.root, onerror=unreadable):
+                if failed:
+                    return found, False
                 dirnames[:] = sorted(d for d in dirnames if d not in PRUNED)
                 for filename in filenames:
                     if filename.casefold() != name:
@@ -92,4 +110,6 @@ class Workspace:
             # `mentions.py`, this leaves no trace: `errors.log` belongs to the plugin, and no
             # mechanism may import it (`tests/test_plugin_package.py` pins that).
             return found, False
-        return found, True
+        # A root the walk could not list yields no directory at all, so the loop never ran: the
+        # error is the last word on this name, not the answer the empty result would suggest.
+        return found, not failed
