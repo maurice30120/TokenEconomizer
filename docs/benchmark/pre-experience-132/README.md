@@ -95,6 +95,30 @@ l'amont, mais il nomme son paramètre `is_static` là où le test du correctif a
 `varnames(..., is_staticmethod=True)`. Les deux tests de comportement du hookspec passent ; seul le
 test unitaire de `varnames` échoue, sur le nom du mot-clé.
 
+## La carte est vérifiée, pas crue
+
+Ce que les traces montrent, indépendamment du verdict de chaque bras :
+
+| Bras | Modules nommés par la carte | Modules nommés réellement ouverts | Fichiers édités sans les avoir lus | Première écriture |
+| --- | --- | --- | --- | --- |
+| A | — | — | aucun | au 22ᵉ effet |
+| B | 1 | 1 (deux fois) | **`_impl.py`** | au 23ᵉ effet |
+| C | 5 | **5 sur 5** | aucun | au 15ᵉ effet |
+| D | 5 | **5 sur 5** | aucun | au 14ᵉ effet |
+
+**Un agent ouvre la carte, il ne s'y fie pas.** Les deux bras qui ont reçu une explication
+multi-symboles ont ouvert *chaque* module qu'elle nommait avant d'écrire, et ils ont commencé à
+écrire nettement plus tôt (14ᵉ et 15ᵉ effet contre 22ᵉ et 23ᵉ) : la carte donne un plan, pas une
+dispense de lecture. Le seul acte de confiance de l'essai est le bras B, qui modifie `_impl.py` sans
+l'avoir ouvert — et il résout quand même, parce que le changement attendu y est mécanique.
+
+**Et une carte qui raconte toute la chaîne élargit la surface.** Le bras sans mémoire n'a jamais
+ouvert `_caller.py` ni `_execution.py` : le correctif ne les touche pas, la topologie des trois
+fichiers modifiés suffisait. C et D les ont ouverts tous les deux, parce que la carte les nommait
+comme maillons du mécanisme. C'est là que passe la dépense : la mémoire n'ajoute pas des tokens de
+texte (0,06 % du total), elle ajoute des modules à inspecter — deux ici, sans aucun gain sur les
+fichiers effectivement modifiés, qui sont les mêmes dans les quatre bras.
+
 ## Ce que cet essai dit
 
 - **Rien ne montre une lecture évitée, et C montre l'inverse.** Les tokens de code retournés après
