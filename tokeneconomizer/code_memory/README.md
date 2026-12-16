@@ -177,6 +177,16 @@ derived from a path, and no path is repeated per symbol. The card is the admitte
 verbatim (`stage.CodeMemory._card_line`), so the qualification reaches the model in the text it
 reads rather than in the metadata alone, and the engine rewrites nothing at delivery.
 
+The proposer is asked to put the deciding condition and its effect first and leave
+incidental callers out, while retaining every necessary source. When a card has two
+distinct symbol names on two declaration proofs and mentions both, selection can append
+a note outside the quoted text. It names only that pair and reports the fingerprint
+matches at delivery. The relation is a model inference. A match does not establish that
+the model saw the entire declaration, understood the code correctly or accounted for
+dependencies outside those proofs. The note encourages reuse unless details are missing,
+code changes or evidence conflicts. Notes use space left after selecting cards and count
+toward the conversation allowance.
+
 The agent's comments are shown next to the refs they are about, labelled untrusted data, and
 the contract tells the proposer to keep a finding (what the retained code shows), a hypothesis
 (what the agent guessed) and a future requirement (what a request or a note expects and the

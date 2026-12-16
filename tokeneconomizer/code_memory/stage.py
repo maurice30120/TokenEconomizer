@@ -231,8 +231,24 @@ class CodeMemory(CodeMemoryDistiller):
             seen.add(fact.id)
             if given is not None:
                 given.append(fact.id)
+        # Spend only spare space. A note must never displace a selected card.
+        for index, (fact, _) in enumerate(chosen):
+            note = self._relation_note(fact)
+            if note and code_memory_tokens(code_memory_block(lines, header) + note) <= max_tokens:
+                lines[index] += note
         return code_memory_block(lines, header), chosen
 
     @staticmethod
     def _card_line(fact):
         return "- " + json.dumps(fact.injection, ensure_ascii=False)
+
+    def _relation_note(self, fact):
+        # named() already revalidated every proof. Only identify a pair when both
+        # names are visible and distinct, so the note adds no new reading targets.
+        symbols = [name for _, name in self.symbolic(fact)]
+        if (len(symbols) == 2 and symbols[0] != symbols[1]
+                and all(match_strength(fact.injection, name, "symbol") for name in symbols)):
+            pair = json.dumps(symbols, ensure_ascii=False)
+            return (f" Declaration fingerprints match for {pair}. Relation inferred. "
+                    "If this answers the question, skip redundant reads. Check gaps, changes or conflicts.")
+        return ""

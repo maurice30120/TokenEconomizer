@@ -174,3 +174,24 @@ def test_no_setting_can_choose_the_delivery_header(tmp_path):
     cfg = plugin_config.load_config(str(tmp_path), env={"TE_CODE_MEMORY_HEADER": "trust"})
     assert cfg.warnings == [f"global {tmp_path / 'config.json'}: unknown key 'code_memory_header'"]
     assert not [name for name in dir(cfg) if "header" in name.lower()]
+
+
+def test_relation_note_only_attests_named_declarations_and_uses_spare_space(tmp_path):
+    (tmp_path / "a.py").write_text("def alpha(): return beta()\n")
+    (tmp_path / "b.py").write_text("def beta(): return 1\n")
+    stage = observed_stage(tmp_path, names=("a.py", "b.py"))
+    sources = [{"ref": "s0/0.0", "symbol": "alpha"},
+               {"ref": "s0/0.1", "symbol": "beta"}]
+    for claim in ("alpha returns beta()", "alpha delegates"):
+        assert stage._admit({"id": claim, "claim": claim, "sources": sources}) == (
+            True, "admitted")
+    mentions = named_mentions(stage, "cat a.py")
+    plain = code_memory_block(['- "alpha returns beta()"', '- "alpha delegates"'])
+    text, chosen = stage.selection(mentions)
+    assert len(chosen) == 2
+    assert 'Declaration fingerprints match for ["alpha", "beta"]. Relation inferred.' in text
+    assert text.count("skip redundant reads") == 1
+    assert text.endswith('- "alpha delegates"\n')
+    assert stage.selection(mentions, max_tokens=code_memory_tokens(plain)) == (plain, chosen)
+    (tmp_path / "b.py").write_text("def beta(): return 2\n")
+    assert stage.selection(mentions) == ("", [])

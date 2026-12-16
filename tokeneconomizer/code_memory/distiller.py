@@ -177,6 +177,9 @@ def proposal_instructions(repo, catalogue):
         "code symbols interact: name the symbols involved, say which way the interaction "
         "goes (which one calls, supplies, guards or is changed by the other), and what "
         "behaviour results. A summary of a file or of a request is not a mechanism. "
+        "Prefer two symbols. Lead with the deciding condition and its observable effect, "
+        "including exceptions. Skip incidental callers. Keep every necessary source. "
+        "Never claim verification or prescribe edits. "
         "No commands, tests, second session or confirmation count are required. "
         "One sufficient ref is enough for admission in the current cycle. "
         "Keep claims within the observed scope; a package's command is not repo-wide, "
@@ -194,18 +197,11 @@ def proposal_instructions(repo, catalogue):
         "container holds; never a short name that several observed declarations answer to. Name "
         "the file as well, once, only when two observed files declare the same qualified name, "
         "never a path per symbol, and coin no qualification the digest does not list. The "
-        "required detector is "
-        "the proof marker {\"kind\": \"proof\"}, and it carries nothing else: a "
-        "Code Memory is judged on the proof the engine builds from its sources -- "
-        "verified at admission and again before every delivery -- never on a "
-        "command. scope, confirm, contradict and fired are the native Fact's command "
-        "regexes and mean nothing to a Code Memory. The engine computes and verifies "
-        "the proof; do not propose one.\n"
-        "Existing Code Memory entries (ID and claim): every entry this checkout's code still "
-        "proves, the whole stock and not a selection (reuse an id to revise that entry on "
-        "the proofs it stands on; a candidate that proves other things becomes an entry of "
-        "its own, beside the one it varies, and the same claim on equivalent proofs is an "
-        "exact duplicate and is refused):\n"
+        "required detector is only the proof marker {\"kind\": \"proof\"}. Omit command "
+        "regexes. The engine builds proofs and checks them at admission and delivery.\n"
+        "Existing Code Memory entries (ID and claim): all valid here. Reuse an id to revise "
+        "on identical proofs. Different proofs create a variant. Duplicate claims on "
+        "equivalent proofs are refused.\n"
         + json.dumps(catalogue, ensure_ascii=False)
         + f"\nRepo: {repo}\n\n"
         "sources must contain one or more {ref, symbol} entries from the digest below, "
@@ -213,23 +209,13 @@ def proposal_instructions(repo, catalogue):
         "interaction: a relation between symbols in different files cites at least one "
         "Digest Ref for each file involved, and a relation inside one file needs one ref, "
         "when that read covers the whole interaction. Several refs on one entry name the "
-        "same version: cite the one you mean. Every source carries BOTH fields: the ref of "
-        "the read that shows the declaration, and that declaration under the qualified form "
-        "the digest lists for it (`Store.read`, or the bare name of a declaration no "
-        "container holds). This digest proves symbols only, so name a declaration on every "
-        "source: a source that names none is refused (`symbol-needed`), and there is no "
-        "file proof to fall back on. One ref cites as many declarations as that read shows, "
-        "each as a source of its own. A short name is resolved when the cited read declares "
-        "it once; for observed_lines (read "
-        "only in part) the declaration must also be one that read crossed. A complete read "
-        "cites any declaration the file holds; a partial read, only those its lines crossed. "
-        "A symbol the read "
-        "does not show, or one several declarations answer to, refuses the whole candidate: "
-        "never invent the declaration it was meant to be, and a source naming a declaration "
-        "no grammar can resolve is refused (`symbol-unresolvable`) instead of being proved "
-        "as the whole file. When a declaration the mechanism needs is not observable in the "
-        "retained observations, or not resolvable, leave that mechanism out rather than "
-        "propose it on evidence the digest does not hold. "
+        "same version: cite the one you mean. Cite each named declaration by its listed "
+        "qualified symbol and the ref showing it. Always name a declaration on every source "
+        "(symbol-needed). One ref cites as many declarations as that read shows, each as "
+        "a separate source. A complete read covers the file's declarations. For observed_lines "
+        "(read only in part), cite only declarations crossed by those lines. Short names "
+        "resolve only when unique. Omit mechanisms needing missing, ambiguous or unsupported "
+        "declarations (symbol-unresolvable). No file fallback. "
         + "Do not add flow, role or cite to a Code Memory; the engine builds proofs from refs. "
         "Counts are signals, not evidence: how often code was read says nothing about a "
         "functional relation, and recurrence is not proof. "
@@ -245,11 +231,13 @@ def digest_sections(view):
     """The digest part of the prompt, in the order the proposer reads it: the sessions with their
     work sequences, the catalogue of retained observations it cites by ref, the agent's own
     comments beside the refs they are about, and the counts that are signals only."""
-    return (DIGEST_HEADER + json.dumps(view["sessions"], indent=1, ensure_ascii=False)
-            + EXCERPTS_HEADER + json.dumps(view["excerpts"], indent=1, ensure_ascii=False)
-            + COMMENTS_HEADER + json.dumps(view["comments"], indent=1, ensure_ascii=False)
-            + SIGNALS_HEADER + json.dumps({"counts": view["counts"]},
-                                          indent=1, ensure_ascii=False) + "\n")
+    def compact(value):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+    return (DIGEST_HEADER + compact(view["sessions"])
+            + EXCERPTS_HEADER + compact(view["excerpts"])
+            + COMMENTS_HEADER + compact(view["comments"])
+            + SIGNALS_HEADER + compact({"counts": view["counts"]}) + "\n")
 
 
 class CodeMemoryFact(Fact):

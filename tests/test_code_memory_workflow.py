@@ -1600,6 +1600,8 @@ def test_the_proposer_is_told_what_a_partial_source_can_support(tmp_path):
     assert "read only in part" in prompts[0]
     assert "observed_lines" in prompts[0]
     assert "coherent, reusable mechanism" in prompts[0]
+    assert "deciding condition and its observable effect" in prompts[0]
+    assert "Keep every necessary source" in prompts[0]
     # One observed source is enough; the proposal names the references and nothing else.
     assert "one or more {ref, symbol}" in prompts[0]
     assert "is enough" in prompts[0]
@@ -3091,3 +3093,17 @@ def test_a_proposer_side_call_that_raises_is_recorded_not_silent(tmp_path):
     d.save(tmp_path)
     reloaded = distiller.Distiller.load("repo/x", tmp_path, runner=boom, model="m")
     assert "exec format error" in reloaded.last_propose_failure
+
+
+def test_compact_digest_preserves_all_sections_and_source_whitespace(tmp_path):
+    from tests.fixtures import code_memory_digest
+    from tokeneconomizer.code_memory.distiller import digest_sections
+
+    (tmp_path / "source.py").write_text('def observed():\n    return "a:  b, café"\n')
+    view = observed_stage(tmp_path).digest.view()
+    rendered = digest_sections(view)
+    expected = {key: view[key] for key in ("sessions", "excerpts", "comments")}
+    expected["signals"] = {"counts": view["counts"]}
+    assert code_memory_digest(rendered) == expected
+    for value in expected.values():
+        assert json.dumps(value, ensure_ascii=False, separators=(",", ":")) in rendered
