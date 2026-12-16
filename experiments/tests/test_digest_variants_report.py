@@ -20,12 +20,22 @@ The two absences are pinned as absences, because they are the page's claim: no c
 for the attested corpus (28 of 28 transcripts and 28 of 28 attempt roots missing, `cycles: []`,
 `totals: {}`), and no paid cost is inferred.
 
+The third pin is the run's own attestation: `report.json` must carry an `environment` block showing
+that `--publish` ran inside a container under `--network none`, and the block must be a projection of
+what that process could observe about itself -- the marker it found, its interpreter version, its
+route table -- never a flag anyone asserted. That splits the reproduction test in two lanes: inside
+the container the regenerated file must equal the committed one byte for byte, and on a host every
+byte the host can reproduce must match while the container attestation is pinned separately. A host
+attests a host, so the split is what stops this module from demanding that a workstation forge a
+container run, or from accepting one it could not have made.
+
 If the page or the fixture is not in this checkout the whole module SKIPS with the missing path in
 the reason: a pin that silently passes would be worse than no pin at all.
 """
 import hashlib
 import json
 import os
+import platform
 import re
 import sys
 
@@ -400,7 +410,7 @@ def test_H_and_I_are_reported_apart_and_never_as_eighth_and_ninth_rows():
                            ("comments", "section `comments`"),
                            ("signals", "section `signals`")):
         assert _number(h_rows[label][1]) == slimming["sections"][section]
-    assert _number(h_rows["indentation (`json.dumps(..., indent=1)`)"][1]) == slimming["indent_chars"]
+    assert _number(h_rows["indentation du rendu (espaces de tête)"][1]) == slimming["indent_chars"]
     assert _number(h_rows["prompt re-rendu **sans** la section des commentaires"][1]) == \
         slimming["comments_not_rendered"]
     assert _number(h_rows["économisé par le non-rendu des commentaires"][1]) == \
@@ -563,24 +573,149 @@ def test_every_counter_report_json_could_not_measure_is_null_with_its_reason():
     assert "cycles: []" in text
 
 
+def _published(tmp_path):
+    """One `--publish` invocation's bytes, with this clone's CRLF folded to LF."""
+    out = tmp_path / "published"
+    variants.main(["--publish", str(out),
+                   "--fixtures", _require(_FIXTURE, "the declared fixture"),
+                   "--manifest", _require(_MANIFEST, "the attested manifest")])
+    return (out / "report.json").read_bytes().replace(b"\r\n", b"\n")
+
+
+def _serialised(document):
+    """A document back to the bytes `--publish` writes: serialising a parsed copy keeps every key in
+    the order it was read, so comparing these catches an ordering drift a dict comparison hides."""
+    return json.dumps(document, indent=1) + "\n"
+
+
 def test_the_committed_report_is_what_one_invocation_writes(tmp_path):
     # The point of the whole writer: `report.json` beside the page is a COMMAND's output, not a
     # document assembled by hand from two runs. Regenerating it here and comparing the bytes is
     # what keeps it one: a field the writer stops emitting, a key order that drifts, a timestamp
     # that creeps in, or an absence block gathered by a second invocation all fail on the next run.
     # The comparison folds CRLF (this clone's `core.autocrlf=true`); the bytes git stores are LF.
-    out = tmp_path / "published"
-    variants.main(["--publish", str(out),
-                   "--fixtures", _require(_FIXTURE, "the declared fixture"),
-                   "--manifest", _require(_MANIFEST, "the attested manifest")])
-    written = (out / "report.json").read_bytes().replace(b"\r\n", b"\n")
+    #
+    # One block cannot be reproduced everywhere, and it is the run's own attestation: inside the
+    # container this test demands the WHOLE file byte for byte, because the container is where the
+    # committed document was produced; on a host every other byte must match, and the container
+    # attestation is pinned by `test_the_committed_report_attests_the_docker_run`. A host cannot
+    # reproduce a container's `environment` block, and the split is what stops this pin from
+    # either demanding the impossible or accepting a host-acquired attestation.
+    written = _published(tmp_path)
     committed = open(_REPORT, "rb").read().replace(b"\r\n", b"\n")
-    assert written == committed, (
-        "the committed report.json is not what the harness publishes: regenerate it with\n"
+    if variants.observed_environment()["lane"] == "container":
+        assert written == committed, (
+            "the committed report.json is not what the harness publishes: regenerate it with\n"
+            "  python experiments/scripts/replay_digest_variants.py --publish "
+            "docs/benchmark/digest-variants-130 --fixtures "
+            "experiments/tests/fixtures/digest-variants-cycles.json --manifest "
+            "docs/benchmark/vibe-20261206/manifest.json\n"
+            "inside te-188-symbolic under --network none")
+        return
+    regenerated, recorded = json.loads(written), json.loads(committed)
+    assert "environment" in recorded, (
+        "the committed report.json carries no `environment` block, so it attests no Docker run: "
+        "regenerate it inside te-188-symbolic under --network none")
+    assert regenerated.pop("environment")["lane"] == "host", (
+        "a host run must attest the host: it may never claim the container lane")
+    recorded.pop("environment")
+    assert _serialised(regenerated) == _serialised(recorded), (
+        "the committed report.json is not what the harness publishes outside its run attestation: "
+        "regenerate it with\n"
         "  python experiments/scripts/replay_digest_variants.py --publish "
         "docs/benchmark/digest-variants-130 --fixtures "
         "experiments/tests/fixtures/digest-variants-cycles.json --manifest "
-        "docs/benchmark/vibe-20261206/manifest.json")
+        "docs/benchmark/vibe-20261206/manifest.json\n"
+        "inside te-188-symbolic under --network none")
+
+
+def test_the_committed_report_attests_the_docker_run_it_was_produced_by():
+    # #130's last criterion is that the report attest its Docker execution, and prose is not an
+    # attestation. These are the four facts the committed block must carry, each one something a
+    # container can observe about itself and a host cannot claim: the marker that showed it was in
+    # one, the interpreter the run used, and the route table under `--network none` -- which lists
+    # a header and no route. A missing block, a null one, or one measured on a host fails here.
+    block = _report().get("environment")
+    assert block, "report.json attests no run: its `environment` block is absent"
+    assert block["lane"] == "container", (
+        f"the committed document attests the {block['lane']} lane, not a container run")
+    assert block["container"]["detected"] is True
+    # The marker and the interpreter are pinned to the digits the pinned image reports, not merely
+    # to a shape: `experiments/docker/symbolic-variants/Dockerfile` pins `python:3.12-slim` by
+    # digest and Docker writes `/.dockerenv`, so another value means either the image moved or the
+    # block was written by hand. Both are a regeneration of this document, which is what the
+    # criterion asks for -- a host states 3.12.13 and no marker at all.
+    assert block["container"]["marker"] == "/.dockerenv"
+    assert block["container"]["markers_checked"] == list(variants.CONTAINER_MARKERS)
+    assert block["network"]["route_table"] == variants.ROUTE_TABLE
+    assert block["network"]["rows"] == 0, (
+        "the attested run must be the `--network none` one: a route table with rows describes a "
+        "container that could reach something")
+    assert block["network"]["rows_reason"] is None
+    assert block["interpreter"]["version"] == "3.12.16", (
+        "the pinned image reports 3.12.16 (3.12.13 on this checkout's host venv): another version "
+        "is a moved pin or a hand-written attestation")
+    assert block["interpreter"]["implementation"] == "CPython"
+    page = _page()
+    for fact in (block["container"]["marker"], variants.ROUTE_TABLE,
+                 block["interpreter"]["version"]):
+        assert fact in page, f"the page does not state {fact!r}, so a reader cannot check it"
+
+
+def test_the_attestation_is_one_projection_of_the_observation_it_records():
+    # The reproduction a host can run: the block is a PROJECTION of the observation it records, so
+    # re-projecting the recorded observation has to give the block back byte for byte. Every field
+    # a hand edit could touch -- the marker, the lane that follows from it, the interpreter, the
+    # route count -- moves the projection, so an edited attestation is not the one this run wrote.
+    block = _report()["environment"]
+    observation = {"marker": block["container"]["marker"], "system": block["system"],
+                   "implementation": block["interpreter"]["implementation"],
+                   "version": block["interpreter"]["version"],
+                   "rows": block["network"]["rows"],
+                   "rows_reason": block["network"]["rows_reason"]}
+    assert variants.environment_block(observation) == block
+    for field, edited in (("marker", None), ("version", "0.0.0"), ("rows", 3),
+                          ("system", "Darwin")):
+        try:
+            produced = variants.environment_block(dict(observation, **{field: edited}))
+        except ValueError:
+            continue
+        assert produced != block, f"editing {field} leaves the attestation unchanged"
+    # And the projection refuses the one observation a container lane cannot make: a marker with no
+    # network evidence beside it is not the attestation this document publishes.
+    with pytest.raises(ValueError):
+        variants.environment_block(dict(observation, rows=None))
+
+
+def test_a_host_run_attests_the_host_and_has_no_option_to_claim_the_container(tmp_path):
+    # C3: the block is measured, never asserted. On a host it must say host, and it must say WHY a
+    # field it cannot measure is null rather than publish a zero -- the convention the page already
+    # uses for `tokens` and `cost_usd_per_variant`. On this workstation that field is the route
+    # count: macOS has no /proc.
+    block = variants.observed_environment()
+    marker = next((marker for marker in variants.CONTAINER_MARKERS if os.path.exists(marker)), None)
+    assert block["container"]["marker"] == marker
+    assert block["container"]["detected"] is (marker is not None)
+    assert block["lane"] == ("container" if marker else "host")
+    assert block["interpreter"]["version"] == platform.python_version()
+    if os.path.exists(variants.ROUTE_TABLE):
+        assert isinstance(block["network"]["rows"], int)
+        assert block["network"]["rows_reason"] is None
+    else:
+        assert block["network"]["rows"] is None, (
+            "no route table is readable here, so the row count is not a measurement")
+        assert block["network"]["rows_reason"].strip(), (
+            "an unmeasurable route count is null WITH its reason")
+    # And no option can claim the lane an operator did not run in: the flags that would make this
+    # forgeable do not exist, so argparse refuses them before a byte is written.
+    for flag in ("--docker", "--container", "--lane", "--environment"):
+        with pytest.raises(SystemExit) as exit_info:
+            variants.main(["--publish", str(tmp_path / flag.strip("-")),
+                           "--fixtures", _require(_FIXTURE, "the declared fixture"),
+                           "--manifest", _require(_MANIFEST, "the attested manifest"),
+                           flag, "container"])
+        assert exit_info.value.code == 2, f"{flag} is an option the harness accepts"
+        assert not (tmp_path / flag.strip("-") / "report.json").exists()
 
 
 def test_publish_refuses_to_invent_the_absence_it_did_not_gather(tmp_path):

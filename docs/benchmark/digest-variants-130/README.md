@@ -6,6 +6,18 @@ Le code symbolique de référence est celui du commit `234d6a13b35f5b3244883fef4
 Image locale `te-188-symbolic`, ID
 `sha256:26845c9dd17a9855680d39788c8a945d6dff8b1134d29f2c40c6e9705dd23b04`.
 
+Le document **atteste lui-même** cette exécution, au lieu que cette page l'affirme : son bloc
+`environment` est projeté de ce que le processus a observé de son propre run à l'instant de
+publier, jamais d'une option. Il y a vu le marqueur `/.dockerenv`, un `/proc/net/route` à **0
+route** (l'en-tête seul) et l'interpréteur **3.12.16**. Un `--publish` lancé sur l'hôte écrit le
+même fichier au bloc près : `lane: host`, le même compteur de routes à `null` **avec son motif**
+— macOS n'a pas de `/proc` — et Python 3.12.13, ce qui sépare les deux couloirs sans rien supposer.
+Ce que le bloc prouve : `--publish` a tourné dans un conteneur dont la table de routage ne porte
+aucune route, sous l'interpréteur qu'il nomme, et la même invocation a écrit tous les autres
+chiffres du fichier. Ce qu'il ne prouve pas : l'**image** — aucun identifiant d'image n'est
+observable de l'intérieur, donc l'image épinglée est nommée par cette page et par le `Dockerfile`,
+pas par ce run — et rien du corpus, qui est la même fixture déclarée dans les deux couloirs.
+
 Les cinq cycles sont des lots synthétiques. Chaque lot déclenche un rendu local, sans proposition
 ni admission. Les 28 transcriptions Calculator manquent. TE #160, CL et ExpressJS restent séparés,
 avec résultats A–G **N/A** faute de sessions et captures attestées exploitables.
@@ -50,13 +62,13 @@ commentaires compris).
 
 | variante | obs. | refs | sym. | extraits (car.) | charge du plafond (car.) | perdus (obs / refs / sym.) | récupérés (obs / refs / sym.) | prompt rendu (car.) |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
-| A — chronologie (aujourd'hui) | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 35 589 |
-| B — récurrence seule | 16 | 16 | 16 | 525 | 846 | 1 / 1 / 0 | 1 / 1 / 1 | 35 275 |
-| C — groupes | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 35 589 |
-| D — signaux de compréhension | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 35 589 |
-| E — nouveauté | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 35 589 |
-| F — les quatre combinés | 16 | 16 | 16 | 525 | 846 | 1 / 1 / 0 | 1 / 1 / 1 | 35 275 |
-| G — F sans la récurrence | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 35 589 |
+| A — chronologie (aujourd'hui) | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 27 898 |
+| B — récurrence seule | 16 | 16 | 16 | 525 | 846 | 1 / 1 / 0 | 1 / 1 / 1 | 27 672 |
+| C — groupes | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 27 898 |
+| D — signaux de compréhension | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 27 898 |
+| E — nouveauté | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 27 898 |
+| F — les quatre combinés | 16 | 16 | 16 | 525 | 846 | 1 / 1 / 0 | 1 / 1 / 1 | 27 672 |
+| G — F sans la récurrence | 16 | 16 | 15 | 16 411 | 16 731 | 1 / 1 / 1 | 0 / 0 / 0 | 27 898 |
 
 C, D, E et G **coïncident avec A sur ces entrées** — ce sont des chiffres mesurés, pas des lignes
 recopiées — et B coïncide avec F. La raison est unique et vaut d'être lue avant les totaux : le
@@ -82,47 +94,47 @@ Même fenêtre, même plafond, même matériel ; `perdus` et `récupérés` dés
 
 | cycle | variante | obs. | refs | sym. | extraits (car.) | charge (car.) | prompt (car.) | perdus (o/r/s) | récupérés (o/r/s) |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 0 | A | 1 | 1 | 1 | 29 | 47 | 5 499 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | B | 1 | 1 | 1 | 29 | 47 | 5 499 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | C | 1 | 1 | 1 | 29 | 47 | 5 499 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | D | 1 | 1 | 1 | 29 | 47 | 5 499 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | E | 1 | 1 | 1 | 29 | 47 | 5 499 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | F | 1 | 1 | 1 | 29 | 47 | 5 499 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0 | G | 1 | 1 | 1 | 29 | 47 | 5 499 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | A | 3 | 3 | 3 | 93 | 199 | 6 603 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | B | 3 | 3 | 3 | 93 | 199 | 6 603 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | C | 3 | 3 | 3 | 93 | 199 | 6 603 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | D | 3 | 3 | 3 | 93 | 199 | 6 603 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | E | 3 | 3 | 3 | 93 | 199 | 6 603 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | F | 3 | 3 | 3 | 93 | 199 | 6 603 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 1 | G | 3 | 3 | 3 | 93 | 199 | 6 603 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 2 | A | 2 | 2 | 1 | 16 034 | 16 067 | 7 458 | 1 / 1 / 1 | 0 / 0 / 0 |
-| 2 | B | 2 | 2 | 2 | 148 | 182 | 7 301 | 1 / 1 / 0 | 1 / 1 / 1 |
-| 2 | C | 2 | 2 | 1 | 16 034 | 16 067 | 7 458 | 1 / 1 / 1 | 0 / 0 / 0 |
-| 2 | D | 2 | 2 | 1 | 16 034 | 16 067 | 7 458 | 1 / 1 / 1 | 0 / 0 / 0 |
-| 2 | E | 2 | 2 | 1 | 16 034 | 16 067 | 7 458 | 1 / 1 / 1 | 0 / 0 / 0 |
-| 2 | F | 2 | 2 | 2 | 148 | 182 | 7 301 | 1 / 1 / 0 | 1 / 1 / 1 |
-| 2 | G | 2 | 2 | 1 | 16 034 | 16 067 | 7 458 | 1 / 1 / 1 | 0 / 0 / 0 |
-| 3 | A | 1 | 1 | 1 | 41 | 60 | 7 672 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | B | 1 | 1 | 1 | 41 | 60 | 7 515 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | C | 1 | 1 | 1 | 41 | 60 | 7 672 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | D | 1 | 1 | 1 | 41 | 60 | 7 672 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | E | 1 | 1 | 1 | 41 | 60 | 7 672 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | F | 1 | 1 | 1 | 41 | 60 | 7 515 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 3 | G | 1 | 1 | 1 | 41 | 60 | 7 672 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | A | 9 | 9 | 9 | 214 | 358 | 8 357 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | B | 9 | 9 | 9 | 214 | 358 | 8 357 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | C | 9 | 9 | 9 | 214 | 358 | 8 357 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | D | 9 | 9 | 9 | 214 | 358 | 8 357 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | E | 9 | 9 | 9 | 214 | 358 | 8 357 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | F | 9 | 9 | 9 | 214 | 358 | 8 357 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 4 | G | 9 | 9 | 9 | 214 | 358 | 8 357 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | A | 1 | 1 | 1 | 29 | 47 | 4 432 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | B | 1 | 1 | 1 | 29 | 47 | 4 432 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | C | 1 | 1 | 1 | 29 | 47 | 4 432 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | D | 1 | 1 | 1 | 29 | 47 | 4 432 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | E | 1 | 1 | 1 | 29 | 47 | 4 432 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | F | 1 | 1 | 1 | 29 | 47 | 4 432 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0 | G | 1 | 1 | 1 | 29 | 47 | 4 432 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | A | 3 | 3 | 3 | 93 | 199 | 5 217 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | B | 3 | 3 | 3 | 93 | 199 | 5 217 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | C | 3 | 3 | 3 | 93 | 199 | 5 217 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | D | 3 | 3 | 3 | 93 | 199 | 5 217 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | E | 3 | 3 | 3 | 93 | 199 | 5 217 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | F | 3 | 3 | 3 | 93 | 199 | 5 217 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1 | G | 3 | 3 | 3 | 93 | 199 | 5 217 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 2 | A | 2 | 2 | 1 | 16 034 | 16 067 | 5 835 | 1 / 1 / 1 | 0 / 0 / 0 |
+| 2 | B | 2 | 2 | 2 | 148 | 182 | 5 722 | 1 / 1 / 0 | 1 / 1 / 1 |
+| 2 | C | 2 | 2 | 1 | 16 034 | 16 067 | 5 835 | 1 / 1 / 1 | 0 / 0 / 0 |
+| 2 | D | 2 | 2 | 1 | 16 034 | 16 067 | 5 835 | 1 / 1 / 1 | 0 / 0 / 0 |
+| 2 | E | 2 | 2 | 1 | 16 034 | 16 067 | 5 835 | 1 / 1 / 1 | 0 / 0 / 0 |
+| 2 | F | 2 | 2 | 2 | 148 | 182 | 5 722 | 1 / 1 / 0 | 1 / 1 / 1 |
+| 2 | G | 2 | 2 | 1 | 16 034 | 16 067 | 5 835 | 1 / 1 / 1 | 0 / 0 / 0 |
+| 3 | A | 1 | 1 | 1 | 41 | 60 | 5 978 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | B | 1 | 1 | 1 | 41 | 60 | 5 865 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | C | 1 | 1 | 1 | 41 | 60 | 5 978 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | D | 1 | 1 | 1 | 41 | 60 | 5 978 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | E | 1 | 1 | 1 | 41 | 60 | 5 978 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | F | 1 | 1 | 1 | 41 | 60 | 5 865 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3 | G | 1 | 1 | 1 | 41 | 60 | 5 978 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | A | 9 | 9 | 9 | 214 | 358 | 6 436 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | B | 9 | 9 | 9 | 214 | 358 | 6 436 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | C | 9 | 9 | 9 | 214 | 358 | 6 436 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | D | 9 | 9 | 9 | 214 | 358 | 6 436 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | E | 9 | 9 | 9 | 214 | 358 | 6 436 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | F | 9 | 9 | 9 | 214 | 358 | 6 436 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4 | G | 9 | 9 | 9 | 214 | 358 | 6 436 | 0 / 0 / 0 | 0 / 0 / 0 |
 
 Une session sur quinze sature (6,67 %), `s4` au cycle 2. Sa charge maximale avant rétention
 atteint 16 067 caractères, dont 16 034 de contenu brut, 21 de chemins et 12 de refs.
 A en garde 15 976. Le fichier `big.py` représente 99,54 % du contenu initial de la session
 mais ne déclare rien. Après déduplication sur la fenêtre, A et B montrent tous deux 163 caractères
-de code et quatre déclarations dont trois répétées. Les prompts complets font 7 458 et 7 301
+de code et quatre déclarations dont trois répétées. Les prompts complets font 5 835 et 5 722
 caractères. La différence vient des métadonnées.
 
 `saturation` détaille les charges et pertes par session, les concentrations par fichier et la part
@@ -141,9 +153,9 @@ ordonner quand une seule observation existe — et ne se séparent qu'ensuite.
 
 | période | cycles | variantes | obs. | refs | sym. | extraits (car.) | prompt (car.) |
 | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| démarrage à froid | 1 | A–G (identiques) | 1 | 1 | 1 | 29 | 5 499 |
-| cycles ultérieurs | 4 | A, C, D, E, G | 15 | 15 | 14 | 16 382 | 30 090 |
-| cycles ultérieurs | 4 | B, F | 15 | 15 | 15 | 496 | 29 776 |
+| démarrage à froid | 1 | A–G (identiques) | 1 | 1 | 1 | 29 | 4 432 |
+| cycles ultérieurs | 4 | A, C, D, E, G | 15 | 15 | 14 | 16 382 | 23 466 |
+| cycles ultérieurs | 4 | B, F | 15 | 15 | 15 | 496 | 23 240 |
 
 La fenêtre **monte à 6** aux cycles 0 à 3, puis **déborde au cycle 4** : le rejeu mesure donc les
 deux sélections, la rétention dans une session et la fenêtre entre sessions. Les deux sont tenues
@@ -172,7 +184,7 @@ Ce que ce cas montre, et rien de plus :
   réordonnent les observations d'une session, et la fenêtre dépose la session entière. Le tableau
   par cycle montre du reste le cycle 4 identique sous les sept variantes.
 - Sous A, les sept sessions évincées emportent 16 427 caractères chargés.
-  Le prompt passe pourtant de 7 672 à 8 357 caractères. Le rendu symbolique avait
+  Le prompt passe pourtant de 5 978 à 6 436 caractères. Le rendu symbolique avait
   déjà omis le contenu du fichier sans déclaration.
 - **rien ici ne dit qu'une fenêtre de huit convient.** Un seul débordement, sur une fixture
   déclarée, ne mesure ni la fréquence des débordements ni leur effet sur un dépôt réel.
@@ -186,7 +198,7 @@ Ce que ce cas montre, et rien de plus :
 | Δ refs | 0 | 0 | 0 | 0 | 0 | 0 |
 | Δ symboles | 0 | 0 | +1 | 0 | 0 | +1 |
 | Δ extraits (car.) | 0 | 0 | −15 886 | 0 | 0 | −15 886 |
-| Δ prompt (car.) | 0 | 0 | −157 | −157 | 0 | −314 |
+| Δ prompt (car.) | 0 | 0 | −113 | −113 | 0 | −226 |
 
 L'apport marginal de la récurrence tient dans **un cycle sur cinq** : au cycle 2, F et G gardent le
 même nombre d'observations et de refs mais **des refs différentes**, et F prouve un symbole de plus
@@ -255,25 +267,29 @@ du renderer.
 
 | mesure (H) | valeur |
 | --- | ---: |
-| prompt rendu par A | 35 589 |
-| section `instructions` | 22 810 |
-| section `sessions` | 5 638 |
-| section `excerpts` | 5 209 |
-| section `comments` | 1 382 |
-| section `signals` | 550 |
-| indentation (`json.dumps(..., indent=1)`) | 1 886 |
-| prompt re-rendu **sans** la section des commentaires | 34 902 |
-| économisé par le non-rendu des commentaires | 687 |
+| prompt rendu par A | 27 898 |
+| section `instructions` | 18 165 |
+| section `sessions` | 4 062 |
+| section `excerpts` | 3 992 |
+| section `comments` | 1 199 |
+| section `signals` | 480 |
+| indentation du rendu (espaces de tête) | 0 |
+| prompt re-rendu **sans** la section des commentaires | 27 394 |
+| économisé par le non-rendu des commentaires | 504 |
 
 La section `instructions` porte, depuis #220, la règle de qualification des symboles que le texte
-livré doit nommer : le prompt mesuré ici est celui qui la contient, et c'est ce qui décale ses
-volumes par rapport à la publication de #130 — les compteurs de rétention, eux, n'ont pas bougé.
+livré doit nommer ; les commits `1e2170f` et `65f9ba8` l'ont ensuite resserrée, et le rendu du digest
+est du JSON compact. Le prompt mesuré ici est donc plus court que celui de la première publication
+de #130, et c'est ce qui décale ses volumes : les compteurs de rétention, eux, n'ont pas bougé.
 
-Ce que H retirerait est donc de deux ordres : 1 886 caractères d'indentation, qui ne changent aucun
-contenu, et 687 caractères de commentaires — soit **2,1 % du prompt**, à comparer aux 16 000
-caractères de code que le même budget charge par session.
+Ce que H retirerait n'est plus de deux ordres. L'indentation ne coûte **plus rien** : le rendu étant
+compact, le compteur qui la mesure vaut 0, et il reste publié pour que le jour où un rendu indenté
+reviendrait se voie au lieu de disparaître. Il ne reste donc que les commentaires, 504 caractères —
+soit **1,8 % du prompt**, à comparer aux 16 000 caractères de code que le même budget charge par
+session. C'est ce qui fait du non-rendu des commentaires le seul allègement que ce harnais sait
+encore rendre exactement.
 
-En rendant seulement les sessions entrées depuis le dernier cycle, le total tombe à 31 701
+En rendant seulement les sessions entrées depuis le dernier cycle, le total tombe à 25 149
 caractères. Cette simulation H retire aussi leurs prédécesseurs comme contexte.
 
 **I — sous-groupe de déclarations.** Au premier dépassement de lecture complète, conserver
@@ -320,24 +336,35 @@ attesté établit ici est son absence.
 
 ## Reproduire
 
-Depuis la racine avec l’image locale construite depuis `experiments/docker/symbolic-variants`.
+Depuis la racine avec l’image locale construite depuis `experiments/docker/symbolic-variants`. Le
+`--publish` écrit dans un répertoire de travail et non dans l’arbre, monté en lecture seule : un
+fichier écrit depuis le conteneur y appartiendrait à root, donc la seule écriture de l’hôte est la
+copie du résultat dans le paquet.
 
 ```bash
-private=$(mktemp -d)
+out=$(mktemp -d) && private=$(mktemp -d)
 docker run --rm --network none --tmpfs /tmp -v "$PWD:/repo:ro" -w /repo \
-  -v "$PWD/docs/benchmark/digest-variants-130:/out" -v "$private:/private" te-188-symbolic \
+  -v "$out:/out" -v "$private:/private" te-188-symbolic \
   python experiments/scripts/replay_digest_variants.py --publish /out \
   --fixtures experiments/tests/fixtures/digest-variants-cycles.json \
   --manifest docs/benchmark/vibe-20261206/manifest.json --archive /private/run1
+cp "$out/report.json" docs/benchmark/digest-variants-130/report.json
 docker run --rm --network none --tmpfs /tmp -v "$PWD:/repo:ro" -w /repo te-188-symbolic \
   python -m pytest -p no:cacheprovider -o addopts='' -q experiments/tests/test_replay_digest_variants.py \
   experiments/tests/test_digest_variants_report.py experiments/tests/test_replay_comment_budget.py
 ```
 
-`--publish` est l’unique producteur du JSON. Les empreintes SHA-256 normalisent CRLF vers LF.
-La fixture donne `7e2072a4a74301ef941a49bf7148a2a5b208166feb5004f4819fa76d44dc3d5e`
-et le manifeste `8be6fb63ef2f5ad47fd0804143209123c1dee18e2a9558c0dfb732c9ab28d7b9`.
-Les prompts et états exacts, la réponse historique éventuelle et `costs.json` restent hors git.
+`--publish` est l’unique producteur du JSON, et il écrit son propre bloc `environment` : la
+commande ci-dessus atteste `lane: container`, `/.dockerenv`, `0` route et Python 3.12.16, et c’est
+le même run qui écrit tous les chiffres. Relancer `--publish` sur l’hôte produit le même fichier à
+ce bloc près — `lane: host`, routes `null` avec motif, Python 3.12.13 : le test de reproduction
+compare alors tout le reste octet par octet et épingle séparément l’attestation de conteneur, tandis
+que dans le conteneur il exige l’égalité du fichier entier. Aucune option ne permet de déclarer un
+couloir ; le marqueur, l’interpréteur et la table de routage sont mesurés. Les empreintes SHA-256
+normalisent CRLF vers LF. La fixture donne
+`7e2072a4a74301ef941a49bf7148a2a5b208166feb5004f4819fa76d44dc3d5e` et le manifeste
+`8be6fb63ef2f5ad47fd0804143209123c1dee18e2a9558c0dfb732c9ab28d7b9`. Les prompts et états exacts,
+la réponse historique éventuelle et `costs.json` restent hors git.
 
 ## Coût local et recommandation
 

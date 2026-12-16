@@ -15,6 +15,30 @@
   "fixture": "7e2072a4a74301ef941a49bf7148a2a5b208166feb5004f4819fa76d44dc3d5e",
   "manifest": "8be6fb63ef2f5ad47fd0804143209123c1dee18e2a9558c0dfb732c9ab28d7b9"
  },
+ "environment": {
+  "lane": "container",
+  "container": {
+   "detected": true,
+   "marker": "/.dockerenv",
+   "markers_checked": [
+    "/.dockerenv",
+    "/run/.containerenv"
+   ]
+  },
+  "system": "Linux",
+  "interpreter": {
+   "implementation": "CPython",
+   "version": "3.12.16"
+  },
+  "network": {
+   "route_table": "/proc/net/route",
+   "rows": 0,
+   "rows_reason": null
+  },
+  "states": "a projection of the container marker, the interpreter version and the route table this process read while it published: measured here, never claimable by an option",
+  "proves": "that --publish ran inside a container whose route table lists no route, under the interpreter version it names, and that the same invocation wrote every other figure in this file",
+  "does_not_prove": "which image ran: no image id or tag is observable from inside, so the pinned image is named by the page and the Dockerfile, not by this run; nor anything about the corpus, which is the same synthetic fixture in either lane"
+ },
  "protocol": {
   "cycle": "fixture batch",
   "render": "once per batch, no proposer",
@@ -67,14 +91,14 @@
     "symbols": 0,
     "extract_chars": 0
    },
-   "prompt_chars": 35589,
+   "prompt_chars": 27898,
    "digest_chars": 33283,
    "sections": {
-    "instructions": 22810,
-    "sessions": 5638,
-    "excerpts": 5209,
-    "comments": 1382,
-    "signals": 550
+    "instructions": 18165,
+    "sessions": 4062,
+    "excerpts": 3992,
+    "comments": 1199,
+    "signals": 480
    }
   },
   "B": {
@@ -97,14 +121,14 @@
     "symbols": 1,
     "extract_chars": 74
    },
-   "prompt_chars": 35275,
+   "prompt_chars": 27672,
    "digest_chars": 1513,
    "sections": {
-    "instructions": 22810,
-    "sessions": 5638,
-    "excerpts": 4895,
-    "comments": 1382,
-    "signals": 550
+    "instructions": 18165,
+    "sessions": 4062,
+    "excerpts": 3766,
+    "comments": 1199,
+    "signals": 480
    }
   },
   "C": {
@@ -127,14 +151,14 @@
     "symbols": 0,
     "extract_chars": 0
    },
-   "prompt_chars": 35589,
+   "prompt_chars": 27898,
    "digest_chars": 33283,
    "sections": {
-    "instructions": 22810,
-    "sessions": 5638,
-    "excerpts": 5209,
-    "comments": 1382,
-    "signals": 550
+    "instructions": 18165,
+    "sessions": 4062,
+    "excerpts": 3992,
+    "comments": 1199,
+    "signals": 480
    }
   },
   "D": {
@@ -157,14 +181,14 @@
     "symbols": 0,
     "extract_chars": 0
    },
-   "prompt_chars": 35589,
+   "prompt_chars": 27898,
    "digest_chars": 33283,
    "sections": {
-    "instructions": 22810,
-    "sessions": 5638,
-    "excerpts": 5209,
-    "comments": 1382,
-    "signals": 550
+    "instructions": 18165,
+    "sessions": 4062,
+    "excerpts": 3992,
+    "comments": 1199,
+    "signals": 480
    }
   },
   "E": {
@@ -187,14 +211,14 @@
     "symbols": 0,
     "extract_chars": 0
    },
-   "prompt_chars": 35589,
+   "prompt_chars": 27898,
    "digest_chars": 33283,
    "sections": {
-    "instructions": 22810,
-    "sessions": 5638,
-    "excerpts": 5209,
-    "comments": 1382,
-    "signals": 550
+    "instructions": 18165,
+    "sessions": 4062,
+    "excerpts": 3992,
+    "comments": 1199,
+    "signals": 480
    }
   },
   "F": {
@@ -217,14 +241,14 @@
     "symbols": 1,
     "extract_chars": 74
    },
-   "prompt_chars": 35275,
+   "prompt_chars": 27672,
    "digest_chars": 1513,
    "sections": {
-    "instructions": 22810,
-    "sessions": 5638,
-    "excerpts": 4895,
-    "comments": 1382,
-    "signals": 550
+    "instructions": 18165,
+    "sessions": 4062,
+    "excerpts": 3766,
+    "comments": 1199,
+    "signals": 480
    }
   },
   "G": {
@@ -247,14 +271,14 @@
     "symbols": 0,
     "extract_chars": 0
    },
-   "prompt_chars": 35589,
+   "prompt_chars": 27898,
    "digest_chars": 33283,
    "sections": {
-    "instructions": 22810,
-    "sessions": 5638,
-    "excerpts": 5209,
-    "comments": 1382,
-    "signals": 550
+    "instructions": 18165,
+    "sessions": 4062,
+    "excerpts": 3992,
+    "comments": 1199,
+    "signals": 480
    }
   }
  },
@@ -312,7 +336,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 5499
+     "prompt_chars": 4432
     },
     "B": {
      "kept": {
@@ -334,7 +358,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 5499
+     "prompt_chars": 4432
     },
     "C": {
      "kept": {
@@ -356,7 +380,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 5499
+     "prompt_chars": 4432
     },
     "D": {
      "kept": {
@@ -378,7 +402,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 5499
+     "prompt_chars": 4432
     },
     "E": {
      "kept": {
@@ -400,7 +424,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 5499
+     "prompt_chars": 4432
     },
     "F": {
      "kept": {
@@ -422,7 +446,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 5499
+     "prompt_chars": 4432
     },
     "G": {
      "kept": {
@@ -444,7 +468,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 5499
+     "prompt_chars": 4432
     }
    }
   },
@@ -502,7 +526,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 6603
+     "prompt_chars": 5217
     },
     "B": {
      "kept": {
@@ -524,7 +548,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 6603
+     "prompt_chars": 5217
     },
     "C": {
      "kept": {
@@ -546,7 +570,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 6603
+     "prompt_chars": 5217
     },
     "D": {
      "kept": {
@@ -568,7 +592,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 6603
+     "prompt_chars": 5217
     },
     "E": {
      "kept": {
@@ -590,7 +614,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 6603
+     "prompt_chars": 5217
     },
     "F": {
      "kept": {
@@ -612,7 +636,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 6603
+     "prompt_chars": 5217
     },
     "G": {
      "kept": {
@@ -634,7 +658,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 6603
+     "prompt_chars": 5217
     }
    }
   },
@@ -692,7 +716,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 7458
+     "prompt_chars": 5835
     },
     "B": {
      "kept": {
@@ -714,7 +738,7 @@
       "symbols": 1,
       "extract_chars": 74
      },
-     "prompt_chars": 7301
+     "prompt_chars": 5722
     },
     "C": {
      "kept": {
@@ -736,7 +760,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 7458
+     "prompt_chars": 5835
     },
     "D": {
      "kept": {
@@ -758,7 +782,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 7458
+     "prompt_chars": 5835
     },
     "E": {
      "kept": {
@@ -780,7 +804,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 7458
+     "prompt_chars": 5835
     },
     "F": {
      "kept": {
@@ -802,7 +826,7 @@
       "symbols": 1,
       "extract_chars": 74
      },
-     "prompt_chars": 7301
+     "prompt_chars": 5722
     },
     "G": {
      "kept": {
@@ -824,7 +848,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 7458
+     "prompt_chars": 5835
     }
    }
   },
@@ -881,7 +905,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 7672
+     "prompt_chars": 5978
     },
     "B": {
      "kept": {
@@ -903,7 +927,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 7515
+     "prompt_chars": 5865
     },
     "C": {
      "kept": {
@@ -925,7 +949,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 7672
+     "prompt_chars": 5978
     },
     "D": {
      "kept": {
@@ -947,7 +971,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 7672
+     "prompt_chars": 5978
     },
     "E": {
      "kept": {
@@ -969,7 +993,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 7672
+     "prompt_chars": 5978
     },
     "F": {
      "kept": {
@@ -991,7 +1015,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 7515
+     "prompt_chars": 5865
     },
     "G": {
      "kept": {
@@ -1013,7 +1037,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 7672
+     "prompt_chars": 5978
     }
    }
   },
@@ -1086,7 +1110,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 8357
+     "prompt_chars": 6436
     },
     "B": {
      "kept": {
@@ -1108,7 +1132,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 8357
+     "prompt_chars": 6436
     },
     "C": {
      "kept": {
@@ -1130,7 +1154,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 8357
+     "prompt_chars": 6436
     },
     "D": {
      "kept": {
@@ -1152,7 +1176,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 8357
+     "prompt_chars": 6436
     },
     "E": {
      "kept": {
@@ -1174,7 +1198,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 8357
+     "prompt_chars": 6436
     },
     "F": {
      "kept": {
@@ -1196,7 +1220,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 8357
+     "prompt_chars": 6436
     },
     "G": {
      "kept": {
@@ -1218,7 +1242,7 @@
       "symbols": 0,
       "extract_chars": 0
      },
-     "prompt_chars": 8357
+     "prompt_chars": 6436
     }
    }
   }
@@ -1234,7 +1258,7 @@
      "extract_chars": 29,
      "chars": 47
     },
-    "prompt_chars": 5499
+    "prompt_chars": 4432
    },
    "B": {
     "kept": {
@@ -1244,7 +1268,7 @@
      "extract_chars": 29,
      "chars": 47
     },
-    "prompt_chars": 5499
+    "prompt_chars": 4432
    },
    "C": {
     "kept": {
@@ -1254,7 +1278,7 @@
      "extract_chars": 29,
      "chars": 47
     },
-    "prompt_chars": 5499
+    "prompt_chars": 4432
    },
    "D": {
     "kept": {
@@ -1264,7 +1288,7 @@
      "extract_chars": 29,
      "chars": 47
     },
-    "prompt_chars": 5499
+    "prompt_chars": 4432
    },
    "E": {
     "kept": {
@@ -1274,7 +1298,7 @@
      "extract_chars": 29,
      "chars": 47
     },
-    "prompt_chars": 5499
+    "prompt_chars": 4432
    },
    "F": {
     "kept": {
@@ -1284,7 +1308,7 @@
      "extract_chars": 29,
      "chars": 47
     },
-    "prompt_chars": 5499
+    "prompt_chars": 4432
    },
    "G": {
     "kept": {
@@ -1294,7 +1318,7 @@
      "extract_chars": 29,
      "chars": 47
     },
-    "prompt_chars": 5499
+    "prompt_chars": 4432
    }
   }
  },
@@ -1309,7 +1333,7 @@
      "extract_chars": 16382,
      "chars": 16684
     },
-    "prompt_chars": 30090
+    "prompt_chars": 23466
    },
    "B": {
     "kept": {
@@ -1319,7 +1343,7 @@
      "extract_chars": 496,
      "chars": 799
     },
-    "prompt_chars": 29776
+    "prompt_chars": 23240
    },
    "C": {
     "kept": {
@@ -1329,7 +1353,7 @@
      "extract_chars": 16382,
      "chars": 16684
     },
-    "prompt_chars": 30090
+    "prompt_chars": 23466
    },
    "D": {
     "kept": {
@@ -1339,7 +1363,7 @@
      "extract_chars": 16382,
      "chars": 16684
     },
-    "prompt_chars": 30090
+    "prompt_chars": 23466
    },
    "E": {
     "kept": {
@@ -1349,7 +1373,7 @@
      "extract_chars": 16382,
      "chars": 16684
     },
-    "prompt_chars": 30090
+    "prompt_chars": 23466
    },
    "F": {
     "kept": {
@@ -1359,7 +1383,7 @@
      "extract_chars": 496,
      "chars": 799
     },
-    "prompt_chars": 29776
+    "prompt_chars": 23240
    },
    "G": {
     "kept": {
@@ -1369,7 +1393,7 @@
      "extract_chars": 16382,
      "chars": 16684
     },
-    "prompt_chars": 30090
+    "prompt_chars": 23466
    }
   }
  },
@@ -1410,7 +1434,7 @@
      "extract_chars": -15886
     },
     "same_refs": false,
-    "prompt_chars": -157
+    "prompt_chars": -113
    },
    {
     "cycle": 3,
@@ -1422,7 +1446,7 @@
      "extract_chars": 0
     },
     "same_refs": true,
-    "prompt_chars": -157
+    "prompt_chars": -113
    },
    {
     "cycle": 4,
@@ -1442,7 +1466,7 @@
    "refs": 0,
    "symbols": 1,
    "extract_chars": -15886,
-   "prompt_chars": -314
+   "prompt_chars": -226
   },
   "cycles_differing": 1
  },
@@ -10983,96 +11007,96 @@
    {
     "cycle": 0,
     "cold_start": true,
-    "prompt_chars": 5499,
+    "prompt_chars": 4432,
     "sections": {
-     "instructions": 4562,
-     "sessions": 374,
-     "excerpts": 314,
+     "instructions": 3633,
+     "sessions": 306,
+     "excerpts": 258,
      "comments": 139,
-     "signals": 110
+     "signals": 96
     },
-    "indent_chars": 82,
-    "fresh_sessions_only": 5499,
-    "comments_not_rendered": 5499,
+    "indent_chars": 0,
+    "fresh_sessions_only": 4432,
+    "comments_not_rendered": 4432,
     "saved_by_dropping_comments": 0
    },
    {
     "cycle": 1,
     "cold_start": false,
-    "prompt_chars": 6603,
+    "prompt_chars": 5217,
     "sections": {
-     "instructions": 4562,
-     "sessions": 801,
-     "excerpts": 762,
-     "comments": 368,
-     "signals": 110
+     "instructions": 3633,
+     "sessions": 589,
+     "excerpts": 592,
+     "comments": 307,
+     "signals": 96
     },
-    "indent_chars": 283,
-    "fresh_sessions_only": 6390,
-    "comments_not_rendered": 6374,
-    "saved_by_dropping_comments": 229
+    "indent_chars": 0,
+    "fresh_sessions_only": 5075,
+    "comments_not_rendered": 5049,
+    "saved_by_dropping_comments": 168
    },
    {
     "cycle": 2,
     "cold_start": false,
-    "prompt_chars": 7458,
+    "prompt_chars": 5835,
     "sections": {
-     "instructions": 4562,
-     "sessions": 1220,
-     "excerpts": 1198,
-     "comments": 368,
-     "signals": 110
+     "instructions": 3633,
+     "sessions": 874,
+     "excerpts": 925,
+     "comments": 307,
+     "signals": 96
     },
-    "indent_chars": 430,
-    "fresh_sessions_only": 5940,
-    "comments_not_rendered": 7229,
-    "saved_by_dropping_comments": 229
+    "indent_chars": 0,
+    "fresh_sessions_only": 4758,
+    "comments_not_rendered": 5667,
+    "saved_by_dropping_comments": 168
    },
    {
     "cycle": 3,
     "cold_start": false,
-    "prompt_chars": 7672,
+    "prompt_chars": 5978,
     "sections": {
-     "instructions": 4562,
-     "sessions": 1421,
-     "excerpts": 1211,
-     "comments": 368,
-     "signals": 110
+     "instructions": 3633,
+     "sessions": 1008,
+     "excerpts": 934,
+     "comments": 307,
+     "signals": 96
     },
-    "indent_chars": 477,
-    "fresh_sessions_only": 5515,
-    "comments_not_rendered": 7443,
-    "saved_by_dropping_comments": 229
+    "indent_chars": 0,
+    "fresh_sessions_only": 4448,
+    "comments_not_rendered": 5810,
+    "saved_by_dropping_comments": 168
    },
    {
     "cycle": 4,
     "cold_start": false,
-    "prompt_chars": 8357,
+    "prompt_chars": 6436,
     "sections": {
-     "instructions": 4562,
-     "sessions": 1822,
-     "excerpts": 1724,
+     "instructions": 3633,
+     "sessions": 1285,
+     "excerpts": 1283,
      "comments": 139,
-     "signals": 110
+     "signals": 96
     },
-    "indent_chars": 614,
-    "fresh_sessions_only": 8357,
-    "comments_not_rendered": 8357,
+    "indent_chars": 0,
+    "fresh_sessions_only": 6436,
+    "comments_not_rendered": 6436,
     "saved_by_dropping_comments": 0
    }
   ],
   "total": {
-   "prompt_chars": 35589,
-   "comments_not_rendered": 34902,
-   "saved_by_dropping_comments": 687,
-   "indent_chars": 1886,
-   "fresh_sessions_only": 31701,
+   "prompt_chars": 27898,
+   "comments_not_rendered": 27394,
+   "saved_by_dropping_comments": 504,
+   "indent_chars": 0,
+   "fresh_sessions_only": 25149,
    "sections": {
-    "instructions": 22810,
-    "sessions": 5638,
-    "excerpts": 5209,
-    "comments": 1382,
-    "signals": 550
+    "instructions": 18165,
+    "sessions": 4062,
+    "excerpts": 3992,
+    "comments": 1199,
+    "signals": 480
    }
   }
  },
