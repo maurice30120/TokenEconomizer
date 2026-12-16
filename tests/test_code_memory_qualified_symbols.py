@@ -26,6 +26,7 @@ real model writes better text, and the A/B that would decide it belongs to #132.
 import json
 
 from tests.test_code_memory_representation import claude_session, folded_digest
+from tests.test_hook_queue import short_waits  # noqa: F401
 from tests.test_live_hooks import call, env, repo, store_for  # noqa: F401
 
 # A ticket-shaped mechanism: one class, two declarations whose bare names collide with nothing in
@@ -316,7 +317,7 @@ def test_a_vetoed_symbol_mention_is_traced_with_its_candidates(tmp_path):
     vetoes = []
     assert _seam("grep -n Store.read", root, stage.nameable(), vetoes=vetoes) == []
     assert vetoes == [{"name": "Store.read", "candidates": ["cache.py", "database.py"],
-                       "reason": "ambiguous-symbol"}]
+                       "reason": "symbol-ambiguous"}]
 
 
 def test_a_call_that_names_its_file_leaves_no_ambiguity_trace(tmp_path):
@@ -342,44 +343,6 @@ def test_a_single_candidate_symbol_mention_traces_nothing(tmp_path):
     assert vetoes == []
 
 
-def test_the_veto_is_traced_in_the_events_log_where_the_plugin_already_writes(
-        tmp_path, env, repo, monkeypatch):
-    """End to end through the plugin's own hook: the bare mention delivers nothing and leaves
-    one `code_memory_veto` entry in the log the plugin already writes -- the qualified name, both
-    candidate files and the reason -- so real usage can be counted without a counter, an index
-    or a second walk. The call that named its file delivers its card and adds no such entry."""
-    import pytest
-    pytest.importorskip("tree_sitter_language_pack")
-    from tests.test_code_memory_workflow import learn_code_memory
-    from tests.test_live_hooks import call, store_for  # noqa: F401
-    from pathlib import Path
-    for rel, code in HOMONYMS.items():
-        (Path(repo) / rel).write_text(code)
-    enabled = learn_code_memory(
-        tmp_path, env, repo, monkeypatch, HOMONYMS,
-        [{"id": "cache", "claim": "Cache read fills the store", "source": "cache.py",
-          "symbol": "Store.read"},
-         {"id": "database", "claim": "Database read empties the store", "source": "database.py",
-          "symbol": "Store.read"}])
-
-    def post(command, sid):
-        call(enabled, {"hook_event_name": "SessionStart", "source": "startup",
-                       "session_id": sid, "cwd": repo})
-        return json.dumps(call(enabled, {
-            "hook_event_name": "PostToolUse", "session_id": sid, "cwd": repo,
-            "tool_name": "Bash", "tool_input": {"command": command},
-            "tool_response": {"content": "ok"}}))
-
-    assert "Cache read fills the store" not in post("grep -n Store.read", "bare")
-    vetoes = [e for e in store_for(enabled, repo).read_lines("events.jsonl")
-              if e["kind"] == "code_memory_veto"]
-    assert [(e["name"], e["candidates"], e["reason"]) for e in vetoes] == [
-        ("Store.read", ["cache.py", "database.py"], "ambiguous-symbol")]
-    assert "Cache read fills the store" in post("grep -n Store.read cache.py", "cache")
-    assert [e for e in store_for(enabled, repo).read_lines("events.jsonl")
-            if e["kind"] == "code_memory_veto"] == vetoes
-
-
 def _learned_homonym_stock(tmp_path, env, repo, monkeypatch):
     """The state the trace needs, learned through the plugin's own five sessions: two cards, each
     proving `Store.read` in its own file, so a bare mention of the name is ambiguous."""
@@ -395,6 +358,83 @@ def _learned_homonym_stock(tmp_path, env, repo, monkeypatch):
           "symbol": "Store.read"},
          {"id": "database", "claim": "Database read empties the store", "source": "database.py",
           "symbol": "Store.read"}])
+
+
+def test_the_veto_is_traced_in_the_events_log_where_the_plugin_already_writes(
+        tmp_path, env, repo, monkeypatch):
+    """End to end through the plugin's own hook: the bare mention delivers nothing and leaves
+    one `code_memory_veto` entry in the log the plugin already writes -- the qualified name, both
+    candidate files and the reason -- so real usage can be counted without a counter, an index
+    or a second walk. The call that named its file delivers its card and adds no such entry."""
+    from tests.test_live_hooks import call, store_for  # noqa: F401
+    enabled = _learned_homonym_stock(tmp_path, env, repo, monkeypatch)
+
+    def post(command, sid):
+        call(enabled, {"hook_event_name": "SessionStart", "source": "startup",
+                       "session_id": sid, "cwd": repo})
+        return json.dumps(call(enabled, {
+            "hook_event_name": "PostToolUse", "session_id": sid, "cwd": repo,
+            "tool_name": "Bash", "tool_input": {"command": command},
+            "tool_response": {"content": "ok"}}))
+
+    assert "Cache read fills the store" not in post("grep -n Store.read", "bare")
+    vetoes = [e for e in store_for(enabled, repo).read_lines("events.jsonl")
+              if e["kind"] == "code_memory_veto"]
+    assert [(e["name"], e["candidates"], e["reason"]) for e in vetoes] == [
+        ("Store.read", ["cache.py", "database.py"], "symbol-ambiguous")]
+    assert "Cache read fills the store" in post("grep -n Store.read cache.py", "cache")
+    assert [e for e in store_for(enabled, repo).read_lines("events.jsonl")
+            if e["kind"] == "code_memory_veto"] == vetoes
+
+
+def test_a_queued_bare_mention_is_traced_once_when_the_queue_applies_it(
+        tmp_path, env, repo, monkeypatch, short_waits):
+    """A hook that loses the session lock answers `{}` and leaves its event queued -- on Claude
+    Code that is the ordinary shape of parallel tool calls -- and whoever holds the lock applies
+    it afterwards. Both hooks run the mention search for that one event, so a trace written where
+    a mention is DETECTED would be written twice and the count the trace exists for reads double.
+    The hook that settles nothing writes nothing; the one that applies the event writes the line.
+    The queue is asserted, not just the count: the same bare mention with the lock free is what
+    the test above pins, and it never goes near the queue."""
+    from tests.test_hook_queue import base, behind_the_lock, events, waiting
+    from tests.test_live_hooks import _post
+    enabled = _learned_homonym_stock(tmp_path, env, repo, monkeypatch)
+    call(enabled, {"hook_event_name": "SessionStart", "source": "startup",
+                   "session_id": "s", "cwd": repo})
+    bare = _post(base(repo), "Bash", {"command": "grep -n Store.read"}, "ok")
+    assert behind_the_lock(enabled, bare) == {}
+    assert waiting(enabled) == 1        # the hook lost the lock and left its event queued
+    assert events(enabled, repo, "code_memory_veto") == []
+    call(enabled, dict(base(repo), hook_event_name="Stop", stop_hook_active=False))
+    assert waiting(enabled) == 0        # the hook that held the lock applied it, once
+    vetoes = events(enabled, repo, "code_memory_veto")
+    assert [(e["name"], e["candidates"], e["reason"]) for e in vetoes] == [
+        ("Store.read", ["cache.py", "database.py"], "symbol-ambiguous")]
+
+
+def test_a_subagents_call_traces_nothing_while_the_same_call_from_the_parent_does(
+        tmp_path, env, repo, monkeypatch):
+    """The trace is written where a mention is SETTLED for delivery, so an event that settles
+    none writes none. A subagent's tool call is stopped by the live controller before the
+    connector that settles mentions, and is never given a card, so there is no refusal to record:
+    counting it would count vetoes of cards that were never going to be delivered. The same call
+    from the session itself traces its line, which is what makes this a scope and not a gap --
+    the subagent's answer reaches the parent's context, but that is the parent's event, not this
+    one. Stated in ADR 0004 rather than traded silently."""
+    from tests.test_live_hooks import _post
+    enabled = _learned_homonym_stock(tmp_path, env, repo, monkeypatch)
+    call(enabled, {"hook_event_name": "SessionStart", "source": "startup",
+                   "session_id": "sub", "cwd": repo})
+    bare = {"command": "grep -n Store.read"}
+    session = {"session_id": "sub", "transcript_path": "", "cwd": repo}
+    call(enabled, dict(_post(session, "Bash", bare, "ok"), agent_id="child"))
+    vetoes = [e for e in store_for(enabled, repo).read_lines("events.jsonl")
+              if e["kind"] == "code_memory_veto"]
+    assert vetoes == []
+    call(enabled, _post(session, "Bash", bare, "ok"))
+    assert [(e["name"], e["reason"]) for e in
+            store_for(enabled, repo).read_lines("events.jsonl")
+            if e["kind"] == "code_memory_veto"] == [("Store.read", "symbol-ambiguous")]
 
 
 def test_a_fold_between_the_detection_and_the_selection_traces_the_veto_once(
@@ -430,7 +470,7 @@ def test_a_fold_between_the_detection_and_the_selection_traces_the_veto_once(
     vetoes = [e for e in store_for(enabled, repo).read_lines("events.jsonl")
               if e["kind"] == "code_memory_veto"]
     assert [(e["name"], e["candidates"], e["reason"]) for e in vetoes] == [
-        ("Store.read", ["cache.py", "database.py"], "ambiguous-symbol")]
+        ("Store.read", ["cache.py", "database.py"], "symbol-ambiguous")]
 
 
 def test_a_trace_that_cannot_be_written_costs_no_card_and_is_recorded(

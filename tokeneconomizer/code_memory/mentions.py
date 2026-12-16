@@ -59,7 +59,7 @@ def named_files(host, p, signals=(), cwd="", root="", vetoes=None):
 
     `vetoes`, when a list, receives one record per symbol mention this call's ambiguity
     discarded -- `{"name": the qualified name, "candidates": the workspace files the stock
-    knows that declare it, "reason": "ambiguous-symbol"}` -- so the caller can trace it. It is
+    knows that declare it, "reason": "symbol-ambiguous"}` -- so the caller can trace it. It is
     the same answer the mention got either way: the veto is not what the argument decides.
     """
     name, args, _text, code = host.tool_call(p)
@@ -160,7 +160,7 @@ def named_files(host, p, signals=(), cwd="", root="", vetoes=None):
         if len(candidates) > 1 and file not in file_named:
             if vetoes is not None and not set(candidates) & file_named:
                 record = {"name": signal, "candidates": sorted(candidates),
-                          "reason": "ambiguous-symbol"}
+                          "reason": "symbol-ambiguous"}
                 if record not in vetoes:
                     vetoes.append(record)
             continue
