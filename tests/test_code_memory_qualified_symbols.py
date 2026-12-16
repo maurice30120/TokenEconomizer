@@ -237,13 +237,14 @@ def test_the_path_and_the_symbol_are_compared_on_one_proof_never_on_two(tmp_path
     assert stage.named([("Store.open", "a.py", 3, "symbol")]) == []
 
 
-def _seam(command, root, signals, cwd=None):
+def _seam(command, root, signals, cwd=None, vetoes=None):
     """The call's mentions, through the seam both callers share."""
     from tokeneconomizer.code_memory.mentions import named_files
     from tokeneconomizer.plugin.hosts import Host
     p = {"hook_event_name": "PostToolUse", "tool_response": {"content": "ok"},
          "tool_name": "bash", "tool_input": {"command": command}}
-    return named_files(Host(), p, signals, cwd=str(cwd or root), root=str(root))
+    return named_files(Host(), p, signals, cwd=str(cwd or root), root=str(root),
+                       vetoes=vetoes)
 
 
 def _claims(stage, mentions):
@@ -292,13 +293,91 @@ def test_an_uncarded_homonym_is_a_limit_and_not_a_guessed_answer(tmp_path):
     """The mechanism has no symbol index and #220 adds none: an ambiguity it cannot see is not
     one it arbitrates. A file that declares `Store.read` with no entry in this stock is invisible
     here, so the covered declaration is still named -- the documented limit, pinned so that a
-    later change to it is a decision and not a drift."""
+    later change to it is a decision and not a drift. Nothing is traced for it (#223): a case the
+    veto does not detect is not one it may report as detected."""
     stage, root = stage_of(tmp_path, HOMONYMS)
     assert stage._admit({"id": "cache", "claim": "Cache read fills the store",
                          "sources": [{"ref": "s0/0.0", "symbol": "Store.read"}]}) \
         == (True, "admitted")
-    assert [(m[0], m[1]) for m in _seam("grep -n Store.read", root, stage.nameable())] == [
-        ("Store.read", "cache.py")]
+    vetoes = []
+    assert [(m[0], m[1]) for m in _seam("grep -n Store.read", root, stage.nameable(),
+                                        vetoes=vetoes)] == [("Store.read", "cache.py")]
+    assert vetoes == []
+
+
+# ---- the veto's own trace (#223) -------------------------------------------------------------
+
+def test_a_vetoed_symbol_mention_is_traced_with_its_candidates(tmp_path):
+    """The one thing the veto could not say before #223 -- that it fired. `grep -n Store.read`
+    names neither file, so nothing is delivered for it and one record carries the qualified
+    name, the candidate files the stock knows, and the reason. One occurrence is one record:
+    the trace does not wait for a repetition, and it decides nothing."""
+    stage, root = homonym_stage(tmp_path)
+    vetoes = []
+    assert _seam("grep -n Store.read", root, stage.nameable(), vetoes=vetoes) == []
+    assert vetoes == [{"name": "Store.read", "candidates": ["cache.py", "database.py"],
+                       "reason": "ambiguous-symbol"}]
+
+
+def test_a_call_that_names_its_file_leaves_no_ambiguity_trace(tmp_path):
+    """The other side of the trace: a call that wrote the file said which declaration it meant,
+    so no veto fired and there is nothing to count. The card is the one it always was."""
+    stage, root = homonym_stage(tmp_path)
+    vetoes = []
+    assert _claims(stage, _seam("grep -n Store.read cache.py", root, stage.nameable(),
+                               vetoes=vetoes)) == ["Cache read fills the store"]
+    assert vetoes == []
+
+
+def test_a_single_candidate_symbol_mention_traces_nothing(tmp_path):
+    """#223 refuses a systematic log: one file declaring `Store.read` leaves the mention
+    unambiguous, so a bare name still names it and no record is written."""
+    stage, root = stage_of(tmp_path, {"only.py": STORE})
+    assert stage._admit({"id": "only", "claim": "The only read",
+                         "sources": [{"ref": "s0/0.0", "symbol": "Store.read"}]}) \
+        == (True, "admitted")
+    vetoes = []
+    assert [(m[0], m[1]) for m in _seam("grep -n Store.read", root, stage.nameable(),
+                                        vetoes=vetoes)] == [("Store.read", "only.py")]
+    assert vetoes == []
+
+
+def test_the_veto_is_traced_in_the_events_log_where_the_plugin_already_writes(
+        tmp_path, env, repo, monkeypatch):
+    """End to end through the plugin's own hook: the bare mention delivers nothing and leaves
+    one `code_memory_veto` entry in the log the plugin already writes -- the qualified name, both
+    candidate files and the reason -- so real usage can be counted without a counter, an index
+    or a second walk. The call that named its file delivers its card and adds no such entry."""
+    import pytest
+    pytest.importorskip("tree_sitter_language_pack")
+    from tests.test_code_memory_workflow import learn_code_memory
+    from tests.test_live_hooks import call, store_for  # noqa: F401
+    from pathlib import Path
+    for rel, code in HOMONYMS.items():
+        (Path(repo) / rel).write_text(code)
+    enabled = learn_code_memory(
+        tmp_path, env, repo, monkeypatch, HOMONYMS,
+        [{"id": "cache", "claim": "Cache read fills the store", "source": "cache.py",
+          "symbol": "Store.read"},
+         {"id": "database", "claim": "Database read empties the store", "source": "database.py",
+          "symbol": "Store.read"}])
+
+    def post(command, sid):
+        call(enabled, {"hook_event_name": "SessionStart", "source": "startup",
+                       "session_id": sid, "cwd": repo})
+        return json.dumps(call(enabled, {
+            "hook_event_name": "PostToolUse", "session_id": sid, "cwd": repo,
+            "tool_name": "Bash", "tool_input": {"command": command},
+            "tool_response": {"content": "ok"}}))
+
+    assert "Cache read fills the store" not in post("grep -n Store.read", "bare")
+    vetoes = [e for e in store_for(enabled, repo).read_lines("events.jsonl")
+              if e["kind"] == "code_memory_veto"]
+    assert [(e["name"], e["candidates"], e["reason"]) for e in vetoes] == [
+        ("Store.read", ["cache.py", "database.py"], "ambiguous-symbol")]
+    assert "Cache read fills the store" in post("grep -n Store.read cache.py", "cache")
+    assert [e for e in store_for(enabled, repo).read_lines("events.jsonl")
+            if e["kind"] == "code_memory_veto"] == vetoes
 
 
 def test_only_the_card_of_the_file_the_call_resolved_is_delivered(

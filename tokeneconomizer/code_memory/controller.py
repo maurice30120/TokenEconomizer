@@ -82,9 +82,22 @@ class CodeMemoryController:
         return self._mentions
 
     def _search(self, signals):
-        return mentions.named_files(self.host, self.p, signals,
-                                    cwd=self.host.cwd(self.p, self.ctx.env),
-                                    root=self.ctx.repo.root)
+        """The mentions of this event's call, and the ambiguity vetoes it made, each traced in
+        the existing events log as it happens (#223): the qualified name, the candidate files
+        the stock knows that declare it, and why nothing was delivered for it. One trace per
+        veto -- a mention with one candidate is not news, and a mention the call resolved is
+        not a veto at all -- and a trace that cannot be written costs no card, since nothing
+        depends on it but the reading."""
+        vetoes = []
+        files = mentions.named_files(self.host, self.p, signals,
+                                     cwd=self.host.cwd(self.p, self.ctx.env),
+                                     root=self.ctx.repo.root, vetoes=vetoes)
+        for veto in vetoes:
+            try:
+                self.native.log("code_memory_veto", **veto)
+            except Exception:
+                pass
+        return files
 
     def _selecting(self, stage):
         """The mentions to select on, against the stage as the mechanisms lock holds it: the

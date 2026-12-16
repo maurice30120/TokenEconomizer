@@ -48,9 +48,9 @@ def _search_spy(monkeypatch):
     import tokeneconomizer.code_memory.mentions as mentions_mod
     real, calls = mentions_mod.named_files, []
 
-    def counting(host, p, signals=(), cwd="", root=""):
+    def counting(host, p, signals=(), cwd="", root="", vetoes=None):
         calls.append(p)
-        return real(host, p, signals, cwd=cwd, root=root)
+        return real(host, p, signals, cwd=cwd, root=root, vetoes=vetoes)
 
     monkeypatch.setattr(mentions_mod, "named_files", counting)
     return calls
@@ -90,8 +90,8 @@ def test_a_fold_between_the_detection_and_the_selection_is_selected_on(
     import tokeneconomizer.code_memory.mentions as mentions_mod
     real = mentions_mod.named_files
 
-    def folding(host, p, signals=(), cwd="", root=""):
-        found = real(host, p, signals, cwd=cwd, root=root)
+    def folding(host, p, signals=(), cwd="", root="", vetoes=None):
+        found = real(host, p, signals, cwd=cwd, root=root, vetoes=vetoes)
         if not calls:
             cover(code_memory_on, repo, "b.txt", "card for b.txt")
         calls.append(p)
