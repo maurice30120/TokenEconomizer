@@ -126,13 +126,24 @@ test unitaire de `varnames` échoue, sur le nom du mot-clé.
 
 ## Dépense
 
-| Bras | Entrée fraîche | Entrée en cache | Sortie | Coût estimé |
-| --- | --- | --- | --- | --- |
-| A | 54 456 | 2 585 856 | 33 291 | 0,07439 USD |
-| B | 49 235 | 2 601 600 | 28 265 | 0,06690 USD |
-| C | 57 761 | 2 604 160 | 25 308 | 0,06593 USD |
-| D | 111 437 | 2 008 576 | 23 383 | 0,07555 USD |
-| **Total** | | | | **0,28277 USD** |
+| Bras | Entrée fraîche | Entrée en cache | Sortie | Tokens totaux | Coût estimé | La même course sans cache |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | 54 456 | 2 585 856 | 33 291 | 2 673 603 | 0,07439 USD | 0,83 USD |
+| B | 49 235 | 2 601 600 | 28 265 | 2 679 100 | 0,06690 USD | 0,83 USD |
+| C | 57 761 | 2 604 160 | 25 308 | 2 687 229 | 0,06593 USD | 0,83 USD |
+| D | 111 437 | 2 008 576 | 23 383 | 2 143 396 | 0,07555 USD | 0,66 USD |
+| **Total** | **272 889** | **9 800 192** | **110 247** | **10 183 328** | **0,28276 USD** | **3,15 USD** |
+
+**97,3 % de l'entrée est servie par le cache**, et 383 136 tokens seulement sont utiles (entrée
+fraîche plus sortie) sur 10 183 328. Le volume vient de la répétition du prompt à chaque étape :
+chaque bras renvoie toute sa conversation, d'où 2,1 à 2,7 millions de tokens pour une tâche qui
+tient en un fichier de 356 lignes. La carte livrée n'y pèse rien — 123, 260 et 162 tokens avec
+l'en-tête, moins de 0,06 % du total d'un bras.
+
+**Le plafond de 0,25 USD par bras n'a donc borné qu'un prix, pas un volume.** Aux tarifs d'entrée
+pleine, la même exécution aurait coûté 3,15 USD, douze fois le plafond, sans qu'aucune course change
+d'un token. Un plafond de dépense sur ce modèle mesure la chance d'un cache, pas la consommation
+réelle : c'est le nombre de tokens utiles qu'une autorisation devrait aussi borner.
 
 Tarifs de référence (`https://docs.mistral.ai/inference/pricing`, relevés le 2026-12-06) : 0,30 USD
 par million en entrée, 0,007 en lecture de cache, 1,20 en sortie.
