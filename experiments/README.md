@@ -1867,15 +1867,23 @@ the corpus and a costed collection that authorises nothing are in
 the script is `scripts/replay_digest_variants.py` and it needs no Docker, no network and no
 model.
 
-## The small experiments of #132 and #221 — prepared arms, nothing run
+## The small experiments of #132 and #221 — arms prepared, one hand-written probe run
 
 The creation prompt and its two frozen additions, the separate monosymbol/multisymbol proposer
 A/B, and the contextual delivery header are prepared as arms in `code_memory_creation_arms.py`
 and `code_memory_header_arms.py`, with their tests beside them. Each arm's text is frozen there
-and belongs to no product path; nothing is executed, no model is called and no stock is built.
-What each arm changes, what it must hold constant, and the human steps each run still needs —
-a chosen task, hand-delivered texts, a ceiling agreed before any spend — are in
-[`protocol-132-221.md`](protocol-132-221.md).
+and belongs to no product path; no prompt, header or proposer arm has been executed, no model has
+answered one, and no stock is built. What each arm changes, what it must hold constant, and the
+human steps each run still needs — a chosen task, hand-delivered texts, a ceiling agreed before
+any spend — are in [`protocol-132-221.md`](protocol-132-221.md).
+
+Separately from those arms, #132's four hand-written memory forms — no memory, a one-function
+summary, a multi-symbol explanation, and a shorter form of it — were run once each on one real task
+on 16 December 2026, at a spend of 0.283 USD: four sessions, hand delivery through the CLI, and the
+upstream fix's own tests as the check. No arm avoided a read, the richest card is the only one that
+failed, and none of it validates the product's injection. The figures, the cards verbatim, the
+verified-negative control and every limit are in
+[`docs/benchmark/pre-experience-132/README.md`](../docs/benchmark/pre-experience-132/README.md).
 
 ## Results
 
