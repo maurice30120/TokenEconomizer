@@ -330,9 +330,9 @@ mechanisms never import (`tests/test_plugin_package.py` pins that), and no other
 exists for them. `CLAUDE.md`'s pairing of a hook's `{}` with a line in `errors.log` covers an
 exception at the hook's own boundary (`plugin/hook.py`), which this code never reaches; so a
 mention dropped here is visible only as the card that did not arrive. Closing that gap means a
-logging seam the mechanisms may use, and none exists yet. The symbol veto is the one drop that does
-leave a line, and it is not this seam's doing: the caller takes the records `named_files` hands it
-and writes them to `events.jsonl` itself, which is why `mentions.py` writes nothing still.
+logging seam the mechanisms may use, and none exists yet. The mention veto is the one drop that
+does leave a line, and it is not this seam's doing: the caller takes the records `named_files`
+hands it and writes them to `events.jsonl` itself, which is why `mentions.py` writes nothing still.
 
 What a mention makes eligible follows what it names, and an entry whose target is test code
 names nothing (#220), so no call at all makes it eligible.
@@ -416,14 +416,19 @@ The mention veto is logged too, and it is the one trace written without a delive
 name a qualified symbol that more than one file the stock knows declares, and name none of those
 files; that mention is given nothing, and leaves one line per vetoed mention in the same
 `events.jsonl` as `kind: "code_memory_veto"` with `name` (the qualified name), `candidates` (the
-files the stock knows that declare it) and `reason` (`"ambiguous-symbol"`), plus the usual `at`,
-`session_id` and `shadow`. It is written where the mention is detected, not at delivery: it
-changes no card, adds nothing to the context and costs no model call. One occurrence is one line,
-however many times the event's mentions are searched; a mention with a single candidate, or one
-the call resolved by naming a file, records nothing. The stock is all it is compared against, so
-these lines count the ambiguities detected, not the ones that exist: a file that declares the
-same name with no entry in the stock is invisible here and is not reported as detected. A trace
-the log cannot take costs no card, and lands in `errors.log` instead.
+files the stock knows that declare it) and `reason` (`"symbol-ambiguous"`), plus the usual `at`,
+`session_id` and `shadow`. It is written where the event's mentions are settled, not where they
+are first detected: `CodeMemoryController.on_tool`, which one hook runs per event -- the one that
+holds the session's lock, or the one applying what another hook queued -- so a call detected once
+by the hook that queued it and once by the hook that applied it leaves one line and not two. An
+event no such connector settles writes none: a subagent's call and a failed call stop before it,
+and deliver no card the veto could have refused. The line changes no card, adds nothing to the
+context and costs no model call. One occurrence is one line, however many times the event's
+mentions are searched; a mention with a single candidate, or one the call resolved by naming a
+file, records nothing. The stock is all it is compared against, so these lines count the
+ambiguities detected, not the ones that exist: a file that declares the same name with no entry in
+the stock is invisible here and is not reported as detected. A trace the log cannot take costs no
+card, and lands in `errors.log` instead.
 
 `te status` reports Code Memory next to micro-skills, with the same shape:
 `N Code Memory entry(s) injected after a tool call (M sessions learned from)`, plus `, +K from

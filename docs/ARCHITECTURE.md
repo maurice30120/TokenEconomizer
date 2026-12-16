@@ -67,6 +67,10 @@ and lives in its own package, `tokeneconomizer/code_memory/`:
   `files_named` record share). A symbol's bare name obeys the same shape of rule as a file's: a
   qualified name two files declare designates neither, so it names nothing unless the call also
   named one of those files, and selection then asks for the `(file, symbol)` pair on one proof.
+  The name it drops that way is the mention veto, and the seam hands that drop to its caller as a
+  record -- the name, the candidate files the stock knows, `symbol-ambiguous` -- which
+  `controller.py` writes as the single `code_memory_veto` line the event leaves
+  (`code_memory/README.md`, ADR 0004).
 - `workspace.py` — what the workspace tree itself holds, asked once per name: whether two files
   carry the one a bare-name mention writes. A bounded, pruned walk; a tree it cannot see whole
   answers "ambiguous", so such a mention names nothing.

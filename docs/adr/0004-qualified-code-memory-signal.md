@@ -311,16 +311,25 @@ rule, the veto, the multisymbol case and the uncarded-homonym limit, at the seam
 
 ## Amendment (2026-12-16, issue #223 -- the veto's trace, and the scope it measures)
 
-**Decision.** The mention veto of the review amendment above now leaves a diagnostic trace. Where a
-call names a qualified symbol that more than one file the stock knows declares, and names none of
-those files, the mention seam hands its caller one record -- the qualified name, the candidate files
-the stock knows, and the reason `ambiguous-symbol` -- and `CodeMemoryController` writes it as a
-`code_memory_veto` event in the `events.jsonl` the plugin already writes, beside the `code_memory`
-line of each delivered card: `name`, `candidates`, `reason`, plus the usual `at`, `session_id` and
-`shadow`. It is written where the mention is detected, never at delivery, one line per vetoed
-occurrence per event -- a fold that makes the same call's mentions be searched again adds no second
-line -- and none for a mention with one candidate or a mention the call resolved by naming a file.
-The seam itself still writes nothing: the caller owns the log.
+**Decision.** The **Mention Veto** of the review amendment above now leaves a diagnostic trace.
+Where a call names a qualified symbol that more than one file the stock knows declares, and names
+none of those files, the mention seam hands its caller one record -- the qualified name, the
+candidate files the stock knows, and the reason `symbol-ambiguous` -- and `CodeMemoryController`
+writes it as a `code_memory_veto` event in the `events.jsonl` the plugin already writes, beside the
+`code_memory` line of each delivered card: `name`, `candidates`, `reason`, plus the usual `at`,
+`session_id` and `shadow`. It is written where the event's mentions are SETTLED and not where they
+are first detected: `on_tool`, the PostToolUse connector, which one hook runs per event -- the one
+holding the session's lock, or the one applying the event another hook queued, never both. One
+vetoed occurrence is one line: an event whose mentions are searched again, by a fold committed
+between the detection and the selection or by the second controller a queued event is replayed
+through, adds no second one; and none is written for a mention with one candidate or a mention the
+call resolved by naming a file. The seam itself still writes nothing: the caller owns the log.
+
+**What it costs.** A veto is traced where a mention is settled for delivery, so an event no
+PostToolUse connector settles writes none: a subagent's call and a failed call, both of which the
+live controller stops before the connector, leave no `code_memory_veto` line. That is the right
+trade and not a lost measurement -- those events deliver no card at all, so the veto refused
+nothing there -- but it is a scope, and it is stated here rather than left to be discovered.
 
 **Why.** The veto was the one answer Code Memory gave without saying so: a call that named a symbol
 and received nothing looked exactly like a call that named nothing, so the limit that amendment
@@ -349,4 +358,4 @@ exists. A trace the log refuses costs no card, since the mentions do not depend 
 failure is recorded in `errors.log`, as every step that fails open is, rather than swallowed.
 `tests/test_code_memory_qualified_symbols.py` pins the record at the seam and end to end, its absence
 for a resolved mention and for a single candidate, the one line a re-detection after a fold leaves,
-and the fail-open write.
+the one line a queued event leaves once another hook applies it, and the fail-open write.
