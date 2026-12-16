@@ -84,28 +84,28 @@ One representation, published under `C` -- the name this page's earlier tables u
 
 | session | host | prompt (chars / tokens) | code chars | comment chars | ref chars | out of symbol (l / c / i) | reads | entries |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| complete-reads | claude | 6093 / 1524 | 501 | 0 | 136 | 19 / 603 / 4 | 4 / 4 | 4 |
-| complete-reads | pi | 6037 / 1510 | 501 | 0 | 120 | 19 / 603 / 4 | 4 / 4 | 4 |
-| complete-reads | copilot | 6107 / 1527 | 501 | 0 | 140 | 19 / 603 / 4 | 4 / 4 | 4 |
-| complete-reads | vibe | 6065 / 1517 | 501 | 0 | 128 | 19 / 603 / 4 | 4 / 4 | 4 |
-| windowed-read | pi | 4863 / 1216 | 134 | 0 | 30 | 0 / 0 / 0 | 1 / 1 | 1 |
-| windowed-read | vibe | 4873 / 1219 | 134 | 0 | 32 | 0 / 0 / 0 | 1 / 1 | 1 |
-| printed-whole | claude | 4439 / 1110 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-whole | pi | 4431 / 1108 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-whole | copilot | 4441 / 1111 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-whole | vibe | 4845 / 1212 | 103 | 0 | 31 | 0 / 0 / 0 | 1 / 1 | 1 |
-| printed-pieces | vibe | 4829 / 1208 | 103 | 0 | 32 | 0 / 0 / 0 | 1 / 1 | 1 |
-| printed-gap | vibe | 4406 / 1102 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-truncated | vibe | 4425 / 1107 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-unparsed | vibe | 4415 / 1104 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-language | vibe | 4401 / 1101 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-outside | vibe | 4413 / 1104 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-ambiguous | vibe | 4427 / 1107 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| written-only | vibe | 4390 / 1098 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| written-echo-synthetic | vibe | 4439 / 1110 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| written-echo-textonly-synthetic | vibe | 4874 / 1219 | 40 | 0 | 54 | 0 / 0 / 0 | 1 / 1 | 1 |
-| broken-read | claude | 4662 / 1166 | 0 | 0 | 31 | 2 / 81 / 0 | 1 / 1 | 1 |
-| second-file | claude | 4902 / 1226 | 188 | 0 | 32 | 1 / 27 / 1 | 1 / 1 | 1 |
+| complete-reads | claude | 6975 / 1744 | 501 | 0 | 136 | 19 / 603 / 4 | 4 / 4 | 4 |
+| complete-reads | pi | 6919 / 1730 | 501 | 0 | 120 | 19 / 603 / 4 | 4 / 4 | 4 |
+| complete-reads | copilot | 6989 / 1748 | 501 | 0 | 140 | 19 / 603 / 4 | 4 / 4 | 4 |
+| complete-reads | vibe | 6947 / 1737 | 501 | 0 | 128 | 19 / 603 / 4 | 4 / 4 | 4 |
+| windowed-read | pi | 5745 / 1437 | 134 | 0 | 30 | 0 / 0 / 0 | 1 / 1 | 1 |
+| windowed-read | vibe | 5755 / 1439 | 134 | 0 | 32 | 0 / 0 / 0 | 1 / 1 | 1 |
+| printed-whole | claude | 5321 / 1331 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-whole | pi | 5313 / 1329 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-whole | copilot | 5323 / 1331 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-whole | vibe | 5727 / 1432 | 103 | 0 | 31 | 0 / 0 / 0 | 1 / 1 | 1 |
+| printed-pieces | vibe | 5711 / 1428 | 103 | 0 | 32 | 0 / 0 / 0 | 1 / 1 | 1 |
+| printed-gap | vibe | 5288 / 1322 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-truncated | vibe | 5307 / 1327 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-unparsed | vibe | 5297 / 1325 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-language | vibe | 5283 / 1321 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-outside | vibe | 5295 / 1324 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-ambiguous | vibe | 5309 / 1328 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| written-only | vibe | 5272 / 1318 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| written-echo-synthetic | vibe | 5321 / 1331 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| written-echo-textonly-synthetic | vibe | 5756 / 1439 | 40 | 0 | 54 | 0 / 0 / 0 | 1 / 1 | 1 |
+| broken-read | claude | 5544 / 1386 | 0 | 0 | 31 | 2 / 81 / 0 | 1 / 1 | 1 |
+| second-file | claude | 5784 / 1446 | 188 | 0 | 32 | 1 / 27 / 1 | 1 / 1 | 1 |
 
 `out of symbol` is the code the session read that stands outside every declaration: imports, module-level initialisation, route and configuration tables. The file view this pipeline replaced carried all of it; a claim about any of it can no longer be cited from the entry, only from a declaration the file holds. `reads` is the session's reads over the refs the catalogue shows -- a session that read nothing shows `—`, never a zero.
 
@@ -201,7 +201,7 @@ The attested corpus: `docs/benchmark/vibe-20261206/manifest.json` declares 4 cel
 ```
 This session, as Code Memory sends it -- <session>/transcript.jsonl (host claude, root <repo>):
 One representation: a declaration is the unit of evidence, and the recovery lane always runs. No model call, and no state read or written.
-  C  prompt=6093c/1524t code=501c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=19l/603c/4i
+  C  prompt=6975c/1744t code=501c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=19l/603c/4i
 
 What the catalogue no longer shows, per file (the context outside every declaration):
   service.py: 3 line(s), 83 character(s), 2 import(s)

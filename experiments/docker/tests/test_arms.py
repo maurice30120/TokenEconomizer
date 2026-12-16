@@ -26,6 +26,7 @@ import subprocess
 import pytest
 
 from te_bench.mechanism_arms import FOUR_ARMS, LEARNING_ARMS, PROPOSE_EVERY
+from tokeneconomizer.code_memory.stage import CODE_MEMORY_HEADER
 
 pytestmark = pytest.mark.docker_native
 
@@ -39,7 +40,7 @@ DEFAULT_RUN_ROOT = os.path.join(EXPERIMENTS, ".native-runs")
 FACT_PROPOSER_MARK = "DURABLE, REPO-SPECIFIC operating manual"
 CODE_MEMORY_PROPOSER_MARK = "Mine repository-specific Code Memory"
 BLOCK_HEAD = "# repo operating manual"
-CODE_MEMORY_HEAD = "# Code Memory from earlier sessions"
+CODE_MEMORY_HEAD = CODE_MEMORY_HEADER
 
 
 def _run_root():

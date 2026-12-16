@@ -39,16 +39,23 @@ répétition ou un réessai compté au plus une fois. Importée, jamais réécri
 
 Trois règles rendent la mesure honnête sur ce que les traces attestent :
 
-- **Un item par lecture**, jamais un par symbole : plusieurs déclarations renvoyées par un même
-  résultat partagent une position, donc la distance entre elles vaut 0 et aucun chiffre ici ne les
-  ordonne. L'ordre à l'intérieur d'un résultat n'est pas démontré, il n'est donc pas inventé.
+- **Un item par événement de lecture**, jamais un par unité consolidée ni un par symbole : plusieurs
+  déclarations renvoyées par un même résultat partagent une position, donc la distance entre elles
+  vaut 0 et aucun chiffre ici ne les ordonne. L'ordre à l'intérieur d'un résultat n'est pas démontré,
+  il n'est donc pas inventé. La position vient des **refs** de la fenêtre (série d'appels, puis rang
+  de la lecture dans cette série), que la consolidation conserve : le texte est dédupliqué, la
+  chronologie ne l'est pas. Sur `A B C A D`, la seconde lecture de `A` est un événement à part, donc
+  `A` et `D` sont à un événement l'un de l'autre et s'apparient à 1/2, alors que l'ordre consolidé
+  les sépare de trois unités.
 - **Une session, un ordre de lecture** : une lecture qui ferme une session ne s'apparie jamais avec
   celle qui ouvre la suivante.
 - **Des paires seulement** : deux paires proches ne font pas un groupe de trois. Aucune fermeture
   transitive, aucune relation fonctionnelle déduite, aucune preuve : admission et citations
   symboliques restent celles du produit. Deux lectures d'une **même version** d'un même chemin sont
-  écartées — une répétition compte une fois par événement, c'est un fichier exploré une fois. Une
-  relecture à **nouvelle empreinte** est une autre identité, donc elle s'apparie.
+  écartées — une répétition compte une fois par événement, c'est un fichier exploré une fois, et deux
+  événements d'une même unité ne s'apparient jamais entre eux. Une relecture à **nouvelle empreinte**
+  est une autre identité, donc elle s'apparie. Pour une paire d'unités, c'est la **distance minimale**
+  observée entre leurs événements qui est retenue, et la paire ne contribue qu'une fois.
 
 ## Les cinq cycles déclarés, et les trois ordres comparés
 
@@ -62,12 +69,12 @@ C n'est pas réécrit ici : c'est `_by_groups`, un commentaire définit un group
 
 | cycle | cas | paires | A (témoin) obs / sym. / extraits | C obs / sym. / extraits | J obs / sym. / extraits | prompt A → C → J |
 | --- | --- | ---: | --- | --- | --- | --- |
-| `close-cluster` | A/B/C lues à la suite, D lue loin, commentaire sur A | 3 | 2 / 1 / 15 926 | 2 / 1 / 15 926 | 3 / **3** / 77 | 5 441 → 5 441 → 5 712 |
-| `grouped-result` | un résultat expose trois déclarations, déplacées ensemble | 1 | 1 / 0 / 15 900 | 1 / 0 / 15 900 | 2 / **4** / 100 | 5 030 → 5 030 → 5 386 |
-| `no-signal` | deux lectures déclarantes séparées de trois événements | 0 | 4 / 2 / 253 | 4 / 2 / 253 | 4 / 2 / 253 | 5 706 → 5 706 → 5 706 |
-| `fits-the-cap` | une session qui tient dans le plafond | 5 | 6 / 4 / 301 | 6 / 4 / 301 | 6 / 4 / 301 | 6 159 → 6 159 → 6 159 |
-| `comment-group` | un commentaire joint deux lectures d'une même série d'appels | 3 | 2 / 1 / 15 966 | 2 / 2 / 52 | 3 / **3** / 77 | 5 272 → 5 511 → 5 745 |
-| **total** | 5 cycles, 27 observations consolidées | **12** | 15 / 8 / 48 346 | 15 / 9 / 32 432 | 18 / **16** / 808 | 27 608 → 27 847 → 28 708 |
+| `close-cluster` | A/B/C lues à la suite, D lue loin, commentaire sur A | 3 | 2 / 1 / 15 926 | 2 / 1 / 15 926 | 3 / **3** / 77 | 5 875 → 5 875 → 6 146 |
+| `grouped-result` | un résultat expose trois déclarations, déplacées ensemble | 1 | 1 / 0 / 15 900 | 1 / 0 / 15 900 | 2 / **4** / 100 | 5 464 → 5 464 → 5 820 |
+| `no-signal` | deux lectures déclarantes séparées de trois événements | 0 | 4 / 2 / 253 | 4 / 2 / 253 | 4 / 2 / 253 | 6 140 → 6 140 → 6 140 |
+| `fits-the-cap` | une session qui tient dans le plafond | 5 | 6 / 4 / 301 | 6 / 4 / 301 | 6 / 4 / 301 | 6 593 → 6 593 → 6 593 |
+| `comment-group` | un commentaire joint deux lectures d'une même série d'appels | 3 | 2 / 1 / 15 966 | 2 / 2 / 52 | 3 / **3** / 77 | 5 706 → 5 945 → 6 179 |
+| **total** | 5 cycles, 27 observations consolidées | **12** | 15 / 8 / 48 346 | 15 / 9 / 32 432 | 18 / **16** / 808 | 29 778 → 30 017 → 30 878 |
 
 Gagné par J sur A : 6 observations, 6 refs, 8 symboles, 202 caractères d'extraits — dont `c.py`,
 que le commentaire de `comment-group` nommait aussi. Perdu : 3 observations, 3 refs, **0
@@ -108,9 +115,9 @@ remplissage, `d.py` (`delta`), deux lectures de remplissage.
 
 | | lectures retenues | symboles citables | prompt |
 | --- | --- | ---: | ---: |
-| **A — chronologie** | `bulk.py`, `a.py` (la suivante ne tient plus) | 1 | 5 441 car. |
-| **C — groupes de commentaires** | identique à A : un commentaire sur une seule lecture ne fait pas de groupe | 1 | 5 441 car. |
-| **J — proximité** | `b.py`, `a.py`, `c.py` (le groupe), `bulk.py` ne tient plus | 3 | 5 712 car. |
+| **A — chronologie** | `bulk.py`, `a.py` (la suivante ne tient plus) | 1 | 5 875 car. |
+| **C — groupes de commentaires** | identique à A : un commentaire sur une seule lecture ne fait pas de groupe | 1 | 5 875 car. |
+| **J — proximité** | `b.py`, `a.py`, `c.py` (le groupe), `bulk.py` ne tient plus | 3 | 6 146 car. |
 
 `d.py` reste dehors dans les trois cas : à trois événements de `c.py`, elle n'a aucune paire, donc
 aucun poids. Le commentaire écrit après la lecture de `a.py` suit cette lecture dans le rendu et
@@ -124,15 +131,15 @@ puis `b.py` (`beta`), à un événement de `c.py`.
 
 | | lectures retenues | symboles citables | prompt |
 | --- | --- | ---: | ---: |
-| **A — chronologie** | `slab.py`, `a.py` (la suivante ne tient plus) | 1 | 5 272 car. |
-| **C — groupes de commentaires** | `a.py`, `c.py` (le groupe que le commentaire nomme, `slab.py` ne tient plus) | 2 | 5 511 car. |
-| **J — proximité** | `c.py`, `a.py`, `b.py` (le voisinage, `slab.py` ne tient plus) | 3 | 5 745 car. |
+| **A — chronologie** | `slab.py`, `a.py` (la suivante ne tient plus) | 1 | 5 706 car. |
+| **C — groupes de commentaires** | `a.py`, `c.py` (le groupe que le commentaire nomme, `slab.py` ne tient plus) | 2 | 5 945 car. |
+| **J — proximité** | `c.py`, `a.py`, `b.py` (le voisinage, `slab.py` ne tient plus) | 3 | 6 179 car. |
 
 ## Ce que ces chiffres disent — et ce qu'ils ne disent pas
 
 Ils disent qu'à budget, fenêtre et plafond identiques, sur ces cinq sessions **déclarées**, un ordre
 par proximité retient davantage de déclarations citables que le préfixe chronologique, au prix d'un
-prompt **plus long** de 1 100 caractères (27 608 → 28 708) et de trois observations retenues en plus,
+prompt **plus long** de 1 100 caractères (29 778 → 30 878) et de trois observations retenues en plus,
 mais d'aucun symbole perdu. Le groupe de commentaires, lui, coûte 239 caractères de prompt pour une
 observation et un symbole de plus, sur le seul cycle où il existe. Le volume d'extraits présenté
 s'effondre (48 346 → 808 caractères) simplement parce que les lectures écartées sont des fichiers de

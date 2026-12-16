@@ -83,7 +83,7 @@ ABSENT_CAPTURE = "capture-missing"
 # own text makes no claims of effect; the package offers only the `header` seam that a caller
 # NAMES, so this variant is dead outside the frozen-stock A/B and goes away with one commit.
 TRUST_HEADER = (
-    "# Code Memory from earlier sessions\n"
+    CODE_MEMORY_HEADER + "\n"
     "The source contracts backing this Code Memory were revalidated against this checkout "
     "before delivery. Use relevant Code Memory to avoid repeating exploration of the covered "
     "mechanism. Read code for details it omits, contradictions, or after relevant changes."

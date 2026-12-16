@@ -257,30 +257,41 @@ def test_no_frozen_word_of_the_experiment_is_in_the_package():
 
 # ---- the A/B's report: what was offered against what was cited --------------------------------
 
+def _report(stage, sources):
+    """The report over the stage's own digest and checkout: the shape a run records."""
+    return creation.symbol_report(stage.digest, {"sources": sources}, root=str(stage.workspace))
+
+
 def test_the_report_separates_an_unoffered_symbol_from_an_offered_one_nobody_cited(tmp_path):
     """#132: "distinguer un symbole absent du digest d'un symbole disponible mais non cité" -- the
     two ways a proposal can miss are counted apart."""
     stage = _stage(tmp_path, {"src/db.py": CODE})
-    report = creation.symbol_report(stage.digest.view(), {"sources": [
-        {"ref": "s0/0.0", "symbol": "DatabaseClient.runshell_db"},
-        {"ref": "s0/0.0", "symbol": "DatabaseClient.nowhere"}]})
-    assert report["offered"] == {"DatabaseClient": ["s0/0.0"],
-                                 "DatabaseClient.runshell": ["s0/0.0"],
-                                 "DatabaseClient.runshell_db": ["s0/0.0"]}
+    report = _report(stage, [{"ref": "s0/0.0", "symbol": "DatabaseClient.runshell_db"},
+                             {"ref": "s0/0.0", "symbol": "DatabaseClient.nowhere"}])
+    assert report["offered"] == {"s0/0.0": ["DatabaseClient", "DatabaseClient.runshell",
+                                            "DatabaseClient.runshell_db"]}
     assert report["cited"] == {"s0/0.0": ["DatabaseClient.nowhere",
                                           "DatabaseClient.runshell_db"]}
-    assert report["not_cited"] == ["DatabaseClient", "DatabaseClient.runshell"]
-    assert report["unattested"] == ["DatabaseClient.nowhere"]
+    # One citation designates a declaration that ref proves, the other designates nothing at all.
+    assert [(line["symbol"], line["verdict"]) for line in report["verdicts"]] == [
+        ("DatabaseClient.runshell_db", "cited"), ("DatabaseClient.nowhere", "absent")]
+    assert report["not_cited"] == [{"ref": "s0/0.0", "symbol": "DatabaseClient"},
+                                   {"ref": "s0/0.0", "symbol": "DatabaseClient.runshell"}]
+    assert report["unattested"] == [{"ref": "s0/0.0", "symbol": "DatabaseClient.nowhere",
+                                     "verdict": "absent", "resolved": None}]
 
 
 def test_a_short_name_answers_to_the_one_declaration_it_designates(tmp_path):
     """The product resolves a short name when one declaration answers to it, so the report must
     not count that citation as unoffered -- and it must count the sibling beside it as uncited."""
     stage = _stage(tmp_path, {"src/db.py": CODE})
-    report = creation.symbol_report(stage.digest.view(),
-                                    {"sources": [{"ref": "s0/0.0", "symbol": "runshell"}]})
+    report = _report(stage, [{"ref": "s0/0.0", "symbol": "runshell"}])
     assert report["unattested"] == []
-    assert report["not_cited"] == ["DatabaseClient", "DatabaseClient.runshell_db"]
+    assert report["verdicts"] == [{"ref": "s0/0.0", "symbol": "runshell",
+                                   "verdict": "cited-short",
+                                   "resolved": "DatabaseClient.runshell"}]
+    assert report["not_cited"] == [{"ref": "s0/0.0", "symbol": "DatabaseClient"},
+                                   {"ref": "s0/0.0", "symbol": "DatabaseClient.runshell_db"}]
 
 
 def test_an_ambiguous_short_name_is_unattested_and_cites_nothing(tmp_path):
@@ -288,10 +299,104 @@ def test_an_ambiguous_short_name_is_unattested_and_cites_nothing(tmp_path):
     (#204's `runshell` shape): the report keeps the returned name apart from the four it offered,
     and counts all four as uncited."""
     stage = _stage(tmp_path, {"src/shells.py": HOMONYM})
-    report = creation.symbol_report(stage.digest.view(),
-                                    {"sources": [{"ref": "s0/0.0", "symbol": "runshell"}]})
-    assert sorted(report["offered"]) == ["DatabaseClient", "DatabaseClient.runshell", "Shell",
-                                         "Shell.runshell"]
-    assert report["unattested"] == ["runshell"]
-    assert report["not_cited"] == ["DatabaseClient", "DatabaseClient.runshell", "Shell",
-                                   "Shell.runshell"]
+    report = _report(stage, [{"ref": "s0/0.0", "symbol": "runshell"}])
+    assert report["offered"] == {"s0/0.0": ["DatabaseClient", "DatabaseClient.runshell", "Shell",
+                                           "Shell.runshell"]}
+    # Ambiguity is its own verdict, and it is not the same miss as a name the digest never showed.
+    assert report["verdicts"] == [{"ref": "s0/0.0", "symbol": "runshell",
+                                   "verdict": "ambiguous", "resolved": None}]
+    assert report["unattested"] == []
+    assert report["not_cited"] == [{"ref": "s0/0.0", "symbol": "DatabaseClient"},
+                                   {"ref": "s0/0.0", "symbol": "DatabaseClient.runshell"},
+                                   {"ref": "s0/0.0", "symbol": "Shell"},
+                                   {"ref": "s0/0.0", "symbol": "Shell.runshell"}]
+
+
+def test_a_symbol_presented_on_another_ref_is_not_cited_on_the_one_named(tmp_path):
+    """The ref decides, not the name: `Store.read` is real, and a citation on the ref that proves
+    `Store.write` must not be credited with it. A name-keyed table would have counted it -- which is
+    the account #132's report exists to get right."""
+    stage = _stage(tmp_path, {"a.py": "class Store:\n    def read(self):\n        return 1\n",
+                              "b.py": "class Store:\n    def write(self):\n        return 2\n"})
+    refs = {entry["path"]: entry["refs"][0] for entry in stage.digest.view()["excerpts"]}
+    assert refs == {"a.py": "s0/0.0", "b.py": "s0/0.1"}
+    wrong_ref = _report(stage, [{"ref": refs["b.py"], "symbol": "Store.read"}])
+    assert wrong_ref["verdicts"] == [{"ref": "s0/0.1", "symbol": "Store.read",
+                                      "verdict": "presented-elsewhere", "resolved": None}]
+    # It is offered, and the citation did not answer for it: the pair stays uncited.
+    assert wrong_ref["not_cited"] == [{"ref": "s0/0.0", "symbol": "Store"},
+                                      {"ref": "s0/0.0", "symbol": "Store.read"},
+                                      {"ref": "s0/0.1", "symbol": "Store"},
+                                      {"ref": "s0/0.1", "symbol": "Store.write"}]
+    assert wrong_ref["unattested"] == []
+    # And on its own ref it is a citation like any other.
+    right_ref = _report(stage, [{"ref": refs["a.py"], "symbol": "Store.read"}])
+    assert right_ref["verdicts"][0]["verdict"] == "cited"
+
+
+def test_a_ref_the_digest_never_showed_is_unknown_and_answers_nothing(tmp_path):
+    stage = _stage(tmp_path, {"src/db.py": CODE})
+    report = _report(stage, [{"ref": "s9/9.9", "symbol": "DatabaseClient.runshell"}])
+    assert report["verdicts"] == [{"ref": "s9/9.9", "symbol": "DatabaseClient.runshell",
+                                   "verdict": "unknown-ref", "resolved": None}]
+    assert len(report["not_cited"]) == 3        # nothing it offered was cited
+    # A source naming no declaration is its own answer, never a silent pass.
+    assert _report(stage, [{"ref": "s0/0.0"}])["verdicts"] == [
+        {"ref": "s0/0.0", "symbol": None, "verdict": "no-symbol", "resolved": None}]
+
+
+def test_two_files_declaring_one_qualified_name_stay_two_lines(tmp_path):
+    """Two declarations of one qualified name in two observed files are two identities, on two
+    versions: the citation of one never answers for the other, and the naming is not merged."""
+    stage = _stage(tmp_path, {"a.py": "class Store:\n    def read(self):\n        return 1\n",
+                              "b.py": "class Store:\n    def read(self):\n        return 2\n"})
+    report = _report(stage, [{"ref": "s0/0.0", "symbol": "Store.read"}])
+    assert report["offered"] == {"s0/0.0": ["Store", "Store.read"],
+                                 "s0/0.1": ["Store", "Store.read"]}
+    assert report["verdicts"] == [{"ref": "s0/0.0", "symbol": "Store.read",
+                                   "verdict": "cited", "resolved": "Store.read"}]
+    assert report["not_cited"] == [{"ref": "s0/0.0", "symbol": "Store"},
+                                   {"ref": "s0/0.1", "symbol": "Store"},
+                                   {"ref": "s0/0.1", "symbol": "Store.read"}]
+
+
+# The fragments a partial walk renders: two disjoint regions of one file, each with its own ref and
+# its own declarations. Here as a rendered view, because a view is all this half needs.
+FRAGMENTED = {"excerpts": [{
+    "path": "a.py", "version": "v1", "refs": ["s0/0.1", "s0/0.2"],
+    "counts": {"reads": 2, "sessions": 1},
+    "fragments": [
+        {"refs": ["s0/0.1"], "observed_lines": "1-4 of 40", "symbols": ["A.one"], "text": "x"},
+        {"refs": ["s0/0.2"], "observed_lines": "30-40 of 40", "symbols": ["A.two"], "text": "y"},
+    ]}]}
+
+
+def test_a_view_alone_spreads_no_fragment_s_symbols_over_its_siblings_refs():
+    """The fragments carry their own refs and their own declarations. Crediting the entry's names to
+    every ref it holds is exactly the association the view cannot show, so a fragment keeps its own
+    -- and a citation of one fragment's declaration on another's ref is UNDECIDED, never `cited`."""
+    report = creation.symbol_report(FRAGMENTED, {"sources": [
+        {"ref": "s0/0.2", "symbol": "A.one"}, {"ref": "s0/0.1", "symbol": "A.one"}]})
+    assert report["offered"] == {"s0/0.1": ["A.one"], "s0/0.2": ["A.two"]}
+    assert [(line["ref"], line["verdict"]) for line in report["verdicts"]] == [
+        ("s0/0.2", "undecided"), ("s0/0.1", "undecided")]
+    # Undecided is not cited and not unattested: the report states what it cannot tell.
+    assert len(report["not_cited"]) == 2
+    assert report["unattested"] == []
+
+
+def test_a_view_that_carries_several_refs_for_one_region_states_the_uncertainty():
+    """An entry aggregating a complete read with partial ones shows the whole file's declarations
+    beside every ref it holds: the names and the refs are there, the association is not, and it is
+    reported as undecided rather than credited to the ref the proposal happened to name."""
+    mixed = {"excerpts": [{"path": "a.py", "version": "v1", "refs": ["s0/0.0", "s0/0.1"],
+                           "symbols": ["A.one", "A.two"], "text": "z"}]}
+    report = creation.symbol_report(mixed, {"sources": [
+        {"ref": "s0/0.1", "symbol": "A.two"}]})
+    assert report["offered"] == {}
+    assert report["undecided"] == [{"ref": "s0/0.0", "symbol": "A.one"},
+                                   {"ref": "s0/0.0", "symbol": "A.two"},
+                                   {"ref": "s0/0.1", "symbol": "A.one"},
+                                   {"ref": "s0/0.1", "symbol": "A.two"}]
+    assert report["verdicts"] == [{"ref": "s0/0.1", "symbol": "A.two",
+                                   "verdict": "out-of-digest", "resolved": None}]

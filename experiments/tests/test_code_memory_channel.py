@@ -24,11 +24,12 @@ import time
 
 import pytest
 
+from tokeneconomizer.code_memory.stage import CODE_MEMORY_HEADER
 from te_bench.code_memory_channel import CodeMemoryChannel, default_path
 from te_harness import webbench as wb
 from te_harness.guards import code_memory_hook
 
-BLOCK = "# Code Memory from earlier sessions\n- concat() joins the arrays it is given\n"
+BLOCK = CODE_MEMORY_HEADER + "\n- concat() joins the arrays it is given\n"
 
 
 def _channel(block=BLOCK, seen=None, agent="claude", path=None):

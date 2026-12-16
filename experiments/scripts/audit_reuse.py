@@ -7,6 +7,7 @@ from pathlib import Path
 
 from tokeneconomizer.code_memory.digest import Digest
 from tokeneconomizer.code_memory.distiller import digest_sections, proposal_instructions
+from tokeneconomizer.code_memory.stage import CODE_MEMORY_HEADER
 
 
 def ratio(n, d):
@@ -51,7 +52,7 @@ def pair(fact, calls, native, responses, symbols):
                                 ("leaf", name.split(".")[-1]), ("basename", Path(path).name)):
                 if token.casefold() in args.casefold():
                     hits.setdefault(kind, []).append(key)
-    marker = "# Code Memory from earlier sessions"
+    marker = CODE_MEMORY_HEADER
     delivered = [key for key, body in native.items()
                  if key in calls and spec["injection"] in body.partition(marker)[2]]
     stale = any(any(s[:2] == p[:2] and s != p for s in symbols)

@@ -13,6 +13,8 @@ import re
 
 import pytest
 
+from tokeneconomizer.code_memory.stage import CODE_MEMORY_HEADER
+
 pytestmark = pytest.mark.docker_native
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -25,7 +27,7 @@ PROMPT = "Read pkg/alpha.py and tell me what it holds"
 # The plugin's own words for each kind of request (`code_memory/distiller.py`,
 # `microskills/distiller.py`), and the header the delivery block opens with.
 PROPOSER_MARK = "Mine repository-specific Code Memory"
-BLOCK_HEAD = "# Code Memory from earlier sessions"
+BLOCK_HEAD = CODE_MEMORY_HEADER
 # Part of the claim the scripted proposer makes, and nothing else in the run says it.
 CLAIM_MARK = "ALPHA_LINE as the module constant"
 

@@ -106,7 +106,7 @@ def test_the_variant_header_is_the_text_the_parent_spec_validated():
     owns the pin. Punctuation included, and no claim of a semantic check or of
     exhaustiveness -- it says what delivery does."""
     assert TRUST_HEADER == (
-        "# Code Memory from earlier sessions\n"
+        CODE_MEMORY_HEADER + "\n"
         "The source contracts backing this Code Memory were revalidated against this checkout "
         "before delivery. Use relevant Code Memory to avoid repeating exploration of the "
         "covered mechanism. Read code for details it omits, contradictions, or after "

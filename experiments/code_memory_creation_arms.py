@@ -124,58 +124,152 @@ def _composed(code_memory, extra):
     return rules + digest_sections(code_memory.digest.view())
 
 
-def symbol_report(view, proposal):
-    """What the digest offered against what the proposal cited: the two ways a candidate can miss,
-    counted apart, as #132 requires.
+def symbol_report(digest, proposal, root=""):
+    """What each digest ref offered a citation, against what the proposal actually cited: the ways
+    a candidate can miss, counted apart, as #132 requires.
 
-    `offered` maps each qualified name the digest presents to the refs it is citable under, and
-    `cited` maps each ref the proposal returned to the symbols it named on it. A returned name
-    answers to an offered one when it IS that qualified name, or when it is a short name exactly
-    one offered name ends with -- the product's own rule for a short citation, applied here to a
-    name and not to a proof, so this reports a citation and never admits one. `not_cited` is an
-    offered name no returned name answers to ("available but the proposer did not cite it"), and
-    `unattested` is a returned name no offered name answers to ("this digest never showed it").
+    `digest` is the product's `Digest` the proposer read -- or, for a caller that kept only what it
+    rendered, that view (`view()`); a view alone cannot say what a ref proves, so its verdicts are
+    `undecided` rather than guessed. Everything else is the product's own: a citation is resolved
+    by `Digest.evidence`, the very call admission makes, and a pair is offered when `evidence`
+    resolves it. Nothing here admits, ranks or proofs anything twice.
+
+    The report is REF-SCOPED on purpose. A qualified name is not a declaration: `a.py` and `b.py`
+    may both declare `Store.read`, on two versions, and a name-keyed table would merge them -- and
+    then credit `{ref: a, symbol: Store.read}` with a citation the `b.py` ref never made. So
+    `offered` is `{ref: [names]}`, `cited` is what the raw proposal returned per ref, and
+    `verdicts` carries one line per citation:
+
+      * `cited` / `cited-short` -- it designates a declaration that ref proves, under its
+        qualified name, or through the product's short-name rule applied inside that ref;
+      * `presented-elsewhere` -- the digest showed it, but on another ref: the wrong ref, the
+        ticket's first trap;
+      * `absent` -- no ref shows it at all;
+      * `ambiguous` -- several declarations of that ref answer to the short name;
+      * `unresolvable` -- the ref's file yields no readable declaration;
+      * `unknown-ref` / `out-of-digest` -- the ref is not one the catalogue showed, or not one a
+        proposal may cite;
+      * `no-symbol` -- the source names no declaration (`symbol-needed`);
+      * `undecided` -- only a view was given, so the ref's declarations are not available.
+
+    `not_cited` is every `(ref, name)` the digest offered that no citation answered -- what #132
+    reads as "available and not cited", with no implied obligation: a symbol the digest did not need
+    to cover is not an omission. `unattested` is the citations designating nothing the digest ever
+    showed. Two homonym declarations stay two lines, and one of them being cited never answers for
+    the other.
     """
-    offered = {}
-    for entry in view.get("excerpts") or ():
-        for symbol in entry.get("symbols") or ():
-            refs = offered.setdefault(symbol, [])
-            refs.extend(ref for ref in entry.get("refs") or () if ref not in refs)
+    view, digest = (digest.view(), digest) if hasattr(digest, "evidence") else (digest, None)
+    offered, undecided = _offered(digest, view, root)
     cited = {}
+    verdicts = []
     for source in (proposal or {}).get("sources") or ():
         if not isinstance(source, dict):
             continue
-        names = cited.setdefault(source.get("ref"), [])
-        if isinstance(source.get("symbol"), str) and source["symbol"]:
-            names.append(source["symbol"])
-    returned = {name for names in cited.values() for name in names}
-    answered = {name for name in offered if _answers(name, returned, offered)}
-    return {"offered": offered,
-            "cited": {ref: sorted(names) for ref, names in cited.items()},
-            "not_cited": sorted(name for name in offered if name not in answered),
-            "unattested": sorted(name for name in returned
-                                 if not _is_offered(name, offered))}
+        ref = source.get("ref")
+        symbol = source.get("symbol") if isinstance(source.get("symbol"), str) else None
+        names = cited.setdefault(ref, [])
+        if symbol:
+            names.append(symbol)
+        verdict, resolved = _verdict(digest, view, offered, ref, symbol, root)
+        verdicts.append({"ref": ref, "symbol": symbol, "verdict": verdict,
+                         "resolved": resolved})
+    cited = {ref: sorted(names) for ref, names in cited.items()}
+    answered = {(line["ref"], line["resolved"]) for line in verdicts
+                if line["verdict"] in ("cited", "cited-short")}
+    return {"offered": {ref: sorted(names) for ref, names in offered.items()},
+            "cited": cited,
+            "verdicts": verdicts,
+            "counts": {verdict: sum(1 for line in verdicts if line["verdict"] == verdict)
+                       for verdict in dict.fromkeys(line["verdict"] for line in verdicts)},
+            "undecided": undecided,
+            "not_cited": sorted([{"ref": ref, "symbol": name}
+                                 for ref, names in offered.items() for name in names
+                                 if (ref, name) not in answered],
+                                key=lambda pair: (pair["ref"] or "", pair["symbol"])),
+            "unattested": [line for line in verdicts
+                           if line["verdict"] in ("absent", "unresolvable")]}
 
 
-def _is_offered(name, offered):
-    """Whether a returned name designates something the digest offered."""
-    if name in offered:
-        return True
-    siblings = _short_matches(name, offered)
-    return "." not in name and len(siblings) == 1
+def _offered(digest, view, root):
+    """`({ref: [name]}, undecided)`: what each ref can cite, per the catalogue, and only where the
+    digest agrees.
+
+    An entry that aggregates a complete read with partial ones shows the whole file's declarations
+    beside every ref it holds, and a region the walk read in pieces shows each piece's own. So a
+    name is credited to a ref only when `evidence` resolves THAT pair, and a fragment's symbols are
+    never spread over its sibling's refs. Handed a view alone, `evidence` is not available: a
+    region carrying one ref is unambiguous and is credited, and a region carrying several is
+    `undecided` -- the association a view cannot show is never invented."""
+    offered, asked, undecided = {}, {}, []
+
+    def citable(ref, name):
+        if (ref, name) not in asked:
+            proof, _session, _origin, reason = digest.evidence({"ref": ref, "symbol": name}, root)
+            asked[ref, name] = proof is not None and reason is None
+        return asked[ref, name]
+
+    def add(ref, name):
+        names = offered.setdefault(ref, [])
+        if name not in names:
+            names.append(name)
+
+    for entry in view.get("excerpts") or ():
+        regions = (entry.get("fragments") or [{"refs": entry.get("refs"),
+                                               "symbols": entry.get("symbols")}])
+        for region in regions:
+            refs = list(region.get("refs") or ())
+            for ref in refs:
+                for name in region.get("symbols") or ():
+                    if digest is None:
+                        if len(refs) == 1:
+                            add(ref, name)
+                        elif {"ref": ref, "symbol": name} not in undecided:
+                            undecided.append({"ref": ref, "symbol": name})
+                    elif citable(ref, name):
+                        add(ref, name)
+    return offered, undecided
 
 
-def _answers(name, returned, offered):
-    """Whether some returned name designates the offered name `name`."""
-    if name in returned:
-        return True
-    short = name.rsplit(".", 1)[-1]
-    return short in returned and len(_short_matches(short, offered)) == 1
+def _verdict(digest, view, offered, ref, symbol, root):
+    """`(verdict, resolved)`: what one citation of the raw proposal is, per `symbol_report`."""
+    if not symbol:
+        return "no-symbol", None
+    if ref not in offered:
+        # The ref the catalogue never showed is the first trap; a ref it showed but that proves
+        # nothing citable is the same answer for the citation.
+        return ("unknown-ref" if not _shows(view, ref) else "out-of-digest"), None
+    if digest is None:
+        return "undecided", None
+    proof, _session, _origin, reason = digest.evidence({"ref": ref, "symbol": symbol}, root)
+    if proof is not None:
+        resolved = proof.get("symbol")
+        return ("cited" if resolved == symbol else "cited-short"), resolved
+    if reason == "symbol-ambiguous":
+        return "ambiguous", None
+    if reason == "symbol-unresolvable":
+        return "unresolvable", None
+    if reason == "symbol-needed" or reason is None:
+        return "no-symbol", None
+    # The declaration is not this ref's. Whether the digest showed it elsewhere is what separates
+    # the wrong ref from a name the digest never held -- asked of the other refs, never of the one
+    # the proposal named.
+    for other, names in offered.items():
+        if other == ref:
+            continue
+        if symbol in names or ("." not in symbol
+                               and any(name.rsplit(".", 1)[-1] == symbol for name in names)):
+            return "presented-elsewhere", None
+    return "absent", None
 
 
-def _short_matches(short, offered):
-    """The offered names a short name could designate: the ones whose last dotted segment it is."""
-    return [name for name in offered if name.rsplit(".", 1)[-1] == short]
+def _shows(view, ref):
+    """Whether the catalogue showed this ref at all, whatever it proves."""
+    for entry in view.get("excerpts") or ():
+        regions = entry.get("fragments") or [entry]
+        for region in regions:
+            if ref in (region.get("refs") or ()):
+                return True
+    return False
 
 
 def main(argv=None):

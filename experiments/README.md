@@ -605,7 +605,7 @@ repository and every container of the Series is keyed by the same remote.
 | the proposer ran at the native trigger | the proposer's own prompt (`Mine repository-specific Code Memory`) in one session's `evidence/requests.jsonl`, and only that session's |
 | the proposal was grounded on a real read | the same request carries the digest: `pkg/alpha.py`, its retained ref, and the code |
 | the Code Memory was admitted natively | `state/repos/<key>/vibe/mechanisms/code_memory_state/*.json`: `state: ACTIVE`, `proof[0].sha256` equal to the file's own bytes, `provenance.sources[0].session` one of A's sessions |
-| delivery reached a model request | the **provider-written** `sessions/<label>/evidence/requests.jsonl`: the block `# Code Memory from earlier sessions` in the request after the read, and in none before it |
+| delivery reached a model request | the **provider-written** `sessions/<label>/evidence/requests.jsonl`: the block opening with the product's introduction (`code_memory.stage.CODE_MEMORY_HEADER`, adopted 15/12/2026: `You're exploring this part of the code. …`) in the request after the read, and in none before it |
 | the save preceded the removal | `folded.json`, one ledger row with usage per session, `exports/<label>/native-export.json`, and no container of the Series left on the daemon |
 | the identity was the same in both | one `<state>/repos/<key>` for the whole Series, and the ledger row's `repo` equal to `TOKENECONOMIZER_REPO`'s own label |
 

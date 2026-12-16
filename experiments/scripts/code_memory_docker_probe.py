@@ -37,13 +37,15 @@ import sys
 import tempfile
 import uuid
 
+from tokeneconomizer.code_memory.stage import CODE_MEMORY_HEADER
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 for path in (REPO, os.path.join(REPO, "experiments")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-BLOCK = "# Code Memory from earlier sessions\n- concat() joins the arrays it is given\n"
+BLOCK = CODE_MEMORY_HEADER + "\n- concat() joins the arrays it is given\n"
 
 
 def _run(cmd, timeout=300, check=True):

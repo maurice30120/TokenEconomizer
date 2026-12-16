@@ -194,6 +194,37 @@ def test_a_reread_at_a_new_fingerprint_is_another_identity_and_pairs(tmp_path):
     assert sorted(variants.proximity_pairs(same)) == [(0, 1)]
 
 
+def test_a_reread_of_one_version_keeps_the_chronology_it_happened_in(tmp_path):
+    # The ticket's own case, and the one the consolidated order used to lose: A B C A D, where the
+    # second A is the same version. Consolidation de-duplicates A's text, which is wanted, and it
+    # keeps both of A's refs, which is what lets the distance stay a count of READS. A and D are one
+    # read apart, not three units apart, so they pair at 1/(1+1).
+    _session_, units = _fold(tmp_path, "abca.jsonl", [
+        ("read", "src/a.py", _symbol("a", "alpha")),
+        ("read", "src/b.py", _symbol("b", "beta")),
+        ("read", "src/c.py", _symbol("c", "gamma")),
+        ("read", "src/a.py", _symbol("a", "alpha")),
+        ("read", "src/d.py", _symbol("d", "delta"))])
+    assert [unit["path"] for unit in units] == [
+        "src/a.py", "src/b.py", "src/c.py", "src/d.py"]
+    assert units[0]["refs"] == ["s0/0.0", "s0/0.3"]        # both reads, one unit, one text
+    pairs = variants.proximity_pairs(units)
+    assert pairs[0, 3] == pytest.approx(1 / 2)
+    # Every pair is the closest two events that made it, once: a is one event from b, b from c, the
+    # second a from c and from d, and c is two events from d.
+    assert sorted(pairs) == [(0, 1), (0, 2), (0, 3), (1, 2), (2, 3)]
+    assert pairs[0, 1] == pytest.approx(1 / 2) and pairs[2, 3] == pytest.approx(1 / 3)
+    assert len(set(pairs)) == len(pairs) == 5
+    # No false neighbour: consolidation neither duplicates the text nor adds a pair of its own, and
+    # the selection still charges A once.
+    kept = variants.retained(list(units), "J")
+    assert sorted(unit["path"] for unit in kept) == [
+        "src/a.py", "src/b.py", "src/c.py", "src/d.py"]
+    assert sum(1 for unit in kept if unit["path"] == "src/a.py") == 1
+    refs = [ref for unit in kept for ref in unit["refs"]]
+    assert len(refs) == len(set(refs))
+
+
 def _corpus(tmp_path, cycles):
     """A synthetic corpus in the shape the fold reads: one directory per cycle (a task), one
     transcript per session (an attempt). `cycles` is `[(name, [(iid, steps), ...]), ...]` -- the
@@ -437,9 +468,9 @@ def test_comment_groups_are_measured_against_proximity_on_the_same_observations(
     assert totals["recovered"] == {"comment_groups": 1, "proximity": 6, "shared": 1,
                                   "comment_groups_only": 0, "proximity_only": 5}
     # C's own cost, in the product's own render: what the group costs the prompt.
-    assert totals["control"]["prompt_chars"] == 27_608
-    assert totals["comment_groups"]["prompt_chars"] == 27_847
-    assert totals["proximity"]["prompt_chars"] == 28_708
+    assert totals["control"]["prompt_chars"] == 29_778
+    assert totals["comment_groups"]["prompt_chars"] == 30_017
+    assert totals["proximity"]["prompt_chars"] == 30_878
     assert totals["prompt_chars"] == {"comment_groups": 239, "proximity": 1_100}
     # And the comment section itself, measured on each arm's render: the cost of the comments a
     # selection carries, which is the half a comment measurement can settle without a model.
@@ -499,14 +530,14 @@ def test_the_committed_fixture_reproduces_the_page_s_before_after(tmp_path):
                                        "extract_chars": 202}
     assert near["totals"]["lost"] == {"observations": 3, "refs": 3, "symbols": 0,
                                      "extract_chars": 47_740}
-    # Every prompt volume here is measured on the prompt the product renders TODAY, #220's
-    # qualified-symbol instruction included: the two arms shift by the same amount, so the
-    # difference this variant is about is the difference below and nothing else.
-    assert near["totals"]["control"]["prompt_chars"] == 27_608
-    assert near["totals"]["proximity"]["prompt_chars"] == 28_708
+    # Every prompt volume here is measured on the prompt the product renders TODAY, #221's adopted
+    # delivery header and #220's qualified-symbol instruction included: the two arms shift by the
+    # same amount, so the difference this variant is about is the difference below and nothing else.
+    assert near["totals"]["control"]["prompt_chars"] == 29_778
+    assert near["totals"]["proximity"]["prompt_chars"] == 30_878
     assert [(cycle["control"]["prompt_chars"], cycle["proximity"]["prompt_chars"])
-            for cycle in near["cycles"]] == [(5_441, 5_712), (5_030, 5_386), (5_706, 5_706),
-                                             (6_159, 6_159), (5_272, 5_745)]
+            for cycle in near["cycles"]] == [(5_875, 6_146), (5_464, 5_820), (6_140, 6_140),
+                                             (6_593, 6_593), (5_706, 6_179)]
     # The proof contract, unchanged: nine refs J dropped, none of them citable, and not one
     # symbol resolved that the digest would refuse.
     assert near["guard"]["violations"] == []

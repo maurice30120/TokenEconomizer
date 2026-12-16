@@ -320,10 +320,11 @@ def header_of(result_text):
     if not result_text:
         return None
     flat = _flat(result_text)
-    for header in DELIVERY_HEADERS:
-        if _flat(header) in flat:
-            return header
-    return None
+    found = [header for header in DELIVERY_HEADERS if _flat(header) in flat]
+    # A variant block OPENS with the product's header and then departs from it (#115's arm B), so
+    # a block carrying the variant carries both headers: the longest one is the header the block
+    # was rendered with, and its length is the length that arm paid.
+    return max(found, key=len) if found else None
 
 
 def delivered(result_text):

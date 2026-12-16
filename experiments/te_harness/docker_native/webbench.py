@@ -47,6 +47,7 @@ from .image import require_docker
 from .pins import NativeRefusal, load_pins
 # The plugin's own words for its two proposer prompts: #142's constants, reused rather than
 # restated, so a changed prompt cannot leave this lane reading the old one.
+from tokeneconomizer.code_memory.stage import CODE_MEMORY_HEADER
 from .arms import FACT_PROPOSER_MARK, CODE_MEMORY_PROPOSER_MARK
 from .series import Series
 from .series import benchmark_cadence
@@ -106,8 +107,8 @@ EVAL_SCRIPT = os.path.join("apps", "eval", "dist", "index.js")
 EVAL_DIR = os.path.join("apps", "eval")
 HOST_ALIAS = "host.docker.internal"
 
-# The delivery this lane reads back, in the plugin's own words (#142's constants).
-CODE_MEMORY_HEADER = "# Code Memory from earlier sessions"
+# The delivery this lane reads back, in the plugin's own words: the product's one header
+# (#221's adoption), never a copy here.
 DELIVERY_HEADER = CODE_MEMORY_HEADER
 
 # One conversation per task is what this smoke runs, and what it qualifies. A campaign over a

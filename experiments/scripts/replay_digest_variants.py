@@ -85,8 +85,8 @@ from digest_selection_metrics import saturation, subgroup
 from audit_reuse import proximity
 import tokeneconomizer.code_memory.digest as digest_engine
 from tokeneconomizer.code_memory import capture
-from tokeneconomizer.code_memory.digest import (BUDGET, SESSIONS, Digest, _entry, _retain,
-                                              citable, session_unit, unit_chars)
+from tokeneconomizer.code_memory.digest import (BUDGET, SESSIONS, Digest, _entry, _read_rank,
+                                              _retain, citable, session_unit, unit_chars)
 from tokeneconomizer.code_memory.distiller import (COMMENTS_HEADER, DIGEST_HEADER, EXCERPTS_HEADER,
                                                  SIGNALS_HEADER)
 from tokeneconomizer.code_memory.proof import symbol_proofs_in, verify_proof
@@ -281,27 +281,66 @@ def _symbols(unit):
     return {declaration for declaration in _declarations(unit) if declaration[2] is not None}
 
 
+def _read_positions(units):
+    """Each attested read event's place in the session's read order, read from the refs alone.
+
+    `_read_rank` already orders a ref by the work sequence and the read's rank inside it, which is
+    the order the reads were made. A unit that consolidation merged several reads into keeps every
+    one of their refs, so the events survive the text's de-duplication: `A B C A D` stays five
+    events even when the second `A` shares a unit with the first, and the distance between two
+    symbols is counted on the reads, never on the units a selection happens to hold.
+    """
+    order = {}
+    for ref in sorted((ref for unit in units for ref in unit.get("refs") or ()), key=_read_rank):
+        if ref not in order:
+            order[ref] = len(order)
+    return order
+
+
+def _events(units):
+    """One item per READ EVENT: `(position, unit index, symbols that read exposed)`.
+
+    Several declarations returned by the same read share one position -- no order is invented
+    inside one result -- and a unit that absorbed a re-read contributes one item per ref, all
+    carrying that unit's symbols, because a re-read of one version is one exploration made twice.
+    """
+    positions = _read_positions(units)
+    events = []
+    for index, unit in enumerate(units):
+        symbols = tuple(sorted(_symbols(unit), key=repr))
+        for ref in sorted((ref for ref in unit.get("refs") or () if ref in positions),
+                          key=_read_rank):
+            events.append((positions[ref], index, symbols))
+    return sorted(events, key=lambda event: event[0])
+
+
 def proximity_pairs(units):
     """The local pairs `audit_reuse.proximity` reports, each weighted 1/(1+d) on READ POSITIONS.
 
-    One item per READ -- its position in the session's read order, with the set of symbols it
-    exposed -- never one item per symbol. That is what keeps `d` a count of read events, and it is
-    also what stops an order being invented inside one result: several declarations returned by the
-    same read share one position, so the distance between any two of them is 0 and no figure here
-    distinguishes them. What the primitive contributes is its own semantics, not a copy of them: its
-    local window, at most one contribution per unordered pair per session (so a repeat or a retry
-    never counts twice), and pairs only -- no transitive closure, which the ticket forbids.
+    One item per READ EVENT -- its position in the session's own read order, from the refs, with
+    the set of symbols it exposed -- never one item per consolidated unit. That is what keeps `d` a
+    count of read events, and it is also what stops an order being invented inside one result:
+    several declarations returned by the same read share one position, so the distance between any
+    two of them is 0 and no figure here distinguishes them. What the primitive contributes is its
+    own semantics, not a copy of them: its local window, at most one contribution per unordered
+    pair per session (so a repeat or a retry never counts twice), and pairs only -- no transitive
+    closure, which the ticket forbids. A pair of units is weighted by the CLOSEST two events that
+    belong to it, which is what a repeated read recovers: with `A B C A D`, the second read of `A`
+    is one event from `D`, so `A` and `D` pair at 1/(1+1) even though consolidation put them three
+    units apart.
 
     Two reads that expose no symbol earn nothing, and a read that exposes nothing the other does not
     already expose is a repeat rather than a group of distinct symbols: both are skipped, so they
     cannot inflate a score. Two reads of the SAME VERSION of a file are skipped for the same reason
     -- a repeat of one version counts once per event, so it is one file explored once, never a
-    group of two. The ticket's identity rule is the other half of that sentence: a different
-    fingerprint starts another identity, so a re-read of one path after an edit is two identities
-    near each other and does pair; it is the `(path, version)` pair, not the path, that says the
-    two reads are one.
+    group of two -- and two events of one unit are one identity, so they never pair with each other.
+    The ticket's identity rule is the other half of that sentence: a different fingerprint starts
+    another identity, so a re-read of one path after an edit is two identities near each other and
+    does pair; it is the `(path, version)` pair, not the path, that says the two reads are one.
     """
-    items = [(index, tuple(sorted(_symbols(unit), key=repr))) for index, unit in enumerate(units)]
+    events = _events(units)
+    item_unit = {position: index for position, index, _symbols_ in events}
+    items = [(position, symbols) for position, _index, symbols in events]
     found = {}
     for left, right in proximity([items]):
         if not left[1] or not right[1]:
@@ -312,7 +351,14 @@ def proximity_pairs(units):
         if ({declaration[:2] for declaration in here}
                 & {declaration[:2] for declaration in there}):
             continue
-        found[(left[0], right[0])] = 1 / (1 + abs(left[0] - right[0]))
+        left_unit, right_unit = item_unit[left[0]], item_unit[right[0]]
+        if left_unit == right_unit:
+            continue
+        key = (min(left_unit, right_unit), max(left_unit, right_unit))
+        # The closest two events the pair is made of: the minimum distance observed in the session,
+        # which is the LARGEST of the 1/(1+d) weights, and still one contribution per pair.
+        weight = 1 / (1 + abs(left[0] - right[0]))
+        found[key] = max(found.get(key, weight), weight)
     return found
 
 

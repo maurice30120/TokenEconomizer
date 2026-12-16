@@ -6,6 +6,15 @@ maintainer wrote, the block is the product's own `code_memory_block`, and the ca
 and the trailing newline are the product's. Arm A is the header the product delivers today; arm B
 is the wording the maintainer fixed for the experiment, followed directly by the content.
 
+**This pair is closed by decision** (maintainer, 15/12/2026, review of #221): the wording is now
+the PRODUCT's single delivery header (`code_memory.stage.CODE_MEMORY_HEADER`), adopted without
+waiting for this A/B, and nothing selects between headers by host or by the kind of mention. So arm
+A IS the adopted text, no run of the pair is scheduled, and no future trial waits on one. What the
+module keeps is the record of the two forms that were on the table -- and it keeps them measureable,
+which is why `contextual` is still composed from `READ_HEADER`/`MENTION_HEADER` rather than deleted.
+`experiments/protocol-132-221.md` states the decision and what it leaves to the next trials (task
+success/quality and total tokens; reads are explanatory indicators).
+
 Two forms of B, because the trigger decides what is true. An attested read is the maintained
 sentence. A mere mention -- a call that named a covered file or symbol without reading it -- is
 NOT a read, so the introduction says what happened instead, and keeps the same invitation, since
