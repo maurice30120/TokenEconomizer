@@ -43,3 +43,66 @@ fraîche monte de 10633 à 14197. Le premier couple est défavorable à la carte
 Une seule question, un cache partagé et une forte variance empêchent de conclure à
 une économie reproductible ou d’isoler l’effet de la note. Deux essais préliminaires
 sans réponse ont atteint cinq tours après des refus d’outils (0,004540544 USD cumulés).
+
+## Deux questions supplémentaires, avec et sans note
+
+Même modèle, mêmes limites et même préfixe de lecture seule. Le répertoire partagé
+contient uniquement `_caller.py`, `_execution.py` et `_result.py` de la même base.
+Chaque fichier a été observé séparément. Les deux cartes manuelles sont admises puis
+sélectionnées par Code Memory. A omet le bloc, B garde l’en-tête et le texte cité,
+C ajoute la note de 0e38321. Chaque session reçoit une seule question, avec une
+limite demandée de 60 mots. L’ordre des variantes est inversé entre les questions.
+
+### X — ordre des hooks
+
+> In this checkout (_caller.py, _execution.py), ordinary non-wrapper implementations stored in order A,B,C return 7,0,None respectively. For firstresult true and false, give the invocation order and exact return value via the normal executor. Explain briefly.
+
+Carte commune à B et C
+
+> HookCaller.__call__ passes the spec firstresult flag (default false) to the executor. For ordinary implementations _multicall walks the stored list in reverse, skips None and stops at the first non-None value in firstresult mode, otherwise collecting all non-None values in order.
+
+Vérification par exécution de `_multicall` avec trois fonctions qui enregistrent leur
+invocation. Avec `firstresult=True`, C puis B donnent 0. Avec `False`, C puis B puis A
+donnent [0, 7]. La réponse A annonce C, B, A même pour True puis dit que A ne tourne
+jamais dans ce cas. B donne les deux bonnes séquences détaillées après une introduction
+ambiguë sur le parcours des trois fonctions. C donne les deux séquences sans ambiguïté.
+
+### Y — exception remplacée
+
+> In this checkout (_result.py), a Result holds a ValueError and its traceback. After force_result(False) what happens on two consecutive get_result() calls, and what happens to the exception and stored traceback? Explain briefly.
+
+Carte commune à B et C
+
+> Result.force_result replaces the stored value and clears both exception and traceback. Result.get_result returns the stored value when the exception is None, otherwise raises it with the stored traceback.
+
+Les trois réponses concordent avec l’exécution de `Result.from_call` sur une fonction
+qui lève ValueError, suivie de `force_result(False)`. Les deux appels renvoient False.
+Les champs de l’exception et de la trace valent None.
+
+### Coûts des sessions dans l’ordre d’exécution
+
+| Cas | Variante | Fraîche | Cache | Sortie | USD estimés |
+|---|---|---:|---:|---:|---:|
+| X | A | 12271 | 17536 | 841 | 0,004813252 |
+| Y | C | 1213 | 16128 | 354 | 0,000901596 |
+| X | B | 10590 | 32128 | 953 | 0,004545496 |
+| Y | B | 1286 | 24192 | 304 | 0,000919944 |
+| X | C | 5471 | 36480 | 1185 | 0,003318660 |
+| Y | A | 5687 | 27904 | 351 | 0,002322628 |
+
+Les coûts bruts incluent la réponse contradictoire et la tentative de shell refusée
+sur Y-A. Les six sessions ont relu toutes les sources pertinentes. Seule Y-C évite le
+listing du répertoire.
+
+| Variante | Fraîche | Cache | Sortie | USD estimés | USD si toute entrée était fraîche |
+|---|---:|---:|---:|---:|---:|
+| A | 17958 | 45440 | 1192 | 0,007135880 | 0,020449800 |
+| B | 11876 | 56320 | 1257 | 0,005465440 | 0,021967200 |
+| C | 6684 | 52608 | 1539 | 0,004220256 | 0,019634400 |
+
+C coûte 40,9 % de moins que A et 22,8 % de moins que B sur ces deux questions.
+À entrée entièrement fraîche, l’écart entre C et A tombe à 4,0 %. Le dernier calcul
+conserve les mêmes volumes et change uniquement le tarif. L’état du cache partagé
+n’est pas contrôlé. Un passage par combinaison ne sépare pas l’effet de la note de la
+variabilité du modèle et du cache. Les diagnostics ne mesurent ni une réparation
+complète ni la livraison après appel d’outil.
