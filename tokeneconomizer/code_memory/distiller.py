@@ -231,11 +231,13 @@ def digest_sections(view):
     """The digest part of the prompt, in the order the proposer reads it: the sessions with their
     work sequences, the catalogue of retained observations it cites by ref, the agent's own
     comments beside the refs they are about, and the counts that are signals only."""
-    return (DIGEST_HEADER + json.dumps(view["sessions"], indent=1, ensure_ascii=False)
-            + EXCERPTS_HEADER + json.dumps(view["excerpts"], indent=1, ensure_ascii=False)
-            + COMMENTS_HEADER + json.dumps(view["comments"], indent=1, ensure_ascii=False)
-            + SIGNALS_HEADER + json.dumps({"counts": view["counts"]},
-                                          indent=1, ensure_ascii=False) + "\n")
+    def compact(value):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+    return (DIGEST_HEADER + compact(view["sessions"])
+            + EXCERPTS_HEADER + compact(view["excerpts"])
+            + COMMENTS_HEADER + compact(view["comments"])
+            + SIGNALS_HEADER + compact({"counts": view["counts"]}) + "\n")
 
 
 class CodeMemoryFact(Fact):
