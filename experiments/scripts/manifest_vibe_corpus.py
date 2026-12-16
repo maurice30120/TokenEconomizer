@@ -51,7 +51,6 @@ sys.path[:0] = [_HERE, os.path.dirname(_HERE),
                 os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
 
 import aggregate                                        # noqa: E402
-from te_bench import former                             # noqa: E402
 from tokeneconomizer.microskills import distiller as microskills   # noqa: E402
 
 SCHEMA = "vibe-corpus-manifest/2"
@@ -248,16 +247,13 @@ def _cell(tree, key, rows, raws, stops):
     for path in streams:
         with open(path, encoding="utf-8") as fh:
             lines += [json.loads(line) for line in fh if line.strip()]
-    states = sorted(glob.glob(os.path.join(
-        former.read_dir(cell_dir, "code_memory_state"), "*.json")))
+    states = sorted(glob.glob(os.path.join(cell_dir, "code_memory_state", "*.json")))
     ledger = _ledger(lines)
-    series = next((former.field(r, "code_memory_attempts")["series"] for r in raw
-                   if (former.field(r, "code_memory_attempts") or {}).get("series")), None)
-    config = next((former.field(r, "code_memory_config") for r in raw
-                   if former.field(r, "code_memory_config")), None)
-    delivered = sum(former.field(r, "code_memory_injected_chars") or 0 for r in raw)
-    installed = sum(1 for r in raw
-                    if former.field(r, "code_memory_channel_installed") is True)
+    series = next((r["code_memory_attempts"]["series"] for r in raw
+                   if (r.get("code_memory_attempts") or {}).get("series")), None)
+    config = next((r["code_memory_config"] for r in raw if r.get("code_memory_config")), None)
+    delivered = sum(r.get("code_memory_injected_chars") or 0 for r in raw)
+    installed = sum(1 for r in raw if r.get("code_memory_channel_installed") is True)
     return {
         "arm": arm, "repo": repo, "seed": int(seed) if str(seed).isdigit() else seed,
         "cell": f"{arm}/{repo}_s{seed}",
@@ -270,7 +266,7 @@ def _cell(tree, key, rows, raws, stops):
         "ledger": ledger,
         "delivery": {"after_tool_calls": _final(lines, "after_tool_calls"),
                      "injected_chars": delivered,
-                     "cards_injected": sum(former.block(l).get("cards_injected")
+                     "cards_injected": sum((l.get("code_memory") or {}).get("cards_injected")
                                            or 0 for l in lines),
                      "channel_installed": installed},
         "proposer_tokens": {
@@ -347,7 +343,7 @@ def _final(lines, field):
     The harness writes a running total on every line of a series, so adding the column up
     would charge the first task's spend once per later task. An empty stream has none.
     """
-    values = [former.block(line).get(field) for line in lines]
+    values = [(line.get("code_memory") or {}).get(field) for line in lines]
     values = [v for v in values if isinstance(v, (int, float)) and not isinstance(v, bool)]
     return values[-1] if values else None
 
@@ -386,7 +382,7 @@ def _ledger(lines):
     per_task = {}
     cumulative = {}
     for line in lines:
-        ledger = former.block(line).get("ledger") or {}
+        ledger = (line.get("code_memory") or {}).get("ledger") or {}
         for field, value in (ledger.get("per_task") or {}).items():
             if isinstance(value, dict):
                 bucket = per_task.setdefault(field, {})
@@ -575,8 +571,8 @@ def _attempt(base, attempt_dir, instance, index, *, attested, export=None,
 def _attempts(tree, raw, row, attempt_dir):
     """Every attempt of one task, attested ones first and in their recorded order."""
     exports = _exports(attempt_dir)
-    attested = ((former.field(raw, "code_memory_attempts") or {}).get("attempts") or [])
-    observed = former.field(raw, "code_memory_observed_transcript")
+    attested = ((raw.get("code_memory_attempts") or {}).get("attempts") or [])
+    observed = raw.get("code_memory_observed_transcript")
     recorded = os.path.basename(os.path.dirname(observed)) if observed else None
     taken = {}
     if attested and recorded:

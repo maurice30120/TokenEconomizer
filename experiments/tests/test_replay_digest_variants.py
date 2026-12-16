@@ -590,7 +590,18 @@ def test_dropped_declaration_still_valid_when_only_its_neighbour_changes(tmp_pat
             {"ref": "s0/0.1", "symbol": "later"}, str(tmp_path))[-1] == "out-of-digest"
 
 
-def test_saturation_tracks_test_symbols_through_the_render(tmp_path):
+def test_a_test_read_no_longer_saturates_the_session_or_reaches_the_render(tmp_path):
+    """#220 excludes test code from the digest, and this is the case #130 measured: a test read and
+    the comment that followed it standing past the whole budget, with a production read after them
+    that retention then dropped.
+
+    It is now the exclusion's own test. Neither the test read nor its comment is an observation, so
+    the session does not saturate, charges nothing for them, keeps the production read, and renders
+    no test symbol. What the corpus held of test code can no longer be derived from the units: it
+    is REPORTED by the fold as `excluded_test_reads` / `excluded_test_chars` in the product's
+    measures (`tokeneconomizer.code_memory.digest.session_unit`), which is where a report that
+    still wants that figure has to read it.
+    """
     lines = _corpus(tmp_path, [("cold", [("s0", [
         ("read", "tests/test_store.py", "def test_store(): return 1\n"),
         ("comment", "c" * 15900),
@@ -599,13 +610,15 @@ def test_saturation_tracks_test_symbols_through_the_render(tmp_path):
     report = variants.report(lines)
     for name in variants.VARIANTS:
         stats = report["saturation"][name]
-        assert stats["saturated_fraction"] == 1
+        assert stats["saturated_fraction"] == 0
         cycle = stats["cycles"][0]
-        assert cycle["pool"]["symbols"] == 2
-        assert cycle["kept"]["comment_chars"] == 15900
-        assert cycle["kept"]["test_symbols"] == cycle["render"]["symbols"] == 1
-        assert cycle["render"]["test_symbols"] == 1
-        assert cycle["sessions"][0]["dropped"]["symbols"] == 1
+        assert cycle["pool"]["symbols"] == 1
+        assert cycle["pool"]["charged"] <= variants.BUDGET
+        assert cycle["kept"]["comment_chars"] == 0
+        assert cycle["kept"]["test_symbols"] == cycle["render"]["test_symbols"] == 0
+        assert cycle["render"]["symbols"] == 1
+        assert cycle["sessions"][0]["dropped"]["symbols"] == 0
+        assert cycle["sessions"][0]["reason"] is None
 
 
 def test_I_keeps_a_closed_observed_pair_and_refuses_an_oversize_pair(tmp_path):

@@ -55,7 +55,6 @@ from tokeneconomizer.trace.calls import (WRITE_TOOLS, load_trajectory,         #
                                          tool_kind)
 from tokeneconomizer.trace.claude import CONVERSATION                          # noqa: E402
 from te_bench.warm_stock import _load_stock_file                               # noqa: E402
-from te_bench import former                                                   # noqa: E402
 
 # The delivery headers a trace may carry: the product's, and the variant ticket #115 A/Bs on
 # the frozen stock. Both are read so neither arm's deliveries are invisible to the other's
@@ -321,10 +320,11 @@ def header_of(result_text):
     if not result_text:
         return None
     flat = _flat(result_text)
-    for header in DELIVERY_HEADERS:
-        if _flat(header) in flat:
-            return header
-    return None
+    found = [header for header in DELIVERY_HEADERS if _flat(header) in flat]
+    # A variant block OPENS with the product's header and then departs from it (#115's arm B), so
+    # a block carrying the variant carries both headers: the longest one is the header the block
+    # was rendered with, and its length is the length that arm paid.
+    return max(found, key=len) if found else None
 
 
 def delivered(result_text):
@@ -515,7 +515,7 @@ def _stream_check(counters, row):
     attributed, so it is reported, never smoothed over.
     """
     line = stream_line(row)
-    code_memory = former.field(line, "code_memory") if line else None
+    code_memory = line.get("code_memory") if line else None
     if not isinstance(code_memory, dict):
         return                      # an arm with no Code Memory has no line to compare with
     ledger = code_memory.get("ledger") or {}

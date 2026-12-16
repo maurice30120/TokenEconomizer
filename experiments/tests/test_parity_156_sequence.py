@@ -49,7 +49,8 @@ from te_bench.arms import ARMS, PROPOSE_EVERY
 from te_bench.facade import Economizer
 from tokeneconomizer.config import InjectionConfig, CodeMemoryConfig
 from tokeneconomizer.code_memory.proof import verify_proof
-from tokeneconomizer.code_memory.stage import CodeMemory, workspace_id
+from tokeneconomizer.code_memory.stage import (CODE_MEMORY_HEADER, CodeMemory,
+                                                workspace_id)
 from tokeneconomizer.microskills import distiller
 from tokeneconomizer.plugin import fold, hook, hosts, sidecall
 from tokeneconomizer.plugin.config import write_config
@@ -440,8 +441,8 @@ def test_the_same_text_is_delivered_after_the_same_cycle(tmp_path):
     assert delivered[:4] == [""] * 4, "nothing was learned before the fourth conversation"
     assert len(set(delivered[4:])) == 1 and delivered[4], "the card, unchanged, eight times"
     assert CANDIDATE["injection"] in delivered[4]
-    assert delivered[4].startswith("# Code Memory from earlier sessions")
-    assert len(delivered[4]) == 186, "the card the report quotes, on both paths"
+    assert delivered[4].startswith(CODE_MEMORY_HEADER)
+    assert len(delivered[4]) == 167, "the card the report quotes, on both paths"
 
 
 def test_the_shared_tick_is_charged_once_and_the_code_memory_fold_charges_nothing(tmp_path):

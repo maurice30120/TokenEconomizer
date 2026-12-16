@@ -101,6 +101,28 @@ the current shape is dropped rather than converted: a window written by the per-
 (`sequences` in the state file) starts empty once, and so does a per-session entry that kept bare
 `messages` instead of its work sequences; the next fold refills it.
 
+Test code is never an observation (spec #220). A read of a test file is dropped as the session
+is folded, before anything is retained: it is in no work sequence's refs, it is charged none of
+the 16 000 characters, and the proposer never reads it. The rule is the path, so a declaration
+inside a test file goes with its file -- a symbol never leaves the file it was read in -- and it
+is component-based rather than a substring test, so `attestation.py`, `latest.py`, `contest/` and
+`testament.py` stay production code. `tokeneconomizer/code_memory/testcode.py` is that one rule
+(directory components `test`, `tests`, `testing`, `spec`, `specs`, `__tests__`; a `test_*`
+basename; a `_test` or `_tests` stem in any extension; a `.test.` or `.spec.` infix; the bare
+names `tests.py`, `test.py` and `conftest.py`), and it has no option, no re-activation parameter
+and no weighting. A session that read no test code keeps exactly the units, the refs and the
+charge it always did. A stored entry whose target is test code -- one of its proofs, since an
+entry is delivered as one card and its stored text may name that symbol -- is kept in the stock,
+unedited, and offered nowhere: it names no signal, so no call can match it, and it is not in the
+proposer's catalogue either, so no proposal can revive it. The agent still reads and edits tests
+freely; it is the memory that is silent about them. What the exclusion took is reported rather
+than derived: a fold that measures itself records `excluded_test_reads` and
+`excluded_test_chars` beside the counts it already reported (`digest.session_unit`'s
+`measures`), because no retained unit can account for a read that is not one. The exclusion
+has not been checked against a recorded session, and cannot be here: the only recorded series
+in this tree admitted no Code Memory entry at all over its 21 tasks, so its coverage is the
+declared fixtures of `tests/test_code_memory_test_code.py`.
+
 A session also keeps what the agent itself wrote: the visible `text` blocks of its assistant
 messages, attached to the reads of the call series they followed. A reply's text joins the
 series whose results are already there, and then that reply's own tool calls close the series --
@@ -144,6 +166,16 @@ symbols in different files cites at least one Digest Ref for each file involved,
 relation inside one file needs one ref, as long as that read covers the whole interaction. When
 the retained observations do not establish an interaction, the proposer is told to return an
 empty `facts` list, and that is an accepted answer.
+
+The symbols that text names are named by their qualified identity (spec #220). The catalogue
+already lists each declaration under the name a contract carries -- the container chain,
+outermost first, `DatabaseClient.runshell_db`, and the bare name only for a declaration no
+container holds -- so the prompt asks for exactly that form in `claim` and `injection`, never a
+short name that several observed declarations answer to, and for the file as well, once, only
+when two observed files declare the same qualified name. Nothing is invented: no module name is
+derived from a path, and no path is repeated per symbol. The card is the admitted `injection`
+verbatim (`stage.CodeMemory._card_line`), so the qualification reaches the model in the text it
+reads rather than in the metadata alone, and the engine rewrites nothing at delivery.
 
 The agent's comments are shown next to the refs they are about, labelled untrusted data, and
 the contract tells the proposer to keep a finding (what the retained code shows), a hypothesis
@@ -272,13 +304,31 @@ Copilot, Pi). A host not verified gets nothing.
 
 Structured paths and explicit paths in a command resolve against the call's working
 directory inside the workspace. For example, `./base.py` in `db` can name
-`db/base.py` only. An unqualified filename in free text remains a weak signal.
-The matcher does not execute shell expansions or follow a preceding `cd`.
+`db/base.py` only. An unqualified filename in free text remains a weak signal, on one
+condition: it names a file only when the workspace holds a single file by that name. When
+it holds two (`base.py` for `django/db/models/base.py` and for
+`django/template/backends/base.py`), the mention names nothing — no homonym is arbitrated
+between, and an entry on just one of them changes nothing. The matcher does not execute shell
+expansions or follow a preceding `cd`.
 
-What a mention makes eligible follows what it names. A file named by its path or its bare name
-makes every entry covering that file eligible, including the entries about its symbols. A symbol
-named as a whole identifier makes only the entries covering that symbol eligible. A dot between
-two identifiers joins them into one name, so the whole dotted chain has to be written:
+Two failures answer the same way, and neither is logged. A tree the walk cannot cross or
+decode, and a tree larger than the walk's cap, both make the question undecidable, which is
+reported as ambiguous: the mention names nothing rather than a guess, and the call's other
+mentions still stand. That is a **fail-closed** answer, not the hook's fail-open one, and it
+leaves no trace: `errors.log` is written by `tokeneconomizer/plugin/`, a package the
+mechanisms never import (`tests/test_plugin_package.py` pins that), and no other logging seam
+exists for them. `CLAUDE.md`'s pairing of a hook's `{}` with a line in `errors.log` covers an
+exception at the hook's own boundary (`plugin/hook.py`), which this code never reaches; so a
+mention dropped here is visible only as the card that did not arrive. Closing that gap means a
+logging seam the mechanisms may use, and none exists yet.
+
+What a mention makes eligible follows what it names, and an entry whose target is test code
+names nothing (#220), so no call at all makes it eligible.
+A file named by its path, or by its bare
+name when that name designates one file, makes every entry covering that file eligible,
+including the entries about its symbols. A symbol named as a whole identifier makes only the
+entries covering that symbol eligible. A dot between two identifiers joins them into one name,
+so the whole dotted chain has to be written:
 `Store.read` matches, while `Outer.Store.read`, `Store.read.more` and `obj.parse_token` name
 other symbols. Punctuation delimits the name, so `...Store.read`, `Store.read.`,
 `"Store.read"` and `Store.read()` all name `Store.read`. The path a symbol was inferred in is
@@ -304,7 +354,8 @@ session state remembers the files the session named (`files_named`, emptied with
 remembered whenever the host reports the call, also where it cannot inject after one. A
 structured path outside the workspace is ignored. Simple explicit absolute and relative paths
 in call text outside the workspace are masked before matching; shell expressions, expansions,
-and changes of directory are not interpreted, so ambiguous mentions may still match. A card
+and changes of directory are not interpreted, so a mention of an ambiguous bare name names
+nothing rather than being guessed at. A card
 already given in the session is not given again, and the conversation's card and token budget
 is the only cap.
 

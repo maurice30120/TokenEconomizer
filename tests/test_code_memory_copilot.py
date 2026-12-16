@@ -524,7 +524,7 @@ def test_an_effective_injection_is_shown_in_full_and_delivered_unchanged(env, re
     # The model channel: one block, one line per card, the claim text verbatim as the card's.
     assert block.endswith("\n") and block.count("\n- ") == 2
     assert json.dumps(MULTILINE) in block and json.dumps(LONG) in block
-    assert len(block.splitlines()) == 4 and len(LONG) > 200
+    assert len(block.splitlines()) == 3 and len(LONG) > 200
     # The display channel: the same text, integral, and nothing else printed.
     assert set(out) == {"additionalContext", "progress"}
     assert out["progress"] == [block]

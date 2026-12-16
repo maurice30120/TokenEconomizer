@@ -29,6 +29,7 @@ import pytest
 
 from te_bench.arms import ARMS
 from te_bench.facade import Economizer
+from tokeneconomizer.code_memory.stage import CODE_MEMORY_HEADER
 
 _EXPERIMENTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -210,7 +211,7 @@ def test_a_later_task_is_given_what_this_series_learned(tmp_path):
     symbol_block = hook("Bash", {"command": "grep -rn 'def concat' xarray/core/merge.py"},
                         "", workspace=str(checkout))
     assert "concat() joins the arrays" in symbol_block
-    assert symbol_block.startswith("# Code Memory from earlier sessions")
+    assert symbol_block.startswith(CODE_MEMORY_HEADER)
     # one conversation's allowance: the card is not given again
     assert hook("Bash", {"command": "sed -n 1,20p xarray/core/concat.py"}, "",
                 workspace=str(checkout)) == ""

@@ -21,9 +21,8 @@ from tests.test_live_hooks import env, repo, store_for  # noqa: F401
 OBSERVED = "def alpha(): return 1\n"
 CLAIM = "Source holds alpha"
 INJECTION = "source.py holds alpha"
-FULL_BLOCK = ('# Code Memory from earlier sessions\n'
-              'Use Code Memory if it covers the point and sources match code. '
-              'Read code for gaps or contradictions.\n'
+FULL_BLOCK = ("You're exploring this part of the code. "
+              "Use the following knowledge from previous sessions to guide your exploration.\n"
               '- "source.py holds alpha"\n')
 
 

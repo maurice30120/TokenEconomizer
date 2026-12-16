@@ -4,9 +4,10 @@
 
 Accepted and implemented. A symbol contract carries the container qualification when its
 declaration has a container. The injection gate and the `files_named` record share the
-whole-name matching rule below on all three hosts. ADR 0002 keeps its rule unchanged:
-Code Memory still reaches the agent only after a tool call that names it, and only on a host
-verified to put context after the tool's result. This record settles what a name has to be,
+whole-name matching rule below on all three hosts, and a bare file name names a file only when
+it designates one. ADR 0002 keeps its rule unchanged: Code Memory still reaches the agent only
+after a tool call that names it, and only on a host verified to put context after the tool's
+result. This record settles what a name has to be,
 never when Code Memory is given.
 
 ## Context
@@ -195,3 +196,115 @@ keeps reading a signal by the kind its contract carries.
 
 **Consequence.** The ranking now means what it states: an exact path outranks a bare name
 because, of the three, only a bare name can be a coincidence of spelling.
+
+## Amendment (2026-12-15, issue #220 Lot 2 -- an ambiguous name names nothing)
+
+**Decision.** The bare-name signal the #203 amendment kept now has one condition: a bare file
+name sitting in free text names its file only when the workspace holds **one** file by that
+name. When it holds two -- `django/db/models/base.py` and `django/template/backends/base.py`
+for a call writing `base.py` -- the mention names nothing and nothing is delivered on it.
+
+**Why.** The remainder #203 accepted was not a small one: on the same Django series the
+homonym still reached calls that wrote no path at all, and a delivery that arrives on the
+wrong homonym is, as #203 already said, indistinguishable from a correct one in the ledger.
+The maintainer's decision of 15/12/2026 is that an ambiguous mention injects nothing, rather
+than being resolved by a heuristic.
+
+**What is not done about it.** No homonym is arbitrated between: the rule depends on the call
+and on the tree, never on which of the two files a Code Memory happens to cover, so an entry
+on one of them injects no more than entries on both. No shell parsing, no `cd` following and
+no ranking heuristic are added to break the tie -- the tie is not broken, the mention is
+dropped. `match_strength` is unchanged: the ambiguity rule is a veto on a `FILE_NAME` match,
+not a fourth strength, so symbol matching, the ranking (symbol, then full path, then bare
+name) and the mention records stand as they were.
+
+**What does NOT change.** Explicit and call-directory-relative paths keep their resolution: a
+path the call writes, resolving inside the workspace to one file, still names that file at
+`PATH` strength, and a structured `path`/`file_path` naming it still does at `FILE_NAME`. A
+bare name the workspace holds once keeps the weak signal it has always had. The remaining
+fallbacks are #203's own: the seam never parses a command and never follows a preceding `cd`.
+
+**Consequence.** Under-delivery, not wrong delivery, is now the failure mode of a mention --
+and under-delivery is invisible in the ledger, which is why the case is pinned by tests
+(`tests/test_code_memory_mention_ambiguity.py`) and why the scan answering "is this name
+ambiguous" is bounded and answers "ambiguous" when it cannot see the whole tree.
+
+## Amendment (2026-12-15, issue #220 Lot 4 -- the delivered text writes the qualified name)
+
+**Decision.** The identity this ADR fixes for a contract and for a mention is also the one the
+Code Memory's own text writes. The proposer is instructed to name every symbol its `claim` and
+its `injection` mention by the qualified form the digest lists for that declaration -- the
+container chain, outermost first, as `DatabaseClient.runshell_db`, and the bare name only for a
+declaration no container holds -- never a short name that several observed declarations answer
+to, and to name the file as well, once, only when two observed files declare the same qualified
+name.
+
+**Why.** The value of a card is that the model can find the declarations again. A delivered text
+naming `runshell_db` alone leaves the reader to guess which container declares it, and where two
+observed files declare one qualified name, the name alone designates two declarations. The
+maintainer's decision of 15/12/2026 is that the qualification lives in the text the LLM actually
+reads, never in the metadata or the contract alone.
+
+**What is NOT done about it.** No contract, no storage and no trigger change, and the engine
+rewrites nothing at delivery: the card is the admitted `injection` verbatim
+(`stage.CodeMemory._card_line`). Admission is unchanged, so `sources[].symbol` may still carry the
+short form of a name the cited read declares once and is resolved as before; a refusal for a short
+name in the prose would be a new admission rule, and it is not this amendment. No module name is
+derived from a path -- the file is the disambiguator, not an invented dotted module -- and no path
+is repeated per symbol.
+
+**Consequence.** The rule is only as good as the proposer's obedience, and the deterministic tests
+that cover it prove transport and instruction, not the quality of a real model's text; the A/B
+that would decide that belongs to #132 (`tests/test_code_memory_qualified_symbols.py` pins what
+can be pinned today).
+
+## Amendment (2026-12-15, review of #220 Lot 2 -- a root file's name, and a walk that hides)
+
+**Decision.** Two residuals of the Lot 2 amendment are closed. A file at the workspace root has no
+path to write -- `base.py` IS its whole name -- so `match_strength` names it by its bare name, the
+weakest signal, and it obeys the ambiguity veto exactly as a name in a subdirectory does; a `/` is
+what makes a name a path. And the walk takes `os.walk`'s `onerror`: a directory it cannot list now
+makes the answer "not certain", which the veto reports as ambiguous, instead of being skipped in
+silence.
+
+**Why.** The first was an accident of spelling: asking the path before the name ranked a root file
+at `PATH`, and the veto is asked of `FILE_NAME` alone, so `cat base.py` could deliver the root
+file's memory while another `base.py` sat in the tree. The second was the one way the answer could
+be wrong without anyone noticing -- an unread subtree is where a homonym hides -- and the fail-closed
+contract this ADR adopted is only as good as the walk it rests on.
+
+**What is NOT done about it.** No new mechanism: no shell analysis, no index, and no change to the
+ranking (symbol, then full path, then bare name) beyond refusing to call a bare name a path.
+Explicit and call-directory-relative paths keep the resolution they had, so `./base.py` and
+`pkg/base.py` still name their file. An absent or unreadable root is the same error at the first
+`scandir`, so it answers "ambiguous" too: the tree a mention is made in is the premise of every
+answer it gives.
+
+**Consequence.** Under-delivery grows by exactly one case -- a mention made in a workspace that
+cannot be read whole -- and it stays the failure mode, which is the one the ledger cannot see.
+`tests/test_code_memory_mention_ambiguity.py` pins both, including the hook-level proof that the
+root file's card arrives on a written path and on nothing else.
+
+## Amendment (2026-12-15, review of #220 -- a symbol's name is not its declaration)
+
+**Decision.** A mention of a symbol selects a contract by the `(file, symbol)` pair, read from ONE
+proof, and an upstream veto guards the mention itself: a qualified name that two observed files
+declare designates neither, so a mention of it delivers nothing unless the call also named one of
+those files -- by a path it wrote, or by a bare name the workspace resolves to one file.
+
+**Why.** `CodeMemory.named` compared the symbol alone, so `cache.py::Store.read` and
+`database.py::Store.read` -- two contracts, two declarations -- were both eligible for a mention
+resolved to either file. The text a call wrote is what says which declaration was meant; the stock
+is not, and a stored entry on one homonym is no evidence that the call meant it.
+
+**What is NOT done about it.** No contract change, no storage, no persistent index, no graph and no
+new shell analysis: the ambiguity is judged from the nameable signals the stock already lists, plus
+the paths the call already wrote. A multisymbol entry stays reachable through any symbol the call
+did identify, every proof it holds is still checked before delivery, and the call's other mentions
+stand when one is dropped. The limit is stated rather than papered over: a file that declares the
+same qualified name but has no entry in this stock is invisible to the veto, so it does not make the
+name ambiguous -- a symbol index is what closing that would take, and this ADR does not add one.
+
+**Consequence.** Two declarations of one name stop arriving together, and a bare symbol name alone
+stops being a trigger. `tests/test_code_memory_qualified_symbols.py` pins the pair-on-one-proof
+rule, the veto, the multisymbol case and the uncarded-homonym limit, at the seam and end to end.

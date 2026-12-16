@@ -33,12 +33,9 @@ import subprocess
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-# `experiments/` too: `te_bench.former` is the one place the pre-rename row keys are named,
-# and this reader is run as a script as well as imported by the diagnosis beside it.
-sys.path[:0] = [os.path.join(REPO, "experiments"), REPO]
+sys.path.insert(0, REPO)
 
 from manifest_vibe_corpus import ManifestIntegrityError, verified_file_path
-from te_bench import former
 
 import tokeneconomizer.code_memory.digest as digest_engine
 from tokeneconomizer.code_memory.digest import BUDGET, SESSIONS, citable, session_unit, unit_chars
@@ -223,7 +220,7 @@ def series_lines(series, replies):
             rows.append((run_dir, json.load(fh)))
     lines = []
     for run_dir, row in rows:
-        attested = (former.field(row, "code_memory_attempts") or {}).get("attempts") or []
+        attested = (row.get("code_memory_attempts") or {}).get("attempts") or []
         lines.append(task_line(
             row.get("instance"), run_dir,
             [attempt_ref(a.get("id"), a.get("index"), a.get("root"), a.get("transcript"))
@@ -234,15 +231,14 @@ def series_lines(series, replies):
 
 def _series_of(rows):
     """The Code Memory series the cell ran, as one of its rows recorded it."""
-    return next((former.field(row, "code_memory_attempts")["series"] for _dir, row in rows
-                 if (former.field(row, "code_memory_attempts") or {}).get("series")), None)
+    return next((row["code_memory_attempts"]["series"] for _dir, row in rows
+                 if (row.get("code_memory_attempts") or {}).get("series")), None)
 
 
 def _every_of(rows):
     """The proposer cadence the cell ran at, as one of its rows recorded it."""
-    return int(next((former.field(row, "code_memory_config")["propose_every"]
-                     for _dir, row in rows
-                     if (former.field(row, "code_memory_config") or {}).get("propose_every"))
+    return int(next((row["code_memory_config"]["propose_every"] for _dir, row in rows
+                     if (row.get("code_memory_config") or {}).get("propose_every"))
                     or microskills.PROPOSE_EVERY))
 
 
@@ -345,6 +341,11 @@ def _fold(key, every, lines, strict=True):
     (#96, story 11). A manifest-driven fold is allowed to be degraded instead -- a corpus
     that is not on disk has no transcripts and no replies -- so it records what it could
     not do and carries on with the next task rather than failing the whole report.
+
+    An attested transcript is what the row names, file or directory: Vibe writes its session
+    as a unified session DIRECTORY, so an attempt of a recorded cell attests a
+    `vibe-export-*/session` directory rather than a jsonl file. Presence is what this walk
+    asks; whether the recording is readable is `vibe.messages`' answer, which fails closed.
     """
     runner = RecordedProposer({line["task"]: line["reply"] for line in lines
                                if line.get("reply") is not None})
@@ -365,7 +366,7 @@ def _fold(key, every, lines, strict=True):
                                "skipped": "no attested attempt: unreached or unattested"})
                 continue
             readable = [a for a in attempts
-                        if os.path.isfile(os.path.join(run_dir, a["transcript"]))]
+                        if os.path.exists(os.path.join(run_dir, a["transcript"]))]
             if not readable:
                 # The traces are out of git (AC4), so a manifest alone has no transcript to
                 # read. Name that, and do not pretend the task folded.
@@ -385,7 +386,7 @@ def _fold(key, every, lines, strict=True):
                 # Only this attempt's tree: an observation keeps the root it was read in.
                 stage.workspace = attempt["root"]
                 transcript = os.path.join(run_dir, attempt["transcript"])
-                present = os.path.isfile(transcript)
+                present = os.path.exists(transcript)
                 if not present:
                     units.append(_unit_row(attempt, None, None, transcript_present=False))
                     continue

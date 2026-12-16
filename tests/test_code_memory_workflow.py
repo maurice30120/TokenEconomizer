@@ -172,7 +172,7 @@ def test_one_observed_read_is_proposed_admitted_and_injected_in_the_next_cycle(
         ])))
         run_session(enabled, repo, f"s{i}", str(tp))
     assert len(prompts) == 1
-    assert "one or more {ref, symbol?}" in prompts[0]
+    assert "one or more {ref, symbol}" in prompts[0]
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
     stage = CodeMemory.load(ctx.repo.key, ctx.mech_dir)
     (fact,) = stage.facts.values()
@@ -593,14 +593,25 @@ def symbol_candidate(**fields):
 
 
 def test_the_proposer_prompt_asks_for_a_declaration_as_the_digest_lists_it(tmp_path):
-    """The prompt asks for the qualified form the digest lists, prefers a symbol proof when the
-    claim describes a specific declaration -- a complete read included -- and no longer asks for
-    a bare name. The phrasing is the prompt's own: this holds the rules it states, not a
-    sentence."""
+    """The prompt asks for the qualified form the digest lists and no longer asks for a bare
+    name. It offers no choice to get wrong either: a source names a declaration, always, and
+    nothing in the text presents the symbol as optional or a file proof as the weaker alternative
+    -- the contract refuses both, and a prompt that offered them would earn refusals a proposer
+    could not see coming. The phrasing is the prompt's own: this holds the rules it states, not
+    a sentence."""
     prompt = symbols_stage(tmp_path)._proposal_prompt()
     assert "qualified" in prompt and "unqualified" not in prompt
-    assert "symbol proof" in prompt
     assert "complete read" in prompt
+    # The example and the rules agree with the contract: a source carries a ref AND a symbol.
+    assert '{"ref": "session/0.0", "symbol": "Store.read"}' in prompt
+    assert "{ref, symbol}" in prompt and "{ref, symbol?}" not in prompt
+    assert "An optional symbol" not in prompt and "optional" not in prompt.lower()
+    assert "Prefer a symbol proof" not in prompt
+    # And what the contract still refuses is still named.
+    assert "name a declaration on every source" in prompt
+    assert "symbol-needed" in prompt and "symbol-unresolvable" in prompt
+    # One ref may cite several declarations, as separate sources -- the shape the engine reads.
+    assert "One ref cites as many declarations as that read shows" in prompt
 
 
 def test_a_complete_read_proves_a_short_symbol_under_its_qualified_form(tmp_path):
@@ -1590,7 +1601,7 @@ def test_the_proposer_is_told_what_a_partial_source_can_support(tmp_path):
     assert "observed_lines" in prompts[0]
     assert "coherent, reusable mechanism" in prompts[0]
     # One observed source is enough; the proposal names the references and nothing else.
-    assert "one or more {ref, symbol?}" in prompts[0]
+    assert "one or more {ref, symbol}" in prompts[0]
     assert "is enough" in prompts[0]
     assert "at least two distinct files" not in prompts[0]
     assert "Do not add flow, role or cite to a Code Memory" in prompts[0]

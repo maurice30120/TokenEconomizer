@@ -48,7 +48,9 @@ call names a covered file or symbol. It is off by default (`code_memory=on`, `TE
 and lives in its own package, `tokeneconomizer/code_memory/`:
 
 - `stage.py` — selection and injection preparation: the eligible entries a mention makes
-  relevant, ranked and cut to the conversation's allowance.
+  relevant, ranked and cut to the conversation's allowance. The block it composes opens with the
+  product's one introduction (#221, adopted 15/12/2026) and continues with one line per card:
+  nothing selects a header by host or by the kind of mention that triggered the delivery.
 - `distiller.py` — the proposer, admission and state specialized for Code Memory, over the
   micro-skills `Distiller`'s generic extension points.
 - `fold.py` — the fold step on a finished session, and the proposer it shares with the native
@@ -62,7 +64,15 @@ and lives in its own package, `tokeneconomizer/code_memory/`:
 - `proof.py` — Tree-sitter symbol contracts, and the file proofs a stock learned before #192
   still verifies.
 - `mentions.py` — what a tool call names (the seam the queue decision, the injection and the
-  `files_named` record share).
+  `files_named` record share). A symbol's bare name obeys the same shape of rule as a file's: a
+  qualified name two files declare designates neither, so it names nothing unless the call also
+  named one of those files, and selection then asks for the `(file, symbol)` pair on one proof.
+- `workspace.py` — what the workspace tree itself holds, asked once per name: whether two files
+  carry the one a bare-name mention writes. A bounded, pruned walk; a tree it cannot see whole
+  answers "ambiguous", so such a mention names nothing.
+- `testcode.py` — the one rule that says a path is test code (`is_test_path`): directory
+  components, basenames and infixes, no option and no weighting. `digest.session_unit` drops a
+  read it recognises, and `distiller` refuses to offer an entry whose target it holds.
 - `controller.py` — Code Memory's share of one live hook call, the session keys a fresh
   conversation resets included.
 - `cli.py` — its own commands (`te code-memory`, `te code-memory forget`/`unforget`), and
@@ -137,6 +147,27 @@ citing it names what is missing instead of hiding it behind `out-of-digest`.
 Retention, refs, the eight-session window, the 16 000 characters per session, the injection
 cadence, the quotas and the fold row sit above the entry's rendering and are unchanged: an
 evicted or unshown ref is still `out-of-digest`.
+
+The qualified name is also what the entry's own text writes (#220). The proposer is told to name
+every symbol its claim and injection mention by the form the digest lists for it -- the container
+chain, outermost first, the bare name only for a declaration no container holds -- never a short
+name several observed declarations answer to, and the file once, only when two observed files
+declare the same qualified name. Nothing is derived for it, so no module name is invented, and no
+path is repeated per symbol. The card is the admitted text, verbatim
+(`stage.CodeMemory._card_line`): the identity travels in the prose the model reads, not in the
+metadata alone, and the engine qualifies nothing at delivery.
+
+Test code is never an observation (#220). `testcode.is_test_path` classifies a file from its
+path -- one predicate, the standard library, no option -- and the fold drops a read it
+recognises before building any candidate, so the read is in no ref, charges none of the
+16 000 characters and never reaches the proposer. Selection applies the same rule to a stored
+reference: an entry whose target is test code contributes no signal and no file
+(`distiller.deliverable_proofs`, one predicate in `distiller.targets_test_code`), so an entry the
+stock already holds for one is kept unedited and offered nowhere -- not injectable, and not in the
+proposer's catalogue either -- and admission refuses such a candidate by name
+(`test-code-target`) rather than admitting an entry no delivery could ever offer. The exclusion is
+the entry's, never the proof's: an entry proved on one production and one test declaration is
+delivered nowhere, because its stored card text may name the test symbol.
 
 A stock learned before #192 may still hold whole-file proofs, and one it holds still verifies:
 `proof.verify_file`, `verify_proof`'s file branch and `distiller.CONTRACT_FIELDS["file"]` stay

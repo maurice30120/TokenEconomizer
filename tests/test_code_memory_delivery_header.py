@@ -30,14 +30,15 @@ from tokeneconomizer.code_memory.stage import (CODE_MEMORY_HEADER, code_memory_b
 from tokeneconomizer.plugin import config as plugin_config
 from tests.test_code_memory_workflow import named_mentions, observed_stage
 
-# The header every caller inside `tokeneconomizer/` delivers: unchanged by #115.
-PRODUCT_HEADER = ("# Code Memory from earlier sessions\n"
-                  "Use Code Memory if it covers the point and sources match code. "
-                  "Read code for gaps or contradictions.")
+# The header every caller inside `tokeneconomizer/` delivers: the maintainer's wording of
+# 15/12/2026 (#221), in the product's English, and the only one it delivers.
+PRODUCT_HEADER = ("You're exploring this part of the code. "
+                  "Use the following knowledge from previous sessions to guide your exploration.")
 # The variant, as the spec wrote it: punctuation included, and no claim of a semantic check
 # or of exhaustiveness -- it says what delivery does (the sources' contracts were re-verified
-# against this checkout before the block was handed over).
-VARIANT_HEADER = ("# Code Memory from earlier sessions\n"
+# against this checkout before the block was handed over). It opens with the product's own header
+# and differs by the claims that follow it, which is what #115's A/B measured.
+VARIANT_HEADER = (PRODUCT_HEADER + "\n"
                   "The source contracts backing this Code Memory were revalidated against this "
                   "checkout before delivery. Use relevant Code Memory to avoid repeating "
                   "exploration of the covered mechanism. Read code for details it omits, "
@@ -123,23 +124,23 @@ def test_the_token_cap_cuts_the_same_way_in_both_arms(tmp_path):
     """The cap is the whole block's token count, header included, in both arms -- the same
     greedy cut, not a second budget.
 
-    Lengths here are arithmetic on the literals above: the product's header is 136 characters,
-    each card line is `- "…"`, so its one-card block is 40 tokens and its two-card block 45;
-    the variant's header is 294 characters, so its blocks are 79 and 84. At 80 tokens both
+    Lengths here are arithmetic on the literals above: the product's header is 117 characters,
+    each card line is `- "…"`, so its one-card block is 35 tokens and its two-card block 40;
+    the variant's header is 376 characters, so its blocks are 100 and 105. At 102 tokens both
     arms keep exactly what fits: the product's two cards, and the variant's first only --
     which is the product's own first card, never a different one."""
     stage = cards_stage(tmp_path)
     mentions = named_mentions(stage, "cat a.py b.py")
 
-    product_text, product_chosen = stage.selection(mentions=mentions, max_tokens=80)
-    variant_text, variant_chosen = stage.selection(mentions=mentions, max_tokens=80,
+    product_text, product_chosen = stage.selection(mentions=mentions, max_tokens=102)
+    variant_text, variant_chosen = stage.selection(mentions=mentions, max_tokens=102,
                                                    header=VARIANT_HEADER)
 
     assert product_text == TWO_CARDS
-    assert code_memory_tokens(product_text) == 45
+    assert code_memory_tokens(product_text) == 40
     assert variant_text == VARIANT_HEADER + '\n- "%s"\n' % ALPHA
-    assert code_memory_tokens(variant_text) == 79
-    assert code_memory_tokens(product_text) <= 80 and code_memory_tokens(variant_text) <= 80
+    assert code_memory_tokens(variant_text) == 100
+    assert code_memory_tokens(product_text) <= 102 and code_memory_tokens(variant_text) <= 102
     assert [fact.injection for fact, _signal in product_chosen] == [ALPHA, BETA]
     assert [fact.injection for fact, _signal in variant_chosen] == [ALPHA]
 

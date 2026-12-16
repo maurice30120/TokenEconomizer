@@ -13,19 +13,15 @@ from .. import ledger, pricing
 
 FALLBACK_WEIGHTS = dict(input=1.0, cache_read=0.10, cache_write=1.25, output=6.0)
 
-# The ledger's row for a delivered card, and the key a record written before the rename carries
-# it under: a former name is READ here and never rewritten, converted or migrated (spec #189).
-# Kept as data, not as an import, so a session with Code Memory off loads none of its package.
-RECORD_KEYS = ("code_memory", "knowledge")     # "knowledge": deprecated alias, read only
+# The ledger's row for a delivered card. Kept as data, not as an import, so a session with Code
+# Memory off loads none of its package; the row is read under this key alone (spec #189).
+RECORD_KEY = "code_memory"
 
 
 def record_row(record):
-    """The delivery row of one ledger record, whichever of its keys it was written under."""
-    for key in RECORD_KEYS:
-        row = record.get(key)
-        if isinstance(row, dict):
-            return row
-    return None
+    """The delivery row of one ledger record, or None when it carries none."""
+    row = record.get(RECORD_KEY)
+    return row if isinstance(row, dict) else None
 
 
 def effective(usage):

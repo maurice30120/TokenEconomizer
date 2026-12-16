@@ -851,12 +851,6 @@ class Distiller(Forgetting):
         os.makedirs(d, exist_ok=True)
         return os.path.join(d, repo_filename(repo) + ".json")
 
-    @classmethod
-    def _read_path(cls, root, repo):
-        """The file `load` opens: the one `save` writes, unless a subclass reads a state filed
-        under a name it no longer writes (`CodeMemory` reads the stock of a former install)."""
-        return cls._path(root, repo)
-
     def _state_extra(self):
         """A subclass's own state, written to its state file under its own keys (`CodeMemory`
         keeps its session digest there)."""
@@ -890,7 +884,7 @@ class Distiller(Forgetting):
 
     @classmethod
     def load(cls, repo, root, runner=None, model="agent", external_facts=None, vocab=None):
-        p = cls._read_path(root, repo)
+        p = cls._path(root, repo)
         self = cls(repo, runner, model, external_facts=external_facts, vocab=vocab)
         if not os.path.exists(p):
             return self

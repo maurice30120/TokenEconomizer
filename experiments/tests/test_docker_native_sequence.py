@@ -38,6 +38,7 @@ for _p in (_REPO, _EXPERIMENTS):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+from tokeneconomizer.code_memory.stage import CODE_MEMORY_HEADER  # noqa: E402
 from te_harness.docker_native import sequence as seq          # noqa: E402
 from te_harness.docker_native.series import SeriesRefusal     # noqa: E402
 
@@ -583,7 +584,7 @@ def test_the_five_counts_come_from_five_records(tmp_path):
                                                   "sha256": "0" * 64}]})
     stage.save(store / "mechanisms")
     # two sessions' provider requests: one proposer tick, one delivery, one plain turn
-    head = "# Code Memory from earlier sessions"
+    head = CODE_MEMORY_HEADER
     for label, texts in (("01", ["hello", "Mine repository-specific Code Memory -- propose"]),
                          ("02", ["turn", head + "\n- a card"])):
         evidence = root / "sessions" / label / "evidence"

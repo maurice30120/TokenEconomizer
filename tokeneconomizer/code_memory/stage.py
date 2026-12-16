@@ -9,7 +9,7 @@ import os
 import re
 
 from .distiller import (COMMENTS_HEADER, DIGEST_HEADER, EXCERPTS_HEADER,  # re-exported
-                        CodeMemoryDistiller, SIGNALS_HEADER, proofs_of)
+                        CodeMemoryDistiller, deliverable_proofs, SIGNALS_HEADER, proofs_of)
 from .paths import workspace_id  # re-exported: the key the benchmark harness names its series by
 
 
@@ -17,11 +17,18 @@ from .paths import workspace_id  # re-exported: the key the benchmark harness na
 # `"file"`, what its contract says it is -- decides which ranking applies, and is never guessed
 # from the name's shape, which would make `Makefile` a symbol and `target` a file.
 SYMBOL, PATH, FILE_NAME = 3, 2, 1
+# The one introduction the product delivers: adopted by the maintainer on 15/12/2026 (#221), the
+# cards follow it directly, and nothing selects between headers -- not the host, not the kind of
+# mention that triggered the delivery. It claims no read, since a bare mention triggers one too,
+# and it carries no title: "Code Memory" is the mechanism's name in the logs and the notifications,
+# never a prefix in the text the model reads. The wording is the maintainer's, translated for this
+# product's English prompt; the A/B that would have tested it is no longer a prerequisite (#221).
 CODE_MEMORY_HEADER = (
-    "# Code Memory from earlier sessions\n"
-    "Use Code Memory if it covers the point and sources match code. "
-    "Read code for gaps or contradictions."
+    "You're exploring this part of the code. "
+    "Use the following knowledge from previous sessions to guide your exploration."
 )
+
+
 def code_memory_block(lines, header=CODE_MEMORY_HEADER):
     """The block these cards are delivered in: the delivery `header`, then one line per card,
     and `""` when no card fits. `header` is the product's own unless a caller NAMES another:
@@ -45,7 +52,12 @@ def match_strength(text, signal, kind):
     """How strongly a text names this signal, whose `kind` -- "symbol" or "file" -- the contract
     carries: a symbol named as its whole name, dotted chain included, beats the file named by its
     full path, which beats its bare file name; never a piece of a longer name. The kind is never
-    guessed from the name's shape, which would make `Makefile` a symbol and `target` a file."""
+    guessed from the name's shape, which would make `Makefile` a symbol and `target` a file.
+
+    A file at the workspace root has no path to write -- `base.py` IS its whole name -- so it is
+    named by its bare name, the weakest signal, exactly as a name in a subdirectory is. Ranking it
+    as a written path would exempt it from the ambiguity veto, which is asked of the bare name
+    alone (#220 Lot 2): a `/` is what makes a name a path."""
     if not isinstance(signal, str) or not signal:
         return 0
     text = text.replace("\\", "/")
@@ -53,7 +65,9 @@ def match_strength(text, signal, kind):
         return SYMBOL if re.search(
             rf"{_WHOLE_NAME_LEFT}{re.escape(signal)}{_WHOLE_NAME_RIGHT}", text) else 0
     path = signal.replace("\\", "/")
-    for name, strength in ((path, PATH), (path.rsplit("/", 1)[-1], FILE_NAME)):
+    spellings = [(path, PATH)] if "/" in path else []
+    spellings.append((path.rsplit("/", 1)[-1], FILE_NAME))
+    for name, strength in spellings:
         if name and re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-]|\.\w)", text,
                               re.IGNORECASE):
             return strength
@@ -67,9 +81,11 @@ class CodeMemory(CodeMemoryDistiller):
 
     def signals(self, fact):
         """A Code Memory's signals, one per source, as `(signal, kind)` pairs: the symbol its
-        contract names, else its file."""
+        contract names, else its file. An entry whose target is test code names nothing at all
+        (#220): `deliverable_proofs` withholds every proof of it, so it is offered nowhere, and
+        `covering_symbol` walks this list."""
         out = []
-        for proof in proofs_of(fact.spec):
+        for proof in deliverable_proofs(fact):
             kind = "symbol" if proof.get("kind") == "symbol" and proof.get("symbol") else "file"
             signal = proof.get("symbol") if kind == "symbol" else proof.get("path")
             if isinstance(signal, str) and signal and (signal, kind) not in out:
@@ -77,9 +93,11 @@ class CodeMemory(CodeMemoryDistiller):
         return out
 
     def files(self, fact):
-        """The files a Code Memory covers: one per source."""
+        """The files a Code Memory covers: one per source, and none at all for an entry whose
+        target is test code (#220) -- which is what makes it unreachable by a file mention, and
+        what `read_before` reads."""
         out = []
-        for proof in proofs_of(fact.spec):
+        for proof in deliverable_proofs(fact):
             path = proof.get("path")
             if isinstance(path, str) and path:
                 path = os.path.normpath(path).replace("\\", "/")
@@ -94,12 +112,13 @@ class CodeMemory(CodeMemoryDistiller):
         names a covered file by its path or bare name even when the Code Memory's signal is a
         symbol, and no matcher has to guess the kind from the signal's shape. The plugin's
         tool-call seam matches these against a call's text; what counts is what a triple says,
-        never a parsed command."""
+        never a parsed command. An entry whose target is test code contributes no triple (#220),
+        and this is the only list a call is matched against."""
         out = []
         for fact in self.facts.values():
             if not fact.injectable():
                 continue
-            for proof in proofs_of(fact.spec):
+            for proof in deliverable_proofs(fact):
                 path = proof.get("path")
                 if not isinstance(path, str) or not path:
                     continue
@@ -108,6 +127,25 @@ class CodeMemory(CodeMemoryDistiller):
                 if symbol:
                     out.append((symbol, path, "symbol"))
                 out.append((path, path, "file"))
+        return out
+
+    def symbolic(self, fact):
+        """The `(file, symbol)` pairs one Code Memory's contract proves, one per symbol proof:
+        the file the declaration was proved in and the qualified name it was proved under, read
+        from the SAME proof. `signals` and `files` name the two halves for the matcher; this is
+        what decides whether a mention of a symbol names *this* entry's declaration, and it is
+        asked of the pair because a symbol alone is not an identity: `cache.py::Store.read` and
+        `database.py::Store.read` are two declarations a mention may mean either of."""
+        out = []
+        for proof in deliverable_proofs(fact):
+            path, symbol = proof.get("path"), proof.get("symbol")
+            if proof.get("kind") != "symbol" or not isinstance(symbol, str) or not symbol:
+                continue
+            if not isinstance(path, str) or not path:
+                continue
+            pair = (os.path.normpath(path).replace("\\", "/"), symbol)
+            if pair not in out:
+                out.append(pair)
         return out
 
     def _covering(self, match):
@@ -131,24 +169,35 @@ class CodeMemory(CodeMemoryDistiller):
         registration order."""
         return self._covering(lambda fact: path if path in self.files(fact) else None)
 
-    def covering_symbol(self, symbol):
+    def covering_symbol(self, symbol, path=None):
         """The eligible Code Memory covering a symbol named as a whole identifier, as `(fact,
-        symbol)` pairs, highest firing rate first, then registration order."""
-        return self._covering(
-            lambda fact: symbol if (symbol, "symbol") in self.signals(fact) else None)
+        symbol)` pairs, highest firing rate first, then registration order.
+
+        `path`, when given, is the workspace file the mention was resolved to, and the contract
+        must prove the symbol ON that file: the two fields are compared on one proof, never
+        assembled from two. Without it a symbol is asked of the whole stock, which is the right
+        question for a caller that has only a name -- the entry then has to be the only one
+        answering to it, which `named` never has to rely on since it always knows the file."""
+        def match(fact):
+            if path:
+                return symbol if (path, symbol) in self.symbolic(fact) else None
+            return symbol if (symbol, "symbol") in self.signals(fact) else None
+
+        return self._covering(match)
 
     def named(self, mentions):
         """The eligible Code Memory these `(signal, path, strength, kind)` mentions make eligible,
         strongest mention first, then highest firing rate, then registration order. A file
         mention -- its path or bare name -- makes every entry covering that file eligible,
-        including those about its symbols; a symbol mention makes only the entries covering
-        that symbol eligible, never the file it was inferred in."""
+        including those about its symbols; a symbol mention makes only the entries proving that
+        symbol *in the file the mention was resolved to*, never the file it was inferred in and
+        never a homonym in another file."""
         order = {fact.id: n for n, fact in enumerate(self.facts.values())}
         ranked, seen = [], set()
         for signal, path, strength, kind in mentions:
             if not isinstance(strength, int) or strength <= 0:
                 continue
-            items = (self.covering_symbol(signal) if kind == "symbol"
+            items = (self.covering_symbol(signal, path) if kind == "symbol"
                      else self.covering(path))
             for fact, matched in items:
                 if fact.id in seen:

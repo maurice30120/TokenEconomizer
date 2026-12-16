@@ -1,5 +1,6 @@
 import pytest
 
+from tokeneconomizer.code_memory.stage import CODE_MEMORY_HEADER
 from experiments.scripts.audit_reuse import (
     Digest, decide, navigation, pair, proximity, ratio, resolve, simulate,
 )
@@ -10,7 +11,7 @@ def test_native_delivery_and_conflicting_version():
     fact = {"spec": dict(id="card", proof=[proof], injection="save details")}
     calls = {"a": "Model.save", "b": "templates/base.py"}
     results = {"a": "Model.save save details",
-               "b": "# Code Memory from earlier sessions\n- save details"}
+               "b": CODE_MEMORY_HEADER + "\n- save details"}
     row = pair(fact, calls, results, results, [("db/base.py", "Model.save", "v2")])
     assert row["mentions"]["qualified"] == ["a"]
     assert row["mentions"]["basename"] == ["b"]

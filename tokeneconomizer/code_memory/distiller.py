@@ -14,13 +14,57 @@ from collections import Counter
 
 from ..microskills.distiller import MAX_CANDS, Distiller, Fact
 from .digest import Digest, session_unit
-from .paths import read_path, stock_path
+from .paths import stock_path
 from .proof import verify_proof
+from .testcode import is_test_path
 
 
 def proofs_of(spec):
     """The contracts a Code Memory was admitted on: one per source the engine resolved."""
     return [p for p in spec.get("proof") or () if isinstance(p, dict)]
+
+
+def proof_is_test(proof):
+    """Whether one stored contract is about test code, read from the file it was proved in.
+
+    The path is the whole question: a symbol proof's declaration lives in the file its `path`
+    names, and a symbol is never detached from its file anywhere in this pipeline, so there is no
+    "test declaration in a production file" and no "production declaration in a test file" to tell
+    apart (`testcode`). A proof that names no readable path is not test code: the exclusion only
+    ever drops what it recognises.
+    """
+    return is_test_path(proof.get("path"))
+
+
+def targets_test_code(spec):
+    """Whether one Code Memory targets test code anywhere in its contract (#220).
+
+    One predicate for the two places the decision is taken -- admission and delivery -- so a
+    candidate cannot be refused at one and delivered at the other.
+    """
+    return any(proof_is_test(proof) for proof in proofs_of(spec))
+
+
+def deliverable_proofs(fact):
+    """The contracts of one Code Memory that may still reach a tool call: all of them, or none when
+    ANY of them targets test code (#220).
+
+    The exclusion is the ENTRY's, not the proof's. What justifies it is the card: an entry's stored
+    `injection` is delivered as one text, and nothing makes that text name only the production half
+    of what the entry proves. An entry proved on one production and one test declaration would
+    therefore put a sentence about the test symbol in front of the model while presenting itself as
+    production. So one test-code proof withholds the entry whole.
+
+    Selection matches a call against a Code Memory's signals and files, and both are read from
+    these proofs (`stage.CodeMemory.signals`, `.files`, `.nameable`), so withholding them here is
+    what makes the entry unreachable by any call and keeps `read_before` honest. An entry with
+    nothing deliverable is offered nowhere -- not injectable, and not in `proposer_catalogue`
+    either, so a proposal cannot resurrect it -- while the stock keeps it exactly as it was
+    written: the filter never rewrites, migrates or forgets a stored byte.
+    """
+    if targets_test_code(fact.spec):
+        return []
+    return proofs_of(fact.spec)
 
 
 # What makes a proof the contract it is, by the native evidence it stands on: a whole file's
@@ -138,13 +182,19 @@ def proposal_instructions(repo, catalogue):
         "Keep claims within the observed scope; a package's command is not repo-wide, "
         "and absence of a setup step does not prove it unnecessary.\n\n"
         f"Return ONLY JSON, at most {MAX_CANDS} candidates; facts may be empty. "
-        "Required fields and example shape (replace the ref and explanations):\n"
+        "Required fields and example shape (replace the ref, the symbol and the explanations):\n"
         '{"extractors": [], "facts": [{"id": "mechanism", '
         '"claim": "Explanation grounded in the retained code", '
         '"injection": "Explanation grounded in the retained code", '
-        '"sources": [{"ref": "session/0.0"}], '
+        '"sources": [{"ref": "session/0.0", "symbol": "Store.read"}], '
         '"detector": {"kind": "proof"}}]}\n\n'
-        "Use a short id and declarative claim/injection. The required detector is "
+        "Use a short id and declarative claim/injection. Name every symbol the claim or "
+        "injection mentions by the qualified form the digest lists for it -- its container "
+        "chain, outermost first, as `Store.read`, and the bare name only for a declaration no "
+        "container holds; never a short name that several observed declarations answer to. Name "
+        "the file as well, once, only when two observed files declare the same qualified name, "
+        "never a path per symbol, and coin no qualification the digest does not list. The "
+        "required detector is "
         "the proof marker {\"kind\": \"proof\"}, and it carries nothing else: a "
         "Code Memory is judged on the proof the engine builds from its sources -- "
         "verified at admission and again before every delivery -- never on a "
@@ -158,22 +208,28 @@ def proposal_instructions(repo, catalogue):
         "exact duplicate and is refused):\n"
         + json.dumps(catalogue, ensure_ascii=False)
         + f"\nRepo: {repo}\n\n"
-        "sources must contain one or more {ref, symbol?} entries from the digest below, "
+        "sources must contain one or more {ref, symbol} entries from the digest below, "
         "all supporting the same mechanism, each enough to establish one side of the "
         "interaction: a relation between symbols in different files cites at least one "
         "Digest Ref for each file involved, and a relation inside one file needs one ref, "
         "when that read covers the whole interaction. Several refs on one entry name the "
-        "same version: cite the one you mean. An optional symbol names one declaration, "
-        "stored under the qualified form the digest lists for it (`Store.read`, or the bare "
-        "name of a declaration no container holds). Prefer a symbol proof when the claim "
-        "describes a specific declaration, on a complete read as on a partial one. A short "
-        "name is resolved when the cited read declares it once; for observed_lines (read "
-        "only in part) the declaration must also be one that read crossed. A symbol the read "
+        "same version: cite the one you mean. Every source carries BOTH fields: the ref of "
+        "the read that shows the declaration, and that declaration under the qualified form "
+        "the digest lists for it (`Store.read`, or the bare name of a declaration no "
+        "container holds). This digest proves symbols only, so name a declaration on every "
+        "source: a source that names none is refused (`symbol-needed`), and there is no "
+        "file proof to fall back on. One ref cites as many declarations as that read shows, "
+        "each as a source of its own. A short name is resolved when the cited read declares "
+        "it once; for observed_lines (read "
+        "only in part) the declaration must also be one that read crossed. A complete read "
+        "cites any declaration the file holds; a partial read, only those its lines crossed. "
+        "A symbol the read "
         "does not show, or one several declarations answer to, refuses the whole candidate: "
-        "omit it then, and name a declaration on every source: this digest proves symbols "
-        "only, so a source that names none is refused (`symbol-needed`), and one that "
-        "names a declaration no grammar can resolve is refused (`symbol-unresolvable`) "
-        "instead of being proved as the whole file. "
+        "never invent the declaration it was meant to be, and a source naming a declaration "
+        "no grammar can resolve is refused (`symbol-unresolvable`) instead of being proved "
+        "as the whole file. When a declaration the mechanism needs is not observable in the "
+        "retained observations, or not resolvable, leave that mechanism out rather than "
+        "propose it on evidence the digest does not hold. "
         + "Do not add flow, role or cite to a Code Memory; the engine builds proofs from refs. "
         "Counts are signals, not evidence: how often code was read says nothing about a "
         "functional relation, and recurrence is not proof. "
@@ -245,13 +301,6 @@ class CodeMemoryDistiller(Distiller):
         repository Code Memory never learned in creates nothing, and `save` makes the directory
         its write needs."""
         return stock_path(root, repo)
-
-    @classmethod
-    def _read_path(cls, root, repo):
-        """The file a load opens: this stage's own, or the stock an install that predates the
-        rename filed under the former directory (see `paths.read_path`). Read only -- `save`
-        writes the current file, and the former one keeps every byte it had."""
-        return read_path(root, repo)
 
     def save(self, root):
         """Write the state, creating the directory that holds it: the only writer of this
@@ -335,12 +384,14 @@ class CodeMemoryDistiller(Distiller):
         Validity is local, exactly as it is at delivery: an entry whose proofs these files no
         longer hold is masked from the catalogue -- it would be masked from the conversation too
         -- and kept in the stock, because another checkout may still verify it and nothing here
-        erases what it cannot prove. The catalogue is a listing, not a selection: it is what the
+        erases what it cannot prove. An entry whose target is test code is masked for the same
+        reason (#220): it is deliverable nowhere, so it is not offered to be revised either
+        (`deliverable_proofs`). The catalogue is a listing, not a selection: it is what the
         proposer may revise, and it is never cut to the cards or the tokens of one delivery.
         """
         return [{"id": fact.id, "claim": fact.claim}
                 for fact in self.facts.values()
-                if fact.injectable() and self.contract_valid(fact)]
+                if fact.injectable() and deliverable_proofs(fact) and self.contract_valid(fact)]
 
     def _proposal_prompt(self):
         return (proposal_instructions(self.repo, self.proposer_catalogue())
@@ -460,7 +511,14 @@ class CodeMemoryDistiller(Distiller):
         revision, standing on its own proofs -- and the entry it varies is left exactly as it was,
         because another checkout may still verify it. A description and a contract that are both
         already in the stock are refused as an exact duplicate instead (`exact_duplicate`).
+
+        A candidate whose contract targets test code is refused `test-code-target` before any of
+        that: the rule has no option (#220), and the same predicate decides it here and at
+        delivery (`targets_test_code`), so a proposal cannot be admitted on a contract that could
+        never be offered.
         """
+        if targets_test_code(spec):
+            return False, "test-code-target"
         original_id = spec["id"]
         if original_id in self.forgotten:
             return False, "forgotten"

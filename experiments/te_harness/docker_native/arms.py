@@ -76,6 +76,7 @@ import time
 
 from te_bench import arms as table
 from te_bench.mechanism_arms import FOUR_ARMS, LEARNING_ARMS, PROPOSE_EVERY
+from tokeneconomizer.code_memory.stage import CODE_MEMORY_HEADER
 from tokeneconomizer.config import needs_optimizer
 from tokeneconomizer.microskills import distiller
 from tokeneconomizer.plugin import accounting
@@ -120,7 +121,6 @@ SCRIPT_ENV = "TE_NATIVE_ARMS_SCRIPT"
 FACT_PROPOSER_MARK = "DURABLE, REPO-SPECIFIC operating manual"
 CODE_MEMORY_PROPOSER_MARK = "Mine repository-specific Code Memory"
 BLOCK_HEADER = "# repo operating manual"
-CODE_MEMORY_HEADER = "# Code Memory from earlier sessions"
 
 # The delivery each arm exists to produce (design D8). Keyed by the arm's own name, and refused
 # at import if the comparison ever grows an arm this table does not place.

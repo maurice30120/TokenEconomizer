@@ -139,7 +139,7 @@ authorise -- by one launch, with no hand-written state in the cell:
 
 ```bash
 PYTHONPATH=experiments:. python3 experiments/scripts/run_experiment.py \
-  --arm knowledge-only --agent claude --adapter webbench --repo expressjs \
+  --arm code-memory-only --agent claude --adapter webbench --repo expressjs \
   --tasks-file "$TOKENECONOMIZER_WEBBENCH_TASKS" --results-root "$RESULTS" \
   --runner te_harness.webbench:make_runner \
   --benchmark-protocol historical-no-plugin --warm-stock "$STOCK_CELL"
@@ -148,7 +148,7 @@ PYTHONPATH=experiments:. python3 experiments/scripts/run_experiment.py \
 `--warm-stock` beside the selection is that lane's **frozen mode**, not a second protocol: the
 stock is validated (structure, admission proofs, series, and the contracts against the tree when
 it is knowable), restored under the cell's OWN series key, and frozen -- the run delivers after a
-tool call and never proposes, learns or saves (`knowledge.frozen: true`,
+tool call and never proposes, learns or saves (`code_memory.frozen: true`,
 `proposer_calls: 0`, the stock's fingerprint identical before and after). The run states what it
 applied, in three places a reader can compare:
 
@@ -175,7 +175,7 @@ python scripts/warm_pair.py --snapshot /path/to/task16-state --stock /path/to/st
   --benchmark-protocol historical-no-plugin     # `--runner stub` for an offline smoke
 ```
 
-Arm A (`baseline`) then runs the lane with no stock, arm B (`knowledge-only`) with the frozen
+Arm A (`baseline`) then runs the lane with no stock, arm B (`code-memory-only`) with the frozen
 one, and `pair_manifest.json` carries `protocol`, `lane` and `mode`. Without the flag the pair
 keeps the `warm-stock-v1` identity it had. Offline, this is proved by
 `experiments/tests/test_frozen_stock_lane.py`.
@@ -605,7 +605,7 @@ repository and every container of the Series is keyed by the same remote.
 | the proposer ran at the native trigger | the proposer's own prompt (`Mine repository-specific Code Memory`) in one session's `evidence/requests.jsonl`, and only that session's |
 | the proposal was grounded on a real read | the same request carries the digest: `pkg/alpha.py`, its retained ref, and the code |
 | the Code Memory was admitted natively | `state/repos/<key>/vibe/mechanisms/code_memory_state/*.json`: `state: ACTIVE`, `proof[0].sha256` equal to the file's own bytes, `provenance.sources[0].session` one of A's sessions |
-| delivery reached a model request | the **provider-written** `sessions/<label>/evidence/requests.jsonl`: the block `# Code Memory from earlier sessions` in the request after the read, and in none before it |
+| delivery reached a model request | the **provider-written** `sessions/<label>/evidence/requests.jsonl`: the block opening with the product's introduction (`code_memory.stage.CODE_MEMORY_HEADER`, adopted 15/12/2026: `You're exploring this part of the code. …`) in the request after the read, and in none before it |
 | the save preceded the removal | `folded.json`, one ledger row with usage per session, `exports/<label>/native-export.json`, and no container of the Series left on the daemon |
 | the identity was the same in both | one `<state>/repos/<key>` for the whole Series, and the ledger row's `repo` equal to `TOKENECONOMIZER_REPO`'s own label |
 
@@ -1498,7 +1498,7 @@ per-task figures up to know both: the per-task ones sum EXACTLY to the cumulativ
 asserted). A task whose fold proposed nothing reports zeros rather than repeating the previous
 cycle, and validity (`skipped`, `invalid`) is stated only on the task it applies to.
 
-What the READ-TIME CAPTURE and its fold actually produced is `knowledge -> capture` (ticket #174),
+What the READ-TIME CAPTURE and its fold actually produced is `code_memory -> capture` (ticket #174),
 and it is a different question from the two above: a capture that became an observation is
 evidence, never an admission and never a delivery. `unit` says what every count below is in -- one
 observation, meaning one declaration of one file version covered by one stored window or by
@@ -1525,15 +1525,15 @@ them from the two functions the product already exports (`digest.session_unit`'s
 its contract for a benchmark's needs. `digest.session_unit` publishes retention and says nothing
 about symbols; `Distiller.absorb` takes no `measures` argument. A second fold per attempt is what
 that costs, and it is the price of measuring without bending the thing being measured. `observations`, `whole`, `assembled`,
-`fragments` and `refused` are the fold's existing `knowledge.recovered` record, summed over the
+`fragments` and `refused` are the fold's existing `code_memory.recovered` record, summed over the
 task's attempts; `capture-missing` and `capture-lost` keep the absence and loss diagnostics that
 were already the product's. `limits` states, on every folded task
 and for the case at hand, what the counters cannot settle: a successful fold DISCARDS its capture
 store and the digest keeps only its 8 newest sessions, so the record is what the fold had at the row
-and nothing re-reads it later. `knowledge.capture` is a read: asking for the row twice returns the
+and nothing re-reads it later. `code_memory.capture` is a read: asking for the row twice returns the
 same record.
 
-What DELIVERY did is `knowledge -> delivery` (ticket #174), and it is the third question -- the one
+What DELIVERY did is `code_memory -> delivery` (ticket #174), and it is the third question -- the one
 `cards_injected` answers with a number and this answers by case. `unit` is `card` (one admitted
 entry handed to one call after a mention), and `state` says which silence, if any, the task's calls
 brought:
@@ -1771,7 +1771,11 @@ cd experiments && python -m pytest tests/test_warm_avoided_work.py -q
 
 **Status: measured on one recorded cell, and the answer is negative. No product change.** #49's
 own rule is to change nothing when the gain is not demonstrated; on the corpus available the gain
-is zero, so this section records the measurement rather than a variant to adopt.
+is zero, so this section records the measurement rather than a variant to adopt. That corpus is a
+Web-Bench ExpressJS cell of the arm recorded before the rename — **not** the attested TE corpus of
+#136/#160 — so the null is a diagnostic: the representative comparison still needs those traces,
+and no #130 selection variant enters it (the 8-session window and the 16 000-character cap are
+fixed).
 
 The question is narrow. `code_memory/digest.py::unit_chars` charges a session's code, its paths and
 its refs **and its comments** against the single 16 000-character `BUDGET`, and `_retain` stops at
@@ -1797,11 +1801,20 @@ control is not the product's output (`control differs from the product in 0 atte
 ```bash
 cd experiments && python scripts/replay_comment_budget.py \
   --series "$TOKENECONOMIZER_RESULTS/vibe_webbench_<model>/code-memory-only/expressjs_s0" \
-  --calls "$TOKENECONOMIZER_RESULTS/logs/optimizer_calls.jsonl" \
+  --calls <a log holding THIS cell's replies> \
   --state <that cell>/code_memory_state/<series>.json --out /tmp/replay-49
 ```
 
-**Measured** on the seed-0 ExpressJS `code-memory-only` cell of 2026-12-08, before any truncation:
+Two things about the inputs. Filter `--calls` to the cell being folded: the log
+names replies by bare task id, so a whole-run `optimizer_calls.jsonl` that holds
+several cells folds this one with another's replies in silence. And a cell
+recorded before the rename (stock under `knowledge_state/`, `knowledge_*` row keys)
+is copied outside the repository and translated there, never read through a
+fallback — the recipe is in
+[`docs/benchmark/comment-budget-49.md`](../docs/benchmark/comment-budget-49.md#the-one-recorded-cell-this-machine-holds).
+
+**Measured** on the seed-0 ExpressJS cell of 2026-12-08 (recorded as
+`knowledge-only`, 16 tasks, 20 attempts, 3 proposer ticks), before any truncation:
 
 | figure | value |
 |---|---|
@@ -1831,12 +1844,16 @@ that control, a zero from any corpus would be indistinguishable from an instrume
 **What this corpus cannot say — `N/A`, never a 0.** The recorded proposer replies were produced
 from the digest as it stood, so what a variant would have made citable is not measurable from them:
 a variant that showed more code might have been answered differently. The one thing the traces do
-establish is that no recorded candidate was refused `out-of-digest` (`0`, against 2
-`not-in-final-root`, 3 `stale-proof` and 4 `symbol-absent`), so the 33 observations dropped by the
-budget cost this run no refusal it can be shown to have had. One cell, one repository, 20 attempts
-and 8 sessions carrying a comment is also too thin to settle the allowance; a corpus with genuinely
-long comments is what would. **Recommendation: do not implement, and close #49 on this evidence or
-re-open it with such a corpus.**
+establish is that no recorded candidate was refused `out-of-digest` (`0`), so the 33 observations
+dropped by the budget cost this run no refusal it can be shown to have had. The other refusals moved
+when the digest did: of the same 12 recorded candidates the first run refused 9 and admitted 3 (the
+3 facts the state holds), and the re-run on 2026-12-15 refuses all 12 — 8 `symbol-needed` and 4
+`symbol-absent`, where the first run counted 4 `symbol-absent`, 3 `stale-proof` and 2
+`not-in-final-root`. Admission now proves a declaration and no longer accepts a whole-file proof,
+which is an admission change, not a retention one, and this measurement sits before admission.
+One cell, one repository, 20 attempts and 8 sessions carrying a comment is also too thin to settle
+the allowance; a corpus with genuinely long comments is what would. **Recommendation: do not
+implement, and close #49 on this evidence or re-open it with such a corpus.**
 
 ```bash
 cd experiments && python -m pytest tests/test_replay_comment_budget.py -q
@@ -1849,6 +1866,16 @@ the corpus and a costed collection that authorises nothing are in
 [`docs/benchmark/digest-variants-130/README.md`](../docs/benchmark/digest-variants-130/README.md) ;
 the script is `scripts/replay_digest_variants.py` and it needs no Docker, no network and no
 model.
+
+## The small experiments of #132 and #221 — prepared arms, nothing run
+
+The creation prompt and its two frozen additions, the separate monosymbol/multisymbol proposer
+A/B, and the contextual delivery header are prepared as arms in `code_memory_creation_arms.py`
+and `code_memory_header_arms.py`, with their tests beside them. Each arm's text is frozen there
+and belongs to no product path; nothing is executed, no model is called and no stock is built.
+What each arm changes, what it must hold constant, and the human steps each run still needs —
+a chosen task, hand-delivered texts, a ceiling agreed before any spend — are in
+[`protocol-132-221.md`](protocol-132-221.md).
 
 ## Results
 

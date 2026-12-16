@@ -38,6 +38,12 @@ the same budget, identical comments deduplicate with their occurrences and their
 none of them is ever a proof.
 
 Everything here is deterministic: no filesystem order, no set iteration, no wall clock.
+
+Test code is never an observation (spec #220): a read of a test file is dropped in `session_unit`
+before the candidates are built, so it is never retained, never charged to a session's budget and
+never shown to the proposer. `testcode.is_test_path` is the rule, it has no option, and it applies
+to the file -- a symbol never leaves its file anywhere in this pipeline, so a declaration inside a
+test file goes with it.
 """
 from ..trace.claude import claude_prompts, claude_replies
 from ..trace.copilot import copilot_prompts, copilot_replies
@@ -46,6 +52,7 @@ from ..trace.vibe import vibe_prompts, vibe_replies
 from .observation import reads, records
 from .proof import declarations_of, outermost, resolve_symbol
 from .provenance import Scope
+from .testcode import is_test_path
 
 SESSIONS = 8         # sessions in the digest, newest by their newest message emission time
 BUDGET = 16_000      # characters of observations one session retains; its messages are not charged
@@ -85,7 +92,10 @@ def session_unit(transcript, root, iid, host="claude", captures=None, scope=None
     units they became,
     how many of those the budget retained, the refs it evicted and the characters it charged.
     Retention is unchanged by it -- `_retain` keeps a prefix, and what it dropped is what follows
-    the last unit it kept.
+    the last unit it kept. It also reports the test code the exclusion of #220 took before any of
+    that (`excluded_test_reads`, `excluded_test_chars`): those reads are no observation of this
+    digest, so how much of a corpus they were cannot be derived from the units and has to be said
+    here, where the fold still knows.
     """
     events = records(transcript, host)
     prompts = sorted(_prompts(events, host), key=lambda prompt: prompt[0])
@@ -93,6 +103,20 @@ def session_unit(transcript, root, iid, host="claude", captures=None, scope=None
         return None
     found = reads(events, root, host=host, captures=captures,
                   scope=scope if scope is not None else Scope(root), recovery=recovery)
+    # Test code is not a subject of Code Memory (spec #220): the read is dropped HERE, where every
+    # host lane and the recovery lane have converged into one ordered list, so nothing downstream
+    # can see it -- `_candidates` opens no unit for it, `_retain` charges none of its characters,
+    # and `_catalogue` never renders it for the proposer. The filter is a precondition of the
+    # digest's own machinery and has no option, so a session that read no test code keeps exactly
+    # the units, refs and charge it always did.
+    observed, excluded, excluded_chars = [], 0, 0
+    for read in found:
+        if is_test_path(read[1]["path"]):
+            excluded += 1
+            excluded_chars += len((read[1]["record"] or {}).get("content") or "")
+        else:
+            observed.append(read)
+    found = observed
     replies = sorted(_replies(events, host), key=lambda reply: reply[0])
     dated = [emitted for _position, emitted, _text in prompts if emitted is not None]
     session = {"id": f"{iid}/0", "session": iid, "emitted": max(dated, default=None),
@@ -138,7 +162,9 @@ def session_unit(transcript, root, iid, host="claude", captures=None, scope=None
                          "retained": len(session["units"]),
                          "evicted": [ref for unit in units[len(session["units"]):]
                                      for ref in unit["refs"]],
-                         "charged": sum(unit_chars(unit) for unit in session["units"])})
+                         "charged": sum(unit_chars(unit) for unit in session["units"]),
+                         "excluded_test_reads": excluded,
+                         "excluded_test_chars": excluded_chars})
     return session
 
 
@@ -508,6 +534,20 @@ def _readable(session):
             and isinstance(session.get("units"), list))
 
 
+def _production_only(session):
+    """One readable saved session with the units about test code taken out of it.
+
+    A window saved before #220 existed can hold a unit for a test file. Restoring it as it stands
+    would make that unit citable again -- `_shown` and `evidence` both read the units a session
+    holds, not what a fold would write today -- so the filter is re-applied here, where the
+    in-memory window is rebuilt, and every reader downstream sees a clean one. Nothing is written
+    back: the state file keeps its bytes until the next save rewrites the window the fold holds.
+    """
+    return dict(session,
+                units=[unit for unit in session["units"]
+                       if not (isinstance(unit, dict) and is_test_path(unit.get("path")))])
+
+
 def _crossed_name(symbols, symbol):
     """The name a partial read proves for a proposal's `symbol`: the qualified one it writes, or
     the single crossed declaration a short name designates. A short name several crossed
@@ -647,7 +687,9 @@ class Digest:
         digest became per session holds per-prompt work sequences under `sequences`; they are
         not sessions, so they are not restored. A session entry that cannot be read as the
         current shape -- the per-session state that kept one bare `messages` list instead of the
-        work sequences -- is dropped, never converted: the next fold refills the window."""
+        work sequences -- is dropped, never converted: the next fold refills the window. A
+        readable session comes back without its units about test code (`_production_only`), so no
+        Code Memory can be proposed on one however long it has sat in this file."""
         sessions = (state or {}).get("sessions") if isinstance(state, dict) else None
-        return cls([session for session in sessions if _readable(session)]
+        return cls([_production_only(session) for session in sessions if _readable(session)]
                    if isinstance(sessions, list) else [])
