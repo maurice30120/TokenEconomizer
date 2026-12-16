@@ -1600,6 +1600,8 @@ def test_the_proposer_is_told_what_a_partial_source_can_support(tmp_path):
     assert "read only in part" in prompts[0]
     assert "observed_lines" in prompts[0]
     assert "coherent, reusable mechanism" in prompts[0]
+    assert "deciding condition and its observable effect" in prompts[0]
+    assert "Keep every necessary source" in prompts[0]
     # One observed source is enough; the proposal names the references and nothing else.
     assert "one or more {ref, symbol}" in prompts[0]
     assert "is enough" in prompts[0]
