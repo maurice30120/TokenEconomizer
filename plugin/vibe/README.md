@@ -5,8 +5,8 @@ Build with `python3 scripts/build_plugin.py --vibe --out dist/vibe` and install 
 --hosts vibe` does both. The native package is separate from the
 Claude Code marketplace because Vibe does not load hooks from imported Claude plugins.
 
-Run the harness with `python3 scripts/vibe_harness.py`, from the checkout, with a tested
-Vibe on PATH: 3.2.0 and 3.2.1 are the tested versions. It builds and installs the built
+Run the harness with `python3 scripts/vibe_harness.py`, from the checkout, with the latest
+Vibe release on PATH. It builds and installs the built
 package into an isolated Vibe home with a temporary repository and TokenEconomizer state,
 and drives a real `vibe -p` against a local scripted provider (telemetry and update checks
 off; no remote API key). It verifies the built package end to end: the full injected block
@@ -52,7 +52,7 @@ harness to exercise compaction.
 A Code Memory entry is grounded in what a session verifiably read: the evidence is the read
 tool's own structured result, recorded by the session itself -- never text a hook added to a
 rendered result -- so a delivered entry's sources match what the session actually covered.
-Verified on the tested versions: Vibe compacts an over-threshold turn and tells no hook, so
+In the recorded compaction checks, Vibe compacted an over-threshold turn without notifying a hook, so
 the Relevant Code Memory delivered before the compaction is dropped with it and is not given
 again in that session; a fresh session whose tool call names the signal gets it again.
 
