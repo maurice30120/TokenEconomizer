@@ -557,7 +557,7 @@ it in a **model request**:
   checkout with Vibe's own `file_system.read_file`, the `post_tool` hook captures the read, the
   fold absorbs it into the Code Memory digest and, on its **fourth** fold, the native shared proposer
   (`code_memory.fold.SharedProposer`) makes its one paid call. The scripted model answers with a
-  candidate citing the digest ref it was shown; the engine resolves that ref, hashes the file and
+  candidate citing `describe` and `alpha_value` under the same digest ref. The engine verifies both declarations and
   admits the entry as `ACTIVE` -- an admission the harness never writes.
 * **B** is a second container of the same Series and the same native repository identity
   (`TOKENECONOMIZER_REPO`). It reads the same file, and the `post_tool` hook gives it the Relevant

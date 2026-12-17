@@ -18,9 +18,11 @@ ARG PYTHON_VERSION
 RUN test "$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')" = "${PYTHON_VERSION}"
 
 # Fresh runs resolve latest stable. A resumed run requests its recorded release.
-# log what this build installed; the run attestation reads the live CLI at preflight.
 ARG VIBE_SPEC=mistral-vibe
+# Native Code Memory hooks resolve declarations with the project's grammar dependencies.
 RUN pip install --no-cache-dir "${VIBE_SPEC}" \
+    tree-sitter-language-pack==0.13.0 'tree-sitter>=0.25.2,<0.28' \
+ && python3 -c 'from tree_sitter_language_pack import get_parser; get_parser("python")' \
  && vibe --version
 
 # A writable home: the agent's HOME is a bind mount at run time, but the image needs one so

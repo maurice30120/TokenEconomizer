@@ -4,7 +4,7 @@ The container's decision, not the plugin's: which tool a turn calls, and what th
 model answers. Everything the ticket asks to be *native* happens on the plugin's side of
 this file -- the read is the CLI's own `file_system.read_file`, the capture is the
 `post_tool` hook, the proposal is resolved against the digest the fold absorbed, and its
-proof is the `sha256` the plugin computes from the file it read.
+proof is the `sha256` the plugin computes from each declaration it read.
 
 The covered code is `pkg/alpha.py` of the Series' checkout (`COVERED`), a real module with a
 real mechanism; the claim below is what that module actually does. Nothing here writes state,
@@ -34,14 +34,8 @@ COVERED = "pkg/alpha.py"
 CODE_MEMORY_PROPOSER_MARKER = "Mine repository-specific Code Memory"
 FACT_PROPOSER_MARKER = "DURABLE, REPO-SPECIFIC operating manual"
 
-# What the covered module really does: `describe()` returns the module constant `ALPHA_LINE`,
-# which `pkg/beta.py` reports through, so a caller of either reads the same string. The
-# engine proves the *file*, not the sentence -- which is why the sentence is kept to what the
-# file says.
-CLAIM = ("pkg/alpha.py holds ALPHA_LINE as the module constant 'observed' and defines "
-         "describe(), which returns ALPHA_LINE unchanged; a caller of describe() therefore "
-         "reads the constant it was defined with, not a copy.")
-ID = "alpha-describe-returns-the-line"
+CLAIM = "describe() returns the value supplied by alpha_value()."
+ID = "alpha-describe-returns-value"
 
 # `<session-uuid>/<sequence>.<rank>`, the digest's own ref form.
 _REF = r"[0-9a-f-]{36}/\d+\.\d+"
@@ -71,7 +65,9 @@ def respond(request):
     if CODE_MEMORY_PROPOSER_MARKER in prompt or FACT_PROPOSER_MARKER in prompt:
         ref = ref_for(prompt)
         facts = ([] if not ref else
-                 [{"id": ID, "claim": CLAIM, "injection": CLAIM, "sources": [{"ref": ref}],
+                 [{"id": ID, "claim": CLAIM, "injection": CLAIM,
+                   "sources": [{"ref": ref, "symbol": name}
+                               for name in ("describe", "alpha_value")],
                    "detector": {"kind": "proof"}}])
         return vibe_local.text_delta(json.dumps({"extractors": [], "facts": facts})), "stop"
 
