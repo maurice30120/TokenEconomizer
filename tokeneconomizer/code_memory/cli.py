@@ -20,7 +20,7 @@ import os
 from ..microskills.lifecycle import NO_RECORD
 from .paths import stock_path
 from .proof import available_languages
-from .stage import CodeMemory, proofs_of
+from .stage import CodeMemory
 
 
 def state_file(key, mechanism_dir):
@@ -106,13 +106,6 @@ def show(key, workspace, mechanism_dir):
             "it back):")
     for fid, fact, forgotten in sorted(entries, key=lambda item: item[0]):
         valid = stage.contract_valid(fact)
-        for proof in proofs_of(fact.spec):
-            # A stored entry admitted before Code Memory was symbols-only may still hold the
-            # whole-file fallback ADR 0004 used to allow. Nothing builds one now, so this is a
-            # reading of history -- never an outcome a current admission or delivery produces.
-            # A malformed non-dict entry names no fallback; it invalidates the contract instead.
-            if isinstance(proof, dict) and proof.get("fallback"):
-                print(f"  fallback {fid}: {proof['fallback']}")
         provenance = fact.spec.get("provenance") or {}
         sources = [s for s in provenance.get("sources") or [] if isinstance(s, dict)]
         print(f"  {fact.state:9s} rev={fact.spec.get('rev', 1)} "
