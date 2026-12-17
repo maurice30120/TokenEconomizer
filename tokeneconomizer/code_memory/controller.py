@@ -91,12 +91,13 @@ class CodeMemoryController:
     def _search(self, signals):
         """The mentions of this event's call, from `named_files` over the signals it ran against.
 
-        The ambiguity vetoes the search makes are appended to this event's records, one per
+        The latest search replaces this event's previous vetoes, one per
         occurrence, deduplicated by the seam that makes them; `trace_vetoes` writes them. Nothing
         is logged from here, because a search is not an occurrence: a fold between the detection
         and the selection searches the same call again, and so does the controller a queued event
         is replayed through, while the event itself is settled once.
         """
+        self._vetoes = []
         return mentions.named_files(self.host, self.p, signals,
                                     cwd=self.host.cwd(self.p, self.ctx.env),
                                     root=self.ctx.repo.root, vetoes=self._vetoes)

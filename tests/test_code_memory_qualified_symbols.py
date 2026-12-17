@@ -452,6 +452,9 @@ def test_a_fold_between_the_detection_and_the_selection_traces_the_veto_once(
     real, calls = mentions_mod.named_files, []
 
     def folding(host, p, signals=(), cwd="", root="", vetoes=None):
+        # The fold also changes which files declare the same symbol.
+        if calls:
+            signals = [*signals, ("Store.read", "third.py", "symbol")]
         found = real(host, p, signals, cwd=cwd, root=root, vetoes=vetoes)
         if not calls:
             cover(enabled, repo, "extra.txt", "card the fold added")
@@ -470,7 +473,7 @@ def test_a_fold_between_the_detection_and_the_selection_traces_the_veto_once(
     vetoes = [e for e in store_for(enabled, repo).read_lines("events.jsonl")
               if e["kind"] == "code_memory_veto"]
     assert [(e["name"], e["candidates"], e["reason"]) for e in vetoes] == [
-        ("Store.read", ["cache.py", "database.py"], "symbol-ambiguous")]
+        ("Store.read", ["cache.py", "database.py", "third.py"], "symbol-ambiguous")]
 
 
 def test_a_trace_that_cannot_be_written_costs_no_card_and_is_recorded(
