@@ -58,13 +58,24 @@ def _tasks_file(tmp_path, n=2):
     return str(path)
 
 
+def _isolated_env(overrides=None):
+    """Keep the developer's env file and project checkout out of offline subprocesses."""
+    env = dict(os.environ)
+    env["TOKENECONOMIZER_ENV_FILE"] = os.devnull
+    env.pop("TOKENECONOMIZER_WEBBENCH_PROJECTS", None)
+    if overrides:
+        env.update(overrides)
+    return env
+
+
 def _driver(results_root, tasks_file, *extra, repo=REPO, env=None):
     """One real CLI invocation of run_experiment.py, offline via the stub runner."""
     cmd = [sys.executable, DRIVER, "--arm", "code-memory-only", "--agent", "claude",
            "--repo", repo, "--seed", "0", "--adapter", "webbench",
            "--tasks-file", tasks_file, "--results-root", str(results_root),
            "--runner", "stub", *extra]
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=180, env=env)
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=180,
+                          env=_isolated_env(env))
 
 
 def _learn_cell(tmp_path, repo=REPO, tasks=4):
@@ -569,7 +580,7 @@ def _probe_runner_module(tmp_path):
 
 
 def _driver_with_env(results_root, tasks_file, probe_file, probe_dir, *extra):
-    env = dict(os.environ)
+    env = _isolated_env()
     env["PREFLIGHT_PROBE"] = probe_file
     env["PYTHONPATH"] = probe_dir + os.pathsep + env.get("PYTHONPATH", "")
     # Patch the qualification seam only inside this offline probe subprocess. Production

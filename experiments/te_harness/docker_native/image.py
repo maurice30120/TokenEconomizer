@@ -59,7 +59,7 @@ def checkout_root(root=None):
 
 
 def image_tag(pins):
-    """One tag per pin set: a changed pin builds a new image instead of reusing an old one."""
+    """One tag per static pin set; the floating CLI's actual version is attested separately."""
     return f"{IMAGE_NAME}:{pins.fingerprint()[:12]}"
 
 
@@ -92,11 +92,13 @@ def build_context(pins, run_dir, root=None):
     return context
 
 
-def build_image(pins, run_dir, binary="docker", root=None, reuse=True, log=print):
-    """Build (or reuse) the pinned image. Returns its tag.
+def build_image(pins, run_dir, binary="docker", root=None, reuse=False, log=print):
+    """Build the image and return its tag, resolving the floating CLI afresh by default.
 
-    Always submit this checkout's context to Docker. Its layer cache reuses unchanged
-    dependencies while changed plugin, provider or Dockerfile bytes invalidate the build.
+    Always submit this checkout's context to Docker. `--no-cache` is the default because a
+    cached `pip install mistral-vibe` layer would otherwise keep an older CLI after a new stable
+    release. `reuse=True` is an explicit offline/reproducibility choice, not a latest-channel
+    build; the image's own `vibe --version` remains the evidence of what it contains.
     """
     tag = image_tag(pins)
     context = build_context(pins, run_dir, root=root)
@@ -104,7 +106,6 @@ def build_image(pins, run_dir, binary="docker", root=None, reuse=True, log=print
     docker(["build", *([] if reuse else ["--no-cache"]), "-t", tag,
             "--build-arg", f"BASE_IMAGE={pins.base_image}",
             "--build-arg", f"PYTHON_VERSION={pins.python}",
-            "--build-arg", f"MISTRAL_VIBE={pins.mistral_vibe}",
             "-f", os.path.join(context, "Dockerfile"), context],
            binary=binary, timeout=3600)
     log(f"image {tag} built")

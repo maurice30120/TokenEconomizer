@@ -74,7 +74,7 @@ __all__ = [
     "TICKET", "LANE", "NATIVE_AGENT", "IMAGE_PREFIX", "MOUNTS", "ANSWER_KEY",
     "CLI_PYTHON", "CLI", "TESTBED", "SCRIPT_ENV", "PULL_ENV", "PLATFORM_ENV", "REQUIRED_EVENTS",
     "SwebenchRefusal", "SwebenchSession", "VibeSwebenchRunner",
-    "image_for_instance", "vibe_image_for", "require_official_image", "require_grader",
+    "image_for_instance", "vibe_image_for", "cli_config", "require_official_image", "require_grader",
     "grading_path", "grading_row", "initial_code", "initial_code_refusal",
     "require_single_learner", "require_qualified_lane", "require_qualified_arm",
     "require_attested", "hooks_fired", "native_evidence", "script_path", "provider_script_digest",
@@ -85,20 +85,21 @@ LANE = "swebench-native"
 NATIVE_AGENT = "vibe"
 SCHEMA = 1
 
-# The derived image: `FROM <the official one>`, plus the pinned CLI and the plugin install. One
-# tag per (instance, pin set), so a changed pin can never inherit an old install.
+# The derived image: `FROM <the official one>`, plus the floating-latest CLI and plugin install.
+# One tag per (instance, static pin set); each build resolves the CLI afresh and attests its version.
 IMAGE_PREFIX = "te-vibe-"
 
-# The CLI lives outside the image's own interpreters on purpose: `mistral-vibe` 3.2.1 needs
-# Python >= 3.12 and the official images ship 3.9-3.11 in their conda envs. The derived image
+# The CLI lives outside the image's own interpreters on purpose: the current stable
+# `mistral-vibe` needs Python >= 3.12 and the official images ship 3.9-3.11 in their conda envs.
+# The derived image
 # installs it into `/opt/te` (a standalone CPython from `uv`, see the Dockerfile) and this
 # module names it absolutely, so the plugin's hooks read it through `TE_PYTHON` -- the hook
 # launcher's own escape hatch (`plugin/scripts/te-hook`) -- while the agent's `python3` stays
 # the repository's, i.e. the one the instance's own tests run under.
 CLI_PYTHON = "/opt/te/bin/python3"
 CLI = "/opt/te/bin/vibe"
-# The build-time tool that provides the CLI's interpreter: `mistral-vibe` 3.2.1 needs Python
-# >= 3.12, and the official images ship 3.9-3.11 on a glibc older than `python:3.12-slim`'s
+# The build-time tool that provides the CLI's interpreter: the current stable `mistral-vibe`
+# needs Python >= 3.12, and the official images ship 3.9-3.11 on a glibc older than `python:3.12-slim`'s
 # (`GLIBC_2.38 not found` when that interpreter is copied in). `uv` installs a standalone
 # CPython that runs on them. Pinned to a release tag, not `latest`.
 UV_IMAGE = "ghcr.io/astral-sh/uv:0.9.9"
@@ -155,9 +156,15 @@ def image_for_instance(instance_id):
 
 
 def vibe_image_for(instance_id, pins):
-    """The tag of the image this lane runs: the official one plus the pinned CLI and plugin."""
+    """The tag of the image this lane runs: the official one plus the latest-channel CLI and plugin."""
     official = image_for_instance(instance_id).rsplit(":", 1)[0]
     return f"{IMAGE_PREFIX}{official}:{pins.fingerprint()[:12]}"
+
+
+def cli_config(pins):
+    """Static pre-run CLI identity; the actual version is post-preflight run evidence."""
+    return {"python": CLI_PYTHON, "entry": CLI, "channel": pins.vibe_channel,
+            "version_source": "read in preflight; recorded in row.json and native-export.json"}
 
 
 def require_official_image(instance_id, binary="docker", pull=None, platform=None):
@@ -499,24 +506,25 @@ class SwebenchSession(session_mod.NativeSession):
     Inherits the completion gate, the export, the diagnostics and the plugin install handling
     from `NativeSession`. Three things differ, and each is a step rather than a new lifecycle:
 
-    * `prepare()` builds the derived image (`FROM <official>` + the pinned CLI + the plugin) and
+    * `prepare()` builds the derived image (`FROM <official>` + the latest-channel CLI + the plugin) and
       seeds the one plugin install into the Series' `$VIBE_HOME`;
     * `_start_session_container()` runs the official image on the run's own network, with the
       CLI's homes mounted and `/testbed` the image's own checkout (no repo bind mount);
-    * `_run_cli()` invokes the pinned CLI by absolute interpreter inside the container.
+    * `_run_cli()` invokes the latest-channel CLI by absolute interpreter inside the container.
 
     The container outlives the CLI so the caller can grade the patch in it: `run(keep_open=True)`
     is the shape the runner uses, and removal happens after the official eval, never before.
     """
 
     def __init__(self, pins, run_dir, repo, instance="", grading=None, arm="code-memory-only",
-                 official_image="", keep_open=False, **kwargs):
+                 official_image="", keep_open=False, expected_cli_version=None, **kwargs):
         super().__init__(pins, run_dir, repo, **kwargs)
         self.instance = instance
         self.grading = dict(grading or {})
         self.arm = arm
         self.official_image = official_image or (image_for_instance(instance) if instance else "")
         self.keep_open = keep_open
+        self.expected_cli_version = expected_cli_version
         self.initial = {}
         self.cli_version = None
         self.image_id = ""
@@ -528,7 +536,7 @@ class SwebenchSession(session_mod.NativeSession):
         return image_mod.image_tag(self.pins)
 
     def derived_image(self):
-        """Build (or reuse) `FROM <the official image>`: the pinned CLI and the plugin install."""
+        """Build this official instance's image without cache; preflight refuses version drift."""
         official = require_official_image(self.instance, binary=self.binary)
         tag = vibe_image_for(self.instance, self.pins)
         root = image_mod.checkout_root(self.root)
@@ -552,11 +560,10 @@ class SwebenchSession(session_mod.NativeSession):
             raise SwebenchRefusal(
                 f"no-plugin: the plugin build failed: {(done.stderr or done.stdout).strip()[-500:]}",
                 code="no-plugin", instance=self.instance)
-        image_mod.docker(["build", "-t", tag,
+        image_mod.docker(["build", "--no-cache", "-t", tag,
                           "--platform", _platform(),
                           "--build-arg", f"BASE_IMAGE={official}",
                           "--build-arg", f"UV_IMAGE={UV_IMAGE}",
-                          "--build-arg", f"MISTRAL_VIBE={self.pins.mistral_vibe}",
                           "-f", os.path.join(context, "Dockerfile"), context],
                          binary=self.binary, timeout=3600)
         self.log(f"image {tag} built from {official}")
@@ -654,7 +661,7 @@ class SwebenchSession(session_mod.NativeSession):
         session_id = self._run_cli()
         self._gate(session_id)
         self.export = export_mod.Export(self.pins, self.run_dir, session_id, state=self.state_dir,
-                                       vibe=self.vibe_dir)
+                                       vibe=self.vibe_dir, cli_version=self.cli_version)
         self.export.plugin_config = self.read_plugin_config()
         export_mod.require_native_trace(self.pins, self.run_dir, session_id, state=self.state_dir,
                                        vibe=self.vibe_dir)
@@ -682,10 +689,22 @@ class SwebenchSession(session_mod.NativeSession):
                           timeout=300)
         if cli.returncode != 0:
             raise SwebenchRefusal(
-                f"no-plugin: the pinned CLI cannot run in {self.image} "
+                f"no-plugin: the latest-channel CLI cannot run in {self.image} "
                 f"({(cli.stderr or cli.stdout or '').strip()[-400:]})", code="no-plugin",
                 instance=self.instance)
-        self.cli_version = (cli.stdout or "").strip()
+        try:
+            self.cli_version = session_mod.stable_cli_version((cli.stdout or "").strip())
+            actual_core = session_mod.stable_cli_core(self.cli_version)
+            expected_core = (session_mod.stable_cli_core(self.expected_cli_version)
+                             if self.expected_cli_version else None)
+        except NativeRefusal as error:
+            raise SwebenchRefusal(str(error), code=error.code, instance=self.instance) from error
+        if expected_core and actual_core != expected_core:
+            raise SwebenchRefusal(
+                f"cli-version-drift: the earlier task used {self.expected_cli_version}, but "
+                f"{self.image} provides {self.cli_version}; one benchmark run cannot mix CLI "
+                f"versions. Start a fresh run after re-attesting the new release",
+                code="cli-version-drift", instance=self.instance)
         self.lane_stamp = self.read_lane_stamp()
         probe = "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)"
         usable = self.docker(["exec", self.name, CLI_PYTHON, "-c", probe], check=False,
@@ -938,6 +957,8 @@ class VibeSwebenchRunner(base.ClaudeSwebenchRunner):
                         "wall_s": round(time.time() - started, 1)})
         finally:
             if session is not None:
+                if self.cli_version is None:
+                    self.cli_version = session.cli_version
                 session.finish()
         return row, run_dir_path
 
@@ -996,6 +1017,7 @@ class VibeSwebenchRunner(base.ClaudeSwebenchRunner):
             grading=self._grading_row(instance_id), arm=series.identity.arm,
             binary=os.environ.get(session_mod.DOCKER_BIN_ENV) or "docker",
             image=getattr(series, "image", None), install=getattr(series, "install", None),
+            expected_cli_version=self.cli_version,
             deadline=self.deadline, log=base._log, state_dir=series.state_dir,
             vibe_dir=series.vibe_dir,
             env=dict(native_env(series.identity.arm), TOKENECONOMIZER_REPO=series.repo_remote),
@@ -1028,7 +1050,7 @@ class VibeSwebenchRunner(base.ClaudeSwebenchRunner):
         config = {
             "ticket": TICKET, "lane": LANE, "instance_id": instance_id, "arm": arm,
             "agent": self.agent, "model": self.model,
-            "cli": {"python": CLI_PYTHON, "entry": CLI, "pinned": self.pins.mistral_vibe},
+            "cli": cli_config(self.pins),
             "images": {"official": image_for_instance(instance_id),
                        "derived": vibe_image_for(instance_id, self.pins)},
             "pins": self.pins.as_dict(), "pins_fingerprint": self.pins.fingerprint(),

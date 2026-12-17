@@ -89,18 +89,17 @@ def test_the_only_unproved_items_are_the_two_this_host_cannot_run():
     cycle, cli = unproved[0], unproved[1]
     assert cycle["required"] is False and cli["required"] is False
     assert "image" in cycle["missing_producer"], cycle["missing_producer"]
-    assert "3.2" in cli["missing_producer"], cli["missing_producer"]
+    assert "latest stable" in cli["missing_producer"], cli["missing_producer"]
     # A declared item still cites what the stubs prove, so a reader can see how far this goes.
     assert cycle["evidence"] and cli["evidence"]
 
 
 # -- the versions, reconciled -------------------------------------------------------------
-def test_the_pinned_cli_version_is_one_of_the_versions_the_plugin_was_validated_on():
-    """The pin set and the plugin's own page are read together, not trusted separately.
+def test_the_latest_channel_is_attested_from_what_ran():
+    """The floating channel and the per-run version evidence are read together.
 
-    `experiments/docker/pins.json` pins `mistral_vibe`; `plugin/vibe/README.md` names the
-    versions the harness was run against. A pin that is outside that set is a version nobody
-    validated, so the item refuses rather than reporting the pin as attested.
+    The offline report cannot claim that a particular CLI ran. It proves the channel and the
+    reader that records `vibe --version` and the installed plugin for each real run.
     """
     document = _document()
     item = next(i for i in document["items"] if i["id"] == "vibe-version")
@@ -108,26 +107,26 @@ def test_the_pinned_cli_version_is_one_of_the_versions_the_plugin_was_validated_
     from te_harness.docker_native import load_pins
 
     pins = load_pins(PINS)
-    assert observed["pinned"] == pins.mistral_vibe
-    assert observed["pinned"] in observed["tested"], observed
+    assert observed["channel"] == pins.vibe_channel == "latest"
+    assert "vibe --version" in observed["version_source"]
     assert observed["python"] == pins.python and observed["base_image"] == pins.base_image
     assert observed["fingerprint"] == pins.fingerprint()
+    assert item["proved"] is True
 
-    drifted = _document(pins=pins.with_version(mistral_vibe="9.9.9"))
+    drifted = _document(pins=pins.with_version(vibe_channel="3.2.1"))
     moved = next(i for i in drifted["items"] if i["id"] == "vibe-version")
     assert moved["proved"] is False
-    assert "9.9.9" in moved["missing_producer"], moved["missing_producer"]
+    assert "3.2.1" in moved["missing_producer"], moved["missing_producer"]
     with pytest.raises(_attestation().AttestationRefusal) as found:
         _attestation().require_proved(drifted)
     assert found.value.code == "unproved" and "vibe-version" in str(found.value)
 
 
-def test_the_tested_versions_and_the_hook_types_are_parsed_from_the_files_that_state_them():
-    """Two small readers, tested on text: a page that lost its versions, a manifest a hook."""
+def test_the_latest_channel_and_the_hook_types_are_read_from_the_files():
+    """The page states the floating channel; the manifest reader still finds each hook."""
     attestation = _attestation()
     page = open(os.path.join(_REPO, "plugin", "vibe", "README.md"), encoding="utf-8").read()
-    assert attestation.tested_versions(page) == ["3.2.0", "3.2.1"]
-    assert attestation.tested_versions("no versions here") == []
+    assert "latest" in page.lower()
 
     hooks = ("[[hooks]]\nname = \"a\"\ntype = \"session_start\"\n"
              "[[hooks]]\nname = \"b\"\ntype = \"post_tool\"\n")
@@ -147,7 +146,7 @@ def test_the_five_registered_hook_events_are_the_ones_the_image_requires():
     observed = item["observed"]
     assert observed["registered"] == list(HOOK_TYPES)
     assert observed["declared_by_the_image"] == list(HOOK_TYPES)
-    assert observed["emitted_by_the_pinned_cli"] == 4
+    assert observed["emitted_by_the_cli"] == 4
     assert observed["emitted_source"].endswith("qualification-137/validation.md")
 
 

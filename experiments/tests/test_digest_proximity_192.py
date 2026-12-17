@@ -468,14 +468,14 @@ def test_comment_groups_are_measured_against_proximity_on_the_same_observations(
     assert totals["recovered"] == {"comment_groups": 1, "proximity": 6, "shared": 1,
                                   "comment_groups_only": 0, "proximity_only": 5}
     # C's own cost, in the product's own render: what the group costs the prompt.
-    assert totals["control"]["prompt_chars"] == 29_778
-    assert totals["comment_groups"]["prompt_chars"] == 30_017
-    assert totals["proximity"]["prompt_chars"] == 30_878
-    assert totals["prompt_chars"] == {"comment_groups": 239, "proximity": 1_100}
+    assert totals["control"]["prompt_chars"] == 23_785
+    assert totals["comment_groups"]["prompt_chars"] == 23_956
+    assert totals["proximity"]["prompt_chars"] == 24_600
+    assert totals["prompt_chars"] == {"comment_groups": 171, "proximity": 815}
     # And the comment section itself, measured on each arm's render: the cost of the comments a
     # selection carries, which is the half a comment measurement can settle without a model.
-    assert totals["comment_section_chars"] == {"control": 874, "comment_groups": 1_076,
-                                              "proximity": 1_076}
+    assert totals["comment_section_chars"] == {"control": 817, "comment_groups": 958,
+                                              "proximity": 958}
     assert "not a claim" in block["limits"]
 
 
@@ -533,11 +533,11 @@ def test_the_committed_fixture_reproduces_the_page_s_before_after(tmp_path):
     # Every prompt volume here is measured on the prompt the product renders TODAY, #221's adopted
     # delivery header and #220's qualified-symbol instruction included: the two arms shift by the
     # same amount, so the difference this variant is about is the difference below and nothing else.
-    assert near["totals"]["control"]["prompt_chars"] == 29_778
-    assert near["totals"]["proximity"]["prompt_chars"] == 30_878
+    assert near["totals"]["control"]["prompt_chars"] == 23_785
+    assert near["totals"]["proximity"]["prompt_chars"] == 24_600
     assert [(cycle["control"]["prompt_chars"], cycle["proximity"]["prompt_chars"])
-            for cycle in near["cycles"]] == [(5_875, 6_146), (5_464, 5_820), (6_140, 6_140),
-                                             (6_593, 6_593), (5_706, 6_179)]
+            for cycle in near["cycles"]] == [(4_693, 4_892), (4_404, 4_680), (4_892, 4_892),
+                                             (5_215, 5_215), (4_581, 4_921)]
     # The proof contract, unchanged: nine refs J dropped, none of them citable, and not one
     # symbol resolved that the digest would refuse.
     assert near["guard"]["violations"] == []

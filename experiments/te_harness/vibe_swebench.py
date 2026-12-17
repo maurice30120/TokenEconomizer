@@ -435,12 +435,12 @@ def attested_cli():
         if not root or host_is_linux() or container_platform(root) != "linux":
             raise
         label = install_version(root)
-        if not any(v in label.split() for v in vibe.VERIFIED_VERSIONS):
+        try:
+            return binary, vibe.stable_version(label)
+        except RuntimeError as error:
             raise VibeSwebenchRefusal(
-                f"cli-version: {root} records {label or 'no version'}, and this lane runs "
-                f"{', '.join(vibe.VERIFIED_VERSIONS)}; a tree whose own metadata cannot say "
-                f"which CLI it holds is not attestable", code="cli-version")
-        return binary, label
+                f"cli-version: {root} records {label or 'no version'}; a tree whose own "
+                "metadata cannot name a stable CLI is not attestable", code="cli-version") from error
 
 
 def host_cli():

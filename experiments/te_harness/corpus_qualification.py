@@ -50,6 +50,7 @@ import sys
 from . import documents
 from .pinned_exports import canonical_sha256
 from .qualification_report import measured, not_measured
+from .vibe import version_core
 
 __all__ = [
     "SCHEMA", "ROOT", "SOURCES", "OUT", "PAGE", "FROZEN_KEYS", "PAIRING_FIELDS",
@@ -293,14 +294,23 @@ def _frozen_order(manifest, historical, rows):
 
 
 def _effective_versions(qualification, native_probe, window_run):
+    stamp = native_probe["lane_stamp"]
+    if stamp.get("mistral_vibe_version"):
+        label = version_core(stamp["mistral_vibe_version"])
+        agent_pin = measured(label.removeprefix("vibe "),
+                             "native-probe.json lane_stamp.mistral_vibe_version "
+                             "(stable label normalized to X.Y.Z)")
+    else:
+        # Historical schema name: old probes called the CLI version `mistral_vibe_pinned`.
+        agent_pin = measured(stamp["mistral_vibe_pinned"],
+                             "native-probe.json lane_stamp.mistral_vibe_pinned")
     return {
         "agent_cli": measured(native_probe["cli_version"],
                               "native-probe.json cli_version -- the CLI the lane ran, in the "
                               "official task image"),
-        "agent_cli_python": measured(native_probe["lane_stamp"]["cli_python"],
+        "agent_cli_python": measured(stamp["cli_python"],
                                      "native-probe.json lane_stamp.cli_python"),
-        "agent_pin": measured(native_probe["lane_stamp"]["mistral_vibe_pinned"],
-                              "native-probe.json lane_stamp.mistral_vibe_pinned"),
+        "agent_pin": agent_pin,
         "official_grader_candidate": measured(
             qualification["docker"]["grader"], "qualification.json docker.grader"),
         "grader_qualified_for_this_workload": measured(

@@ -285,3 +285,11 @@ def test_two_runs_render_the_same_document(declared):
     second = replay.render(replay.document(_FIXTURE))
     assert first == second
     assert "/tmp/" not in first and "te-188-" not in first
+
+
+def test_file_hashes_ignore_the_checkout_s_line_endings(tmp_path, monkeypatch):
+    """A CRLF checkout attests the same fixture and code bytes as an LF checkout."""
+    (tmp_path / "lf.json").write_bytes(b'{"same": true}\n')
+    (tmp_path / "crlf.json").write_bytes(b'{"same": true}\r\n')
+    monkeypatch.setattr(replay, "REPO", str(tmp_path))
+    assert replay._digest_of("crlf.json") == replay._digest_of("lf.json")

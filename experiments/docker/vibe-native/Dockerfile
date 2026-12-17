@@ -1,4 +1,4 @@
-# The pinned native Vibe image: the real CLI, and the plugin built from this checkout,
+# The native Vibe image: the latest stable CLI, and the plugin built from this checkout,
 # installed where Vibe looks for it ($VIBE_HOME/plugins).
 #
 # Built by experiments/te_harness/docker_native/image.py, which fills the build context:
@@ -17,8 +17,10 @@ FROM ${BASE_IMAGE}
 ARG PYTHON_VERSION
 RUN test "$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')" = "${PYTHON_VERSION}"
 
-ARG MISTRAL_VIBE
-RUN pip install --no-cache-dir "mistral-vibe==${MISTRAL_VIBE}"
+# The CLI follows the latest stable release. The version is evidence, not a build input:
+# log what this build installed; the run attestation reads the live CLI at preflight.
+RUN pip install --no-cache-dir mistral-vibe \
+ && vibe --version
 
 # A writable home: the agent's HOME is a bind mount at run time, but the image needs one so
 # `vibe` and the plugin never write into a directory owned by nobody.

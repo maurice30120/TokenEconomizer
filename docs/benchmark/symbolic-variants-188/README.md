@@ -19,6 +19,12 @@ byte-identical to the ones written on the host (see [Reproducing this](#reproduc
 > run with is now `python3 experiments/code_memory_variants.py SESSION`, and the figures below come
 > from `experiments/scripts/replay_symbolic_variants.py`, which regenerates them byte for byte.
 
+> **Re-mesure hors ligne (17 décembre 2026).** Les volumes de prompt et l'empreinte de
+> `distiller.py` ont été recalculés après `1e2170f` et `65fd9ba` ; les valeurs précédentes ne
+> reproduisaient déjà plus avec le code de HEAD. La fixture, les sélections, les refs et les
+> symboles sont inchangés. Les empreintes normalisent CRLF en LF pour donner le même résultat sur
+> les deux conventions de checkout. Aucun modèle ni réseau n'a été utilisé pour cette re-mesure.
+
 > **What this page does not establish.** It does not measure a model. The proposer in every
 > admission figure is a hand-written candidate, so the only thing those numbers say is what the
 > ENGINE does with a citation form. There is no profitability claim anywhere on this page, no
@@ -84,28 +90,28 @@ One representation, published under `C` -- the name this page's earlier tables u
 
 | session | host | prompt (chars / tokens) | code chars | comment chars | ref chars | out of symbol (l / c / i) | reads | entries |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| complete-reads | claude | 6975 / 1744 | 501 | 0 | 136 | 19 / 603 / 4 | 4 / 4 | 4 |
-| complete-reads | pi | 6919 / 1730 | 501 | 0 | 120 | 19 / 603 / 4 | 4 / 4 | 4 |
-| complete-reads | copilot | 6989 / 1748 | 501 | 0 | 140 | 19 / 603 / 4 | 4 / 4 | 4 |
-| complete-reads | vibe | 6947 / 1737 | 501 | 0 | 128 | 19 / 603 / 4 | 4 / 4 | 4 |
-| windowed-read | pi | 5745 / 1437 | 134 | 0 | 30 | 0 / 0 / 0 | 1 / 1 | 1 |
-| windowed-read | vibe | 5755 / 1439 | 134 | 0 | 32 | 0 / 0 / 0 | 1 / 1 | 1 |
-| printed-whole | claude | 5321 / 1331 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-whole | pi | 5313 / 1329 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-whole | copilot | 5323 / 1331 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-whole | vibe | 5727 / 1432 | 103 | 0 | 31 | 0 / 0 / 0 | 1 / 1 | 1 |
-| printed-pieces | vibe | 5711 / 1428 | 103 | 0 | 32 | 0 / 0 / 0 | 1 / 1 | 1 |
-| printed-gap | vibe | 5288 / 1322 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-truncated | vibe | 5307 / 1327 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-unparsed | vibe | 5297 / 1325 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-language | vibe | 5283 / 1321 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-outside | vibe | 5295 / 1324 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| printed-ambiguous | vibe | 5309 / 1328 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| written-only | vibe | 5272 / 1318 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| written-echo-synthetic | vibe | 5321 / 1331 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
-| written-echo-textonly-synthetic | vibe | 5756 / 1439 | 40 | 0 | 54 | 0 / 0 / 0 | 1 / 1 | 1 |
-| broken-read | claude | 5544 / 1386 | 0 | 0 | 31 | 2 / 81 / 0 | 1 / 1 | 1 |
-| second-file | claude | 5784 / 1446 | 188 | 0 | 32 | 1 / 27 / 1 | 1 / 1 | 1 |
+| complete-reads | claude | 5722 / 1431 | 501 | 0 | 136 | 19 / 603 / 4 | 4 / 4 | 4 |
+| complete-reads | pi | 5666 / 1417 | 501 | 0 | 120 | 19 / 603 / 4 | 4 / 4 | 4 |
+| complete-reads | copilot | 5736 / 1434 | 501 | 0 | 140 | 19 / 603 / 4 | 4 / 4 | 4 |
+| complete-reads | vibe | 5694 / 1424 | 501 | 0 | 128 | 19 / 603 / 4 | 4 / 4 | 4 |
+| windowed-read | pi | 4670 / 1168 | 134 | 0 | 30 | 0 / 0 / 0 | 1 / 1 | 1 |
+| windowed-read | vibe | 4680 / 1170 | 134 | 0 | 32 | 0 / 0 / 0 | 1 / 1 | 1 |
+| printed-whole | claude | 4328 / 1082 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-whole | pi | 4320 / 1080 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-whole | copilot | 4330 / 1083 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-whole | vibe | 4656 / 1164 | 103 | 0 | 31 | 0 / 0 / 0 | 1 / 1 | 1 |
+| printed-pieces | vibe | 4640 / 1160 | 103 | 0 | 32 | 0 / 0 / 0 | 1 / 1 | 1 |
+| printed-gap | vibe | 4295 / 1074 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-truncated | vibe | 4314 / 1079 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-unparsed | vibe | 4304 / 1076 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-language | vibe | 4290 / 1073 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-outside | vibe | 4302 / 1076 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| printed-ambiguous | vibe | 4316 / 1079 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| written-only | vibe | 4279 / 1070 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| written-echo-synthetic | vibe | 4328 / 1082 | 0 | 0 | 0 | 0 / 0 / 0 | 0 / 0 | 0 |
+| written-echo-textonly-synthetic | vibe | 4685 / 1172 | 40 | 0 | 54 | 0 / 0 / 0 | 1 / 1 | 1 |
+| broken-read | claude | 4484 / 1121 | 0 | 0 | 31 | 2 / 81 / 0 | 1 / 1 | 1 |
+| second-file | claude | 4713 / 1179 | 188 | 0 | 32 | 1 / 27 / 1 | 1 / 1 | 1 |
 
 `out of symbol` is the code the session read that stands outside every declaration: imports, module-level initialisation, route and configuration tables. The file view this pipeline replaced carried all of it; a claim about any of it can no longer be cited from the entry, only from a declaration the file holds. `reads` is the session's reads over the refs the catalogue shows -- a session that read nothing shows `—`, never a zero.
 
@@ -201,7 +207,7 @@ The attested corpus: `docs/benchmark/vibe-20261206/manifest.json` declares 4 cel
 ```
 This session, as Code Memory sends it -- <session>/transcript.jsonl (host claude, root <repo>):
 One representation: a declaration is the unit of evidence, and the recovery lane always runs. No model call, and no state read or written.
-  C  prompt=6975c/1744t code=501c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=19l/603c/4i
+  C  prompt=5722c/1431t code=501c comments=0c refs=136c units=4/4 shown=4/4 evicted=0 lost=19l/603c/4i
 
 What the catalogue no longer shows, per file (the context outside every declaration):
   service.py: 3 line(s), 83 character(s), 2 import(s)

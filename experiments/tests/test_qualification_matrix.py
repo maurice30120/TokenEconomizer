@@ -86,6 +86,39 @@ def _row(document, lane):
     raise AssertionError(f"the matrix has no row for {lane!r}")
 
 
+def _current_versions():
+    from te_harness.docker_native import load_pins, versions_of
+
+    return versions_of(load_pins(os.path.join(EXPERIMENTS, "docker", "pins.json")))
+
+
+def _gate_fixture(tmp_path):
+    """A CURRENT-pin row for gate wiring only, never evidence that a real lane qualified."""
+    document = _document()
+    lane = _first_attested(document)
+    for row in document["rows"]:
+        if row["lane"] != lane:
+            continue
+        row["versions"] = _current_versions()
+        row["tracker"] = "test fixture"
+        row["note"] = ("TEST FIXTURE (not an attestation): current-pin gate wiring only; "
+                       "no CLI or container ran for this row")
+        row["proof"] = {
+            "tickets": [148], "documents": [],
+            "attests": ["the qualification gate wiring only"],
+            "does_not_attest": ["any real CLI run or lane qualification"], "tests": [],
+        }
+        row["prerequisites"] = {
+            name: {"evidence": "TEST FIXTURE: gate wiring only, not proof"}
+            for name in q.PREREQUISITES
+        }
+        row["command"] = "python3 -m pytest experiments/tests/test_qualification_matrix.py"
+        path = tmp_path / "current-gate-fixture.json"
+        path.write_text(json.dumps(document), encoding="utf-8")
+        return q.load(str(path)), lane
+    raise AssertionError(f"the matrix has no row for {lane!r}")
+
+
 # ---- what a row has to state ------------------------------------------------------------
 def test_every_row_states_the_six_prerequisites_and_the_six_attestations():
     """A row that claims a proof has to carry every fact of it.
@@ -124,15 +157,24 @@ def test_a_reason_is_given_for_every_lane_that_is_not_qualified():
         assert row.proof.get("does_not_attest"), row.lane
 
 
-def test_the_versions_a_row_attests_are_the_pins_the_lane_builds():
-    """Parity, stated once: the row's versions ARE the pins' versions, by fingerprint."""
-    from te_harness.docker_native import load_pins, versions_of
-
-    borrowed = versions_of(load_pins(os.path.join(EXPERIMENTS, "docker", "pins.json")))
-    for row in q.load().rows:
-        if not row.versions:
+def test_the_versions_a_row_attests_are_the_pins_the_lane_builds(tmp_path):
+    """Current pins pass parity; a historical row stays evidence but is refused as stale."""
+    current = _current_versions()
+    matrix = q.load()
+    checked = 0
+    for row in matrix.rows:
+        if not row.versions or not row.qualified:
             continue
-        assert row.versions == borrowed, row.lane
+        decision = matrix.decide(row.lane)
+        if row.versions == current:
+            assert decision.qualified, (row.lane, decision.detail)
+        else:
+            assert decision.code == "no-parity", (row.lane, decision.detail)
+        checked += 1
+    assert checked, "no qualified row carries versions to compare"
+
+    fixture, lane = _gate_fixture(tmp_path)
+    assert fixture.require(lane).versions == current
 
 
 def test_the_hooks_a_row_attests_are_the_ones_the_plugin_registers(tmp_path):
@@ -257,15 +299,13 @@ def test_a_prerequisite_naming_no_evidence_is_not_an_attestation(tmp_path):
     assert found.value.code == "no-native-trace"
 
 
-def test_a_campaign_on_a_qualified_run_stays_refused_by_its_own_gate():
+def test_a_campaign_on_a_qualified_run_stays_refused_by_its_own_gate(tmp_path):
     """A qualified RUN is not a qualified CAMPAIGN: #136, parity and the budget are separate."""
-    lane = _first_attested(_document())
-    pieces = lane.split("/")
-    quiet = q.require_qualified(agent=pieces[0], runner=pieces[1], configuration=pieces[2])
+    matrix, lane = _gate_fixture(tmp_path)
+    quiet = matrix.require(lane)
     assert quiet.qualified is True
     with pytest.raises(q.QualificationRefusal) as found:
-        q.require_qualified(agent=pieces[0], runner=pieces[1], configuration=pieces[2],
-                            campaign=True)
+        matrix.require(lane, campaign=True)
     assert found.value.code == "no-campaign"
     assert "#136" in str(found.value)
 
@@ -484,11 +524,12 @@ def test_the_same_lane_is_refused_as_a_campaign_with_its_native_reason():
     assert refused.value.development is False
 
 
-def test_a_run_qualified_lane_that_is_not_campaign_qualified_is_development_exercisable():
-    """`no-campaign` is the refusal the historical driver hits today, and #153's premise."""
-    strict = q.decide(*RUN_QUALIFIED_LANE.split("/"), campaign=True)
+def test_a_run_qualified_lane_that_is_not_campaign_qualified_is_development_exercisable(tmp_path):
+    """`no-campaign` is convertibly development-only; stale parity never is."""
+    matrix, lane = _gate_fixture(tmp_path)
+    strict = matrix.decide(lane, campaign=True)
     assert strict.code == "no-campaign" and not strict
-    loose = q.decide(*RUN_QUALIFIED_LANE.split("/"), campaign=True, development=True)
+    loose = matrix.decide(lane, campaign=True, development=True)
     assert loose.development is True and loose.code == "no-campaign" and not loose
 
 

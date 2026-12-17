@@ -1,7 +1,8 @@
 """One real Vibe session in a container, with the bounded completion gate of design D4.
 
-The order is the ticket: build the pinned image, start the provider on the run's own network,
-start the session container with the state and Vibe homes bind-mounted, prove the prerequisites
+The order is the ticket: build the image from static pins and the latest-channel CLI, start the
+provider on the run's own network, start the session container with the state and Vibe homes
+bind-mounted, prove the prerequisites
 *inside* the container, run the real CLI, then wait -- bounded -- for the fold, the save, the
 export and the fold's own last write. Only then are containers removed; on expiry the state and
 diagnostics are kept, an `incomplete.json` says what did not arrive, and the run fails.
@@ -17,8 +18,8 @@ Two container facts shape this module, and the first one was a failure first:
   bind mount shadows the image's `/vibe`. `image.seed_plugin_install` copies it across, and
   `require_plugin_install` proves it is there.
 
-Nothing here reads the CLI's stdout to decide what happened: the session id comes from the
-plugin's own record, and the gate reads files.
+Nothing here reads the CLI's stdout to decide the session outcome: the version label is evidence
+only; the session id comes from the plugin's own record, and the gate reads files.
 """
 import importlib.util
 import json
@@ -73,6 +74,26 @@ def deadline_from_env(env=None):
     if value <= 0:
         raise NativeRefusal(f"{DEADLINE_ENV}={value} must be positive", code="bad-deadline")
     return value
+
+
+def stable_cli_version(label):
+    """One stable `vibe X.Y.Z` label, or a `no-version` refusal for run evidence."""
+    from te_harness.vibe import stable_version
+
+    try:
+        return stable_version(label)
+    except RuntimeError as error:
+        raise NativeRefusal(f"no-version: {error}", code="no-version") from error
+
+
+def stable_cli_core(label):
+    """The normalized `vibe X.Y.Z` core, without parenthetical build metadata."""
+    from te_harness.vibe import version_core
+
+    try:
+        return version_core(label)
+    except RuntimeError as error:
+        raise NativeRefusal(f"no-version: {error}", code="no-version") from error
 
 
 def _vibe_local(root=None):
@@ -143,6 +164,7 @@ class NativeSession:
         self.binary = binary or os.environ.get(DOCKER_BIN_ENV) or "docker"
         self.root = root
         self.image = image
+        self.cli_version = None
         # A caller-supplied plugin install, instead of the image's own: a Series may pin the
         # bundle it was qualified with, and a test proves the missing-hook refusal through the
         # public path this way. The default -- seed from the image -- is the lane's own.
@@ -201,10 +223,12 @@ class NativeSession:
             self.log(f"provider {self.provider.name} answering on {self.pins.api_base}")
             self._start_session_container()
             self._preflight()
+            self.cli_version = self.read_cli_version()
             session_id = self._run_cli()
             self._gate(session_id)
             self.export = export_mod.Export(self.pins, self.run_dir, session_id,
-                                            state=self.state_dir, vibe=self.vibe_dir)
+                                            state=self.state_dir, vibe=self.vibe_dir,
+                                            cli_version=self.cli_version)
             # Design D7: the effective values are read back and recorded, never assumed.
             self.export.plugin_config = self.read_plugin_config()
             export_mod.require_native_trace(self.pins, self.run_dir, session_id,
@@ -293,6 +317,16 @@ class NativeSession:
         if missing:
             raise NativeRefusal(f"unregistered hooks: the install in the container lacks "
                                 f"{', '.join(missing)}", code="unregistered-hooks")
+
+    def read_cli_version(self):
+        """The stable CLI label this container actually runs, read before the session starts."""
+        done = self.docker(["exec", self.name, "vibe", "--version"], check=False, timeout=120)
+        label = (done.stdout or "").strip()
+        if done.returncode != 0 or not label:
+            detail = (done.stderr or done.stdout or "no output").strip()
+            raise NativeRefusal(f"no-version: `vibe --version` failed in {self.name}: "
+                                f"{detail[-400:]}", code="no-version")
+        return stable_cli_version(label)
 
     def _run_cli(self):
         before = {sid for sid, _ in export_mod.session_ids(self.pins, self.run_dir,

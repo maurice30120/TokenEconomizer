@@ -5,16 +5,19 @@ unbuildable image is an explicit refusal. This module is that refusal, and the f
 that lets a later report say which pins a run was built from:
 
 * the base image is a **digest** (`python:3.12-slim@sha256:...`), not a tag that moves;
-* the interpreter and the CLI are exact versions (`python: "3.12"`, `mistral_vibe: "3.2.1"`);
+* the interpreter is an exact version (`python: "3.12"`); the Vibe CLI follows the floating
+  `vibe_channel` (`"latest"`), and each build/run attests the actual `vibe --version` it used;
 * the plugin is built from this checkout by the command named in `plugin_build`, so an image
   cannot carry a plugin the checkout does not produce;
 * the container paths are part of the pin set (`paths`), because the plugin records them
   (`Vibe.session_state` writes `$VIBE_HOME` into `sessions/<sid>.json`) and a fold in another
   namespace is the failure D3 describes.
 
-A field that is absent, blank, a range, a floating tag, or a relative container path is refused
-here -- never filled in with a guess. That is the whole point: every other guarantee in this
-package is stated against these numbers.
+A required field that is absent or blank, a range, an unpinned base-image tag, or a relative
+container path is refused here -- never filled in with a guess. The Vibe CLI is the deliberate
+exception: its channel is floating, so the version in a run comes from the binary, not from this
+file. That is the whole point: every other guarantee in this package is stated against these
+numbers.
 """
 import hashlib
 import json
@@ -23,7 +26,7 @@ import re
 from dataclasses import dataclass, field, replace
 
 # The fields a complete pin set has. `schema` and `base_image_index` are commentary.
-REQUIRED = ("base_image", "python", "mistral_vibe", "plugin_build", "paths", "provider",
+REQUIRED = ("base_image", "python", "vibe_channel", "plugin_build", "paths", "provider",
             "evaluator")
 PATH_KEYS = ("vibe_home", "state_home", "repo", "evidence", "export")
 PROVIDER_KEYS = ("host", "port", "bind")
@@ -63,7 +66,7 @@ class Pins:
 
     base_image: str
     python: str
-    mistral_vibe: str
+    vibe_channel: str
     plugin_build: tuple
     paths: dict = field(default_factory=dict)
     provider: dict = field(default_factory=dict)
@@ -143,7 +146,7 @@ class Pins:
 
     def as_dict(self):
         return {"schema": self.schema, "base_image": self.base_image, "python": self.python,
-                "mistral_vibe": self.mistral_vibe, "plugin_build": list(self.plugin_build),
+                "vibe_channel": self.vibe_channel, "plugin_build": list(self.plugin_build),
                 "paths": dict(self.paths), "provider": dict(self.provider)}
 
     def fingerprint(self):
@@ -153,7 +156,7 @@ class Pins:
 
     def with_version(self, **changes):
         """A copy with versions changed -- how a test proves the fingerprint covers them."""
-        unknown = set(changes) - {"base_image", "python", "mistral_vibe", "schema"}
+        unknown = set(changes) - {"base_image", "python", "vibe_channel", "schema"}
         if unknown:
             raise PinError(f"not a pinned field: {sorted(unknown)}")
         return replace(self, **changes)
@@ -180,9 +183,10 @@ def pins_from(doc):
     python = _require_text(doc, "python")
     if not _PYTHON.match(python):
         raise PinError(f"pins: python must be an exact major.minor version, got {python!r}")
-    version = _require_text(doc, "mistral_vibe")
-    if not _VERSION.match(version):
-        raise PinError(f"pins: mistral_vibe must be an exact version, got {version!r}")
+    channel = _require_text(doc, "vibe_channel")
+    if channel != "latest":
+        raise PinError(f"pins: vibe_channel must be 'latest', got {channel!r}; "
+                       "the CLI version is attested from the binary that ran")
     build = doc.get("plugin_build")
     if not isinstance(build, (list, tuple)) or not all(isinstance(a, str) and a for a in build):
         raise PinError(f"pins: plugin_build must be a command as a list of strings, got {build!r}")
@@ -224,7 +228,7 @@ def pins_from(doc):
     command = evaluator["command"]
     if not isinstance(command, list) or not all(isinstance(a, str) and a for a in command):
         raise PinError(f"pins: evaluator.command must be an argv list of strings, got {command!r}")
-    return Pins(base_image=base_image, python=python, mistral_vibe=version,
+    return Pins(base_image=base_image, python=python, vibe_channel=channel,
                 plugin_build=tuple(build), paths={k: paths[k] for k in PATH_KEYS},
                 provider={k: provider[k] for k in PROVIDER_KEYS},
                 evaluator={k: evaluator[k] for k in EVALUATOR_KEYS},

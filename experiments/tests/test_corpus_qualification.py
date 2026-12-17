@@ -49,6 +49,32 @@ def test_the_committed_consolidation_is_regenerated_from_the_committed_documents
         f"{consolidation.OUT}` rather than editing it")
 
 
+def test_a_current_probe_records_the_actual_cli_version_without_rewriting_history(documents):
+    """The new lane stamp is evidence; the historical probe keeps its original basis bytes."""
+    historical = consolidation.consolidate(documents)["effective_versions"]["agent_pin"]
+    assert historical["basis"] == "native-probe.json lane_stamp.mistral_vibe_pinned"
+
+    current = copy.deepcopy(documents)
+    stamp = current["native_probe"]["lane_stamp"]
+    stamp["mistral_vibe_version"] = (
+        "vibe " + stamp.pop("mistral_vibe_pinned").replace("3.2.1", "3.2.4")
+        + " (build deadbeef)")
+    agent = consolidation.consolidate(current)["effective_versions"]["agent_pin"]
+    assert agent["value"] == historical["value"].replace("3.2.1", "3.2.4")
+    assert agent["basis"] == (
+        "native-probe.json lane_stamp.mistral_vibe_version "
+        "(stable label normalized to X.Y.Z)")
+
+
+def test_a_current_probe_refuses_a_prerelease(documents):
+    current = copy.deepcopy(documents)
+    stamp = current["native_probe"]["lane_stamp"]
+    stamp.pop("mistral_vibe_pinned")
+    stamp["mistral_vibe_version"] = "vibe 3.2.4-rc1"
+    with pytest.raises(RuntimeError, match="stable semantic version"):
+        consolidation.consolidate(current)
+
+
 def test_the_sources_it_reads_are_named_so_a_reader_can_check_each_one(published):
     assert published["sources"] == consolidation.SOURCES
     for path in published["sources"].values():

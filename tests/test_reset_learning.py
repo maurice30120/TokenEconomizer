@@ -242,7 +242,7 @@ def test_a_state_root_that_is_the_home_directory_refuses(tmp_path, monkeypatch, 
 
 def test_a_repository_state_directory_that_escapes_the_root_refuses(home, capsys):
     """A symlinked store is not a state directory: it may point anywhere."""
-    from conftest import symlink_or_skip
+    from tests.conftest import symlink_or_skip
     outside = home["root"].parent / "elsewhere"
     outside.mkdir()
     (outside / "stock.json").write_text("keep me\n")

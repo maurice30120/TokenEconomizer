@@ -8,6 +8,7 @@ import json
 import hashlib
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -17,9 +18,26 @@ from tokeneconomizer import api_pricing
 PROTECTED_TOOLS = ("bash", "read_file", "write_file", "edit")
 ENDPOINT = "https://api.mistral.ai/v1"
 
-# The versions this benchmark is verified against. One tuple: the install check and the
-# mounted-tree attestation (#166) must accept exactly the same set.
-VERIFIED_VERSIONS = ("3.2.0", "3.2.1")
+_STABLE_VERSION = re.compile(r"(vibe [0-9]+\.[0-9]+\.[0-9]+)(?:\s+\([^()\r\n]*\))?")
+
+
+def stable_version(label):
+    """Return the CLI's stable version label, or refuse an unreadable/non-stable answer.
+
+    The lane follows the latest stable CLI rather than pinning one. Parenthetical build metadata
+    is preserved as evidence; a prerelease suffix is not a stable release. Every caller records
+    the label beside the run instead of assuming a version.
+    """
+    label = (label or "").strip()
+    if not _STABLE_VERSION.fullmatch(label):
+        raise RuntimeError(f"Vibe CLI did not report a stable semantic version: {label!r}")
+    return label
+
+
+def version_core(label):
+    """The normalized `vibe X.Y.Z` core used to compare releases, ignoring build metadata."""
+    stable = stable_version(label)
+    return _STABLE_VERSION.fullmatch(stable).group(1)
 
 
 def api_base(env=None):
@@ -63,14 +81,13 @@ def normalize_model(model):
 def require_install():
     binary = os.environ.get("VIBE_BIN") or shutil.which("vibe")
     if not binary:
-        raise RuntimeError("Vibe CLI missing: install Vibe 3.2.x or set VIBE_BIN")
+        raise RuntimeError("Vibe CLI missing: install the latest stable Vibe or set VIBE_BIN")
     version = subprocess.run([binary, "--version"], capture_output=True, text=True,
                              timeout=30, stdin=subprocess.DEVNULL)
     label = (version.stdout or version.stderr or "").strip()
-    if not any(v in label.split() for v in VERIFIED_VERSIONS):
-        raise RuntimeError(f"Vibe benchmark is verified on {', '.join(VERIFIED_VERSIONS)}; "
-                           f"found {label!r}")
-    return binary, label
+    if version.returncode != 0:
+        raise RuntimeError(f"Vibe CLI --version failed: {label!r}")
+    return binary, stable_version(label)
 
 
 def resolve_api_key(binary):

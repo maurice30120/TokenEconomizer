@@ -130,7 +130,7 @@ def script_path(script=None):
     return os.path.join(_checkout(), "experiments", "docker", "scripts", "native_sequence.py")
 
 
-# The directory the pinned CLI lives in inside the derived image (`/opt/te/bin/vibe`). The
+# The directory the latest-channel CLI lives in inside the derived image (`/opt/te/bin/vibe`). The
 # plugin's own proposer call starts the host's CLI BY NAME (`sidecall.vibe_call` ->
 # `program("vibe")`), so that directory has to be on the task container's PATH -- appended,
 # never prepended: the official images put the repository's interpreters first, and the
@@ -142,7 +142,7 @@ _IMAGE_PATH_CACHE = {}
 
 
 def path_with_cli(base, cli_dir=CLI_BIN_DIR):
-    """`base` with the pinned CLI's directory appended, once: never prepended, never a guess."""
+    """`base` with the latest-channel CLI's directory appended, once: never prepended, never a guess."""
     parts = [part for part in str(base or "").split(":") if part]
     if cli_dir in parts:
         return ":".join(parts)
@@ -588,7 +588,7 @@ class SequenceTask(lane.SwebenchSession):
     def container_env(self):
         """The image's environment, plus the one directory the plugin's side call needs.
 
-        `sidecall.vibe_call` runs the host's CLI by name, and the pinned CLI is at
+        `sidecall.vibe_call` runs the host's CLI by name, and the latest-channel CLI is at
         `/opt/te/bin/vibe` -- one directory the official image's PATH does not name. The
         proposer's first tick is exactly where that shows up: without it the fold records
         `FileNotFoundError: 'vibe'` in the plugin's `errors.log`, charges 0 tokens and admits
@@ -727,7 +727,7 @@ class Sequence:
                          "grader_row": _row_pin(row)})
         checks["tasks"] = rows
         checks["pins"] = {"fingerprint": self.series.pins.fingerprint(),
-                          "mistral_vibe": self.series.pins.mistral_vibe}
+                          "vibe_channel": self.series.pins.vibe_channel}
         if images:
             self.qualification["images"] = self._qualify_images(binary, pull=pull)
         self.qualification = dict(checks, images=self.qualification.get("images", {}),
@@ -755,6 +755,7 @@ class Sequence:
         binary = binary or os.environ.get(session_mod.DOCKER_BIN_ENV) or "docker"
         log = log or self.log
         self.rows = self._completed_prefix()
+        self._expected_cli_version()  # validate the resumed prefix before any image is built
         if qualify:
             self.qualification_document(binary=binary)
         self.series.prepare(binary=binary)
@@ -859,6 +860,27 @@ class Sequence:
         log(f"{instance_id}: {'refused ' + str(row.get('api_error_status')) if row.get('is_error') else ('graded, resolved=' + str(row['resolved']))}")
         return row
 
+    def _expected_cli_version(self):
+        """The normalized `vibe X.Y.Z` shared by every completed task, or None when fresh."""
+        cores = []
+        for row in self.rows:
+            label = row.get("cli_version")
+            task = str(row.get("label") or row.get("instance") or "")
+            if not label:
+                raise SequenceRefusal(
+                    f"no-version: completed task {task or '?'} has no readable cli_version; "
+                    f"a resume cannot prove that it used one CLI version",
+                    code="no-version", task=task)
+            try:
+                cores.append(session_mod.stable_cli_core(label))
+            except NativeRefusal as error:
+                raise SequenceRefusal(str(error), code="no-version", task=task) from error
+        if cores and len(set(cores)) != 1:
+            raise SequenceRefusal(
+                f"cli-version-drift: completed tasks used {sorted(set(cores))}; "
+                f"a resume cannot mix CLI versions", code="cli-version-drift")
+        return cores[0] if cores else None
+
     def _session(self, task, label, grading, binary=None):
         """The task's `SequenceTask`: the Series' homes, the instance's own image."""
         instance_id = task["instance_id"]
@@ -866,6 +888,7 @@ class Sequence:
             self.series.pins, self.series.session_dir(label), self.series.repo_dir,
             instance=instance_id, grading=grading, arm=self.arm, binary=binary,
             install=self.series.install, deadline=self.runner.deadline,
+            expected_cli_version=self._expected_cli_version(),
             state_dir=self.series.state_dir, vibe_dir=self.series.vibe_dir,
             env=dict(arms_mod.native_env(self.arm),
                      TOKENECONOMIZER_REPO=self.series.repo_remote,
@@ -919,14 +942,13 @@ class Sequence:
             "ticket": TICKET, "lane": LANE, "instance_id": instance_id,
             "order": int(task["order"]), "arm": self.arm,
             "agent": self.series.identity.agent, "model": self.series.identity.model,
-            "cli": {"python": lane.CLI_PYTHON, "entry": lane.CLI,
-                    "pinned": self.series.pins.mistral_vibe},
+            "cli": lane.cli_config(self.series.pins),
             "curriculum": {"path": self.curriculum.path, "id": self.curriculum.id,
                            "digest": self.curriculum.digest, "covered": self.curriculum.covered,
                            "task": {k: task[k] for k in ("order", "instance_id", "base_commit",
                                                           "image", "covered")}},
             "images": {"official": lane.image_for_instance(instance_id),
-                       "derived": session.image},
+                       "derived": lane.vibe_image_for(instance_id, self.series.pins)},
             "pins": self.series.pins.as_dict(), "pins_fingerprint": self.series.pins.fingerprint(),
             "mounts": list(lane.MOUNTS), "answer_key": dict(lane.ANSWER_KEY),
             "grading": {"source": self.runner.grading_source,

@@ -106,7 +106,7 @@ def _canonical(document):
 def versions_of(pins):
     """What a resume compares under `versions`: the pinned inputs, by name and fingerprint."""
     return {"pins_fingerprint": pins.fingerprint(), "base_image": pins.base_image,
-            "python": pins.python, "mistral_vibe": pins.mistral_vibe,
+            "python": pins.python, "vibe_channel": pins.vibe_channel,
             "plugin_build": " ".join(pins.plugin_build)}
 
 

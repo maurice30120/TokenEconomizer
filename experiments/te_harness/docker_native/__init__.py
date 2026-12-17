@@ -2,7 +2,7 @@
 
 This package is the **base** the other Docker tickets build on (#141 Series and resume, #142
 arms, #143 SWE-Bench, #144 sequence, #146 Web-Bench, #148 qualification), so its public surface
-is deliberately small: the pinned inputs, the image, the provider, one session with its
+is deliberately small: the validated inputs, the image, the provider, one session with its
 completion gate, and the export. Everything else is a keyword argument or stays private.
 
 What a caller needs:
@@ -15,16 +15,18 @@ What a caller needs:
 
 and, for the same steps one at a time:
 
-* `load_pins(path=None)` / `Pins` / `PinError` -- the pinned base image (by digest), python,
-  `mistral-vibe` version, plugin build rule and container paths, with a `fingerprint()` a
-  report can state;
+* `load_pins(path=None)` / `Pins` / `PinError` -- the pinned base image (by digest), python, the
+  `latest` Vibe channel, plugin build rule and container paths, with a `fingerprint()` a report
+  can state; the actual CLI version is read from the binary as separate run evidence;
 * `require_docker(binary)` -- design D5's first refusal;
-* `build_image(pins, run_dir)` / `IMAGE_NAME` -- the pinned image, built from this checkout;
+* `build_image(pins, run_dir)` / `IMAGE_NAME` -- the image built from this checkout, resolving
+  the floating CLI afresh by default;
 * `Provider` -- the scripted provider container of one run: `start()`, `requests()`, `stop()`;
 * `NativeSession` / `run_session(...)` -- one session container, the bounded completion gate
   (`TE_NATIVE_DEADLINE`), and the export before removal;
-* `Export` -- what the run attests (`requests`, `session`, `fold`, `save`, `reads`, `export`,
-  and `code_memory_fold` when the row states one), and `native_trace` / `require_native_trace` for
+* `Export` -- what the run attests (`cli`, `requests`, `session`, `fold`, `save`, `reads`,
+  `export`, and `code_memory_fold` when the row states one), and `native_trace` /
+  `require_native_trace` for
   the CLI's own journal. `fold.session_folded` is the fold's own last write, the fourth arrival
   of the completion gate (#152); `code_memory_fold` is the Code Memory step's own outcome, so an
   errored fold is never read as a Code Memory that learned;
@@ -86,7 +88,7 @@ and, for the same steps one at a time:
 * `attestation` -- the items #121 lists, each proved by a path this tree holds or refused with
   the producer it lacks (`AttestationRefusal`); `write` runs `require_proved` first, so a
   required item it cannot prove publishes nothing. Two items are declared rather than omitted --
-  the A/B container cycle and a session against a tested CLI -- and nothing in it starts a
+  the A/B container cycle and a session against the latest stable CLI -- and nothing in it starts a
   process, a container or a model, which is what keeps these contract tests runnable in CI
   without a Vibe installation.
 

@@ -113,7 +113,7 @@ def test_an_independent_launch_gets_a_fresh_run_id_and_fresh_state(tmp_path):
     assert document["ticket"] == 141
     assert document["identity"]["workload"] == WORKLOAD
     assert document["identity"]["arm"] == "code-memory-only"
-    assert document["identity"]["versions"]["mistral_vibe"] == "3.2.1"
+    assert document["identity"]["versions"]["vibe_channel"] == "latest"
     # The benchmark cadence, not a lowered one (design D7): five, the arms' own number.
     assert document["identity"]["configuration"]["microskills_propose_every"] == 5
     assert "TE_PROPOSE_EVERY" not in open(os.path.join(first.state_dir, "config.json")).read()
@@ -148,7 +148,7 @@ def test_resume_refuses_any_divergence_naming_the_field(tmp_path, field, change)
                    repo_remote=REMOTE)
     options.update(change)
     if options.get("pins") == "other-version":
-        options["pins"] = load_pins().with_version(mistral_vibe="3.2.0")
+        options["pins"] = load_pins().with_version(python="3.13")
     options["resume"] = first.run_id
     before = sorted(os.listdir(first.root))
 

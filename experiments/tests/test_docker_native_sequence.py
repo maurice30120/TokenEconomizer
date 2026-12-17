@@ -28,6 +28,7 @@ import importlib.util
 import json
 import os
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -74,6 +75,50 @@ def _rows():
             "test_patch": f"diff for {task['instance_id']}",
             "FAIL_TO_PASS": ["test_one", "test_two"], "PASS_TO_PASS": ["test_three"]}
     return rows
+
+
+def test_the_sequence_expected_cli_version_requires_one_readable_core():
+    """A resume proves one semantic version across its whole prefix, not just its last row."""
+    sequence = seq.Sequence.__new__(seq.Sequence)
+    sequence.rows = []
+    assert sequence._expected_cli_version() is None
+    sequence.rows = [{"cli_version": "vibe 3.2.4 (build a)"},
+                     {"cli_version": "vibe 3.2.4 (build b)"}]
+    assert sequence._expected_cli_version() == "vibe 3.2.4"
+
+    sequence.rows.append({"cli_version": "vibe 3.2.5"})
+    with pytest.raises(seq.SequenceRefusal) as mixed:
+        sequence._expected_cli_version()
+    assert mixed.value.code == "cli-version-drift"
+
+    sequence.rows = [{"label": "01"}]
+    with pytest.raises(seq.SequenceRefusal) as missing:
+        sequence._expected_cli_version()
+    assert missing.value.code == "no-version"
+
+
+def test_the_sequence_session_receives_the_prefix_cli_version(tmp_path, monkeypatch):
+    """The drift guard is wired through Sequence._session, not only tested in isolation."""
+    sequence = seq.Sequence.__new__(seq.Sequence)
+    sequence.rows = [{"cli_version": "vibe 3.2.4 (build a)"}]
+    sequence.arm = "code-memory-only"
+    sequence.series = SimpleNamespace(
+        pins=seq.load_pins(),
+        session_dir=lambda label: str(tmp_path / label),
+        repo_dir=str(tmp_path / "repo"), install=str(tmp_path / "install"),
+        state_dir=str(tmp_path / "state"), vibe_dir=str(tmp_path / "vibe"),
+        repo_remote="", docker_slug=lambda label: label)
+    sequence._runner = SimpleNamespace(deadline=5.0, _problem=lambda instance: "problem")
+    sequence.curriculum = SimpleNamespace(covered="pkg/alpha.py")
+    sequence.probe = str(tmp_path / "probe")
+    sequence.script = seq.script_path()
+    sequence.log = lambda *args: None
+    captured = {}
+    monkeypatch.setattr(seq, "SequenceTask",
+                        lambda *args, **kwargs: captured.update(kwargs) or SimpleNamespace())
+
+    sequence._session({"instance_id": "psf__requests-2317"}, "02", {}, binary="docker")
+    assert captured["expected_cli_version"] == "vibe 3.2.4"
 
 
 # -- the pin ------------------------------------------------------------------------------------
@@ -352,6 +397,7 @@ def test_resume_continues_only_after_the_archived_prefix(tmp_path, monkeypatch):
     os.makedirs(directory)
     row = {"instance": task["instance_id"], "order": int(task["order"]),
            "label": label, "attested": True, "graded": True,
+           "cli_version": "vibe 3.2.4",
            "series": {"run_id": first.series.run_id}}
     with open(os.path.join(directory, "row.json"), "w") as stream:
         json.dump(row, stream)

@@ -18,6 +18,7 @@ Two things these tests pin deliberately, both from the ticket:
 """
 import json
 import os
+from types import SimpleNamespace
 
 import pytest
 
@@ -130,7 +131,7 @@ def test_the_native_image_is_derived_from_the_official_instance_image():
     assert image_for("psf__requests-2317").rsplit(":", 1)[0] in tag
     assert tag.endswith(pins.fingerprint()[:12])
     # One tag per (instance, pin set): a changed pin can never inherit an old install.
-    changed = pins.with_version(mistral_vibe="3.2.2")
+    changed = pins.with_version(python="3.13")
     assert lane.vibe_image_for("psf__requests-2317", changed) != tag
 
 
@@ -312,3 +313,98 @@ def test_the_cli_is_only_reached_through_docker_exec():
     # CLI never goes through it, and `execute()` (preflight + CLI + gate) has none at all.
     assert "subprocess" in inspect.getsource(lane.SwebenchSession.derived_image)
     assert "subprocess" not in inspect.getsource(lane.SwebenchSession.execute)
+
+
+def test_the_derived_image_does_not_reuse_a_stale_latest_cli_layer(tmp_path, monkeypatch):
+    """The SWE-Bench build resolves the floating CLI afresh too, not from Docker's cache."""
+    lane = _lane()
+    from te_harness.docker_native import image as image_mod
+
+    monkeypatch.setattr(lane, "require_official_image", lambda *args, **kwargs: "official")
+    monkeypatch.setattr(lane, "vibe_image_for", lambda *args: "te-test:latest")
+    monkeypatch.setattr(lane.subprocess, "run",
+                        lambda *args, **kwargs: SimpleNamespace(returncode=0))
+    calls = []
+    monkeypatch.setattr(image_mod, "docker", lambda args, **kwargs: calls.append(args))
+    session = lane.SwebenchSession(_pins(), str(tmp_path / "run"), str(tmp_path / "repo"),
+                                   instance="psf__requests-2317", official_image="official",
+                                   log=lambda *args: None)
+    session.derived_image()
+    build = next(args for args in calls if args[0] == "build")
+    assert build[1] == "--no-cache"
+
+
+def test_the_pre_run_cli_config_never_invents_a_version():
+    """The actual label is post-preflight evidence, not a null field in run_config.json."""
+    config = _lane().cli_config(_pins())
+    assert config["channel"] == "latest"
+    assert "version" not in config
+    assert "row.json" in config["version_source"]
+    assert "native-export.json" in config["version_source"]
+
+
+def test_a_cli_version_drift_is_refused_before_the_next_task_runs(tmp_path, monkeypatch):
+    """One benchmark run keeps one CLI version; a new release stops it before `vibe -p`."""
+    lane = _lane()
+    from te_harness.docker_native import session as session_mod
+
+    monkeypatch.setattr(session_mod.NativeSession, "_preflight", lambda self: True)
+
+    def make(actual, expected):
+        session = lane.SwebenchSession(
+            _pins(), str(tmp_path / "run"), str(tmp_path / "repo"),
+            instance="psf__requests-2317", official_image="official",
+            expected_cli_version=expected, log=lambda *args: None)
+
+        def docker(args, **kwargs):
+            if "--version" in args:
+                return SimpleNamespace(returncode=0, stdout=actual + "\n", stderr="")
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        session.docker = docker
+        session.read_lane_stamp = lambda: {}
+        return session
+
+    same = make("vibe 3.2.4 (build b)", "vibe 3.2.4 (build a)")
+    assert same._preflight() is True, "build metadata does not change the semantic version"
+
+    moved = make("vibe 3.2.5 (build b)", "vibe 3.2.4 (build a)")
+    moved._run_cli = lambda: (_ for _ in ()).throw(AssertionError("the CLI must not start"))
+    with pytest.raises(lane.SwebenchRefusal) as found:
+        moved.execute()
+    assert found.value.code == "cli-version-drift"
+
+
+@pytest.mark.parametrize("initial,actual,code,expected", [
+    (None, "vibe 3.2.4", "cli-failed", "vibe 3.2.4"),
+    ("vibe 3.2.4", "vibe 3.2.5", "cli-version-drift", "vibe 3.2.4"),
+])
+def test_the_runner_keeps_one_cli_version_when_a_task_fails(
+        tmp_path, monkeypatch, initial, actual, code, expected):
+    lane = _lane()
+    runner = object.__new__(lane.VibeSwebenchRunner)
+    runner.model = "fake"
+    runner.agent = lane.NATIVE_AGENT
+    runner.cli_version = initial
+
+    class FailedSession:
+        cli_version = actual
+        finished = False
+
+        def execute(self):
+            raise lane.SwebenchRefusal("stop", code=code)
+
+        def finish(self):
+            self.finished = True
+
+    session = FailedSession()
+    monkeypatch.setattr(runner, "_launch_series", lambda *args: SimpleNamespace())
+    monkeypatch.setattr(runner, "_session", lambda *args: session)
+    monkeypatch.setattr(runner, "_write_run_config", lambda *args: None)
+    monkeypatch.setattr(runner, "_start", lambda *args: None)
+
+    row, _ = runner.run_task({"instance_id": "x"}, arm="code-memory-only", injected="",
+                             exclude_tools=[], run_dir_path=str(tmp_path))
+    assert row["api_error_status"] == code
+    assert runner.cli_version == expected
+    assert session.finished is True

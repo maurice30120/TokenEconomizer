@@ -445,7 +445,7 @@ def launch_plan(window, estimate=None, execution_state_root=EXECUTION_STATE_ROOT
         },
         "environment": {
             "PYTHONPATH": "experiments:.",
-            "VIBE_BIN": "<the Linux Vibe tree whose `--version` is in vibe.VERIFIED_VERSIONS>",
+            "VIBE_BIN": "<the Linux Vibe tree whose `--version` reports a stable release>",
             "TE_SWEBENCH_GRADING": "<data>/te136-derived/grading.json",
             "TE_SWEBENCH_REPO": "<the site-packages holding swebench==3.0.0>",
             "TE_SWEBENCH_MAX_CPUS": "8",
