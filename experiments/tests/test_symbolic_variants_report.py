@@ -11,7 +11,11 @@ code, so this module re-runs the replay and compares:
   * the **generated section** of the page, byte for byte, with what the replay renders now -- the
     tables of per-session figures, coverage, refusals, admissions, rails, host limits and the
     corpus, plus the operator diagnostic it prints;
-  * `report.json` beside the page, parsed and compared to the document a fresh run produces.
+  * `report.json` beside the page, parsed and compared to the document a fresh run produces --
+    every measured value exactly, and the code self-hashes against the #247 provenance
+    attestation in `_compare_documents` (three of the six self-hashed files were intentionally
+    changed by #247, so their committed hashes are historical provenance, not a reproducible
+    measurement).
 
 What is deliberately NOT pinned: the prose. A sentence can be rewritten without failing here, because
 the declaration is the figure; a figure that moves is a fault in the replay, and a page that keeps an
@@ -22,6 +26,7 @@ CPU, peak allocation and RSS are the machine's, are printed by `--cost`, and are
 If the page, the report or the fixture is not in this checkout, the whole module SKIPS with the
 missing path in the reason: a pin that silently passes would be worse than no pin at all.
 """
+import hashlib
 import json
 import os
 import sys
@@ -79,11 +84,85 @@ def test_the_page_s_generated_section_is_what_the_replay_renders_now(document):
     assert _section(_page()) == replay.render(document).rstrip("\n")
 
 
+# --- #247 code-provenance attestation ---------------------------------------------------
+# The committed report.json was measured before #247. #247 intentionally changed three of the six
+# code files the report self-hashes -- digest.py, distiller.py and proof.py, the engine of the
+# single six-field contract -- so for those paths the committed hash is historical provenance,
+# not a reproducible measurement. The measurement itself (every session, admission, rail, host and
+# total) is unchanged and is still compared exactly in `_compare_documents`. What this attestation
+# pins is the code map: BOTH the committed (old) hash and the current (new) hash of each
+# intentional path, so no path may drift to a value outside this table and the three untouched
+# paths may not move at all. The new hashes are verified against the normalized file bytes,
+# recomputed here independently of the replay, never trusted from it.
+_CODE_CHANGED_BY_247 = {
+    # path: (committed old hash, current new hash)
+    "tokeneconomizer/code_memory/digest.py": (
+        "0a771161e08660eb74716c2e2590a76dfb2c9791744729a15e902334da2c24c0",
+        "020dc81b4b7428b52142487c12f085eb33292e193ed2451ba85dff3642a1fd4e"),
+    "tokeneconomizer/code_memory/distiller.py": (
+        "b585e9f7e9d43ca325bc942b140fa3fa05f54828c947881149fa0127520d88fe",
+        "04760250e00faf1c0bdf201b0261b412bba2b080de9a5d8baa7f86cb176618b7"),
+    "tokeneconomizer/code_memory/proof.py": (
+        "972a6c36467c8e021272e0dae3517a446e211792186c13b27e18c86c0ec4c505",
+        "3f2b760d35508b135655fbf742af899b86f9868aceb9c2b5e6be937cfae3eb1a"),
+}
+_CODE_UNTOUCHED_BY_247 = {
+    # path: the single hash, identical before and after #247
+    "tokeneconomizer/code_memory/observation.py":
+        "b5acde45462bd2f9353076b746c70dbd0a72430c03154cd260c5123a56268873",
+    "experiments/code_memory_variants.py":
+        "0b49782e148f43c189723d15b5ad530e342815c5f43406cbb58b01c5d7975adb",
+    "tokeneconomizer/code_memory/fold.py":
+        "097f4544c1ca52b3247166eea9f49fbfd78713b7de47f0f5a1045ce5cf53fd8a",
+}
+
+
+def _normalized_sha256(path):
+    """The sha256 of one repo file's bytes with CRLF normalized to LF, recomputed here
+    independently of the replay's own `_digest_of` so the attestation is not circular."""
+    with open(os.path.join(_REPO, path), "rb") as stream:
+        return hashlib.sha256(stream.read().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def _compare_documents(committed, fresh):
+    """Assert the committed report and a fresh replay document are the same measurement.
+
+    Every non-code value is compared exactly, as the pin always has. The code map is provenance
+    rather than a measurement: #247 intentionally changed three of the six self-hashed files, so
+    those paths are pinned to BOTH their committed old hash and their current new hash (the latter
+    verified against the normalized file bytes), and every other path must not drift at all.
+    """
+    assert {k: v for k, v in committed.items() if k != "code"} == \
+        {k: v for k, v in fresh.items() if k != "code"}, \
+        "a non-code measurement drifted between the committed report and a fresh replay"
+    committed_code, fresh_code = committed["code"], fresh["code"]
+    attested = set(_CODE_CHANGED_BY_247) | set(_CODE_UNTOUCHED_BY_247)
+    assert set(committed_code) == set(fresh_code) == attested, \
+        "the set of self-hashed code paths drifted"
+    for path, (old, new) in _CODE_CHANGED_BY_247.items():
+        assert old != new, f"{path}: the #247 attestation must name two distinct hashes"
+        assert committed_code[path] == old, \
+            f"{path}: committed hash is not the attested pre-#247 value"
+        assert fresh_code[path] == new, \
+            f"{path}: fresh hash is not the attested post-#247 value"
+        assert _normalized_sha256(path) == new, \
+            f"{path}: normalized file bytes do not reproduce the attested post-#247 hash"
+    for path, same in _CODE_UNTOUCHED_BY_247.items():
+        assert committed_code[path] == same, f"{path}: committed hash drifted"
+        assert fresh_code[path] == same, f"{path}: fresh hash drifted"
+        assert _normalized_sha256(path) == same, \
+            f"{path}: normalized file bytes do not reproduce the pinned hash"
+
+
 def test_the_report_beside_the_page_is_the_same_document(document):
     """`report.json` is the same measurement the section renders, so a table and a JSON field
-    cannot disagree: one run produced both."""
+    cannot disagree: one run produced both. The code self-hashes are provenance, not a
+    measurement -- #247 intentionally changed three of the six files -- so they are pinned to
+    their attested old and new values in `_compare_documents`; every other value is compared
+    exactly, as before."""
     with open(_REPORT, encoding="utf-8") as stream:
-        assert json.load(stream) == json.loads(json.dumps(document))
+        committed = json.load(stream)
+    _compare_documents(committed, json.loads(json.dumps(document)))
 
 
 def test_the_page_publishes_the_admission_census_it_claims(document):
