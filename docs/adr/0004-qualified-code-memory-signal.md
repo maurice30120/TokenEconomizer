@@ -308,3 +308,54 @@ name ambiguous -- a symbol index is what closing that would take, and this ADR d
 **Consequence.** Two declarations of one name stop arriving together, and a bare symbol name alone
 stops being a trigger. `tests/test_code_memory_qualified_symbols.py` pins the pair-on-one-proof
 rule, the veto, the multisymbol case and the uncarded-homonym limit, at the seam and end to end.
+
+## Amendment (2026-12-16, issue #223 -- the veto's trace, and the scope it measures)
+
+**Decision.** The **Mention Veto** of the review amendment above now leaves a diagnostic trace.
+Where a call names a qualified symbol that more than one file the stock knows declares, and names
+none of those files, the mention seam hands its caller one record -- the qualified name, the
+candidate files the stock knows, and the reason `symbol-ambiguous` -- and `CodeMemoryController`
+writes it as a `code_memory_veto` event in the `events.jsonl` the plugin already writes, beside the
+`code_memory` line of each delivered card: `name`, `candidates`, `reason`, plus the usual `at`,
+`session_id` and `shadow`. It is written where the event's mentions are SETTLED and not where they
+are first detected: `on_tool`, the PostToolUse connector, which one hook runs per event -- the one
+holding the session's lock, or the one applying the event another hook queued, never both. One
+vetoed occurrence is one line: an event whose mentions are searched again, by a fold committed
+between the detection and the selection or by the second controller a queued event is replayed
+through, adds no second one; and none is written for a mention with one candidate or a mention the
+call resolved by naming a file. The seam itself still writes nothing: the caller owns the log.
+
+**What it costs.** A veto is traced where a mention is settled for delivery, so an event no
+PostToolUse connector settles writes none: a subagent's call and a failed call, both of which the
+live controller stops before the connector, leave no `code_memory_veto` line. That is the right
+trade and not a lost measurement -- those events deliver no card at all, so the veto refused
+nothing there -- but it is a scope, and it is stated here rather than left to be discovered.
+
+**Why.** The veto was the one answer Code Memory gave without saying so: a call that named a symbol
+and received nothing looked exactly like a call that named nothing, so the limit that amendment
+named could not be counted in real use. Counting is what would decide whether it is worth another
+arbitration, and the maintainer's decision of 16/12/2026 asks for the trace on one occurrence
+already, not on a repetition.
+
+**The scope of the diagnostic.** The veto compares a name against the declarations the stock knows
+-- one per injectable card -- so the trace measures the ambiguities that were actually detected, not
+their real exhaustive frequency. A file that declares the same qualified name with no entry in the
+stock is invisible to the veto: the name looks unique, the card of the covered declaration is
+delivered, and no line is written. That is the limit the previous amendment named, this one keeps it,
+and a case the veto cannot see is not reported as one it detected. The trace is a diagnostic of the
+mechanism's own answer, never a measurement of the repository.
+
+**What is NOT done about it.** No index, no storage, no counter, no extra walk of the repository and
+no model call: the records come from the signals the stock already lists and the paths the call
+already wrote, and they go to the log the hook already writes. No card and no context changes --
+the contract check before delivery is the one it was, the delivered text is still the proposer's
+verbatim -- so the LLM reads exactly what it read before. And nothing is traced for an unambiguous
+mention: the trace is of vetoes, not a systematic log of mentions.
+
+**Consequence.** A veto's frequency can be read off `events.jsonl` without a counter, and it reads at
+most the ambiguities the stock can show -- under-delivery stays invisible where an uncarded homonym
+exists. A trace the log refuses costs no card, since the mentions do not depend on it; the
+failure is recorded in `errors.log`, as every step that fails open is, rather than swallowed.
+`tests/test_code_memory_qualified_symbols.py` pins the record at the seam and end to end, its absence
+for a resolved mention and for a single candidate, the one line a re-detection after a fold leaves,
+the one line a queued event leaves once another hook applies it, and the fail-open write.

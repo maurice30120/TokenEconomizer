@@ -15,7 +15,10 @@ The mentions of an event are detected once and reused for the queue decision, th
 `files_named` record and the injection; the final selection -- the contract validation
 included -- reads the last published stock WITHOUT taking the mechanisms lock a fold holds
 (`#6`), and a stock that changed since the detection (a fold committed in between) is
-re-detected before selecting.
+re-detected before selecting. Those mentions' ambiguity vetoes are traced once, where the
+event is settled (`on_tool`) and never where they are first detected: the queue decision
+detects the same event on a second controller when the hook that queued it is not the hook
+that applies it, and one occurrence is one line.
 """
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -61,6 +64,10 @@ class CodeMemoryController:
         self.native = native
         # (signals, files): this event's detection, with the nameable signals it ran against.
         self._mentions = None
+        # The vetoes this event's mentions made (#223), collected by the search and written once
+        # the event is settled: a fold between the detection and the selection searches the same
+        # call again, and a second search is not a second occurrence.
+        self._vetoes = []
 
     # ---- the stage -----------------------------------------------------------------------
     def stage(self):
@@ -82,9 +89,36 @@ class CodeMemoryController:
         return self._mentions
 
     def _search(self, signals):
+        """The mentions of this event's call, from `named_files` over the signals it ran against.
+
+        The latest search replaces this event's previous vetoes, one per
+        occurrence, deduplicated by the seam that makes them; `trace_vetoes` writes them. Nothing
+        is logged from here, because a search is not an occurrence: a fold between the detection
+        and the selection searches the same call again, and so does the controller a queued event
+        is replayed through, while the event itself is settled once.
+        """
+        self._vetoes = []
         return mentions.named_files(self.host, self.p, signals,
                                     cwd=self.host.cwd(self.p, self.ctx.env),
-                                    root=self.ctx.repo.root)
+                                    root=self.ctx.repo.root, vetoes=self._vetoes)
+
+    def trace_vetoes(self):
+        """Write this event's ambiguity vetoes to the existing events log, one line per vetoed
+        occurrence (#223): the qualified name, the candidate files the stock knows that declare
+        it, and why nothing was delivered for it. The records are collected by the search,
+        deduplicated there, and taken and cleared here before any is written, so a second search
+        and a second controller cannot write the same occurrence twice -- and a write that fails
+        owes no retry. A mention with one candidate is not news and a mention the call resolved is
+        not a veto at all, so neither leaves a record to write. A trace that cannot be written
+        costs no card, nothing depending on it but the reading, and is recorded as any step that
+        fails open is.
+        """
+        vetoes, self._vetoes = self._vetoes, []
+        for veto in vetoes:
+            try:
+                self.native.log("code_memory_veto", **veto)
+            except Exception:
+                self.native.record_error()
 
     def _selecting(self, stage):
         """The mentions to select on, against the stage as the mechanisms lock holds it: the
@@ -131,7 +165,15 @@ class CodeMemoryController:
         when none is given; a failure leaves the output as it would be without Code Memory.
 
         Where the person reads the host's notices -- Copilot CLI's progress lines -- the same
-        block is shown, whole and unaltered, so what they see is what the model was given."""
+        block is shown, whole and unaltered, so what they see is what the model was given.
+
+        This connector is where the event's mentions are settled, and the only place they are:
+        the hook that holds the session's lock runs it, or the hook that later applies the event
+        it queued, never both, so the ambiguity vetoes of that one event are traced here and
+        nowhere else (`trace_vetoes`). An event no call to this connector settles -- a subagent's
+        call or a failed one, which the live controller stops before reaching it -- traces
+        nothing, because there was no delivery for the veto to refuse.
+        """
         try:
             files = self.detect()[1]
             if not files:
@@ -171,6 +213,10 @@ class CodeMemoryController:
         except Exception:
             self.native.record_error()
             return {}
+        finally:
+            # Also on the early `{}` above: a call that names no file at all is the bare vetoed
+            # mention this trace exists for, and it returns before anything else runs.
+            self.trace_vetoes()
 
     def inject(self, s, trigger, files, extra=None):
         """Deliver eligible cards within the budget left in this conversation context."""
