@@ -29,17 +29,25 @@ from .stage import CodeMemory, code_memory_tokens
 NAMED = 500                    # files a session remembers having named
 
 
-def notice_text(files, tool):
+def notice_text(files, tool, block=""):
     """The line an announcing host shows the person when a card is delivered: what the card is
     about, and the tool whose result named it. Two names at most, then a count -- a notice is
-    one line in their UI, and the card itself is already in front of the model."""
+    one line in their UI, and the card itself is already in front of the model.
+
+    `block` is that card, as it reached the model: the host that shows a delivery shows the block
+    itself too, whole and in its own order, under the line (#236). Nothing here summarises it,
+    shortens it or reorders it; a length a host's own UI cuts is that host's limit, and the
+    plugin never truncates a card it delivered.
+    """
     paths = list(dict.fromkeys(path for _signal, path, _strength, _kind in files))
     names = [path.replace("\\", "/").rsplit("/", 1)[-1] for path in paths[:2]]
     if not names:
-        return f"TokenEconomizer: injected Relevant Code Memory after {tool}"
-    more = len(paths) - len(names)
-    about = ", ".join(names) + (f" (+{more} more)" if more > 0 else "")
-    return f"TokenEconomizer: injected Relevant Code Memory for {about} after {tool}"
+        line = f"TokenEconomizer: injected Relevant Code Memory after {tool}"
+    else:
+        more = len(paths) - len(names)
+        about = ", ".join(names) + (f" (+{more} more)" if more > 0 else "")
+        line = f"TokenEconomizer: injected Relevant Code Memory for {about} after {tool}"
+    return f"{line}\n\n{block}" if block else line
 
 
 @dataclass(frozen=True)
@@ -164,8 +172,9 @@ class CodeMemoryController:
         whether one of the Code Memory's own files had been named earlier in the session. {}
         when none is given; a failure leaves the output as it would be without Code Memory.
 
-        Where the person reads the host's notices -- Copilot CLI's progress lines -- the same
-        block is shown, whole and unaltered, so what they see is what the model was given.
+        Where the person reads the host's notices -- Copilot CLI's progress lines, Vibe's
+        `system_message` -- the same block is shown, whole and unaltered, so what they see is
+        what the model was given; Vibe keeps its one line naming the files and the tool above it.
 
         This connector is where the event's mentions are settled, and the only place they are:
         the hook that holds the session's lock runs it, or the hook that later applies the event
@@ -200,7 +209,7 @@ class CodeMemoryController:
                 return {}
             delivered = self.host.context("PostToolUse", block)
             if delivered and getattr(self.host, "code_memory_notice", False):
-                return {**delivered, **self.host.notice(notice_text(files, tool))}
+                return {**delivered, **self.host.notice(notice_text(files, tool, block))}
             if self.host.name != "copilot":
                 return delivered
             # Copilot shows a notice only as a progress line ahead of the hook's output, and
