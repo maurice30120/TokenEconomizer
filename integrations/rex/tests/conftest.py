@@ -113,12 +113,15 @@ class Sandbox:
             "#!/bin/sh\n"
             f"real={shlex_quote(self.real_python)}\n"
             f"core={shlex_quote(ROOT)}\n"
+            # The environment is this checkout's, as an editable install makes it: every
+            # invocation reaches the code under test, not whichever copy is installed.
+            'PYTHONPATH="$core${PYTHONPATH:+:$PYTHONPATH}"\n'
+            'export PYTHONPATH\n'
             'case "$*" in\n'
             '  *"pip install"*) exit 0 ;;\n'          # installing the package is not this test
             'esac\n'
             'case "$1" in\n'
             '  -c) exit 0 ;;\n'                       # the dependency probe
-            '  -m) PYTHONPATH="$core${PYTHONPATH:+:$PYTHONPATH}" exec "$real" "$@" ;;\n'
             'esac\n'
             'exec "$real" "$@"\n')
         stub.chmod(0o755)

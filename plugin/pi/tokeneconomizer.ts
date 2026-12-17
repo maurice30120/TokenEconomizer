@@ -170,6 +170,12 @@ export const TE_COMMANDS: Record<string, { actions: string[]; flags: string[] }>
   repomap: { actions: ["show", "refresh"], flags: [] },
 };
 
+/** Options `te` refuses together, so `/te` never offers the pair even though the parser accepts
+ * both spellings: `cmd_config` rejects `--global` with `--for-host` ("--global names every
+ * repository and every agent; --for-host names one agent's own file"). Kept beside the table it
+ * constrains, and held to that CLI by a test. */
+export const TE_EXCLUSIVE: string[][] = [["--global", "--for-host"]];
+
 /** `/te` argument completions: the subcommand, then its action, then options not yet given.
  * Pi passes the arguments typed so far and replaces them with the chosen item's value, so a
  * value restates them, completes the last word and adds a space for the next one. */
@@ -183,8 +189,13 @@ export function completeTe(prefix: string): { value: string; label: string }[] |
   } else {
     const spec = TE_COMMANDS[words[0]];
     if (!spec) return null;
+    // What is typed, plus whatever a typed option rules out.
+    const taken = new Set(words);
+    for (const group of TE_EXCLUSIVE) {
+      if (group.some((f) => taken.has(f))) group.forEach((f) => taken.add(f));
+    }
     const actionGiven = words.slice(1).some((w) => !w.startsWith("-"));
-    candidates = [...(actionGiven ? [] : spec.actions), ...spec.flags.filter((f) => !words.includes(f))];
+    candidates = [...(actionGiven ? [] : spec.actions), ...spec.flags.filter((f) => !taken.has(f))];
   }
   const items = candidates
     .filter((c) => c.startsWith(word))

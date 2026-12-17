@@ -200,6 +200,44 @@ else
     || die "tree-sitter-language-pack is missing from $venv"
 fi
 
+# The one launcher writer: a `#!/bin/sh` file that exports what the command needs and execs it,
+# written beside its target through the environment's own Python -- so a path with a space or a
+# quote is quoted once, where it is written -- and renamed into place, so a reader never sees
+# half a launcher. A launcher that already says the same thing is left alone and reported
+# `unchanged`, which is what makes a second run of this script change nothing.
+#   $1 target, $2 the command it execs, $3 the header comment, then NAME=VALUE to export.
+write_launcher() {
+  local target="$1" inner="$2" note="$3"
+  shift 3
+  mkdir -p "$(dirname -- "$target")" || return 1
+  "$venv/bin/python" - "$target" "$inner" "$note" "$@" <<'PY' || return 1
+import os
+import shlex
+import sys
+
+target, inner, note = sys.argv[1:4]
+lines = ["#!/bin/sh"] + ["# %s" % line for line in note.split("\n")]
+for pair in sys.argv[4:]:
+    name, value = pair.split("=", 1)
+    lines += ["%s=%s" % (name, shlex.quote(value)), "export %s" % name]
+lines.append('exec %s "$@"' % shlex.quote(inner))
+body = "\n".join(lines) + "\n"
+try:
+    with open(target, encoding="utf-8", newline="") as fh:
+        if fh.read() == body:
+            print("unchanged")
+            raise SystemExit
+except FileNotFoundError:
+    pass
+tmp = "%s.%d.tmp" % (target, os.getpid())
+with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+    fh.write(body)
+os.chmod(tmp, 0o755)
+os.replace(tmp, target)
+print("written")
+PY
+}
+
 # --- The `te` command line, globally ---------------------------------------
 
 bin_dir="${TE_BIN_DIR:-$HOME/.local/bin}"
@@ -212,22 +250,10 @@ fi
 if [ "$dry" = 1 ]; then
   say "+ write $target (te -> $source_root)"
 else
-  mkdir -p "$bin_dir"
-  "$venv/bin/python" - "$venv/bin/python" "$source_root/plugin/scripts/te" "$target" <<'PY'
-import shlex
-import sys
-
-python, command, target = sys.argv[1:4]
-with open(target + ".tmp", "w", encoding="utf-8") as fh:
-    fh.write("#!/bin/sh\n")
-    fh.write("# Written by TokenEconomizer scripts/install-dev.sh: the te command line for this checkout.\n")
-    fh.write("TE_PYTHON=%s\n" % shlex.quote(python))
-    fh.write("export TE_PYTHON\n")
-    fh.write('exec %s "$@"\n' % shlex.quote(command))
-PY
-  chmod +x "$target.tmp"
-  mv -f "$target.tmp" "$target"
-  say "Command line: $target"
+  action=$(write_launcher "$target" "$source_root/plugin/scripts/te" \
+    "Written by TokenEconomizer scripts/install-dev.sh: the te command line for this checkout." \
+    "TE_PYTHON=$venv/bin/python") || die "could not write $target"
+  say "Command line: $target ($action)"
 fi
 case ":$PATH:" in
   *":$bin_dir:"*) ;;
@@ -467,7 +493,10 @@ install_rex() {
       return 0
     fi
   fi
-  if action=$(write_rex_launcher "$rex_dir/te-rex" "$launcher"); then
+  if action=$(write_launcher "$launcher" "$rex_dir/te-rex" \
+       "Written by TokenEconomizer scripts/install-dev.sh: the Rex observer launcher for this
+checkout. Everything Rex lives in integrations/rex/: delete that directory to remove the
+feature. Nothing here starts a server or a watcher."); then
     case "$action" in
       unchanged) say "  Rex: observer launcher already up to date -> $launcher" ;;
       *) say "  Rex: observer launcher -> $launcher" ;;
@@ -477,38 +506,6 @@ install_rex() {
     return 0
   fi
   rex_where
-}
-
-# The launcher is written the way `te` is, through the environment's own Python: a path with a
-# space or a quote in it is then quoted once, where it is written.
-write_rex_launcher() {
-  local inner="$1" target="$2"
-  mkdir -p "$(dirname -- "$target")" || return 1
-  "$venv/bin/python" - "$inner" "$target" <<'PY' || return 1
-import os
-import shlex
-import sys
-
-inner, target = sys.argv[1:3]
-body = ("#!/bin/sh\n"
-        "# Written by TokenEconomizer scripts/install-dev.sh: the Rex observer launcher for this\n"
-        "# checkout. Everything Rex lives in integrations/rex/: delete that directory to remove\n"
-        "# the feature. Nothing here starts a server or a watcher.\n"
-        'exec %s "$@"\n' % shlex.quote(inner))
-try:
-    with open(target, encoding="utf-8", newline="") as fh:
-        if fh.read() == body:
-            print("unchanged")
-            raise SystemExit
-except FileNotFoundError:
-    pass
-tmp = target + ".tmp"
-with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
-    fh.write(body)
-os.chmod(tmp, 0o755)
-os.replace(tmp, target)
-print("written")
-PY
 }
 
 # Installed or not, say how the view is opened later: `rex server status` is only ever asked, with

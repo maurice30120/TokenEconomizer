@@ -42,9 +42,8 @@ import time
 from dataclasses import dataclass, field
 
 from . import fold, history, repos
-from . import store as store_module
 from .paths import HOME_ENV, home_dir, state_root
-from .store import Store
+from .store import Store, lock_held
 
 @dataclass(frozen=True)
 class Item:
@@ -222,28 +221,6 @@ def _label(repo_dir, key):
     return doc.get("label") or key
 
 
-def _probe(path):
-    """Is someone holding this lock? Asked of an existing file only: a lock file is created by
-    whoever takes it, and never removed, so its existence proves nothing -- only trying does."""
-    if not os.path.exists(path):
-        return False
-    try:
-        fh = open(path, "a+", encoding="utf-8")
-    except OSError:
-        return True
-    with fh:
-        try:
-            store_module._try_lock(fh)
-        except OSError:
-            return True
-        finally:
-            try:
-                store_module._unlock(fh)
-            except OSError:
-                pass
-    return False
-
-
 def _session_locks(root, host):
     """The per-session hook locks of this agent: `<root>/locks/<agent>/.<session>.lock`."""
     base = os.path.join(root, "locks", host)
@@ -277,13 +254,13 @@ def writers(found):
     busy = []
     for repo in found.repositories:
         for name in LOCKS:
-            if _probe(os.path.join(repo.store, f".{name}.lock")):
+            if lock_held(os.path.join(repo.store, f".{name}.lock")):
                 busy.append(_busy(repo, name))
         running = _import_running(repo)
         if running:
             busy.append(running)
     for path in _session_locks(found.root, found.host):
-        if _probe(path):
+        if lock_held(path):
             busy.append(f"a live session holds {path}")
     return busy
 
@@ -382,7 +359,7 @@ def _clear(found, out):
             if running:
                 busy.append(running)
         for path in _session_locks(found.root, found.host):
-            if _probe(path):
+            if lock_held(path):
                 busy.append(f"a live session holds {path}")
         _describe(found, out)
         if busy:

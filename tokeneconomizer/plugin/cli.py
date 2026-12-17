@@ -768,6 +768,9 @@ def cmd_config(args):
         print("rejected: --global names every repository and every agent; --for-host names one "
               "agent's own file. Give one of them.")
         return 2
+    # Three scopes, three files, and each is the one its command names: the global file, this
+    # agent's own file, and the file the repository shares with every agent -- the default,
+    # which is `te config set`'s scope and has been since before `--global` existed.
     path = (os.path.join(ctx.root, "config.json") if args.globally
             else host_config_path(ctx.root, ctx.host.name) if args.for_host
             else os.path.join(os.path.dirname(ctx.store.base), "config.json"))
@@ -775,7 +778,10 @@ def cmd_config(args):
         if not args.for_host:
             print(json.dumps(_config_view(ctx.config), indent=2))
             return 0
-        found = config_module._read(path)
+        # This one shows the file, not the resolution: the layer's own contents are what
+        # `unset --for-host` edits and what "did the activation write anything" asks, and a
+        # resolved view would hide an empty file behind the layers below it.
+        found = config_module.read_file(path)
         print(json.dumps(found, indent=2, sort_keys=True))
         if not found:
             print(f"te: {ctx.host.name} has no settings of its own in {path} (nothing is set "
