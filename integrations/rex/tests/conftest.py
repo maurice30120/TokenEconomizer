@@ -102,6 +102,10 @@ class Sandbox:
         te.chmod(0o755)
         self.real_python = _sys.executable
 
+        # A stand-in for `scripts/build_plugin.py` that writes a valid Vibe bundle: since #237 a
+        # build that fails is an error, and these tests are about Rex, not about the bundle.
+        (self.root / "scripts" / "build_plugin.py").write_text(_FAKE_BUILD)
+
         venv_bin = self.root / ".venv" / "bin"
         venv_bin.mkdir(parents=True)
         stub = venv_bin / "python"
@@ -110,7 +114,6 @@ class Sandbox:
             f"real={shlex_quote(self.real_python)}\n"
             'case "$*" in\n'
             '  *"pip install"*) exit 0 ;;\n'          # installing the package is not this test
-            '  *build_plugin.py*) exit 1 ;;\n'        # the Vibe bundle is another ticket's area
             'esac\n'
             'case "$1" in\n'
             '  -c) exit 0 ;;\n'                       # the dependency probe
@@ -184,3 +187,31 @@ def in_launcher(text):
     """Read a file the installer wrote, without creating it."""
     with open(text, encoding="utf-8") as fh:
         return fh.read()
+
+
+_FAKE_BUILD = '''\
+"""A stand-in for `scripts/build_plugin.py`: a minimal, valid Vibe bundle, no build of anything."""
+import json
+import os
+import sys
+
+args = sys.argv[1:]
+out = args[args.index("--out") + 1] if "--out" in args else "."
+plugin = os.path.join(out, "tokeneconomizer")
+os.makedirs(os.path.join(plugin, "ai.mistral.vibe"), exist_ok=True)
+os.makedirs(os.path.join(plugin, "scripts"), exist_ok=True)
+os.makedirs(os.path.join(plugin, "lib", "tokeneconomizer", "plugin"), exist_ok=True)
+with open(os.path.join(plugin, "plugin.json"), "w", encoding="utf-8") as fh:
+    json.dump({"name": "tokeneconomizer", "version": "0.0.0"}, fh)
+with open(os.path.join(plugin, "ai.mistral.vibe", "hooks.toml"), "w", encoding="utf-8") as fh:
+    for name in ("session_start", "pre_agent", "post_tool", "post_agent", "session_end"):
+        fh.write('[[hooks]]\\ntype = "%s"\\ncommand = \\'sh "${PLUGIN_ROOT}/scripts/te-hook" '
+                 "--host vibe'\\n\\n" % name)
+hook = os.path.join(plugin, "scripts", "te-hook")
+with open(hook, "w", encoding="utf-8") as fh:
+    fh.write("#!/bin/sh\\nexit 0\\n")
+os.chmod(hook, 0o755)
+with open(os.path.join(plugin, "lib", "tokeneconomizer", "plugin", "hook.py"), "w",
+          encoding="utf-8") as fh:
+    fh.write("# stand-in\\n")
+'''

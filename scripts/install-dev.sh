@@ -271,29 +271,82 @@ install_pi() {
   try_run "Pi: package installed or already present" pi install "$source_root"
 }
 
+# Why a built bundle is not one Vibe can load, or nothing when it is. Vibe reads the package
+# `plugin.json` names, the five hook events `hooks.toml` registers and the hook script and the
+# library they run: a bundle missing any of them loads as nothing, so it is never switched in.
+vibe_bundle_problem() {
+  local bundle="$1"
+  [ -d "$bundle" ] || { printf 'the built bundle is missing'; return 1; }
+  [ -f "$bundle/plugin.json" ] || { printf 'plugin.json is missing'; return 1; }
+  grep -q '"tokeneconomizer"' "$bundle/plugin.json" 2>/dev/null \
+    || { printf 'plugin.json does not name tokeneconomizer'; return 1; }
+  [ -f "$bundle/ai.mistral.vibe/hooks.toml" ] \
+    || { printf 'ai.mistral.vibe/hooks.toml is missing'; return 1; }
+  grep -q 'scripts/te-hook' "$bundle/ai.mistral.vibe/hooks.toml" 2>/dev/null \
+    || { printf 'hooks.toml registers no scripts/te-hook'; return 1; }
+  [ -x "$bundle/scripts/te-hook" ] \
+    || { printf 'scripts/te-hook is missing or not executable'; return 1; }
+  [ -f "$bundle/lib/tokeneconomizer/plugin/hook.py" ] \
+    || { printf 'lib/tokeneconomizer/plugin/hook.py is missing'; return 1; }
+}
+
+vibe_hook_count() {
+  grep -c '^\[\[hooks\]\]' "$1/ai.mistral.vibe/hooks.toml" 2>/dev/null || true
+}
+
+# The Vibe bundle, replaced only once a whole valid one is ready. The staging directory and the
+# previous package both live inside the plugin directory, so the switch is two renames within one
+# directory rather than a copy that can leave half a package behind -- and nothing shaped like a
+# plugin is left there for Vibe to load twice.
 install_vibe() {
-  local vib_home plugins staging
+  local vib_home plugins dest stage backup problem had
   vib_home="${VIBE_HOME:-$HOME/.vibe}"
   plugins="${VIBE_PLUGIN_DIR:-$vib_home/plugins}"
-  say "Vibe: native package -> $plugins/tokeneconomizer"
+  dest="$plugins/tokeneconomizer"
+  say "Vibe: native package -> $dest"
   if [ "$dry" = 1 ]; then
-    say "+ build_plugin.py --vibe into a temporary directory, then replace $plugins/tokeneconomizer"
+    say "+ build_plugin.py --vibe into a staging directory inside $plugins"
+    say "+ validate the staged tree: plugin.json, ai.mistral.vibe/hooks.toml, scripts/te-hook, lib/"
+    say "+ keep the current package beside the staged one, then rename the staged one to $dest"
+    say "+ remove the staging, or put the current package back if the build, the tree or the switch fails"
     return 0
   fi
-  staging=$(mktemp -d "${TMPDIR:-/tmp}/te-vibe-dist.XXXXXX")
-  if ! "$venv/bin/python" "$source_root/scripts/build_plugin.py" --vibe --out "$staging" >/dev/null; then
-    warn "Vibe: build_plugin.py --vibe failed"
-    rm -rf "$staging"
-    return 0
+  mkdir -p "$plugins" || die "Vibe: could not create $plugins"
+  stage=$(mktemp -d "$plugins/.te-vibe-stage.XXXXXX") \
+    || die "Vibe: could not create a staging directory inside $plugins"
+  if ! "$venv/bin/python" "$source_root/scripts/build_plugin.py" --vibe \
+       --out "$stage/dist" >/dev/null; then
+    rm -rf "$stage"
+    die "Vibe: build_plugin.py --vibe failed; $dest was left exactly as it was"
   fi
-  mkdir -p "$plugins"
-  rm -rf "$plugins/tokeneconomizer"
-  if cp -R "$staging/tokeneconomizer" "$plugins/tokeneconomizer"; then
-    say "  Vibe: package installed"
-  else
-    warn "Vibe: could not copy the package into $plugins"
+  if ! problem=$(vibe_bundle_problem "$stage/dist/tokeneconomizer"); then
+    rm -rf "$stage"
+    die "Vibe: the bundle build_plugin.py --vibe wrote cannot be installed ($problem); $dest was left exactly as it was"
   fi
-  rm -rf "$staging"
+  say "  Vibe: built and validated ($(vibe_hook_count "$stage/dist/tokeneconomizer") hooks)"
+  backup="$stage/previous"
+  had=0
+  if [ -e "$dest" ]; then
+    if ! mv "$dest" "$backup"; then
+      rm -rf "$stage"
+      die "Vibe: could not set the current package aside; $dest was left exactly as it was"
+    fi
+    had=1
+  fi
+  if ! mv "$stage/dist/tokeneconomizer" "$dest"; then
+    if [ "$had" = 1 ]; then mv "$backup" "$dest"; fi
+    rm -rf "$stage"
+    die "Vibe: could not move the new package into $dest; the previous package was put back"
+  fi
+  # Asked again of what is now in place: that is the tree Vibe will load.
+  if ! problem=$(vibe_bundle_problem "$dest"); then
+    rm -rf "$dest"
+    if [ "$had" = 1 ]; then mv "$backup" "$dest"; fi
+    rm -rf "$stage"
+    die "Vibe: the package in $dest is not one Vibe can load ($problem); the previous package was put back"
+  fi
+  rm -rf "$stage"
+  say "  Vibe: package installed and validated"
 }
 
 install_opencode() {
@@ -437,6 +490,23 @@ esac
 
 # --- Summary ----------------------------------------------------------------
 
+# Where each agent was pointed, as the summary states it. Read from the same variables the
+# installers above use, so a host added there wants a line here.
+component_where() {
+  case "$1" in
+    claude|codex|copilot|grok) printf 'marketplace tokeneconomizer -> %s' "$source_root" ;;
+    pi) printf 'package -> %s' "$source_root" ;;
+    vibe) printf 'native package -> %s/tokeneconomizer' \
+            "${VIBE_PLUGIN_DIR:-${VIBE_HOME:-$HOME/.vibe}/plugins}" ;;
+    opencode) printf 'plugin symlink -> %s' \
+            "${OPENCODE_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode}/plugins/tokeneconomizer.ts" ;;
+    cursor) printf 'package -> %s' "$HOME/.cursor/plugins/local/tokeneconomizer" ;;
+    droid) printf 'package -> %s' "$source_root/dist/tokeneconomizer-droid" ;;
+    agy) printf 'package -> %s' "$source_root/dist/marketplace/tokeneconomizer" ;;
+    *) printf 'installed' ;;
+  esac
+}
+
 say ""
 say "TokenEconomizer dev install ready"
 say "  checkout  $source_root"
@@ -448,7 +518,19 @@ if [ "$dry" = 1 ]; then
 fi
 say "  python    $venv/bin/python"
 say "  command   $target"
-say "  agents   ${chosen:-none}"
+if [ -z "$chosen" ]; then
+  say "  agents    none"
+else
+  say "  agents    $chosen"
+  for host in $chosen; do
+    printf '    %-9s %s\n' "$host" "$(component_where "$host")"
+  done
+fi
+case ":$PATH:" in
+  *":$bin_dir:"*) ;;
+  *) say "  warning   $bin_dir is not on PATH: \`te\` will not run from this shell until it is" ;;
+esac
 say ""
 say "Start a new session in a repository, then check with \`te --host <agent> status\`."
+say "From Vibe: \`te --host vibe status\` and \`te --host vibe code-memory\`."
 say "Run \`te doctor\` from the same repository to check the installation."

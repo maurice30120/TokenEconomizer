@@ -86,7 +86,6 @@ def test_the_installer_still_installs_with_the_directory_deleted(tmp_path):
     assert not box.launcher.exists()
     assert box.calls() == []
     assert "TokenEconomizer dev install ready" in done.stdout
-    assert "install-dev: Vibe: build_plugin.py --vibe failed" in done.stderr  # unrelated, expected
 
 
 def test_the_command_line_still_works_with_the_directory_deleted(tmp_path, monkeypatch):
