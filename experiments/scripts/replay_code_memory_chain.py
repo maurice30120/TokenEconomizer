@@ -413,7 +413,7 @@ def identity(fact):
     """
     contracts = sorted(({"path": proof.get("path"), "symbol": proof.get("symbol"),
                          "version": proof.get("sha256")}
-                        for proof in proofs_of(fact.spec)),
+                        for proof in proofs_of(fact.spec) if isinstance(proof, dict)),
                        key=lambda item: (item["path"] or "", item["symbol"] or ""))
     return {"claim": fact.claim, "injection": fact.injection, "contract": contracts}
 

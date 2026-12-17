@@ -110,8 +110,11 @@ def validate_stock(state, *, repo, root=None, series=None):
     malformed = []
     for fid, fact in facts.items():
         spec = fact.get("spec") if isinstance(fact, dict) else None
+        # `proofs_of` keeps every stored entry, malformed ones included, so the guard asks
+        # explicitly for a readable (dict-shaped) proof rather than for any entry at all.
         if (not isinstance(spec, dict) or not isinstance(spec.get("claim"), str)
-                or not spec["claim"].strip() or not proofs_of(spec)):
+                or not spec["claim"].strip()
+                or not any(isinstance(p, dict) for p in proofs_of(spec))):
             malformed.append(str(fid))
     if malformed:
         raise StockError(

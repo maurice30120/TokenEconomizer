@@ -425,8 +425,8 @@ def test_a_revision_on_other_proofs_is_a_variant_and_overwrites_nothing(tmp_path
 def test_comparison_reads_exactly_the_six_contract_fields(tmp_path):
     """`proof_key`/`proof_set` compare the six contractual fields alone: citation order and
     provenance never make two proofs different, and an invalid proof -- an extra key, a missing
-    field, a malformed value -- never keys equal to a valid one."""
-    from tokeneconomizer.code_memory.distiller import proof_key, proof_set
+    field, a malformed value, a non-dict entry -- never keys equal to a valid one."""
+    from tokeneconomizer.code_memory.distiller import proof_key, proof_set, proofs_of
     from tokeneconomizer.code_memory.proof import symbol_proof
     data = b"def alpha():\n    return 1\n\ndef beta():\n    return 2\n"
     (tmp_path / "source.py").write_bytes(data)
@@ -444,6 +444,16 @@ def test_comparison_reads_exactly_the_six_contract_fields(tmp_path):
     assert proof_key(dict(alpha, arbitrary="value")) == proof_key(dict(alpha, arbitrary="value"))
     assert proof_key(dict(alpha, arbitrary="value")) != proof_key(dict(alpha, arbitrary="other"))
     assert proof_key(None) != proof_key(alpha)
+    # every stored entry participates: a non-dict entry is kept, keys invalid, and never
+    # raises -- beside a valid proof it makes a different contract, not the valid-only one
+    assert proofs_of({"proof": [alpha, None]}) == [alpha, None]
+    for malformed in (None, "proof", 42, ["x"]):
+        assert proof_key(malformed) != proof_key(alpha)
+        assert proof_set({"proof": [alpha, malformed]}) != proof_set({"proof": [alpha]})
+    # a stock shape that is not a list at all is one malformed entry, and never raises
+    assert proof_set({"proof": 42}) != proof_set({"proof": [alpha]})
+    assert proof_set({"proof": 42}) != proof_set({"proof": []})
+    assert proof_set({"proof": None}) == proof_set({})
     # citation order is not part of the contract
     assert proof_set({"proof": [alpha, beta]}) == proof_set({"proof": [beta, alpha]})
     # provenance is recorded beside the contract, never in it
@@ -501,6 +511,48 @@ def test_one_malformed_proof_among_valid_sources_invalidates_the_whole_contract(
     assert stage.selection(mentions=named_mentions(stage, "cat source.py")) == ("", [])
     assert stage.proposer_catalogue() == []
     assert fid in stage.facts
+
+
+def test_a_non_dict_proof_entry_beside_a_valid_one_invalidates_the_whole_contract(tmp_path):
+    """Every stored proof entry participates in whole-contract validation and comparison: a
+    non-dict entry -- None, a string, a number -- beside a valid proof invalidates the contract
+    without an exception, and never compares equal to the valid-only contract. The entry stays
+    in the stock, masked from delivery and from the catalogue; the delivery helpers stay
+    exception-safe and unchanged (the valid proof still names its signal, the malformed entry
+    names none); and a candidate on the same declaration is a variant, not a revision of the
+    malformed contract, which is left exactly as it was."""
+    (tmp_path / "source.py").write_text(SOURCE_CODE)
+    stage = observed_stage(tmp_path)
+    assert stage._admit({"id": "k", "claim": "Source is observed",
+                         "sources": [{"ref": "s0/0.0", "symbol": "observed"}],
+                         "detector": {"kind": "proof"}}) == (True, "admitted")
+    (fid,) = stage.facts
+    fact = stage.facts[fid]
+    (valid,) = fact.spec["proof"]
+    assert stage.contract_valid(fact)
+    for malformed in (None, "proof", 42):
+        # a hand-edited stock: a non-dict entry beside the valid proof
+        fact.spec["proof"] = [valid, malformed]
+        assert not stage.contract_valid(fact)
+        # masked from delivery and from the catalogue, kept in the stock
+        assert stage.selection(mentions=named_mentions(stage, "cat source.py")) == ("", [])
+        assert stage.proposer_catalogue() == []
+        assert fid in stage.facts
+        # the delivery helpers neither raise nor change: the valid proof still names its
+        # signal and its file, the malformed entry names nothing
+        assert stage.signals(fact) == [("observed", "symbol")]
+        assert stage.files(fact) == ["source.py"]
+        assert stage.symbolic(fact) == [("source.py", "observed")]
+        assert stage.nameable()
+    # comparison: the malformed contract never equals the valid-only one, so a candidate on
+    # the same declaration is a variant, not a revision; the entry is left exactly as it was
+    fact.spec["proof"] = [valid, None]
+    assert stage._admit({"id": fid, "claim": "Source is observed, restated",
+                         "sources": [{"ref": "s0/0.0", "symbol": "observed"}],
+                         "detector": {"kind": "proof"}}) == (True, "variant")
+    assert len(stage.facts) == 2
+    assert stage.facts[fid].spec["rev"] == 1
+    assert stage.facts[fid].spec["proof"] == [valid, None]
 
 
 def test_a_command_detector_never_moves_a_code_memory_lifecycle(tmp_path, monkeypatch):

@@ -20,8 +20,19 @@ from .testcode import is_test_path
 
 
 def proofs_of(spec):
-    """The contracts a Code Memory was admitted on: one per source the engine resolved."""
-    return [p for p in spec.get("proof") or () if isinstance(p, dict)]
+    """Every proof entry a Code Memory's contract stores: one per source the engine resolved,
+    kept whole and unfiltered.
+
+    Nothing is dropped: a malformed entry -- a non-dict value, a dict of the wrong shape --
+    stays in the list, so whole-contract validation (`contract_valid`) and comparison
+    (`proof_set`) see it and fail closed instead of letting it disappear beside a valid
+    proof. A `proof` value that is not a list at all counts as one malformed entry; a missing
+    or null one is no entry. Consumers that read fields off an entry guard for dicts
+    themselves (`proof_is_test`, `deliverable_proofs`, the CLI's history reading)."""
+    entries = spec.get("proof") if isinstance(spec, dict) else None
+    if entries is None:
+        return []
+    return list(entries) if isinstance(entries, list) else [entries]
 
 
 def proof_is_test(proof):
@@ -31,8 +42,10 @@ def proof_is_test(proof):
     names, and a symbol is never detached from its file anywhere in this pipeline, so there is no
     "test declaration in a production file" and no "production declaration in a test file" to tell
     apart (`testcode`). A proof that names no readable path is not test code: the exclusion only
-    ever drops what it recognises.
+    ever drops what it recognises -- a non-dict entry names no path at all.
     """
+    if not isinstance(proof, dict):
+        return False
     return is_test_path(proof.get("path"))
 
 
@@ -46,8 +59,13 @@ def targets_test_code(spec):
 
 
 def deliverable_proofs(fact):
-    """The contracts of one Code Memory that may still reach a tool call: all of them, or none when
-    ANY of them targets test code (#220).
+    """The contracts of one Code Memory that may still reach a tool call: every dict-shaped
+    one, or none when ANY of them targets test code (#220).
+
+    Only a dict-shaped entry can name a signal, so a malformed entry names none here -- but it
+    still participates in validation and comparison through `proofs_of`, which keeps every
+    entry: this filter says what can reach a tool call, never whether the contract holds
+    (`contract_valid` decides that, over all entries).
 
     The exclusion is the ENTRY's, not the proof's. What justifies it is the card: an entry's stored
     `injection` is delivered as one text, and nothing makes that text name only the production half
@@ -64,7 +82,7 @@ def deliverable_proofs(fact):
     """
     if targets_test_code(fact.spec):
         return []
-    return proofs_of(fact.spec)
+    return [proof for proof in proofs_of(fact.spec) if isinstance(proof, dict)]
 
 
 # What makes a proof the contract it is: the exactly six fields of the symbol's own evidence --
@@ -107,7 +125,9 @@ def proof_set(spec):
     Two entries that prove the same things are one contract whatever order the proposer cited its
     sources in, so the comparison is over a set and not over the stored list. Only the proofs are
     compared: a source's session, and the checkout it was read in, are provenance recorded beside
-    the contract, not part of it.
+    the contract, not part of it. Every stored entry participates (`proofs_of` keeps them all):
+    a malformed entry contributes an invalid key, so a contract holding one never compares equal
+    to the valid-only contract.
     """
     return frozenset(proof_key(proof) for proof in proofs_of(spec))
 
@@ -525,5 +545,12 @@ class CodeMemoryDistiller(Distiller):
         return True, "admitted" if old is None else "variant"
 
     def contract_valid(self, fact):
+        """Whether every stored proof entry still verifies against this checkout's code.
+
+        Every entry participates -- `proofs_of` keeps them all -- so one malformed or stale
+        entry beside valid ones invalidates the whole contract, without raising: `verify_proof`
+        fails closed on any shape it cannot read. An entry with no proof entries at all is
+        invalid too.
+        """
         proofs = proofs_of(fact.spec)
         return bool(proofs) and all(verify_proof(self.workspace, proof) for proof in proofs)
