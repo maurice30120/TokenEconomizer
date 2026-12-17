@@ -138,18 +138,16 @@ class Observer:
     """One watched repository: the Code Memory stock and the events log, read as they change.
 
     `baseline()` states where it starts, `poll()` reports what changed since the last call, and
-    `stop()` ends the loop. Both return the lines they produced, in order, and hand each one to
-    `out` when one is given -- the console is this MVP's only output.
+    `stop()` ends the loop: both return the lines they produced, in order, and printing them is the
+    caller's business (`run_forever` here, a test's own list there).
     """
 
-    def __init__(self, events_path, stock_path, repo_label="", host=HOST, from_start=False,
-                 out=None):
+    def __init__(self, events_path, stock_path, repo_label="", host=HOST, from_start=False):
         self.events_path = events_path
         self.stock_path = stock_path
         self.repo_label = repo_label or "?"
         self.host = host
         self.from_start = from_start
-        self.out = out
         self._offset = 0            # bytes of events.jsonl already reported
         self._events_identity = None  # (device, inode) of the log that offset belongs to
         self._seen = {}             # event key -> None, in insertion order
@@ -168,8 +166,6 @@ class Observer:
 
     def _emit(self, lines, rendered):
         lines.append(rendered)
-        if self.out is not None:
-            self.out(rendered)
         return lines
 
     # ---- the stock ------------------------------------------------------------------------
@@ -379,8 +375,293 @@ class Observer:
                                shadow="on-nothing-delivered" if shadow else None))
 
 
-def main(argv=None):
+def resolve_paths(repo_dir, label=""):
+    """The two files this repository's `vibe` host keeps: (label, events, stock).
+
+    The identity is the CORE's own (`plugin.paths.repo_identity`), never a second guess here: a
+    clone, a linked worktree and a re-clone of one repository share the key, so the observer
+    follows the stock wherever the session that learned it ran. Nothing is created: the paths are
+    built, not made (`code_memory.paths.stock_path` is pure).
+    """
+    from tokeneconomizer.code_memory.paths import stock_path
+    from tokeneconomizer.plugin.paths import repo_identity, repo_state_dir
+
+    identity = repo_identity(repo_dir)
+    store = repo_state_dir(identity, HOST)
+    return {"label": label or identity.label,
+            "events": os.path.join(store, "events.jsonl"),
+            "stock": stock_path(os.path.join(store, "mechanisms"), identity.key)}
+
+
+def resolve_paths_or_explain(repo_dir, label=""):
+    try:
+        return resolve_paths(repo_dir, label), ""
+    except ImportError as exc:
+        return None, (f"te-rex: the TokenEconomizer package is not importable ({exc}).\n"
+                      "  Run `te-rex` through the checkout's venv (the installer writes a "
+                      "launcher that does), or set PYTHONPATH to the checkout.")
+
+
+def _print(lines):
+    for rendered in lines if isinstance(lines, list) else [lines]:
+        print(rendered, flush=True)
+
+
+def pause(watch, seconds, sleep=time.sleep, step=0.25):
+    """Wait `seconds`, in slices, so a stop is felt at once and not after a whole interval."""
+    waited = 0.0
+    while not watch.stopped and waited < seconds:
+        slice_ = min(step, seconds - waited)
+        sleep(slice_)
+        waited += slice_
+
+
+def run_forever(watch, interval, sleep=time.sleep):
+    """State the baseline, then report each poll until the loop is stopped."""
+    print(f"  watching every {interval:g}s (Ctrl-C to stop)", flush=True)
+    _print(watch.baseline())
+    _print(watch.poll())
+    while not watch.stopped:
+        pause(watch, interval, sleep)
+        if watch.stopped:
+            break
+        _print(watch.poll())
+    print("  stopped", flush=True)
     return 0
+
+
+def install_signal_handlers(watch):
+    """Ctrl-C in the pane, and a polite `kill`, both end the loop instead of the process."""
+    def handler(_number, _frame):
+        watch.stop()
+
+    for number in (signal.SIGINT, signal.SIGTERM):
+        try:
+            signal.signal(number, handler)
+        except (ValueError, OSError, AttributeError):     # not the main thread, or no signal
+            pass
+
+
+# ---- the commands -------------------------------------------------------------------------
+
+def command_watch(args):
+    label = args.label or ""
+    if args.stock or args.events:
+        if not (args.stock and args.events):
+            print("te-rex watch: --stock and --events go together", flush=True)
+            return 2
+        paths = {"label": label or args.repo, "stock": args.stock, "events": args.events}
+    else:
+        paths, why = resolve_paths_or_explain(args.repo, label)
+        if paths is None:
+            print(why, flush=True)
+            return 2
+    watch = Observer(events_path=paths["events"], stock_path=paths["stock"],
+                     repo_label=paths["label"], from_start=args.from_start)
+    if args.once:
+        _print(watch.baseline())
+        _print(watch.poll())
+        return 0
+    install_signal_handlers(watch)
+    return run_forever(watch, args.interval)
+
+
+def _stock_summary(path):
+    """How many entries the stock holds, without creating or changing anything."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            document = json.load(fh)
+    except FileNotFoundError:
+        return "no stock for this repository yet (nothing has been learned here)"
+    except (OSError, ValueError):
+        return "the stock file is not readable JSON right now"
+    facts = document.get("facts") if isinstance(document, dict) else None
+    facts = facts if isinstance(facts, dict) else {}
+    return f"{len(facts)} entries ({', '.join(sorted(facts)) or 'none'})"
+
+
+def _rex_binary():
+    path = os.environ.get("PATH", "")
+    for directory in path.split(os.pathsep):
+        if not directory:
+            continue
+        candidate = os.path.join(directory, "rex")
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return ""
+
+
+def _rex_server(interpreter, timeout=15):
+    """(running, text) from `rex server status`, asked with `--autostart=false`.
+
+    `--autostart` defaults to TRUE on the Rex CLI, so a probe that forgot this flag would start a
+    server. Nothing in this integration starts one: the person does, or it already was running.
+    """
+    try:
+        done = subprocess.run([interpreter, "server", "status", "--autostart=false"],
+                              capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, f"could not ask rex ({exc})"
+    if done.returncode == 0:
+        return True, "the Rex server is running"
+    return False, "the Rex server is not running"
+
+
+def command_status(args):
+    paths, why = resolve_paths_or_explain(args.repo, args.label)
+    if paths is None:
+        print(why, flush=True)
+        return 2
+    print(f"repo     {paths['label']}  (host {HOST})", flush=True)
+    print(f"stock    {paths['stock']}", flush=True)
+    print(f"         {_stock_summary(paths['stock'])}", flush=True)
+    print(f"events   {paths['events']}", flush=True)
+    rex = _rex_binary()
+    print(f"rex      {rex or 'not detected on PATH (Rex is optional)'}", flush=True)
+    if rex:
+        running, text = _rex_server(rex)
+        print(f"         {text}", flush=True)
+        if not running:
+            print("         start it yourself (`rex server start`), or watch in a terminal:",
+                  flush=True)
+    print(f"watch    te-rex watch --repo {args.repo}", flush=True)
+    print(f"pane     te-rex open  --repo {args.repo}", flush=True)
+    return 0
+
+
+def _observer_argv(repo_dir, label=""):
+    """The command the pane runs: this same file, watching the same repository."""
+    argv = [sys.executable, os.path.abspath(__file__), "watch", "--repo", repo_dir]
+    if label:
+        argv.extend(["--label", label])
+    return argv
+
+
+def _split_command(repo_dir, label=""):
+    return (["rex", *REX_SPLIT, "--", *_observer_argv(repo_dir, label)])
+
+
+def command_open(args):
+    import shlex
+
+    rex = _rex_binary()
+    if not rex and not args.dry_run:
+        print("te-rex: Rex is not detected on PATH -- nothing to open (Rex is optional).\n"
+              "  The same view runs in any terminal: te-rex watch", flush=True)
+        return 1
+    argv = _split_command(args.repo, args.label)
+    argv[0] = rex or "rex"
+    printed = " ".join(shlex.quote(part) for part in argv)
+    if args.dry_run:
+        print(printed, flush=True)
+        print("  (dry run: no pane opened, no server started)", flush=True)
+        return 0
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"te-rex: rex could not open a pane ({exc}).\n"
+              "  The same view runs in any terminal: te-rex watch", flush=True)
+        return 1
+    if done.returncode != 0:
+        detail = (done.stderr or done.stdout or "").strip()
+        print(f"te-rex: rex refused to open the pane (exit {done.returncode}).\n"
+              f"  {detail}\n"
+              "  A stopped server is the usual reason: start it yourself (`rex server start`).\n"
+              "  The same view runs in any terminal: te-rex watch", flush=True)
+        return 1
+    print(f"Rex: opened a pane labelled {REX_LABEL} (no focus taken).", flush=True)
+    print("  Without Rex, the same view runs in any terminal: te-rex watch", flush=True)
+    return 0
+
+
+DEMO_FACTS = {
+    "store-read": {"spec": {"id": "store-read",
+                            "claim": "Store.read returns the default for a missing document.",
+                            "injection": "Store.read returns the default for a missing document.",
+                            "rev": 1,
+                            "proof": [{"kind": "symbol", "path": "tokeneconomizer/plugin/"
+                                                              "store.py",
+                                       "symbol": "Store.read", "sha256": "0" * 64}]},
+                   "life": {"state": "ACTIVE"}},
+    "fold-lock": {"spec": {"id": "fold-lock",
+                           "claim": "The fold holds the mechanisms lock for a whole session.",
+                           "injection": "The fold holds the mechanisms lock for a whole session.",
+                           "rev": 2,
+                           "proof": [{"kind": "symbol", "path": "tokeneconomizer/plugin/"
+                                                             "fold.py",
+                                      "symbol": "fold_session", "sha256": "1" * 64}]},
+                  "life": {"state": "ACTIVE"}},
+}
+
+
+def command_demo(args):
+    """Write the two little documents a person can watch, and name the command that watches them."""
+    where = args.dir
+    os.makedirs(where, exist_ok=True)
+    stock_path = os.path.join(where, "stock.json")
+    events_path = os.path.join(where, "events.jsonl")
+    started = time.time() - 90
+    with open(stock_path, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump({"repo": "demo/repo", "now": 2, "facts": DEMO_FACTS}, fh, indent=2,
+                  sort_keys=True)
+    events = [dict(kind="code_memory", code_memory_id="store-read", signal="Store.read",
+                   trigger="tool", when="after_call", read_before=False, tool="Read",
+                   at=started + 30, session_id="demo-session", shadow=False),
+              dict(kind="code_memory", code_memory_id="fold-lock", signal="fold_session",
+                   trigger="tool", when="after_call", read_before=True, tool="Grep",
+                   at=started + 60, session_id="demo-session", shadow=False)]
+    with open(events_path, "w", encoding="utf-8", newline="\n") as fh:
+        for event in events:
+            fh.write(json.dumps(event, sort_keys=True) + "\n")
+    print(f"wrote {stock_path}\nwrote {events_path}", flush=True)
+    print("watch them with:\n  te-rex watch --stock %s --events %s --from-start"
+          % (stock_path, events_path), flush=True)
+    return 0
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        prog="te-rex",
+        description="Rex observer for TokenEconomizer's Code Memory (optional, peripheral).")
+    sub = parser.add_subparsers(dest="command")
+
+    def common(name, help_text):
+        one = sub.add_parser(name, help=help_text)
+        one.add_argument("--repo", default=os.getcwd(),
+                         help="the checkout of the repository to watch (default: here)")
+        one.add_argument("--label", default="", help="how to name the repository in the view")
+        return one
+
+    watch = common("watch", "the standalone console view (no Rex needed)")
+    watch.add_argument("--stock", default="", help="a stock file, instead of the resolved one")
+    watch.add_argument("--events", default="", help="an events log, instead of the resolved one")
+    watch.add_argument("--from-start", action="store_true",
+                       help="replay the log from its beginning instead of its end")
+    watch.add_argument("--interval", type=float, default=2.0, help="seconds between polls")
+    watch.add_argument("--once", action="store_true", help="one poll, then exit")
+    watch.set_defaults(run=command_watch)
+
+    status = common("status", "where the view reads, and whether Rex is there")
+    status.set_defaults(run=command_status)
+
+    open_ = common("open", "ask Rex for a pane (no focus, no server started)")
+    open_.add_argument("--dry-run", action="store_true", help="print the command, run nothing")
+    open_.set_defaults(run=command_open)
+
+    demo = sub.add_parser("demo", help="write a small stock and log to watch")
+    demo.add_argument("--dir", default=os.path.join(os.getcwd(), "rex-demo"),
+                      help="where to write the two documents")
+    demo.set_defaults(run=command_demo)
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(sys.argv[1:] if argv is None else list(argv))
+    if not getattr(args, "run", None):
+        parser.print_help()
+        return 0
+    return args.run(args)
 
 
 if __name__ == "__main__":
