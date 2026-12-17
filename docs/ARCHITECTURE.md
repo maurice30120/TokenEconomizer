@@ -40,6 +40,17 @@ Two callers run the stages, and the mechanisms import neither:
 `tests/test_plugin_package.py` pins both boundaries: the mechanisms never import
 `tokeneconomizer.plugin`, and nothing under `tokeneconomizer/` imports `experiments/`.
 
+A third boundary is written down here rather than pinned by a test, because the directory it
+covers may not exist: `integrations/` holds optional, personal integrations that are not part of
+the package — today only `integrations/rex/`, a read-only observer of Code Memory for the Rex
+terminal multiplexer (#238). The rule is one-way. A module there may read the package's state
+through the package's own public paths (`tokeneconomizer.plugin.paths`,
+`tokeneconomizer.code_memory.paths`) instead of restating the layout, and nothing under
+`tokeneconomizer/` may import it, reference it or know it exists. The single call in the other
+direction is the installer's, guarded by a directory test, which is how deleting the directory
+removes the feature. A test would have to ship with the directory; a convention that outlives it
+cannot.
+
 ## Code Memory (experimental, off by default)
 
 Code Memory is the fourth mechanism: what sessions verifiably read of a repository, the

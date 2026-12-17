@@ -405,6 +405,19 @@ def test_an_interrupted_reset_says_so_and_a_rerun_finishes_it(home):
 
 # ---- the run book and the code agree -----------------------------------------------------
 
+def test_the_retired_product_name_stays_retired():
+    """`GLOSSARY.md` lists *Knowledge* as Code Memory's avoided former name (#189 retired it),
+    so the reset's description, the installer's help and the run book say Micro-skills and Code
+    Memory. #237's French wording is not a reason to bring a retired name back."""
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for name in ("tokeneconomizer/plugin/cli.py", "scripts/install-dev.sh",
+                 os.path.join("plugin", "vibe", "README.md"), os.path.join("docs", "PLUGIN.md")):
+        with open(os.path.join(here, name), encoding="utf-8") as fh:
+            text = fh.read()
+        # `mechanisms/knowledge_state/` is the retired pre-#189 *directory*, which the run book
+        # must still name because it is kept; the mechanism's old name is what may not return.
+        assert "Knowledge" not in text.replace("knowledge_state", ""), name
+
 def test_the_run_book_names_every_state_type_the_reset_removes():
     from tokeneconomizer.plugin import reset
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

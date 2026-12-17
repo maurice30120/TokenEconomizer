@@ -305,14 +305,10 @@ def repo_state_dir(repo, host, env=None):
     return os.path.join(state_root(env), "repos", repo.key, host)
 
 
-def host_state_dir(host, env=None):
-    """`<root>/hosts/<host>` -- the state one host owns across every repository.
-
-    It already holds the tool catalog a fresh session loads and the "model calls paused" marker;
-    `config.json` in it is the settings that belong to that agent alone (see `config.py`)."""
-    return os.path.join(state_root(env), "hosts", host)
-
-
 def host_config_path(root, host):
-    """`<root>/hosts/<host>/config.json` -- the settings only that agent reads."""
+    """`<root>/hosts/<host>/config.json` -- the settings only that agent reads.
+
+    Built here and nowhere else: `paths.py` is the one place a state path is spelled, so the
+    host directory a catalog, a lock or a settings file lands in cannot drift.
+    """
     return os.path.join(root, "hosts", host, "config.json")

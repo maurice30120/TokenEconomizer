@@ -23,9 +23,9 @@
                                       been idle long enough (the fold starts it, detached)
     te --host vibe reset-learning [--dry-run]
                                       delete what was learned here, for that agent, in every
-                                      repository it knows: Code Memory and Micro-skills/
-                                      Knowledge, with no backup and no question asked (the
-                                      `--fresh-vibe` preset of scripts/install-dev.sh runs it)
+                                      repository it knows: Micro-skills and Code Memory, with
+                                      no backup and no question asked (the `--fresh-vibe`
+                                      preset of scripts/install-dev.sh runs it)
     te config show                    each mechanism on or off, its settings, the guard's thresholds
     te config set KEY=VALUE ...       e.g. `loopguard=off`, `microskills=on`, `code_memory=on`,
                                       `loopguard.min_turns=12` (this repository; `--global` for
@@ -1162,9 +1162,9 @@ def build_parser():
                         "they apply in every repository and to no other agent")
     p.set_defaults(fn=cmd_config)
     p = add("reset-learning",
-            description="Delete every repository's learned state for one agent -- Code Memory "
-                        "and Micro-skills/Knowledge, for every repository that agent has run "
-                        "in. Irreversible: no backup, no archive, no question asked. Name the "
+            description="Delete every repository's learned state for one agent -- Micro-skills "
+                        "and Code Memory, for every repository that agent has run in. "
+                        "Irreversible: no backup, no archive, no question asked. Name the "
                         "agent with --host. Refuses when a fold, a live session or an import "
                         "is plausibly writing.")
     p.add_argument("--dry-run", action="store_true",

@@ -18,8 +18,8 @@
 # for `te` alone. `te doctor` checks the result from a repository.
 #
 # `--fresh-vibe` is the one destructive mode, and only for Vibe: it deletes every Vibe
-# repository's learned state -- Code Memory and Micro-skills/Knowledge -- with no backup, no
-# archive and no further question, installs the package, and turns both memories on for Vibe
+# repository's learned state -- Micro-skills and Code Memory -- with no backup, no archive and
+# no further question, installs the package, and turns both memories on for Vibe
 # only. Running it is the authorisation; `--dry-run` previews it and changes nothing. No pull,
 # upgrade or plain reinstall ever resets anything.
 set -euo pipefail
@@ -44,9 +44,9 @@ Options:
   -h, --help     show this help
 
 Vibe only, DESTRUCTIVE, one-off:
-  --fresh-vibe   delete every Vibe repository's learned state -- Code Memory and
-                 Micro-skills/Knowledge, for every repository TokenEconomizer has seen
-                 in Vibe, with NO backup, NO archive and NO question asked -- then
+  --fresh-vibe   delete every Vibe repository's learned state -- Micro-skills and Code
+                 Memory, for every repository TokenEconomizer has seen in Vibe, with
+                 NO backup, NO archive and NO question asked -- then
                  install the package and turn both memories on for Vibe alone
                  (microskills, code_memory; shadow off, enabled on). Vibe's own
                  history, your settings, other agents and every git checkout are left

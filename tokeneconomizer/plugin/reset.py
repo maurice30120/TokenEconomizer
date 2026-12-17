@@ -128,10 +128,6 @@ class Plan:
     def items(self):
         return sum(len(repo.targets) for repo in self.repositories)
 
-    @property
-    def nothing_to_do(self):
-        return not self.repositories and not self.refusals
-
 
 def _plural(count, one, many):
     return f"{count} {one if count == 1 else many}"

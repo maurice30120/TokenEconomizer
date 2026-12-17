@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """The Rex observer: a readable, text-only view of Code Memory creations and injections.
 
-Everything Rex touches lives under `integrations/rex/` (#238). This file does the actual work and
-nothing in `tokeneconomizer/` imports it, mentions it or knows it exists: delete the directory and
-TokenEconomizer is exactly what it was.
+Everything Rex touches lives under `integrations/rex/` (#238), and the dependency runs one way:
+this module may read the package's state through its public paths
+(`tokeneconomizer.plugin.paths`, `tokeneconomizer.code_memory.paths`), so it reads the stock the
+plugin writes rather than a second copy of the layout -- and nothing under `tokeneconomizer/`
+imports this, mentions it or knows it exists. Delete the directory and TokenEconomizer is
+exactly what it was; nothing in the package has to change.
 
 What it watches, and what it refuses to claim
 ---------------------------------------------
