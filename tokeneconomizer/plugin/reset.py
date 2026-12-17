@@ -53,6 +53,7 @@ from . import fold, history, repos
 from .paths import HOME_ENV, home_dir, state_root
 from .store import Store, lock_held
 
+
 @dataclass(frozen=True)
 class Item:
     """One state type, named as the plugin stores it, and the decision taken about it."""

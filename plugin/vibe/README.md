@@ -121,12 +121,15 @@ repository TokenEconomizer knows for that agent, including every clone and linke
 - `~/.vibe` — Vibe's own home: the raw session history, the logs and the plugin itself. No git
   checkout is touched, and no other agent's state is touched.
 
-One file is *written* rather than removed: a store that has folded sessions but neither a
-`history.json` nor a `kind:"session"` record in its ledger (written by an earlier version, or
-with its ledger pruned) would look never imported once `folded.json` is gone, and a session start
-with `history_import=on` would read that agent's old logs again. The reset writes the import's own
-`skipped` marker into `history.json` for such a store — the record the import would write for
-itself — so nothing old is re-read. `--dry-run` names that file too.
+One file is *written* rather than removed, and the rule is one sentence: **a store under that
+agent with no `history.json` gets one**, whatever else it still holds. The file is the import's
+own record of what it read, and the reset cannot tell a store it has just emptied from one an
+earlier version emptied — while a store left with neither that record nor a `kind:"session"`
+record in its ledger is the one that reads as never imported, so a session start with
+`history_import=on` would read the agent's old logs again. So the reset writes the `skipped`
+marker the import writes for itself, and nothing old is re-read. It is a work item in its own
+right: a run that stopped after its last deletion and before that write leaves the store owing
+it, and running the command again finishes it. `--dry-run` names the file it would write.
 
 ### When it refuses
 
@@ -141,10 +144,16 @@ either, so a preview is safe at any time.
 ### If a run stops half-way
 
 Every refusal above is a check made before the first file is deleted, so a refusal deletes
-nothing. A run that fails *while* deleting — a full disk, a directory made unwritable under it —
-is not rolled back: it names the path it stopped at, and what was already deleted stays deleted,
-so a repository can be left half blank. Running the same command again finishes the rest; it is
-idempotent, and a rerun finds nothing left of what the first run removed.
+nothing — including a store it cannot lock or read, which is one more refusal and not a
+half-done run. A run that fails *while* deleting — a full disk, a directory made unwritable under
+it — is not rolled back: it names the path it stopped at, and what was already deleted stays
+deleted, so a repository can be left half blank. Running the same command again finishes the
+rest; it is idempotent, and a rerun finds nothing left of what the first run removed.
+
+The three outcomes have their own exit codes, because `scripts/install-dev.sh` and any script of
+yours has to tell them apart without reading prose: **0** nothing left to do, **1** stopped
+part-way (a rerun finishes it), **2** refused (nothing was changed, so there is nothing to
+finish).
 
 ### What is on for Vibe afterwards
 
