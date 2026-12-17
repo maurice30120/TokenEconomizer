@@ -24,6 +24,10 @@ INJECTION = "source.py holds alpha"
 FULL_BLOCK = ("You're exploring this part of the code. "
               "Use the following knowledge from previous sessions to guide your exploration.\n"
               '- "source.py holds alpha"\n')
+# The line Vibe already showed for a delivery, and the notice the person reads once the card
+# itself is shown under it: the block above, whole and in its own order (#236).
+NOTICE = "TokenEconomizer: injected Relevant Code Memory for source.py after file_system.bash"
+FULL_NOTICE = NOTICE + "\n\n" + FULL_BLOCK
 
 
 def message(role, content, **fields):
@@ -212,20 +216,57 @@ def mention_call(enabled, repo, sid, command="cat source.py"):
     }, "vibe")
 
 
-def test_a_mention_in_a_later_session_delivers_the_full_relevant_code_memory(
-        tmp_path, env, repo, monkeypatch):
+def learned(tmp_path, env, repo, monkeypatch):
+    """A repository whose Code Memory holds one ACTIVE card covering `source.py`."""
     enabled, _ = learn(tmp_path, env, repo, monkeypatch, candidates=[
         {"id": "k", "claim": CLAIM, "injection": INJECTION,
          "sources": [{"ref": "s1/0.0", "symbol": "alpha"}],
          "detector": {"kind": "proof"}}])
+    return enabled
+
+
+def test_a_mention_in_a_later_session_delivers_the_full_relevant_code_memory(
+        tmp_path, env, repo, monkeypatch):
+    enabled = learned(tmp_path, env, repo, monkeypatch)
     delivered = {
         "hook_specific_output": {"additional_context": FULL_BLOCK},
-        "system_message": ("TokenEconomizer: injected Relevant Code Memory for source.py "
-                           "after file_system.bash"),
+        "system_message": FULL_NOTICE,
     }
     assert mention_call(enabled, repo, "deliver") == delivered
     assert mention_call(enabled, repo, "deliver") == {}
     assert mention_call(enabled, repo, "other-session") == delivered
+
+
+def test_the_notice_shows_the_card_and_the_agent_still_gets_that_block_once(
+        tmp_path, env, repo, monkeypatch):
+    """#236: what the person reads IS what the model was given.
+
+    The card the agent receives is pinned here against the block the plugin produced before the
+    notice showed it -- a literal in this module, never recomputed from the answer -- so a change
+    to the display cannot move the model's context, and the display is a second key rather than a
+    second send: the block reaches the agent once, in `additional_context`, and appears in
+    `system_message` only for the person.
+    """
+    enabled = learned(tmp_path, env, repo, monkeypatch)
+    delivered = mention_call(enabled, repo, "unchanged")
+    assert delivered["hook_specific_output"] == {"additional_context": FULL_BLOCK}
+    assert set(delivered) == {"hook_specific_output", "system_message"}
+    assert delivered["system_message"].startswith(NOTICE + "\n")
+    assert FULL_BLOCK in delivered["system_message"]
+
+
+@pytest.mark.parametrize("blocked,overrides,command", [
+    ("off", {"TE_CODE_MEMORY": "off"}, "cat source.py"),
+    ("shadow", {"TE_SHADOW": "1"}, "cat source.py"),
+    ("exhausted", {"TE_CODE_MEMORY_MAX_TOKENS": "1"}, "cat source.py"),
+    ("no-signal", {}, "cat other.txt"),
+])
+def test_nothing_is_shown_when_no_card_is_delivered(tmp_path, env, repo, monkeypatch,
+                                                    blocked, overrides, command):
+    """A notice with no delivery would claim a card the model never got: the mechanism off, a
+    shadow run, an exhausted allowance and a call that names no covered file all answer `{}`."""
+    enabled = learned(tmp_path, env, repo, monkeypatch)
+    assert mention_call(dict(enabled, **overrides), repo, f"blocked-{blocked}", command) == {}
 
 
 # ---- the store a container lane can attest is one session (#172) ------------------------------
