@@ -24,6 +24,7 @@
     te config show                    each mechanism on or off, its settings, the guard's thresholds
     te config set KEY=VALUE ...       e.g. `loopguard=off`, `microskills=on`, `code_memory=on`,
                                       `loopguard.min_turns=12` (this repository; `--global` for
+                                      every repository; `--for-host` for this agent only, in
                                       every repository)
     te config unset KEY ...           back to the next source down (the global file, then default)
     te repomap [show | refresh]       the repository map (`repomap=on`): what is cached, or
@@ -62,9 +63,10 @@ import time
 from .. import loopguard
 from . import (accounting, denylist, fold, history, hosts, paths, repomap, repos, sidecall,
                toolcheck)
+from . import config as config_module
 from .config import canonical, unset_config, write_config
 from .context import LiveContext
-from .paths import state_root
+from .paths import host_config_path, state_root
 
 
 def _ctx(args, env=None, session_id=None):
@@ -741,11 +743,23 @@ def _config_view(cfg):
 
 def cmd_config(args):
     ctx = _ctx(args)
-    if args.action == "show":
-        print(json.dumps(_config_view(ctx.config), indent=2))
-        return 0
+    if args.globally and args.for_host:
+        print("rejected: --global names every repository and every agent; --for-host names one "
+              "agent's own file. Give one of them.")
+        return 2
     path = (os.path.join(ctx.root, "config.json") if args.globally
+            else host_config_path(ctx.root, ctx.host.name) if args.for_host
             else os.path.join(os.path.dirname(ctx.store.base), "config.json"))
+    if args.action == "show":
+        if not args.for_host:
+            print(json.dumps(_config_view(ctx.config), indent=2))
+            return 0
+        found = config_module._read(path)
+        print(json.dumps(found, indent=2, sort_keys=True))
+        if not found:
+            print(f"te: {ctx.host.name} has no settings of its own in {path} (nothing is set "
+                  "there)", file=sys.stderr)
+        return 0
     if _refuse_unwritable(os.path.dirname(path)):
         return 1
     if args.action == "unset":
@@ -1122,6 +1136,9 @@ def build_parser():
     p.add_argument("action", nargs="?", default="show", choices=("show", "set", "unset"))
     p.add_argument("pairs", nargs="*")
     p.add_argument("--global", dest="globally", action="store_true")
+    p.add_argument("--for-host", dest="for_host", action="store_true",
+                   help="this agent's own settings (<state root>/hosts/<agent>/config.json): "
+                        "they apply in every repository and to no other agent")
     p.set_defaults(fn=cmd_config)
     p = add("fold")
     p.add_argument("--session", action="append")

@@ -303,3 +303,16 @@ def repo_identity(cwd, env=None):
 def repo_state_dir(repo, host, env=None):
     """`<root>/repos/<repo-key>/<host>` -- one host's state for one repository."""
     return os.path.join(state_root(env), "repos", repo.key, host)
+
+
+def host_state_dir(host, env=None):
+    """`<root>/hosts/<host>` -- the state one host owns across every repository.
+
+    It already holds the tool catalog a fresh session loads and the "model calls paused" marker;
+    `config.json` in it is the settings that belong to that agent alone (see `config.py`)."""
+    return os.path.join(state_root(env), "hosts", host)
+
+
+def host_config_path(root, host):
+    """`<root>/hosts/<host>/config.json` -- the settings only that agent reads."""
+    return os.path.join(root, "hosts", host, "config.json")
