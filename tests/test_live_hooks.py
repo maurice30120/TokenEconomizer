@@ -545,6 +545,19 @@ def test_subagent_tool_calls_do_not_reach_the_guard(env, repo):
     assert store_for(env, repo).read("sessions/s.json") is None
 
 
+def test_with_code_memory_on_a_subagents_stuck_calls_still_reach_no_guard(env, repo):
+    """#228 gives a subagent Code Memory, never the guard: the guard's turn state is the
+    session's, so folding a child's call there would close the parent's turn."""
+    _warm(env, repo)
+    env = dict(env, TE_CODE_MEMORY="on")
+    before = store_for(env, repo).read("sessions/s.json")
+    base = {"session_id": "s", "transcript_path": "", "cwd": repo, "prompt_id": "sub"}
+    outs = [call(env, dict(_post(base, n, i, r), agent_id="a1"))
+            for n, i, r in stuck_calls(40)]
+    assert all(o == {} for o in outs)
+    assert store_for(env, repo).read("sessions/s.json") == before
+
+
 # ---- untooling -----------------------------------------------------------------------------
 def _catalog(env, tools):
     d = os.path.join(env["TOKENECONOMIZER_HOME"], "hosts", "claude")

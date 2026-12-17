@@ -467,11 +467,14 @@ class LiveController:
         return AsyncJudge(self.ctx, self.sid, thr.get("judge_confidence"))
 
     def post_tool(self):
-        if self.host.is_subagent(self.p):
-            return {}
+        # A subagent's call gets Code Memory like any other (#228), on the allowance its own
+        # session id names. It never reaches the guard, whose turn state is the session's --
+        # folding a child's call there would close the parent's turn on a call it never made.
         out = {}
         if self.cfg.code_memory and self.p.get("hook_event_name") == "PostToolUse":
             out = self._code_memory().on_tool()
+        if self.host.is_subagent(self.p):
+            return out
         return merge_outputs(out, self._guard_tool()) if out else self._guard_tool()
 
     def _guard_tool(self):

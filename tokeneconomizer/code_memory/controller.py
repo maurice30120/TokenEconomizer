@@ -179,9 +179,10 @@ class CodeMemoryController:
         This connector is where the event's mentions are settled, and the only place they are:
         the hook that holds the session's lock runs it, or the hook that later applies the event
         it queued, never both, so the ambiguity vetoes of that one event are traced here and
-        nowhere else (`trace_vetoes`). An event no call to this connector settles -- a subagent's
-        call or a failed one, which the live controller stops before reaching it -- traces
-        nothing, because there was no delivery for the veto to refuse.
+        nowhere else (`trace_vetoes`). An event no call to this connector settles -- a failed
+        one, which the live controller stops before reaching it -- traces nothing, because there
+        was no delivery for the veto to refuse. A subagent's call settles its own event (#228),
+        and traces like any other.
         """
         try:
             files = self.detect()[1]
