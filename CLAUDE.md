@@ -31,11 +31,6 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
 - `experiments/` — benchmark-only: `te_bench/` (adapters, arms, facade, benchmark-only
   controllers), `te_harness/` (Docker runners), `scripts/`, `workloads/`, its own `tests/`;
   its `README.md` is the run book
-- `integrations/` — optional, personal integrations that are **not** part of the package and are
-  not a host: `rex/` is a read-only view of Code Memory for the Rex terminal multiplexer (#238),
-  with its own `te-rex` command line and its own tests (`PYTHONPATH=. python -m pytest
-  integrations/rex/tests`). Deleting the directory is what removes the feature, so nothing here
-  may be required by the package — see the third boundary in *Conventions*
 - `package.json` — the repository as a Pi package (`pi install git:github.com/…`); it names
   the same extension as `plugin/package.json`, which a test pins
 - `scripts/build_plugin.py` — a self-contained plugin bundle for marketplace installs
@@ -45,16 +40,6 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
 - The mechanisms (`microskills`, `toolprune`, `loopguard`, `code_memory`, `trace`) never import
   `tokeneconomizer.plugin`, and nothing under `tokeneconomizer/` imports `experiments/`; both
   are pinned by `tests/test_plugin_package.py`.
-- A third boundary is a convention rather than a pinned test, because the directory it covers
-  can be deleted: nothing under `tokeneconomizer/` imports, references or knows about
-  `integrations/`, and a module there reads package state only through the package's public
-  paths (`tokeneconomizer.plugin.paths`, `tokeneconomizer.code_memory.paths`) instead of
-  restating the layout. No code outside the directory may name it either — `plugin/`,
-  `experiments/` and `scripts/` included — with one exception: `scripts/install-dev.sh`'s guarded
-  `install_rex`, which returns at once when the directory is gone. Write that exception down
-  rather than adding a second one. Documentation is not code: `docs/`, `CLAUDE.md` and a run book
-  may name the directory and its commands, because a reader has to be able to find them, and the
-  observer's tests scan the code for the other direction.
 - Python >= 3.10; standard library only except the Tree-sitter dependencies used for Code Memory symbol proofs; proof falls back to file-level when the parser is unavailable. A hook must start fast and fail open: any exception in
   a hook becomes `{}` and a line in `~/.tokeneconomizer/errors.log`.
 - On-disk state names (`injection.json`, `untool.json`, `envelope.json`, event kinds) are a
@@ -173,12 +158,7 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   measured a figure nothing in the tree produces.
 - The plugin's own text (`plugin/`, its manifests, slash commands and skills, and what the
   hooks print) makes no claims of effect.
-- Tests: `python -m pytest tests experiments/tests`, and
-  `PYTHONPATH=. python -m pytest integrations/rex/tests` for the Rex observer's own tests (#238).
-  That second command is a command and not a test path on purpose: `integrations/rex/` is an
-  optional, personal integration, and deleting it has to leave the first command -- and a bare
-  `pytest` -- exactly as they were; CI runs the second in its own job, which skips when the
-  directory is gone. A change to what the plugin learns or decides should be checked against
-  recorded sessions, not only the unit tests.
+- Tests: `python -m pytest tests experiments/tests`. A change to what the plugin learns or
+  decides should be checked against recorded sessions, not only the unit tests.
 - Every model-backed test goes through the agent's own CLI on a provider you control
   (OpenRouter in development); never hard-code a key.
