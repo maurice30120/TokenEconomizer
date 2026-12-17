@@ -24,12 +24,13 @@ def code_memory_on(env):
                 TE_TOOLPRUNE="off")
 
 
-def cover(enabled, repo, path, claim, symbol="observed"):
+def cover(enabled, repo, path, claim, symbol="observed", host=None):
     """Commit one card covering the declaration `symbol` in `path` to the repository's Code
     Memory state, as a fold would under the single six-field contract (#247): a symbol proof
     over the declaration as the file holds it now. A file no grammar covers -- a `.txt` -- can
     hold no symbol proof, so callers name a declared `.py` file; the file itself stays the
-    mention that makes the card eligible."""
+    mention that makes the card eligible. The stock is the host's (`host` defaults to Claude
+    Code), so a test that drives another host asks for that host's state."""
     from tokeneconomizer.code_memory.proof import symbol_proof
     from tokeneconomizer.code_memory.stage import CodeMemory
     from tokeneconomizer.plugin.context import LiveContext
@@ -37,7 +38,7 @@ def cover(enabled, repo, path, claim, symbol="observed"):
     (Path(repo) / path).parent.mkdir(parents=True, exist_ok=True)
     if not (Path(repo) / path).exists():
         (Path(repo) / path).write_text(f"def {symbol}():\n    return 1\n")
-    ctx = LiveContext.build(ClaudeCode(), repo, enabled)
+    ctx = LiveContext.build(host or ClaudeCode(), repo, enabled)
     stage = CodeMemory.load(ctx.repo.key, ctx.mech_dir)
     proof = symbol_proof(repo, path, (Path(repo) / path).read_bytes(), symbol)
     assert proof is not None          # the fixture plants a contract that really verifies

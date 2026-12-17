@@ -294,6 +294,12 @@ tool's result (Claude Code, Copilot, Pi). No host receives Code Memory at sessio
 resume or after a prompt. Hermes and Droid get no Code Memory until they have a post-tool channel;
 `code_memory=off` disables it everywhere. Settings are read on each hook.
 
+What a session start does say, with Code Memory on, is how much this repository holds: one notice
+line with the active count, and the terminal command that lists the entries (`te --host <agent>
+code-memory` has no slash command or Codex skill). It is a pointer, not Code Memory given to the
+model: no entry text reaches the context there, no token is spent, and the line is repeated only
+when the count changes. An empty stock says nothing.
+
 A Code Memory card is the injection line the proposer wrote: one sentence about the mechanism.
 The engine keeps the sources and their proofs out of the injected text.
 

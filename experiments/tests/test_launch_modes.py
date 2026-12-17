@@ -193,9 +193,9 @@ def _attesting_matrix(tmp_path, lane_agent="vibe", runner="unqualified_probe:fac
                       configuration="historical-host"):
     """The shipped matrix plus one ATTESTED row for a probe lane, so the plan gate is reachable.
 
-    The row is cloned from an attested one (same versions, so the parity check passes) and
-    only re-keyed: the point is to make the qualification gate say yes, so that what stops the
-    import is visibly the plan gate and not the matrix.
+    The row is cloned from an attested one, re-keyed and given the CURRENT static pins so the
+    parity check passes. It is marked TEST FIXTURE: the point is to make the qualification gate
+    say yes, so that what stops the import is visibly the plan gate and not the matrix.
     """
     with open(q.MATRIX_PATH, encoding="utf-8") as stream:
         document = json.load(stream)
@@ -208,6 +208,10 @@ def _attesting_matrix(tmp_path, lane_agent="vibe", runner="unqualified_probe:fac
                  # stand-in for that proof, and it exists so the PLAN gate is the one that
                  # refuses -- the qualification gate has nothing left to say.
                  campaign=True)
+    from te_harness.docker_native import load_pins, versions_of
+    clone["versions"] = versions_of(load_pins())
+    clone["note"] = ("TEST FIXTURE (not an attestation): current-pin plan-gate wiring only; "
+                     "no CLI or container ran for this row")
     document["rows"].append(clone)
     target = tmp_path / "matrix.json"
     target.write_text(json.dumps(document), encoding="utf-8")

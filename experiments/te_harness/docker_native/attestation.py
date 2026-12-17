@@ -12,8 +12,8 @@ This module is that report's only writer, and it is built to refuse:
 * every item names the **artifact** that states it or the **test node** that exercises it, and
   a path that moved makes the item `unproved` rather than silently still claimed;
 * the two items this host cannot run are declared, not omitted: the plugin inside a container
-  (`native-cycle`) and a session against a tested CLI (`real-cli-session`) carry the producer
-  each one lacks -- the pinned base image, and a `3.2.0`/`3.2.1` binary -- and `require_proved`
+  (`native-cycle`) and a real session against the latest stable CLI (`real-cli-session`) carry
+  the producer each one lacks -- the pinned base image, and a real CLI run -- and `require_proved`
   refuses the report while any *required* item is unproved;
 * nothing here starts a process, a container or a model. The figures it publishes are read from
   committed files (the pin set, the plugin's own pages, the attested Calculator manifest), so
@@ -58,6 +58,9 @@ CONTRACT_PROBE = os.path.join("experiments", "docker", "scripts", "native_contra
 STAGE = os.path.join("tokeneconomizer", "code_memory", "stage.py")
 TOOL_NAMES = os.path.join("tokeneconomizer", "trace", "calls.py")
 RUN_BOOK = os.path.join("experiments", "README.md")
+WEBBENCH = os.path.join("experiments", "te_harness", "docker_native", "webbench.py")
+VERSION_TEST = (os.path.join("experiments", "tests", "test_docker_webbench_lane.py"),
+                "test_the_versions_come_from_what_ran_not_from_the_constant_that_was_asked_for")
 
 HOOK_TEST = (os.path.join("tests", "test_vibe_hooks.py"),
              "test_captured_vibe_session_replays_all_five_events")
@@ -96,16 +99,8 @@ class AttestationRefusal(NativeRefusal):
 
 
 # -- two readers, tested on text so a moved sentence is a failure and not a surprise --------
-_TESTED = re.compile(r"([0-9]+\.[0-9]+\.[0-9]+) and ([0-9]+\.[0-9]+\.[0-9]+) "
-                     r"are the tested versions")
-_EMITTED = re.compile(r"from the (\w+) events actually emitted by the pinned CLI")
+_EMITTED = re.compile(r"from the (\w+) events actually emitted by the (?:pinned )?CLI")
 _COUNTS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
-
-
-def tested_versions(page):
-    """The Vibe versions `plugin/vibe/README.md` says the harness was run against."""
-    found = _TESTED.search(page or "")
-    return list(found.groups()) if found else []
 
 
 def hook_types(hooks_toml):
@@ -233,22 +228,25 @@ def attest(root=None, pins=None):
                       "observed": observed, "evidence": evidence,
                       "missing_producer": None if proven else (gap or "no proof is named")})
 
-    # 1. the CLI version and the pins ------------------------------------------------
-    tested = tested_versions(page)
-    if tested and pins.mistral_vibe not in tested:
-        gap = (f"{PLUGIN_PAGE} does not list the pinned {pins.mistral_vibe} among the versions "
-               f"it was validated on ({', '.join(tested)})")
-    elif not tested:
-        gap = f"{PLUGIN_PAGE} no longer states the tested Vibe versions"
+    # 1. the floating CLI channel and the pins ---------------------------------------
+    if pins.vibe_channel != "latest":
+        gap = f"{PINS_PATH} names {pins.vibe_channel!r} instead of the latest stable channel"
+    elif "latest" not in (page or "").lower():
+        gap = f"{PLUGIN_PAGE} no longer states that the harness follows the latest Vibe release"
     else:
         gap = None
     item("vibe-version",
-         "The plugin is attested against the CLI version the pin set names, and that version "
-         "is one the plugin's own page says it was validated on.",
-         {"pinned": pins.mistral_vibe, "tested": tested, "python": pins.python,
-          "base_image": pins.base_image, "fingerprint": pins.fingerprint()},
-         [_artifact(root, PINS_PATH, "the pin set: base image by digest, python, CLI version"),
-          _doc(root, PLUGIN_PAGE, "the versions the native harness was run against")], gap)
+         "The CLI follows the latest stable channel; each run attests the actual version from "
+         "`vibe --version` and the installed plugin, never from a configured version pin.",
+         {"channel": pins.vibe_channel,
+          "version_source": "vibe --version in the run image and the installed plugin.json",
+          "python": pins.python, "base_image": pins.base_image,
+          "fingerprint": pins.fingerprint()},
+         [_artifact(root, PINS_PATH, "the floating CLI channel and the remaining pins"),
+          _doc(root, PLUGIN_PAGE, "the harness follows the latest stable Vibe release"),
+          _artifact(root, WEBBENCH, "versions_of_run reads the binary and installed plugin"),
+          _test(root, VERSION_TEST, "the run version comes from what ran, not from configuration")],
+         gap)
 
     # 2. the five hook events ---------------------------------------------------------
     registered = list(hook_types(_text(root, HOOKS) or ""))
@@ -257,16 +255,16 @@ def attest(root=None, pins=None):
     if registered != list(HOOK_TYPES):
         gap = (f"{HOOKS} registers {registered}, and the image requires {list(HOOK_TYPES)}")
     elif emitted_count is None:
-        gap = f"{QUALIFICATION} no longer states how many events the pinned CLI emitted"
+        gap = f"{QUALIFICATION} no longer states how many events the CLI emitted"
     else:
         gap = None
     item("hook-events",
-         "All five native hook events are registered, and the count the pinned CLI was seen "
+         "All five native hook events are registered, and the count the CLI was seen "
          "emitting is stated separately rather than read as five.",
          {"registered": registered, "declared_by_the_image": list(HOOK_TYPES),
-          "emitted_by_the_pinned_cli": emitted_count, "emitted_source": QUALIFICATION},
+          "emitted_by_the_cli": emitted_count, "emitted_source": QUALIFICATION},
          [_artifact(root, HOOKS, "the five hook types the plugin registers"),
-          _doc(root, QUALIFICATION, "what the pinned CLI actually emitted"),
+          _doc(root, QUALIFICATION, "what the CLI actually emitted"),
           _test(root, HOOK_TEST, "real payloads of all five events reach the controller")], gap)
 
     # 3. the Injected Block at start --------------------------------------------------
@@ -434,18 +432,20 @@ def attest(root=None, pins=None):
          f"no built image of this lane: {PINS_PATH}'s pinned base is not on this daemon and "
          f"a new image cannot be pulled here, so no container ran")
     item("real-cli-session",
-         "A native session was run against a CLI version the plugin lists as tested.",
-         {"pinned": pins.mistral_vibe, "harness": os.path.join("scripts", "vibe_harness.py")},
-         [_doc(root, PLUGIN_PAGE, "the harness command and its tested versions"),
+         "A native session can run against the latest stable CLI and record the version that "
+         "actually answered.",
+         {"channel": pins.vibe_channel, "harness": os.path.join("scripts", "vibe_harness.py")},
+         [_doc(root, PLUGIN_PAGE, "the harness command and its latest-stable channel"),
           _artifact(root, os.path.join("scripts", "vibe_harness.py"),
-                    "the harness the page documents")],
-         f"no {pins.mistral_vibe} binary here: a real session needs a tested 3.2 CLI and the "
-         f"pinned image, and this host installs neither")
+                    "the harness the page documents"),
+          _test(root, VERSION_TEST, "the version evidence comes from the CLI that ran")],
+         "no real CLI session is started by this offline attestation: run "
+         "scripts/vibe_harness.py with the latest stable CLI and retain its version export")
 
     document = {
         "schema": SCHEMA, "ticket": TICKET,
         "pins": {"base_image": pins.base_image, "python": pins.python,
-                 "mistral_vibe": pins.mistral_vibe, "fingerprint": pins.fingerprint()},
+                 "vibe_channel": pins.vibe_channel, "fingerprint": pins.fingerprint()},
         "basis": {"paid_measurement": False, "vibe_install": False, "docker": False,
                   "provider_calls": 0,
                   "note": "read from committed files only: no provider, no container and no "
@@ -522,7 +522,7 @@ def render(document):
              "PYTHONPATH=experiments:. python3 -m te_harness.docker_native.attestation --write",
              "```", "",
              "| | |", "|---|---|",
-             f"| CLI | `mistral-vibe {pins.get('mistral_vibe', '')}` |",
+             f"| CLI channel | `{pins.get('vibe_channel', '')}`; version attested from each run |",
              f"| Interpreter | python `{pins.get('python', '')}` |",
              f"| Base image | `{pins.get('base_image', '')}` |",
              f"| Pin fingerprint | `{pins.get('fingerprint', '')}` |",

@@ -250,6 +250,43 @@ def test_the_export_states_the_code_memory_fold_it_read(tmp_path):
     assert errored["error"] == "code_memory fold failed", errored
 
 
+def test_the_export_records_the_actual_cli_version_without_rewriting_history(tmp_path):
+    """New runs carry their binary's label; old exports keep their historical shape."""
+    from te_harness.docker_native import Export
+
+    run_dir = str(tmp_path)
+    _window(run_dir)
+    current = Export(_pins(), run_dir, SESSION, state=os.path.join(run_dir, "state"),
+                     cli_version="vibe 3.2.4").as_dict()
+    assert current["cli"] == {"channel": "latest", "version": "vibe 3.2.4"}
+
+    historical = Export(_pins(), run_dir, SESSION,
+                        state=os.path.join(run_dir, "state")).as_dict()
+    assert "cli" not in historical
+
+
+def test_the_native_session_reads_and_validates_the_container_s_cli_version(tmp_path):
+    """The version is evidence from the binary, and a prerelease label is not stable evidence."""
+    from te_harness.docker_native import NativeRefusal
+
+    session = _session(tmp_path)
+    calls = []
+
+    def stable(args, **kwargs):
+        calls.append(args)
+        return types.SimpleNamespace(returncode=0, stdout="vibe 3.2.4\n", stderr="")
+
+    session.docker = stable
+    assert session.read_cli_version() == "vibe 3.2.4"
+    assert calls[0][-2:] == ["vibe", "--version"]
+
+    session.docker = lambda *args, **kwargs: types.SimpleNamespace(
+        returncode=0, stdout="vibe 3.2.4-rc1\n", stderr="")
+    with pytest.raises(NativeRefusal) as found:
+        session.read_cli_version()
+    assert found.value.code == "no-version"
+
+
 # -- the benchmark's own verdict -------------------------------------------------------------
 # A folded session is not a Code Memory that learned. The arm document states the Code Memory
 # fold's own outcome per conversation, and the report refuses to be written as a learning

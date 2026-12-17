@@ -339,7 +339,7 @@ class ArmRun:
                        "state_dir": self.series.state_dir, "vibe_dir": self.series.vibe_dir,
                        "repo_dir": self.series.repo_dir, "repo_remote": self.series.repo_remote,
                        "identity_fingerprint": self.series.document.get("identity_fingerprint")},
-            "pins": {"base_image": self.pins.base_image, "mistral_vibe": self.pins.mistral_vibe,
+            "pins": {"base_image": self.pins.base_image, "vibe_channel": self.pins.vibe_channel,
                      "python": self.pins.python, "fingerprint": self.pins.fingerprint()},
             "tasks": list(self.tasks),
             "records": records,
@@ -662,7 +662,7 @@ class Report:
             "scenario": {"workload": SCENARIO, "tasks": list(tasks), "script": script_path(),
                          "one_conversation_per_task": True},
             "arms_order": list(arms), "cadence": int(PROPOSE_EVERY),
-            "pins": {"base_image": pins.base_image, "mistral_vibe": pins.mistral_vibe,
+            "pins": {"base_image": pins.base_image, "vibe_channel": pins.vibe_channel,
                      "python": pins.python, "fingerprint": pins.fingerprint()},
             "basis": dict(BASIS),
             "arms": {run.arm: run.document() for run in runs},
@@ -856,15 +856,26 @@ def render(document):
               f"{len(scenario.get('tasks') or TASKS)} tasks, one native conversation per task,",
               f"answered by `{scenario.get('script') or script_path()}`.", ""]
     pins = document.get("pins") or {}
-    lines += [f"Pins: `{pins.get('base_image', '')}`, mistral-vibe {pins.get('mistral_vibe', '')}, "
-              f"python {pins.get('python', '')} (fingerprint `{str(pins.get('fingerprint'))[:16]}`).",
+    arms = document.get("arms") or {}
+    records = [record for arm in arms.values() for record in (arm.get("records") or [])]
+    versions = [(record.get("cli") or {}).get("version") for record in records]
+    attested = [version for version in versions if version]
+    if records and len(attested) == len(records):
+        cli_evidence = ("CLI versions attested from the runs: "
+                        + ", ".join(f"`{version}`" for version in sorted(set(attested))) + ".")
+    elif attested:
+        cli_evidence = "CLI version evidence is incomplete in these records."
+    else:
+        cli_evidence = "No per-run CLI version evidence is present in these records."
+    lines += [f"Pins: `{pins.get('base_image', '')}`, Vibe channel {pins.get('vibe_channel', '')}, "
+              f"python {pins.get('python', '')} (fingerprint `{str(pins.get('fingerprint'))[:16]}`). "
+              f"{cli_evidence}",
               f"Benchmark cadence: {document.get('cadence', PROPOSE_EVERY)} "
               f"(`te_bench.mechanism_arms.PROPOSE_EVERY`).", ""]
     basis = document.get("basis") or BASIS
     lines += [f"> **Provider: {basis.get('provider')} — not a paid measurement.** "
               f"{basis.get('note')}", ""]
 
-    arms = document.get("arms") or {}
     lines += ["## Summary", "",
               "| arm | microskills | Code Memory | cadence | tasks | conversations | proposer cycles "
               "| tick at | delivered |",

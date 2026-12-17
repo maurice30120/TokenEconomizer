@@ -365,14 +365,15 @@ is not part of the plugin; the method is described in the [main README](../READM
 
 ## The Docker native lane (#140): one real session, and what it proves
 
-Ticket #140 runs the **real Vibe 3.2.1 CLI** in a container against a scripted provider, and
-proves -- from outside the container -- that a real code read was observed by the plugin's native
+Ticket #140 originally ran the **real Vibe 3.2.1 CLI** in a container against a scripted provider;
+the lane now follows the latest stable CLI and records the version each build actually installed.
+It proves -- from outside the container -- that a real code read was observed by the plugin's native
 path, that the session folded, that the fold saved a row with usage, and that the CLI exported its
 own account before the container was removed. The fold's own **last** write must have landed too
 (`sessions/<sid>.json` marked folded, #152), because `folded.json` is written before it. Nothing
 here calls a paid model.
 
-### Build, once per pin set
+### Build: static pins plus a freshly resolved CLI
 
 ```bash
 python3 -c 'import sys; sys.path[:0]=["experiments","."]
@@ -382,21 +383,31 @@ print(build_image(load_pins(), "/tmp/native-image"))'
 
 `build_image` assembles a build context (this checkout's Dockerfile,
 `experiments/docker/provider_server.py`, the plugin the pinned command produces) and builds
-`tokeneconomizer-vibe-native:<pin fingerprint>`. Two runs of one pin set share the image; a
-changed pin set builds a new tag, so an old install is never inherited.
+`tokeneconomizer-vibe-native:<pin fingerprint>`. A changed static pin set builds a new tag. By
+default `--no-cache` resolves `mistral-vibe` again instead of reusing a stale CLI layer; the
+image's own `vibe --version` is recorded as run evidence. `reuse=True` is an explicit offline or
+reproducibility choice, not a latest-channel build.
 
-### Pinned versions and where they live
+### Static pins, the floating CLI, and where they live
 
 | What | Pinned to | Where |
 |---|---|---|
 | Base image | `python:3.12-slim@sha256:5b5fe805...` (the multi-architecture manifest list digest) | `docker/pins.json` |
 | Interpreter | `3.12`, checked at build time against the image's own `python3` | `docker/pins.json`, `Dockerfile` |
-| CLI | `mistral-vibe==3.2.1` | `docker/pins.json`, `Dockerfile` |
+| CLI | `vibe_channel: latest`; the actual `vibe --version` is recorded in the image and run | `docker/pins.json`, `Dockerfile` |
 | Plugin | `scripts/build_plugin.py --vibe` | `docker/pins.json`, `plugin_build` |
 
-`te_harness.docker_native.load_pins()` **refuses** an incomplete set -- a floating tag, a range, a
-missing field, a loopback provider bind -- rather than filling one in, and `Pins.fingerprint()`
-names what a run was built from (the attestation records it as `pins_fingerprint`).
+`te_harness.docker_native.load_pins()` **refuses** an incomplete set -- a floating base-image tag,
+an unsupported CLI channel, a missing field, a loopback provider bind -- rather than filling one
+in. `Pins.fingerprint()` names the static inputs (the attestation records it as
+`pins_fingerprint`); the floating CLI's actual version is separate per-build and per-run evidence.
+
+**Qualification status on the floating channel.** The committed `qualification.json` rows remain
+historical Vibe 3.2.1 attestations and are deliberately not rewritten to say `latest`. They fail
+`no-parity` against the new static fingerprint until a real run re-attests each lane on the
+current channel; development mode does not convert that refusal. Qualification is channel-scoped,
+and every run records its actual CLI version. The `TEST FIXTURE` rows used by offline gate tests
+are wiring checks only, never qualification evidence.
 
 ### Smoke: the Docker suite
 
@@ -506,9 +517,10 @@ complete and partial accounting with unknown costs, no regression on the other h
 rebuilt from stdout -- each with the artifact or the test node that proves it.
 `experiments/te_harness/docker_native/attestation.py` is its only writer, and it refuses to publish
 a required item it cannot prove: an artifact that moved turns that item `unproved` with the
-producer it lacks. The two items this host cannot run -- the plugin in a container, and a session
-against a tested CLI -- are declared rather than proved, with the image and the version each one
-needs. Nothing in it starts a process, a container or a model, so the page is regenerated and
+producer it lacks. The two items this host cannot run -- the plugin in a container, and a real
+session against the latest stable CLI -- are declared rather than proved, with the producer each
+one lacks rather than a configured version standing in for a run. Nothing in it starts a process,
+a container or a model, so the page is regenerated and
 checked in CI without a Vibe installation:
 
 ```bash
@@ -545,7 +557,7 @@ it in a **model request**:
   checkout with Vibe's own `file_system.read_file`, the `post_tool` hook captures the read, the
   fold absorbs it into the Code Memory digest and, on its **fourth** fold, the native shared proposer
   (`code_memory.fold.SharedProposer`) makes its one paid call. The scripted model answers with a
-  candidate citing the digest ref it was shown; the engine resolves that ref, hashes the file and
+  candidate citing `describe` and `alpha_value` under the same digest ref. The engine verifies both declarations and
   admits the entry as `ACTIVE` -- an admission the harness never writes.
 * **B** is a second container of the same Series and the same native repository identity
   (`TOKENECONOMIZER_REPO`). It reads the same file, and the `post_tool` hook gives it the Relevant
@@ -629,8 +641,13 @@ Series.launch("experiments/.native-runs", resume="code-memory-only-native-series
 | Field | Compared as |
 |---|---|
 | `workload`, `agent`, `model`, `arm`, `seed` | as launched |
-| `versions` | the pin set's fingerprint, base image, python, `mistral-vibe` and plugin build rule |
+| `versions` | the pin set's fingerprint, base image, python, Vibe channel and plugin build rule |
 | `configuration` | the native settings the Series writes to `<state>/config.json` (`code_memory`, `microskills`, `microskills_propose_every`, `vibe_sidecall`, ...) |
+
+A fresh Series resolves the latest stable Vibe. The first native preflight records the release
+in `series.json` before execution. A resume checks archived exports and requests that exact
+release when rebuilding. SWE-Bench uses the first observed release for subsequent task images.
+If the release is unavailable or the live CLI differs, start a fresh run to upgrade.
 
 The refusal codes are `series-diverged` (with `.field` set to the diverging name) and `no-series`
 (the run does not exist). There is no implicit resume: a launch without `resume=` is always a new
@@ -914,9 +931,9 @@ containerised lane cannot drift from the benchmark's protocol.
 ### Versions are attested from what ran
 
 `versions_of_run` reads `vibe --version` **inside the image** and `plugin.json` **inside the
-install**, plus the pin fingerprint — never the pin the lane was configured with (a report that
-restates `mistral_vibe: 3.2.1` cannot tell a run at 3.2.1 from a run at another version). An
-unreadable version is `no-version`, never the configured number standing in for it. The evaluator
+install**, plus the pin fingerprint — never just `vibe_channel: latest` (a report that restates
+the channel cannot tell a run at 3.2.1 from one at 3.2.4). An unreadable version is `no-version`,
+never a configured number standing in for it. The evaluator
 image is pinned by its own block (`pins.evaluator`, `Pins.eval_fingerprint`), so a browser pin
 never rebuilds the plugin image.
 
@@ -1050,8 +1067,9 @@ which is not a cost basis.
 export TE_PI_PROVIDER=mistral        # the lane pins it into every invocation
 ```
 
-**3c. Vibe on Web-Bench.** The lane requires Vibe 3.2.0 or 3.2.1, a Mistral API credential
-available to Vibe (`MISTRAL_API_KEY` or its system keyring), and a pinned priced model.
+**3c. Vibe on Web-Bench.** The lane requires the latest stable Vibe, a Mistral API credential
+available to Vibe (`MISTRAL_API_KEY` or its system keyring), and a pinned priced model. Each run
+records the actual `vibe --version`.
 Initially the verified tariff is `deepseek-v4-1-flash-1017` on Mistral's global Standard API
 ($0.30 input, $0.007 cached input, $1.20 output per million tokens;
 [source](https://docs.mistral.ai/inference/pricing), checked 2026-12-06).

@@ -229,6 +229,22 @@ def test_the_card_counter_is_read_once_and_per_task_beside_it():
                                    "per_task_total": 1}
 
 
+def test_the_pilot_accepts_stable_build_metadata_like_the_harness(monkeypatch, tmp_path):
+    driver = _driver()
+    binary = tmp_path / "vibe"
+    binary.write_text("")
+    index = tmp_path / "web" / "apps" / "eval" / "dist" / "index.js"
+    index.parent.mkdir(parents=True)
+    index.write_text("")
+    monkeypatch.setenv("VIBE_BIN", str(binary))
+    monkeypatch.setenv("TE_WEBBENCH_REPO", str(tmp_path / "web"))
+    monkeypatch.setattr(
+        driver.subprocess, "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            args[0], 0, stdout="vibe 3.2.4 (build deadbeef)\n", stderr=""))
+    assert driver._require()["version"] == "vibe 3.2.4 (build deadbeef)"
+
+
 def test_the_pilot_is_opt_in_and_never_runs_in_the_ordinary_suite():
     """It launches a real CLI and a real evaluator: CI does not have them, and must not try."""
     source = open(_DRIVER, encoding="utf-8").read()
@@ -238,7 +254,7 @@ def test_the_pilot_is_opt_in_and_never_runs_in_the_ordinary_suite():
 
 @pytest.mark.local_vibe
 @pytest.mark.skipif(os.environ.get("TE_LOCAL_VIBE") != "1",
-                    reason="local pilot: needs the real Vibe 3.2.1 CLI, a Web-Bench checkout "
+                    reason="local pilot: needs the real latest-stable Vibe CLI, a Web-Bench checkout "
                            "and Playwright; set TE_LOCAL_VIBE=1 to run it")
 def test_the_web_bench_lane_learns_persists_and_injects_its_exact_text():
     """Read -> non-empty digest -> proposal -> admission -> state -> mention -> exact text."""

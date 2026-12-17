@@ -232,9 +232,9 @@ def require_harness_bridge_off(after_tool=None, env=None):
 def versions_of_run(docker_fn, image, plugin_dir, pins):
     """The CLI and plugin versions the run actually used, read from the container and install.
 
-    Not `pins.mistral_vibe`: the pin is what the lane *asked* for, and a report that restates
-    it cannot tell a run at the pinned version from a run at another one. `vibe --version` in
-    the image and the installed `plugin.json` are what ran.
+    Not `pins.vibe_channel`: the channel is what the lane *asked* for, and a report that
+    restates it cannot tell which CLI version actually ran. `vibe --version` in the image and
+    the installed `plugin.json` are what ran.
     """
     done = docker_fn(["run", "--rm", "--entrypoint", "vibe", image, "--version"],
                      check=False, timeout=180)
@@ -251,11 +251,15 @@ def versions_of_run(docker_fn, image, plugin_dir, pins):
             f"and {os.path.join(str(plugin_dir), 'plugin.json')} states {plugin!r}. A run whose "
             f"versions cannot be read is not attested, and the pin is not a substitute.",
             code="no-version")
-    return {"cli": cli, "plugin": plugin, "image": image,
+    try:
+        cli = session_mod.stable_cli_version(cli)
+    except NativeRefusal as error:
+        raise WebBenchRefusal(str(error), code="no-version") from error
+    return {"cli": cli, "channel": pins.vibe_channel, "plugin": plugin, "image": image,
             "pins_fingerprint": pins.fingerprint(), "base_image": pins.base_image,
             "python": pins.python,
             "source": ("read from what ran -- `vibe --version` inside the image and the "
-                       "installed plugin.json -- not from the pin the lane was configured with")}
+                       "installed plugin.json -- not from `vibe_channel`")}
 
 
 # The harness's own guard, registered inside the agent container: its scripts travel with the

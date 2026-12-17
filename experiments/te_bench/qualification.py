@@ -429,8 +429,10 @@ class Matrix:
         if drift:
             refuse(
                 f"no-parity: lane {row.lane!r} was attested on versions that have moved "
-                f"({json.dumps(drift, sort_keys=True)}). Re-attest the row on the pins this "
-                f"checkout now builds, or run the versions the row names", "no-parity",
+                f"({json.dumps(drift, sort_keys=True)}). Re-attest the row on the static pins "
+                f"and CLI channel this checkout now builds, with the actual CLI version recorded "
+                f"by the new run; the historical row remains evidence only for what it names",
+                "no-parity",
                 row.lane)
         if campaign and not row.campaign:
             refuse(

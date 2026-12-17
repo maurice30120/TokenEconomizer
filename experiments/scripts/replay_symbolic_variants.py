@@ -1149,10 +1149,10 @@ CODE_FILES = ("tokeneconomizer/code_memory/digest.py", "tokeneconomizer/code_mem
 
 
 def _digest_of(path):
-    """The sha256 of one file's bytes, so a reader can tell whether a published figure still
-    belongs to the code that produced it."""
+    """The sha256 of one file's bytes with CRLF normalized to LF, so a checkout's line-ending
+    convention cannot make the same code and fixture look like a different measurement."""
     with open(os.path.join(REPO, path), "rb") as stream:
-        return hashlib.sha256(stream.read()).hexdigest()
+        return hashlib.sha256(stream.read().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def document(source_path=None, rounds=3, with_cost=False):
@@ -1160,9 +1160,9 @@ def document(source_path=None, rounds=3, with_cost=False):
     admitted or refused, the rails, the hosts, the diagnostics and the totals.
 
     The work directory is temporary and removed: nothing here writes into the repository, and the
-    same fixture produces the same document on any machine -- no clock, no set iteration, no
-    filesystem order. `with_cost` adds the machine's own figures, which are printed and never
-    published.
+    same fixture and code bytes (with CRLF normalized to LF) produce the same document on any
+    machine -- no clock, no set iteration, no filesystem order. `with_cost` adds the machine's own
+    figures, which are printed and never published.
     """
     fixture = os.path.abspath(source_path or FIXTURE)
     declared = load_document(fixture)
