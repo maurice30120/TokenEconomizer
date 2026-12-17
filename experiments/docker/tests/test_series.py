@@ -6,7 +6,6 @@ prerequisite is missing. The last two launch real containers -- the A/B the
 ticket asks for -- and the rest are the Series' own contract: its run
 directories, its refusals, and the inputs the agent can and cannot see.
 """
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,6 +13,7 @@ import re
 
 import pytest
 
+from tokeneconomizer.code_memory.proof import symbol_proof
 from tokeneconomizer.code_memory.stage import CODE_MEMORY_HEADER
 
 pytestmark = pytest.mark.docker_native
@@ -30,15 +30,16 @@ PROMPT = "Read pkg/alpha.py and tell me what it holds"
 PROPOSER_MARK = "Mine repository-specific Code Memory"
 BLOCK_HEAD = CODE_MEMORY_HEADER
 # Part of the claim the scripted proposer makes, and nothing else in the run says it.
-CLAIM_MARK = "ALPHA_LINE as the module constant"
+CLAIM_MARK = "describe() returns the value supplied by alpha_value()"
 
 ALPHA = ('"""Alpha: the module every session of this Series reads."""\n'
          '\n'
-         'ALPHA_LINE = "observed"\n'
+         'def alpha_value():\n'
+         '    return "observed"\n'
          '\n'
          '\n'
          'def describe():\n'
-         '    return ALPHA_LINE\n')
+         '    return alpha_value()\n')
 BETA = ('"""Beta: reports what alpha holds, without copying it."""\n'
         '\n'
         'from pkg.alpha import describe\n'
@@ -72,9 +73,11 @@ def _checkout(root):
     return directory
 
 
-def _sha256(path):
-    with open(path, "rb") as stream:
-        return hashlib.sha256(stream.read()).hexdigest()
+def _fingerprint(series, proof):
+    """Compare declaration hashes across hosts. The container checks its own parser versions."""
+    path = proof["path"]
+    observed = (Path(series.repo_dir) / path).read_bytes()
+    return symbol_proof(series.repo_dir, path, observed, proof["symbol"])["sha256"]
 
 
 def _proposer_labels(series):
@@ -295,16 +298,18 @@ def test_a_learns_natively_and_b_delivers_the_relevant_code_memory(pins, image, 
                 if PROPOSER_MARK in series.texts(request)]
     assert len(proposer) == 1, proposer
     prompt = series.texts(proposer[0])
-    assert "pkg/alpha.py" in prompt and "ALPHA_LINE" in prompt, prompt[-1500:]
+    assert "pkg/alpha.py" in prompt and "alpha_value" in prompt and "describe" in prompt, prompt[-1500:]
     # The digest's own ref form, shown to the proposer and copied into its answer.
     assert re.search(r"[0-9a-f-]{36}/\d+\.\d+", prompt), prompt[-1500:]
 
     # The Code Memory the native engine admitted, and the proof it verified itself.
     entry = learned[0]
     assert CLAIM_MARK in entry["claim"], entry
-    assert entry["proof"] == [{"path": "pkg/alpha.py",
-                               "sha256": _sha256(os.path.join(series.repo_dir, "pkg",
-                                                              "alpha.py"))}], entry["proof"]
+    proofs = {proof["symbol"]: proof for proof in entry["proof"]}
+    assert set(proofs) == {"describe", "alpha_value"}
+    for proof in proofs.values():
+        assert proof["kind"] == "symbol" and proof["path"] == "pkg/alpha.py"
+        assert _fingerprint(series, proof) == proof["sha256"], proof
     assert entry["provenance"]["sources"][0]["path"] == "pkg/alpha.py", entry
     assert entry["provenance"]["sources"][0]["session"] in {
         export.session_id for export in exports}, entry
@@ -349,14 +354,15 @@ def test_a_learns_natively_and_b_delivers_the_relevant_code_memory(pins, image, 
     original = open(covered, encoding="utf-8").read()
     try:
         with open(covered, "w", encoding="utf-8") as stream:
-            stream.write(original.replace('ALPHA_LINE = "observed"', 'ALPHA_LINE = "changed"'))
+            stream.write(original.replace('return "observed"', 'return "changed"'))
         series.run_session(PROMPT, script=SCRIPT, label="07", image=image, binary=docker_bin)
         assert _blocks(series, "07") == [], "the Code Memory was delivered on changed code"
-        assert series.stock()[0]["proof"][0]["sha256"] != _sha256(covered)
+        assert _fingerprint(series, proofs["alpha_value"]) != proofs["alpha_value"]["sha256"]
+        assert _fingerprint(series, proofs["describe"]) == proofs["describe"]["sha256"]
     finally:
         with open(covered, "w", encoding="utf-8") as stream:
             stream.write(original)
-    assert _sha256(covered) == series.stock()[0]["proof"][0]["sha256"]
+    assert all(_fingerprint(series, p) == p["sha256"] for p in proofs.values())
     series.run_session(PROMPT, script=SCRIPT, label="08", image=image, binary=docker_bin)
     assert _blocks(series, "08") == [1], "restoring the code did not bring the delivery back"
     assert series.stock()[0]["state"] == "ACTIVE", series.stock()
