@@ -478,10 +478,12 @@ class Vibe(Host):
     prompt_context = True
     tool_context = True
 
-    # Its TUI renders a hook's `system_message` as a line under the tool call
-    # (`HookSystemMessageLine`, a `NoMarkupStatic` that does not cut it), so a delivered card is
-    # announced there with the card itself under the line naming the files and the tool (#236).
-    # A delivery is never announced twice: no card, no notice.
+    # The client shows a hook's `system_message` as that hook's own line in the conversation
+    # (`app_server/_host_hooks.py` keeps the `(hook name, message)` pair, and the adapter
+    # publishes it as a notice, `[{name}] {message}`, unaltered), so a delivered card is announced
+    # there with the card itself under the line naming the files and the tool (#236). A length the
+    # client's own rendering cuts is the client's limit, never a truncation by this plugin, and a
+    # delivery is never announced twice: no card, no notice.
     code_memory_notice = True
 
     # Vibe records the session's end and a quiescent manifest a moment apart, so the fold
