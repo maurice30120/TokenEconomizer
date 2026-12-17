@@ -269,16 +269,6 @@ def test_a_source_checkout_with_a_space_in_it_works(tmp_path):
     assert box.build_marker() == "stamp"
 
 
-# ---- Rex stays peripheral (#238) ---------------------------------------------------------
-
-@needs_bash
-def test_without_the_observer_in_the_checkout_the_vibe_install_still_succeeds(box):
-    done = box.run("--hosts", "vibe")
-
-    assert done.returncode == 0, done.stderr
-    assert "Rex" in done.stdout and "skipped" in done.stdout
-
-
 # ---- --fresh-vibe: the one destructive preset (#237) -------------------------------------
 
 def previewed(path, out, root):

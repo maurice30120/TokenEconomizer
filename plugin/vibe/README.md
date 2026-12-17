@@ -76,8 +76,7 @@ Two modes, and they are not the same command:
   every Vibe repository's learned state, installs the package, and turns both memories on for
   Vibe. No backup, no archive, no extra question: running it *is* the authorisation. Add
   `--dry-run` to see every path and setting without changing anything. Nothing runs it for you —
-  not `git pull`, not an upgrade, not a plain reinstall, and it has nothing to do with the Rex
-  observer.
+  not `git pull`, not an upgrade, not a plain reinstall.
 
 The reset on its own is `te --host vibe reset-learning [--dry-run]`, and `--fresh-vibe` is that
 command plus the install and the activation.
