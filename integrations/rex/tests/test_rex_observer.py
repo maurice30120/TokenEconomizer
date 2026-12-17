@@ -21,15 +21,6 @@ def observer(paths, **kwargs):
     return watch, []
 
 
-def kinds(lines):
-    """The event kind of each reported line, in order ('BASELINE', 'NOTICE', ...)."""
-    out = []
-    for line in lines:
-        word = line.split("] ", 1)[1].split("  ", 1)[0].strip() if line.startswith("[") else ""
-        out.append(word or line.split(" ", 1)[0])
-    return out
-
-
 def reported(lines, kind):
     return [line for line in lines if line.startswith("[") and f"] {kind}" in line]
 
