@@ -337,11 +337,103 @@ install_agy() {
     agy plugin install "$source_root/dist/marketplace/tokeneconomizer"
 }
 
+# --- Rex observer (optional, and entirely peripheral) -----------------------
+# Rex is NOT a TokenEconomizer host: it is not in SUPPORTED and `--hosts` never names it. It gets a
+# launcher only, only after the normal install, only when Vibe was installed and `rex` is on PATH,
+# and only while `integrations/rex/` is part of the checkout -- deleting that directory is what
+# removes the feature, and this function then says so and returns. Nothing here starts a server,
+# opens a pane or writes Rex's own configuration (ticket #238).
+install_rex() {
+  local rex_dir="$source_root/integrations/rex"
+  local launcher="$bin_dir/te-rex"
+
+  if [ ! -d "$rex_dir" ]; then
+    say "Rex: integrations/rex/ is not part of this checkout; the Rex observer is skipped"
+    return 0
+  fi
+  if ! command -v rex >/dev/null 2>&1; then
+    say "Rex: not detected on PATH; the Rex observer is skipped (TokenEconomizer is unaffected)"
+    return 0
+  fi
+  if [ "$dry" = 1 ]; then
+    say "+ write $launcher (te-rex -> $rex_dir/te-rex), if it needs writing"
+    say "+ rex server status --autostart=false (read only: no server is started)"
+    return 0
+  fi
+  if [ -e "$launcher" ] || [ -L "$launcher" ]; then
+    if ! grep -q 'integrations/rex/te-rex' "$launcher" 2>/dev/null && [ "$force" -ne 1 ]; then
+      warn "Rex: $launcher exists and this script did not write it; left untouched (rerun with --force to replace it)"
+      rex_where
+      return 0
+    fi
+  fi
+  if action=$(write_rex_launcher "$rex_dir/te-rex" "$launcher"); then
+    case "$action" in
+      unchanged) say "  Rex: observer launcher already up to date -> $launcher" ;;
+      *) say "  Rex: observer launcher -> $launcher" ;;
+    esac
+  else
+    warn "  Rex: could not write $launcher; the TokenEconomizer install itself is unaffected"
+    return 0
+  fi
+  rex_where
+}
+
+# The launcher is written the way `te` is, through the environment's own Python: a path with a
+# space or a quote in it is then quoted once, where it is written.
+write_rex_launcher() {
+  local inner="$1" target="$2"
+  mkdir -p "$(dirname -- "$target")" || return 1
+  "$venv/bin/python" - "$inner" "$target" <<'PY' || return 1
+import os
+import shlex
+import sys
+
+inner, target = sys.argv[1:3]
+body = ("#!/bin/sh\n"
+        "# Written by TokenEconomizer scripts/install-dev.sh: the Rex observer launcher for this\n"
+        "# checkout. Everything Rex lives in integrations/rex/: delete that directory to remove\n"
+        "# the feature. Nothing here starts a server or a watcher.\n"
+        'exec %s "$@"\n' % shlex.quote(inner))
+try:
+    with open(target, encoding="utf-8", newline="") as fh:
+        if fh.read() == body:
+            print("unchanged")
+            raise SystemExit
+except FileNotFoundError:
+    pass
+tmp = target + ".tmp"
+with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+    fh.write(body)
+os.chmod(tmp, 0o755)
+os.replace(tmp, target)
+print("written")
+PY
+}
+
+# Installed or not, say how the view is opened later: `rex server status` is only ever asked, with
+# `--autostart=false` -- its default is to START a server, and this script never does.
+rex_where() {
+  local asked=""
+  if asked=$(rex server status --autostart=false 2>/dev/null); then
+    say "  Rex: server running -- open the panel with \`te-rex open\` (no focus is taken)"
+  else
+    say "  Rex: server not running -- start it yourself (\`rex server start\`), then \`te-rex open\`"
+  fi
+  say "  Rex: or watch in any terminal, without Rex: \`te-rex watch\`"
+}
+
 # --- Dispatch ---------------------------------------------------------------
 
 for host in $chosen; do
   "install_$host"
 done
+
+# The single conditional call the Rex observer gets from here (#238): it follows a Vibe install,
+# and `install_rex` returns at once when the integration is gone or Rex is not on PATH.
+case " $chosen " in
+  *" vibe "*) install_rex ;;
+esac
 
 # --- Summary ----------------------------------------------------------------
 
