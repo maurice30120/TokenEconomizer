@@ -12,6 +12,7 @@ TOKENECONOMIZER_HOME and TMPDIR redirected into `tmp_path`; see `tests/drivers/i
 """
 import json
 import os
+import re
 import sys
 
 import pytest
@@ -64,6 +65,47 @@ def test_the_install_summarises_each_component_and_the_commands_that_verify_it(b
     assert "0.0.0" in out, "and the version Vibe will see"
     assert "te --host vibe status" in out
     assert "te doctor" in out
+
+
+@needs_bash
+def test_five_copies_of_one_hook_event_are_not_five_hooks(tmp_path):
+    """The check means "all five events", not "five lines".
+
+    A bundle that registers `session_start` five times starts sessions and never folds: it
+    loads, it never learns. Counting `[[hooks]]` happened to catch the single-hook bundle and
+    missed this one entirely.
+    """
+    box = InstallSandbox(tmp_path)
+    assert box.run("--hosts", "vibe").returncode == 0
+    before = box.tree()
+
+    done = box.run("--hosts", "vibe", env={"STUB_BUILD": "duplicate-hooks"})
+
+    assert done.returncode != 0, done.stdout
+    assert "pre_agent" in done.stderr, "the event that is missing is named"
+    assert "dev install ready" not in done.stdout
+    assert box.tree() == before, "the previous package is untouched and still whole"
+    assert box.entries() == ["tokeneconomizer"], box.entries()
+
+
+def test_the_hook_events_the_installer_requires_are_the_ones_the_bundle_ships():
+    """The five names live in the script; the bundle's five live in its manifest.
+
+    If they drift, the check refuses a correct bundle -- so the list is compared with what
+    `plugin/vibe/ai.mistral.vibe/hooks.toml` registers, which `build_plugin.py --vibe` copies
+    verbatim into the bundle.
+    """
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "plugin", "vibe", "ai.mistral.vibe", "hooks.toml"),
+              encoding="utf-8") as fh:
+        shipped = sorted(set(re.findall(r'^type = "([a-zA-Z_]+)"', fh.read(), re.MULTILINE)))
+    with open(os.path.join(here, "scripts", "install-dev.sh"), encoding="utf-8") as fh:
+        script = fh.read()
+    required = re.search(r'^VIBE_HOOK_EVENTS="([^"]*)"', script, re.MULTILINE).group(1).split()
+
+    assert len(shipped) == 5, f"the bundle registers {shipped}"
+    assert sorted(required) == shipped, (
+        f"the installer requires {sorted(required)}, the bundle ships {shipped}")
 
 
 @needs_bash

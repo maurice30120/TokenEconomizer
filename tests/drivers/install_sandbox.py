@@ -15,7 +15,8 @@ or destructive happens:
 
 What is under test is the installer's own behaviour: where it stages, what it validates, what it
 switches, what it restores, what it refuses and what it prints. `STUB_BUILD` selects the bundle
-the fake build writes (`ok`, `fail`, `wrong-hooks`, `no-hooks`, `no-hook-script`, `no-lib`).
+the fake build writes (`ok`, `fail`, `wrong-hooks`, `duplicate-hooks`, `no-hooks`,
+`no-hook-script`, `no-lib`).
 
 `InstallSandbox(tmp_path, venv=False)` models the other machine: a checkout with no `.venv` yet,
 where `--dry-run` must still preview the reset instead of needing an interpreter it has not
@@ -61,6 +62,8 @@ if mode != "no-hooks":
         names = ["session_start", "pre_agent", "post_tool", "post_agent", "session_end"]
         if mode == "wrong-hooks":
             names = names[:1]
+        elif mode == "duplicate-hooks":
+            names = ["session_start"] * len(names)
         for name in names:
             fh.write('[[hooks]]\\ntype = "%s"\\ncommand = \\'sh "${PLUGIN_ROOT}/scripts/te-hook" '
                      "--host vibe'\\n\\n" % name)

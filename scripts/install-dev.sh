@@ -329,15 +329,30 @@ install_pi() {
   try_run "Pi: package installed or already present" pi install "$source_root"
 }
 
+# The five hook events Vibe loads, which a bundle must register. A bundle that names one event
+# five times registers one hook, not five: it starts sessions and never folds them, so this is a
+# set check and not a line count.
+VIBE_HOOK_EVENTS="session_start pre_agent post_tool post_agent session_end"
+
+# The distinct hook event types a bundle's `hooks.toml` registers, one per line: anything else
+# it says is Vibe's business, not this check's.
+vibe_hook_types() {
+  sed -n 's/^[[:space:]]*type[[:space:]]*=[[:space:]]*"\([a-zA-Z_]*\)".*/\1/p' \
+    "$1/ai.mistral.vibe/hooks.toml" 2>/dev/null | sort -u
+}
+
+# How many distinct hook events that is: what the summary prints as "5 hooks".
+vibe_hook_count() {
+  vibe_hook_types "$1" | grep -c . || true
+}
+
 # Why a built bundle is not one Vibe can load, or nothing when it is. Vibe reads the package
 # `plugin.json` names, the five hook events `hooks.toml` registers and the hook script and the
 # library they run: a bundle missing any of them loads as nothing or as half a plugin, so it is
-# never switched in. The count is a check, not a decoration -- a bundle registering one hook
-# starts sessions and never folds them.
-VIBE_HOOK_EVENTS=5
+# never switched in.
 
 vibe_bundle_problem() {
-  local bundle="$1" hooks
+  local bundle="$1" hooks missing
   [ -d "$bundle" ] || { printf 'the built bundle is missing'; return 1; }
   [ -f "$bundle/plugin.json" ] || { printf 'plugin.json is missing'; return 1; }
   grep -q '"tokeneconomizer"' "$bundle/plugin.json" 2>/dev/null \
@@ -346,18 +361,19 @@ vibe_bundle_problem() {
     || { printf 'ai.mistral.vibe/hooks.toml is missing'; return 1; }
   grep -q 'scripts/te-hook' "$bundle/ai.mistral.vibe/hooks.toml" 2>/dev/null \
     || { printf 'hooks.toml registers no scripts/te-hook'; return 1; }
+  for missing in $VIBE_HOOK_EVENTS; do
+    vibe_hook_types "$bundle" | grep -qx "$missing" \
+      || { printf 'hooks.toml registers no `%s` hook event; Vibe loads all 5 (%s)' \
+             "$missing" "$VIBE_HOOK_EVENTS"; return 1; }
+  done
   hooks=$(vibe_hook_count "$bundle")
-  [ "$hooks" = "$VIBE_HOOK_EVENTS" ] \
-    || { printf 'hooks.toml registers %s hook event(s), and Vibe needs all %s' \
-           "${hooks:-0}" "$VIBE_HOOK_EVENTS"; return 1; }
+  [ "$hooks" = 5 ] \
+    || { printf 'hooks.toml registers %s distinct hook event type(s), and Vibe loads five' \
+           "${hooks:-0}"; return 1; }
   [ -x "$bundle/scripts/te-hook" ] \
     || { printf 'scripts/te-hook is missing or not executable'; return 1; }
   [ -f "$bundle/lib/tokeneconomizer/plugin/hook.py" ] \
     || { printf 'lib/tokeneconomizer/plugin/hook.py is missing'; return 1; }
-}
-
-vibe_hook_count() {
-  grep -c '^\[\[hooks\]\]' "$1/ai.mistral.vibe/hooks.toml" 2>/dev/null || true
 }
 
 # The Vibe bundle, replaced only once a whole valid one is ready. The staging directory and the
