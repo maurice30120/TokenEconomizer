@@ -17,6 +17,10 @@ delivers nothing unless the call also named one of those files -- by a path it w
 bare name the workspace resolves to one file. The stock does not arbitrate there either -- a
 declaration one of the homonyms proves is not evidence that the call meant it -- and no symbol
 index is consulted: what a call's text says, plus the paths it wrote, is all this seam reads.
+
+Each such veto is recorded for the caller that asks for it (#223): the name, the candidate files
+the stock knows, and the reason. Nothing is counted, indexed or logged from here -- the caller
+owns the log -- and a mention with one candidate, or one the call resolved, records nothing.
 """
 import ntpath
 import os
@@ -31,7 +35,7 @@ _EXPLICIT_PATH_RE = re.compile(
     rf'''({_PATH_PREFIX}[\w.\\/~-]+))''')
 
 
-def named_files(host, p, signals=(), cwd="", root=""):
+def named_files(host, p, signals=(), cwd="", root="", vetoes=None):
     """The workspace files this tool call names, strongest mention first, as
     `(signal, path, strength, kind)` tuples -- the signal the call's text named, the
     workspace-relative file it belongs to, how strongly it matched, and whether that signal
@@ -52,6 +56,11 @@ def named_files(host, p, signals=(), cwd="", root=""):
 
     A failed call names nothing. Structured paths and simple explicit paths in text are
     checked against the workspace; shell expressions are not interpreted.
+
+    `vetoes`, when a list, receives one record per symbol mention this call's ambiguity
+    discarded -- `{"name": the qualified name, "candidates": the workspace files the stock
+    knows that declare it, "reason": "symbol-ambiguous"}` -- so the caller can trace it. It is
+    the same answer the mention got either way: the veto is not what the argument decides.
     """
     name, args, _text, code = host.tool_call(p)
     response = p.get("tool_response") or p.get("tool_result")
@@ -141,10 +150,21 @@ def named_files(host, p, signals=(), cwd="", root=""):
     # The symbol half, once every file the call named is known: a qualified name two files
     # declare names a declaration only where the call also named one of those files. A dropped
     # mention is this mention's alone -- the call's other mentions stand, and a multisymbol
-    # entry stays reachable through any symbol the call did identify.
-    named = {key: strength for key, strength in named.items()
-             if not (key[2] == "symbol" and len(homonymous.get(key[0], ())) > 1
-                     and key[1] not in file_named)}
+    # entry stays reachable through any symbol the call did identify. Each drop is recorded for
+    # the caller's trace (#223), but only where the mention resolved to NO candidate file: one
+    # the call disambiguated is not an ambiguity, so it leaves no record. The veto itself is
+    # what it was, and nothing here counts.
+    kept = {}
+    for (signal, file, kind), strength in named.items():
+        candidates = homonymous.get(signal, ()) if kind == "symbol" else ()
+        if len(candidates) > 1 and file not in file_named:
+            if vetoes is not None and not set(candidates) & file_named:
+                record = {"name": signal, "candidates": sorted(candidates),
+                          "reason": "symbol-ambiguous"}
+                if record not in vetoes:
+                    vetoes.append(record)
+            continue
+        kept[(signal, file, kind)] = strength
     return sorted(((signal, file, strength, kind)
-                   for (signal, file, kind), strength in named.items()),
+                   for (signal, file, kind), strength in kept.items()),
                   key=lambda named_file: -named_file[2])
