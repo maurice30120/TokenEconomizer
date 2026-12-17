@@ -6,6 +6,10 @@ from tokeneconomizer.code_memory.observation import reads, records
 from tokeneconomizer.code_memory.stage import CodeMemory, match_strength
 from tests.fixtures import work_sequences, workspace_json
 
+# The exactly six fields a contract proof carries, as spec #247 states them. This is the
+# test's own literal, deliberately independent of any constant the product defines.
+SIX_FIELDS = {"path", "symbol", "language", "grammar_version", "runtime_version", "sha256"}
+
 
 def session_reads(path, root, captures=None):
     """The reads a Pi session log yields, in read order: what every read of the session attests."""
@@ -203,7 +207,8 @@ def test_a_partial_read_proves_the_symbol_it_crossed(tmp_path):
     assert "proof" not in record and record is not None
     assert record["partial"] is True
     assert sorted(record["symbols"]) == ["alpha"]
-    assert record["symbols"]["alpha"]["kind"] == "symbol"
+    assert set(record["symbols"]["alpha"]) == SIX_FIELDS
+    assert record["symbols"]["alpha"]["symbol"] == "alpha"
     assert record["observed"] == {"reads": [{"offset": 2, "lines": 1}], "total_lines": 7}
     # the part that was never read is not presented as observed
     assert record["content"] == "    return 1"
@@ -445,7 +450,8 @@ def test_a_pi_partial_read_reaches_the_fold_creates_and_invalidates_code_memory(
     stage = CodeMemory.load(ctx.repo.key, ctx.mech_dir)
     stage.workspace, stage.host = repo, "pi"
     assert len(stage.facts) == 1
-    assert next(iter(stage.facts.values())).spec["proof"][0]["kind"] == "symbol"
+    proof = next(iter(stage.facts.values())).spec["proof"][0]
+    assert set(proof) == SIX_FIELDS and proof["symbol"] == "alpha"
     mentions = [(s, p, match_strength("call alpha()", s, k), k)
                 for s, p, k in stage.nameable()]
     assert "Alpha returns one" in stage.selection(mentions=mentions)[0]

@@ -7,10 +7,10 @@ pins the ambiguous case) -- makes all three eligible; naming only `parse_token` 
 one eligible and nothing else, so the path a symbol was inferred in never counts as a file
 mention.
 
-There is no file contract to name any more (#192): every entry stands on a declaration, and a
-file's own name reaches an entry through its path, never through a whole-file proof. The one
-place a file contract still appears is `dotless_cards`, which plants one by hand because a
-STORED entry admitted before the switch keeps verifying (`proof.verify_proof`'s file branch).
+There is no file contract to name any more: every entry stands on a declaration, and a
+file's own name reaches an entry through its path, never through a whole-file proof. A file
+no grammar covers -- an extensionless `Makefile` -- can hold no symbol proof either, so no
+valid contract names one and no entry covers it.
 """
 import json
 from pathlib import Path
@@ -104,54 +104,6 @@ def test_a_call_that_names_two_symbols_of_one_file_makes_both_entries_eligible(
     entry = [e for e in store_for(cards, repo, host).read_lines("events.jsonl")
              if e["kind"] == "code_memory"]
     assert sorted(e["signal"] for e in entry) == ["parse_token", "write_token"]
-
-
-MAKEFILE = "Makefile"
-RELEASE = "make release publishes the package"
-FILE_MAKE = "the Makefile holds the build"
-
-
-@pytest.fixture
-def dotless_cards(repo, env, monkeypatch):
-    """A stage whose two entries cover the extensionless `Makefile`: one about a symbol
-    declared in it, one about the file itself.
-
-    No grammar covers an extensionless file, so `symbol_proof` can build no contract for one:
-    the contract is admitted by hand here, because this fixture is about which entries a mention
-    of the dotless file makes eligible, never about what proves them.
-    """
-    from tokeneconomizer.code_memory.proof import file_proof
-    from tokeneconomizer.code_memory.stage import CodeMemory
-    from tokeneconomizer.plugin.context import LiveContext
-    from tokeneconomizer.plugin.hosts import ClaudeCode
-    monkeypatch.setattr("tokeneconomizer.code_memory.distiller.verify_proof",
-                        lambda root, proof: True)
-    enabled = dict(env, TE_CODE_MEMORY="on", TE_MICROSKILLS="off", TE_LOOPGUARD="off",
-                   TE_TOOLPRUNE="off")
-    (Path(repo) / MAKEFILE).write_text("release:\n\tpython -m build\n")
-    ctx = LiveContext.build(ClaudeCode(), repo, enabled)
-    stage = CodeMemory.load(ctx.repo.key, ctx.mech_dir)
-    proofs = {"release": {"kind": "symbol", "path": MAKEFILE, "symbol": "release"},
-              "file": file_proof(repo, MAKEFILE, (Path(repo) / MAKEFILE).read_bytes(),
-                                 complete=True)}
-    for fact_id, claim in (("release", RELEASE), ("file", FILE_MAKE)):
-        stage.facts[fact_id] = CodeMemory.FACT_CLS(
-            {"id": fact_id, "claim": claim, "injection": claim, "detector": {},
-             "proof": [proofs[fact_id]], "provenance": {"sources": []}})
-    stage.save(ctx.mech_dir)
-    return enabled
-
-
-def test_a_bare_name_of_a_dotless_file_makes_its_symbols_entry_eligible(dotless_cards, repo):
-    """`Makefile` has no dot, and no shape of its name says file rather than symbol: the kind
-    the contract carries does. A call naming it gets the entry about a symbol declared in it,
-    while a call naming only that symbol still gets only the symbol's entry."""
-    file_named = json.dumps(_call(dotless_cards, repo, "claude", "bash", "command",
-                                  "cat Makefile", "dotless-file"))
-    assert RELEASE in file_named and FILE_MAKE in file_named
-    symbol = json.dumps(_call(dotless_cards, repo, "claude", "bash", "command",
-                              "grep -rn release src", "dotless-symbol"))
-    assert RELEASE in symbol and FILE_MAKE not in symbol
 
 
 STORE = "src/store.py"
