@@ -17,7 +17,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from drivers.install_sandbox import HOOK_TYPES, InstallSandbox, seed_learning_state  # noqa: E402
+from drivers.install_sandbox import HOOK_TYPES, InstallSandbox  # noqa: E402
+from drivers.learning_state import seed_learning_state  # noqa: E402
 
 needs_bash = pytest.mark.skipif(not os.path.exists("/bin/sh"), reason="needs a POSIX sh")
 

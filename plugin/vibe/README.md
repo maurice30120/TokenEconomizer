@@ -65,3 +65,89 @@ reaches the model once, through `hook_specific_output.additional_context`, and n
 when nothing is delivered (the mechanism off, a shadow run, a card already given, an exhausted
 allowance, a replayed hook, or a call naming no covered file). The other mechanisms' notices use the
 same channel.
+
+## Run book: installing, and starting from a blank slate
+
+Two modes, and they are not the same command:
+
+- `scripts/install-dev.sh --hosts vibe` — reinstall/update the package from this checkout. It
+  changes nothing about what has been learned and forces no setting (#237).
+- `scripts/install-dev.sh --fresh-vibe` — **destructive, one-off, first-time setup**: it deletes
+  every Vibe repository's learned state, installs the package, and turns both memories on for
+  Vibe. No backup, no archive, no extra question: running it *is* the authorisation. Add
+  `--dry-run` to see every path and setting without changing anything. Nothing runs it for you —
+  not `git pull`, not an upgrade, not a plain reinstall, and it has nothing to do with the Rex
+  observer.
+
+The reset on its own is `te --host vibe reset-learning [--dry-run]`, and `--fresh-vibe` is that
+command plus the install and the activation.
+
+### What the reset removes
+
+Per repository and per agent, under `$TOKENECONOMIZER_HOME/repos/<key>/<agent>/` — for every
+repository TokenEconomizer knows for that agent, including every clone and linked worktree of it
+(they share one stock, removed once):
+
+- `sessions/` — the per-session records a fold reads. Kept, every old session would be folded
+  again and its facts learned back.
+- `folded.json` — the register of sessions already folded.
+- `injection.json` — the cached rendered Micro-skills block, which the hook injects until the next
+  fold: the one file whose survival would still put old facts in front of the model.
+- `mechanisms/envfacts_state/` — the Facts `envfacts` learned.
+- `mechanisms/manual_state/` — the proposer's Facts, its window of session digests and its
+  `forgotten` list.
+- `mechanisms/code_memory_state/` — the Code Memory stock of the logical repository.
+- `mechanisms/code_memory_captures/` — the read-time captures of sessions still open.
+
+### What it deliberately leaves
+
+- `repos/<key>/config.json` — the settings: this removes what was learned, not how the plugin is
+  configured. `repos/<key>/repo.json` — the repository's identity.
+- `untool.json`, `untool_applied.json` — tool pruning is another mechanism, and the applied list is
+  what `te toolprune restore` needs to take back what it wrote into a checkout.
+- `envelope.json` — the loop guard's learned turn envelope, never injected as a memory.
+- `history.json` — the history-import state machine. Deleting it is the one way to make the plugin
+  re-read the agent's old logs, so it stays.
+- `ledger.jsonl`, `events.jsonl`, `notices.json`, `sidecalls.json` — append-only records and
+  bookkeeping; nothing in them is injected.
+- `history.log` — with `fold.log`, `judge.log` and `repomap.log`: detached-job output.
+- `mechanisms/interface_state/` (Codex's capability-package evidence) and
+  `mechanisms/knowledge_state/` (the retired pre-#189 layout, which nothing reads).
+- `sessions/<agent>/` and `hosts/<agent>/` under the state root — the session-to-repository pins,
+  the tool catalog and the "model calls paused" marker.
+- `~/.vibe` — Vibe's own home: the raw session history, the logs and the plugin itself. No git
+  checkout is touched, and no other agent's state is touched.
+
+### When it refuses
+
+It changes nothing and exits non-zero when the scope cannot be established (the state root is not
+a directory, is your home directory itself, or a state path leads outside it), when a fold, the
+proposer or a live session is holding its lock, and when a history import still has a live
+heartbeat. A dry run never writes a lock file either, so a preview is safe at any time.
+
+### What is on for Vibe afterwards
+
+`--fresh-vibe` writes `<state root>/hosts/vibe/config.json` — the settings one *agent* owns, which
+apply in every Vibe repository, present and future — with `microskills=on` (which is
+`envfacts+distiller`), `code_memory=on`, `shadow=off` and `enabled=true`. Other agents read the
+same repositories and none of it applies to them; the shared per-repository `config.json` is not
+touched. Inspect or undo it with `te --host vibe config show --for-host` and
+`te config unset --for-host KEY`.
+
+`vibe_sidecall` is **not** part of the activation. A side call runs `vibe -p`, which may consume
+quota or be billed depending on the account, so it stays off until a person has checked the
+subscription and the plan's overage settings:
+
+    te --host vibe config set --for-host vibe_sidecall=on
+
+### What is left for the person at the keyboard
+
+Nothing here can be established from a remote machine, and the run book says so rather than
+claiming it:
+
+1. the real install: `scripts/install-dev.sh --fresh-vibe` on the machine that runs Vibe;
+2. `te --host vibe status` and `te --host vibe code-memory` in a real repository, expecting zero
+   learned entries and no inherited block, and `te doctor` for the installation;
+3. the subscription check above, before any side call;
+4. a short smoke test on real sessions: a few finished Vibe sessions, a new session that names a
+   covered file, and the injected block read in Vibe's notice.
