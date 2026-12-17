@@ -8,11 +8,13 @@ none of them. It says nothing when the stock is empty or Code Memory is off, and
 every session of a repository does not repeat it.
 """
 import json
+from pathlib import Path
 
 import pytest
 
 from tests.test_code_memory_controller import cover
-from tests.test_live_hooks import call, env, repo  # noqa: F401
+from tests.test_code_memory_state import stock_file
+from tests.test_live_hooks import call, env, repo, store_for  # noqa: F401
 
 
 @pytest.fixture
@@ -78,6 +80,36 @@ def test_a_stock_learned_earlier_is_not_announced_with_code_memory_off(
     cover(code_memory, repo, "source.py", "Source holds alpha")
     off = dict(code_memory, TE_CODE_MEMORY="off")
     assert "systemMessage" not in start(off, repo, "n1", tmp_path)
+
+
+def test_a_stock_learned_earlier_is_not_announced_in_shadow(
+        code_memory, repo, tmp_path):  # noqa: F811
+    """Shadow says nothing and marks nothing as seen: the next ordinary session still announces
+    the stock."""
+    cover(code_memory, repo, "source.py", "Source holds alpha")
+    shadow = dict(code_memory, TE_SHADOW="1")
+    assert "systemMessage" not in start(shadow, repo, "shadow", tmp_path)
+    notice = start(code_memory, repo, "ordinary", tmp_path)["systemMessage"]
+    assert "1 Code Memory entry is held" in notice
+
+
+def test_a_malformed_stock_does_not_cost_the_other_start_outputs(
+        code_memory, repo, tmp_path):  # noqa: F811
+    """A bad stock costs only its own notice: the hook still returns the cached Micro-skills
+    context and its notice instead of failing the whole SessionStart."""
+    cover(code_memory, repo, "source.py", "Source holds alpha")
+    stock = Path(stock_file(code_memory, repo))
+    state = json.loads(stock.read_text())
+    state["now"] = "not-a-number"
+    stock.write_text(json.dumps(state))
+    enabled = dict(code_memory, TE_MICROSKILLS="envfacts")
+    store_for(enabled, repo).write("injection.json", {"rendered": "- existing learned fact\n"})
+
+    res = start(enabled, repo, "broken-stock", tmp_path)
+
+    assert res["hookSpecificOutput"]["additionalContext"] == "- existing learned fact\n"
+    assert "added 1 learned fact(s)" in res["systemMessage"]
+    assert "Code Memory entry is held" not in res["systemMessage"]
 
 
 def test_a_host_with_no_post_tool_channel_is_not_told_what_it_cannot_receive(

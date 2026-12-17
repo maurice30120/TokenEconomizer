@@ -286,8 +286,12 @@ class LiveController:
         nothing: there is nothing to review. Neither does a host with no post-tool channel
         (`tool_context`): one that cannot be given an entry would be told a card follows its
         calls, and the count would name a memory it has no way to receive."""
-        from ..code_memory.cli import state_summary
-        n = state_summary(self.ctx.repo.key, self.ctx.mech_dir)["active"]
+        try:
+            from ..code_memory.cli import state_summary
+            n = state_summary(self.ctx.repo.key, self.ctx.mech_dir)["active"]
+        except Exception:           # a malformed stock must not cost the other start outputs
+            self._record_error()
+            return []
         if not n:
             return []
         held = "entry is" if n == 1 else "entries are"
