@@ -101,9 +101,13 @@ def _ledger_size(store):
         return 0
 
 
-def _session_records(store):
+def session_records(store):
     """The ledger's records of folded sessions. Not the loop guard's judge's `overhead`
-    records: it charges those while a session runs, before anything is folded."""
+    records: it charges those while a session runs, before anything is folded.
+
+    One half of the import gate, and public because the reset asks the same question when it
+    decides whether a store still owes the `skipped` marker: with `folded.json` deleted, this
+    is what tells an already-imported store apart from one that looks never imported."""
     if _ledger_size(store) == 0:
         return []
     return [r for r in store.read_lines("ledger.jsonl")
@@ -112,7 +116,7 @@ def _session_records(store):
 
 def _nothing_folded(store):
     """Has nothing been folded into this store: no `folded.json` entry, no session record?"""
-    return not (store.read("folded.json") or {}) and not _session_records(store)
+    return not (store.read("folded.json") or {}) and not session_records(store)
 
 
 def _live_folds(store):
@@ -120,7 +124,7 @@ def _live_folds(store):
     folded = store.read("folded.json") or {}
     if any(not (isinstance(v, dict) and v.get("imported")) for v in folded.values()):
         return True
-    return any(not r.get("imported") for r in _session_records(store))
+    return any(not r.get("imported") for r in session_records(store))
 
 
 def _folded_by_import(store, sid):

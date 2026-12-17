@@ -403,8 +403,67 @@ def test_an_interrupted_reset_says_so_and_a_rerun_finishes_it(home):
     assert remaining(first) == {} and remaining(second) == {}, "the rerun completes the reset"
 
 
-# ---- the run book and the code agree -----------------------------------------------------
+def test_an_interrupted_marker_write_is_finished_by_the_rerun(tmp_path, monkeypatch, capsys):
+    """The marker is a work item in its own right, not a footnote to a deletion.
 
+    This run stops after its last delete -- the marker write itself fails -- leaving a store
+    with no `folded.json` and no `history.json`: the torn store the marker exists to close. A
+    rerun that answered "nothing to remove ... nothing to do" would leave the import gate open
+    for good while the message promised it was finishing the job.
+    """
+    root = tmp_path / "state"
+    monkeypatch.setenv("TOKENECONOMIZER_HOME", str(root))
+    repo = git_repo(str(tmp_path / "checkout"), remote="https://github.com/owner/one")
+    key = repo_identity(repo, dict(os.environ)).key
+    seed = seed_learning_state(root, host="claude", key=key, label="owner/one")
+    write(os.path.join(seed["store"], "ledger.jsonl"), '{"kind": "overhead", "sessions": 1}\n')
+    os.remove(seed["kept"]["history"])
+    real_write = Store.write
+
+    def no_room_for_the_marker(store, name, obj):
+        if name == "history.json":
+            raise OSError(28, "No space left on device", store.path(name))
+        return real_write(store, name, obj)
+
+    monkeypatch.setattr(Store, "write", no_room_for_the_marker)
+    assert cli.main(["--host", "claude", "reset-learning"]) == 1
+    assert "interrupted" in capsys.readouterr().out
+    assert not os.path.exists(seed["gone"]["folded"]), "the deletions did happen"
+    assert not os.path.exists(seed["kept"]["history"]), "and the marker did not"
+
+    monkeypatch.setattr(Store, "write", real_write)
+    assert cli.main(["--host", "claude", "reset-learning"]) == 0, capsys.readouterr()
+
+    assert os.path.exists(seed["kept"]["history"]), "the rerun writes the marker it still owed"
+    history, ctx = import_context(root, repo)
+    assert history.maybe_start(ctx) is None, "and the gate is closed"
+    assert (history.read_state(ctx) or {}).get("state") == "skipped"
+    assert cli.main(["--host", "claude", "reset-learning"]) == 0
+    assert "nothing to do" in capsys.readouterr().out.lower(), "and a third run converges"
+
+
+def test_a_store_with_settings_only_still_owes_the_import_record(tmp_path, monkeypatch, capsys):
+    """The rule is one sentence: a store under that agent with no `history.json` is written one.
+
+    Here nothing was ever learned -- only the settings the reset keeps -- but the store has no
+    `history.json`, so the reset writes the record. Nothing is created for a store that already
+    has one, which is what makes a second run converge."""
+    root = tmp_path / "state"
+    monkeypatch.setenv("TOKENECONOMIZER_HOME", str(root))
+    repo_dir = root / "repos" / "one-aaaaaaaaaa"
+    write(str(repo_dir / "config.json"), '{"shadow": false}\n')
+    write(str(repo_dir / "claude" / "untool.json"), "{}\n")
+
+    assert cli.main(["--host", "claude", "reset-learning"]) == 0
+    said = capsys.readouterr().out
+
+    assert (repo_dir / "claude" / "history.json").exists()
+    assert "nothing left to delete" in said, said
+    assert cli.main(["--host", "claude", "reset-learning"]) == 0
+    assert "nothing to do" in capsys.readouterr().out.lower()
+
+
+# ---- the run book and the code agree -----------------------------------------------------
 def test_the_retired_product_name_stays_retired():
     """`GLOSSARY.md` lists *Knowledge* as Code Memory's avoided former name (#189 retired it),
     so the reset's description, the installer's help and the run book say Micro-skills and Code

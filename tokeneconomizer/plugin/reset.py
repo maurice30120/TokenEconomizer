@@ -25,8 +25,16 @@ mechanisms' state. Two of them decide whether an agent's earlier sessions can be
 history import runs only into a store with nothing folded, and "nothing folded" means no entry in
 `folded.json` AND no `kind:"session"` record in `ledger.jsonl`. Both are kept, so the ledger is
 what actually holds that gate closed after a reset; deleting `history.json` alone does not re-arm
-the import. A store with neither -- written by an earlier version, or with its ledger pruned --
-is answered by the `skipped` marker `_mark_history_skipped` writes in `history.json`.
+the import.
+
+One file is therefore written rather than removed: a store under that agent with no
+`history.json` gets the `skipped` marker `_mark_history_skipped` writes, the record the import
+writes for itself. The rule is one sentence -- no `history.json`, write one -- because the reset
+cannot tell a store it has just emptied from one an earlier version emptied, and a store left
+with neither the record nor a session record in its ledger is the one that reads as never
+imported. That makes the marker a work item in its own right: `plan()` reports a store that
+still owes it even when nothing is left to delete, so a rerun after a failed marker write
+finishes the job instead of reporting a blank store.
 
 Nothing here is a version manager, an archive or a rollback: the files are deleted, once, under
 the plugin's own locks. Every refusal is decided before the first file goes, so a refusal deletes
@@ -78,8 +86,8 @@ KEEPS = (
                                 "`te toolprune restore` needs to take back"),
     Item("envelope.json", "the loop guard's learned turn envelope: never injected as a memory"),
     Item("history.json", "the history import's own record; with the ledger's session records it "
-                         "keeps an earlier history from being read again. Written here when a "
-                         "store has none (see `_mark_history_skipped`)"),
+                         "keeps an earlier history from being read again. Written here for every "
+                         "store that has none (see `_needs_history_marker`)"),
     Item("ledger.jsonl", "the append-only record of what each session cost, and the other half of "
                          "the import gate: its `kind:\"session\"` records are what make a store "
                          "look already imported. Never injected"),
@@ -207,7 +215,7 @@ def plan(root=None, host="vibe", env=None):
                     break
                 targets.append(path)
         else:
-            if not targets:
+            if not targets and not _needs_history_marker(store):
                 continue
             label = _label(repo_dir, key)
             found.repositories.append(Repository(key=key, label=label, store=store,
@@ -269,6 +277,18 @@ def _say(out, text=""):
     out(text)
 
 
+def _needs_history_marker(store_path):
+    """Does this store owe the import marker: `history.json` absent?
+
+    The marker is a work item in its own right, not a footnote to a deletion. A run can stop
+    after its last delete and before the marker lands -- a full disk is enough -- and the store
+    is then left with no `folded.json` and no `history.json`, which is exactly the torn store
+    `_mark_history_skipped` closes. So `plan()` reports a store that still owes it even when
+    nothing is left to delete, and a rerun finishes what the first run started.
+    """
+    return not os.path.exists(Store(store_path).path(history.STATE))
+
+
 def _mark_history_skipped(repo):
     """Write the history import's own `skipped` marker into a store that has none.
 
@@ -303,9 +323,9 @@ def _describe(found, out):
             _say(out, "    (clones and worktrees of one repository share one stock: removed once)")
         for path in repo.targets:
             _say(out, f"    delete     {path}")
-        if not os.path.exists(Store(repo.store).path(history.STATE)):
-            _say(out, "    write      history.json, `skipped`: the import record a torn store "
-                      "lacks, so old logs are not read again")
+        if _needs_history_marker(repo.store):
+            _say(out, "    write      history.json, `skipped`: the import's own record, so an "
+                      "earlier history is not read back into this store")
     _say(out, "  keeping, deliberately:")
     for item in KEEPS:
         _say(out, f"    {item.what:<28} {item.why}")
@@ -364,19 +384,31 @@ def _clear(found, out):
         _describe(found, out)
         if busy:
             return _refuse(found, busy, out)
+        marked = 0
         for repo in found.repositories:
             for path in repo.targets:
                 _remove(path)
-            _mark_history_skipped(repo)
-        _say(out, f"  {_plural(found.items, 'item', 'items')} in "
-                  f"{_plural(len(found.repositories), 'repository', 'repositories')} deleted; the "
-                  f"other agents and every checkout are untouched")
+            if _mark_history_skipped(repo):
+                marked += 1
+        if found.items:
+            _say(out, f"  {_plural(found.items, 'item', 'items')} in "
+                      f"{_plural(len(found.repositories), 'repository', 'repositories')} deleted; "
+                      f"the other agents and every checkout are untouched")
+        else:
+            _say(out, f"  nothing left to delete in "
+                      f"{_plural(len(found.repositories), 'repository', 'repositories')}; only "
+                      f"the import record was missing")
+        if marked:
+            _say(out, f"  wrote the `skipped` import record in {_plural(marked, 'store', 'stores')}; "
+                      f"earlier sessions are not read back")
     left = plan(root=found.root, host=found.host)
     if left.items or left.refusals:
         _say(out, "te reset-learning: something rewrote this state while it was being removed:")
         for repo in left.repositories:
             for path in repo.targets:
                 _say(out, f"  {path}")
+            if not repo.targets:
+                _say(out, f"  {repo.label}: its `skipped` import record is missing again")
         for reason in left.refusals:
             _say(out, f"  {reason}")
         return 1
@@ -396,9 +428,10 @@ def run(found, out=print, dry_run=False):
         _describe(found, out)
         if busy:
             return _refuse(found, busy + ["(dry run: nothing was changed)"], out)
-        _say(out, f"  {_plural(found.items, 'item', 'items')} in "
-                  f"{_plural(len(found.repositories), 'repository', 'repositories')}, for the "
-                  f"{found.host} agent only")
+        if found.items:
+            _say(out, f"  {_plural(found.items, 'item', 'items')} in "
+                      f"{_plural(len(found.repositories), 'repository', 'repositories')}, for the "
+                      f"{found.host} agent only")
         _say(out, "  dry run: nothing was changed")
         return 0
     try:
