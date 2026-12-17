@@ -516,10 +516,24 @@ rex_where() {
 }
 
 # --- The one-off Vibe preset (#237) -----------------------------------------
-# `te`, from this checkout's own environment: the preset never depends on a `te` on PATH, which
-# may be another checkout's or missing.
+# The interpreter the preset's own `te` runs under. A real run has just created the environment,
+# so it is the checking-out environment; a dry run creates nothing, and on a clean machine there
+# is no `.venv` yet -- so the preview falls back to the interpreter this script already found on
+# PATH, with the checkout on `PYTHONPATH`. A preview that needed a file it does not create could
+# never show what the first run on a clean machine would do.
+te_python() {
+  if [ -x "$venv/bin/python" ]; then
+    printf '%s\n' "$venv/bin/python"
+  else
+    printf '%s\n' "$python"
+  fi
+}
+
+# `te`, from this checkout: the preset never depends on a `te` on PATH, which may be another
+# checkout's or missing.
 te_here() {
-  "$venv/bin/python" -m tokeneconomizer.plugin.cli "$@"
+  PYTHONPATH="$source_root${PYTHONPATH:+:$PYTHONPATH}" \
+    "$(te_python)" -m tokeneconomizer.plugin.cli "$@"
 }
 
 # The blank slate, and the one thing that runs before anything is installed: a refusal here

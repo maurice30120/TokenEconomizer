@@ -15,7 +15,12 @@ or destructive happens:
 
 What is under test is the installer's own behaviour: where it stages, what it validates, what it
 switches, what it restores, what it refuses and what it prints. `STUB_BUILD` selects the bundle
-the fake build writes (`ok`, `fail`, `no-hooks`, `no-hook-script`, `no-lib`).
+the fake build writes (`ok`, `fail`, `wrong-hooks`, `no-hooks`, `no-hook-script`, `no-lib`).
+
+`InstallSandbox(tmp_path, venv=False)` models the other machine: a checkout with no `.venv` yet,
+where `--dry-run` must still preview the reset instead of needing an interpreter it has not
+created. The checkout then holds a link to this repository's package, because that is the code
+under test.
 """
 import json
 import os
@@ -78,7 +83,7 @@ def _quote(text):
 class InstallSandbox:
     """One throwaway checkout, and the environment `scripts/install-dev.sh` runs in."""
 
-    def __init__(self, tmp_path, *, build="ok"):
+    def __init__(self, tmp_path, *, build="ok", venv=True):
         self.tmp_path = tmp_path
         self.root = tmp_path / "checkout"
         (self.root / "scripts").mkdir(parents=True)
@@ -95,21 +100,28 @@ class InstallSandbox:
         self.real_python = sys.executable
 
         venv_bin = self.root / ".venv" / "bin"
-        venv_bin.mkdir(parents=True)
-        stub = venv_bin / "python"
-        stub.write_text(
-            "#!/bin/sh\n"
-            f"real={_quote(self.real_python)}\n"
-            f"core={_quote(REPO)}\n"
-            'case "$*" in\n'
-            '  *"pip install"*) exit 0 ;;\n'          # installing the package is not this test
-            'esac\n'
-            'case "$1" in\n'
-            '  -c) exit 0 ;;\n'                       # the dependency probe
-            '  -m) PYTHONPATH="$core${PYTHONPATH:+:$PYTHONPATH}" exec "$real" "$@" ;;\n'
-            'esac\n'
-            'exec "$real" "$@"\n', encoding="utf-8")
-        stub.chmod(0o755)
+        if venv:
+            venv_bin.mkdir(parents=True)
+            stub = venv_bin / "python"
+            stub.write_text(
+                "#!/bin/sh\n"
+                f"real={_quote(self.real_python)}\n"
+                f"core={_quote(REPO)}\n"
+                'case "$*" in\n'
+                '  *"pip install"*) exit 0 ;;\n'          # installing the package is not this test
+                'esac\n'
+                'case "$1" in\n'
+                '  -c) exit 0 ;;\n'                       # the dependency probe
+                '  -m) PYTHONPATH="$core${PYTHONPATH:+:$PYTHONPATH}" exec "$real" "$@" ;;\n'
+                'esac\n'
+                'exec "$real" "$@"\n', encoding="utf-8")
+            stub.chmod(0o755)
+        else:
+            # A clean machine: no environment yet, so nothing may depend on one. The checkout
+            # still has to reach the code under test, which is what an editable install does
+            # for a real one.
+            (self.root / "tokeneconomizer").symlink_to(os.path.join(REPO, "tokeneconomizer"),
+                                                       target_is_directory=True)
 
         self.home = tmp_path / "home"
         self.home.mkdir(exist_ok=True)

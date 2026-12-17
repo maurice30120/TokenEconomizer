@@ -284,6 +284,26 @@ def test_fresh_vibe_dry_run_previews_and_changes_nothing(box):
 
 
 @needs_bash
+def test_the_dry_run_previews_the_reset_on_a_checkout_with_no_venv_yet(tmp_path):
+    """The first run on a clean machine: `--dry-run` creates no environment, so the preview may
+    not need the interpreter that environment would hold. It still has to name the paths and the
+    settings, which is the whole point of asking for one."""
+    box = InstallSandbox(tmp_path, venv=False)
+    seed = seed_learning_state(box.te_home)
+
+    done = box.run("--fresh-vibe", "--dry-run")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert not (box.root / ".venv").exists(), "a dry run creates no environment"
+    for path in seed["gone"].values():
+        assert previewed(path, done.stdout, box.te_home), path
+    assert "config set --for-host microskills=on code_memory=on shadow=off enabled=on" in done.stdout
+    assert not box.plugins.exists()
+    assert not (box.te_home / "hosts" / "vibe" / "config.json").exists(), \
+        "and it writes no setting"
+
+
+@needs_bash
 def test_fresh_vibe_refuses_a_selection_that_names_another_agent(box):
     done = box.run("--fresh-vibe", "--hosts", "claude")
 
