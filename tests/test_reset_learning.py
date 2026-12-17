@@ -1,0 +1,287 @@
+"""`te --host vibe reset-learning`: the blank slate #237 asks for, and what it refuses to do.
+
+The ticket's decision (17/12/2026) is a one-off command that erases every repository's learned
+state for one agent -- no backup, no archive, no extra question -- and that errors instead of
+guessing when the scope cannot be established or something is plausibly writing. So these tests
+are mostly about the refusals: each one holds a real lock (the plugin's own `Store.locked`), then
+proves *nothing was deleted*, not merely that the command returned non-zero.
+
+What it must leave alone is stated here as a literal inventory, and so is what it must remove
+(`tests/drivers/learning_state.py`); the run book in `plugin/vibe/README.md` names the same list,
+and a test below keeps the two in step.
+"""
+import json
+import os
+import time
+
+import pytest
+
+from drivers.learning_state import seed_learning_state
+from tokeneconomizer.plugin import cli, fold, hosts
+from tokeneconomizer.plugin.context import LiveContext
+from tokeneconomizer.plugin.paths import repo_identity
+from tokeneconomizer.plugin.store import Store
+
+HOST = "vibe"
+
+
+def git_repo(root, remote="https://github.com/owner/repo.git"):
+    os.makedirs(os.path.join(root, ".git"), exist_ok=True)
+    with open(os.path.join(root, ".git", "HEAD"), "w") as fh:
+        fh.write("ref: refs/heads/main\n")
+    with open(os.path.join(root, ".git", "config"), "w") as fh:
+        fh.write('[core]\n\trepositoryformatversion = 0\n'
+                 f'[remote "origin"]\n\turl = {remote}\n')
+    return root
+
+
+def write(path, text="x\n"):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return path
+
+
+def remaining(seeded):
+    """The files of `gone` that are still on disk: empty once the slate is blank."""
+    return {name: path for name, path in seeded["gone"].items() if os.path.exists(path)}
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    """A state root of its own, with two repositories and one agent that must not move."""
+    root = tmp_path / "state"
+    monkeypatch.setenv("TOKENECONOMIZER_HOME", str(root))
+    one = seed_learning_state(root, key="one-aaaaaaaaaa", label="owner/one")
+    two = seed_learning_state(root, key="two-bbbbbbbbbb", label="owner/two")
+    other = seed_learning_state(root, host="claude", key="one-aaaaaaaaaa", label="owner/one")
+    return {"root": root, "seeds": [one, two], "other": other}
+
+
+def run(*args):
+    return cli.main(["--host", HOST, *args])
+
+
+# ---- what it does ------------------------------------------------------------------------
+
+def test_it_clears_every_repository_and_leaves_the_rest_of_the_state_alone(home, capsys):
+    assert run("reset-learning") == 0, capsys.readouterr()
+
+    for seed in home["seeds"]:
+        assert remaining(seed) == {}, "every listed file of both repositories is removed"
+        for name, path in seed["kept"].items():
+            assert os.path.exists(path), f"{name} must survive the blank slate"
+    for name, path in home["other"]["gone"].items():
+        assert os.path.exists(path), f"another agent's state is not this command's ({name})"
+
+
+def test_it_says_what_it_removed_and_what_it_kept(home, capsys):
+    assert run("reset-learning") == 0
+    out = capsys.readouterr().out
+
+    assert str(home["root"]) in out, "the state root it worked under"
+    assert "owner/one" in out and "owner/two" in out
+    assert "code_memory_state" in out and "envfacts_state" in out and "injection.json" in out
+    assert "history.json" in out, "the file whose removal would re-arm an old import is named"
+    assert "2 repositories" in out
+
+
+def test_no_old_session_is_pending_afterwards_and_nothing_is_injected_from_memory(tmp_path,
+                                                                                monkeypatch):
+    """The point of the exercise: the next fold has nothing to re-learn, the hooks nothing to
+    inject."""
+    root = tmp_path / "state"
+    monkeypatch.setenv("TOKENECONOMIZER_HOME", str(root))
+    repo = git_repo(str(tmp_path / "checkout"), remote="https://github.com/owner/one")
+    key = repo_identity(repo, dict(os.environ)).key
+    seed_learning_state(root, key=key, label="owner/one")
+    before = LiveContext.build(hosts.HOSTS[HOST](), repo, env=dict(os.environ), settle=False)
+    assert before.store.read("injection.json") is not None, "the fixture really seeds a cache"
+
+    assert run("reset-learning") == 0
+
+    after = LiveContext.build(hosts.HOSTS[HOST](), repo, env=dict(os.environ), settle=False)
+    assert fold.pending_sessions(after) == []
+    assert after.store.read("injection.json") is None
+    assert after.store.read("folded.json") is None
+
+
+def test_clones_and_worktrees_of_one_repository_share_one_stock_removed_once(tmp_path, monkeypatch,
+                                                                           capsys):
+    root = tmp_path / "state"
+    monkeypatch.setenv("TOKENECONOMIZER_HOME", str(root))
+    seed = seed_learning_state(root, key="owner__repo-deadbeef00", label="owner/repo")
+    write(os.path.join(str(root), "index.json"),
+          json.dumps({"layout": 2, "checkouts": {
+              "/src/repo": {"key": "owner__repo-deadbeef00"},
+              "/src/repo-feature": {"key": "owner__repo-deadbeef00"},
+              "/src/repo-again": {"key": "owner__repo-deadbeef00"}}}))
+
+    assert run("reset-learning", "--dry-run") == 0
+    out = capsys.readouterr().out
+
+    assert "1 repository" in out, "three checkouts, one logical repository"
+    assert (tmp_path / "state" / "repos" / "owner__repo-deadbeef00" / HOST).is_dir()
+    assert "/src/repo-feature" in out, "the checkouts that share the stock are shown"
+    assert out.count("code_memory_state") == 1, "one stock, removed once"
+
+
+# ---- a dry run --------------------------------------------------------------------------
+
+def test_a_dry_run_previews_every_path_and_deletes_nothing(home, capsys):
+    assert run("reset-learning", "--dry-run") == 0
+    out = capsys.readouterr().out
+
+    for seed in home["seeds"]:
+        assert remaining(seed) == seed["gone"], "a dry run removes nothing at all"
+        for path in seed["gone"].values():
+            # The preview names the unit it removes -- a directory, or the file itself -- so a
+            # seeded file is covered by its own path or by the directory that takes it.
+            parts = os.path.relpath(path, str(home["root"])).split(os.sep)
+            prefixes = [os.sep.join(parts[:i]) for i in range(len(parts), 3, -1)]
+            assert any(prefix in out for prefix in prefixes), path
+    assert "dry run" in out and "nothing" in out
+
+
+def test_a_dry_run_writes_no_lock_file_and_no_directory(home):
+    before = sorted(os.walk(str(home["root"])))
+
+    assert run("reset-learning", "--dry-run") == 0
+
+    assert sorted(os.walk(str(home["root"]))) == before
+
+
+# ---- refusals: nothing is deleted, and the command says why -----------------------------
+
+def locks_refuse(home, capsys, holder):
+    """Run the reset with `holder` holding a lock; nothing may be removed."""
+    with holder():
+        assert run("reset-learning") != 0
+        captured = capsys.readouterr()
+    for seed in home["seeds"]:
+        assert remaining(seed) == seed["gone"], "a refusal removes nothing"
+    assert captured.out or captured.err
+    return captured.out + captured.err
+
+
+def test_a_fold_that_is_running_refuses(home, capsys):
+    store = Store(os.path.join(home["seeds"][0]["store"]))
+
+    said = locks_refuse(home, capsys, lambda: store.locked("fold", timeout=0))
+
+    assert "fold" in said
+
+
+def test_a_code_memory_injection_in_a_live_session_refuses(home, capsys):
+    store = Store(os.path.join(home["seeds"][1]["store"]))
+
+    said = locks_refuse(home, capsys, lambda: store.locked("mechanisms", timeout=0))
+
+    assert "mechanisms" in said
+
+
+def test_a_live_session_refuses(home, capsys):
+    locks = os.path.join(str(home["root"]), "locks", HOST)
+
+    said = locks_refuse(home, capsys, lambda: Store(locks).locked("sess-1", timeout=0))
+
+    assert "session" in said.lower()
+
+
+def test_a_history_import_that_still_has_a_heartbeat_refuses(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "state"
+    monkeypatch.setenv("TOKENECONOMIZER_HOME", str(root))
+    seed = seed_learning_state(root)
+    write(os.path.join(seed["store"], "history.json"),
+          json.dumps({"state": "running", "pid": os.getpid(), "heartbeat": time.time()}))
+
+    assert run("reset-learning") != 0
+
+    assert remaining(seed) == seed["gone"]
+    assert "history" in capsys.readouterr().out
+
+
+def test_a_stale_history_import_does_not_refuse(tmp_path, monkeypatch):
+    """A dead import is not a writer: its heartbeat is older than the plugin's own threshold."""
+    root = tmp_path / "state"
+    monkeypatch.setenv("TOKENECONOMIZER_HOME", str(root))
+    seed = seed_learning_state(root)
+    write(os.path.join(seed["store"], "history.json"),
+          json.dumps({"state": "running", "pid": 1, "heartbeat": time.time() - 4000}))
+
+    assert run("reset-learning") == 0
+    assert remaining(seed) == {}
+
+
+def test_a_state_root_that_is_not_a_directory_refuses(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "state-file"
+    root.write_text("not a state root\n")
+    monkeypatch.setenv("TOKENECONOMIZER_HOME", str(root))
+
+    assert run("reset-learning") != 0
+
+    assert "state root" in capsys.readouterr().out
+    assert root.read_text() == "not a state root\n"
+
+
+def test_a_state_root_that_is_the_home_directory_refuses(tmp_path, monkeypatch, capsys):
+    """Whatever the variable says: this command never works on a person's whole home."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("TOKENECONOMIZER_HOME", str(home))
+    write(os.path.join(str(home), "repos", "k-1", HOST, "folded.json"), "{}\n")
+
+    assert run("reset-learning") != 0
+
+    assert "home" in capsys.readouterr().out.lower()
+    assert os.path.exists(str(home / "repos" / "k-1" / HOST / "folded.json"))
+
+
+def test_a_repository_state_directory_that_escapes_the_root_refuses(home, capsys):
+    """A symlinked store is not a state directory: it may point anywhere."""
+    from conftest import symlink_or_skip
+    outside = home["root"].parent / "elsewhere"
+    outside.mkdir()
+    (outside / "stock.json").write_text("keep me\n")
+    store = home["seeds"][0]["store"]
+    import shutil
+    shutil.rmtree(store)
+    symlink_or_skip(str(outside), store)
+
+    assert run("reset-learning") != 0
+
+    assert (outside / "stock.json").exists(), "nothing outside the state root is touched"
+    assert "outside" in capsys.readouterr().out.lower()
+
+
+def test_it_needs_the_agent_named_explicitly(home, capsys):
+    """No `--host`: the command cannot tell which agent's learning you meant, so it asks."""
+    assert cli.main(["--cwd", str(home["root"]), "reset-learning"]) != 0
+
+    said = capsys.readouterr()
+    assert "--host" in said.out
+    for seed in home["seeds"]:
+        assert remaining(seed) == seed["gone"]
+
+
+def test_with_nothing_to_remove_it_says_so_and_succeeds(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("TOKENECONOMIZER_HOME", str(tmp_path / "empty-state"))
+
+    assert run("reset-learning") == 0
+
+    assert "nothing" in capsys.readouterr().out.lower()
+    assert not (tmp_path / "empty-state").exists(), "it does not create the state root to do it"
+
+
+# ---- the run book and the code agree -----------------------------------------------------
+
+def test_the_run_book_names_every_state_type_the_reset_removes():
+    from tokeneconomizer.plugin import reset
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "plugin", "vibe", "README.md"), encoding="utf-8") as fh:
+        readme = fh.read()
+    missing = [entry.what for entry in reset.REMOVES if entry.what not in readme]
+    assert missing == [], f"the Vibe run book must name what a blank slate removes: {missing}"
+    missing = [entry.what for entry in reset.KEEPS if entry.what not in readme]
+    assert missing == [], f"... and what it deliberately leaves: {missing}"

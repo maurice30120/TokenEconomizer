@@ -816,8 +816,17 @@ All state is local, under `$TOKENECONOMIZER_HOME` (default `~/.tokeneconomizer`)
 per repository and host: the mechanisms' own state, `ledger.jsonl` (one priced record per
 session), `events.jsonl` (every injection, redirect and still-stuck notice, plus the one line a
 vetoed Code Memory mention leaves), and per-session guard state.
-Uninstalling the plugin leaves this directory; delete it to forget. `te repos` lists what it
-holds.
+Uninstalling the plugin leaves this directory; delete it to forget, or -- for one agent's
+learning alone -- `te --host <agent> reset-learning` (no backup and no question asked: it is
+the `--fresh-vibe` preset of `scripts/install-dev.sh`, and `plugin/vibe/README.md` lists
+exactly what it removes and what it leaves). `te repos` lists what it holds.
+
+Settings come from four layers, lowest first: the built-in defaults, `<root>/config.json`
+(`--global`), `<root>/repos/<key>/config.json` (one file, shared by every agent that reads
+that repository -- which is why `--host` alone never made a setting agent-specific), and
+`<root>/hosts/<agent>/config.json` (`--for-host`), the settings one agent owns in every
+repository. The environment still wins over all of them. `te --host vibe config set
+--for-host microskills=on` is how both memories are on for Vibe and for nothing else.
 
 Side-call overhead in the ledger stores effective token totals rather than raw usage
 breakdowns. Accounting corrections do not rewrite existing records, so historical overhead

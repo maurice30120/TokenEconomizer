@@ -21,9 +21,15 @@
     te toolprune measure              measure the request with and without the proposal
     te toolprune apply-pending        write a pending `auto` deny list once the repository has
                                       been idle long enough (the fold starts it, detached)
+    te --host vibe reset-learning [--dry-run]
+                                      delete what was learned here, for that agent, in every
+                                      repository it knows: Code Memory and Micro-skills/
+                                      Knowledge, with no backup and no question asked (the
+                                      `--fresh-vibe` preset of scripts/install-dev.sh runs it)
     te config show                    each mechanism on or off, its settings, the guard's thresholds
     te config set KEY=VALUE ...       e.g. `loopguard=off`, `microskills=on`, `code_memory=on`,
                                       `loopguard.min_turns=12` (this repository; `--global` for
+                                      every repository; `--for-host` for this agent only, in
                                       every repository)
     te config unset KEY ...           back to the next source down (the global file, then default)
     te repomap [show | refresh]       the repository map (`repomap=on`): what is cached, or
@@ -62,9 +68,10 @@ import time
 from .. import loopguard
 from . import (accounting, denylist, fold, history, hosts, paths, repomap, repos, sidecall,
                toolcheck)
+from . import config as config_module
 from .config import canonical, unset_config, write_config
 from .context import LiveContext
-from .paths import state_root
+from .paths import host_config_path, state_root
 
 
 def _ctx(args, env=None, session_id=None):
@@ -739,13 +746,41 @@ def _config_view(cfg):
     }
 
 
+def cmd_reset_learning(args):
+    """Every repository's learned state for one agent, deleted for good (#237).
+
+    Deliberately hostile to assumptions: the agent must be named, because there is no default
+    that would be safe, and the plan refuses rather than delete when it cannot establish the
+    scope or when a fold, a live session or a history import is plausibly writing.
+    """
+    if not getattr(args, "host_explicit", False):
+        print("te: refusing: name the agent whose learning this is, e.g. "
+              "`te --host vibe reset-learning --dry-run`. There is no default agent for a "
+              "deletion this size, and it deletes every repository's state for that agent.")
+        return 2
+    from . import reset
+    return reset.main(host=args.host, dry_run=args.dry_run)
+
+
 def cmd_config(args):
     ctx = _ctx(args)
-    if args.action == "show":
-        print(json.dumps(_config_view(ctx.config), indent=2))
-        return 0
+    if args.globally and args.for_host:
+        print("rejected: --global names every repository and every agent; --for-host names one "
+              "agent's own file. Give one of them.")
+        return 2
     path = (os.path.join(ctx.root, "config.json") if args.globally
+            else host_config_path(ctx.root, ctx.host.name) if args.for_host
             else os.path.join(os.path.dirname(ctx.store.base), "config.json"))
+    if args.action == "show":
+        if not args.for_host:
+            print(json.dumps(_config_view(ctx.config), indent=2))
+            return 0
+        found = config_module._read(path)
+        print(json.dumps(found, indent=2, sort_keys=True))
+        if not found:
+            print(f"te: {ctx.host.name} has no settings of its own in {path} (nothing is set "
+                  "there)", file=sys.stderr)
+        return 0
     if _refuse_unwritable(os.path.dirname(path)):
         return 1
     if args.action == "unset":
@@ -1122,7 +1157,19 @@ def build_parser():
     p.add_argument("action", nargs="?", default="show", choices=("show", "set", "unset"))
     p.add_argument("pairs", nargs="*")
     p.add_argument("--global", dest="globally", action="store_true")
+    p.add_argument("--for-host", dest="for_host", action="store_true",
+                   help="this agent's own settings (<state root>/hosts/<agent>/config.json): "
+                        "they apply in every repository and to no other agent")
     p.set_defaults(fn=cmd_config)
+    p = add("reset-learning",
+            description="Delete every repository's learned state for one agent -- Code Memory "
+                        "and Micro-skills/Knowledge, for every repository that agent has run "
+                        "in. Irreversible: no backup, no archive, no question asked. Name the "
+                        "agent with --host. Refuses when a fold, a live session or an import "
+                        "is plausibly writing.")
+    p.add_argument("--dry-run", action="store_true",
+                   help="print every path that would be deleted, and change nothing")
+    p.set_defaults(fn=cmd_reset_learning)
     p = add("fold")
     p.add_argument("--session", action="append")
     p.add_argument("--verbose", action="store_true")
@@ -1203,6 +1250,8 @@ def main(argv=None):
         print(f"te: could not read the arguments: {e}")
         return 2
     args = build_parser().parse_args(argv)
+    # A command that would delete for one agent must be able to tell "named" from "guessed".
+    args.host_explicit = args.host is not None
     if args.host is None:
         args.host = hosts.default_host(recent=_recent_host(args.cwd))
     try:

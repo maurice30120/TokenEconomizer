@@ -844,7 +844,8 @@ console.log(JSON.stringify({
         ["status --json ", "status --explain "],
         ["status --json --explain "],
         ["history import --dry-run ", "history import --status "],
-        ["config --global show ", "config --global set ", "config --global unset "],
+        ["config --global show ", "config --global set ", "config --global unset ",
+         "config --global --for-host "],
         None,
         None,
     ]

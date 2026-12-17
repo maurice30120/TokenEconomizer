@@ -575,7 +575,10 @@ then copy `dist/vibe/tokeneconomizer` into `~/.vibe/plugins/`. The package uses 
 native hooks; installing the Claude Code plugin through Vibe does not load its hooks. Select the
 host in the CLI with `te --host vibe` or `TE_HOST=vibe`. `TE_DISABLE=1` disables the hooks. From a
 checkout, `scripts/install-dev.sh --hosts vibe` does the build and the copy for you, and the same
-script can point every other agent at that checkout.
+script can point every other agent at that checkout. `scripts/install-dev.sh --fresh-vibe` is
+the one-off, destructive first run: it deletes every Vibe repository's learned state, without a
+backup and without asking again, then installs the package and turns both memories on for Vibe
+only. `plugin/vibe/README.md` is the run book for both modes.
 
 The harness that demonstrates and verifies the integration is `python3 scripts/vibe_harness.py`
 (options: `--capture DIR` keeps the Vibe session transcripts, `--force-compact` lowers the
