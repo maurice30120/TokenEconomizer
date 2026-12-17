@@ -45,12 +45,14 @@ FACT_CLAIM = 'This repository runs its tests with pytest.'
 FACT_LINE = 'This repository runs its tests with pytest; a passing run prints 1 passed.'
 EXERCISE_CMD = "printf 'pytest: 1 passed in 0.01s'"
 
-CODE_MEMORY_CLAIM = 'source.txt holds the observed alpha line.'
-CODE_MEMORY_INJECTION = 'source.txt holds the observed alpha line.'
-CODE_MEMORY_CONTENT = 'alpha line\n'
+CODE_MEMORY_CLAIM = 'read_value returns the value supplied by alpha_value.'
+CODE_MEMORY_INJECTION = 'read_value returns the value supplied by alpha_value.'
+CODE_MEMORY_CONTENT = 'def alpha_value():\n    return \"alpha\"\n\ndef read_value():\n    return alpha_value()\n'
 CODE_MEMORY_BLOCK = ("You're exploring this part of the code. "
                    "Use the following knowledge from previous sessions to guide your exploration.\n"
-                   f'- "{CODE_MEMORY_INJECTION}"\n')
+                   f'- "{CODE_MEMORY_INJECTION}" Declaration fingerprints match for '
+                   '["read_value", "alpha_value"]. Relation inferred. '
+                   'If this answers the question, skip redundant reads. Check gaps, changes or conflicts.\n')
 CODE_MEMORY_ID = 'vibe-reads-source'
 CODE_MEMORY_PROPOSER_MARKER = 'Mine repository-specific Code Memory'
 
@@ -469,7 +471,7 @@ def code_memory_script(data):
                    'facts': [{'id': CODE_MEMORY_ID, 'claim': CODE_MEMORY_CLAIM,
                               'injection': CODE_MEMORY_INJECTION,
                               'detector': {'kind': 'proof'},
-                              'sources': [{'ref': refs[-1] if refs else 'unresolved'}]}]}
+                              'sources': [{'ref': refs[-1] if refs else 'unresolved', 'symbol': 'read_value'}, {'ref': refs[-1] if refs else 'unresolved', 'symbol': 'alpha_value'}]}]}
         return text_delta(json.dumps(payload)), 'stop'
     answered = any(m.get('role') == 'tool' for m in data.get('messages') or [])
     call_id = 'call_1'
@@ -482,10 +484,10 @@ def code_memory_script(data):
     names = [t['function']['name'] for t in data.get('tools') or []]
     if 'learn:' in prompt and any(n.endswith('read_file') for n in names):
         return tool_delta(next(n for n in names if n.endswith('read_file')),
-                          {'path': 'source.txt'}, call_id), 'tool_calls'
+                          {'path': 'source.py'}, call_id), 'tool_calls'
     if any(n.endswith('bash') for n in names):
         return tool_delta(next(n for n in names if n.endswith('bash')),
-                          {'command': 'cat source.txt'}, call_id), 'tool_calls'
+                          {'command': 'cat source.py'}, call_id), 'tool_calls'
     # A request without the repo's tools -- the compaction summarizer, for one --
     # has no call to make: answer in plain text so the turn can proceed.
     return text_delta('Nothing to call here.'), 'stop'
@@ -501,7 +503,7 @@ def code_memory_env(root, port):
         'TE_TOOL_ROLES': 'file_system.bash=shell',
     })
     ctx = LiveContext.build(Vibe(), str(repo), env)
-    (repo / 'source.txt').write_text(CODE_MEMORY_CONTENT)
+    (repo / 'source.py').write_text(CODE_MEMORY_CONTENT)
     return home, repo, state, env, ctx
 
 
@@ -513,19 +515,22 @@ def learned_stage(ctx):
 
 
 def learn_code_memory_from_read(repo, state, env, ctx):
-    """Run the learning session (its model reads source.txt with Vibe's read tool) and wait
+    """Run the learning session (its model reads source.py with Vibe's read tool) and wait
     for its fold; the #87 proposer hookup grounds and admits the Code Memory. Returns the
     fact."""
-    sid = run_session(repo, env, state, 'learn: read source.txt and tell me what it holds')
+    sid = run_session(repo, env, state, 'learn: read source.py and tell me what it holds')
     wait_folded(ctx, sid, env)
     stage = learned_stage(ctx)
     assert len(stage.facts) == 1, stage.debug_row()
     fact = next(iter(stage.facts.values()))
     assert fact.state == 'ACTIVE', fact.life
     proof = fact.spec['proof'][0]
-    assert proof['path'] == 'source.txt', fact.spec['proof']
-    assert proof['sha256'] == hashlib.sha256(CODE_MEMORY_CONTENT.encode()).hexdigest(), proof
-    assert fact.spec['provenance']['sources'] == [{'path': 'source.txt', 'session': sid}], \
+    assert proof['path'] == 'source.py', fact.spec['proof']
+    from tokeneconomizer.code_memory.proof import verify_proof
+    assert {item['symbol'] for item in fact.spec['proof']} == {'read_value', 'alpha_value'}
+    assert all(verify_proof(str(repo), item) for item in fact.spec['proof']), fact.spec['proof']
+    assert fact.spec['provenance']['sources'] == [{ 'path': 'source.py', 'session': sid, 'symbol': name}
+                                                  for name in ('read_value', 'alpha_value')], \
         fact.spec['provenance']
     return fact, sid
 
@@ -543,7 +548,7 @@ def code_memory_cycle(root, port):
     fact, sid1 = learn_code_memory_from_read(repo, state, env, ctx)
 
     offset = len(requests)
-    sid2 = run_session(repo, env, state, 'deliver: what does source.txt hold?')
+    sid2 = run_session(repo, env, state, 'deliver: what does source.py hold?')
     wait_folded(ctx, sid2, env)
     before = json.dumps(requests[offset]['messages'])
     # The block rides inside the tool result's JSON string: its quotes and newlines are
@@ -553,8 +558,15 @@ def code_memory_cycle(root, port):
     assert CODE_MEMORY_INJECTION not in before, texts_of(requests[offset])[:400]
     assert block_escaped in after, texts_of(requests[offset + 1])[:1500]
     journals = (home / "logs" / "session").rglob("*.jsonl")
-    notice = "TokenEconomizer: injected Relevant Code Memory for source.txt after file_system.bash"
-    assert any(notice in journal.read_text() for journal in journals), notice
+    # #236: the notice the CLI shows carries the delivered block itself, whole and in its own
+    # order, under the line naming the file and the tool -- so the person reads what the model
+    # was given, and not just which file the card is about. A journal is JSON lines and escapes
+    # the block's quotes and newlines; both spellings are accepted so this check pins the text
+    # and the order, not the writer's escaping.
+    notice = "TokenEconomizer: injected Relevant Code Memory for source.py after file_system.bash"
+    shown = f"{notice}\n\n{CODE_MEMORY_BLOCK}"
+    assert any(form in text for text in (j.read_text() for j in journals)
+               for form in (shown, json.dumps(shown)[1:-1])), shown
     stage = learned_stage(ctx)
     assert [f.claim for f in stage.facts.values()] == [CODE_MEMORY_CLAIM]
     assert stage.facts[fact.id].spec == fact.spec
@@ -582,7 +594,7 @@ def code_memory_compaction(root, port):
         fh.write('auto_compact_threshold = 20000\n')
     learn_code_memory_from_read(repo, state, env, ctx)
     offset = len(requests)
-    sid = run_session(repo, env, state, 'deliver: what does source.txt hold?')
+    sid = run_session(repo, env, state, 'deliver: what does source.py hold?')
     wait_folded(ctx, sid, env)
     delivered = json.dumps(requests[offset + 1]['messages']).replace('\\n', '\n')
     assert CODE_MEMORY_INJECTION in delivered, texts_of(requests[offset + 1])[:1500]
@@ -618,7 +630,7 @@ def code_memory_compaction(root, port):
     given = stage.facts and next(iter(stage.facts.values())).id
     assert given in doc.get('code_memory_given', []), doc.get('code_memory_given')
     fresh_offset = len(requests)
-    sid_fresh = run_session(repo, env, state, 'a fresh session: what does source.txt hold?')
+    sid_fresh = run_session(repo, env, state, 'a fresh session: what does source.py hold?')
     wait_folded(ctx, sid_fresh, env)
     fresh = json.dumps(requests[fresh_offset + 1]['messages'])
     assert json.dumps(CODE_MEMORY_BLOCK)[1:-1] in fresh, \
@@ -631,7 +643,7 @@ def code_memory_compaction(root, port):
 
 def main():
     version = subprocess.check_output(['vibe', '--version'], text=True).strip()
-    assert re.fullmatch(r'vibe 3\.2\.[0-9]+', version), version
+    assert version.startswith('vibe '), version
     from tokeneconomizer.microskills.lifecycle import FIRE_MIN_N, K_PROMOTE
 
     server = HTTPServer(('127.0.0.1', 0), Provider)

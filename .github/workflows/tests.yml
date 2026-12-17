@@ -145,3 +145,41 @@ jobs:
         env:
           TE_OPENCODE_E2E: "1"
           COLUMNS: "200"
+
+  rex:
+    # The Rex observer's own tests (#238): an optional, peripheral integration under
+    # `integrations/rex/`, kept out of `testpaths` on purpose (deleting the directory has to leave
+    # a bare `pytest` working) and out of `tests/` (its removability guard forbids a reference
+    # there, and the plugin's suite must not depend on it). Nothing else runs them, which is how a
+    # CRLF launcher reached the integration branch: `integrations/rex/te-rex` is extensionless, so
+    # `*.sh` never pinned it, and a `core.autocrlf=true` checkout wrote a shebang `sh` cannot read.
+    #
+    # One Linux leg: these tests drive the real `scripts/install-dev.sh` and real `sh`, which is
+    # where the plugin's launchers run. The ending itself is pinned in `.gitattributes` and
+    # asserted by the tests, so a Windows checkout is covered by the rule, not by this leg.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      # The suite job's two dependencies (pyproject.toml's `dependencies`): the observer reads the
+      # repository's identity through the package, and one test builds a `LiveContext`.
+      - run: python -m pip install "tree-sitter-language-pack==0.13.0" "tree-sitter>=0.25.2,<0.28" pytest
+      # `-o addopts=` cancels the pyproject `-q`, so the log keeps the pass/fail line. The step is
+      # skipped, visibly, when the directory is not in the checkout: deleting it removes the
+      # feature and changes nothing else.
+      - run: |
+          if [ ! -d integrations/rex/tests ]; then
+            echo "integrations/rex/ is not part of this checkout: the Rex observer is skipped"
+            exit 0
+          fi
+          set -o pipefail
+          PYTHONPATH=. python -m pytest integrations/rex/tests -q -o addopts= --tb=short 2>&1 \
+            | tee pytest-rex.log
+        env:
+          COLUMNS: "200"

@@ -303,3 +303,12 @@ def repo_identity(cwd, env=None):
 def repo_state_dir(repo, host, env=None):
     """`<root>/repos/<repo-key>/<host>` -- one host's state for one repository."""
     return os.path.join(state_root(env), "repos", repo.key, host)
+
+
+def host_config_path(root, host):
+    """`<root>/hosts/<host>/config.json` -- the settings only that agent reads.
+
+    Built here and nowhere else: `paths.py` is the one place a state path is spelled, so the
+    host directory a catalog, a lock or a settings file lands in cannot drift.
+    """
+    return os.path.join(root, "hosts", host, "config.json")

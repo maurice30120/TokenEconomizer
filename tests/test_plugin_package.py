@@ -798,7 +798,13 @@ console.log(JSON.stringify({ sections: prompt.systemPromptOptions.sections, sent
 def test_pi_completes_te_as_its_parser_declares_it():
     """`/te` completes the `te` command line from a table that must match `build_parser()`: every
     subcommand a Pi user runs, its actions and its options. It completes a word at a time, the
-    item restating what was typed, since Pi replaces the typed arguments with the item's value."""
+    item restating what was typed, since Pi replaces the typed arguments with the item's value.
+
+    A pair the completion will not offer is a pair the command line refuses: `cmd_config` rejects
+    `--global` with `--for-host` (see
+    `tests/test_host_settings.py::test_the_two_scopes_are_not_the_same_switch`), so completing
+    the combination would offer a person a command that cannot run.
+    """
     import argparse
     from tokeneconomizer.plugin.cli import build_parser
 
@@ -820,12 +826,14 @@ def test_pi_completes_te_as_its_parser_declares_it():
     ext = os.path.join(PLUGIN, "pi", "tokeneconomizer.ts")
     script = """
 const { pathToFileURL } = await import("node:url");
-const { TE_COMMANDS, completeTe } = await import(pathToFileURL(process.argv[1]).href);
+const { TE_COMMANDS, TE_EXCLUSIVE, completeTe } = await import(pathToFileURL(process.argv[1]).href);
 const values = (p) => completeTe(p)?.map((i) => i.value) ?? null;
 console.log(JSON.stringify({
   table: TE_COMMANDS,
+  exclusive: TE_EXCLUSIVE,
   cases: ["", "mi", "microskills ", "microskills f", "status --", "status --json --",
-          "history import ", "config --global ", "nope ", "doctor x"].map(values),
+          "history import ", "config --global ", "config --for-host ", "nope ",
+          "doctor x"].map(values),
 }));
 """
     run = subprocess.run([node, "--experimental-strip-types", "--no-warnings",
@@ -836,6 +844,10 @@ console.log(JSON.stringify({
     assert run.returncode == 0, run.stderr
     out = json.loads(run.stdout)
     assert out["table"] == expected
+    for group in out["exclusive"]:
+        assert len(group) > 1, f"a one-option group says nothing: {group}"
+        for option in group:
+            assert any(option in spec["flags"] for spec in expected.values()), option
     assert out["cases"] == [
         [f"{name} " for name in expected],
         ["microskills "],
@@ -845,6 +857,7 @@ console.log(JSON.stringify({
         ["status --json --explain "],
         ["history import --dry-run ", "history import --status "],
         ["config --global show ", "config --global set ", "config --global unset "],
+        ["config --for-host show ", "config --for-host set ", "config --for-host unset "],
         None,
         None,
     ]

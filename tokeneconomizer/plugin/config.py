@@ -94,9 +94,10 @@ settings (`inject_max_facts`, `untool_evidence`, `spiral.<name>`, ...) and envir
 (`TE_INJECT`, ...), and the value `guard` for `stop`. Writing a setting stores its new name.
 
 Sources, lowest precedence first: built-in defaults, `<root>/config.json`, the repository's
-`config.json`, then environment variables (`TE_MICROSKILLS`, `TE_TOOLPRUNE`, `TE_LOOPGUARD`,
-`TE_MODE`, `TE_SHADOW`, `TE_DISABLE`, and one per setting; `TE_LOOPGUARD_THRESHOLDS` takes
-JSON). Within one source a new name wins over its old one. An invalid value is ignored with
+`config.json`, the agent's own `<root>/hosts/<agent>/config.json`, then environment variables
+(`TE_MICROSKILLS`, `TE_TOOLPRUNE`, `TE_LOOPGUARD`, `TE_MODE`, `TE_SHADOW`, `TE_DISABLE`, and one
+per setting; `TE_LOOPGUARD_THRESHOLDS` takes JSON). Within one source a new name wins over its
+old one. An invalid value is ignored with
 a warning recorded in the result rather than raised: a typo in a config file must not break the
 agent's hooks.
 """
@@ -106,6 +107,7 @@ import os
 from dataclasses import asdict, dataclass, field, fields
 
 from ..trace import TOOL_ROLES, parse_tool_role
+from .paths import host_config_path
 
 MICROSKILLS = ("off", "envfacts", "envfacts+distiller", "distiller")
 # An on-device model some side calls can run on instead of the agent's CLI (`sidecall.local_runner`):
@@ -404,7 +406,10 @@ _ENV = {"TE_MODE": "mode", "TE_SHADOW": "shadow",
 _ENV_THRESHOLDS = ("TE_SPIRAL_THRESHOLDS", "TE_LOOPGUARD_THRESHOLDS")
 
 
-def _read(path):
+def read_file(path):
+    """The settings document at `path`: its own contents, `{}` when it is missing or is not an
+    object. The one reader `load_config`, `write_config`, `unset_config` and `te config show
+    --for-host` share, so a layer is never read two ways."""
     try:
         with open(path, encoding="utf-8") as fh:
             obj = json.load(fh)
@@ -418,14 +423,23 @@ def _old_names_first(items):
     return sorted(items, key=lambda kv: canonical(kv[0]) == kv[0])
 
 
-def load_config(root, repo_dir=None, env=None):
-    """Merge defaults, the global file, the repository file and the environment."""
+def load_config(root, repo_dir=None, env=None, host=None):
+    """Merge defaults, the global file, the repository file, the agent's own file and the
+    environment.
+
+    `host` names the agent whose own settings apply (`<root>/hosts/<host>/config.json`): the one
+    layer that can say "on for Vibe" without saying it for Claude Code, Codex, Copilot or Pi,
+    since the per-repository file is shared by all of them. It sits above the repository file --
+    an agent's own file could otherwise never turn a mechanism on in a repository whose file says
+    off -- and below the environment, which still wins for one run."""
     env = os.environ if env is None else env
     cfg = LiveConfig()
-    for label, path in (("global", os.path.join(root, "config.json")),
-                        ("repo", os.path.join(repo_dir, "config.json") if repo_dir else None)):
+    layers = [("global", os.path.join(root, "config.json")),
+              ("repo", os.path.join(repo_dir, "config.json") if repo_dir else None),
+              ("host", host_config_path(root, host) if host else None)]
+    for label, path in layers:
         if path:
-            for k, v in _old_names_first(_read(path).items()):
+            for k, v in _old_names_first(read_file(path).items()):
                 cfg.set(k, v, source=f"{label} {path}")
     for var, key in _ENV.items():
         if env.get(var) not in (None, ""):
@@ -463,7 +477,7 @@ def write_config(path, updates):
     bad = [k for k, v in updates.items() if not probe.set(k, v, source="te config")]
     if bad:
         raise ValueError("; ".join(probe.warnings))
-    current = _read(path)
+    current = read_file(path)
     # an old file's thresholds move to the new name, so nothing pinned is lost
     if "spiral_thresholds" in current:
         old = current.pop("spiral_thresholds")
@@ -494,7 +508,7 @@ def unset_config(path, keys):
            LOOPGUARD_KEYS]
     if bad:
         raise ValueError(f"unknown key(s): {', '.join(bad)}")
-    current = _read(path)
+    current = read_file(path)
     for k in keys:
         name = _threshold_name(k)
         if name is not None:

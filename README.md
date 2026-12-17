@@ -575,7 +575,10 @@ then copy `dist/vibe/tokeneconomizer` into `~/.vibe/plugins/`. The package uses 
 native hooks; installing the Claude Code plugin through Vibe does not load its hooks. Select the
 host in the CLI with `te --host vibe` or `TE_HOST=vibe`. `TE_DISABLE=1` disables the hooks. From a
 checkout, `scripts/install-dev.sh --hosts vibe` does the build and the copy for you, and the same
-script can point every other agent at that checkout.
+script can point every other agent at that checkout. `scripts/install-dev.sh --fresh-vibe` is
+the one-off, destructive first run: it deletes every Vibe repository's learned state, without a
+backup and without asking again, then installs the package and turns both memories on for Vibe
+only. `plugin/vibe/README.md` is the run book for both modes.
 
 The harness that demonstrates and verifies the integration is `python3 scripts/vibe_harness.py`
 (options: `--capture DIR` keeps the Vibe session transcripts, `--force-compact` lowers the
@@ -596,9 +599,10 @@ gets it again. Contributors run the same phases through the driver the command w
 `tests/drivers/vibe_local.py`. The ordinary tests (`pytest tests/test_vibe_hooks.py
 tests/test_vibe_history.py`) do not require Vibe.
 
-When a Code Memory entry is delivered after a tool call, Vibe shows the hook's `system_message` — a
-line naming the files the entry is about and the tool whose result named them — so the injection is
-visible in the CLI instead of only in the model's context.
+When a Code Memory entry is delivered after a tool call, Vibe shows the hook's `system_message` — the
+entry itself, whole and in the order it was injected, under a line naming the files it is about and
+the tool whose result named them — so the injection is visible in the CLI, in the model's own words,
+instead of only in its context.
 
 Vibe history import reads the native session store. Usage is marked complete only when recorded
 completion measurements reconcile with the session total; otherwise it is partial or absent.

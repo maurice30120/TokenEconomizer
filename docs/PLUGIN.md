@@ -816,8 +816,26 @@ All state is local, under `$TOKENECONOMIZER_HOME` (default `~/.tokeneconomizer`)
 per repository and host: the mechanisms' own state, `ledger.jsonl` (one priced record per
 session), `events.jsonl` (every injection, redirect and still-stuck notice, plus the one line a
 vetoed Code Memory mention leaves), and per-session guard state.
-Uninstalling the plugin leaves this directory; delete it to forget. `te repos` lists what it
-holds.
+Uninstalling the plugin leaves this directory; delete it to forget, or -- for one agent's
+learning alone -- `te --host <agent> reset-learning` (no backup and no question asked: it is
+the `--fresh-vibe` preset of `scripts/install-dev.sh`, and `plugin/vibe/README.md` lists
+exactly what it removes and what it leaves). `te repos` lists what it holds.
+
+Settings come from four layers, lowest first: the built-in defaults, `<root>/config.json`
+(`--global`), `<root>/repos/<key>/config.json` (one file, shared by every agent that reads
+that repository -- which is why `--host` alone never made a setting agent-specific), and
+`<root>/hosts/<agent>/config.json` (`--for-host`), the settings one agent owns in every
+repository. The environment still wins over all of them. `te --host vibe config set
+--for-host microskills=on` is how both memories are on for Vibe and for nothing else.
+
+Both parts of that are agent-generic, not Vibe's: any agent can have a `hosts/<agent>/
+config.json` (it is inert while the file is absent, so the agents nobody set anything for
+resolve exactly as before), `--host <agent> reset-learning` erases any agent's learning, and a
+host file outranks the shared repository file -- so a repository cannot opt out of a host-level
+`on`, while an environment variable still outranks the host file. Only the *activation* #237
+asked for is Vibe-scoped, because it names `vibe`. Inspect a host's own file with
+`te --host <agent> config show --for-host`, and take one setting back with
+`te --host <agent> config unset --for-host KEY`.
 
 Side-call overhead in the ledger stores effective token totals rather than raw usage
 breakdowns. Accounting corrections do not rewrite existing records, so historical overhead
