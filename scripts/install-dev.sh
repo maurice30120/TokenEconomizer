@@ -613,8 +613,18 @@ fresh_vibe_activate() {
   say "  Vibe: resolves $resolved"
 }
 
+# The reset's own exit codes are the contract (`tokeneconomizer/plugin/reset.py`): 0 done, 1
+# stopped part-way, 2 refused. The two failures are not the same outcome -- a refusal deleted
+# nothing, an interrupted deletion already deleted some of that agent's learning -- so they do
+# not get the same sentence.
 if [ "$fresh" = 1 ]; then
-  fresh_vibe_reset || die "the blank slate was refused or failed (above): no agent was installed and nothing was learned or deleted -- the environment and the \`te\` command line this script refreshed first are the only things that changed"
+  status=0
+  fresh_vibe_reset || status=$?
+  case "$status" in
+    0) ;;
+    2) die "the blank slate was refused (above): no agent was installed, and nothing was learned or deleted -- the environment and the \`te\` command line this script refreshed first are the only things that changed" ;;
+    *) die "the blank slate stopped part-way (above): no agent was installed, and some of that agent's learning is already deleted while the rest is not. Run \`te --host vibe reset-learning\` again to finish the deletion -- it is idempotent, and picks up where this run stopped -- then run this preset again to install and activate" ;;
+  esac
 fi
 
 # --- Dispatch ---------------------------------------------------------------

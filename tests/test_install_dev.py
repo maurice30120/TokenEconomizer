@@ -384,8 +384,47 @@ def test_a_refused_blank_slate_installs_nothing(box):
     assert done.returncode != 0
     assert "fold" in done.stdout
     assert "nothing was installed" not in done.stderr, "that claim was never true"
+    assert "was refused" in done.stderr, done.stderr
+    assert "nothing was learned or deleted" in done.stderr, done.stderr
     assert "environment" in done.stderr and "command line" in done.stderr, done.stderr
     assert [name for name, path in seed["gone"].items() if os.path.exists(path)] == \
         list(seed["gone"]), "a refusal deletes nothing"
     assert not box.plugins.exists(), "and the package is not switched in either"
     assert not (box.te_home / "hosts" / "vibe" / "config.json").exists()
+
+
+@needs_bash
+def test_a_blank_slate_that_stopped_half_way_is_not_called_a_refusal(box):
+    """The other outcome (#2): the deletion started and did not finish.
+
+    The first repository is cleared and the second's `sessions/` cannot be emptied, so learning
+    *was* deleted -- the message may not say otherwise, and it may not pretend the run refused.
+    It has to name the rerun that finishes the job, which the same preset then does.
+    """
+    if getattr(os, "geteuid", lambda: 1)() == 0:
+        pytest.skip("this account writes every directory")
+    first = seed_learning_state(box.te_home, key="one-aaaaaaaaaa", label="owner/one")
+    second = seed_learning_state(box.te_home, key="two-bbbbbbbbbb", label="owner/two")
+    sessions = os.path.dirname(second["gone"]["session"])
+    os.chmod(sessions, 0o500)
+    try:
+        done = box.run("--fresh-vibe")
+    finally:
+        os.chmod(sessions, 0o700)
+
+    assert done.returncode != 0
+    assert "stopped part-way" in done.stderr, done.stderr
+    assert "refused" not in done.stderr.lower(), done.stderr
+    assert "nothing was learned or deleted" not in done.stderr, done.stderr
+    assert [name for name, path in first["gone"].items() if os.path.exists(path)] == [], \
+        "the first repository really was cleared"
+    assert os.path.exists(second["gone"]["session"]), "and the second stopped half way"
+    assert not box.plugins.exists(), "no agent was installed"
+
+    again = box.run("--fresh-vibe")
+
+    assert again.returncode == 0, again.stderr
+    for seed in (first, second):
+        assert [name for name, path in seed["gone"].items() if os.path.exists(path)] == [], \
+            "the preset finishes the deletion that stopped"
+    assert box.package.is_dir(), "and installs"
