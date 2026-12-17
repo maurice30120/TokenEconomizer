@@ -1758,7 +1758,8 @@ def test_status_reports_code_memory_beside_micro_skills(env, repo, monkeypatch, 
     os.makedirs(directory, exist_ok=True)
     key = ctx.repo.key
     (Path(directory) / (repo_filename(key) + ".json")).write_text(json.dumps({
-        "now": 3, "facts": {"k1": {"state": "ACTIVE"}, "k2": {"state": "RETIRED"}}}))
+        "now": 3, "facts": {"k1": {"spec": {}, "life": {"state": "ACTIVE"}},
+                            "k2": {"spec": {}, "life": {"state": "RETIRED"}}}}))
     ctx.store.append("ledger.jsonl", {"kind": "session", "effective_tokens": 10.0,
                                       "code_memory": {"injected_cards": ["k1"]}})
     ctx.store.append("ledger.jsonl", {"kind": "session", "imported": True,
@@ -1790,7 +1791,8 @@ def test_status_keeps_the_code_memory_row_with_code_memory_off(env, repo, monkey
     os.makedirs(directory, exist_ok=True)
     key = ctx.repo.key
     (Path(directory) / (repo_filename(key) + ".json")).write_text(json.dumps({
-        "now": 3, "facts": {"k1": {"state": "ACTIVE"}, "k2": {"state": "RETIRED"}}}))
+        "now": 3, "facts": {"k1": {"spec": {}, "life": {"state": "ACTIVE"}},
+                            "k2": {"spec": {}, "life": {"state": "RETIRED"}}}}))
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     assert cli.main(["--host", "claude", "--cwd", repo, "status"]) == 0

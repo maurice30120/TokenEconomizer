@@ -1,7 +1,9 @@
 """`LiveController`: what the plugin does at each hook.
 
-    SessionStart      inject the repository's micro-skills (cached by the last fold), and
-                      fold any earlier session that ended without its SessionEnd being seen;
+    SessionStart      inject the repository's micro-skills (cached by the last fold), say how
+                      many Code Memory entries the repository holds (a notice: an entry follows
+                      a tool call, never a start), and fold any earlier session that ended
+                      without its SessionEnd being seen;
                       the first time in a repository (Claude Code, with `history_import`
                       on), start the import of its sessions from before the plugin
                       (`history`), in the background; with `repomap` on, refresh a stale map
@@ -198,6 +200,9 @@ class LiveController:
                             f"(review with `{self._cmd('microskills')}`)."))
                         seen["injection"] = digest
 
+        if self.cfg.code_memory and self.host.tool_context and not self.cfg.shadow:
+            outputs.extend(self._code_memory_start_notice(seen))
+
         if (self.cfg.toolprune != "off" and denylist.supports(self.host.name)
                 and not self.cfg.shadow):
             outputs.extend(self._toolprune_notices(seen))
@@ -267,6 +272,38 @@ class LiveController:
                 fh.write(traceback.format_exc())
         except Exception:
             pass
+
+    def _code_memory_start_notice(self, seen):
+        """What this repository's Code Memory holds, said at a session start and said once.
+
+        Nothing is injected: an entry is given after a tool call that names the file or symbol
+        it covers, so a session that touches nothing gets no context from Code Memory, and the
+        line says that much rather than letting the count suggest otherwise. It is the same
+        bargain the micro-skills notice strikes -- the person learns what the plugin knows
+        without paying a token of it -- and it names the command that lists the entries, which
+        no host runs from inside the agent (there is no slash command or Codex skill for
+        `code-memory`), so the terminal form is the one written here. An empty stock says
+        nothing: there is nothing to review. Neither does a host with no post-tool channel
+        (`tool_context`): one that cannot be given an entry would be told a card follows its
+        calls, and the count would name a memory it has no way to receive."""
+        try:
+            from ..code_memory.cli import state_summary
+            n = state_summary(self.ctx.repo.key, self.ctx.mech_dir)["active"]
+        except Exception:           # a malformed stock must not cost the other start outputs
+            self._record_error()
+            return []
+        if not n:
+            return []
+        held = "entry is" if n == 1 else "entries are"
+        text = (f"TokenEconomizer: {n} Code Memory {held} held for {self.ctx.repo.label}; "
+                f"{'it is' if n == 1 else 'each is'} given after a tool call that names the "
+                f"file or symbol it covers, so this session's context starts with none "
+                f"(review with `te --host {self.host.name} code-memory`).")
+        digest = hashlib.sha1(text.encode("utf-8")).hexdigest()
+        if seen.get("code_memory") == digest:
+            return []
+        seen["code_memory"] = digest
+        return [self.host.notice(text)]
 
     def _toolprune_notices(self, seen):
         """The deny list's lines at session start, each said once: what `auto` removed from this
