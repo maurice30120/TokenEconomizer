@@ -163,6 +163,7 @@ export const TE_COMMANDS: Record<string, { actions: string[]; flags: string[] }>
     flags: [],
   },
   config: { actions: ["show", "set", "unset"], flags: ["--global", "--for-host"] },
+  "reset-learning": { actions: [], flags: ["--dry-run"] },
   doctor: { actions: [], flags: [] },
   repos: { actions: ["list", "migrate", "merge"], flags: ["--json", "--quiet"] },
   history: { actions: ["status", "import"], flags: ["--dry-run", "--status"] },

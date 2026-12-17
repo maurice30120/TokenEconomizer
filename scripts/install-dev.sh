@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # TokenEconomizer -- install this checkout for local development, on every agent it finds.
 #
-#   scripts/install-dev.sh [--hosts all|LIST|none] [--source DIR] [--force] [--dry-run] [--help]
+#   scripts/install-dev.sh [--hosts all|LIST|none] [--source DIR] [--force] [--dry-run]
+#                          [--fresh-vibe] [--help]
 #
 # Re-runnable. Run it from the checkout you want to test -- the clone or a worktree -- then
 # start a new session in the agent you want to try:
@@ -15,11 +16,18 @@
 #
 # `all` means every supported agent present on PATH. `--hosts none` does only steps 1 and 2,
 # for `te` alone. `te doctor` checks the result from a repository.
+#
+# `--fresh-vibe` is the one destructive mode, and only for Vibe: it deletes every Vibe
+# repository's learned state -- Code Memory and Micro-skills/Knowledge -- with no backup, no
+# archive and no further question, installs the package, and turns both memories on for Vibe
+# only. Running it is the authorisation; `--dry-run` previews it and changes nothing. No pull,
+# upgrade or plain reinstall ever resets anything.
 set -euo pipefail
 
 usage() {
   cat <<'HELP'
 Usage: scripts/install-dev.sh [--hosts all|LIST|none] [--source DIR] [--force] [--dry-run]
+                               [--fresh-vibe]
 
 Install the checkout this script belongs to, for local development:
   - .venv beside the checkout, package installed editable;
@@ -35,10 +43,23 @@ Options:
   --dry-run      print what would run, change nothing
   -h, --help     show this help
 
-Environment: TE_BIN_DIR (where `te` goes), VIBE_HOME (Vibe's home, default ~/.vibe),
-VIBE_PLUGIN_DIR (where the Vibe package goes).
+Vibe only, DESTRUCTIVE, one-off:
+  --fresh-vibe   delete every Vibe repository's learned state -- Code Memory and
+                 Micro-skills/Knowledge, for every repository TokenEconomizer has seen
+                 in Vibe, with NO backup, NO archive and NO question asked -- then
+                 install the package and turn both memories on for Vibe alone
+                 (microskills, code_memory; shadow off, enabled on). Vibe's own
+                 history, your settings, other agents and every git checkout are left
+                 alone. Combine with --dry-run to see every path and setting without
+                 changing anything. It never runs on a pull, an upgrade or a plain
+                 reinstall, and nothing about the Rex observer is reset.
 
-Re-run after switching branches or pulling; it only changes what differs.
+Environment: TE_BIN_DIR (where `te` goes), VIBE_HOME (Vibe's home, default ~/.vibe),
+VIBE_PLUGIN_DIR (where the Vibe package goes), TOKENECONOMIZER_HOME (where the learned
+state lives, default ~/.tokeneconomizer).
+
+Re-run after switching branches or pulling; it only changes what differs, and never what
+was learned.
 HELP
 }
 
@@ -51,6 +72,7 @@ hosts="all"
 source_root=""
 force=0
 dry=0
+fresh=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --hosts) [ $# -ge 2 ] || die "--hosts needs a value"; hosts="$2"; shift 2 ;;
@@ -59,6 +81,7 @@ while [ $# -gt 0 ]; do
     --source=*) source_root="${1#*=}"; shift ;;
     --force) force=1; shift ;;
     --dry-run) dry=1; shift ;;
+    --fresh-vibe) fresh=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown argument: $1 (try --help)" ;;
   esac
@@ -95,6 +118,15 @@ case "$hosts" in
     done
     ;;
 esac
+
+# `--fresh-vibe` is a Vibe preset, not a flag that can be bolted onto any selection: it deletes
+# state, and it deletes one agent's.
+if [ "$fresh" = 1 ]; then
+  case "$hosts" in
+    all|vibe) hosts=vibe ;;
+    *) die "--fresh-vibe is Vibe only, and it deletes Vibe's learned state: give no --hosts, or --hosts vibe (asked for: $hosts)" ;;
+  esac
+fi
 
 chosen=""
 if [ "$hosts" != none ]; then
@@ -476,6 +508,42 @@ rex_where() {
   say "  Rex: or watch in any terminal, without Rex: \`te-rex watch\`"
 }
 
+# --- The one-off Vibe preset (#237) -----------------------------------------
+# `te`, from this checkout's own environment: the preset never depends on a `te` on PATH, which
+# may be another checkout's or missing.
+te_here() {
+  "$venv/bin/python" -m tokeneconomizer.plugin.cli "$@"
+}
+
+# The blank slate, and the one thing that runs before anything is installed: a refusal here
+# leaves the machine exactly as it was.
+fresh_vibe_reset() {
+  say "Vibe: blank slate -- every repository TokenEconomizer knows for Vibe"
+  if [ "$dry" = 1 ]; then
+    te_here --host vibe reset-learning --dry-run
+  else
+    te_here --host vibe reset-learning
+  fi
+}
+
+# Both memories on for this agent, in every repository it has and every one it will have: the
+# file names an agent, so no repository's shared settings file is touched and no other agent
+# changes. `vibe_sidecall` is deliberately absent -- it is a paid call that waits for a person.
+fresh_vibe_activate() {
+  say "Vibe: both memories on, for Vibe only"
+  if [ "$dry" = 1 ]; then
+    say "+ te --host vibe config set --for-host microskills=on code_memory=on shadow=off enabled=on"
+    return 0
+  fi
+  te_here --host vibe config set --for-host microskills=on code_memory=on shadow=off enabled=on \
+    || return 1
+  say "  Vibe: microskills=envfacts+distiller, code_memory=on, shadow=off, enabled=true"
+}
+
+if [ "$fresh" = 1 ]; then
+  fresh_vibe_reset || die "the blank slate was refused or failed (above): nothing was installed and nothing else was changed"
+fi
+
 # --- Dispatch ---------------------------------------------------------------
 
 for host in $chosen; do
@@ -487,6 +555,10 @@ done
 case " $chosen " in
   *" vibe "*) install_rex ;;
 esac
+
+if [ "$fresh" = 1 ]; then
+  fresh_vibe_activate || die "Vibe: the package is installed but its settings could not be written; set them with \`te --host vibe config set --for-host microskills=on code_memory=on\`"
+fi
 
 # --- Summary ----------------------------------------------------------------
 
@@ -530,6 +602,12 @@ case ":$PATH:" in
   *":$bin_dir:"*) ;;
   *) say "  warning   $bin_dir is not on PATH: \`te\` will not run from this shell until it is" ;;
 esac
+if [ "$fresh" = 1 ]; then
+  say "  memory    microskills + code_memory on, shadow off, enabled on -- Vibe only"
+  say "  sidecalls off. A side call runs \`vibe -p\` and may use quota or be billed: check"
+  say "            your plan and your overage settings first, then"
+  say "            \`te --host vibe config set --for-host vibe_sidecall=on\`"
+fi
 say ""
 say "Start a new session in a repository, then check with \`te --host <agent> status\`."
 say "From Vibe: \`te --host vibe status\` and \`te --host vibe code-memory\`."

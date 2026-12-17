@@ -130,6 +130,18 @@ def test_dry_run_changes_nothing_and_prints_the_rex_step(sandbox):
 
 
 @needs_bash
+def test_the_destructive_vibe_preset_still_prepares_the_observer(tmp_path):
+    """#237's one-off mode is a Vibe install like any other: the Rex step is still reached."""
+    box = Sandbox(tmp_path)
+    done = box.run("--fresh-vibe")
+
+    assert done.returncode == 0, done.stderr
+    assert box.launcher.exists()
+    assert "te-rex open" in done.stdout
+    assert "TokenEconomizer dev install ready" in done.stdout
+
+
+@needs_bash
 def test_hosts_none_installs_no_rex_launcher(sandbox):
     done = sandbox.run("--hosts", "none")
 

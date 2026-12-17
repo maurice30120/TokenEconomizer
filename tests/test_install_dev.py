@@ -10,6 +10,7 @@ touches what the person has learned.
 Every run happens in a throwaway checkout with HOME, TE_BIN_DIR, VIBE_HOME, VIBE_PLUGIN_DIR,
 TOKENECONOMIZER_HOME and TMPDIR redirected into `tmp_path`; see `tests/drivers/install_sandbox.py`.
 """
+import json
 import os
 import sys
 
@@ -198,3 +199,97 @@ def test_without_the_observer_in_the_checkout_the_vibe_install_still_succeeds(bo
 
     assert done.returncode == 0, done.stderr
     assert "Rex" in done.stdout and "skipped" in done.stdout
+
+
+# ---- --fresh-vibe: the one destructive preset (#237) -------------------------------------
+
+def previewed(path, out, root):
+    """Does the preview name this seeded file, or the directory that takes it?"""
+    parts = os.path.relpath(path, str(root)).split(os.sep)
+    return any(os.sep.join(parts[:i]) in out for i in range(len(parts), 3, -1))
+
+
+def saved_settings(box):
+    path = box.te_home / "hosts" / "vibe" / "config.json"
+    with open(str(path), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+@needs_bash
+def test_fresh_vibe_is_named_as_destructive_in_its_help(box):
+    done = box.run("--help")
+
+    assert done.returncode == 0
+    assert "--fresh-vibe" in done.stdout
+    assert "destroy" in done.stdout.lower() or "delete" in done.stdout.lower()
+    assert "--dry-run" in done.stdout
+
+
+@needs_bash
+def test_fresh_vibe_clears_every_known_vibe_repository_and_installs(box):
+    first = seed_learning_state(box.te_home, key="one-aaaaaaaaaa", label="owner/one")
+    second = seed_learning_state(box.te_home, key="two-bbbbbbbbbb", label="owner/two")
+
+    done = box.run("--fresh-vibe")
+
+    assert done.returncode == 0, done.stderr
+    for seed in (first, second):
+        assert [name for name, path in seed["gone"].items() if os.path.exists(path)] == []
+        for name, path in seed["kept"].items():
+            assert os.path.exists(path), name
+    assert box.package.is_dir(), "and the package is installed in the same run"
+
+
+@needs_bash
+def test_fresh_vibe_turns_both_memories_on_for_vibe_only(box):
+    done = box.run("--fresh-vibe")
+
+    assert done.returncode == 0, done.stderr
+    assert saved_settings(box) == {"enabled": True, "shadow": False, "code_memory": True,
+                                  "microskills": "envfacts+distiller"}
+    assert not (box.te_home / "config.json").exists(), "the global file is not written"
+    assert not (box.te_home / "repos").exists(), "no repository's shared settings are forced"
+    assert "vibe_sidecall" not in saved_settings(box), "a paid call waits for a person's check"
+    assert "vibe_sidecall" in done.stdout, "and the run says which step is left"
+
+
+@needs_bash
+def test_fresh_vibe_dry_run_previews_and_changes_nothing(box):
+    seed = seed_learning_state(box.te_home)
+
+    done = box.run("--fresh-vibe", "--dry-run")
+
+    assert done.returncode == 0, done.stderr
+    assert [name for name, path in seed["gone"].items() if os.path.exists(path)] == \
+        list(seed["gone"]), "a dry run deletes nothing"
+    assert not box.plugins.exists()
+    assert not (box.te_home / "hosts" / "vibe" / "config.json").exists()
+    for path in seed["gone"].values():
+        assert previewed(path, done.stdout, box.te_home), path
+    assert "dry run" in done.stdout
+
+
+@needs_bash
+def test_fresh_vibe_refuses_a_selection_that_names_another_agent(box):
+    done = box.run("--fresh-vibe", "--hosts", "claude")
+
+    assert done.returncode != 0
+    assert "Vibe only" in done.stderr
+    assert not box.plugins.exists()
+
+
+@needs_bash
+def test_a_refused_blank_slate_installs_nothing(box):
+    """A fold is running: the preset stops before it changes anything, the plugin included."""
+    seed = seed_learning_state(box.te_home)
+    from tokeneconomizer.plugin.store import Store
+
+    with Store(seed["store"]).locked("fold", timeout=0):
+        done = box.run("--fresh-vibe")
+
+    assert done.returncode != 0
+    assert "fold" in done.stdout
+    assert [name for name, path in seed["gone"].items() if os.path.exists(path)] == \
+        list(seed["gone"]), "a refusal deletes nothing"
+    assert not box.plugins.exists(), "and the package is not switched in either"
+    assert not (box.te_home / "hosts" / "vibe" / "config.json").exists()
