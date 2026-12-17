@@ -3,7 +3,8 @@
 The mechanisms (see the [main README](../README.md)) know neither the agent, the harness
 nor the task domain. Everything specific to those enters through a few small interfaces in the
 package `tokeneconomizer` (standard library only, plus the Tree-sitter pair Code Memory uses
-for its symbol contracts, with a file-proof fallback when the parser is unavailable):
+for its symbol contracts -- a declaration the parser cannot read is refused by name, never
+proved on the file):
 
 - `tokeneconomizer.trace` is the one place a saved session log is read (`load_trajectory`,
   `call_cwds`, `tool_usage`, `parse_catalog`), with one module per agent's format. A new agent
@@ -61,8 +62,9 @@ and lives in its own package, `tokeneconomizer/code_memory/`:
   (Claude Code, Pi, Copilot, Vibe), plus the additive lane below.
 - `capture.py` — what a tool result proved at the instant it returned: the window a partial read
   or a presented text covers, and the proofs computed then.
-- `proof.py` — Tree-sitter symbol contracts, and the file proofs a stock learned before #192
-  still verifies.
+- `proof.py` — the six-field symbol contract every proof carries, and the observed-version
+  identity (`file_proof`/`verify_file`) consolidation and capture bookkeeping keep beside it,
+  never as a contract.
 - `mentions.py` — what a tool call names (the seam the queue decision, the injection and the
   `files_named` record share). A symbol's bare name obeys the same shape of rule as a file's: a
   qualified name two files declare designates neither, so it names nothing unless the call also
@@ -173,11 +175,13 @@ proposer's catalogue either -- and admission refuses such a candidate by name
 the entry's, never the proof's: an entry proved on one production and one test declaration is
 delivered nowhere, because its stored card text may name the test symbol.
 
-A stock learned before #192 may still hold whole-file proofs, and one it holds still verifies:
-`proof.verify_file`, `verify_proof`'s file branch and `distiller.CONTRACT_FIELDS["file"]` stay
-for exactly that stored stock, which is never migrated. What is gone is the ability to build a
-new one. `file_proof` itself stays where version identity and the capture's own bookkeeping
-need it.
+There is one contract shape and no compatibility reader for another (#247, whose stocks were
+cleaned): a proof carries exactly six fields -- `path`, `symbol`, `language`, `grammar_version`,
+`runtime_version`, `sha256` -- `verify_proof` has no file branch and `distiller.CONTRACT_FIELDS`
+is that single tuple, so a stored proof of any other shape is invalid -- the entry stays in the
+stock, masked from delivery and from the proposer's catalogue, and is never migrated.
+`file_proof`/`verify_file` stay where the observed-version identity and the capture's own
+bookkeeping need them, and are never a contract.
 
 ### The A, B and C comparison, as an experiment
 
@@ -211,15 +215,15 @@ the checkout it would inject into, so divergent code masks a card there without 
 files the earlier per-checkout layout wrote are left in place and are never read.
 
 Because one stock holds the code of several checkouts, a revision is a revision of the same
-contract only: the same proofs -- compared as a set of contract fields, so citation order and the
-sessions they were read in never matter, and a file proof stays distinct from a symbol proof --
-keep the entry's identity and change what it says, while a candidate on other proofs becomes a
-variant under an identity of its own and leaves the entry it varies exactly as it was. The same
-description on an equivalent contract is an exact duplicate, refused wherever in the stock it
-stands; the same description on other proofs, and two distinct mechanisms on the same proofs, are
-both admitted. Neither check infers meaning and neither calls a model. The proposer's catalogue
-lists every entry the current checkout still proves, with no injection allowance applied, and masks
-the ones it cannot prove without erasing them.
+contract only: the same proofs -- compared as a set of the six contract fields, so citation
+order and the sessions they were read in never matter, and an invalid proof never equals a
+valid one -- keep the entry's identity and change what it says, while a candidate on other
+proofs becomes a variant under an identity of its own and leaves the entry it varies exactly as
+it was. The same description on an equivalent contract is an exact duplicate, refused wherever in
+the stock it stands; the same description on other proofs, and two distinct mechanisms on the
+same proofs, are both admitted. Neither check infers meaning and neither calls a model. The
+proposer's catalogue lists every entry the current checkout still proves, with no injection
+allowance applied, and masks the ones it cannot prove without erasing them.
 
 The native side keeps only the connectors. Live hooks and automatic session folds use
 function-local imports behind the Code Memory activation gate, so those paths load no Code Memory

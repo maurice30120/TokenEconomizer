@@ -217,7 +217,7 @@ def resolve_symbol(root, path, observed, symbol):
     declares none, `(None, "symbol-ambiguous")` when several do, and
     `(None, "symbol-unresolvable")` when its declarations cannot be read at all: no grammar for
     the language, parser unavailable, or a file that does not parse. Only the last is an
-    impossibility of analysis, which is what a whole-file proof may stand in for.
+    impossibility of analysis, and it is refused by name rather than stood in for by the file.
     """
     file = file_proof(root, path, observed, complete=True)
     language = LANGUAGES.get(Path(path).suffix.lower()) if isinstance(path, str) else None

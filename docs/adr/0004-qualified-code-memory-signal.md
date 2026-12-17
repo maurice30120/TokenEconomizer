@@ -160,7 +160,10 @@ old one. `file_proof` itself stays for version identity and for the capture's ow
 which records what a result proved at the instant it returned; `symbol_proof`, the matchers, the
 Vibe-only gate on the recovery lane and the shape checks of `restore` are untouched. The stock's
 own "variant" -- a second entry on other proofs -- is a different mechanism that happens to share
-the word, and it is unchanged.
+the word, and it is unchanged. (Amended in part by #247/#251 -- see the amendment of 2026-12-17 at
+the end: the stocks were cleaned, so the `verify_proof` file branch and `CONTRACT_FIELDS["file"]`
+kept above are gone; what stays is only `file_proof`/`verify_file` as the observed-version
+identity, never a contract, and a stored proof of the old shape is invalid rather than verified.)
 
 **Consequences.** A file whose language has no grammar in the installed pack cannot be covered by
 Code Memory at all: its citations are refused `symbol-unresolvable`, and the entry stays in the
@@ -380,3 +383,36 @@ pins the guard's exclusion, which is the part of the old silence that stays a de
 into the stock; refusing it delivery kept the mechanism silent exactly where half the reading
 happens. The parent's behaviour is unchanged: the same contract check, the same ranking, the same
 delivered text, the same veto, and its own counters untouched.
+
+## Amendment (2026-12-17, issues #247/#251 -- one contract of six fields, no file branch left)
+
+**Decision.** This amendment supersedes the #192 amendment's "What does NOT change" paragraph
+insofar as it kept `verify_proof`'s file branch and `CONTRACT_FIELDS["file"]` for old stock. The
+premise changed: #247 records that the workstation stocks were cleaned, so no migration or
+compatibility scenario remains. A contract proof now carries exactly six fields -- `path`,
+`symbol`, `language`, `grammar_version`, `runtime_version`, `sha256` -- and names one declaration
+of the observed version under the qualified name this ADR fixes; there is no `kind` discriminant
+and no second contract shape. `verify_proof` validates exactly that shape -- a field missing,
+extra or malformed invalidates the whole contract, failing closed without raising -- and rebuilds
+the named declaration from the current bytes; `CONTRACT_FIELDS` is the single six-field tuple;
+comparison keys a well-formed proof as those six fields and any invalid proof under a marker no
+valid key takes, so an invalid proof never compares equal to a valid one, in verification and in
+comparison alike.
+
+**What stays, and is not a contract.** `file_proof` and `verify_file` remain as the
+observed-version identity -- the path and hash of the bytes a read returned -- which observation
+records, consolidation and the capture's own bookkeeping keep beside the contract; they were
+never contract verification, and the #192 sentence that grouped them with the contract's file
+branch is superseded. A path mention still names a file and proves nothing; the mention tuples'
+own `kind`, the detector marker `{"kind": "proof"}`, the full/partial-read rules, capture, and
+the duplicate, revision and variant rules are unchanged.
+
+**What an old-shape stored proof is now.** Not a verified legacy contract but an invalid one: the
+entry stays in the stock, masked from delivery and from the proposer's catalogue, and the CLI's
+verdict is `proof=invalid`. No migration and no compatibility reader exists or is planned.
+
+**Measurement provenance.** The #130 and #188 published reports keep their bytes: their
+`proof_kind`/`resolved[].kind` labels are now derived from contract shape in the replay scripts
+rather than read from a discriminant the contract no longer carries, and
+`docs/benchmark/symbolic-variants-188/inventory.md` remains the pre-#247 census, not regenerated.
+This note lives here and in the #251 handoff notes, never in the frozen artifacts.
