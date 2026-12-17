@@ -161,11 +161,32 @@ the two differ. That is how a `TE_*` variable in Vibe's environment (or a layer 
 shows up instead of being claimed away: `TE_CODE_MEMORY=off` makes the run end with
 `code_memory=false` and the variable's name, not with a line saying the memory is on.
 
+**A repository cannot opt out of a host-level "on".** The host file outranks the shared
+per-repository `config.json` — that is what makes an agent-only switch possible at all — and only
+environment variables outrank it in turn. So once `--fresh-vibe` has written
+`microskills=envfacts+distiller` and `code_memory=true` for Vibe, a repository whose own
+`config.json` says `microskills=off` is **still on for Vibe**: the shared file is not touched, and
+it is outranked rather than obeyed. To keep one sensitive repository out of it, turn the switch
+off for Vibe (`te --host vibe config unset --for-host microskills`, and the same for
+`code_memory`), or override Vibe's own environment for the session you are in
+(`TE_MICROSKILLS=off`, `TE_CODE_MEMORY=off`). There is no per-repository escape while the
+host-level switch is on everywhere.
+
 `vibe_sidecall` is **not** part of the activation. A side call runs `vibe -p`, which may consume
 quota or be billed depending on the account, so it stays off until a person has checked the
 subscription and the plan's overage settings:
 
     te --host vibe config set --for-host vibe_sidecall=on
+
+### What is generic here, and what is Vibe's
+
+Both mechanisms are agent-generic, and only the *activation* is Vibe-scoped. `te --host <agent>
+reset-learning` erases that agent's learning with the same lists whether the agent is Vibe,
+Claude Code or Codex; and `<state root>/hosts/<agent>/config.json` is a precedence layer for
+**every** host — it is inert while the file is absent, so nothing changes for the agents this
+preset never writes. #237 permitted a Vibe-only override, so that is what `--fresh-vibe` writes:
+it names `vibe`, and no other agent's resolution moves. A future reader should not take the
+`vibe` in these commands for a Vibe-only command.
 
 ### What is left for the person at the keyboard
 

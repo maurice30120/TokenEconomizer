@@ -5,6 +5,12 @@ Spec #121 kept Vibe's learned state per logical repository and per agent under
 Vibe session starts from nothing. This module is that command's whole scope: what counts as
 learned state, what is only a record, and when to refuse.
 
+The command is agent-generic, and so is the `hosts/<agent>/config.json` layer beside it:
+`te --host claude reset-learning` erases Claude Code's learning with these same lists, and the
+host file is a precedence layer for every host -- inert while absent, which is why nothing moves
+for an agent that has never had one. #237 permitted a Vibe-only *activation*, and that is the
+only Vibe-specific part: it names `vibe`. Nothing here assumes whose learning it is.
+
 Two lists decide everything, and both are pinned by a test and repeated in the run book
 (`plugin/vibe/README.md`):
 

@@ -617,7 +617,7 @@ fresh_vibe_activate() {
 }
 
 if [ "$fresh" = 1 ]; then
-  fresh_vibe_reset || die "the blank slate was refused or failed (above): nothing was installed and nothing else was changed"
+  fresh_vibe_reset || die "the blank slate was refused or failed (above): no agent was installed and nothing was learned or deleted -- the environment and the \`te\` command line this script refreshed first are the only things that changed"
 fi
 
 # --- Dispatch ---------------------------------------------------------------

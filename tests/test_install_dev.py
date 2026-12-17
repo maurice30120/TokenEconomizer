@@ -369,7 +369,12 @@ def test_fresh_vibe_refuses_a_selection_that_names_another_agent(box):
 
 @needs_bash
 def test_a_refused_blank_slate_installs_nothing(box):
-    """A fold is running: the preset stops before it changes anything, the plugin included."""
+    """A fold is running: the preset stops before it changes anything, the plugin included.
+
+    "Nothing" means the learning state and the Vibe package: the environment and the `te`
+    command line run before the reset, so a refusal leaves those refreshed, and the message says
+    so instead of claiming the machine is untouched.
+    """
     seed = seed_learning_state(box.te_home)
     from tokeneconomizer.plugin.store import Store
 
@@ -378,6 +383,8 @@ def test_a_refused_blank_slate_installs_nothing(box):
 
     assert done.returncode != 0
     assert "fold" in done.stdout
+    assert "nothing was installed" not in done.stderr, "that claim was never true"
+    assert "environment" in done.stderr and "command line" in done.stderr, done.stderr
     assert [name for name, path in seed["gone"].items() if os.path.exists(path)] == \
         list(seed["gone"]), "a refusal deletes nothing"
     assert not box.plugins.exists(), "and the package is not switched in either"

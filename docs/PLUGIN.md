@@ -828,6 +828,15 @@ that repository -- which is why `--host` alone never made a setting agent-specif
 repository. The environment still wins over all of them. `te --host vibe config set
 --for-host microskills=on` is how both memories are on for Vibe and for nothing else.
 
+Both parts of that are agent-generic, not Vibe's: any agent can have a `hosts/<agent>/
+config.json` (it is inert while the file is absent, so the agents nobody set anything for
+resolve exactly as before), `--host <agent> reset-learning` erases any agent's learning, and a
+host file outranks the shared repository file -- so a repository cannot opt out of a host-level
+`on`, while an environment variable still outranks the host file. Only the *activation* #237
+asked for is Vibe-scoped, because it names `vibe`. Inspect a host's own file with
+`te --host <agent> config show --for-host`, and take one setting back with
+`te --host <agent> config unset --for-host KEY`.
+
 Side-call overhead in the ledger stores effective token totals rather than raw usage
 breakdowns. Accounting corrections do not rewrite existing records, so historical overhead
 cannot be recalculated from the ledger alone. Vibe's billed dollar cost remains `unknown`.
