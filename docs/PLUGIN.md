@@ -770,7 +770,9 @@ The capture keeps metadata only -- the call, the path, the file's version, the r
 fingerprint, and those proofs -- never a copy of the bytes. Every host runs the same rule, and
 each only translates its own payload into it: **a capture proves a read only when the stored range
 and the stored result fingerprint still agree with what the transcript says the tool returned.**
-A read of a whole file keeps the file proof it always had; the capture lane never weakens it.
+A read of a whole file keeps the observed-version identity it always had -- the path and hash of
+the bytes returned, on the observation record, never a contract proof -- and the capture lane
+never weakens it.
 
 | host | what a partial read looks like natively | what the read-time hook receives | capture |
 |---|---|---|---|
