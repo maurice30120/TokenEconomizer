@@ -287,6 +287,24 @@ def test_fresh_vibe_turns_both_memories_on_for_vibe_only(box):
     assert not (box.te_home / "repos").exists(), "no repository's shared settings are forced"
     assert "vibe_sidecall" not in saved_settings(box), "a paid call waits for a person's check"
     assert "vibe_sidecall" in done.stdout, "and the run says which step is left"
+    assert ("microskills=envfacts+distiller code_memory=true shadow=false enabled=true"
+            in done.stdout), "the run prints what the plugin resolved, not what it asked for"
+
+
+@needs_bash
+def test_fresh_vibe_reports_what_vibe_resolves_instead_of_the_claim(box):
+    """#237 asks to \"vérifier `shadow=off`, `enabled=true` et l'état effectif\".
+
+    A line that repeats what the preset asked for hides the one case worth catching: an
+    environment variable outranks the file it just wrote, so the memories are not on at all.
+    """
+    done = box.run("--fresh-vibe", env={"TE_CODE_MEMORY": "off"})
+
+    assert done.returncode != 0, done.stdout
+    said = done.stdout + done.stderr
+    assert "code_memory=false" in said, "the value Vibe resolves is printed"
+    assert "code_memory=on" not in done.stdout, "and the claim it contradicts is not"
+    assert "TE_CODE_MEMORY" in said, "with the reason it differs"
 
 
 @needs_bash

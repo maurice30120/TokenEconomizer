@@ -544,6 +544,25 @@ te_here() {
     "$(te_python)" -m tokeneconomizer.plugin.cli "$@"
 }
 
+# What the plugin resolves for Vibe, through its own settings path: the file the activation
+# writes, the global and repository layers, and the environment. Printed as `key=value` so the
+# preset can compare it with what the ticket claims, instead of repeating the claim.
+te_read_back() {
+  PYTHONPATH="$source_root${PYTHONPATH:+:$PYTHONPATH}" "$(te_python)" - <<'PY'
+import os
+import sys
+
+from tokeneconomizer.plugin.config import load_config
+from tokeneconomizer.plugin.paths import state_root
+
+cfg = load_config(state_root(), None, os.environ, host="vibe")
+for problem in cfg.warnings:
+    sys.stderr.write("te: %s\n" % problem)
+print(" ".join("%s=%s" % (key, str(getattr(cfg, key)).lower())
+               for key in ("microskills", "code_memory", "shadow", "enabled")))
+PY
+}
+
 # The blank slate. A refusal here leaves the machine exactly as it was -- except for the
 # environment and the `te` command line written above, which this script refreshes on every run.
 fresh_vibe_reset() {
@@ -566,15 +585,35 @@ fresh_vibe_reset() {
 # Both memories on for this agent, in every repository it has and every one it will have: the
 # file names an agent, so no repository's shared settings file is touched and no other agent
 # changes. `vibe_sidecall` is deliberately absent -- it is a paid call that waits for a person.
+# What the run then reports is what the plugin resolves, read back through its own settings path,
+# not a line repeating what was asked for (#237: "vérifier shadow=off, enabled=true et l'état
+# effectif"): an environment variable outranks the file, and a claim would hide it.
 fresh_vibe_activate() {
+  local want resolved
   say "Vibe: both memories on, for Vibe only"
   if [ "$dry" = 1 ]; then
     say "+ te --host vibe config set --for-host microskills=on code_memory=on shadow=off enabled=on"
+    say "+ read the resolved settings back: microskills, code_memory, shadow, enabled"
     return 0
   fi
-  te_here --host vibe config set --for-host microskills=on code_memory=on shadow=off enabled=on \
-    || return 1
-  say "  Vibe: microskills=envfacts+distiller, code_memory=on, shadow=off, enabled=true"
+  if ! te_here --host vibe config set --for-host microskills=on code_memory=on shadow=off enabled=on; then
+    warn "Vibe: its settings could not be written; set them with \`te --host vibe config set --for-host microskills=on code_memory=on\`"
+    return 1
+  fi
+  want="microskills=envfacts+distiller code_memory=true shadow=false enabled=true"
+  if ! resolved=$(te_read_back); then
+    warn "Vibe: the settings could not be read back, so what Vibe will resolve is unknown"
+    return 1
+  fi
+  if [ "$resolved" != "$want" ]; then
+    warn "Vibe: the settings were written, but Vibe resolves"
+    warn "  $resolved"
+    warn "  not $want"
+    warn "  an environment variable outranks the file: TE_MICROSKILLS, TE_CODE_MEMORY, TE_SHADOW, TE_DISABLE"
+    warn "  unset it in the environment Vibe runs in and rerun --fresh-vibe"
+    return 1
+  fi
+  say "  Vibe: resolves $resolved"
 }
 
 if [ "$fresh" = 1 ]; then
@@ -594,7 +633,7 @@ case " $chosen " in
 esac
 
 if [ "$fresh" = 1 ]; then
-  fresh_vibe_activate || die "Vibe: the package is installed but its settings could not be written; set them with \`te --host vibe config set --for-host microskills=on code_memory=on\`"
+  fresh_vibe_activate || die "Vibe: the package is installed, but the activation above did not resolve as this preset claims (see the lines before it)"
 fi
 
 # --- Summary ----------------------------------------------------------------

@@ -147,6 +147,12 @@ same repositories and none of it applies to them; the shared per-repository `con
 touched. Inspect or undo it with `te --host vibe config show --for-host` and
 `te config unset --for-host KEY`.
 
+The run then reports what the plugin **resolves** for Vibe — the same four values, read back
+through the settings path its hooks use — rather than repeating what it asked for, and fails when
+the two differ. That is how a `TE_*` variable in Vibe's environment (or a layer written later)
+shows up instead of being claimed away: `TE_CODE_MEMORY=off` makes the run end with
+`code_memory=false` and the variable's name, not with a line saying the memory is on.
+
 `vibe_sidecall` is **not** part of the activation. A side call runs `vibe -p`, which may consume
 quota or be billed depending on the account, so it stays off until a person has checked the
 subscription and the plan's overage settings:
