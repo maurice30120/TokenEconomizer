@@ -35,8 +35,14 @@ def state_summary(key, mechanism_dir):
     holds.
 
     Code Memory has no session-start block -- an entry follows a tool call that names the file
-    or symbol it covers -- so its state file is the only place these live; what the sessions
-    were given comes from their ledger records (see `accounting.summarize`)."""
+    or symbol it covers, so the count a session start names is a notice and never context --
+    and its state file is the only place these live; what the sessions were given comes from
+    their ledger records (see `accounting.summarize`).
+
+    An entry's state is its lifecycle's, where `Fact.to_dict` writes it: under the fact's
+    `life`. `stored` counts the facts still tracked, and `active` those whose lifecycle is
+    ACTIVE -- a forgotten entry has left `facts` for `forgotten`, and a retired one is still
+    tracked without being ACTIVE."""
     try:
         with open(state_file(key, mechanism_dir), encoding="utf-8") as fh:
             state = json.load(fh)
@@ -48,7 +54,8 @@ def state_summary(key, mechanism_dir):
     return {"sessions_folded": int(state.get("now") or 0),
             "stored": len(facts),
             "active": sum(1 for f in facts.values()
-                          if isinstance(f, dict) and f.get("state") == "ACTIVE")}
+                          if isinstance(f, dict) and isinstance(f.get("life"), dict)
+                          and f["life"].get("state") == "ACTIVE")}
 
 
 def has_state(key, mechanism_dir):

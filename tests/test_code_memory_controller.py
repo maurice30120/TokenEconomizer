@@ -24,9 +24,10 @@ def code_memory_on(env):
                 TE_TOOLPRUNE="off")
 
 
-def cover(enabled, repo, path, claim):
+def cover(enabled, repo, path, claim, host=None):
     """Commit one card covering `path` to the repository's Code Memory state, as a fold would:
-    a complete file proof over the file as it is now."""
+    a complete file proof over the file as it is now. The stock is the host's (`host` defaults
+    to Claude Code), so a test that drives another host asks for that host's state."""
     from tokeneconomizer.code_memory.proof import file_proof
     from tokeneconomizer.code_memory.stage import CodeMemory
     from tokeneconomizer.plugin.context import LiveContext
@@ -34,7 +35,7 @@ def cover(enabled, repo, path, claim):
     (Path(repo) / path).parent.mkdir(parents=True, exist_ok=True)
     if not (Path(repo) / path).exists():
         (Path(repo) / path).write_text("observed\n")
-    ctx = LiveContext.build(ClaudeCode(), repo, enabled)
+    ctx = LiveContext.build(host or ClaudeCode(), repo, enabled)
     stage = CodeMemory.load(ctx.repo.key, ctx.mech_dir)
     stage.facts[path] = CodeMemory.FACT_CLS(
         {"id": path, "claim": claim, "injection": claim, "detector": {},
