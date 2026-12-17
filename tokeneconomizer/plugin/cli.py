@@ -23,9 +23,9 @@
                                       been idle long enough (the fold starts it, detached)
     te --host vibe reset-learning [--dry-run]
                                       delete what was learned here, for that agent, in every
-                                      repository it knows: Code Memory and Micro-skills/
-                                      Knowledge, with no backup and no question asked (the
-                                      `--fresh-vibe` preset of scripts/install-dev.sh runs it)
+                                      repository it knows: Micro-skills and Code Memory, with
+                                      no backup and no question asked (the `--fresh-vibe`
+                                      preset of scripts/install-dev.sh runs it)
     te config show                    each mechanism on or off, its settings, the guard's thresholds
     te config set KEY=VALUE ...       e.g. `loopguard=off`, `microskills=on`, `code_memory=on`,
                                       `loopguard.min_turns=12` (this repository; `--global` for
@@ -768,6 +768,9 @@ def cmd_config(args):
         print("rejected: --global names every repository and every agent; --for-host names one "
               "agent's own file. Give one of them.")
         return 2
+    # Three scopes, three files, and each is the one its command names: the global file, this
+    # agent's own file, and the file the repository shares with every agent -- the default,
+    # which is `te config set`'s scope and has been since before `--global` existed.
     path = (os.path.join(ctx.root, "config.json") if args.globally
             else host_config_path(ctx.root, ctx.host.name) if args.for_host
             else os.path.join(os.path.dirname(ctx.store.base), "config.json"))
@@ -775,7 +778,10 @@ def cmd_config(args):
         if not args.for_host:
             print(json.dumps(_config_view(ctx.config), indent=2))
             return 0
-        found = config_module._read(path)
+        # This one shows the file, not the resolution: the layer's own contents are what
+        # `unset --for-host` edits and what "did the activation write anything" asks, and a
+        # resolved view would hide an empty file behind the layers below it.
+        found = config_module.read_file(path)
         print(json.dumps(found, indent=2, sort_keys=True))
         if not found:
             print(f"te: {ctx.host.name} has no settings of its own in {path} (nothing is set "
@@ -1162,9 +1168,9 @@ def build_parser():
                         "they apply in every repository and to no other agent")
     p.set_defaults(fn=cmd_config)
     p = add("reset-learning",
-            description="Delete every repository's learned state for one agent -- Code Memory "
-                        "and Micro-skills/Knowledge, for every repository that agent has run "
-                        "in. Irreversible: no backup, no archive, no question asked. Name the "
+            description="Delete every repository's learned state for one agent -- Micro-skills "
+                        "and Code Memory, for every repository that agent has run in. "
+                        "Irreversible: no backup, no archive, no question asked. Name the "
                         "agent with --host. Refuses when a fold, a live session or an import "
                         "is plausibly writing.")
     p.add_argument("--dry-run", action="store_true",

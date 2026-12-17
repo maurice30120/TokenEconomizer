@@ -18,8 +18,8 @@
 # for `te` alone. `te doctor` checks the result from a repository.
 #
 # `--fresh-vibe` is the one destructive mode, and only for Vibe: it deletes every Vibe
-# repository's learned state -- Code Memory and Micro-skills/Knowledge -- with no backup, no
-# archive and no further question, installs the package, and turns both memories on for Vibe
+# repository's learned state -- Micro-skills and Code Memory -- with no backup, no archive and
+# no further question, installs the package, and turns both memories on for Vibe
 # only. Running it is the authorisation; `--dry-run` previews it and changes nothing. No pull,
 # upgrade or plain reinstall ever resets anything.
 set -euo pipefail
@@ -44,9 +44,9 @@ Options:
   -h, --help     show this help
 
 Vibe only, DESTRUCTIVE, one-off:
-  --fresh-vibe   delete every Vibe repository's learned state -- Code Memory and
-                 Micro-skills/Knowledge, for every repository TokenEconomizer has seen
-                 in Vibe, with NO backup, NO archive and NO question asked -- then
+  --fresh-vibe   delete every Vibe repository's learned state -- Micro-skills and Code
+                 Memory, for every repository TokenEconomizer has seen in Vibe, with
+                 NO backup, NO archive and NO question asked -- then
                  install the package and turn both memories on for Vibe alone
                  (microskills, code_memory; shadow off, enabled on). Vibe's own
                  history, your settings, other agents and every git checkout are left
@@ -200,6 +200,44 @@ else
     || die "tree-sitter-language-pack is missing from $venv"
 fi
 
+# The one launcher writer: a `#!/bin/sh` file that exports what the command needs and execs it,
+# written beside its target through the environment's own Python -- so a path with a space or a
+# quote is quoted once, where it is written -- and renamed into place, so a reader never sees
+# half a launcher. A launcher that already says the same thing is left alone and reported
+# `unchanged`, which is what makes a second run of this script change nothing.
+#   $1 target, $2 the command it execs, $3 the header comment, then NAME=VALUE to export.
+write_launcher() {
+  local target="$1" inner="$2" note="$3"
+  shift 3
+  mkdir -p "$(dirname -- "$target")" || return 1
+  "$venv/bin/python" - "$target" "$inner" "$note" "$@" <<'PY' || return 1
+import os
+import shlex
+import sys
+
+target, inner, note = sys.argv[1:4]
+lines = ["#!/bin/sh"] + ["# %s" % line for line in note.split("\n")]
+for pair in sys.argv[4:]:
+    name, value = pair.split("=", 1)
+    lines += ["%s=%s" % (name, shlex.quote(value)), "export %s" % name]
+lines.append('exec %s "$@"' % shlex.quote(inner))
+body = "\n".join(lines) + "\n"
+try:
+    with open(target, encoding="utf-8", newline="") as fh:
+        if fh.read() == body:
+            print("unchanged")
+            raise SystemExit
+except FileNotFoundError:
+    pass
+tmp = "%s.%d.tmp" % (target, os.getpid())
+with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+    fh.write(body)
+os.chmod(tmp, 0o755)
+os.replace(tmp, target)
+print("written")
+PY
+}
+
 # --- The `te` command line, globally ---------------------------------------
 
 bin_dir="${TE_BIN_DIR:-$HOME/.local/bin}"
@@ -212,22 +250,10 @@ fi
 if [ "$dry" = 1 ]; then
   say "+ write $target (te -> $source_root)"
 else
-  mkdir -p "$bin_dir"
-  "$venv/bin/python" - "$venv/bin/python" "$source_root/plugin/scripts/te" "$target" <<'PY'
-import shlex
-import sys
-
-python, command, target = sys.argv[1:4]
-with open(target + ".tmp", "w", encoding="utf-8") as fh:
-    fh.write("#!/bin/sh\n")
-    fh.write("# Written by TokenEconomizer scripts/install-dev.sh: the te command line for this checkout.\n")
-    fh.write("TE_PYTHON=%s\n" % shlex.quote(python))
-    fh.write("export TE_PYTHON\n")
-    fh.write('exec %s "$@"\n' % shlex.quote(command))
-PY
-  chmod +x "$target.tmp"
-  mv -f "$target.tmp" "$target"
-  say "Command line: $target"
+  action=$(write_launcher "$target" "$source_root/plugin/scripts/te" \
+    "Written by TokenEconomizer scripts/install-dev.sh: the te command line for this checkout." \
+    "TE_PYTHON=$venv/bin/python") || die "could not write $target"
+  say "Command line: $target ($action)"
 fi
 case ":$PATH:" in
   *":$bin_dir:"*) ;;
@@ -305,9 +331,13 @@ install_pi() {
 
 # Why a built bundle is not one Vibe can load, or nothing when it is. Vibe reads the package
 # `plugin.json` names, the five hook events `hooks.toml` registers and the hook script and the
-# library they run: a bundle missing any of them loads as nothing, so it is never switched in.
+# library they run: a bundle missing any of them loads as nothing or as half a plugin, so it is
+# never switched in. The count is a check, not a decoration -- a bundle registering one hook
+# starts sessions and never folds them.
+VIBE_HOOK_EVENTS=5
+
 vibe_bundle_problem() {
-  local bundle="$1"
+  local bundle="$1" hooks
   [ -d "$bundle" ] || { printf 'the built bundle is missing'; return 1; }
   [ -f "$bundle/plugin.json" ] || { printf 'plugin.json is missing'; return 1; }
   grep -q '"tokeneconomizer"' "$bundle/plugin.json" 2>/dev/null \
@@ -316,6 +346,10 @@ vibe_bundle_problem() {
     || { printf 'ai.mistral.vibe/hooks.toml is missing'; return 1; }
   grep -q 'scripts/te-hook' "$bundle/ai.mistral.vibe/hooks.toml" 2>/dev/null \
     || { printf 'hooks.toml registers no scripts/te-hook'; return 1; }
+  hooks=$(vibe_hook_count "$bundle")
+  [ "$hooks" = "$VIBE_HOOK_EVENTS" ] \
+    || { printf 'hooks.toml registers %s hook event(s), and Vibe needs all %s' \
+           "${hooks:-0}" "$VIBE_HOOK_EVENTS"; return 1; }
   [ -x "$bundle/scripts/te-hook" ] \
     || { printf 'scripts/te-hook is missing or not executable'; return 1; }
   [ -f "$bundle/lib/tokeneconomizer/plugin/hook.py" ] \
@@ -338,7 +372,7 @@ install_vibe() {
   say "Vibe: native package -> $dest"
   if [ "$dry" = 1 ]; then
     say "+ build_plugin.py --vibe into a staging directory inside $plugins"
-    say "+ validate the staged tree: plugin.json, ai.mistral.vibe/hooks.toml, scripts/te-hook, lib/"
+    say "+ validate the staged tree: plugin.json, ai.mistral.vibe/hooks.toml with its five hook events, scripts/te-hook, lib/"
     say "+ keep the current package beside the staged one, then rename the staged one to $dest"
     say "+ remove the staging, or put the current package back if the build, the tree or the switch fails"
     return 0
@@ -380,11 +414,11 @@ install_vibe() {
   rm -rf "$stage"
   say "  Vibe: package installed and validated"
   # Two packages under the plugin directory is not something to fix silently: whichever Vibe
-  # loads first wins, and this script only owns the one it just installed.
+  # loads first wins, and this script only owns the one it just installed. Reported, not enforced.
   for other in "$plugins"/tokeneconomizer*; do
     [ "$other" = "$dest" ] && continue
     [ -e "$other" ] || continue
-    warn "Vibe: $other is another copy of the plugin next to $dest; Vibe may load it instead (this script did not write it, and leaves it alone)"
+    warn "Vibe: $other is another copy of the plugin next to $dest; Vibe may load it instead (reported, not enforced: this script did not write it, and leaves it alone)"
   done
 }
 
@@ -459,7 +493,10 @@ install_rex() {
       return 0
     fi
   fi
-  if action=$(write_rex_launcher "$rex_dir/te-rex" "$launcher"); then
+  if action=$(write_launcher "$launcher" "$rex_dir/te-rex" \
+       "Written by TokenEconomizer scripts/install-dev.sh: the Rex observer launcher for this
+checkout. Everything Rex lives in integrations/rex/: delete that directory to remove the
+feature. Nothing here starts a server or a watcher."); then
     case "$action" in
       unchanged) say "  Rex: observer launcher already up to date -> $launcher" ;;
       *) say "  Rex: observer launcher -> $launcher" ;;
@@ -469,38 +506,6 @@ install_rex() {
     return 0
   fi
   rex_where
-}
-
-# The launcher is written the way `te` is, through the environment's own Python: a path with a
-# space or a quote in it is then quoted once, where it is written.
-write_rex_launcher() {
-  local inner="$1" target="$2"
-  mkdir -p "$(dirname -- "$target")" || return 1
-  "$venv/bin/python" - "$inner" "$target" <<'PY' || return 1
-import os
-import shlex
-import sys
-
-inner, target = sys.argv[1:3]
-body = ("#!/bin/sh\n"
-        "# Written by TokenEconomizer scripts/install-dev.sh: the Rex observer launcher for this\n"
-        "# checkout. Everything Rex lives in integrations/rex/: delete that directory to remove\n"
-        "# the feature. Nothing here starts a server or a watcher.\n"
-        'exec %s "$@"\n' % shlex.quote(inner))
-try:
-    with open(target, encoding="utf-8", newline="") as fh:
-        if fh.read() == body:
-            print("unchanged")
-            raise SystemExit
-except FileNotFoundError:
-    pass
-tmp = target + ".tmp"
-with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
-    fh.write(body)
-os.chmod(tmp, 0o755)
-os.replace(tmp, target)
-print("written")
-PY
 }
 
 # Installed or not, say how the view is opened later: `rex server status` is only ever asked, with
@@ -516,16 +521,57 @@ rex_where() {
 }
 
 # --- The one-off Vibe preset (#237) -----------------------------------------
-# `te`, from this checkout's own environment: the preset never depends on a `te` on PATH, which
-# may be another checkout's or missing.
-te_here() {
-  "$venv/bin/python" -m tokeneconomizer.plugin.cli "$@"
+# The interpreter the preset's own `te` runs under. A real run has just created the environment,
+# so it is the checking-out environment; a dry run creates nothing, and on a clean machine there
+# is no `.venv` yet -- so the preview falls back to the interpreter this script already found on
+# PATH, with the checkout on `PYTHONPATH`. A preview that needed a file it does not create could
+# never show what the first run on a clean machine would do.
+te_python() {
+  if [ -x "$venv/bin/python" ]; then
+    printf '%s\n' "$venv/bin/python"
+  else
+    printf '%s\n' "$python"
+  fi
 }
 
-# The blank slate, and the one thing that runs before anything is installed: a refusal here
-# leaves the machine exactly as it was.
+# `te`, from this checkout: the preset never depends on a `te` on PATH, which may be another
+# checkout's or missing.
+te_here() {
+  PYTHONPATH="$source_root${PYTHONPATH:+:$PYTHONPATH}" \
+    "$(te_python)" -m tokeneconomizer.plugin.cli "$@"
+}
+
+# What the plugin resolves for Vibe, through its own settings path: the file the activation
+# writes, the global and repository layers, and the environment. Printed as `key=value` so the
+# preset can compare it with what the ticket claims, instead of repeating the claim.
+te_read_back() {
+  PYTHONPATH="$source_root${PYTHONPATH:+:$PYTHONPATH}" "$(te_python)" - <<'PY'
+import os
+import sys
+
+from tokeneconomizer.plugin.config import load_config
+from tokeneconomizer.plugin.paths import state_root
+
+cfg = load_config(state_root(), None, os.environ, host="vibe")
+for problem in cfg.warnings:
+    sys.stderr.write("te: %s\n" % problem)
+print(" ".join("%s=%s" % (key, str(getattr(cfg, key)).lower())
+               for key in ("microskills", "code_memory", "shadow", "enabled")))
+PY
+}
+
+# The blank slate. A refusal here leaves the machine exactly as it was -- except for the
+# environment and the `te` command line written above, which this script refreshes on every run.
 fresh_vibe_reset() {
+  local root="${TOKENECONOMIZER_HOME:-$HOME/.tokeneconomizer}"
   say "Vibe: blank slate -- every repository TokenEconomizer knows for Vibe"
+  # A machine that has never run the plugin has no state root, and that is not a scope with
+  # something in it: the reset refuses to work in a scope it cannot establish (a wrong
+  # TOKENECONOMIZER_HOME must be an error), so the preset says what it found and installs.
+  if [ ! -d "$root" ]; then
+    say "  nothing to reset: no state directory at $root yet"
+    return 0
+  fi
   if [ "$dry" = 1 ]; then
     te_here --host vibe reset-learning --dry-run
   else
@@ -536,19 +582,39 @@ fresh_vibe_reset() {
 # Both memories on for this agent, in every repository it has and every one it will have: the
 # file names an agent, so no repository's shared settings file is touched and no other agent
 # changes. `vibe_sidecall` is deliberately absent -- it is a paid call that waits for a person.
+# What the run then reports is what the plugin resolves, read back through its own settings path,
+# not a line repeating what was asked for (#237: "vérifier shadow=off, enabled=true et l'état
+# effectif"): an environment variable outranks the file, and a claim would hide it.
 fresh_vibe_activate() {
+  local want resolved
   say "Vibe: both memories on, for Vibe only"
   if [ "$dry" = 1 ]; then
     say "+ te --host vibe config set --for-host microskills=on code_memory=on shadow=off enabled=on"
+    say "+ read the resolved settings back: microskills, code_memory, shadow, enabled"
     return 0
   fi
-  te_here --host vibe config set --for-host microskills=on code_memory=on shadow=off enabled=on \
-    || return 1
-  say "  Vibe: microskills=envfacts+distiller, code_memory=on, shadow=off, enabled=true"
+  if ! te_here --host vibe config set --for-host microskills=on code_memory=on shadow=off enabled=on; then
+    warn "Vibe: its settings could not be written; set them with \`te --host vibe config set --for-host microskills=on code_memory=on\`"
+    return 1
+  fi
+  want="microskills=envfacts+distiller code_memory=true shadow=false enabled=true"
+  if ! resolved=$(te_read_back); then
+    warn "Vibe: the settings could not be read back, so what Vibe will resolve is unknown"
+    return 1
+  fi
+  if [ "$resolved" != "$want" ]; then
+    warn "Vibe: the settings were written, but Vibe resolves"
+    warn "  $resolved"
+    warn "  not $want"
+    warn "  an environment variable outranks the file: TE_MICROSKILLS, TE_CODE_MEMORY, TE_SHADOW, TE_DISABLE"
+    warn "  unset it in the environment Vibe runs in and rerun --fresh-vibe"
+    return 1
+  fi
+  say "  Vibe: resolves $resolved"
 }
 
 if [ "$fresh" = 1 ]; then
-  fresh_vibe_reset || die "the blank slate was refused or failed (above): nothing was installed and nothing else was changed"
+  fresh_vibe_reset || die "the blank slate was refused or failed (above): no agent was installed and nothing was learned or deleted -- the environment and the \`te\` command line this script refreshed first are the only things that changed"
 fi
 
 # --- Dispatch ---------------------------------------------------------------
@@ -564,7 +630,7 @@ case " $chosen " in
 esac
 
 if [ "$fresh" = 1 ]; then
-  fresh_vibe_activate || die "Vibe: the package is installed but its settings could not be written; set them with \`te --host vibe config set --for-host microskills=on code_memory=on\`"
+  fresh_vibe_activate || die "Vibe: the package is installed, but the activation above did not resolve as this preset claims (see the lines before it)"
 fi
 
 # --- Summary ----------------------------------------------------------------

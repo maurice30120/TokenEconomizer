@@ -67,14 +67,36 @@ def test_the_install_summarises_each_component_and_the_commands_that_verify_it(b
 
 
 @needs_bash
+def test_a_bundle_registering_the_wrong_number_of_hooks_is_refused(tmp_path):
+    """#237 asks the installer to check the five hook events, not to count them out loud.
+
+    A bundle that registers one hook loads as a plugin with one hook: the session start happens,
+    the tool calls and the fold do not, and the run still said \"dev install ready\".
+    """
+    box = InstallSandbox(tmp_path)
+    assert box.run("--hosts", "vibe").returncode == 0
+    before = box.tree()
+
+    done = box.run("--hosts", "vibe", env={"STUB_BUILD": "wrong-hooks"})
+
+    assert done.returncode != 0, done.stdout
+    assert "hook" in done.stderr.lower() and "5" in done.stderr, done.stderr
+    assert "dev install ready" not in done.stdout
+    assert box.tree() == before, "the previous package is untouched and still whole"
+    assert box.entries() == ["tokeneconomizer"], box.entries()
+
+
+@needs_bash
 def test_a_second_copy_of_the_plugin_is_pointed_out(box):
-    """Two `tokeneconomizer*` directories in the plugin directory is a conflict to report."""
+    """Two `tokeneconomizer*` directories in the plugin directory is a conflict to report -- and
+    to report only: this script did not write the other one, so it neither fixes nor fails it."""
     (box.plugins / "tokeneconomizer-old").mkdir(parents=True)
 
     done = box.run("--hosts", "vibe")
 
     assert done.returncode == 0, done.stderr
     assert "tokeneconomizer-old" in done.stderr
+    assert "reported, not enforced" in done.stderr, "the run says the warning is a warning"
     assert (box.plugins / "tokeneconomizer-old").is_dir(), "and left alone, not deleted"
 
 
@@ -265,6 +287,24 @@ def test_fresh_vibe_turns_both_memories_on_for_vibe_only(box):
     assert not (box.te_home / "repos").exists(), "no repository's shared settings are forced"
     assert "vibe_sidecall" not in saved_settings(box), "a paid call waits for a person's check"
     assert "vibe_sidecall" in done.stdout, "and the run says which step is left"
+    assert ("microskills=envfacts+distiller code_memory=true shadow=false enabled=true"
+            in done.stdout), "the run prints what the plugin resolved, not what it asked for"
+
+
+@needs_bash
+def test_fresh_vibe_reports_what_vibe_resolves_instead_of_the_claim(box):
+    """#237 asks to \"vérifier `shadow=off`, `enabled=true` et l'état effectif\".
+
+    A line that repeats what the preset asked for hides the one case worth catching: an
+    environment variable outranks the file it just wrote, so the memories are not on at all.
+    """
+    done = box.run("--fresh-vibe", env={"TE_CODE_MEMORY": "off"})
+
+    assert done.returncode != 0, done.stdout
+    said = done.stdout + done.stderr
+    assert "code_memory=false" in said, "the value Vibe resolves is printed"
+    assert "code_memory=on" not in done.stdout, "and the claim it contradicts is not"
+    assert "TE_CODE_MEMORY" in said, "with the reason it differs"
 
 
 @needs_bash
@@ -284,6 +324,41 @@ def test_fresh_vibe_dry_run_previews_and_changes_nothing(box):
 
 
 @needs_bash
+def test_the_dry_run_previews_the_reset_on_a_checkout_with_no_venv_yet(tmp_path):
+    """The first run on a clean machine: `--dry-run` creates no environment, so the preview may
+    not need the interpreter that environment would hold. It still has to name the paths and the
+    settings, which is the whole point of asking for one."""
+    box = InstallSandbox(tmp_path, venv=False)
+    seed = seed_learning_state(box.te_home)
+
+    done = box.run("--fresh-vibe", "--dry-run")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert not (box.root / ".venv").exists(), "a dry run creates no environment"
+    for path in seed["gone"].values():
+        assert previewed(path, done.stdout, box.te_home), path
+    assert "config set --for-host microskills=on code_memory=on shadow=off enabled=on" in done.stdout
+    assert not box.plugins.exists()
+    assert not (box.te_home / "hosts" / "vibe" / "config.json").exists(), \
+        "and it writes no setting"
+
+
+@needs_bash
+def test_fresh_vibe_on_a_machine_that_has_never_learned_anything_installs(box):
+    """No state root is not a scope to reset, and it is not a failure either: the preset says
+    what it found and installs. The reset itself refuses that same state (see
+    `test_reset_learning`), because a mistyped `TOKENECONOMIZER_HOME` looks exactly like it."""
+    assert not box.te_home.exists()
+
+    done = box.run("--fresh-vibe")
+
+    assert done.returncode == 0, done.stderr
+    assert "nothing to reset" in done.stdout
+    assert box.package.is_dir(), "and the package is installed"
+    assert saved_settings(box)["code_memory"] is True
+
+
+@needs_bash
 def test_fresh_vibe_refuses_a_selection_that_names_another_agent(box):
     done = box.run("--fresh-vibe", "--hosts", "claude")
 
@@ -294,7 +369,12 @@ def test_fresh_vibe_refuses_a_selection_that_names_another_agent(box):
 
 @needs_bash
 def test_a_refused_blank_slate_installs_nothing(box):
-    """A fold is running: the preset stops before it changes anything, the plugin included."""
+    """A fold is running: the preset stops before it changes anything, the plugin included.
+
+    "Nothing" means the learning state and the Vibe package: the environment and the `te`
+    command line run before the reset, so a refusal leaves those refreshed, and the message says
+    so instead of claiming the machine is untouched.
+    """
     seed = seed_learning_state(box.te_home)
     from tokeneconomizer.plugin.store import Store
 
@@ -303,6 +383,8 @@ def test_a_refused_blank_slate_installs_nothing(box):
 
     assert done.returncode != 0
     assert "fold" in done.stdout
+    assert "nothing was installed" not in done.stderr, "that claim was never true"
+    assert "environment" in done.stderr and "command line" in done.stderr, done.stderr
     assert [name for name, path in seed["gone"].items() if os.path.exists(path)] == \
         list(seed["gone"]), "a refusal deletes nothing"
     assert not box.plugins.exists(), "and the package is not switched in either"

@@ -64,6 +64,32 @@ def _replace(src, dst):
     return _retrying(lambda: os.replace(src, dst))
 
 
+def lock_held(path):
+    """Is another process holding this lock file?
+
+    Asked of an existing file only: a lock file is created by whoever takes it and is never
+    removed, so its existence proves nothing -- only trying does. A file this process cannot
+    open counts as held: another agent's unreadable file is not a free one.
+    """
+    if not os.path.exists(path):
+        return False
+    try:
+        fh = open(path, "a+", encoding="utf-8")
+    except OSError:
+        return True
+    with fh:
+        try:
+            _try_lock(fh)
+        except OSError:
+            return True
+        finally:
+            try:
+                _unlock(fh)
+            except OSError:
+                pass
+    return False
+
+
 class Store:
     """One directory of JSON documents and append-only JSONL logs."""
 

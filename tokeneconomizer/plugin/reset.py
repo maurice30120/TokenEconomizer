@@ -5,6 +5,12 @@ Spec #121 kept Vibe's learned state per logical repository and per agent under
 Vibe session starts from nothing. This module is that command's whole scope: what counts as
 learned state, what is only a record, and when to refuse.
 
+The command is agent-generic, and so is the `hosts/<agent>/config.json` layer beside it:
+`te --host claude reset-learning` erases Claude Code's learning with these same lists, and the
+host file is a precedence layer for every host -- inert while absent, which is why nothing moves
+for an agent that has never had one. #237 permitted a Vibe-only *activation*, and that is the
+only Vibe-specific part: it names `vibe`. Nothing here assumes whose learning it is.
+
 Two lists decide everything, and both are pinned by a test and repeated in the run book
 (`plugin/vibe/README.md`):
 
@@ -15,12 +21,18 @@ again and its facts would come back.
 
 `KEEPS` -- everything else that shares those directories. What a person configured (the settings
 files), the identity of the repository, the append-only records of what happened, and the other
-mechanisms' state. `history.json` is the important one: it is the state machine that stops the
-history import from running twice, so deleting it would be the one way to make the plugin re-read
-the agent's old logs.
+mechanisms' state. Two of them decide whether an agent's earlier sessions can be read again: the
+history import runs only into a store with nothing folded, and "nothing folded" means no entry in
+`folded.json` AND no `kind:"session"` record in `ledger.jsonl`. Both are kept, so the ledger is
+what actually holds that gate closed after a reset; deleting `history.json` alone does not re-arm
+the import. A store with neither -- written by an earlier version, or with its ledger pruned --
+is answered by the `skipped` marker `_mark_history_skipped` writes in `history.json`.
 
 Nothing here is a version manager, an archive or a rollback: the files are deleted, once, under
-the plugin's own locks, and the command refuses rather than half-doing it.
+the plugin's own locks. Every refusal is decided before the first file goes, so a refusal deletes
+nothing; a run that fails *while* deleting is not rolled back and can leave a repository half
+empty, which it says out loud. The command is idempotent, so running it again finishes what an
+interrupted one started.
 """
 import contextlib
 import json
@@ -30,9 +42,8 @@ import time
 from dataclasses import dataclass, field
 
 from . import fold, history, repos
-from . import store as store_module
-from .paths import home_dir, state_root
-from .store import Store
+from .paths import HOME_ENV, home_dir, state_root
+from .store import Store, lock_held
 
 @dataclass(frozen=True)
 class Item:
@@ -66,9 +77,12 @@ KEEPS = (
     Item("untool_applied.json", "what tool pruning wrote into a checkout's settings, which "
                                 "`te toolprune restore` needs to take back"),
     Item("envelope.json", "the loop guard's learned turn envelope: never injected as a memory"),
-    Item("history.json", "the history-import state machine; deleting it would re-arm the import "
-                         "and re-read old sessions"),
-    Item("ledger.jsonl", "the append-only record of what each session cost; never injected"),
+    Item("history.json", "the history import's own record; with the ledger's session records it "
+                         "keeps an earlier history from being read again. Written here when a "
+                         "store has none (see `_mark_history_skipped`)"),
+    Item("ledger.jsonl", "the append-only record of what each session cost, and the other half of "
+                         "the import gate: its `kind:\"session\"` records are what make a store "
+                         "look already imported. Never injected"),
     Item("events.jsonl", "the audit trail of injections and notices"),
     Item("notices.json", "which notice was already shown"),
     Item("sidecalls.json", "the proposer's per-repository bookkeeping"),
@@ -113,10 +127,6 @@ class Plan:
     def items(self):
         return sum(len(repo.targets) for repo in self.repositories)
 
-    @property
-    def nothing_to_do(self):
-        return not self.repositories and not self.refusals
-
 
 def _plural(count, one, many):
     return f"{count} {one if count == 1 else many}"
@@ -146,7 +156,12 @@ def plan(root=None, host="vibe", env=None):
     found = Plan(root=root, host=host)
     real_root = os.path.realpath(root)
     if not os.path.exists(root):
-        return found                                  # nothing has ever been learned here
+        # Not an empty store: no store at all. #237 asks for an error here rather than a
+        # deletion on the strength of a path that establishes nothing -- a mistyped
+        # `TOKENECONOMIZER_HOME` is the usual way to arrive.
+        found.refusals.append(f"there is no state directory at {root}, so the scope this command "
+                              f"would delete in cannot be established (is {HOME_ENV} right?)")
+        return found
     if not os.path.isdir(root):
         found.refusals.append(f"the state root {root} is not a directory")
         return found
@@ -156,6 +171,9 @@ def plan(root=None, host="vibe", env=None):
         return found
     every = os.path.join(root, "repos")
     if not os.path.exists(every):
+        found.refusals.append(f"{every} does not exist, so no repository has ever been recorded "
+                              f"under {root} and the scope cannot be established (a store with "
+                              f"nothing learned yet has an empty `repos/`, not none)")
         return found
     if not os.path.isdir(every):
         found.refusals.append(f"{every} is not a directory, so the scope cannot be established")
@@ -163,7 +181,14 @@ def plan(root=None, host="vibe", env=None):
     if _escapes(root, every):
         found.refusals.append(f"{every} leads outside {root}; refusing to follow it")
         return found
-    for key in sorted(os.listdir(every)):
+    try:
+        keys = sorted(os.listdir(every))
+    except OSError as e:
+        # Unreadable is not empty: nothing here can be shown to be this agent's.
+        found.refusals.append(f"{every} cannot be read ({e.strerror or e}), so the scope cannot "
+                              f"be established")
+        return found
+    for key in keys:
         repo_dir = os.path.join(every, key)
         if not os.path.isdir(repo_dir):
             continue
@@ -196,28 +221,6 @@ def _label(repo_dir, key):
     return doc.get("label") or key
 
 
-def _probe(path):
-    """Is someone holding this lock? Asked of an existing file only: a lock file is created by
-    whoever takes it, and never removed, so its existence proves nothing -- only trying does."""
-    if not os.path.exists(path):
-        return False
-    try:
-        fh = open(path, "a+", encoding="utf-8")
-    except OSError:
-        return True
-    with fh:
-        try:
-            store_module._try_lock(fh)
-        except OSError:
-            return True
-        finally:
-            try:
-                store_module._unlock(fh)
-            except OSError:
-                pass
-    return False
-
-
 def _session_locks(root, host):
     """The per-session hook locks of this agent: `<root>/locks/<agent>/.<session>.lock`."""
     base = os.path.join(root, "locks", host)
@@ -241,25 +244,50 @@ def _import_running(repo, now=None):
             f"(pid {doc.get('pid', '?')}); run it again later, or wait for it")
 
 
+def _busy(repo, name):
+    """Why this repository's `.<name>.lock` being taken means a writer is at work, as a sentence."""
+    return (f"{repo.label}: .{name}.lock is held (a fold, the proposer or a live hook is writing)")
+
+
 def writers(found):
     """Everything that may be writing this state right now, as sentences; none, when none is."""
     busy = []
     for repo in found.repositories:
         for name in LOCKS:
-            if _probe(os.path.join(repo.store, f".{name}.lock")):
-                busy.append(f"{repo.label}: .{name}.lock is held (a fold, the proposer or a live "
-                            f"hook is writing)")
+            if lock_held(os.path.join(repo.store, f".{name}.lock")):
+                busy.append(_busy(repo, name))
         running = _import_running(repo)
         if running:
             busy.append(running)
     for path in _session_locks(found.root, found.host):
-        if _probe(path):
+        if lock_held(path):
             busy.append(f"a live session holds {path}")
     return busy
 
 
 def _say(out, text=""):
     out(text)
+
+
+def _mark_history_skipped(repo):
+    """Write the history import's own `skipped` marker into a store that has none.
+
+    `history.json` is kept, because it is the record of what an import did, and it is the first
+    thing a session start reads. The gate that actually stops the import re-reading an agent's
+    old logs is `folded.json` OR a `kind:"session"` record in `ledger.jsonl`; the ledger is kept
+    too. A store written by an earlier version -- or one whose ledger was pruned -- can hold
+    folded sessions with neither of those left, and once `folded.json` is gone it looks never
+    imported, so `history_import=on` would read the old logs again at the next session start.
+    Writing the marker the import writes for itself is the cheap closure: no new state, no new
+    machinery. Returns whether it wrote one.
+    """
+    store = Store(repo.store)
+    if os.path.exists(store.path(history.STATE)):
+        return False
+    store.write(history.STATE, {"state": "skipped", "at": time.time(), "reason":
+                                "this agent's learning was reset here, so there is nothing "
+                                "folded to read the repository's earlier sessions before"})
+    return True
 
 
 def _describe(found, out):
@@ -275,6 +303,9 @@ def _describe(found, out):
             _say(out, "    (clones and worktrees of one repository share one stock: removed once)")
         for path in repo.targets:
             _say(out, f"    delete     {path}")
+        if not os.path.exists(Store(repo.store).path(history.STATE)):
+            _say(out, "    write      history.json, `skipped`: the import record a torn store "
+                      "lacks, so old logs are not read again")
     _say(out, "  keeping, deliberately:")
     for item in KEEPS:
         _say(out, f"    {item.what:<28} {item.why}")
@@ -286,6 +317,70 @@ def _refuse(found, reasons, out):
         _say(out, f"  {reason}")
     _say(out, "  nothing was deleted.")
     return 1
+
+
+def _remove(path):
+    """Delete one target: a directory tree, or the file or link itself."""
+    if os.path.isdir(path) and not os.path.islink(path):
+        shutil.rmtree(path)
+    else:
+        os.remove(path)
+
+
+def _interrupted(error, out):
+    """Say what a stopped run left behind, and that running it again finishes it.
+
+    There is no rollback and there is not meant to be (#237: no new machinery): the files are
+    deleted, once. What the command owes a person whose run stopped -- a full disk, a permission
+    that changed under it, a store another process made unwritable -- is a sentence rather than a
+    traceback, and the truth that it is idempotent: a rerun deletes what is left and finds
+    nothing left of what this one removed.
+    """
+    where = getattr(error, "filename", None) or "the state directory"
+    _say(out, "te reset-learning: interrupted")
+    _say(out, f"  {where}: {error.strerror or error}")
+    _say(out, "  nothing is rolled back: what was already deleted stays deleted, and the "
+              "repositories it had not reached are untouched. The command is idempotent, so "
+              "running it again finishes what is left.")
+    return 1
+
+
+def _clear(found, out):
+    """Take every writer's lock, describe what goes, delete it. An `OSError` reaches `run`."""
+    # The locks are taken before the first file goes, so a fold or a live hook that starts
+    # meanwhile waits instead of writing into a directory that is being emptied.
+    with contextlib.ExitStack() as held:
+        busy = []
+        for repo in found.repositories:
+            for name in LOCKS:
+                if not held.enter_context(Store(repo.store).locked(name, timeout=0)):
+                    busy.append(_busy(repo, name))
+            running = _import_running(repo)
+            if running:
+                busy.append(running)
+        for path in _session_locks(found.root, found.host):
+            if lock_held(path):
+                busy.append(f"a live session holds {path}")
+        _describe(found, out)
+        if busy:
+            return _refuse(found, busy, out)
+        for repo in found.repositories:
+            for path in repo.targets:
+                _remove(path)
+            _mark_history_skipped(repo)
+        _say(out, f"  {_plural(found.items, 'item', 'items')} in "
+                  f"{_plural(len(found.repositories), 'repository', 'repositories')} deleted; the "
+                  f"other agents and every checkout are untouched")
+    left = plan(root=found.root, host=found.host)
+    if left.items or left.refusals:
+        _say(out, "te reset-learning: something rewrote this state while it was being removed:")
+        for repo in left.repositories:
+            for path in repo.targets:
+                _say(out, f"  {path}")
+        for reason in left.refusals:
+            _say(out, f"  {reason}")
+        return 1
+    return 0
 
 
 def run(found, out=print, dry_run=False):
@@ -306,44 +401,10 @@ def run(found, out=print, dry_run=False):
                   f"{found.host} agent only")
         _say(out, "  dry run: nothing was changed")
         return 0
-    # Hold every writer out for the whole deletion: the locks are taken before the first file
-    # goes, so a fold or a live hook that starts meanwhile waits instead of writing into a
-    # directory that is being emptied.
-    with contextlib.ExitStack() as held:
-        busy = []
-        for repo in found.repositories:
-            for name in LOCKS:
-                if not held.enter_context(Store(repo.store).locked(name, timeout=0)):
-                    busy.append(f"{repo.label}: .{name}.lock is held (a fold, the proposer or a "
-                                f"live hook is writing)")
-            running = _import_running(repo)
-            if running:
-                busy.append(running)
-        for path in _session_locks(found.root, found.host):
-            if _probe(path):
-                busy.append(f"a live session holds {path}")
-        _describe(found, out)
-        if busy:
-            return _refuse(found, busy, out)
-        for repo in found.repositories:
-            for path in repo.targets:
-                if os.path.isdir(path) and not os.path.islink(path):
-                    shutil.rmtree(path)
-                else:
-                    os.remove(path)
-        _say(out, f"  {_plural(found.items, 'item', 'items')} in "
-                  f"{_plural(len(found.repositories), 'repository', 'repositories')} deleted; the "
-                  f"other agents and every checkout are untouched")
-    left = plan(root=found.root, host=found.host)
-    if left.items or left.refusals:
-        _say(out, "te reset-learning: something rewrote this state while it was being removed:")
-        for repo in left.repositories:
-            for path in repo.targets:
-                _say(out, f"  {path}")
-        for reason in left.refusals:
-            _say(out, f"  {reason}")
-        return 1
-    return 0
+    try:
+        return _clear(found, out)
+    except OSError as e:
+        return _interrupted(e, out)
 
 
 def main(host, dry_run=False, root=None, env=None, out=print):

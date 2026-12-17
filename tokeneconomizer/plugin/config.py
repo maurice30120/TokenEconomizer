@@ -406,7 +406,10 @@ _ENV = {"TE_MODE": "mode", "TE_SHADOW": "shadow",
 _ENV_THRESHOLDS = ("TE_SPIRAL_THRESHOLDS", "TE_LOOPGUARD_THRESHOLDS")
 
 
-def _read(path):
+def read_file(path):
+    """The settings document at `path`: its own contents, `{}` when it is missing or is not an
+    object. The one reader `load_config`, `write_config`, `unset_config` and `te config show
+    --for-host` share, so a layer is never read two ways."""
     try:
         with open(path, encoding="utf-8") as fh:
             obj = json.load(fh)
@@ -436,7 +439,7 @@ def load_config(root, repo_dir=None, env=None, host=None):
               ("host", host_config_path(root, host) if host else None)]
     for label, path in layers:
         if path:
-            for k, v in _old_names_first(_read(path).items()):
+            for k, v in _old_names_first(read_file(path).items()):
                 cfg.set(k, v, source=f"{label} {path}")
     for var, key in _ENV.items():
         if env.get(var) not in (None, ""):
@@ -474,7 +477,7 @@ def write_config(path, updates):
     bad = [k for k, v in updates.items() if not probe.set(k, v, source="te config")]
     if bad:
         raise ValueError("; ".join(probe.warnings))
-    current = _read(path)
+    current = read_file(path)
     # an old file's thresholds move to the new name, so nothing pinned is lost
     if "spiral_thresholds" in current:
         old = current.pop("spiral_thresholds")
@@ -505,7 +508,7 @@ def unset_config(path, keys):
            LOOPGUARD_KEYS]
     if bad:
         raise ValueError(f"unknown key(s): {', '.join(bad)}")
-    current = _read(path)
+    current = read_file(path)
     for k in keys:
         name = _threshold_name(k)
         if name is not None:

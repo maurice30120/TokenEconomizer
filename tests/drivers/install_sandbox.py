@@ -15,7 +15,12 @@ or destructive happens:
 
 What is under test is the installer's own behaviour: where it stages, what it validates, what it
 switches, what it restores, what it refuses and what it prints. `STUB_BUILD` selects the bundle
-the fake build writes (`ok`, `fail`, `no-hooks`, `no-hook-script`, `no-lib`).
+the fake build writes (`ok`, `fail`, `wrong-hooks`, `no-hooks`, `no-hook-script`, `no-lib`).
+
+`InstallSandbox(tmp_path, venv=False)` models the other machine: a checkout with no `.venv` yet,
+where `--dry-run` must still preview the reset instead of needing an interpreter it has not
+created. The checkout then holds a link to this repository's package, because that is the code
+under test.
 """
 import json
 import os
@@ -53,7 +58,10 @@ with open(os.path.join(plugin, "plugin.json"), "w", encoding="utf-8") as fh:
                "extensions": {"ai.mistral.vibe": {"schemaVersion": 1}}}, fh, indent=2)
 if mode != "no-hooks":
     with open(os.path.join(plugin, "ai.mistral.vibe", "hooks.toml"), "w", encoding="utf-8") as fh:
-        for name in ("session_start", "pre_agent", "post_tool", "post_agent", "session_end"):
+        names = ["session_start", "pre_agent", "post_tool", "post_agent", "session_end"]
+        if mode == "wrong-hooks":
+            names = names[:1]
+        for name in names:
             fh.write('[[hooks]]\\ntype = "%s"\\ncommand = \\'sh "${PLUGIN_ROOT}/scripts/te-hook" '
                      "--host vibe'\\n\\n" % name)
 if mode != "no-hook-script":
@@ -78,7 +86,7 @@ def _quote(text):
 class InstallSandbox:
     """One throwaway checkout, and the environment `scripts/install-dev.sh` runs in."""
 
-    def __init__(self, tmp_path, *, build="ok"):
+    def __init__(self, tmp_path, *, build="ok", venv=True):
         self.tmp_path = tmp_path
         self.root = tmp_path / "checkout"
         (self.root / "scripts").mkdir(parents=True)
@@ -95,21 +103,31 @@ class InstallSandbox:
         self.real_python = sys.executable
 
         venv_bin = self.root / ".venv" / "bin"
-        venv_bin.mkdir(parents=True)
-        stub = venv_bin / "python"
-        stub.write_text(
-            "#!/bin/sh\n"
-            f"real={_quote(self.real_python)}\n"
-            f"core={_quote(REPO)}\n"
-            'case "$*" in\n'
-            '  *"pip install"*) exit 0 ;;\n'          # installing the package is not this test
-            'esac\n'
-            'case "$1" in\n'
-            '  -c) exit 0 ;;\n'                       # the dependency probe
-            '  -m) PYTHONPATH="$core${PYTHONPATH:+:$PYTHONPATH}" exec "$real" "$@" ;;\n'
-            'esac\n'
-            'exec "$real" "$@"\n', encoding="utf-8")
-        stub.chmod(0o755)
+        if venv:
+            venv_bin.mkdir(parents=True)
+            stub = venv_bin / "python"
+            stub.write_text(
+                "#!/bin/sh\n"
+                f"real={_quote(self.real_python)}\n"
+                f"core={_quote(REPO)}\n"
+                # The environment is this checkout's, as an editable install makes it: every
+                # invocation reaches the code under test, not whichever copy is installed.
+                'PYTHONPATH="$core${PYTHONPATH:+:$PYTHONPATH}"\n'
+                'export PYTHONPATH\n'
+                'case "$*" in\n'
+                '  *"pip install"*) exit 0 ;;\n'          # installing the package is not this test
+                'esac\n'
+                'case "$1" in\n'
+                '  -c) exit 0 ;;\n'                       # the dependency probe
+                'esac\n'
+                'exec "$real" "$@"\n', encoding="utf-8")
+            stub.chmod(0o755)
+        else:
+            # A clean machine: no environment yet, so nothing may depend on one. The checkout
+            # still has to reach the code under test, which is what an editable install does
+            # for a real one.
+            (self.root / "tokeneconomizer").symlink_to(os.path.join(REPO, "tokeneconomizer"),
+                                                       target_is_directory=True)
 
         self.home = tmp_path / "home"
         self.home.mkdir(exist_ok=True)

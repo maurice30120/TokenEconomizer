@@ -106,10 +106,13 @@ repository TokenEconomizer knows for that agent, including every clone and linke
 - `untool.json`, `untool_applied.json` — tool pruning is another mechanism, and the applied list is
   what `te toolprune restore` needs to take back what it wrote into a checkout.
 - `envelope.json` — the loop guard's learned turn envelope, never injected as a memory.
-- `history.json` — the history-import state machine. Deleting it is the one way to make the plugin
-  re-read the agent's old logs, so it stays.
-- `ledger.jsonl`, `events.jsonl`, `notices.json`, `sidecalls.json` — append-only records and
-  bookkeeping; nothing in them is injected.
+- `history.json` — the history import's own record: what it read, and the `skipped` marker that
+  keeps it from starting again.
+- `ledger.jsonl` — the append-only record of what each session cost, and the other half of the
+  import gate: an import runs only into a store with **no** `folded.json` entry **and** no
+  `kind:"session"` record in the ledger, so keeping the ledger is what actually stops an agent's
+  earlier sessions being read again once `folded.json` is gone. `events.jsonl`, `notices.json`,
+  `sidecalls.json` — append-only records and bookkeeping; nothing in them is injected.
 - `history.log` — with `fold.log`, `judge.log` and `repomap.log`: detached-job output.
 - `mechanisms/interface_state/` (Codex's capability-package evidence) and
   `mechanisms/knowledge_state/` (the retired pre-#189 layout, which nothing reads).
@@ -118,12 +121,30 @@ repository TokenEconomizer knows for that agent, including every clone and linke
 - `~/.vibe` — Vibe's own home: the raw session history, the logs and the plugin itself. No git
   checkout is touched, and no other agent's state is touched.
 
+One file is *written* rather than removed: a store that has folded sessions but neither a
+`history.json` nor a `kind:"session"` record in its ledger (written by an earlier version, or
+with its ledger pruned) would look never imported once `folded.json` is gone, and a session start
+with `history_import=on` would read that agent's old logs again. The reset writes the import's own
+`skipped` marker into `history.json` for such a store — the record the import would write for
+itself — so nothing old is re-read. `--dry-run` names that file too.
+
 ### When it refuses
 
-It changes nothing and exits non-zero when the scope cannot be established (the state root is not
-a directory, is your home directory itself, or a state path leads outside it), when a fold, the
-proposer or a live session is holding its lock, and when a history import still has a live
-heartbeat. A dry run never writes a lock file either, so a preview is safe at any time.
+It changes nothing and exits non-zero when the scope cannot be established — there is no state
+directory at the effective root, or no `repos/` in it (an empty `repos/` is a store with nothing
+learned yet, and a successful no-op), or the root is not a directory, is your home directory
+itself, or a state path leads outside it — when a fold, the proposer or a live session is holding
+its lock, and when a history import still has a live heartbeat. A mistyped `TOKENECONOMIZER_HOME`
+therefore fails here instead of reporting an empty scope. A dry run never writes a lock file
+either, so a preview is safe at any time.
+
+### If a run stops half-way
+
+Every refusal above is a check made before the first file is deleted, so a refusal deletes
+nothing. A run that fails *while* deleting — a full disk, a directory made unwritable under it —
+is not rolled back: it names the path it stopped at, and what was already deleted stays deleted,
+so a repository can be left half blank. Running the same command again finishes the rest; it is
+idempotent, and a rerun finds nothing left of what the first run removed.
 
 ### What is on for Vibe afterwards
 
@@ -134,11 +155,38 @@ same repositories and none of it applies to them; the shared per-repository `con
 touched. Inspect or undo it with `te --host vibe config show --for-host` and
 `te config unset --for-host KEY`.
 
+The run then reports what the plugin **resolves** for Vibe — the same four values, read back
+through the settings path its hooks use — rather than repeating what it asked for, and fails when
+the two differ. That is how a `TE_*` variable in Vibe's environment (or a layer written later)
+shows up instead of being claimed away: `TE_CODE_MEMORY=off` makes the run end with
+`code_memory=false` and the variable's name, not with a line saying the memory is on.
+
+**A repository cannot opt out of a host-level "on".** The host file outranks the shared
+per-repository `config.json` — that is what makes an agent-only switch possible at all — and only
+environment variables outrank it in turn. So once `--fresh-vibe` has written
+`microskills=envfacts+distiller` and `code_memory=true` for Vibe, a repository whose own
+`config.json` says `microskills=off` is **still on for Vibe**: the shared file is not touched, and
+it is outranked rather than obeyed. To keep one sensitive repository out of it, turn the switch
+off for Vibe (`te --host vibe config unset --for-host microskills`, and the same for
+`code_memory`), or override Vibe's own environment for the session you are in
+(`TE_MICROSKILLS=off`, `TE_CODE_MEMORY=off`). There is no per-repository escape while the
+host-level switch is on everywhere.
+
 `vibe_sidecall` is **not** part of the activation. A side call runs `vibe -p`, which may consume
 quota or be billed depending on the account, so it stays off until a person has checked the
 subscription and the plan's overage settings:
 
     te --host vibe config set --for-host vibe_sidecall=on
+
+### What is generic here, and what is Vibe's
+
+Both mechanisms are agent-generic, and only the *activation* is Vibe-scoped. `te --host <agent>
+reset-learning` erases that agent's learning with the same lists whether the agent is Vibe,
+Claude Code or Codex; and `<state root>/hosts/<agent>/config.json` is a precedence layer for
+**every** host — it is inert while the file is absent, so nothing changes for the agents this
+preset never writes. #237 permitted a Vibe-only override, so that is what `--fresh-vibe` writes:
+it names `vibe`, and no other agent's resolution moves. A future reader should not take the
+`vibe` in these commands for a Vibe-only command.
 
 ### What is left for the person at the keyboard
 

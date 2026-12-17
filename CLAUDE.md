@@ -31,6 +31,11 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
 - `experiments/` — benchmark-only: `te_bench/` (adapters, arms, facade, benchmark-only
   controllers), `te_harness/` (Docker runners), `scripts/`, `workloads/`, its own `tests/`;
   its `README.md` is the run book
+- `integrations/` — optional, personal integrations that are **not** part of the package and are
+  not a host: `rex/` is a read-only view of Code Memory for the Rex terminal multiplexer (#238),
+  with its own `te-rex` command line and its own tests (`PYTHONPATH=. python -m pytest
+  integrations/rex/tests`). Deleting the directory is what removes the feature, so nothing here
+  may be required by the package — see the third boundary in *Conventions*
 - `package.json` — the repository as a Pi package (`pi install git:github.com/…`); it names
   the same extension as `plugin/package.json`, which a test pins
 - `scripts/build_plugin.py` — a self-contained plugin bundle for marketplace installs
@@ -40,6 +45,13 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
 - The mechanisms (`microskills`, `toolprune`, `loopguard`, `code_memory`, `trace`) never import
   `tokeneconomizer.plugin`, and nothing under `tokeneconomizer/` imports `experiments/`; both
   are pinned by `tests/test_plugin_package.py`.
+- A third boundary is a convention rather than a pinned test, because the directory it covers
+  can be deleted: nothing under `tokeneconomizer/` imports, references or knows about
+  `integrations/`, and a module there reads package state only through the package's public
+  paths (`tokeneconomizer.plugin.paths`, `tokeneconomizer.code_memory.paths`) instead of
+  restating the layout. The one call the other way is `scripts/install-dev.sh`'s guarded
+  `install_rex`, which returns at once when the directory is gone. Write that exception down
+  rather than adding a second one.
 - Python >= 3.10; standard library only except the Tree-sitter dependencies used for Code Memory symbol proofs; proof falls back to file-level when the parser is unavailable. A hook must start fast and fail open: any exception in
   a hook becomes `{}` and a line in `~/.tokeneconomizer/errors.log`.
 - On-disk state names (`injection.json`, `untool.json`, `envelope.json`, event kinds) are a
