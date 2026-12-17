@@ -182,7 +182,9 @@ class Host:
     # the card already reaches the model after the tool's result, and a second line per card
     # would be noise in an agent whose hook messages the person does not watch. Vibe shows a
     # hook's `system_message` to the client (`_host_hooks.py`: `show(failures, system_messages)`),
-    # so its cards are announced (verified in the local harness, 2026-12-04).
+    # so its cards are announced (verified in the local harness, 2026-12-04), and the
+    # announcement carries the delivered card itself, whole, under the line that names the files
+    # and the tool (#236): what the person reads is the text the model was given.
     code_memory_notice = False
 
     # Whether a resumed conversation still carries the context its first SessionStart added, so
@@ -476,6 +478,12 @@ class Vibe(Host):
     prompt_context = True
     tool_context = True
 
+    # The client shows a hook's `system_message` as that hook's own line in the conversation
+    # (`app_server/_host_hooks.py` keeps the `(hook name, message)` pair, and the adapter
+    # publishes it as a notice, `[{name}] {message}`, unaltered), so a delivered card is announced
+    # there with the card itself under the line naming the files and the tool (#236). A length the
+    # client's own rendering cuts is the client's limit, never a truncation by this plugin, and a
+    # delivery is never announced twice: no card, no notice.
     code_memory_notice = True
 
     # Vibe records the session's end and a quiescent manifest a moment apart, so the fold

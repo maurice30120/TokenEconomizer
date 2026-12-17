@@ -596,9 +596,10 @@ gets it again. Contributors run the same phases through the driver the command w
 `tests/drivers/vibe_local.py`. The ordinary tests (`pytest tests/test_vibe_hooks.py
 tests/test_vibe_history.py`) do not require Vibe.
 
-When a Code Memory entry is delivered after a tool call, Vibe shows the hook's `system_message` — a
-line naming the files the entry is about and the tool whose result named them — so the injection is
-visible in the CLI instead of only in the model's context.
+When a Code Memory entry is delivered after a tool call, Vibe shows the hook's `system_message` — the
+entry itself, whole and in the order it was injected, under a line naming the files it is about and
+the tool whose result named them — so the injection is visible in the CLI, in the model's own words,
+instead of only in its context.
 
 Vibe history import reads the native session store. Usage is marked complete only when recorded
 completion measurements reconcile with the session total; otherwise it is partial or absent.

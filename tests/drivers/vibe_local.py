@@ -553,8 +553,15 @@ def code_memory_cycle(root, port):
     assert CODE_MEMORY_INJECTION not in before, texts_of(requests[offset])[:400]
     assert block_escaped in after, texts_of(requests[offset + 1])[:1500]
     journals = (home / "logs" / "session").rglob("*.jsonl")
+    # #236: the notice the CLI shows carries the delivered block itself, whole and in its own
+    # order, under the line naming the file and the tool -- so the person reads what the model
+    # was given, and not just which file the card is about. A journal is JSON lines and escapes
+    # the block's quotes and newlines; both spellings are accepted so this check pins the text
+    # and the order, not the writer's escaping.
     notice = "TokenEconomizer: injected Relevant Code Memory for source.txt after file_system.bash"
-    assert any(notice in journal.read_text() for journal in journals), notice
+    shown = f"{notice}\n\n{CODE_MEMORY_BLOCK}"
+    assert any(form in text for text in (j.read_text() for j in journals)
+               for form in (shown, json.dumps(shown)[1:-1])), shown
     stage = learned_stage(ctx)
     assert [f.claim for f in stage.facts.values()] == [CODE_MEMORY_CLAIM]
     assert stage.facts[fact.id].spec == fact.spec
