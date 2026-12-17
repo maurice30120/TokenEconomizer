@@ -58,9 +58,11 @@ def append_events(path, *events):
 
 def injection(fid, at=1000.0, signal="Store.read", trigger="tool", session="sess-1", **extra):
     """A `code_memory` event exactly as `LiveController._log` writes it (see the core)."""
-    return dict(extra, kind="code_memory", code_memory_id=fid, signal=signal, trigger=trigger,
-                when="after_call", read_before=False, tool="Read", at=at, session_id=session,
-                shadow=False)
+    event = dict(kind="code_memory", code_memory_id=fid, signal=signal, trigger=trigger,
+                 when="after_call", read_before=False, tool="Read", at=at, session_id=session,
+                 shadow=False)
+    event.update(extra)      # a caller may state any field differently, shadow included
+    return event
 
 
 @pytest.fixture

@@ -151,6 +151,7 @@ class Observer:
         self.from_start = from_start
         self.out = out
         self._offset = 0            # bytes of events.jsonl already reported
+        self._events_identity = None  # (device, inode) of the log that offset belongs to
         self._seen = {}             # event key -> None, in insertion order
         self._known = {}            # fact id -> contract fingerprint
         self._stock_seen = None     # (mtime, size) of the last stock read
@@ -279,10 +280,11 @@ class Observer:
     def _seek_events_end(self):
         """Where the log starts: at its end, unless this run asks for the whole history."""
         try:
-            size = os.path.getsize(self.events_path)
+            info = os.stat(self.events_path)
         except OSError:
-            size = 0
-        self._offset = 0 if self.from_start else size
+            info = None
+        self._events_identity = (info.st_dev, info.st_ino) if info else None
+        self._offset = 0 if (self.from_start or info is None) else info.st_size
 
     def poll(self):
         """Everything that changed since the last call, oldest line first."""
@@ -293,10 +295,10 @@ class Observer:
 
     def _poll_events(self, lines):
         try:
-            size = os.path.getsize(self.events_path)
+            info = os.stat(self.events_path)
         except OSError:
             return
-        if size < self._offset:
+        if self._rotated(info):
             # Rotation or truncation: re-read from the start, and never repeat what this run
             # already reported.
             self._offset = 0
@@ -304,7 +306,8 @@ class Observer:
                                                   "(rotated or truncated); events already reported "
                                                   "in this run are not repeated",
                                      events="rotated"))
-        if size == self._offset:
+        self._events_identity = (info.st_dev, info.st_ino)
+        if info.st_size == self._offset:
             return
         try:
             with open(self.events_path, "rb") as fh:
@@ -330,6 +333,30 @@ class Observer:
         if unreadable:
             self._emit(lines, notice(time.time(), f"{unreadable} line(s) of events.jsonl were not "
                                                    "JSON and were skipped", events="unreadable"))
+
+    def _rotated(self, info):
+        """Whether the log this poll reads is a different one than the offset belongs to.
+
+        Three ways a tail can be lost, and the offset has to follow all of them: the file was
+        replaced (a new inode, as a log rotation does), it shrank below what was already read (a
+        truncation in place), or it was truncated and has already grown past that offset again --
+        which the byte before the offset betrays, since a whole line always ends with a newline.
+        """
+        if self._events_identity and (info.st_dev, info.st_ino) != self._events_identity:
+            return True
+        if info.st_size < self._offset:
+            return True
+        if self._offset > 0 and self._byte_before_offset() not in (b"\n", b""):
+            return True
+        return False
+
+    def _byte_before_offset(self):
+        try:
+            with open(self.events_path, "rb") as fh:
+                fh.seek(self._offset - 1)
+                return fh.read(1)
+        except OSError:
+            return b""
 
     def _report_event(self, lines, event):
         if not isinstance(event, dict) or event.get("kind") != "code_memory":
