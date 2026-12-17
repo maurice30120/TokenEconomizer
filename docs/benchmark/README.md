@@ -322,6 +322,14 @@ dépense Vibe du 6 décembre 2026 — 0,963268988 USD publiés dans
 de #127 (« la dépense totale de la campagne est réconciliée avec le ledger, sous les 50 USD ») reste
 ouvert.
 
+Une **dépense du 17 décembre 2026** s'ajoute, elle non plus non réconciliée : les deux A/B de #132 —
+prompt de création et seuil du proposeur — ont coûté **≈ 0,15 USD**, soit 24 appels de
+`deepseek-v4-1-flash-1017` par `sidecall.vibe_call`, 504 777 tokens effectifs au tarif de référence
+de 0,3 USD par million d'entrées, sur les digests enregistrés d'ExpressJS `s0` et `s1`, de React `s0`
+et de Table `s0` (rapport et limites en commentaire de #132). Le total de 2,4422 USD ci-dessus date
+du 8 décembre et ne l'inclut pas : la page le nomme, elle ne le fond pas dans un chiffre qu'elle ne
+peut pas vérifier.
+
 Aucun fichier de ledger n'existe dans le dépôt : le total vit en prose dans deux pages et dans un
 champ de `refusals-113/quality.json`, et `build_debrief.py` y réinjecte un antérieur de 2,3322 USD.
 Cette page ne crée pas d'artefact de ledger pour combler l'écart ; elle constate l'écart.
