@@ -151,3 +151,20 @@ claiming it:
 3. the subscription check above, before any side call;
 4. a short smoke test on real sessions: a few finished Vibe sessions, a new session that names a
    covered file, and the injected block read in Vibe's notice.
+
+### What this code does, and what it cannot claim
+
+Five different things, kept apart on purpose (#237):
+
+| | whose |
+| --- | --- |
+| the installer, the reset, the Vibe-only settings layer | this branch, tested offline |
+| the plugin actually installed in `~/.vibe/plugins` | your run of `--fresh-vibe` |
+| the Vibe subscription and its overage settings, before any side call | you |
+| a Code Memory actually admitted on a real repository | your sessions |
+| that memory actually injected, and the same block shown in Vibe's notice | your sessions |
+
+A run of `--fresh-vibe` establishes the first line and nothing above it. Status, an empty
+`te code-memory` and a clean `te doctor` are evidence for the second when you run them; the
+third is a check on your account, not on this repository; the fourth and fifth need real
+sessions and are what the smoke test below is for.
