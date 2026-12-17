@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 
 from . import fold, history, repos
 from . import store as store_module
-from .paths import home_dir, state_root
+from .paths import HOME_ENV, home_dir, state_root
 from .store import Store
 
 @dataclass(frozen=True)
@@ -146,7 +146,12 @@ def plan(root=None, host="vibe", env=None):
     found = Plan(root=root, host=host)
     real_root = os.path.realpath(root)
     if not os.path.exists(root):
-        return found                                  # nothing has ever been learned here
+        # Not an empty store: no store at all. #237 asks for an error here rather than a
+        # deletion on the strength of a path that establishes nothing -- a mistyped
+        # `TOKENECONOMIZER_HOME` is the usual way to arrive.
+        found.refusals.append(f"there is no state directory at {root}, so the scope this command "
+                              f"would delete in cannot be established (is {HOME_ENV} right?)")
+        return found
     if not os.path.isdir(root):
         found.refusals.append(f"the state root {root} is not a directory")
         return found
@@ -156,6 +161,9 @@ def plan(root=None, host="vibe", env=None):
         return found
     every = os.path.join(root, "repos")
     if not os.path.exists(every):
+        found.refusals.append(f"{every} does not exist, so no repository has ever been recorded "
+                              f"under {root} and the scope cannot be established (a store with "
+                              f"nothing learned yet has an empty `repos/`, not none)")
         return found
     if not os.path.isdir(every):
         found.refusals.append(f"{every} is not a directory, so the scope cannot be established")
@@ -163,7 +171,14 @@ def plan(root=None, host="vibe", env=None):
     if _escapes(root, every):
         found.refusals.append(f"{every} leads outside {root}; refusing to follow it")
         return found
-    for key in sorted(os.listdir(every)):
+    try:
+        keys = sorted(os.listdir(every))
+    except OSError as e:
+        # Unreadable is not empty: nothing here can be shown to be this agent's.
+        found.refusals.append(f"{every} cannot be read ({e.strerror or e}), so the scope cannot "
+                              f"be established")
+        return found
+    for key in keys:
         repo_dir = os.path.join(every, key)
         if not os.path.isdir(repo_dir):
             continue

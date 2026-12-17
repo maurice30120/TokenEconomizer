@@ -265,13 +265,48 @@ def test_it_needs_the_agent_named_explicitly(home, capsys):
         assert remaining(seed) == seed["gone"]
 
 
-def test_with_nothing_to_remove_it_says_so_and_succeeds(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("TOKENECONOMIZER_HOME", str(tmp_path / "empty-state"))
+def test_a_scope_that_cannot_be_established_is_an_error(tmp_path, monkeypatch, capsys):
+    """A missing or wrong `TOKENECONOMIZER_HOME` is not an empty store.
+
+    #237: \"une indisponibilité du périmètre ... provoque une erreur plutôt qu'une suppression à
+    l'aveugle\". \"Nothing to do\" here would let the preset carry on against a root that holds
+    nothing, or against another machine's.
+    """
+    missing = tmp_path / "no-such-state"
+    monkeypatch.setenv("TOKENECONOMIZER_HOME", str(missing))
+
+    assert run("reset-learning") != 0
+
+    said = capsys.readouterr().out
+    assert str(missing) in said, "the scope it could not establish is named"
+    assert "nothing to do" not in said.lower()
+    assert not missing.exists(), "it does not create the state root to say so"
+
+
+def test_a_store_with_nothing_learned_is_a_successful_no_op(tmp_path, monkeypatch, capsys):
+    """`repos/` exists and holds no state: the scope is there, there is just nothing in it."""
+    root = tmp_path / "state"
+    (root / "repos").mkdir(parents=True)
+    monkeypatch.setenv("TOKENECONOMIZER_HOME", str(root))
 
     assert run("reset-learning") == 0
 
     assert "nothing" in capsys.readouterr().out.lower()
-    assert not (tmp_path / "empty-state").exists(), "it does not create the state root to do it"
+
+
+def test_a_scope_it_cannot_read_is_an_error(tmp_path, monkeypatch, capsys):
+    """Unreadable is not empty: a directory the command cannot list is a scope it cannot check."""
+    if getattr(os, "geteuid", lambda: 1)() == 0:
+        pytest.skip("this account reads every directory")
+    root = tmp_path / "state"
+    (root / "repos").mkdir(parents=True)
+    monkeypatch.setenv("TOKENECONOMIZER_HOME", str(root))
+    os.chmod(str(root / "repos"), 0o000)
+    try:
+        assert run("reset-learning") != 0
+        assert "repos" in capsys.readouterr().out
+    finally:
+        os.chmod(str(root / "repos"), 0o700)
 
 
 # ---- the run book and the code agree -----------------------------------------------------

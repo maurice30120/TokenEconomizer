@@ -536,10 +536,18 @@ te_here() {
     "$(te_python)" -m tokeneconomizer.plugin.cli "$@"
 }
 
-# The blank slate, and the one thing that runs before anything is installed: a refusal here
-# leaves the machine exactly as it was.
+# The blank slate. A refusal here leaves the machine exactly as it was -- except for the
+# environment and the `te` command line written above, which this script refreshes on every run.
 fresh_vibe_reset() {
+  local root="${TOKENECONOMIZER_HOME:-$HOME/.tokeneconomizer}"
   say "Vibe: blank slate -- every repository TokenEconomizer knows for Vibe"
+  # A machine that has never run the plugin has no state root, and that is not a scope with
+  # something in it: the reset refuses to work in a scope it cannot establish (a wrong
+  # TOKENECONOMIZER_HOME must be an error), so the preset says what it found and installs.
+  if [ ! -d "$root" ]; then
+    say "  nothing to reset: no state directory at $root yet"
+    return 0
+  fi
   if [ "$dry" = 1 ]; then
     te_here --host vibe reset-learning --dry-run
   else

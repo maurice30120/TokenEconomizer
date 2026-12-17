@@ -120,10 +120,13 @@ repository TokenEconomizer knows for that agent, including every clone and linke
 
 ### When it refuses
 
-It changes nothing and exits non-zero when the scope cannot be established (the state root is not
-a directory, is your home directory itself, or a state path leads outside it), when a fold, the
-proposer or a live session is holding its lock, and when a history import still has a live
-heartbeat. A dry run never writes a lock file either, so a preview is safe at any time.
+It changes nothing and exits non-zero when the scope cannot be established — there is no state
+directory at the effective root, or no `repos/` in it (an empty `repos/` is a store with nothing
+learned yet, and a successful no-op), or the root is not a directory, is your home directory
+itself, or a state path leads outside it — when a fold, the proposer or a live session is holding
+its lock, and when a history import still has a live heartbeat. A mistyped `TOKENECONOMIZER_HOME`
+therefore fails here instead of reporting an empty scope. A dry run never writes a lock file
+either, so a preview is safe at any time.
 
 ### What is on for Vibe afterwards
 

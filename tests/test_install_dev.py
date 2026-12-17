@@ -304,6 +304,21 @@ def test_the_dry_run_previews_the_reset_on_a_checkout_with_no_venv_yet(tmp_path)
 
 
 @needs_bash
+def test_fresh_vibe_on_a_machine_that_has_never_learned_anything_installs(box):
+    """No state root is not a scope to reset, and it is not a failure either: the preset says
+    what it found and installs. The reset itself refuses that same state (see
+    `test_reset_learning`), because a mistyped `TOKENECONOMIZER_HOME` looks exactly like it."""
+    assert not box.te_home.exists()
+
+    done = box.run("--fresh-vibe")
+
+    assert done.returncode == 0, done.stderr
+    assert "nothing to reset" in done.stdout
+    assert box.package.is_dir(), "and the package is installed"
+    assert saved_settings(box)["code_memory"] is True
+
+
+@needs_bash
 def test_fresh_vibe_refuses_a_selection_that_names_another_agent(box):
     done = box.run("--fresh-vibe", "--hosts", "claude")
 
