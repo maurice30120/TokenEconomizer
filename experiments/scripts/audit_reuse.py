@@ -112,7 +112,10 @@ def simulate(history, reference, current):
 
 def resolve(digest, ref, symbol):
     proof, _, _, error = digest.evidence({"ref": ref, "symbol": symbol}, None)
-    if error or not proof or proof["kind"] != "symbol":
+    # A contract proof carries no `kind` discriminant (#247): it is the six-field contract of
+    # the declaration it names, so symbol-ness is read from the `symbol` field's shape, never
+    # from a retired discriminant.
+    if error or not proof or not proof.get("symbol"):
         raise ValueError("invalid or ambiguous source")
     return identity(proof)
 

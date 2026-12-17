@@ -303,7 +303,9 @@ def stock_cards(source):
             path = os.path.normpath(path).replace("\\", "/")
             if path not in files:
                 files.append(path)
-            if proof.get("kind") == "symbol" and proof.get("symbol"):
+            # No `kind` discriminant (#247): symbol-ness is read from the six-field contract's
+            # `symbol` field, matching `stage.CodeMemory.nameable`, which this agrees with.
+            if proof.get("symbol"):
                 signals.append((proof["symbol"], path, "symbol"))
             if (path, path, "file") not in signals:
                 signals.append((path, path, "file"))

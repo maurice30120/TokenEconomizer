@@ -327,7 +327,9 @@ def refused_rows(report, final_root):
                 "sources": [entry.get("ref") for entry in spec.get("sources") or ()],
                 "paths": sorted({proof.get("path") for proof in proofs if proof.get("path")}),
                 "proofs": [{"path": proof.get("path"), "symbol": proof.get("symbol"),
-                            "kind": proof.get("kind") or "file",
+                            # No `kind` discriminant (#247): the label is derived from the
+                            # six-field contract's shape, as the #188 replay does.
+                            "kind": "symbol" if proof.get("symbol") else "file",
                             "sha256": proof.get("sha256")} for proof in proofs],
                 "final_tree": final_tree_verdict(proofs, final_root),
             })

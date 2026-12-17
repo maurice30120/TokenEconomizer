@@ -56,11 +56,11 @@ def declared(transcript, root, iid="", host="claude", captures=None, scope=None)
     for _position, read in found:
         record = read.get("record") or {}
         names.update(name for name in (record.get("symbols") or {}) if isinstance(name, str))
-        proof = record.get("proof")
-        if isinstance(proof, dict) and proof.get("kind") == "symbol":
-            symbol = proof.get("symbol")
-            if isinstance(symbol, str) and symbol:
-                names.add(symbol)
+        # `record["proof"]` is the observed-version identity -- the path and hash of the bytes
+        # the read returned -- never a contract proof: it carries no `kind` discriminant and no
+        # `symbol` (#247), so the retired discriminant branch that read it was dead and is
+        # removed. The declaration names come from the record's `symbols` map above; the
+        # observed-version identity itself is untouched.
     return sorted(names)
 
 
