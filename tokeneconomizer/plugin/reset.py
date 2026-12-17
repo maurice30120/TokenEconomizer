@@ -110,6 +110,11 @@ KEEPS = (
 # never unlinked, so their presence says nothing.
 LOCKS = ("fold", "mechanisms", "state")
 
+# What the command returns, and what the `--fresh-vibe` preset reads to tell its three outcomes
+# apart: `DONE` nothing left, `STOPPED` part-way and a rerun finishes it, `REFUSED` nothing was
+# changed and therefore nothing needs finishing.
+DONE, STOPPED, REFUSED = 0, 1, 2
+
 
 @dataclass(frozen=True)
 class Repository:
@@ -336,7 +341,23 @@ def _refuse(found, reasons, out):
     for reason in reasons:
         _say(out, f"  {reason}")
     _say(out, "  nothing was deleted.")
-    return 1
+    return REFUSED
+
+
+def _unusable(error, out):
+    """A store this run could not even lock or read: a refusal, decided before anything changed.
+
+    Nothing was deleted, so there is nothing to finish and a rerun is a first run rather than a
+    repair -- which is why this is not `_interrupted`. A store directory another process or a
+    permission has made unwritable is how a person gets here.
+    """
+    where = getattr(error, "filename", None) or "the state directory"
+    _say(out, "te reset-learning: refusing to change anything")
+    _say(out, f"  {where}: {error.strerror or error}")
+    _say(out, "  nothing was deleted: a store this command cannot lock or read is one it will "
+              "not work in. Nothing is left half-done, so there is nothing to finish -- fix what "
+              "is named above and run it again.")
+    return REFUSED
 
 
 def _remove(path):
@@ -348,13 +369,12 @@ def _remove(path):
 
 
 def _interrupted(error, out):
-    """Say what a stopped run left behind, and that running it again finishes it.
+    """Say what a stopped deletion left behind, and that running it again finishes it.
 
     There is no rollback and there is not meant to be (#237: no new machinery): the files are
     deleted, once. What the command owes a person whose run stopped -- a full disk, a permission
-    that changed under it, a store another process made unwritable -- is a sentence rather than a
-    traceback, and the truth that it is idempotent: a rerun deletes what is left and finds
-    nothing left of what this one removed.
+    that changed under it -- is a sentence rather than a traceback, and the truth that it is
+    idempotent: a rerun deletes what is left and finds nothing left of what this one removed.
     """
     where = getattr(error, "filename", None) or "the state directory"
     _say(out, "te reset-learning: interrupted")
@@ -362,34 +382,52 @@ def _interrupted(error, out):
     _say(out, "  nothing is rolled back: what was already deleted stays deleted, and the "
               "repositories it had not reached are untouched. The command is idempotent, so "
               "running it again finishes what is left.")
-    return 1
+    return STOPPED
+
+
+def _hold_writers(found, held):
+    """Take every writer's lock for the whole deletion, and say who is at work. An `OSError`
+    means a store could not be locked or read at all: nothing has been deleted."""
+    busy = []
+    for repo in found.repositories:
+        for name in LOCKS:
+            if not held.enter_context(Store(repo.store).locked(name, timeout=0)):
+                busy.append(_busy(repo, name))
+        running = _import_running(repo)
+        if running:
+            busy.append(running)
+    for path in _session_locks(found.root, found.host):
+        if lock_held(path):
+            busy.append(f"a live session holds {path}")
+    return busy
 
 
 def _clear(found, out):
-    """Take every writer's lock, describe what goes, delete it. An `OSError` reaches `run`."""
+    """Take every writer's lock, describe what goes, then delete it.
+
+    Two phases, and they fail differently: a store that cannot be locked or read is a pre-flight
+    refusal, so nothing was deleted and nothing needs finishing, while a failure inside the
+    deletions is an interruption that the command's idempotency answers.
+    """
     # The locks are taken before the first file goes, so a fold or a live hook that starts
     # meanwhile waits instead of writing into a directory that is being emptied.
     with contextlib.ExitStack() as held:
-        busy = []
-        for repo in found.repositories:
-            for name in LOCKS:
-                if not held.enter_context(Store(repo.store).locked(name, timeout=0)):
-                    busy.append(_busy(repo, name))
-            running = _import_running(repo)
-            if running:
-                busy.append(running)
-        for path in _session_locks(found.root, found.host):
-            if lock_held(path):
-                busy.append(f"a live session holds {path}")
+        try:
+            busy = _hold_writers(found, held)
+        except OSError as e:
+            return _unusable(e, out)
         _describe(found, out)
         if busy:
             return _refuse(found, busy, out)
         marked = 0
-        for repo in found.repositories:
-            for path in repo.targets:
-                _remove(path)
-            if _mark_history_skipped(repo):
-                marked += 1
+        try:
+            for repo in found.repositories:
+                for path in repo.targets:
+                    _remove(path)
+                if _mark_history_skipped(repo):
+                    marked += 1
+        except OSError as e:
+            return _interrupted(e, out)
         if found.items:
             _say(out, f"  {_plural(found.items, 'item', 'items')} in "
                       f"{_plural(len(found.repositories), 'repository', 'repositories')} deleted; "
@@ -411,8 +449,8 @@ def _clear(found, out):
                 _say(out, f"  {repo.label}: its `skipped` import record is missing again")
         for reason in left.refusals:
             _say(out, f"  {reason}")
-        return 1
-    return 0
+        return STOPPED
+    return DONE
 
 
 def run(found, out=print, dry_run=False):
@@ -422,7 +460,7 @@ def run(found, out=print, dry_run=False):
     if not found.repositories:
         _describe(found, out)
         _say(out, "  nothing to do.")
-        return 0
+        return DONE
     if dry_run:
         busy = writers(found)
         _describe(found, out)
@@ -433,10 +471,12 @@ def run(found, out=print, dry_run=False):
                       f"{_plural(len(found.repositories), 'repository', 'repositories')}, for the "
                       f"{found.host} agent only")
         _say(out, "  dry run: nothing was changed")
-        return 0
+        return DONE
     try:
         return _clear(found, out)
     except OSError as e:
+        # Nothing else may trace: a failure the two phases did not name -- planning the store
+        # again afterwards, say -- is still an interruption, and still not a stack trace.
         return _interrupted(e, out)
 
 

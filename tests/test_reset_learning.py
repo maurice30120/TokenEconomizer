@@ -463,6 +463,33 @@ def test_a_store_with_settings_only_still_owes_the_import_record(tmp_path, monke
     assert "nothing to do" in capsys.readouterr().out.lower()
 
 
+def test_a_store_it_cannot_lock_is_a_refusal_not_an_interruption(home, capsys):
+    """Nothing was deleted, so there is nothing to finish.
+
+    A store whose lock file cannot even be created -- an unwritable directory -- makes the run
+    stop before it touches anything. That is the pre-flight refusal the run book describes, not
+    an interrupted deletion: the state is exactly what it was, and the next run is a first run.
+    """
+    if getattr(os, "geteuid", lambda: 1)() == 0:
+        pytest.skip("this account writes every directory")
+    first, second = home["seeds"]
+    os.chmod(second["store"], 0o500)
+    try:
+        assert run("reset-learning") == 2, "a refusal is its own exit code"
+        said = capsys.readouterr().out
+    finally:
+        os.chmod(second["store"], 0o700)
+
+    assert "refus" in said.lower(), said
+    assert "interrupted" not in said.lower()
+    assert "nothing was deleted" in said
+    assert remaining(first) == first["gone"], "the refusal came before any deletion"
+    assert remaining(second) == second["gone"]
+
+    assert run("reset-learning") == 0, "and a rerun is a first run, not a repair"
+    assert remaining(first) == {} and remaining(second) == {}
+
+
 # ---- the run book and the code agree -----------------------------------------------------
 def test_the_retired_product_name_stays_retired():
     """`GLOSSARY.md` lists *Knowledge* as Code Memory's avoided former name (#189 retired it),
