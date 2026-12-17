@@ -293,6 +293,15 @@ def test_the_sequence_end_to_end(sequence_run):
         task_dir = os.path.join(sequence_run["sequence"].series.root, "tasks", label)
         for name in ("row.json", "model_patch.diff", "eval.log", "run_config.json"):
             assert os.path.isfile(os.path.join(task_dir, name)), name
+        with open(os.path.join(task_dir, "run_config.json"), encoding="utf-8") as stream:
+            run_config = json.load(stream)
+        assert run_config["cli"]["channel"] == "latest"
+        assert "version" not in run_config["cli"], "pre-run config must not contain a null version"
+        assert run_config["images"]["derived"]
+        with open(export, encoding="utf-8") as stream:
+            native_export = json.load(stream)
+        assert row["cli_version"]
+        assert native_export["cli"] == {"channel": "latest", "version": row["cli_version"]}
         # 5. the contract was read on the code this task presented, with the product's rule
         contracts = row["contracts"]
         assert contracts["covered"] == sequence_run["sequence"].curriculum.covered

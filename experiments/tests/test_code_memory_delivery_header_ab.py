@@ -207,7 +207,10 @@ def _driver(results_root, tasks_file, *extra):
            "--repo", REPO, "--seed", "0", "--adapter", "webbench",
            "--tasks-file", tasks_file, "--results-root", str(results_root),
            "--runner", "stub", *extra]
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+    env = dict(os.environ)
+    env["TOKENECONOMIZER_ENV_FILE"] = os.devnull
+    env.pop("TOKENECONOMIZER_WEBBENCH_PROJECTS", None)
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=180, env=env)
 
 
 def test_the_driver_refuses_the_variant_without_the_warm_stock(tmp_path):

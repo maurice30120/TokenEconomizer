@@ -59,13 +59,24 @@ def _tasks_file(tmp_path, n=2):
     return str(path)
 
 
+def _isolated_env(overrides=None):
+    """Keep the developer's env file and project checkout out of offline subprocesses."""
+    env = dict(os.environ)
+    env["TOKENECONOMIZER_ENV_FILE"] = os.devnull
+    env.pop("TOKENECONOMIZER_WEBBENCH_PROJECTS", None)
+    if overrides:
+        env.update(overrides)
+    return env
+
+
 def _driver(results_root, tasks_file, *extra, env=None, runner="stub"):
     """One real CLI invocation of run_experiment.py, offline via the stub runner."""
     cmd = [sys.executable, DRIVER, "--arm", "code-memory-only", "--agent", "claude",
            "--repo", REPO, "--seed", "0", "--adapter", "webbench",
            "--tasks-file", tasks_file, "--results-root", str(results_root),
            "--runner", runner, *extra]
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=300, env=env)
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=300,
+                          env=_isolated_env(env))
 
 
 def _learn_cell(tmp_path, repo=REPO, tasks=4):
@@ -300,7 +311,7 @@ def test_the_frozen_historical_run_never_proposes_learns_or_saves(tmp_path):
     matrix = _lane_matrix(tmp_path, spec)
 
     root = tmp_path / "frozen-recording"
-    env = {**os.environ, "PROPOSER_CALLS": calls, "LANE_TREES": trees,
+    env = {**_isolated_env(), "PROPOSER_CALLS": calls, "LANE_TREES": trees,
            "TE_QUALIFICATION": matrix,
            "PYTHONPATH": os.pathsep.join(
                p for p in (str(tmp_path), _EXPERIMENTS, os.path.join(_EXPERIMENTS, "tests"),

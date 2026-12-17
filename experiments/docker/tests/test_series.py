@@ -9,6 +9,7 @@ directories, its refusals, and the inputs the agent can and cannot see.
 import hashlib
 import json
 import os
+from pathlib import Path
 import re
 
 import pytest
@@ -113,11 +114,43 @@ def test_an_independent_launch_gets_a_fresh_run_id_and_fresh_state(tmp_path):
     assert document["ticket"] == 141
     assert document["identity"]["workload"] == WORKLOAD
     assert document["identity"]["arm"] == "code-memory-only"
-    assert document["identity"]["versions"]["mistral_vibe"] == "3.2.1"
+    assert document["identity"]["versions"]["vibe_channel"] == "latest"
     # The benchmark cadence, not a lowered one (design D7): five, the arms' own number.
     assert document["identity"]["configuration"]["microskills_propose_every"] == 5
     assert "TE_PROPOSE_EVERY" not in open(os.path.join(first.state_dir, "config.json")).read()
     assert document["identity_fingerprint"] == first.identity.fingerprint()
+
+
+def test_resume_keeps_first_preflight_even_after_failed_task(tmp_path):
+    from te_harness.docker_native.series import SeriesRefusal
+
+    first = _launch(str(tmp_path))
+    first.check_cli_version("vibe 3.2.1 (build 12)")
+    resumed = _launch(str(tmp_path), resume=first.run_id)
+    resumed.check_cli_version("vibe 3.2.1 (build 13)")
+    with pytest.raises(SeriesRefusal, match="cli-version-drift"):
+        resumed.check_cli_version("vibe 3.3.0")
+    assert resumed.document["cli_version"] == "vibe 3.2.1"
+    assert "cli_version" not in _launch(str(tmp_path)).document
+
+
+def test_resume_checks_archived_cli_before_rebuilding(tmp_path):
+    from te_harness.docker_native.series import SeriesRefusal
+
+    first = _launch(str(tmp_path))
+    first.document["sessions"] = [{"label": "01"}]
+    first.save()
+    archive = Path(first.exports_dir) / "01" / "native-export.json"
+    archive.parent.mkdir()
+    with pytest.raises(SeriesRefusal, match="no-version"):
+        _launch(str(tmp_path), resume=first.run_id)
+    archive.write_text(json.dumps({"cli": {"version": "vibe 3.2.1 (build 1)"}}))
+    resumed = _launch(str(tmp_path), resume=first.run_id)
+    assert resumed.document["cli_version"] == "vibe 3.2.1"
+    resumed.save()
+    archive.write_text(json.dumps({"cli": {"version": "vibe 3.3.0"}}))
+    with pytest.raises(SeriesRefusal, match="cli-version-drift"):
+        _launch(str(tmp_path), resume=first.run_id)
 
 
 def test_resume_of_the_named_run_continues_it(tmp_path):
@@ -148,7 +181,7 @@ def test_resume_refuses_any_divergence_naming_the_field(tmp_path, field, change)
                    repo_remote=REMOTE)
     options.update(change)
     if options.get("pins") == "other-version":
-        options["pins"] = load_pins().with_version(mistral_vibe="3.2.0")
+        options["pins"] = load_pins().with_version(python="3.13")
     options["resume"] = first.run_id
     before = sorted(os.listdir(first.root))
 
@@ -189,6 +222,26 @@ def test_the_default_run_root_is_ignored_by_git(tmp_path):
         assert done.returncode == 0, (done.stdout, done.stderr, series.root)
     finally:
         cleanup(os.path.dirname(series.root))
+
+
+def test_native_rebuild_after_resume_keeps_the_release(pins, image, series_root, tmp_path,
+                                                       docker_bin, monkeypatch):
+    from te_harness.docker_native.series import SeriesRefusal
+    from te_harness.docker_native.session import stable_cli_core
+
+    first = _launch(series_root, checkout=_checkout(tmp_path), pins=pins)
+    export = first.run_session(PROMPT, script=SCRIPT, image=image, binary=docker_bin)
+    expected = stable_cli_core(export.cli_version)
+    resumed = _launch(series_root, pins=pins, resume=first.run_id)
+    assert resumed.document["cli_version"] == expected
+    second = resumed.run_session(PROMPT, script=SCRIPT, binary=docker_bin)
+    assert stable_cli_core(second.cli_version) == expected
+
+    session = resumed.session(PROMPT, script=SCRIPT, binary=docker_bin)
+    monkeypatch.setattr(session, "read_cli_version", lambda: "vibe 0.0.0")
+    monkeypatch.setattr(session, "_run_cli", lambda: pytest.fail("ran despite CLI drift"))
+    with pytest.raises(SeriesRefusal, match="cli-version-drift"):
+        session.run()
 
 
 # -- the A/B --------------------------------------------------------------------------------

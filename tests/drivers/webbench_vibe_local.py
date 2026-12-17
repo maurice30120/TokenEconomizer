@@ -6,7 +6,7 @@ benchmark's own entry points, unchanged:
 
   * `experiments/scripts/run_experiment.py` drives the stream, and its
     `--runner te_harness.webbench:make_runner` resolves to `VibeWebBenchRunner`;
-  * the REAL Vibe 3.2.1 CLI runs each attempt, and the REAL Web-Bench evaluator grades it;
+  * the REAL latest-stable Vibe CLI runs each attempt, and the REAL Web-Bench evaluator grades it;
   * the only substitution is the provider: `tests/drivers/vibe_local.py`'s scripted
     OpenAI-compatible server on loopback answers the model's requests, reached through the
     lane's documented `TE_VIBE_API_BASE` override. No key, no remote call, no spend.
@@ -43,6 +43,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "experiments"))
+
+from te_harness.vibe import stable_version  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location(
     "vibe_local", Path(__file__).with_name("vibe_local.py"))
@@ -331,11 +334,13 @@ def _require():
     binary = (os.environ.get("VIBE_BIN") or shutil.which("vibe")
               or str(_host_home() / ".local/share/uv/tools/mistral-vibe/bin/vibe"))
     if not os.path.isfile(binary):
-        raise SystemExit(f"no Vibe CLI at {binary!r}: install Vibe 3.2.x or set VIBE_BIN")
+        raise SystemExit(f"no Vibe CLI at {binary!r}: install the latest stable Vibe or set VIBE_BIN")
     version = subprocess.run([binary, "--version"], capture_output=True, text=True,
                              timeout=60, stdin=subprocess.DEVNULL).stdout.strip()
-    if "3.2." not in version:
-        raise SystemExit(f"this pilot is verified on Vibe 3.2.x, found {version!r}")
+    try:
+        version = stable_version(version)
+    except RuntimeError:
+        raise SystemExit(f"this pilot needs a stable Vibe release, found {version!r}") from None
     web = (os.environ.get("TE_WEBBENCH_REPO")
            or str(_host_home() / "te_data" / "web-bench"))
     if not os.path.isfile(os.path.join(web, "apps", "eval", "dist", "index.js")):

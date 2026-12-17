@@ -8,10 +8,10 @@ PYTHONPATH=experiments:. python3 -m te_harness.docker_native.attestation --write
 
 | | |
 |---|---|
-| CLI | `mistral-vibe 3.2.1` |
+| CLI channel | `latest`; version attested from each run |
 | Interpreter | python `3.12` |
 | Base image | `python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016` |
-| Pin fingerprint | `9893e4c241d492977877c8d46e18f81cae6b162df1840b9ed87dca846f75430e` |
+| Pin fingerprint | `90e2b0f808eab314a47881eebbaa19ccd61a1f381904799a02fe2526e39d05e1` |
 | Items proved | 14 of 16 |
 
 ## Basis, and what this is not
@@ -45,19 +45,19 @@ PYTHONPATH=experiments:. python3 -m te_harness.docker_native.attestation --write
 
 ### `vibe-version`
 
-**Claim.** The plugin is attested against the CLI version the pin set names, and that version is one the plugin's own page says it was validated on.
+**Claim.** The CLI follows the latest stable channel; each run attests the actual version from `vibe --version` and the installed plugin, never from a configured version pin.
 
-**Observed.** `{"base_image": "python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016", "fingerprint": "9893e4c241d492977877c8d46e18f81cae6b162df1840b9ed87dca846f75430e", "pinned": "3.2.1", "python": "3.12", "tested": ["3.2.0", "3.2.1"]}`
+**Observed.** `{"base_image": "python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016", "channel": "latest", "fingerprint": "90e2b0f808eab314a47881eebbaa19ccd61a1f381904799a02fe2526e39d05e1", "python": "3.12", "version_source": "vibe --version in the run image and the installed plugin.json"}`
 
-**Proof.** `experiments/docker/pins.json` (artifact: the pin set: base image by digest, python, CLI version), `plugin/vibe/README.md` (doc: the versions the native harness was run against)
+**Proof.** `experiments/docker/pins.json` (artifact: the floating CLI channel and the remaining pins), `plugin/vibe/README.md` (doc: the harness follows the latest stable Vibe release), `experiments/te_harness/docker_native/webbench.py` (artifact: versions_of_run reads the binary and installed plugin), `experiments/tests/test_docker_webbench_lane.py::test_the_versions_come_from_what_ran_not_from_the_constant_that_was_asked_for` (test: the run version comes from what ran, not from configuration)
 
 ### `hook-events`
 
-**Claim.** All five native hook events are registered, and the count the pinned CLI was seen emitting is stated separately rather than read as five.
+**Claim.** All five native hook events are registered, and the count the CLI was seen emitting is stated separately rather than read as five.
 
-**Observed.** `{"declared_by_the_image": ["session_start", "pre_agent", "post_tool", "post_agent", "session_end"], "emitted_by_the_pinned_cli": 4, "emitted_source": "docs/benchmark/qualification-137/validation.md", "registered": ["session_start", "pre_agent", "post_tool", "post_agent", "session_end"]}`
+**Observed.** `{"declared_by_the_image": ["session_start", "pre_agent", "post_tool", "post_agent", "session_end"], "emitted_by_the_cli": 4, "emitted_source": "docs/benchmark/qualification-137/validation.md", "registered": ["session_start", "pre_agent", "post_tool", "post_agent", "session_end"]}`
 
-**Proof.** `plugin/vibe/ai.mistral.vibe/hooks.toml` (artifact: the five hook types the plugin registers), `docs/benchmark/qualification-137/validation.md` (doc: what the pinned CLI actually emitted), `tests/test_vibe_hooks.py::test_captured_vibe_session_replays_all_five_events` (test: real payloads of all five events reach the controller)
+**Proof.** `plugin/vibe/ai.mistral.vibe/hooks.toml` (artifact: the five hook types the plugin registers), `docs/benchmark/qualification-137/validation.md` (doc: what the CLI actually emitted), `tests/test_vibe_hooks.py::test_captured_vibe_session_replays_all_five_events` (test: real payloads of all five events reach the controller)
 
 ### `injected-block`
 
@@ -167,20 +167,20 @@ PYTHONPATH=experiments:. python3 -m te_harness.docker_native.attestation --write
 
 ### `real-cli-session`
 
-**Claim.** A native session was run against a CLI version the plugin lists as tested.
+**Claim.** A native session can run against the latest stable CLI and record the version that actually answered.
 
-**Observed.** `{"harness": "scripts/vibe_harness.py", "pinned": "3.2.1"}`
+**Observed.** `{"channel": "latest", "harness": "scripts/vibe_harness.py"}`
 
-**Proof.** `plugin/vibe/README.md` (doc: the harness command and its tested versions), `scripts/vibe_harness.py` (artifact: the harness the page documents)
+**Proof.** `plugin/vibe/README.md` (doc: the harness command and its latest-stable channel), `scripts/vibe_harness.py` (artifact: the harness the page documents), `experiments/tests/test_docker_webbench_lane.py::test_the_versions_come_from_what_ran_not_from_the_constant_that_was_asked_for` (test: the version evidence comes from the CLI that ran)
 
-**Not proved.** no 3.2.1 binary here: a real session needs a tested 3.2 CLI and the pinned image, and this host installs neither
+**Not proved.** no real CLI session is started by this offline attestation: run scripts/vibe_harness.py with the latest stable CLI and retain its version export
 
 ## What is not proved here
 
 2 of 16 item(s) are declared rather than proved, and each one names the producer it lacks. They are not zeros and they are not passes:
 
 - `native-cycle`: no built image of this lane: experiments/docker/pins.json's pinned base is not on this daemon and a new image cannot be pulled here, so no container ran
-- `real-cli-session`: no 3.2.1 binary here: a real session needs a tested 3.2 CLI and the pinned image, and this host installs neither
+- `real-cli-session`: no real CLI session is started by this offline attestation: run scripts/vibe_harness.py with the latest stable CLI and retain its version export
 
 A fold that finalises is not a Code Memory that learned, and a stubbed window is not a container cycle. Both statements are what `docs/benchmark/qualification-137/validation.md` and `experiments/README.md` already say about this lane.
 

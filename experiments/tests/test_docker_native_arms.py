@@ -116,3 +116,23 @@ def test_the_four_arm_suite_stays_docker_only():
         settings = tomllib.load(stream)
     joined = " ".join(settings["tool"]["pytest"]["ini_options"]["testpaths"])
     assert "docker" not in joined, joined
+
+
+def test_the_report_names_cli_versions_only_when_the_records_attest_them():
+    """A floating channel never turns an old record into per-run version evidence."""
+    def rendered(records):
+        return arms_mod.render({
+            "scenario": {"workload": "w", "tasks": [], "script": "s"},
+            "pins": {"base_image": "base", "vibe_channel": "latest", "python": "3.12",
+                     "fingerprint": "abc"},
+            "basis": {"provider": "scripted", "note": "offline"},
+            "arms_order": [],
+            "arms": {"a": {"records": records}},
+        })
+
+    current = rendered([{"cli": {"channel": "latest", "version": "vibe 3.2.4"}}])
+    assert "CLI versions attested from the runs: `vibe 3.2.4`." in current
+    historical = rendered([{}])
+    assert "No per-run CLI version evidence is present in these records." in historical
+    incomplete = rendered([{"cli": {"version": "vibe 3.2.4"}}, {}])
+    assert "CLI version evidence is incomplete in these records." in incomplete

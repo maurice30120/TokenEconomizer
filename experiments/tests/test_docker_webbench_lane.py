@@ -168,14 +168,15 @@ def test_the_versions_come_from_what_ran_not_from_the_constant_that_was_asked_fo
 
         class Done:
             returncode = 0
-            stdout = "mistral-vibe 3.3.0 (build deadbeef)\n"
+            stdout = "vibe 3.3.0 (build deadbeef)\n"
             stderr = ""
         return Done()
 
     document = lane.versions_of_run(probe, "tokeneconomizer-vibe-native:abc", install, pins)
-    assert document["cli"].startswith("mistral-vibe 3.3.0")
-    # NOT `pins.mistral_vibe` (3.2.1): the version comes from the binary that answered.
-    assert document["cli"] != pins.mistral_vibe
+    assert document["cli"] == "vibe 3.3.0 (build deadbeef)"
+    # NOT `pins.vibe_channel` (latest): the version comes from the binary that answered.
+    assert document["cli"] != pins.vibe_channel
+    assert document["channel"] == pins.vibe_channel
     assert document["plugin"] == "9.9.9-attested"
     assert document["pins_fingerprint"] == pins.fingerprint()
     assert "image" in document["source"]
@@ -191,6 +192,17 @@ def test_the_versions_come_from_what_ran_not_from_the_constant_that_was_asked_fo
     with pytest.raises(lane.WebBenchRefusal) as refused:
         lane.versions_of_run(silent, "image", install, pins)
     assert refused.value.code == "no-version"
+
+    def prerelease(args, **_kwargs):
+        class Done:
+            returncode = 0
+            stdout = "vibe 3.3.0-rc1\n"
+            stderr = ""
+        return Done()
+
+    with pytest.raises(lane.WebBenchRefusal) as unstable:
+        lane.versions_of_run(prerelease, "image", install, pins)
+    assert unstable.value.code == "no-version"
     with pytest.raises(lane.WebBenchRefusal) as absent:
         lane.versions_of_run(probe, "image", tmp_path / "nowhere", pins)
     assert absent.value.code == "no-version"

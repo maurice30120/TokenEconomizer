@@ -79,7 +79,7 @@ def installed(tmp_path, monkeypatch):
     """The three host seams a constructor touches: the CLI, its key, and the grader.
 
     Faked for the same reason `test_vibe_webbench.py` fakes them: this lane's contract with
-    the host is "a pinned 3.2.x install and one credential", and a test of the LANE must not
+    the host is "a stable Vibe install and one credential", and a test of the LANE must not
     depend on the machine having either.
     """
     root = _install(tmp_path)
@@ -94,6 +94,14 @@ def installed(tmp_path, monkeypatch):
 @pytest.fixture()
 def runner(installed):
     return lane.make_runner(agent="vibe", model=MODEL)
+
+
+def test_stable_version_preserves_build_metadata_but_refuses_a_prerelease():
+    label = "vibe 3.2.4 (build deadbeef)"
+    assert vibe.stable_version(label) == label
+    assert vibe.version_core(label) == "vibe 3.2.4"
+    with pytest.raises(RuntimeError, match="stable semantic version"):
+        vibe.stable_version("vibe 3.2.4-rc1")
 
 
 # ---- the factory ----------------------------------------------------------------------
@@ -603,15 +611,15 @@ def test_a_linux_tree_is_attested_from_its_metadata_when_the_host_cannot_run_it(
     assert label == "vibe 3.2.1"
 
 
-def test_a_tree_recording_an_unverified_version_is_refused(tmp_path, monkeypatch):
+def test_a_tree_recording_a_newer_stable_version_is_attested(tmp_path, monkeypatch):
     root = _linux_tree(tmp_path / "vibe-linux", version="3.2.3")
     monkeypatch.setenv("VIBE_BIN", str(root / "bin" / "vibe"))
     monkeypatch.setattr(lane.vibe, "require_install",
                         lambda: (_ for _ in ()).throw(OSError("exec format error")))
     monkeypatch.setattr(lane, "host_is_linux", lambda: False)
-    with pytest.raises(lane.VibeSwebenchRefusal) as raised:
-        lane.attested_cli()
-    assert raised.value.code == "cli-version"
+    binary, label = lane.attested_cli()
+    assert binary == str(root / "bin" / "vibe")
+    assert label == "vibe 3.2.3"
 
 
 def test_a_host_that_can_run_its_cli_still_uses_the_cli_s_own_version(monkeypatch):

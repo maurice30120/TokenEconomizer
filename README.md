@@ -310,10 +310,11 @@ uninstalling, using Copilot with your own model key, and troubleshooting.
 | Hermes Agent (experimental) | 0.22.5 | not tested |
 | Antigravity CLI (experimental) | agy 1.5.1 and 1.5.2, Windows 11, macOS and Linux | not tested |
 | Factory Droid (experimental) | 0.233.0, macOS (below) | not tested |
-| Mistral Vibe (experimental) | 3.2.0 and 3.2.1 (below) | not tested |
+| Mistral Vibe (experimental) | latest stable; the actual version is recorded per run (below) | 3.2.0 and 3.2.1 captures are historical |
 
-The commands above were tested on the oldest and newest version in each range; newer versions
-have not been tested yet.
+Except for Vibe, the commands above were tested on the oldest and newest version in each range;
+newer versions have not been tested yet. Vibe follows the latest stable release: each harness run
+records `vibe --version` rather than claiming that every future release has already been tested.
 
 - **Codex before 0.141.0** does not run plugin hooks at all.
 - **Pi 0.99.x**: instead of `pi install`, clone the repository and start each session with
@@ -582,8 +583,8 @@ only. `plugin/vibe/README.md` is the run book for both modes.
 
 The harness that demonstrates and verifies the integration is `python3 scripts/vibe_harness.py`
 (options: `--capture DIR` keeps the Vibe session transcripts, `--force-compact` lowers the
-compaction threshold for one phase). Run it with a tested Vibe on PATH -- 3.2.0 and 3.2.1 are
-the tested versions. It builds and installs the package in a temporary Vibe home, creates an
+compaction threshold for one phase). Run it with the latest stable Vibe on PATH; the harness
+records the actual `vibe --version`. It builds and installs the package in a temporary Vibe home, creates an
 isolated repository and state, and uses a scripted OpenAI-compatible provider on loopback; it
 sends no requests to a hosted model. It verifies: the full Injected Block and repository map in
 the model request, native notices, and the five session, turn, and tool hooks; then the
@@ -636,8 +637,8 @@ discover or verify them. It replaces the machine-wide Vibe catalog, and the next
 adds that catalog to the repository's evidence. Without it, only observed tools are known, so
 unobserved tools cannot be recommended. Catalog entries should reflect each session's available
 tools: listing a tool that was not loaded can create a misleading recommendation.
-In Vibe 3.2.0, the local harness verifies that `vibe --disabled-tools bash` denies an attempted
-Bash call, although Bash remains advertised in the provider request. This verifies execution
+The local harness verifies that `vibe --disabled-tools bash` denies an attempted Bash call,
+although Bash remains advertised in the provider request. This verifies execution
 denial for Bash. Side calls additionally restrict execution to `read_file` and then deny
 that same tool, excluding built-in, plugin and MCP tools. The harness forces both
 `write_file` and `bash` calls and checks their refusals and the absence of file writes.

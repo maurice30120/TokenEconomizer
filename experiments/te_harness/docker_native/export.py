@@ -255,10 +255,11 @@ def export_dirs(run_dir):
 class Export:
     """Everything one run attested, and the file that states it."""
 
-    def __init__(self, pins, run_dir, session_id, state=None, vibe=None):
+    def __init__(self, pins, run_dir, session_id, state=None, vibe=None, cli_version=None):
         self.pins = pins
         self.run_dir = os.path.abspath(run_dir)
         self.session_id = session_id
+        self.cli_version = cli_version
         self.fingerprint = pins.fingerprint()
         # The homes this session ran with: its own directory's, or the Series' it shares
         # (#141, design D3). The CLI's export stays the session's own.
@@ -308,6 +309,8 @@ class Export:
             "config": (export_json or {}).get("config") or {},
             "plugin_config": getattr(self, "plugin_config", None) or {},
         }
+        if self.cli_version:
+            document["cli"] = {"channel": self.pins.vibe_channel, "version": self.cli_version}
         # Code Memory's own fold outcome, added only when the row states one: a baseline row
         # carries no Code Memory at all, and this attestation then says nothing about it (#152).
         outcome = code_memory_fold(row)
