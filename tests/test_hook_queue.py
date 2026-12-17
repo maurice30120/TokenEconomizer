@@ -147,6 +147,21 @@ def test_session_start_answers_itself(env, repo, short_waits):
     assert waiting(env) == 0 and doc(env, repo)["source"] == "startup"
 
 
+def test_a_queued_event_belonging_to_another_session_is_dropped_and_said(env, repo):
+    """Two session ids can collapse onto one queue name (`_safe`). The event then belongs to a
+    session this hook does not hold: it is dropped rather than applied under another session's
+    lock, and said in `errors.log` (#234) -- the queue file is removed before the replay, so a
+    silent return would lose it with no trace anywhere."""
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode
+    holder = LiveController(LiveContext.build(ClaudeCode(), repo, env), base(repo, sid="a/b"))
+    hookqueue._replay(holder, _post(base(repo, sid="a_b"), *READ))
+    log = open(os.path.join(env["TOKENECONOMIZER_HOME"], "errors.log"), encoding="utf-8").read()
+    assert "dropped queued PostToolUse for session 'a_b'" in log
+    assert "this hook holds 'a/b'" in log
+    assert doc(env, repo, "a_b") is None
+
+
 def test_a_hook_that_may_carry_context_is_not_queued():
     def ctrl(repomap, code_memory=False, prompt_context=True, tool_context=False, shadow=False):
         """A controller enough for `_queues`: the real predicates, over the host's flags."""
