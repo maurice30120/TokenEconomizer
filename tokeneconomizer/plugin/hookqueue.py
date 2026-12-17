@@ -104,15 +104,38 @@ def drain(ctrl, queue):
 
 def _replay(ctrl, payload):
     """Run a queued event's handler; its answer goes nowhere, since the hook that queued it has
-    answered. An error here is the queued hook's, so it must not fail the hook replaying it."""
+    answered. An error here is the queued hook's, so it must not fail the hook replaying it.
+
+    A queued event whose session is not the one this hook holds is dropped, and said in
+    `errors.log` (#234). Two session ids can collapse onto one queue name (`_safe`), and the
+    queue file is removed before the replay, so a silent return would lose the event with no
+    trace anywhere. Applying it instead would write another session's state under this one's
+    lock, which is worse than dropping it knowingly."""
     try:
         other = type(ctrl)(ctrl.ctx, payload)
-        handler = other.handler(payload.get("hook_event_name") or "")
-        if handler and other.sid == ctrl.sid:
-            other.replaying = True
-            handler()
+        event = payload.get("hook_event_name") or ""
+        handler = other.handler(event)
+        if not handler:
+            return
+        if other.sid != ctrl.sid:
+            _note(ctrl, event, other.sid, ctrl.sid)
+            return
+        other.replaying = True
+        handler()
     except Exception:
         ctrl._record_error()
+
+
+def _note(ctrl, event, dropped, holder):
+    """One line in `errors.log` for a queued event this hook cannot settle (#234). Never the
+    payload: it carries the call's own text, and `te doctor` prints this file's tail."""
+    try:
+        os.makedirs(ctrl.ctx.root, exist_ok=True)
+        with open(os.path.join(ctrl.ctx.root, "errors.log"), "a", encoding="utf-8") as fh:
+            fh.write(f"--- {time.strftime('%Y-%m-%dT%H:%M:%S')} dropped queued {event} "
+                     f"for session {dropped!r}: this hook holds {holder!r}\n")
+    except OSError:
+        pass
 
 
 def _prune(base):
