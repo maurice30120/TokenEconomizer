@@ -60,8 +60,22 @@ def test_the_install_summarises_each_component_and_the_commands_that_verify_it(b
     assert "checkout" in out and str(box.root) in out
     assert "vibe" in out
     assert str(box.package) in out, "the summary says where the Vibe package went"
+    assert "5 hooks" in out, "and what the bundle registers"
+    assert "0.0.0" in out, "and the version Vibe will see"
     assert "te --host vibe status" in out
     assert "te doctor" in out
+
+
+@needs_bash
+def test_a_second_copy_of_the_plugin_is_pointed_out(box):
+    """Two `tokeneconomizer*` directories in the plugin directory is a conflict to report."""
+    (box.plugins / "tokeneconomizer-old").mkdir(parents=True)
+
+    done = box.run("--hosts", "vibe")
+
+    assert done.returncode == 0, done.stderr
+    assert "tokeneconomizer-old" in done.stderr
+    assert (box.plugins / "tokeneconomizer-old").is_dir(), "and left alone, not deleted"
 
 
 @needs_bash

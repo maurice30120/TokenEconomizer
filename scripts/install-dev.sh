@@ -379,6 +379,13 @@ install_vibe() {
   fi
   rm -rf "$stage"
   say "  Vibe: package installed and validated"
+  # Two packages under the plugin directory is not something to fix silently: whichever Vibe
+  # loads first wins, and this script only owns the one it just installed.
+  for other in "$plugins"/tokeneconomizer*; do
+    [ "$other" = "$dest" ] && continue
+    [ -e "$other" ] || continue
+    warn "Vibe: $other is another copy of the plugin next to $dest; Vibe may load it instead (this script did not write it, and leaves it alone)"
+  done
 }
 
 install_opencode() {
@@ -569,7 +576,13 @@ component_where() {
     claude|codex|copilot|grok) printf 'marketplace tokeneconomizer -> %s' "$source_root" ;;
     pi) printf 'package -> %s' "$source_root" ;;
     vibe) printf 'native package -> %s/tokeneconomizer' \
-            "${VIBE_PLUGIN_DIR:-${VIBE_HOME:-$HOME/.vibe}/plugins}" ;;
+            "${VIBE_PLUGIN_DIR:-${VIBE_HOME:-$HOME/.vibe}/plugins}"
+          local installed="${VIBE_PLUGIN_DIR:-${VIBE_HOME:-$HOME/.vibe}/plugins}/tokeneconomizer"
+          if [ -f "$installed/plugin.json" ]; then
+            printf ' (%s, %s hooks)' \
+              "$(sed -n 's/.*"version": *"\([^"]*\)".*/plugin.json \1/p' "$installed/plugin.json" | head -1)" \
+              "$(vibe_hook_count "$installed")"
+          fi ;;
     opencode) printf 'plugin symlink -> %s' \
             "${OPENCODE_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode}/plugins/tokeneconomizer.ts" ;;
     cursor) printf 'package -> %s' "$HOME/.cursor/plugins/local/tokeneconomizer" ;;
