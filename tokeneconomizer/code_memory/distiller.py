@@ -15,7 +15,7 @@ from collections import Counter
 from ..microskills.distiller import MAX_CANDS, Distiller, Fact
 from .digest import Digest, session_unit
 from .paths import stock_path
-from .proof import verify_proof
+from .proof import PROOF_FIELDS, verify_proof, well_formed
 from .testcode import is_test_path
 
 
@@ -67,14 +67,11 @@ def deliverable_proofs(fact):
     return proofs_of(fact.spec)
 
 
-# What makes a proof the contract it is, by the native evidence it stands on: a whole file's
-# bytes, or one declaration inside them. A symbol proof carries the qualified name and the
-# analysis versions its verification depends on; a file proof only its path and hash. Anything
-# else a stored proof carries is not what it proves.
-CONTRACT_FIELDS = {
-    "file": ("path", "sha256"),
-    "symbol": ("path", "symbol", "language", "grammar_version", "runtime_version", "sha256"),
-}
+# What makes a proof the contract it is: the exactly six fields of the symbol's own evidence --
+# its path, qualified name, language, analysis versions and the fingerprint of its own tokens.
+# A missing, extra or malformed field invalidates the whole contract; anything else a stored
+# proof carries is not what it proves.
+CONTRACT_FIELDS = PROOF_FIELDS
 
 
 def _hashable(value):
@@ -86,20 +83,22 @@ def _hashable(value):
 
 
 def proof_key(proof):
-    """One proof's contract spelling: the fields it is verified by, and the kind of native
-    evidence it is.
+    """One proof's contract spelling: the six fields it is verified by.
 
-    A proof with no kind is a file proof -- that is what `verify_proof` reads it as -- so the
-    two spellings are one contract. A symbol proof differs from a file proof of the same bytes by
-    its first element alone, and an unrecognised kind is compared whole rather than folded into
-    one of these: a contract this version cannot read is never equal to one it can.
+    Comparison is over the contract fields alone, so the order a proposer cited its sources in
+    and the provenance a read carries -- its session, the checkout it happened in -- never make
+    two proofs different. A proof that is not exactly the six well-formed fields is invalid,
+    and an invalid proof never compares equal to a valid one: it keys by its whole content
+    under a marker no valid proof's key takes, so a hand-edited stock still compares without
+    raising.
     """
-    kind = _hashable(proof.get("kind"))
-    kind = "file" if kind in (None, "file") else kind
-    fields = CONTRACT_FIELDS.get(kind)
-    if fields is None:
-        return ("other", json.dumps(proof, sort_keys=True, ensure_ascii=False))
-    return (kind,) + tuple(_hashable(proof.get(field)) for field in fields)
+    if well_formed(proof):
+        return ("symbol",) + tuple(_hashable(proof[field]) for field in CONTRACT_FIELDS)
+    try:
+        whole = json.dumps(proof, sort_keys=True, ensure_ascii=False, default=str)
+    except (TypeError, ValueError):
+        whole = str(proof)
+    return ("invalid", whole)
 
 
 def proof_set(spec):

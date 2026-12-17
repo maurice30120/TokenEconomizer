@@ -631,7 +631,8 @@ def annotation_checks(digest, session, symbols_by_file):
         if evidence is None:
             missing.append({"symbol": symbol, "why": reason})
         else:
-            resolved.append({"symbol": symbol, "kind": evidence.get("kind") or "file"})
+            resolved.append({"symbol": symbol,
+                             "kind": "symbol" if evidence.get("symbol") else "file"})
     for symbol in expect.get("uncovered") or ():
         path = symbols_by_file.get(symbol)
         for candidate in by_path.values():
@@ -915,7 +916,8 @@ def guardrails(sessions, document, repo="acme/shop"):
     rows.append({"rail": "provenance-and-delivery", "surface": "stage.contract_valid",
                  "verdict": "pass" if valid_before and survives else "fail",
                  "observed": {"valid_then_edited_declaration_outside_the_proof": survives,
-                              "proof_kind": [proof.get("kind") for proof in fact.spec["proof"]],
+                              "proof_kind": ["symbol" if proof.get("symbol") else "file"
+                                             for proof in fact.spec["proof"]],
                               "edit": "Store.__init__ body, outside the cited declaration"}})
 
     # Shell writes (#178) stay distinct: the lane reads a result's SHAPE, never a call's tool, and
