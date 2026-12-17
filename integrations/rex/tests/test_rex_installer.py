@@ -180,3 +180,17 @@ def test_rex_is_not_a_host_the_installer_accepts(sandbox):
 
     assert done.returncode == 1
     assert "unknown host" in done.stderr
+
+
+@needs_bash
+def test_hosts_all_installs_the_launcher_when_vibe_is_found(tmp_path):
+    """The ticket's other trigger: `--hosts all`, with Vibe among the agents on PATH."""
+    box = Sandbox(tmp_path)
+    vibe = tmp_path / "fakebin" / "vibe"
+    vibe.write_text("#!/bin/sh\nexit 0\n")
+    vibe.chmod(0o755)
+    done = box.run("--hosts", "all")
+
+    assert done.returncode == 0, done.stderr
+    assert box.launcher.exists()
+    assert "te-rex open" in done.stdout
