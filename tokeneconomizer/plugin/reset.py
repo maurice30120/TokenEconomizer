@@ -23,7 +23,10 @@ the import. A store with neither -- written by an earlier version, or with its l
 is answered by the `skipped` marker `_mark_history_skipped` writes in `history.json`.
 
 Nothing here is a version manager, an archive or a rollback: the files are deleted, once, under
-the plugin's own locks, and the command refuses rather than half-doing it.
+the plugin's own locks. Every refusal is decided before the first file goes, so a refusal deletes
+nothing; a run that fails *while* deleting is not rolled back and can leave a repository half
+empty, which it says out loud. The command is idempotent, so running it again finishes what an
+interrupted one started.
 """
 import contextlib
 import json
@@ -262,14 +265,18 @@ def _import_running(repo, now=None):
             f"(pid {doc.get('pid', '?')}); run it again later, or wait for it")
 
 
+def _busy(repo, name):
+    """Why this repository's `.<name>.lock` being taken means a writer is at work, as a sentence."""
+    return (f"{repo.label}: .{name}.lock is held (a fold, the proposer or a live hook is writing)")
+
+
 def writers(found):
     """Everything that may be writing this state right now, as sentences; none, when none is."""
     busy = []
     for repo in found.repositories:
         for name in LOCKS:
             if _probe(os.path.join(repo.store, f".{name}.lock")):
-                busy.append(f"{repo.label}: .{name}.lock is held (a fold, the proposer or a live "
-                            f"hook is writing)")
+                busy.append(_busy(repo, name))
         running = _import_running(repo)
         if running:
             busy.append(running)
@@ -333,6 +340,70 @@ def _refuse(found, reasons, out):
     return 1
 
 
+def _remove(path):
+    """Delete one target: a directory tree, or the file or link itself."""
+    if os.path.isdir(path) and not os.path.islink(path):
+        shutil.rmtree(path)
+    else:
+        os.remove(path)
+
+
+def _interrupted(error, out):
+    """Say what a stopped run left behind, and that running it again finishes it.
+
+    There is no rollback and there is not meant to be (#237: no new machinery): the files are
+    deleted, once. What the command owes a person whose run stopped -- a full disk, a permission
+    that changed under it, a store another process made unwritable -- is a sentence rather than a
+    traceback, and the truth that it is idempotent: a rerun deletes what is left and finds
+    nothing left of what this one removed.
+    """
+    where = getattr(error, "filename", None) or "the state directory"
+    _say(out, "te reset-learning: interrupted")
+    _say(out, f"  {where}: {error.strerror or error}")
+    _say(out, "  nothing is rolled back: what was already deleted stays deleted, and the "
+              "repositories it had not reached are untouched. The command is idempotent, so "
+              "running it again finishes what is left.")
+    return 1
+
+
+def _clear(found, out):
+    """Take every writer's lock, describe what goes, delete it. An `OSError` reaches `run`."""
+    # The locks are taken before the first file goes, so a fold or a live hook that starts
+    # meanwhile waits instead of writing into a directory that is being emptied.
+    with contextlib.ExitStack() as held:
+        busy = []
+        for repo in found.repositories:
+            for name in LOCKS:
+                if not held.enter_context(Store(repo.store).locked(name, timeout=0)):
+                    busy.append(_busy(repo, name))
+            running = _import_running(repo)
+            if running:
+                busy.append(running)
+        for path in _session_locks(found.root, found.host):
+            if _probe(path):
+                busy.append(f"a live session holds {path}")
+        _describe(found, out)
+        if busy:
+            return _refuse(found, busy, out)
+        for repo in found.repositories:
+            for path in repo.targets:
+                _remove(path)
+            _mark_history_skipped(repo)
+        _say(out, f"  {_plural(found.items, 'item', 'items')} in "
+                  f"{_plural(len(found.repositories), 'repository', 'repositories')} deleted; the "
+                  f"other agents and every checkout are untouched")
+    left = plan(root=found.root, host=found.host)
+    if left.items or left.refusals:
+        _say(out, "te reset-learning: something rewrote this state while it was being removed:")
+        for repo in left.repositories:
+            for path in repo.targets:
+                _say(out, f"  {path}")
+        for reason in left.refusals:
+            _say(out, f"  {reason}")
+        return 1
+    return 0
+
+
 def run(found, out=print, dry_run=False):
     """Remove what `found` lists, or refuse. Returns the process's exit code."""
     if found.refusals:
@@ -351,45 +422,10 @@ def run(found, out=print, dry_run=False):
                   f"{found.host} agent only")
         _say(out, "  dry run: nothing was changed")
         return 0
-    # Hold every writer out for the whole deletion: the locks are taken before the first file
-    # goes, so a fold or a live hook that starts meanwhile waits instead of writing into a
-    # directory that is being emptied.
-    with contextlib.ExitStack() as held:
-        busy = []
-        for repo in found.repositories:
-            for name in LOCKS:
-                if not held.enter_context(Store(repo.store).locked(name, timeout=0)):
-                    busy.append(f"{repo.label}: .{name}.lock is held (a fold, the proposer or a "
-                                f"live hook is writing)")
-            running = _import_running(repo)
-            if running:
-                busy.append(running)
-        for path in _session_locks(found.root, found.host):
-            if _probe(path):
-                busy.append(f"a live session holds {path}")
-        _describe(found, out)
-        if busy:
-            return _refuse(found, busy, out)
-        for repo in found.repositories:
-            for path in repo.targets:
-                if os.path.isdir(path) and not os.path.islink(path):
-                    shutil.rmtree(path)
-                else:
-                    os.remove(path)
-            _mark_history_skipped(repo)
-        _say(out, f"  {_plural(found.items, 'item', 'items')} in "
-                  f"{_plural(len(found.repositories), 'repository', 'repositories')} deleted; the "
-                  f"other agents and every checkout are untouched")
-    left = plan(root=found.root, host=found.host)
-    if left.items or left.refusals:
-        _say(out, "te reset-learning: something rewrote this state while it was being removed:")
-        for repo in left.repositories:
-            for path in repo.targets:
-                _say(out, f"  {path}")
-        for reason in left.refusals:
-            _say(out, f"  {reason}")
-        return 1
-    return 0
+    try:
+        return _clear(found, out)
+    except OSError as e:
+        return _interrupted(e, out)
 
 
 def main(host, dry_run=False, root=None, env=None, out=print):

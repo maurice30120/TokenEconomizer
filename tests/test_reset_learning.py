@@ -12,6 +12,8 @@ and a test below keeps the two in step.
 """
 import json
 import os
+import subprocess
+import sys
 import time
 
 import pytest
@@ -359,6 +361,46 @@ def test_a_torn_store_cannot_reopen_the_history_import(tmp_path, monkeypatch):
     history, ctx = import_context(root, repo)
     assert history.maybe_start(ctx) is None, "no import starts"
     assert (history.read_state(ctx) or {}).get("state") == "skipped"
+
+
+# ---- interrupted half-way ------------------------------------------------------------------
+
+def cli_process(*args, env=None):
+    """The real `te reset-learning`, in its own process: a traceback would be visible here."""
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return subprocess.run([sys.executable, "-m", "tokeneconomizer.plugin.cli", *args],
+                          capture_output=True, text=True, timeout=180,
+                          env=dict(os.environ, PYTHONPATH=here, **(env or {})))
+
+
+def test_an_interrupted_reset_says_so_and_a_rerun_finishes_it(home):
+    """The delete loop has no rollback, and #237 forbids adding one. What it has is a clear
+    message instead of a traceback, and a command that can be run again: the second
+    repository's `sessions/` is made unwritable, so the first repository is cleared and the
+    second is left half-way; made writable again, a rerun completes both."""
+    if getattr(os, "geteuid", lambda: 1)() == 0:
+        pytest.skip("this account writes every directory")
+    first, second = home["seeds"]
+    sessions = os.path.dirname(second["gone"]["session"])
+    os.chmod(sessions, 0o500)
+    try:
+        done = cli_process("--host", HOST, "reset-learning")
+    finally:
+        os.chmod(sessions, 0o700)
+
+    assert done.returncode == 1, done.stdout + done.stderr
+    text = done.stdout + done.stderr
+    assert "Traceback" not in text, "a person gets a sentence, not a stack trace"
+    assert sessions in text, "the path it stopped at is named"
+    assert "again" in text.lower(), "and that running it again finishes the job"
+    assert "nothing is rolled back" in text, "with no pretence of an undo"
+    assert remaining(first) == {}, "what it had already removed stays removed"
+    assert os.path.exists(second["gone"]["session"]), "and the rest is still there"
+
+    again = cli_process("--host", HOST, "reset-learning")
+
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert remaining(first) == {} and remaining(second) == {}, "the rerun completes the reset"
 
 
 # ---- the run book and the code agree -----------------------------------------------------

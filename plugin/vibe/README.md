@@ -138,6 +138,14 @@ its lock, and when a history import still has a live heartbeat. A mistyped `TOKE
 therefore fails here instead of reporting an empty scope. A dry run never writes a lock file
 either, so a preview is safe at any time.
 
+### If a run stops half-way
+
+Every refusal above is a check made before the first file is deleted, so a refusal deletes
+nothing. A run that fails *while* deleting — a full disk, a directory made unwritable under it —
+is not rolled back: it names the path it stopped at, and what was already deleted stays deleted,
+so a repository can be left half blank. Running the same command again finishes the rest; it is
+idempotent, and a rerun finds nothing left of what the first run removed.
+
 ### What is on for Vibe afterwards
 
 `--fresh-vibe` writes `<state root>/hosts/vibe/config.json` — the settings one *agent* owns, which
