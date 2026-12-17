@@ -19,17 +19,25 @@ from .proof import PROOF_FIELDS, verify_proof, well_formed
 from .testcode import is_test_path
 
 
+def _proof_container(spec):
+    """The stored `proof` value as it stands: the list the engine writes, or whatever a hand
+    edit left in its place -- None when the spec holds no `proof` key. Whole-contract
+    validation (`contract_valid`) and comparison (`proof_set`) read the container itself, not
+    only its entries, so a present non-list container fails closed."""
+    return spec.get("proof") if isinstance(spec, dict) else None
+
+
 def proofs_of(spec):
-    """Every proof entry a Code Memory's contract stores: one per source the engine resolved,
-    kept whole and unfiltered.
+    """The entry view of a Code Memory's stored proofs, for readers that read fields off each
+    entry: one entry per source the engine resolved, kept whole and unfiltered.
 
     Nothing is dropped: a malformed entry -- a non-dict value, a dict of the wrong shape --
-    stays in the list, so whole-contract validation (`contract_valid`) and comparison
-    (`proof_set`) see it and fail closed instead of letting it disappear beside a valid
-    proof. A `proof` value that is not a list at all counts as one malformed entry; a missing
-    or null one is no entry. Consumers that read fields off an entry guard for dicts
-    themselves (`proof_is_test`, `deliverable_proofs`, the CLI's history reading)."""
-    entries = spec.get("proof") if isinstance(spec, dict) else None
+    stays in the list. A present non-list container counts as one entry here so field readers
+    stay exception-safe, but it is NOT a list contract: validation (`contract_valid`) requires
+    the list container itself, and comparison (`proof_set`) keys the container, so a bare dict
+    -- an otherwise valid proof included -- never validates or compares equal to the proper
+    list holding the same proof."""
+    entries = _proof_container(spec)
     if entries is None:
         return []
     return list(entries) if isinstance(entries, list) else [entries]
@@ -119,6 +127,17 @@ def proof_key(proof):
     return ("invalid", whole)
 
 
+def _invalid_container_key(container):
+    """The comparison key for a present non-list `proof` container: its whole content under a
+    marker no valid key takes -- JSON with a str() fallback, mirroring `proof_key`'s invalid
+    branch, so a hand-edited stock compares without raising."""
+    try:
+        whole = json.dumps(container, sort_keys=True, ensure_ascii=False, default=str)
+    except (TypeError, ValueError):
+        whole = str(container)
+    return ("invalid-container", whole)
+
+
 def proof_set(spec):
     """A Code Memory's contract: the set of its proofs' spellings (`proof_key`).
 
@@ -128,7 +147,16 @@ def proof_set(spec):
     the contract, not part of it. Every stored entry participates (`proofs_of` keeps them all):
     a malformed entry contributes an invalid key, so a contract holding one never compares equal
     to the valid-only contract.
+
+    The container participates too: the stored value is a list, and a present non-list container
+    -- a bare dict holding an otherwise valid proof included -- keys whole under an
+    `invalid-container` marker no valid key takes, so it never compares equal to a valid list
+    contract and never collapses into the empty one. Missing and null containers are no contract
+    at all: they compare equal to each other and to the empty list, and to nothing valid.
     """
+    container = _proof_container(spec)
+    if container is not None and not isinstance(container, list):
+        return frozenset({_invalid_container_key(container)})
     return frozenset(proof_key(proof) for proof in proofs_of(spec))
 
 
@@ -545,12 +573,15 @@ class CodeMemoryDistiller(Distiller):
         return True, "admitted" if old is None else "variant"
 
     def contract_valid(self, fact):
-        """Whether every stored proof entry still verifies against this checkout's code.
+        """Whether the stored contract still holds against this checkout's code.
 
-        Every entry participates -- `proofs_of` keeps them all -- so one malformed or stale
-        entry beside valid ones invalidates the whole contract, without raising: `verify_proof`
-        fails closed on any shape it cannot read. An entry with no proof entries at all is
-        invalid too.
+        The stored proof value must be a list, nonempty, and every entry must verify. A present
+        non-list container -- a bare dict holding an otherwise valid proof included -- fails
+        closed, as does one malformed or stale entry beside valid ones, without raising:
+        `verify_proof` fails closed on any shape it cannot read. Missing, null and empty
+        containers are invalid too.
         """
+        container = _proof_container(fact.spec)
         proofs = proofs_of(fact.spec)
-        return bool(proofs) and all(verify_proof(self.workspace, proof) for proof in proofs)
+        return (isinstance(container, list) and bool(proofs)
+                and all(verify_proof(self.workspace, proof) for proof in proofs))

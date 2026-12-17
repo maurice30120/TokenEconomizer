@@ -450,10 +450,26 @@ def test_comparison_reads_exactly_the_six_contract_fields(tmp_path):
     for malformed in (None, "proof", 42, ["x"]):
         assert proof_key(malformed) != proof_key(alpha)
         assert proof_set({"proof": [alpha, malformed]}) != proof_set({"proof": [alpha]})
-    # a stock shape that is not a list at all is one malformed entry, and never raises
+    # the container participates too: the stored value is a list, and a present non-list
+    # container -- a bare dict holding an otherwise valid proof included -- keys whole under
+    # an invalid-container marker no valid key takes, never the valid list contract
+    assert proof_set({"proof": alpha}) != proof_set({"proof": [alpha]})
+    assert proof_set({"proof": {"path": "x"}}) != proof_set({"proof": [alpha]})
+    assert next(iter(proof_set({"proof": alpha})))[0] == "invalid-container"
+    # the container marker is distinct from every entry key, valid or invalid
+    assert proof_set({"proof": alpha}) != proof_set({"proof": [dict(alpha, arbitrary=1)]})
+    # ... and it never raises, on hostile containers either
+    circular = {}
+    circular["self"] = circular
+    for hostile in (circular, {1: "a", "b": 2}, object()):
+        assert proof_set({"proof": hostile}) != proof_set({"proof": [alpha]})
+    # a present non-list container never collapses into the empty contract either
     assert proof_set({"proof": 42}) != proof_set({"proof": [alpha]})
     assert proof_set({"proof": 42}) != proof_set({"proof": []})
-    assert proof_set({"proof": None}) == proof_set({})
+    # missing and null containers are no contract at all, and compare equal to each other
+    # and to the empty list -- but never to a valid one
+    assert proof_set({"proof": None}) == proof_set({}) == proof_set({"proof": []})
+    assert proof_set({"proof": None}) != proof_set({"proof": [alpha]})
     # citation order is not part of the contract
     assert proof_set({"proof": [alpha, beta]}) == proof_set({"proof": [beta, alpha]})
     # provenance is recorded beside the contract, never in it
@@ -530,7 +546,7 @@ def test_a_non_dict_proof_entry_beside_a_valid_one_invalidates_the_whole_contrac
     fact = stage.facts[fid]
     (valid,) = fact.spec["proof"]
     assert stage.contract_valid(fact)
-    for malformed in (None, "proof", 42):
+    for malformed in (None, "proof", 42, False, ["x"]):
         # a hand-edited stock: a non-dict entry beside the valid proof
         fact.spec["proof"] = [valid, malformed]
         assert not stage.contract_valid(fact)
@@ -553,6 +569,187 @@ def test_a_non_dict_proof_entry_beside_a_valid_one_invalidates_the_whole_contrac
     assert len(stage.facts) == 2
     assert stage.facts[fid].spec["rev"] == 1
     assert stage.facts[fid].spec["proof"] == [valid, None]
+
+
+def test_a_bare_valid_dict_proof_container_is_not_a_list_contract(tmp_path):
+    """The stored proof value is a LIST. A hand-edited stock holding the bare otherwise-valid
+    six-field dict as the container -- reached through a real save, hand-edit and load -- must
+    fail whole-contract validation, never compare equal to the proper list contract, stay
+    masked from delivery and from the proposer's catalogue, and make a candidate on the same
+    declaration follow variant rules without overwriting the malformed stored entry."""
+    import json as _json
+    from tokeneconomizer.code_memory.distiller import proof_set
+    from tokeneconomizer.code_memory.paths import stock_path
+    from tokeneconomizer.code_memory.stage import CodeMemory
+
+    (tmp_path / "source.py").write_text(SOURCE_CODE)
+    stage = observed_stage(tmp_path)
+    assert stage._admit({"id": "k", "claim": "Source is observed",
+                         "sources": [{"ref": "s0/0.0", "symbol": "observed"}],
+                         "detector": {"kind": "proof"}}) == (True, "admitted")
+    (fid,) = stage.facts
+    stage.save(tmp_path)
+    path = Path(stock_path(tmp_path, "repo"))
+    raw = _json.loads(path.read_text(encoding="utf-8"))
+    bare = raw["facts"][fid]["spec"]["proof"][0]
+    assert isinstance(bare, dict) and set(bare) == SIX_FIELDS
+    # the hand edit: the list container becomes the bare dict itself
+    raw["facts"][fid]["spec"]["proof"] = bare
+    path.write_text(_json.dumps(raw), encoding="utf-8")
+    edited_bytes = path.read_bytes()
+
+    loaded = CodeMemory.load("repo", tmp_path)
+    loaded.workspace = tmp_path
+    fact = loaded.facts[fid]
+    assert fact.spec["proof"] == bare          # the load really holds the bare dict
+    # validation and comparison: the container is not a list, so the contract fails closed
+    assert not loaded.contract_valid(fact)
+    assert proof_set(fact.spec) != proof_set({"proof": [bare]})
+    # masked from the catalogue and from delivery, on file and symbol mentions alike
+    assert loaded.proposer_catalogue() == []
+    assert loaded.selection(mentions=named_mentions(loaded, "cat source.py")) == ("", [])
+    assert loaded.selection(mentions=named_mentions(loaded, "call observed()")) == ("", [])
+    # admission on the same declaration follows variant rules and overwrites nothing
+    assert loaded._admit({"id": fid, "claim": "Source is observed, restated",
+                          "sources": [{"ref": "s0/0.0", "symbol": "observed"}],
+                          "detector": {"kind": "proof"}}) == (True, "variant")
+    assert len(loaded.facts) == 2
+    assert loaded.facts[fid].spec["rev"] == 1
+    assert loaded.facts[fid].spec["proof"] == bare
+    assert path.read_bytes() == edited_bytes   # the stored bytes are untouched
+
+
+def test_an_identical_candidate_on_a_bare_dict_container_is_a_variant_not_a_revise_noop(tmp_path):
+    """An identical candidate -- same id, claim, injection, detector and sources -- on a stored
+    entry whose proof container is a bare dict is NOT a revise-noop: the containers differ, so
+    the candidate stands as a variant and the malformed entry is left exactly as it was."""
+    (tmp_path / "source.py").write_text(SOURCE_CODE)
+    stage = observed_stage(tmp_path)
+    candidate = {"id": "k", "claim": "Source is observed",
+                 "sources": [{"ref": "s0/0.0", "symbol": "observed"}],
+                 "detector": {"kind": "proof"}}
+    assert stage._admit(dict(candidate)) == (True, "admitted")
+    (fid,) = stage.facts
+    fact = stage.facts[fid]
+    (valid,) = fact.spec["proof"]
+    fact.spec["proof"] = dict(valid)           # hand edit: bare dict container
+    assert not stage.contract_valid(fact)
+    identical = dict(candidate, id=fid)
+    assert stage._admit(identical) == (True, "variant")
+    assert len(stage.facts) == 2
+    assert stage.facts[fid].spec["rev"] == 1
+    assert stage.facts[fid].spec["proof"] == dict(valid)
+
+
+def test_a_same_description_candidate_beside_a_bare_dict_container_is_not_a_duplicate(tmp_path):
+    """A candidate carrying the same description as a stored entry whose proof container is a
+    bare dict is NOT refused as an exact duplicate: the contracts differ (invalid-container
+    key vs valid list key), so the candidate is admitted on its own valid proofs and the
+    malformed entry is left exactly as it was."""
+    (tmp_path / "source.py").write_text(SOURCE_CODE)
+    stage = observed_stage(tmp_path)
+    assert stage._admit({"id": "k", "claim": "Source is observed",
+                         "sources": [{"ref": "s0/0.0", "symbol": "observed"}],
+                         "detector": {"kind": "proof"}}) == (True, "admitted")
+    (fid,) = stage.facts
+    fact = stage.facts[fid]
+    (valid,) = fact.spec["proof"]
+    fact.spec["proof"] = dict(valid)           # hand edit: bare dict container
+    assert stage._admit({"id": "other", "claim": "Source is observed",
+                         "sources": [{"ref": "s0/0.0", "symbol": "observed"}],
+                         "detector": {"kind": "proof"}}) == (True, "admitted")
+    assert len(stage.facts) == 2
+    assert stage.facts[fid].spec["proof"] == dict(valid)
+    assert stage.facts[fid].spec["rev"] == 1
+
+
+@pytest.mark.parametrize("shape", ["missing-field", "extra-key", "non-proof-dict", "string",
+                                   "empty-string", "number", "zero", "float", "false", "true",
+                                   "tuple"])
+def test_a_present_non_list_proof_container_fails_closed_without_raising(tmp_path, shape):
+    """Every present non-list proof container -- a bare dict missing a field, a bare dict with
+    an extra key, a bare non-proof dict, a string (empty included), a number (zero, float
+    included), a bool, a tuple -- fails whole-contract validation without raising, never
+    compares equal to the valid list contract nor to the empty one, stays masked from delivery
+    and the catalogue, and makes a candidate on the same declaration a variant that leaves the
+    malformed stored entry untouched."""
+    from tokeneconomizer.code_memory.distiller import proof_set
+
+    (tmp_path / "source.py").write_text(SOURCE_CODE)
+    stage = observed_stage(tmp_path)
+    assert stage._admit({"id": "k", "claim": "Source is observed",
+                         "sources": [{"ref": "s0/0.0", "symbol": "observed"}],
+                         "detector": {"kind": "proof"}}) == (True, "admitted")
+    (fid,) = stage.facts
+    fact = stage.facts[fid]
+    (valid,) = fact.spec["proof"]
+    containers = {
+        "missing-field": {k: v for k, v in valid.items() if k != "sha256"},
+        "extra-key": dict(valid, arbitrary="value"),
+        "non-proof-dict": {"a": 1},
+        "string": "proof",
+        "empty-string": "",
+        "number": 42,
+        "zero": 0,
+        "float": 3.14,
+        "false": False,
+        "true": True,
+        "tuple": (valid,),
+    }
+    container = containers[shape]
+    fact.spec["proof"] = container             # hand edit: non-list container
+    assert not stage.contract_valid(fact)
+    assert proof_set(fact.spec) != proof_set({"proof": [valid]})
+    assert proof_set(fact.spec) != proof_set({"proof": []})
+    # masked from delivery and from the catalogue, kept in the stock, helpers exception-safe
+    assert stage.selection(mentions=named_mentions(stage, "cat source.py")) == ("", [])
+    assert stage.proposer_catalogue() == []
+    assert fid in stage.facts
+    stage.signals(fact)
+    stage.files(fact)
+    stage.symbolic(fact)
+    stage.nameable()
+    # admission on the same declaration is a variant, and the stored entry is untouched
+    assert stage._admit({"id": fid, "claim": "Source is observed, restated",
+                         "sources": [{"ref": "s0/0.0", "symbol": "observed"}],
+                         "detector": {"kind": "proof"}}) == (True, "variant")
+    assert len(stage.facts) == 2
+    assert stage.facts[fid].spec["rev"] == 1
+    assert stage.facts[fid].spec["proof"] == container
+
+
+def test_missing_null_and_empty_proof_containers_are_no_contract(tmp_path):
+    """A missing, null or empty-list proof container is no contract at all: invalid in
+    validation, masked from delivery and the catalogue, equal to each other in comparison --
+    and never equal to a valid list contract -- with admission on the same declaration
+    following variant rules."""
+    from tokeneconomizer.code_memory.distiller import proof_set
+
+    (tmp_path / "source.py").write_text(SOURCE_CODE)
+    stage = observed_stage(tmp_path)
+    assert stage._admit({"id": "k", "claim": "Source is observed",
+                         "sources": [{"ref": "s0/0.0", "symbol": "observed"}],
+                         "detector": {"kind": "proof"}}) == (True, "admitted")
+    (fid,) = stage.facts
+    fact = stage.facts[fid]
+    (valid,) = fact.spec["proof"]
+    assert proof_set({"proof": None}) == proof_set({}) == proof_set({"proof": []})
+    assert proof_set({"proof": None}) != proof_set({"proof": [valid]})
+    for container in (None, []):
+        fact.spec["proof"] = container
+        assert not stage.contract_valid(fact)
+        assert stage.selection(mentions=named_mentions(stage, "cat source.py")) == ("", [])
+        assert stage.proposer_catalogue() == []
+    del fact.spec["proof"]                     # missing key altogether
+    assert not stage.contract_valid(fact)
+    assert stage.proposer_catalogue() == []
+    # admission on the same declaration is a variant, not a revision of the empty contract
+    fact.spec["proof"] = []
+    assert stage._admit({"id": fid, "claim": "Source is observed, restated",
+                         "sources": [{"ref": "s0/0.0", "symbol": "observed"}],
+                         "detector": {"kind": "proof"}}) == (True, "variant")
+    assert len(stage.facts) == 2
+    assert stage.facts[fid].spec["proof"] == []
 
 
 def test_a_command_detector_never_moves_a_code_memory_lifecycle(tmp_path, monkeypatch):
