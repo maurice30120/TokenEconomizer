@@ -158,7 +158,12 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   measured a figure nothing in the tree produces.
 - The plugin's own text (`plugin/`, its manifests, slash commands and skills, and what the
   hooks print) makes no claims of effect.
-- Tests: `python -m pytest tests experiments/tests`. A change to what the plugin learns or
-  decides should be checked against recorded sessions, not only the unit tests.
+- Tests: `python -m pytest tests experiments/tests`, and
+  `PYTHONPATH=. python -m pytest integrations/rex/tests` for the Rex observer's own tests (#238).
+  That second command is a command and not a test path on purpose: `integrations/rex/` is an
+  optional, personal integration, and deleting it has to leave the first command -- and a bare
+  `pytest` -- exactly as they were; CI runs the second in its own job, which skips when the
+  directory is gone. A change to what the plugin learns or decides should be checked against
+  recorded sessions, not only the unit tests.
 - Every model-backed test goes through the agent's own CLI on a provider you control
   (OpenRouter in development); never hard-code a key.

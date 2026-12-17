@@ -9,11 +9,13 @@ Every run here is redirected into a temp directory (HOME, TE_BIN_DIR, VIBE_HOME,
 TOKENECONOMIZER_HOME) and drives the real installer; see `conftest.Sandbox`.
 """
 import os
+import shutil
 import stat
+import subprocess
 
 import pytest
 
-from conftest import Sandbox, in_launcher
+from conftest import REX, ROOT, Sandbox, in_launcher
 
 needs_bash = pytest.mark.skipif(not os.path.exists("/bin/sh"), reason="needs a POSIX sh")
 
@@ -77,6 +79,37 @@ def test_the_launcher_the_installer_writes_runs_the_observer(sandbox):
 
     assert done.returncode == 0, done.stderr
     assert "te-rex" in done.stdout and "watch" in done.stdout
+
+
+def test_the_shipped_launcher_keeps_lf_endings():
+    """`sh` reads the CR of a CRLF shebang as part of the interpreter's own path.
+
+    The checkout's `core.autocrlf` decides what lands here, not the bytes it was written with:
+    `.gitattributes` pins this file the way it pins `plugin/scripts/te`, because a CRLF copy fails
+    with `/bin/sh^M: bad interpreter` on the developer's machine and nowhere else. The check
+    above runs the launcher, and needs a POSIX shell to do it; this one runs anywhere.
+    """
+    with open(os.path.join(REX, "te-rex"), "rb") as fh:
+        assert b"\r" not in fh.read(), "integrations/rex/te-rex must keep LF endings"
+
+
+def test_the_launcher_is_pinned_to_lf_by_git_attributes():
+    """The ending above has to be the checkout's rule, not a fact about this working copy.
+
+    Read through git, on the path, so it fails where the pin is missing even though the file
+    happens to be LF here -- and skips where there is no git to ask (an export, a tarball).
+    """
+    git = shutil.which("git")
+    if not git:
+        pytest.skip("no git to read the attributes with")
+    done = subprocess.run([git, "-C", ROOT, "check-attr", "text", "eol", "--",
+                           os.path.join("integrations", "rex", "te-rex")],
+                          capture_output=True, text=True)
+    if done.returncode != 0:
+        pytest.skip(f"git could not read the attributes: {done.stderr.strip()}")
+    lines = done.stdout.splitlines()
+    assert any(line.endswith(": text: set") for line in lines), lines
+    assert any(line.endswith(": eol: lf") for line in lines), lines
 
 
 @needs_bash
