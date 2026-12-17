@@ -70,3 +70,117 @@ def paths(tmp_path):
     """The two files the observer watches, in a temporary state directory."""
     return {"events": str(tmp_path / "events.jsonl"),
             "stock": str(tmp_path / "mechanisms" / "code_memory_state" / "owner__repo.json")}
+
+
+# ---- a throwaway install, for the installer tests ------------------------------------------
+#
+# `scripts/install-dev.sh` is the one file outside this directory that #238 touches, so its Rex
+# step is exercised against a real run of it -- with every directory it could write to redirected
+# into a temp dir, a fake `rex` on PATH recording its arguments, and a stand-in for the checkout's
+# venv Python so no pip install and no plugin build happen here.
+
+
+class Sandbox:
+    """One throwaway checkout, and the environment `scripts/install-dev.sh` runs in."""
+
+    def __init__(self, tmp_path, *, with_rex=True, with_integration=True, rex_status=0,
+                 user_launcher=None, user_file=None):
+        import shutil
+        import subprocess
+        import sys as _sys
+
+        self.subprocess = subprocess
+        self.root = tmp_path / "checkout"
+        (self.root / "scripts").mkdir(parents=True)
+        (self.root / "plugin" / "scripts").mkdir(parents=True)
+        shutil.copy2(os.path.join(ROOT, "scripts", "install-dev.sh"),
+                     self.root / "scripts" / "install-dev.sh")
+        (self.root / "pyproject.toml").write_text('[project]\nname = "tokeneconomizer"\n'
+                                                  'version = "0.0.0"\n')
+        te = self.root / "plugin" / "scripts" / "te"
+        te.write_text("#!/bin/sh\nexit 0\n")
+        te.chmod(0o755)
+        self.real_python = _sys.executable
+
+        venv_bin = self.root / ".venv" / "bin"
+        venv_bin.mkdir(parents=True)
+        stub = venv_bin / "python"
+        stub.write_text(
+            "#!/bin/sh\n"
+            f"real={shlex_quote(self.real_python)}\n"
+            'case "$*" in\n'
+            '  *"pip install"*) exit 0 ;;\n'          # installing the package is not this test
+            '  *build_plugin.py*) exit 1 ;;\n'        # the Vibe bundle is another ticket's area
+            'esac\n'
+            'case "$1" in\n'
+            '  -c) exit 0 ;;\n'                       # the dependency probe
+            'esac\n'
+            'exec "$real" "$@"\n')
+        stub.chmod(0o755)
+
+        if with_integration:
+            shutil.copytree(REX, self.root / "integrations" / "rex",
+                            ignore=shutil.ignore_patterns("__pycache__", "tests"))
+
+        self.home = tmp_path / "home"
+        self.home.mkdir(exist_ok=True)
+        self.bin_dir = tmp_path / "bin"
+        self.vibe_home = tmp_path / "vibe-home"
+        self.te_home = tmp_path / "te-home"
+        self.launcher = self.bin_dir / "te-rex"
+        if user_file is not None:
+            self.bin_dir.mkdir(parents=True, exist_ok=True)
+            self.launcher.write_text(user_file)
+            self.launcher.chmod(0o755)
+
+        sysbin = tmp_path / "sysbin"
+        sysbin.mkdir(exist_ok=True)
+        (sysbin / "python3").symlink_to(self.real_python)
+        fakebin = tmp_path / "fakebin"
+        fakebin.mkdir(exist_ok=True)
+        self.rex_log = tmp_path / "rex-calls.log"
+        if with_rex:
+            rex = fakebin / "rex"
+            rex.write_text("#!/bin/sh\n"
+                           f'printf "%s\\n" "$*" >> {shlex_quote(str(self.rex_log))}\n'
+                           f'case "$1 $2" in "server status") exit {rex_status} ;; esac\n'
+                           "exit 0\n")
+            rex.chmod(0o755)
+
+        self.env = dict(os.environ)
+        self.env.update({
+            "HOME": str(self.home),
+            "TE_BIN_DIR": str(self.bin_dir),
+            "VIBE_HOME": str(self.vibe_home),
+            "VIBE_PLUGIN_DIR": str(self.vibe_home / "plugins"),
+            "TOKENECONOMIZER_HOME": str(self.te_home),
+            "TMPDIR": str(tmp_path),
+            "PATH": os.pathsep.join([str(sysbin), str(fakebin), "/usr/bin", "/bin",
+                                     "/usr/sbin", "/sbin"]),
+        })
+        for leftover in ("TE_PYTHON", "TE_LOCAL_VIBE"):
+            self.env.pop(leftover, None)
+
+    def run(self, *args, timeout=120):
+        """Run the checkout's installer with these arguments."""
+        return self.subprocess.run([str(self.root / "scripts" / "install-dev.sh"), *args],
+                                   capture_output=True, text=True, env=self.env, timeout=timeout,
+                                   cwd=str(self.root))
+
+    def calls(self):
+        """Every `rex` invocation the installer made, in order."""
+        try:
+            return [line for line in self.rex_log.read_text().splitlines() if line.strip()]
+        except FileNotFoundError:
+            return []
+
+
+def shlex_quote(text):
+    import shlex
+    return shlex.quote(str(text))
+
+
+def in_launcher(text):
+    """Read a file the installer wrote, without creating it."""
+    with open(text, encoding="utf-8") as fh:
+        return fh.read()
