@@ -24,6 +24,7 @@ if _SCRIPTS not in sys.path:
 import diagnose_code_memory_stock as diagnosis
 from tokeneconomizer.code_memory.distiller import (COMMENTS_HEADER, DIGEST_HEADER,
                                                  EXCERPTS_HEADER, SIGNALS_HEADER)
+from tokeneconomizer.code_memory.proof import symbol_proof
 
 
 def _prompt(sessions, excerpts, comments, counts):
@@ -78,12 +79,16 @@ def test_digest_view_refuses_a_prompt_it_cannot_read_rather_than_reporting_an_em
 # ---- the contract's validity over the tasks that followed ----------------------------------
 
 def test_contract_timeline_names_the_first_task_that_breaks_the_contract(tmp_path):
-    proof = {"path": "index.js", "sha256": _sha("v1")}
+    v1 = b"function f() { return 1; }\n"
+    v2 = b"function f() { return 2; }\n"
     roots = []
-    for task, content in (("task-4", "v1"), ("task-5", "v2"), ("task-6", "v2")):
+    for task, content in (("task-4", v1), ("task-5", v2), ("task-6", v2)):
         root = os.path.join(str(tmp_path), task)
-        _file(root, "index.js", content)
+        _file(root, "index.js", content.decode("utf-8"))
         roots.append((task, "attempt1", root))
+    # the contract the card was admitted on: a six-field symbol proof over task-4's declaration
+    proof = symbol_proof(roots[0][2], "index.js", v1, "f")
+    assert proof is not None          # the fixture plants a contract that really verifies
     timeline = diagnosis.contract_timeline([proof], roots)
     assert [row["holds"] for row in timeline["timeline"]] == [True, False, False]
     assert timeline["first_broken_at"]["task"] == "task-5"
@@ -91,12 +96,14 @@ def test_contract_timeline_names_the_first_task_that_breaks_the_contract(tmp_pat
 
 
 def test_contract_timeline_reports_a_contract_that_held_throughout(tmp_path):
-    proof = {"path": "routes/products/api.js", "sha256": _sha("stable")}
+    stable = b"function api() { return 1; }\n"
     roots = []
     for task in ("task-4", "task-9", "task-16"):
         root = os.path.join(str(tmp_path), task)
-        _file(root, "routes/products/api.js", "stable")
+        _file(root, "routes/products/api.js", stable.decode("utf-8"))
         roots.append((task, "attempt1", root))
+    proof = symbol_proof(roots[0][2], "routes/products/api.js", stable, "api")
+    assert proof is not None          # the fixture plants a contract that really verifies
     timeline = diagnosis.contract_timeline([proof], roots)
     assert timeline["first_broken_at"] is None
     assert timeline["holds_at_last"] is True
@@ -177,13 +184,17 @@ def test_a_tick_catalogue_never_lists_the_card_that_cycle_admits():
 def test_contract_timeline_ignores_the_tasks_that_ran_before_the_card_existed(tmp_path):
     # A card admitted from task-4's tree was never broken by tasks 1-3: their code predates it
     # and is not a write that invalidated anything.
-    proof = {"path": "index.js", "sha256": _sha("at-task-4")}
+    older = b"function f() { return 0; }\n"
+    at_task_4 = b"function f() { return 4; }\n"
+    rewritten = b"function f() { return 5; }\n"
     roots = []
-    for task, content in (("task-1", "older"), ("task-2", "older"), ("task-4", "at-task-4"),
-                          ("task-5", "rewritten"), ("task-6", "rewritten")):
+    for task, content in (("task-1", older), ("task-2", older), ("task-4", at_task_4),
+                          ("task-5", rewritten), ("task-6", rewritten)):
         root = os.path.join(str(tmp_path), task)
-        _file(root, "index.js", content)
+        _file(root, "index.js", content.decode("utf-8"))
         roots.append((task, "attempt1", root))
+    proof = symbol_proof(roots[2][2], "index.js", at_task_4, "f")
+    assert proof is not None          # the fixture plants a contract that really verifies
     timeline = diagnosis.contract_timeline([proof], roots, since=4)
     assert [row["task"] for row in timeline["timeline"]] == ["task-4", "task-5", "task-6"]
     assert timeline["first_broken_at"]["task"] == "task-5"

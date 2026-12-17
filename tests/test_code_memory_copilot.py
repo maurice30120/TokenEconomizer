@@ -485,11 +485,13 @@ LONG = ("Prefer `python -m pytest` over the bare command: the bare one is not in
         "failure looks like a broken test file rather than a missing tool.")
 
 
-def code_memory_for(env, repo, claims):
-    """Commit one card per `(file, claim)` to this repository's Code Memory, as a fold would: a
-    complete file proof over the file it covers, saved for the hosts these tests drive. The
-    file itself is the mention that makes the card eligible."""
-    from tokeneconomizer.code_memory.proof import file_proof
+def code_memory_for(env, repo, claims, symbol="observed"):
+    """Commit one card per `(file, claim)` to this repository's Code Memory, as a fold would
+    under the single six-field contract (#247): a symbol proof over the declaration the file
+    holds, saved for the hosts these tests drive. A file no grammar covers -- a `.txt` -- can
+    hold no symbol proof, so the claims name declared `.py` files; the file itself stays the
+    mention that makes the card eligible."""
+    from tokeneconomizer.code_memory.proof import symbol_proof
     from tokeneconomizer.code_memory.stage import CodeMemory
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode, Copilot, Pi
@@ -497,17 +499,19 @@ def code_memory_for(env, repo, claims):
     source = LiveContext.build(ClaudeCode(), repo, enabled)
     stage = CodeMemory.load(source.repo.key, source.mech_dir)
     for path, claim in claims.items():
-        (Path(repo) / path).write_text("observed\n")
+        (Path(repo) / path).write_text(f"def {symbol}():\n    return 1\n")
+        proof = symbol_proof(repo, path, (Path(repo) / path).read_bytes(), symbol)
+        assert proof is not None      # the fixture plants a contract that really verifies
         stage.facts[path] = CodeMemory.FACT_CLS(
             {"id": path, "claim": claim, "injection": claim, "detector": {},
-             "proof": [file_proof(repo, path, (Path(repo) / path).read_bytes(), complete=True)],
+             "proof": [proof],
              "provenance": {"sources": [{"path": path, "session": "s0"}]}})
     for host in (ClaudeCode(), Copilot(), Pi()):
         stage.save(LiveContext.build(host, repo, enabled).mech_dir)
     return enabled
 
 
-def tool_call(repo, sid="shown", command="cat a.txt b.txt"):
+def tool_call(repo, sid="shown", command="cat a.py b.py"):
     """A Copilot PostToolUse whose shell command names the covered files of `code_memory_for`."""
     return {"hook_event_name": "PostToolUse", "session_id": sid, "cwd": repo,
             "tool_name": "Bash", "tool_input": {"command": command},
@@ -518,7 +522,7 @@ def test_an_effective_injection_is_shown_in_full_and_delivered_unchanged(env, re
     """The CLI shows exactly the block the model was given -- every card, the multiline claim,
     the long claim, no label, no summary, no truncation -- and the model channel is the same
     object it would be without the display."""
-    enabled = code_memory_for(env, repo, {"a.txt": MULTILINE, "b.txt": LONG})
+    enabled = code_memory_for(env, repo, {"a.py": MULTILINE, "b.py": LONG})
     out = call(enabled, tool_call(repo), host="copilot")
     block = out["additionalContext"]
     # The model channel: one block, one line per card, the claim text verbatim as the card's.
@@ -534,7 +538,7 @@ def test_an_effective_injection_is_shown_in_full_and_delivered_unchanged(env, re
         "hookSpecificOutput"]["additionalContext"] == block
     # One injection, accounted once.
     doc = store_for(enabled, repo, "copilot").read("sessions/shown.json")
-    assert doc["code_memory_given"] == ["a.txt", "b.txt"]
+    assert doc["code_memory_given"] == ["a.py", "b.py"]
 
 
 def _no_delivery(enabled, repo, case):
@@ -546,7 +550,7 @@ def _no_delivery(enabled, repo, case):
     if case == "budget":
         return dict(enabled, TE_CODE_MEMORY_MAX_TOKENS="1")
     if case == "stale":
-        (Path(repo) / "a.txt").write_text("changed\n")
+        (Path(repo) / "a.py").write_text("changed\n")
         return enabled
     raise AssertionError(f"unknown case {case}")
 
@@ -555,17 +559,17 @@ def _no_delivery(enabled, repo, case):
 def test_nothing_delivered_shows_nothing(env, repo, case):
     """Code Memory off, shadow, an exhausted allowance and a card whose proof no longer matches
     all deliver no block; none of them shows a notification either."""
-    enabled = code_memory_for(env, repo, {"a.txt": MULTILINE})
+    enabled = code_memory_for(env, repo, {"a.py": MULTILINE})
     assert call(_no_delivery(enabled, repo, case), tool_call(repo, sid=f"no-{case}",
-                                                      command="cat a.txt"),
+                                                      command="cat a.py"),
                 host="copilot") == {}
 
 
 def test_a_repeat_call_delivers_nothing_and_shows_nothing(env, repo):
     """The card is given once per conversation; the repeat that the allowance refuses is as
     silent in the display as it is for the model."""
-    enabled = code_memory_for(env, repo, {"a.txt": MULTILINE})
-    read = tool_call(repo, command="cat a.txt")
+    enabled = code_memory_for(env, repo, {"a.py": MULTILINE})
+    read = tool_call(repo, command="cat a.py")
     assert json.dumps(MULTILINE) in call(enabled, read, host="copilot")["additionalContext"]
     assert call(enabled, read, host="copilot") == {}
 
@@ -574,8 +578,8 @@ def test_a_repeat_call_delivers_nothing_and_shows_nothing(env, repo):
 def test_only_copilot_was_asked_for_the_display(env, repo, host):
     """Claude Code's output is unchanged, and Pi's extension shows the same block itself
     (`sendMessage` with `display: true`), so a notice here would show it twice."""
-    enabled = code_memory_for(env, repo, {"a.txt": MULTILINE})
-    out = call(enabled, tool_call(repo, sid=host, command="cat a.txt"),
+    enabled = code_memory_for(env, repo, {"a.py": MULTILINE})
+    out = call(enabled, tool_call(repo, sid=host, command="cat a.py"),
                host=None if host == "claude" else host)
     assert json.dumps(MULTILINE) in out["hookSpecificOutput"]["additionalContext"]
     assert set(out) == {"hookSpecificOutput"}
@@ -586,10 +590,10 @@ def test_a_notice_another_mechanism_puts_on_the_same_hook_is_kept(env, repo, mon
     PostToolUse still reaches the CLI, and the model channel stays the block alone."""
     from tokeneconomizer.plugin import hosts
     from tokeneconomizer.plugin.controller import LiveController
-    enabled = code_memory_for(env, repo, {"a.txt": MULTILINE})
+    enabled = code_memory_for(env, repo, {"a.py": MULTILINE})
     monkeypatch.setattr(LiveController, "_guard_tool",
                         lambda _self: hosts.Copilot().notice("stuck turn notice"))
-    out = call(enabled, tool_call(repo, command="cat a.txt"), host="copilot")
+    out = call(enabled, tool_call(repo, command="cat a.py"), host="copilot")
     assert out["progress"] == [out["additionalContext"], "stuck turn notice"]
     assert set(out) == {"additionalContext", "progress"}
 
@@ -599,8 +603,8 @@ def test_the_vs_code_chat_variant_carries_the_block_on_its_own_notice_key(env, r
     `hookSpecificOutput.additionalContext` and, having no progress line, answers
     `notice` with `systemMessage`. Code Memory asks the host for a notice, so the block rides
     that key there -- no `progress` line is invented -- and the model channel is unchanged."""
-    enabled = code_memory_for(env, repo, {"a.txt": MULTILINE})
-    payload = dict(tool_call(repo, sid="vscode", command="cat a.txt"),
+    enabled = code_memory_for(env, repo, {"a.py": MULTILINE})
+    payload = dict(tool_call(repo, sid="vscode", command="cat a.py"),
                    transcript_path="/h/workspaceStorage/x/GitHub.copilot-chat/transcripts/v.jsonl")
     out = call(enabled, payload)                    # no `--host`: the transcript names the surface
     block = out["hookSpecificOutput"]["additionalContext"]

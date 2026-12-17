@@ -115,14 +115,14 @@ def test_an_allowance_recorded_under_the_former_session_keys_is_not_honoured(mem
     from tokeneconomizer.code_memory.stage import CodeMemory
     from tests.test_code_memory_controller import cover
     ctx = context_of(memory, repo)
-    cover(memory, repo, "source.txt", "Source is observed")
+    cover(memory, repo, "source.py", "Source is observed")
     (fid,) = CodeMemory.load(ctx.repo.key, ctx.mech_dir).facts
     store = store_for(memory, repo)
     before = {"knowledge_given": [fid], "knowledge_tokens": 0}
     store.write("sessions/read.json", dict(before))
 
     out = call(memory, {"hook_event_name": "PostToolUse", "session_id": "read", "cwd": repo,
-                        "tool_name": "Bash", "tool_input": {"command": "cat source.txt"},
+                        "tool_name": "Bash", "tool_input": {"command": "cat source.py"},
                         "tool_response": {"content": "ok"}})
     assert "Source is observed" in json.dumps(out), "an old key withheld the card"
     after = store.read("sessions/read.json")
@@ -136,17 +136,17 @@ def test_the_files_a_session_named_are_not_read_from_the_former_key(memory, repo
     from tokeneconomizer.code_memory.stage import CodeMemory
     from tests.test_code_memory_controller import cover
     ctx = context_of(memory, repo)
-    cover(memory, repo, "source.txt", "Source is observed")
+    cover(memory, repo, "source.py", "Source is observed")
     (fid,) = CodeMemory.load(ctx.repo.key, ctx.mech_dir).facts
     store = store_for(memory, repo)
-    store.write("sessions/read.json", {"session_id": "read", "files_read": ["source.txt"]})
+    store.write("sessions/read.json", {"session_id": "read", "files_read": ["source.py"]})
 
     call(memory, {"hook_event_name": "PostToolUse", "session_id": "read", "cwd": repo,
-                  "tool_name": "Bash", "tool_input": {"command": "cat source.txt"},
+                  "tool_name": "Bash", "tool_input": {"command": "cat source.py"},
                   "tool_response": {"content": "ok"}})
     doc = store.read("sessions/read.json")
-    assert doc["files_named"] == ["source.txt"]
-    assert doc["files_read"] == ["source.txt"], "the old list was read, migrated or dropped"
+    assert doc["files_named"] == ["source.py"]
+    assert doc["files_read"] == ["source.py"], "the old list was read, migrated or dropped"
     entry = next(e for e in store.read_lines("events.jsonl") if e.get("code_memory_id") == fid)
     assert entry["read_before"] is False, "the old list said a file had been read"
 
@@ -156,10 +156,10 @@ def test_the_cards_a_session_was_given_under_the_former_keys_never_reach_the_led
     """The fold merges the cards a session's own record carries, under the current key only: a
     document written before the rename rows no delivery at all."""
     from tests.test_code_memory_controller import cover
-    cover(memory, repo, "source.txt", "Source is observed")
+    cover(memory, repo, "source.py", "Source is observed")
     assert "Source is observed" in json.dumps(
         call(memory, {"hook_event_name": "PostToolUse", "session_id": "read", "cwd": repo,
-                      "tool_name": "Bash", "tool_input": {"command": "cat source.txt"},
+                      "tool_name": "Bash", "tool_input": {"command": "cat source.py"},
                       "tool_response": {"content": "ok"}}))
 
     store = store_for(memory, repo)
@@ -171,7 +171,7 @@ def test_the_cards_a_session_was_given_under_the_former_keys_never_reach_the_led
 
     transcript = tmp_path / "read.jsonl"
     transcript.write_text(json.dumps(
-        {"type": "user", "message": {"role": "user", "content": "explain source.txt"}}) + "\n")
+        {"type": "user", "message": {"role": "user", "content": "explain source.py"}}) + "\n")
     call(memory, {"hook_event_name": "SessionEnd", "session_id": "read", "cwd": repo,
                   "reason": "other", "transcript_path": str(transcript)})
 
@@ -228,7 +228,7 @@ def test_the_former_command_is_not_a_command_and_its_help_is_not_offered(
     from tokeneconomizer.plugin import cli
     from tokeneconomizer.plugin.cli import build_parser
     from tests.test_code_memory_controller import cover
-    cover(memory, repo, "source.txt", "Source is observed")
+    cover(memory, repo, "source.py", "Source is observed")
     for name, value in memory.items():
         monkeypatch.setenv(name, value)
     monkeypatch.chdir("/")

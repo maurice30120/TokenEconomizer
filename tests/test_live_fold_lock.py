@@ -174,7 +174,7 @@ def test_te_code_memory_forget_changes_nothing_without_the_mechanisms_lock(
     command goes through once the holder releases it."""
     from tests.test_code_memory_controller import cover
     from tokeneconomizer.plugin import cli
-    cover(code_memory, repo, "source.txt", "Source is observed")
+    cover(code_memory, repo, "source.py", "Source is observed")
     st = store_for(code_memory, repo)
     (state_file,) = glob.glob(st.path("mechanisms", "code_memory_state", "*.json"))
     before = open(state_file, encoding="utf-8").read()
@@ -186,11 +186,11 @@ def test_te_code_memory_forget_changes_nothing_without_the_mechanisms_lock(
         code = cli.main(["--host", "claude", "--cwd", repo, *argv])
         return code, capsys.readouterr().out
     with held(st.base):
-        code, out = te("code-memory", "forget", "source.txt")
+        code, out = te("code-memory", "forget", "source.py")
         assert code == 1 and "not changed" in out
         assert open(state_file, encoding="utf-8").read() == before
-    assert te("code-memory", "forget", "source.txt")[0] == 0
-    assert set(json.load(open(state_file, encoding="utf-8"))["forgotten"]) == {"source.txt"}
+    assert te("code-memory", "forget", "source.py")[0] == 0
+    assert set(json.load(open(state_file, encoding="utf-8"))["forgotten"]) == {"source.py"}
 
 
 def test_a_live_injection_reads_the_published_state_without_the_mechanisms_lock(
@@ -201,14 +201,14 @@ def test_a_live_injection_reads_the_published_state_without_the_mechanisms_lock(
     the fold still runs, with its allowance advanced and no contention error. Waiting for the
     lock is what lost that card, and it arrived on the call after."""
     from tests.test_code_memory_controller import cover
-    cover(code_memory, repo, "source.txt", "Source is observed")
+    cover(code_memory, repo, "source.py", "Source is observed")
     st = store_for(code_memory, repo)
     (stock_path,) = glob.glob(st.path("mechanisms", "code_memory_state", "*.json"))
     stock = open(stock_path, "rb").read()
 
     def post(sid):
         return {"hook_event_name": "PostToolUse", "session_id": sid, "cwd": repo,
-                "tool_name": "Bash", "tool_input": {"command": "cat source.txt"},
+                "tool_name": "Bash", "tool_input": {"command": "cat source.py"},
                 "tool_response": {"content": "ok"}}
     with held(st.base):
         started = time.time()

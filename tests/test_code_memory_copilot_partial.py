@@ -21,6 +21,10 @@ from tokeneconomizer.code_memory.capture import load, session_dir
 from tokeneconomizer.code_memory.observation import reads, records
 from tests.test_live_hooks import call, env, repo  # noqa: F401
 
+# The exactly six fields a contract proof carries, as spec #247 states them. This is the
+# test's own literal, deliberately independent of any constant the product defines.
+SIX_FIELDS = {"path", "symbol", "language", "grammar_version", "runtime_version", "sha256"}
+
 SOURCE = ("import os\n"
           "\n"
           "\n"
@@ -262,7 +266,8 @@ def test_a_captured_copilot_window_reaches_the_digest_and_is_admitted(tmp_path):
     assert stage._admit(candidate) == (True, "admitted")
     (fact,) = stage.facts.values()
     proof, = fact.spec["proof"]
-    assert (proof["kind"], proof["symbol"]) == ("symbol", "beta")
+    assert set(proof) == SIX_FIELDS
+    assert proof["symbol"] == "beta"
     assert stage._admit(dict(candidate, id="other", sources=[{"ref": "s0/0.0",
                                                               "symbol": "alpha"}])) \
         == (False, "symbol-not-observed")
