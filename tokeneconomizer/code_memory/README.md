@@ -355,8 +355,10 @@ trigger, covers the stale card that can follow.
 When a call names several signals, the strongest mention comes first (a symbol as a whole
 identifier, then a file by its full path, then a file by its bare name); equal mentions are
 ordered by firing rate, highest first, then registration order. All of them share the one
-conversation allowance, and cards covering several files are given at most once. A subagent's
-call, a failed call, a shadow run and a replayed (queued) hook inject nothing.
+conversation allowance, and cards covering several files are given at most once. A failed call,
+a shadow run and a replayed (queued) hook inject nothing. A subagent's call injects like any
+other (#228), drawing on the allowance its own session id names: its own where the host gives a
+subagent a session of its own (Vibe), the parent's where the two share one.
 
 **The tool trigger cannot save its own call.** It injects only after the tool result
 (`when: "after_call"`), so the Code Memory it gives arrives after the call that named it. The
@@ -421,8 +423,9 @@ files the stock knows that declare it) and `reason` (`"symbol-ambiguous"`), plus
 are first detected: `CodeMemoryController.on_tool`, which one hook runs per event -- the one that
 holds the session's lock, or the one applying what another hook queued -- so a call detected once
 by the hook that queued it and once by the hook that applied it leaves one line and not two. An
-event no such connector settles writes none: a subagent's call and a failed call stop before it,
-and deliver no card the veto could have refused. The line changes no card, adds nothing to the
+event no such connector settles writes none: a failed call stops before it, and delivers no card
+the veto could have refused. A subagent's call is such an event in its own right (#228), so a
+mention it cannot resolve leaves its line too. The line changes no card, adds nothing to the
 context and costs no model call. One occurrence is one line, however many times the event's
 mentions are searched; a mention with a single candidate, or one the call resolved by naming a
 file, records nothing. The stock is all it is compared against, so these lines count the

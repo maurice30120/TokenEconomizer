@@ -359,3 +359,24 @@ failure is recorded in `errors.log`, as every step that fails open is, rather th
 `tests/test_code_memory_qualified_symbols.py` pins the record at the seam and end to end, its absence
 for a resolved mention and for a single candidate, the one line a re-detection after a fold leaves,
 the one line a queued event leaves once another hook applies it, and the fail-open write.
+
+## Amendment (2026-12-17, issue #228 -- a subagent's call is settled like any other)
+
+**Decision.** A subagent's `PostToolUse` is settled by the same connector as the session's own:
+the live controller no longer stops it before `on_tool`. It draws on the allowance of the session
+id its host gives it -- its own where a subagent is given a session of its own (Vibe opens one per
+child), the parent's where the two share one -- and the loop guard stays out of it, because the
+guard's turn state is keyed by session and a child's call would close a turn the parent never
+ended.
+
+**What it costs.** The scope the #223 amendment above stated is superseded: a subagent's call does
+deliver a card, so an ambiguous mention on it is a real refusal and leaves its
+`code_memory_veto` line. Only a failed call still stops before the connector, and traces nothing.
+`tests/test_code_memory_qualified_symbols.py::test_a_subagents_call_traces_the_veto_it_could_not_resolve`
+pins that line; `tests/test_live_hooks.py::test_with_code_memory_on_a_subagents_stuck_calls_still_reach_no_guard`
+pins the guard's exclusion, which is the part of the old silence that stays a decision.
+
+**Why.** A subagent reads the repository for real, and its reads were already captured and folded
+into the stock; refusing it delivery kept the mechanism silent exactly where half the reading
+happens. The parent's behaviour is unchanged: the same contract check, the same ranking, the same
+delivered text, the same veto, and its own counters untouched.

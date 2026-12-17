@@ -237,7 +237,7 @@ def test_a_call_that_names_a_covered_file_gets_its_code_memory_after_the_result(
     assert "command" not in entry
 
 
-def test_a_call_that_names_nothing_covered_a_failed_call_a_subagent_and_a_shadow_inject_nothing(
+def test_a_call_that_names_nothing_covered_a_failed_call_and_a_shadow_inject_nothing(
         tmp_path, env, repo, monkeypatch):
     enabled = _pi_code_memory(tmp_path, env, repo, monkeypatch)
     base = {"hook_event_name": "PostToolUse", "session_id": "k2", "cwd": repo,
@@ -245,10 +245,38 @@ def test_a_call_that_names_nothing_covered_a_failed_call_a_subagent_and_a_shadow
             "tool_response": {"content": "ok"}}
     assert call(enabled, dict(base, tool_input={"command": "git status"}), "pi") == {}
     assert call(enabled, dict(base, hook_event_name="PostToolUseFailure"), "pi") == {}
-    assert call(enabled, dict(base, agent_id="sub-1"), "pi") == {}
     assert call(dict(enabled, TE_SHADOW="on"), base, "pi") == {}
     assert not [e for e in store_for(enabled, repo, "pi").read_lines("events.jsonl")
                 if e["kind"] == "code_memory"]
+
+
+def test_a_subagents_call_gets_the_card_its_own_call_names(tmp_path, env, repo, monkeypatch):
+    """The mention is the trigger in every conversation (#228): a subagent reads the repository
+    too, and the session id its host gives it carries its own allowance."""
+    enabled = _pi_code_memory(tmp_path, env, repo, monkeypatch)
+    out = call(enabled, {"hook_event_name": "PostToolUse", "session_id": "k4", "cwd": repo,
+                         "agent_id": "sub-1", "tool_name": "bash", "tool_use_id": "c1",
+                         "tool_input": {"command": "grep -n observed source.py"},
+                         "tool_response": {"content": "ok"}}, "pi")
+    assert "Source is observed" in json.dumps(out)
+    (entry,) = [e for e in store_for(enabled, repo, "pi").read_lines("events.jsonl")
+                if e["kind"] == "code_memory"]
+    assert entry["signal"] == "observed"
+
+
+def test_a_subagent_sharing_the_session_id_draws_on_the_same_allowance(
+        tmp_path, env, repo, monkeypatch):
+    """The allowance follows the session id, not the agent (#228): a host that gives a subagent
+    the parent's session id gives it the parent's account too. The card it takes is not given
+    again, and no identity is invented to tell the two calls apart."""
+    enabled = _pi_code_memory(tmp_path, env, repo, monkeypatch)
+    base = {"hook_event_name": "PostToolUse", "session_id": "k5", "cwd": repo,
+            "tool_name": "bash", "tool_input": {"command": "grep -n observed source.py"},
+            "tool_response": {"content": "ok"}}
+    assert "Source is observed" in json.dumps(call(enabled, dict(base, agent_id="sub-1"), "pi"))
+    assert call(enabled, base, "pi") == {}
+    assert len([e for e in store_for(enabled, repo, "pi").read_lines("events.jsonl")
+                if e["kind"] == "code_memory"]) == 1
 
 
 def test_a_replayed_hook_injects_nothing_and_the_card_is_given_once(

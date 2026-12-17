@@ -412,29 +412,29 @@ def test_a_queued_bare_mention_is_traced_once_when_the_queue_applies_it(
         ("Store.read", ["cache.py", "database.py"], "symbol-ambiguous")]
 
 
-def test_a_subagents_call_traces_nothing_while_the_same_call_from_the_parent_does(
+def test_a_subagents_call_traces_the_veto_it_could_not_resolve(
         tmp_path, env, repo, monkeypatch):
-    """The trace is written where a mention is SETTLED for delivery, so an event that settles
-    none writes none. A subagent's tool call is stopped by the live controller before the
-    connector that settles mentions, and is never given a card, so there is no refusal to record:
-    counting it would count vetoes of cards that were never going to be delivered. The same call
-    from the session itself traces its line, which is what makes this a scope and not a gap --
-    the subagent's answer reaches the parent's context, but that is the parent's event, not this
-    one. Stated in ADR 0004 rather than traded silently."""
+    """#228: a subagent's call is given a card like the parent's, so a mention it cannot resolve
+    is a real refusal and leaves its line. The trace is written where a mention is SETTLED for
+    delivery, and a subagent's event is now settled for its own conversation -- two calls, one
+    from the child and one from the session itself, are two occurrences and two lines. Stated in
+    ADR 0004 rather than traded silently."""
     from tests.test_live_hooks import _post
     enabled = _learned_homonym_stock(tmp_path, env, repo, monkeypatch)
     call(enabled, {"hook_event_name": "SessionStart", "source": "startup",
                    "session_id": "sub", "cwd": repo})
     bare = {"command": "grep -n Store.read"}
     session = {"session_id": "sub", "transcript_path": "", "cwd": repo}
+
+    def vetoes():
+        return [(e["name"], e["reason"]) for e in
+                store_for(enabled, repo).read_lines("events.jsonl")
+                if e["kind"] == "code_memory_veto"]
+
     call(enabled, dict(_post(session, "Bash", bare, "ok"), agent_id="child"))
-    vetoes = [e for e in store_for(enabled, repo).read_lines("events.jsonl")
-              if e["kind"] == "code_memory_veto"]
-    assert vetoes == []
+    assert vetoes() == [("Store.read", "symbol-ambiguous")]
     call(enabled, _post(session, "Bash", bare, "ok"))
-    assert [(e["name"], e["reason"]) for e in
-            store_for(enabled, repo).read_lines("events.jsonl")
-            if e["kind"] == "code_memory_veto"] == [("Store.read", "symbol-ambiguous")]
+    assert vetoes() == [("Store.read", "symbol-ambiguous")] * 2
 
 
 def test_a_fold_between_the_detection_and_the_selection_traces_the_veto_once(
