@@ -58,7 +58,10 @@ with open(os.path.join(plugin, "plugin.json"), "w", encoding="utf-8") as fh:
                "extensions": {"ai.mistral.vibe": {"schemaVersion": 1}}}, fh, indent=2)
 if mode != "no-hooks":
     with open(os.path.join(plugin, "ai.mistral.vibe", "hooks.toml"), "w", encoding="utf-8") as fh:
-        for name in ("session_start", "pre_agent", "post_tool", "post_agent", "session_end"):
+        names = ["session_start", "pre_agent", "post_tool", "post_agent", "session_end"]
+        if mode == "wrong-hooks":
+            names = names[:1]
+        for name in names:
             fh.write('[[hooks]]\\ntype = "%s"\\ncommand = \\'sh "${PLUGIN_ROOT}/scripts/te-hook" '
                      "--host vibe'\\n\\n" % name)
 if mode != "no-hook-script":

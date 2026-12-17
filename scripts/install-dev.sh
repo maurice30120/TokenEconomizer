@@ -305,9 +305,13 @@ install_pi() {
 
 # Why a built bundle is not one Vibe can load, or nothing when it is. Vibe reads the package
 # `plugin.json` names, the five hook events `hooks.toml` registers and the hook script and the
-# library they run: a bundle missing any of them loads as nothing, so it is never switched in.
+# library they run: a bundle missing any of them loads as nothing or as half a plugin, so it is
+# never switched in. The count is a check, not a decoration -- a bundle registering one hook
+# starts sessions and never folds them.
+VIBE_HOOK_EVENTS=5
+
 vibe_bundle_problem() {
-  local bundle="$1"
+  local bundle="$1" hooks
   [ -d "$bundle" ] || { printf 'the built bundle is missing'; return 1; }
   [ -f "$bundle/plugin.json" ] || { printf 'plugin.json is missing'; return 1; }
   grep -q '"tokeneconomizer"' "$bundle/plugin.json" 2>/dev/null \
@@ -316,6 +320,10 @@ vibe_bundle_problem() {
     || { printf 'ai.mistral.vibe/hooks.toml is missing'; return 1; }
   grep -q 'scripts/te-hook' "$bundle/ai.mistral.vibe/hooks.toml" 2>/dev/null \
     || { printf 'hooks.toml registers no scripts/te-hook'; return 1; }
+  hooks=$(vibe_hook_count "$bundle")
+  [ "$hooks" = "$VIBE_HOOK_EVENTS" ] \
+    || { printf 'hooks.toml registers %s hook event(s), and Vibe needs all %s' \
+           "${hooks:-0}" "$VIBE_HOOK_EVENTS"; return 1; }
   [ -x "$bundle/scripts/te-hook" ] \
     || { printf 'scripts/te-hook is missing or not executable'; return 1; }
   [ -f "$bundle/lib/tokeneconomizer/plugin/hook.py" ] \
@@ -338,7 +346,7 @@ install_vibe() {
   say "Vibe: native package -> $dest"
   if [ "$dry" = 1 ]; then
     say "+ build_plugin.py --vibe into a staging directory inside $plugins"
-    say "+ validate the staged tree: plugin.json, ai.mistral.vibe/hooks.toml, scripts/te-hook, lib/"
+    say "+ validate the staged tree: plugin.json, ai.mistral.vibe/hooks.toml with its five hook events, scripts/te-hook, lib/"
     say "+ keep the current package beside the staged one, then rename the staged one to $dest"
     say "+ remove the staging, or put the current package back if the build, the tree or the switch fails"
     return 0
@@ -380,11 +388,11 @@ install_vibe() {
   rm -rf "$stage"
   say "  Vibe: package installed and validated"
   # Two packages under the plugin directory is not something to fix silently: whichever Vibe
-  # loads first wins, and this script only owns the one it just installed.
+  # loads first wins, and this script only owns the one it just installed. Reported, not enforced.
   for other in "$plugins"/tokeneconomizer*; do
     [ "$other" = "$dest" ] && continue
     [ -e "$other" ] || continue
-    warn "Vibe: $other is another copy of the plugin next to $dest; Vibe may load it instead (this script did not write it, and leaves it alone)"
+    warn "Vibe: $other is another copy of the plugin next to $dest; Vibe may load it instead (reported, not enforced: this script did not write it, and leaves it alone)"
   done
 }
 

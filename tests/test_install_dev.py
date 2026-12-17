@@ -67,14 +67,36 @@ def test_the_install_summarises_each_component_and_the_commands_that_verify_it(b
 
 
 @needs_bash
+def test_a_bundle_registering_the_wrong_number_of_hooks_is_refused(tmp_path):
+    """#237 asks the installer to check the five hook events, not to count them out loud.
+
+    A bundle that registers one hook loads as a plugin with one hook: the session start happens,
+    the tool calls and the fold do not, and the run still said \"dev install ready\".
+    """
+    box = InstallSandbox(tmp_path)
+    assert box.run("--hosts", "vibe").returncode == 0
+    before = box.tree()
+
+    done = box.run("--hosts", "vibe", env={"STUB_BUILD": "wrong-hooks"})
+
+    assert done.returncode != 0, done.stdout
+    assert "hook" in done.stderr.lower() and "5" in done.stderr, done.stderr
+    assert "dev install ready" not in done.stdout
+    assert box.tree() == before, "the previous package is untouched and still whole"
+    assert box.entries() == ["tokeneconomizer"], box.entries()
+
+
+@needs_bash
 def test_a_second_copy_of_the_plugin_is_pointed_out(box):
-    """Two `tokeneconomizer*` directories in the plugin directory is a conflict to report."""
+    """Two `tokeneconomizer*` directories in the plugin directory is a conflict to report -- and
+    to report only: this script did not write the other one, so it neither fixes nor fails it."""
     (box.plugins / "tokeneconomizer-old").mkdir(parents=True)
 
     done = box.run("--hosts", "vibe")
 
     assert done.returncode == 0, done.stderr
     assert "tokeneconomizer-old" in done.stderr
+    assert "reported, not enforced" in done.stderr, "the run says the warning is a warning"
     assert (box.plugins / "tokeneconomizer-old").is_dir(), "and left alone, not deleted"
 
 
