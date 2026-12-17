@@ -398,8 +398,8 @@ ci-dessus atteste `lane: container`, `/.dockerenv`, `0` route et l'interpréteur
 c'est le même run qui écrit tous les chiffres. Relancer `--publish` sur l'hôte produit le même
 fichier à ce bloc près — `lane: host`, routes `null` avec motif : le test de reproduction compare
 alors tout le reste octet par octet, `environment` retiré des deux fichiers plutôt que re-sérialisé,
-et épingle séparément l'attestation de conteneur, tandis que dans le conteneur il exige l'égalité du
-fichier entier. Aucune option ne permet de déclarer un couloir ; le marqueur, l'interpréteur et la
+et épingle séparément l'attestation de conteneur, et exige l’égalité du fichier entier quand les observations correspondent au rapport.
+Dans tout autre conteneur, il vérifie aussi le bloc produit contre les observations locales. Aucune option ne permet de déclarer un couloir ; le marqueur, l'interpréteur et la
 table de routage sont mesurés. Les empreintes SHA-256 normalisent CRLF vers LF. La fixture donne
 `7e2072a4a74301ef941a49bf7148a2a5b208166feb5004f4819fa76d44dc3d5e` et le manifeste
 `8be6fb63ef2f5ad47fd0804143209123c1dee18e2a9558c0dfb732c9ab28d7b9`. Les prompts et états exacts,

@@ -26,8 +26,8 @@ what that process could observe about itself -- the marker it found, its interpr
 route table -- never a flag anyone asserted. The block spends one sentence on itself, saying what it
 is a projection of; what it proves, and what it cannot (the image, the corpus), is the page's to
 argue, and a test here keeps that argument readable where prose belongs. That splits the
-reproduction test in two lanes: inside the container the regenerated file must equal the committed
-one byte for byte, and on a host the `environment` region is CUT out of both files and the remaining
+reproduction test in two lanes: in the reference environment the regenerated file must equal the committed
+one byte for byte, and elsewhere the `environment` region is CUT out of both files and the remaining
 bytes compared, so a host is a byte comparison too -- nothing is re-serialised, and a drift in the
 writer's `indent=`, `separators`, `ensure_ascii` or trailing newline fails on either lane. A host
 attests a host, so the split is what stops this module from demanding that a workstation forge a
@@ -638,29 +638,33 @@ def test_the_committed_report_is_what_one_invocation_writes(tmp_path):
     # that creeps in, or an absence block gathered by a second invocation all fail on the next run.
     # The comparison folds CRLF (this clone's `core.autocrlf=true`); the bytes git stores are LF.
     #
-    # One block cannot be reproduced everywhere, and it is the run's own attestation: inside the
-    # container this test demands the WHOLE file byte for byte, because the container is where the
-    # committed document was produced; on a host every OTHER byte must match -- cut out of both,
-    # byte for byte, never re-serialised -- and the container attestation is pinned by
-    # `test_the_committed_report_attests_the_docker_run`. A host cannot reproduce a container's
-    # `environment` block, and the split is what stops this pin from either demanding the
-    # impossible or accepting a host-acquired attestation.
     written = _published(tmp_path)
     committed = open(_REPORT, "rb").read().replace(b"\r\n", b"\n")
-    if variants.observed_environment()["lane"] == "container":
-        assert written == committed, (
-            "the committed report.json is not what the harness publishes: regenerate it with\n"
-            "  python experiments/scripts/replay_digest_variants.py --publish "
-            "docs/benchmark/digest-variants-130 --fixtures "
-            "experiments/tests/fixtures/digest-variants-cycles.json --manifest "
-            "docs/benchmark/vibe-20261206/manifest.json\n"
-            "inside te-188-symbolic under --network none")
+    _check_reproduction(written, committed, variants.observed_environment())
+
+
+@pytest.mark.parametrize("field, value", [
+    ("rows", 2), ("version", "3.13.1"), ("marker", "/run/.containerenv"),
+])
+def test_other_containers_must_reproduce_everything_except_their_observation(field, value):
+    committed = open(_REPORT, "rb").read().replace(b"\r\n", b"\n")
+    report = json.loads(committed)
+    observed = report["environment"]
+    section = {"rows": "network", "version": "interpreter", "marker": "container"}[field]
+    observed[section][field] = value
+    written = json.dumps(report, indent=1, ensure_ascii=False).encode() + b"\n"
+    _check_reproduction(written, committed, observed)
+    with pytest.raises(AssertionError):
+        _check_reproduction(committed, committed, observed)
+    with pytest.raises(AssertionError):
+        _check_reproduction(written + b" ", committed, observed)
+
+
+def _check_reproduction(written, committed, observed):
+    assert json.loads(written)["environment"] == observed
+    if observed == json.loads(committed)["environment"]:
+        assert written == committed, "the reference run must reproduce every byte"
         return
-    assert "environment" in json.loads(committed), (
-        "the committed report.json carries no `environment` block, so it attests no Docker run: "
-        "regenerate it inside te-188-symbolic under --network none")
-    assert json.loads(written)["environment"]["lane"] == "host", (
-        "a host run must attest the host: it may never claim the container lane")
     assert _outside_environment(written) == _outside_environment(committed), (
         "the committed report.json is not what the harness publishes outside its run attestation: "
         "regenerate it with\n"

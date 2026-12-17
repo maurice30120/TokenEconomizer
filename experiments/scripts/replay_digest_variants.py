@@ -67,8 +67,8 @@ a lane, a host publishes `lane: host` with the route count null and the reason b
 `experiments/tests/test_digest_variants_report.py` pins the committed block as a CONTAINER
 attestation. It is also what `digest-variants-report/2` adds to the shape: `/1` had no top-level
 `environment` key, and a `/2` document carries one, its single `state` sentence saying what it is a
-projection of. Its reproduction test therefore has two lanes: inside the container the regenerated
-file must equal the committed one byte for byte, and on a host every other byte must match while the
+projection of. Its reproduction test therefore has two lanes: in the reference environment the regenerated
+file must equal the committed one byte for byte, and elsewhere every other byte must match while the
 attestation is compared against the observation it records. The absence block is a measurement of
 the attested corpus: `--publish` without `--manifest` exits rather than publishing an absence nobody
 looked at.
