@@ -9,6 +9,7 @@ directories, its refusals, and the inputs the agent can and cannot see.
 import hashlib
 import json
 import os
+from pathlib import Path
 import re
 
 import pytest
@@ -139,7 +140,7 @@ def test_resume_checks_archived_cli_before_rebuilding(tmp_path):
     first = _launch(str(tmp_path))
     first.document["sessions"] = [{"label": "01"}]
     first.save()
-    archive = tmp_path / os.path.relpath(first.exports_dir, tmp_path) / "01" / "native-export.json"
+    archive = Path(first.exports_dir) / "01" / "native-export.json"
     archive.parent.mkdir()
     with pytest.raises(SeriesRefusal, match="no-version"):
         _launch(str(tmp_path), resume=first.run_id)
@@ -221,6 +222,26 @@ def test_the_default_run_root_is_ignored_by_git(tmp_path):
         assert done.returncode == 0, (done.stdout, done.stderr, series.root)
     finally:
         cleanup(os.path.dirname(series.root))
+
+
+def test_native_rebuild_after_resume_keeps_the_release(pins, image, series_root, tmp_path,
+                                                       docker_bin, monkeypatch):
+    from te_harness.docker_native.series import SeriesRefusal
+    from te_harness.docker_native.session import stable_cli_core
+
+    first = _launch(series_root, checkout=_checkout(tmp_path), pins=pins)
+    export = first.run_session(PROMPT, script=SCRIPT, image=image, binary=docker_bin)
+    expected = stable_cli_core(export.cli_version)
+    resumed = _launch(series_root, pins=pins, resume=first.run_id)
+    assert resumed.document["cli_version"] == expected
+    second = resumed.run_session(PROMPT, script=SCRIPT, binary=docker_bin)
+    assert stable_cli_core(second.cli_version) == expected
+
+    session = resumed.session(PROMPT, script=SCRIPT, binary=docker_bin)
+    monkeypatch.setattr(session, "read_cli_version", lambda: "vibe 0.0.0")
+    monkeypatch.setattr(session, "_run_cli", lambda: pytest.fail("ran despite CLI drift"))
+    with pytest.raises(SeriesRefusal, match="cli-version-drift"):
+        session.run()
 
 
 # -- the A/B --------------------------------------------------------------------------------
