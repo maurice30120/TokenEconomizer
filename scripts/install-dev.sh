@@ -572,15 +572,15 @@ fi
 # Where each agent was pointed, as the summary states it. Read from the same variables the
 # installers above use, so a host added there wants a line here.
 component_where() {
+  local installed
   case "$1" in
     claude|codex|copilot|grok) printf 'marketplace tokeneconomizer -> %s' "$source_root" ;;
     pi) printf 'package -> %s' "$source_root" ;;
-    vibe) printf 'native package -> %s/tokeneconomizer' \
-            "${VIBE_PLUGIN_DIR:-${VIBE_HOME:-$HOME/.vibe}/plugins}"
-          local installed="${VIBE_PLUGIN_DIR:-${VIBE_HOME:-$HOME/.vibe}/plugins}/tokeneconomizer"
+    vibe) installed="${VIBE_PLUGIN_DIR:-${VIBE_HOME:-$HOME/.vibe}/plugins}/tokeneconomizer"
+          printf 'native package -> %s' "$installed"
           if [ -f "$installed/plugin.json" ]; then
-            printf ' (%s, %s hooks)' \
-              "$(sed -n 's/.*"version": *"\([^"]*\)".*/plugin.json \1/p' "$installed/plugin.json" | head -1)" \
+            printf ' (plugin.json %s, %s hooks)' \
+              "$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$installed/plugin.json" | head -1)" \
               "$(vibe_hook_count "$installed")"
           fi ;;
     opencode) printf 'plugin symlink -> %s' \
