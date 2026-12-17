@@ -140,7 +140,7 @@ class NativeSession:
     def __init__(self, pins, run_dir, repo, prompt=PROMPT, script=None, binary=None,
                  root=None, image=None, install=None, deadline=None, log=print,
                  state_dir=None, vibe_dir=None, env=None, slug=None, workspace=None,
-                 cli_args=None):
+                 cli_args=None, check_cli_version=None):
         self.pins = pins
         self.run_dir = os.path.abspath(run_dir)
         self.repo = os.path.abspath(repo)
@@ -165,6 +165,7 @@ class NativeSession:
         self.root = root
         self.image = image
         self.cli_version = None
+        self.check_cli_version = check_cli_version
         # A caller-supplied plugin install, instead of the image's own: a Series may pin the
         # bundle it was qualified with, and a test proves the missing-hook refusal through the
         # public path this way. The default -- seed from the image -- is the lane's own.
@@ -224,6 +225,8 @@ class NativeSession:
             self._start_session_container()
             self._preflight()
             self.cli_version = self.read_cli_version()
+            if self.check_cli_version:
+                self.check_cli_version(self.cli_version)
             session_id = self._run_cli()
             self._gate(session_id)
             self.export = export_mod.Export(self.pins, self.run_dir, session_id,

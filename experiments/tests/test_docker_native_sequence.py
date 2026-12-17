@@ -119,6 +119,10 @@ def test_the_sequence_session_receives_the_prefix_cli_version(tmp_path, monkeypa
 
     sequence._session({"instance_id": "psf__requests-2317"}, "02", {}, binary="docker")
     assert captured["expected_cli_version"] == "vibe 3.2.4"
+    sequence.rows = []
+    sequence.series.document = {"cli_version": "vibe 3.4.0"}
+    sequence._session({"instance_id": "psf__requests-2317"}, "01", {}, binary="docker")
+    assert captured["expected_cli_version"] == "vibe 3.4.0"
 
 
 # -- the pin ------------------------------------------------------------------------------------

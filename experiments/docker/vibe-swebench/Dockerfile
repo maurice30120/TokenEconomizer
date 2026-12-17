@@ -38,8 +38,9 @@ FROM ${BASE_IMAGE}
 # The pinned interpreter and the floating-latest CLI, in a venv of their own.
 ENV UV_PYTHON_INSTALL_DIR=/opt/te-runtime
 COPY --from=uvbin /uv /usr/local/bin/uv
+ARG VIBE_SPEC=mistral-vibe
 RUN uv venv --python 3.12 /opt/te \
- && uv pip install --python /opt/te/bin/python mistral-vibe \
+ && uv pip install --python /opt/te/bin/python "${VIBE_SPEC}" \
  && /opt/te/bin/vibe --version
 
 ENV HOME=/home/agent

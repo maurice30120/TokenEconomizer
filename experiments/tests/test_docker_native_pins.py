@@ -102,6 +102,9 @@ def test_the_latest_channel_build_does_not_reuse_a_stale_cli_layer(tmp_path, mon
     monkeypatch.setattr(image_mod, "docker", lambda args, **kwargs: calls.append(args))
     image_mod.build_image(pins, str(tmp_path), log=lambda *args: None)
     assert calls[0][:2] == ["build", "--no-cache"]
+    assert not any(arg.startswith("VIBE_SPEC=") for arg in calls[0])
+    image_mod.build_image(pins, str(tmp_path), expected_cli_version="vibe 3.3.0")
+    assert "VIBE_SPEC=mistral-vibe==3.3.0" in calls[-1]
 
 
 def test_the_docker_suite_is_opt_in_and_stays_out_of_the_ordinary_suite():

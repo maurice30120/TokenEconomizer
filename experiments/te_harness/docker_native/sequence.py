@@ -755,10 +755,17 @@ class Sequence:
         binary = binary or os.environ.get(session_mod.DOCKER_BIN_ENV) or "docker"
         log = log or self.log
         self.rows = self._completed_prefix()
-        self._expected_cli_version()  # validate the resumed prefix before any image is built
+        expected = self._expected_cli_version()
+        if expected:
+            self.series.check_cli_version(expected)
         if qualify:
             self.qualification_document(binary=binary)
-        self.series.prepare(binary=binary)
+        image = self.series.prepare(binary=binary)
+        if not expected:
+            # Resolve once from the native plugin image, including for the first task build.
+            version = image_mod.docker(["run", "--rm", "--network", "none", image,
+                                        "vibe", "--version"], binary=binary, timeout=120)
+            self.series.check_cli_version(version.stdout)
         for task in self.tasks[len(self.rows):]:
             row = self.run_task(task, binary=binary, log=log)
             self.rows.append(row)
@@ -888,7 +895,7 @@ class Sequence:
             self.series.pins, self.series.session_dir(label), self.series.repo_dir,
             instance=instance_id, grading=grading, arm=self.arm, binary=binary,
             install=self.series.install, deadline=self.runner.deadline,
-            expected_cli_version=self._expected_cli_version(),
+            expected_cli_version=self._expected_cli_version() or self.series.document["cli_version"],
             state_dir=self.series.state_dir, vibe_dir=self.series.vibe_dir,
             env=dict(arms_mod.native_env(self.arm),
                      TOKENECONOMIZER_REPO=self.series.repo_remote,

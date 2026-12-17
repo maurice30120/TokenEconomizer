@@ -332,6 +332,10 @@ def test_the_derived_image_does_not_reuse_a_stale_latest_cli_layer(tmp_path, mon
     session.derived_image()
     build = next(args for args in calls if args[0] == "build")
     assert build[1] == "--no-cache"
+    assert not any(arg.startswith("VIBE_SPEC=") for arg in build)
+    session.expected_cli_version = "vibe 3.3.0 (build 42)"
+    session.derived_image()
+    assert "VIBE_SPEC=mistral-vibe==3.3.0" in calls[-1]
 
 
 def test_the_pre_run_cli_config_never_invents_a_version():

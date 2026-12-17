@@ -561,6 +561,7 @@ class SwebenchSession(session_mod.NativeSession):
                 f"no-plugin: the plugin build failed: {(done.stderr or done.stdout).strip()[-500:]}",
                 code="no-plugin", instance=self.instance)
         image_mod.docker(["build", "--no-cache", "-t", tag,
+                          *image_mod.vibe_build_args(self.expected_cli_version),
                           "--platform", _platform(),
                           "--build-arg", f"BASE_IMAGE={official}",
                           "--build-arg", f"UV_IMAGE={UV_IMAGE}",

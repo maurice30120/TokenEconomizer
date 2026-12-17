@@ -120,6 +120,38 @@ def test_an_independent_launch_gets_a_fresh_run_id_and_fresh_state(tmp_path):
     assert document["identity_fingerprint"] == first.identity.fingerprint()
 
 
+def test_resume_keeps_first_preflight_even_after_failed_task(tmp_path):
+    from te_harness.docker_native.series import SeriesRefusal
+
+    first = _launch(str(tmp_path))
+    first.check_cli_version("vibe 3.2.1 (build 12)")
+    resumed = _launch(str(tmp_path), resume=first.run_id)
+    resumed.check_cli_version("vibe 3.2.1 (build 13)")
+    with pytest.raises(SeriesRefusal, match="cli-version-drift"):
+        resumed.check_cli_version("vibe 3.3.0")
+    assert resumed.document["cli_version"] == "vibe 3.2.1"
+    assert "cli_version" not in _launch(str(tmp_path)).document
+
+
+def test_resume_checks_archived_cli_before_rebuilding(tmp_path):
+    from te_harness.docker_native.series import SeriesRefusal
+
+    first = _launch(str(tmp_path))
+    first.document["sessions"] = [{"label": "01"}]
+    first.save()
+    archive = tmp_path / os.path.relpath(first.exports_dir, tmp_path) / "01" / "native-export.json"
+    archive.parent.mkdir()
+    with pytest.raises(SeriesRefusal, match="no-version"):
+        _launch(str(tmp_path), resume=first.run_id)
+    archive.write_text(json.dumps({"cli": {"version": "vibe 3.2.1 (build 1)"}}))
+    resumed = _launch(str(tmp_path), resume=first.run_id)
+    assert resumed.document["cli_version"] == "vibe 3.2.1"
+    resumed.save()
+    archive.write_text(json.dumps({"cli": {"version": "vibe 3.3.0"}}))
+    with pytest.raises(SeriesRefusal, match="cli-version-drift"):
+        _launch(str(tmp_path), resume=first.run_id)
+
+
 def test_resume_of_the_named_run_continues_it(tmp_path):
     first = _launch(str(tmp_path))
     again = _launch(str(tmp_path), resume=first.run_id)

@@ -230,8 +230,33 @@ class Series:
                 f"with {theirs!r}; a resume cannot change the {field} of the run it continues "
                 f"({', '.join(f for f, _a, _b in found)})",
                 code="series-diverged", field=field)
-        return cls(directory, recorded, pins, document=document,
-                   repo_remote=(document.get("repo") or {}).get("remote") or "")
+        series = cls(directory, recorded, pins, document=document,
+                     repo_remote=(document.get("repo") or {}).get("remote") or "")
+        for record in document.get("sessions", []):
+            path = os.path.join(series.exports_dir, record["label"], "native-export.json")
+            try:
+                with open(path, encoding="utf-8") as stream:
+                    label = json.load(stream)["cli"]["version"]
+                if not isinstance(label, str):
+                    raise TypeError("expected a CLI version string")
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                raise SeriesRefusal(f"no-version: cannot read CLI version from {path}",
+                                    code="no-version") from error
+            series.check_cli_version(label, persist=False)
+        return series
+
+    def check_cli_version(self, label, persist=True):
+        """Remember the first release before execution, even if the task later fails."""
+        actual = session_mod.stable_cli_core(label)
+        expected = self.document.get("cli_version")
+        if expected is None:
+            self.document["cli_version"] = actual
+            if persist:
+                self.save()
+        elif actual != expected:
+            raise SeriesRefusal(f"cli-version-drift: series {self.run_id} requires {expected}, "
+                                f"found {actual}. Start a fresh series to upgrade.",
+                                code="cli-version-drift")
 
     # -- paths ----------------------------------------------------------------------------
     @property
@@ -325,6 +350,7 @@ class Series:
         context = os.path.join(self.root, "build")
         try:
             image = image or image_mod.build_image(self.pins, self.root, binary=binary,
+                                                  expected_cli_version=self.document.get("cli_version"),
                                                   log=print)
         finally:
             if os.path.isdir(context):
@@ -356,8 +382,8 @@ class Series:
         binary = binary or os.environ.get(session_mod.DOCKER_BIN_ENV) or "docker"
         if image is None and getattr(self, "image", ""):
             image = self.image
-        if image is not None and not getattr(self, "install", ""):
-            self.prepare(image=image, binary=binary)
+        if not getattr(self, "install", ""):
+            image = self.prepare(image=image, binary=binary)
         env = dict(settings or {})
         if self.repo_remote:
             env.setdefault("TOKENECONOMIZER_REPO", self.repo_remote)
@@ -366,7 +392,8 @@ class Series:
             binary=binary, image=image, install=getattr(self, "install", None),
             deadline=deadline, log=print if log is None else log,
             state_dir=self.state_dir, vibe_dir=self.vibe_dir, env=env,
-            slug=self.docker_slug(label), workspace=workspace, cli_args=cli_args)
+            slug=self.docker_slug(label), workspace=workspace, cli_args=cli_args,
+            check_cli_version=self.check_cli_version)
 
     def run_session(self, prompt, label=None, script=None, image=None, binary=None,
                     settings=None, deadline=None, log=None, workspace=None, cli_args=None):

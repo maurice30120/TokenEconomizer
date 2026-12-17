@@ -641,8 +641,13 @@ Series.launch("experiments/.native-runs", resume="code-memory-only-native-series
 | Field | Compared as |
 |---|---|
 | `workload`, `agent`, `model`, `arm`, `seed` | as launched |
-| `versions` | the pin set's fingerprint, base image, python, `mistral-vibe` and plugin build rule |
+| `versions` | the pin set's fingerprint, base image, python, Vibe channel and plugin build rule |
 | `configuration` | the native settings the Series writes to `<state>/config.json` (`code_memory`, `microskills`, `microskills_propose_every`, `vibe_sidecall`, ...) |
+
+A fresh Series resolves the latest stable Vibe. The first native preflight records the release
+in `series.json` before execution. A resume checks archived exports and requests that exact
+release when rebuilding. SWE-Bench uses the first observed release for subsequent task images.
+If the release is unavailable or the live CLI differs, start a fresh run to upgrade.
 
 The refusal codes are `series-diverged` (with `.field` set to the diverging name) and `no-series`
 (the run does not exist). There is no implicit resume: a launch without `resume=` is always a new

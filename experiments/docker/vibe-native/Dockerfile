@@ -17,9 +17,10 @@ FROM ${BASE_IMAGE}
 ARG PYTHON_VERSION
 RUN test "$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')" = "${PYTHON_VERSION}"
 
-# The CLI follows the latest stable release. The version is evidence, not a build input:
+# Fresh runs resolve latest stable. A resumed run requests its recorded release.
 # log what this build installed; the run attestation reads the live CLI at preflight.
-RUN pip install --no-cache-dir mistral-vibe \
+ARG VIBE_SPEC=mistral-vibe
+RUN pip install --no-cache-dir "${VIBE_SPEC}" \
  && vibe --version
 
 # A writable home: the agent's HOME is a bind mount at run time, but the image needs one so

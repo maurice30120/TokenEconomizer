@@ -92,7 +92,18 @@ def build_context(pins, run_dir, root=None):
     return context
 
 
-def build_image(pins, run_dir, binary="docker", root=None, reuse=False, log=print):
+def vibe_build_args(expected_cli_version):
+    """Leave resolution to the installer only until the run has observed a release."""
+    if expected_cli_version is None:
+        return []
+    from te_harness.vibe import version_core
+
+    release = version_core(expected_cli_version).removeprefix("vibe ")
+    return ["--build-arg", f"VIBE_SPEC=mistral-vibe=={release}"]
+
+
+def build_image(pins, run_dir, binary="docker", root=None, reuse=False, log=print,
+                expected_cli_version=None):
     """Build the image and return its tag, resolving the floating CLI afresh by default.
 
     Always submit this checkout's context to Docker. `--no-cache` is the default because a
@@ -104,6 +115,7 @@ def build_image(pins, run_dir, binary="docker", root=None, reuse=False, log=prin
     context = build_context(pins, run_dir, root=root)
     log(f"building {tag} from {pins.base_image}")
     docker(["build", *([] if reuse else ["--no-cache"]), "-t", tag,
+            *vibe_build_args(expected_cli_version),
             "--build-arg", f"BASE_IMAGE={pins.base_image}",
             "--build-arg", f"PYTHON_VERSION={pins.python}",
             "-f", os.path.join(context, "Dockerfile"), context],
