@@ -15,9 +15,12 @@ again and its facts would come back.
 
 `KEEPS` -- everything else that shares those directories. What a person configured (the settings
 files), the identity of the repository, the append-only records of what happened, and the other
-mechanisms' state. `history.json` is the important one: it is the state machine that stops the
-history import from running twice, so deleting it would be the one way to make the plugin re-read
-the agent's old logs.
+mechanisms' state. Two of them decide whether an agent's earlier sessions can be read again: the
+history import runs only into a store with nothing folded, and "nothing folded" means no entry in
+`folded.json` AND no `kind:"session"` record in `ledger.jsonl`. Both are kept, so the ledger is
+what actually holds that gate closed after a reset; deleting `history.json` alone does not re-arm
+the import. A store with neither -- written by an earlier version, or with its ledger pruned --
+is answered by the `skipped` marker `_mark_history_skipped` writes in `history.json`.
 
 Nothing here is a version manager, an archive or a rollback: the files are deleted, once, under
 the plugin's own locks, and the command refuses rather than half-doing it.
@@ -66,9 +69,12 @@ KEEPS = (
     Item("untool_applied.json", "what tool pruning wrote into a checkout's settings, which "
                                 "`te toolprune restore` needs to take back"),
     Item("envelope.json", "the loop guard's learned turn envelope: never injected as a memory"),
-    Item("history.json", "the history-import state machine; deleting it would re-arm the import "
-                         "and re-read old sessions"),
-    Item("ledger.jsonl", "the append-only record of what each session cost; never injected"),
+    Item("history.json", "the history import's own record; with the ledger's session records it "
+                         "keeps an earlier history from being read again. Written here when a "
+                         "store has none (see `_mark_history_skipped`)"),
+    Item("ledger.jsonl", "the append-only record of what each session cost, and the other half of "
+                         "the import gate: its `kind:\"session\"` records are what make a store "
+                         "look already imported. Never injected"),
     Item("events.jsonl", "the audit trail of injections and notices"),
     Item("notices.json", "which notice was already shown"),
     Item("sidecalls.json", "the proposer's per-repository bookkeeping"),
@@ -277,6 +283,27 @@ def _say(out, text=""):
     out(text)
 
 
+def _mark_history_skipped(repo):
+    """Write the history import's own `skipped` marker into a store that has none.
+
+    `history.json` is kept, because it is the record of what an import did, and it is the first
+    thing a session start reads. The gate that actually stops the import re-reading an agent's
+    old logs is `folded.json` OR a `kind:"session"` record in `ledger.jsonl`; the ledger is kept
+    too. A store written by an earlier version -- or one whose ledger was pruned -- can hold
+    folded sessions with neither of those left, and once `folded.json` is gone it looks never
+    imported, so `history_import=on` would read the old logs again at the next session start.
+    Writing the marker the import writes for itself is the cheap closure: no new state, no new
+    machinery. Returns whether it wrote one.
+    """
+    store = Store(repo.store)
+    if os.path.exists(store.path(history.STATE)):
+        return False
+    store.write(history.STATE, {"state": "skipped", "at": time.time(), "reason":
+                                "this agent's learning was reset here, so there is nothing "
+                                "folded to read the repository's earlier sessions before"})
+    return True
+
+
 def _describe(found, out):
     """Every path that would go, spelled out: this is the half of the command a person checks."""
     _say(out, f"te reset-learning: {found.host}, every repository under {found.root}")
@@ -290,6 +317,9 @@ def _describe(found, out):
             _say(out, "    (clones and worktrees of one repository share one stock: removed once)")
         for path in repo.targets:
             _say(out, f"    delete     {path}")
+        if not os.path.exists(Store(repo.store).path(history.STATE)):
+            _say(out, "    write      history.json, `skipped`: the import record a torn store "
+                      "lacks, so old logs are not read again")
     _say(out, "  keeping, deliberately:")
     for item in KEEPS:
         _say(out, f"    {item.what:<28} {item.why}")
@@ -346,6 +376,7 @@ def run(found, out=print, dry_run=False):
                     shutil.rmtree(path)
                 else:
                     os.remove(path)
+            _mark_history_skipped(repo)
         _say(out, f"  {_plural(found.items, 'item', 'items')} in "
                   f"{_plural(len(found.repositories), 'repository', 'repositories')} deleted; the "
                   f"other agents and every checkout are untouched")

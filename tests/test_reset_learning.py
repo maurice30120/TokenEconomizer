@@ -309,6 +309,58 @@ def test_a_scope_it_cannot_read_is_an_error(tmp_path, monkeypatch, capsys):
         os.chmod(str(root / "repos"), 0o700)
 
 
+# ---- what stops an old history being read again -------------------------------------------
+
+def import_context(root, repo, **env):
+    """A Claude Code session start in `repo`, with the history import switched on."""
+    from tokeneconomizer.plugin import history
+    ctx = LiveContext.build(hosts.HOSTS["claude"](), repo, settle=False,
+                            env=dict(os.environ, TE_HISTORY_IMPORT="1", TE_FOLD_SYNC="1",
+                                     CLAUDE_CONFIG_DIR=str(root.parent / "claude-projects"),
+                                     **env))
+    return history, ctx
+
+
+def test_the_ledger_is_what_holds_the_import_gate_after_a_reset(tmp_path, monkeypatch):
+    """Not `history.json`: the gate is `folded.json` OR a `kind:"session"` record in the ledger,
+    and the ledger is kept. A store that lost its `folded.json` and had no `history.json` still
+    has the ledger's session record, so a session start finds nothing to import."""
+    root = tmp_path / "state"
+    monkeypatch.setenv("TOKENECONOMIZER_HOME", str(root))
+    repo = git_repo(str(tmp_path / "checkout"), remote="https://github.com/owner/one")
+    key = repo_identity(repo, dict(os.environ)).key
+    seed = seed_learning_state(root, host="claude", key=key, label="owner/one")
+    os.remove(seed["kept"]["history"])                 # no state machine either
+
+    assert cli.main(["--host", "claude", "reset-learning"]) == 0
+
+    history, ctx = import_context(root, repo)
+    assert history.maybe_start(ctx) is None, "no import starts"
+    assert (history.read_state(ctx) or {}).get("state") == "skipped"
+
+
+def test_a_torn_store_cannot_reopen_the_history_import(tmp_path, monkeypatch):
+    """The narrow hole: folded sessions, no session record in the ledger and no `history.json`.
+
+    That store looks never-imported once `folded.json` is gone, so a session start with
+    `history_import=on` would read the agent's old logs again. The reset answers it by writing
+    the `skipped` marker `maybe_start` would otherwise write itself."""
+    root = tmp_path / "state"
+    monkeypatch.setenv("TOKENECONOMIZER_HOME", str(root))
+    repo = git_repo(str(tmp_path / "checkout"), remote="https://github.com/owner/one")
+    key = repo_identity(repo, dict(os.environ)).key
+    seed = seed_learning_state(root, host="claude", key=key, label="owner/one")
+    write(os.path.join(seed["store"], "ledger.jsonl"), '{"kind": "overhead", "sessions": 1}\n')
+    os.remove(seed["kept"]["history"])
+
+    assert cli.main(["--host", "claude", "reset-learning"]) == 0
+
+    assert os.path.exists(seed["kept"]["history"]), "the reset writes the marker it kept room for"
+    history, ctx = import_context(root, repo)
+    assert history.maybe_start(ctx) is None, "no import starts"
+    assert (history.read_state(ctx) or {}).get("state") == "skipped"
+
+
 # ---- the run book and the code agree -----------------------------------------------------
 
 def test_the_run_book_names_every_state_type_the_reset_removes():

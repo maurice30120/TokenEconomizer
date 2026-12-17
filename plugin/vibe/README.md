@@ -106,10 +106,13 @@ repository TokenEconomizer knows for that agent, including every clone and linke
 - `untool.json`, `untool_applied.json` — tool pruning is another mechanism, and the applied list is
   what `te toolprune restore` needs to take back what it wrote into a checkout.
 - `envelope.json` — the loop guard's learned turn envelope, never injected as a memory.
-- `history.json` — the history-import state machine. Deleting it is the one way to make the plugin
-  re-read the agent's old logs, so it stays.
-- `ledger.jsonl`, `events.jsonl`, `notices.json`, `sidecalls.json` — append-only records and
-  bookkeeping; nothing in them is injected.
+- `history.json` — the history import's own record: what it read, and the `skipped` marker that
+  keeps it from starting again.
+- `ledger.jsonl` — the append-only record of what each session cost, and the other half of the
+  import gate: an import runs only into a store with **no** `folded.json` entry **and** no
+  `kind:"session"` record in the ledger, so keeping the ledger is what actually stops an agent's
+  earlier sessions being read again once `folded.json` is gone. `events.jsonl`, `notices.json`,
+  `sidecalls.json` — append-only records and bookkeeping; nothing in them is injected.
 - `history.log` — with `fold.log`, `judge.log` and `repomap.log`: detached-job output.
 - `mechanisms/interface_state/` (Codex's capability-package evidence) and
   `mechanisms/knowledge_state/` (the retired pre-#189 layout, which nothing reads).
@@ -117,6 +120,13 @@ repository TokenEconomizer knows for that agent, including every clone and linke
   the tool catalog and the "model calls paused" marker.
 - `~/.vibe` — Vibe's own home: the raw session history, the logs and the plugin itself. No git
   checkout is touched, and no other agent's state is touched.
+
+One file is *written* rather than removed: a store that has folded sessions but neither a
+`history.json` nor a `kind:"session"` record in its ledger (written by an earlier version, or
+with its ledger pruned) would look never imported once `folded.json` is gone, and a session start
+with `history_import=on` would read that agent's old logs again. The reset writes the import's own
+`skipped` marker into `history.json` for such a store — the record the import would write for
+itself — so nothing old is re-read. `--dry-run` names that file too.
 
 ### When it refuses
 
