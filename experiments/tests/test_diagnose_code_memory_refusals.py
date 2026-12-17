@@ -24,7 +24,7 @@ if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 
 import diagnose_code_memory_refusals as diagnosis
-from tokeneconomizer.code_memory.proof import file_proof
+from tokeneconomizer.code_memory.proof import symbol_proof
 
 
 def _stream(*entries):
@@ -100,19 +100,24 @@ def test_cost_refuses_a_model_it_has_no_published_rate_for():
 
 def test_final_tree_verdict_names_the_path_that_moved_past_the_card(tmp_path):
     root = tmp_path / "final"
-    _file(str(root), "index.js", "module.exports = 2\n")
-    stale = file_proof(str(root), "index.js", b"module.exports = 1\n", complete=True)
-    _file(str(root), "route.js", "app.get(h)\n")
-    fresh = file_proof(str(root), "route.js", b"app.get(h)\n", complete=True)
+    _file(str(root), "index.js", "function handler() { return 2; }\n")
+    # a stored contract proof is a six-field symbol proof, built over the bytes the read
+    # returned -- here the declaration as it was before the final tree moved past it
+    stale = symbol_proof(str(root), "index.js", b"function handler() { return 1; }\n", "handler")
+    _file(str(root), "route.js", "function route() { return 1; }\n")
+    fresh = symbol_proof(str(root), "route.js", b"function route() { return 1; }\n", "route")
+    assert stale is not None and fresh is not None  # the grammar must be available
     verdict = diagnosis.final_tree_verdict([stale, fresh], str(root))
     assert verdict == {"holds": False, "checked": 2, "broken": ["index.js"],
-                       "present": ["index.js", "route.js"], "symbols_resolved": []}
+                       "present": ["index.js", "route.js"],
+                       "symbols_resolved": ["index.js", "route.js"]}
 
 
 def test_final_tree_verdict_reports_a_cited_file_the_final_tree_no_longer_has(tmp_path):
     root = tmp_path / "final"
     os.makedirs(str(root))
-    gone = {"path": "libs/gone.js", "sha256": "0" * 64}
+    gone = symbol_proof(str(root), "libs/gone.js", b"function gone() { return 1; }\n", "gone")
+    assert gone is not None
     assert diagnosis.final_tree_verdict([gone], str(root)) == {
         "holds": False, "checked": 1, "broken": ["libs/gone.js"],
         "present": [], "symbols_resolved": []}

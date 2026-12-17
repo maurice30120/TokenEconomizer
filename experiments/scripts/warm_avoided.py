@@ -295,6 +295,8 @@ def stock_cards(source):
             continue
         files, signals = [], []
         for proof in proofs_of(spec):
+            if not isinstance(proof, dict):
+                continue  # a malformed entry names no file and no signal
             path = proof.get("path")
             if not isinstance(path, str) or not path:
                 continue

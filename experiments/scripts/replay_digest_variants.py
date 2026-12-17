@@ -101,7 +101,7 @@ from tokeneconomizer.code_memory.digest import (BUDGET, SESSIONS, Digest, _entry
                                               _retain, citable, session_unit, unit_chars)
 from tokeneconomizer.code_memory.distiller import (COMMENTS_HEADER, DIGEST_HEADER, EXCERPTS_HEADER,
                                                  SIGNALS_HEADER)
-from tokeneconomizer.code_memory.proof import symbol_proofs_in, verify_proof
+from tokeneconomizer.code_memory.proof import symbol_proofs_in, verify_file, verify_proof
 from tokeneconomizer.code_memory.provenance import Scope
 from tokeneconomizer.code_memory.stage import CodeMemory
 
@@ -1154,7 +1154,9 @@ def refusal_guard(lines, folds, variant):
                 validity["dropped"] += 1
                 if not proof_available:
                     validity["unverifiable"] += 1
-                elif verify_proof(proof_root, unit.get("proof") or {}):
+                elif verify_file(proof_root, unit.get("proof") or {}):
+                    # the unit's `proof` is the observed-version identity, whose verifier is
+                    # verify_file -- not a contract proof, which verify_proof now refuses
                     validity["valid"] += 1
                 reason = digest.evidence({"ref": ref}, here)[-1]
                 if reason != "out-of-digest":

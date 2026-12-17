@@ -228,7 +228,8 @@ def test_the_same_read_is_captured_to_the_same_entry(tmp_path):
         "a partial read is proved per declaration, and the same declaration sits in the window")
     assert list(mine["symbols"]) == [SYMBOL]
     (symbol,) = mine["symbols"].values()
-    assert symbol["kind"] == "symbol" and symbol["symbol"] == SYMBOL
+    assert set(symbol) == {"path", "symbol", "language", "grammar_version",
+                           "runtime_version", "sha256"} and symbol["symbol"] == SYMBOL
     assert symbol["sha256"] != mine["version"], (
         "a declaration's proof fingerprints its own tokens, never the whole file")
     assert _without_origin(mine) == _without_origin(theirs), (
