@@ -56,16 +56,28 @@ Usage:
 `--out/report.json` and prints the comparison: nothing is committed, and the corpus is only read.
 `--publish` is the ONLY writer of the published shape the page ships. It gathers both halves of
 that document in one invocation -- the fixture's comparison and the attested corpus's absence -- so
-no second run contributes a byte to it, and it is timestamp-free and machine-free (repo-relative
-paths, `sha256` of the bytes git stores) so the committed file stays byte-identical across
-checkouts. `experiments/tests/test_digest_variants_report.py` regenerates it and demands the same
-bytes. The absence block is a measurement of the attested corpus: `--publish` without `--manifest`
-exits rather than publishing an absence nobody looked at.
+no second run contributes a byte to it, and it is timestamp-free and path-free (repo-relative paths,
+`sha256` of the bytes git stores) so the committed file stays byte-identical across checkouts.
+
+One block is the exception, and it is the point of #130's last criterion: `--publish` also writes
+`environment`, the run's own attestation -- the container marker the process found, its interpreter
+version, and the route table it read -- so the committed document states the lane it was produced in
+instead of a page claiming one. That block is measurable, not settable: there is no option to claim
+a lane, a host publishes `lane: host` with the route count null and the reason beside it, and
+`experiments/tests/test_digest_variants_report.py` pins the committed block as a CONTAINER
+attestation. It is also what `digest-variants-report/2` adds to the shape: `/1` had no top-level
+`environment` key, and a `/2` document carries one, its single `state` sentence saying what it is a
+projection of. Its reproduction test therefore has two lanes: in the reference environment the regenerated
+file must equal the committed one byte for byte, and elsewhere every other byte must match while the
+attestation is compared against the observation it records. The absence block is a measurement of
+the attested corpus: `--publish` without `--manifest` exits rather than publishing an absence nobody
+looked at.
 """
 import argparse
 import hashlib
 import json
 import os
+import platform
 import sys
 import shutil
 import tempfile
@@ -125,8 +137,14 @@ SECTIONS = (("sessions", DIGEST_HEADER), ("excerpts", EXCERPTS_HEADER),
 # is its only writer (`--publish`): one shape, timestamp-free, so the committed file stays
 # byte-identical -- CLAUDE.md's rule for `docs/benchmark/vibe-20261206/manifest.json`, applied to
 # the #130 package. Everything below is what that shape states about itself; none of it is a
-# measurement, so none of it may drift into a run.
-PUBLISHED = "digest-variants-report/1"
+# measurement, so none of it may drift into a run. The one block that IS a measurement of the run is
+# `environment`, and it is declared further down with the attestation it projects: it is the only
+# key two lanes write differently, and the pin reads that split as a lane, never as a drift.
+# `/2` is the version that carries that block: the shape gained a top-level key, so a reader
+# re-deriving a `/1` document is told it is another shape rather than handed one silently. What
+# moved inside the block since `/1` -- the three prose fields folded into one `state` -- travels
+# with the same bump.
+PUBLISHED = "digest-variants-report/2"
 PAGE = "docs/benchmark/digest-variants-130/README.md"
 PUBLISHED_SCRIPT = "experiments/scripts/replay_digest_variants.py"
 PUBLISHED_SIBLINGS = {"fixture_readme": "experiments/tests/fixtures/README.md",
@@ -152,6 +170,101 @@ NO_DOLLARS = ("no paid run per variant exists; the page publishes the measured c
 COLLECTION = {"status": "proposal_only", "authorises": None,
               "authorises_reason": "prefer attested #160 traces; separate collection needs consent",
               "cost_usd_floor": None, "cost_usd_floor_reason": "no approved collection budget"}
+
+
+# --- The run's own attestation ----------------------------------------------
+# #130's last criterion: the report attests the Docker run that produced it. The block below is not
+# a setting and has no flag: it is a projection of what the publishing process can observe about
+# ITSELF -- the container marker it finds in its own root, its own interpreter, and its own route
+# table -- so a host run cannot claim the container lane and an operator cannot assert one.
+# Two candidate designs are refused here on purpose. An interface-NAME list would be false on this
+# workstation: Docker Desktop's `--network none` still leaves `ip_vti0`, `lo`, `sit0` and `tunl0`,
+# so "only lo exists" is a property of the machine, not of the isolation. And an image id is not
+# observable from inside at all, which is why the pinned image is named by the page and the
+# Dockerfile and never by this block; the page carries that caveat, with the corpus's, as prose.
+CONTAINER_MARKERS = ("/.dockerenv", "/run/.containerenv")
+ROUTE_TABLE = "/proc/net/route"
+# What the block IS, in the one sentence a machine document may spend on itself. The argument --
+# what the block proves, and that it cannot name an image -- is the page's, because #130 asks the
+# report to attest, not to plead.
+ATTESTED_STATE = ("a projection of this process's own container marker, interpreter version and "
+                  "route table: measured here, never claimable by an option")
+
+
+def _container_marker():
+    """The first marker of `CONTAINER_MARKERS` this process can see, or `None`.
+
+    A marker is a file the runtime leaves in the container's own root: `/.dockerenv` for Docker,
+    `/run/.containerenv` for Podman. A host has neither, so this -- not a flag, not an environment
+    variable an operator exports -- is what decides which lane the document attests.
+    """
+    for marker in CONTAINER_MARKERS:
+        if os.path.exists(marker):
+            return marker
+    return None
+
+
+def _route_rows():
+    """`(rows, reason)`: how many routes `ROUTE_TABLE` lists, or `None` and why it cannot be read.
+
+    The route table is the network evidence: under `--network none` the kernel still prints the
+    header and lists no route, loopback included. A machine with no `/proc` -- macOS -- cannot
+    answer, and says so instead of publishing a zero; `reason` is carried beside the null, the
+    convention the page already uses for `tokens` and `cost_usd_per_variant`.
+    """
+    try:
+        with open(ROUTE_TABLE, encoding="utf-8") as fh:
+            rows = [line for line in fh.read().splitlines()
+                    if line.strip() and not line.lstrip().startswith("Iface")]
+    except OSError as error:
+        return None, (f"{ROUTE_TABLE} cannot be read here "
+                      f"({error.strerror or error}): no route count was measured")
+    return len(rows), None
+
+
+def environment_block(observation):
+    """Project ONE observation into the block the published document carries.
+
+    `observation` is what a process measured about its own run -- `marker`, `system`,
+    `implementation`, `version`, `rows` and `rows_reason` -- and the lane is DERIVED from the marker
+    here rather than passed in, so no caller can state a lane its markers do not support. A marker
+    with no route count beside it is refused: a container run that cannot show its network evidence
+    is not the attestation this document publishes, and publishing it half-measured would be worse
+    than failing.
+
+    The one prose field says what the block is a projection of, and stops there: an attestation
+    states its own provenance, and what it proves or cannot prove -- that no image id is observable
+    from inside, or that the fixture is the same in either lane -- is the page's to argue, in prose
+    where a reader expects an argument. The observation it projects is a plain six-key dict, which
+    is this module's idiom throughout rather than a type worth introducing: the primitives are
+    local for the same reason, since `docker_native/attestation.py` is #121's
+    plugin-validation report writer with its own schema and refusals, not a shared attestation
+    library, and importing it here would couple two benchmark packages over six keys.
+    """
+    marker = observation["marker"]
+    rows = observation["rows"]
+    if marker is not None and rows is None:
+        raise ValueError(f"a container marker ({marker}) was found but no route count was "
+                         f"measured ({observation['rows_reason']}): a container lane is attested "
+                         f"with its network evidence or not at all")
+    return {"lane": "container" if marker is not None else "host",
+            "container": {"detected": marker is not None, "marker": marker,
+                          "markers_checked": list(CONTAINER_MARKERS)},
+            "system": observation["system"],
+            "interpreter": {"implementation": observation["implementation"],
+                            "version": observation["version"]},
+            "network": {"route_table": ROUTE_TABLE, "rows": rows,
+                        "rows_reason": observation["rows_reason"]},
+            "state": ATTESTED_STATE}
+
+
+def observed_environment():
+    """The block, from this process's own measurements and nothing else."""
+    rows, reason = _route_rows()
+    return environment_block({"marker": _container_marker(), "system": platform.system(),
+                              "implementation": platform.python_implementation(),
+                              "version": platform.python_version(), "rows": rows,
+                              "rows_reason": reason})
 
 
 def _key(unit):
@@ -1102,8 +1215,15 @@ def refusal_guard(lines, folds, variant):
 
 
 def _indent(prompt):
-    """The characters `json.dumps(..., indent=1)` spends on leading spaces: what a compact render
-    would drop without losing a byte of content. Measured on the render, not estimated."""
+    """The characters leading spaces spend on the render: what an indented render would drop without
+    losing a byte of content. Measured on the render, not estimated.
+
+    It reads ZERO on today's prompt because the product renders the proposal digest as compact
+    JSON, so H has no indentation saving left to report -- the only slimming this harness can still
+    render exactly is the comments section. The counter stays published rather than removed: a
+    non-zero figure is the signal that the render went back to an indented form, and a reader who
+    compares the page to the JSON should see that day rather than a silently missing row.
+    """
     return sum(len(line) - len(line.lstrip(" ")) for line in prompt.splitlines())
 
 
@@ -1112,9 +1232,11 @@ def slimming(folds):
 
     None of this is a variant and none of it touches the digest's selection. The render is the
     product's own `_proposal_prompt`, and three things are measured on it: the volume of each of
-    its four sections, the indentation a compact render would drop, and what the prompt costs with
-    the comments not rendered at all -- the one slimming this harness can render EXACTLY, because
-    its seam is the digest the product renders, never the renderer, which no experiment may copy.
+    its four sections, the leading spaces an indented render spends (zero now that the render is
+    compact JSON -- see `_indent`, the counter stays published so a return to indentation shows),
+    and what the prompt costs with the comments not rendered at all -- the one slimming this
+    harness can still render EXACTLY, because its seam is the digest the product renders, never the
+    renderer, which no experiment may copy.
     """
     stage = CodeMemory(folds["A"]["stage"].repo, runner=None, model="replay")
     cycles = []
@@ -1697,6 +1819,14 @@ def published(measured, presence, fixture, manifest):
     projection of the diagnostic document, every path is repository-relative, every digest is the
     one `DIGEST_RULE` defines, and no key is a timestamp. That is what lets the committed file stay
     byte-identical across checkouts and machines.
+
+    The one block that is not a projection of the fold is `environment`: it is projected from what
+    THIS process observed about the run it is in (`observed_environment`), so a host and a container
+    publish different bytes there and every other byte is theirs to share. It carries no path of
+    the machine and no timestamp -- a lane, an interpreter version, a route count and one sentence
+    saying what it is a projection of -- which is why the file is still machine-free in everything a
+    reader would call machine-specific. It is also what `digest-variants-report/2` adds: `/1` had no
+    such top-level key.
     """
     fields = ("observations", "refs", "symbols", "extract_chars", "chars")
     material = {field: 0 for field in fields}
@@ -1714,6 +1844,8 @@ def published(measured, presence, fixture, manifest):
                   "manifest": _relative(manifest)},
         "digests": {"rule": DIGEST_RULE, "fixture": _file_digest(fixture),
                     "manifest": _file_digest(manifest)},
+        # The run's own attestation, from this process's observations: the last criterion of #130.
+        "environment": observed_environment(),
         "protocol": measured["protocol"],
         "window": measured["window"],
         "budget": measured["budget"],
@@ -1929,9 +2061,15 @@ def publish(args):
     document["absence"]["declared_cadence"] = absence["every"]
     document["absence"]["declared"] = absence["declared"]
     path = write_published(document, args.publish)
+    # Printed as well as published, because the operator who runs it should see the lane it
+    # attested without opening the JSON: the block is a measurement, and a surprise is worth seeing.
+    attesting = document["environment"]
     print(f"published {path}: {document['source']['cycles']} cycles folded, "
           f"{presence['transcripts_missing']} of {presence['attempts']} attested transcripts "
-          f"absent (the absence block is measured, not assumed)")
+          f"absent (the absence block is measured, not assumed); attested lane "
+          f"{attesting['lane']} (marker {attesting['container']['marker']}, "
+          f"{_figure(attesting['network']['rows'])} route rows, "
+          f"python {attesting['interpreter']['version']})")
     return path
 
 

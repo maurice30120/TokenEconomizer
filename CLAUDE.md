@@ -55,9 +55,10 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   so an old file's key is reported as unknown and turns nothing on.
 - No run outputs in the repository: transcripts, rows, streams, figures rendered from runs and
   tables derived from them stay out of git (`.gitignore`). The exception list is exhaustive and
-  has four entries: the paper's headline results, the run outputs of `docs/benchmark/refusals-113/`
-  and `experiments/tests/fixtures/` named below, the qualification pair named below, and the
-  preflight pair named below. The first is the
+  has five entries: the paper's headline results, the run outputs of `docs/benchmark/refusals-113/`
+  and `experiments/tests/fixtures/` named below, the qualification pair, the preflight pair, and
+  `docs/benchmark/digest-variants-130/report.json`. Regenerate that report only with the
+  documented offline Docker `--publish` command, including its measured environment. The first is the
   paper's headline results in `README.md` (the line under the badges, the Results section, and
   also draws `results_overview.*`, which the README no longer shows): quoted from the paper's
   Table 1 and attributed to it. Change them only with the paper, and redraw both figures with
@@ -118,7 +119,7 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   reply. It exists because those traces are gitignored by design and a reader still has to be
   able to verify which one belongs to which line, and what it cost (#129). Nothing is
   re-included for it -- `*.json` was never excluded, and a `!` line would suggest otherwise --
-  which is why it is not one of the four above. Regenerate it with
+  which is why it is not one of the five exceptions. Regenerate it with
   `experiments/scripts/manifest_vibe_corpus.py` (the only writer, timestamp-free so the
   committed file stays byte-identical), and read `docs/benchmark/vibe-20261206/README.md` before
   changing its schema. The runs it describes are historical smoke/diagnostic runs on

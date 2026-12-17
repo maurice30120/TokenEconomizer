@@ -382,7 +382,12 @@ def test_H_and_I_are_reported_apart_from_the_A_G_table(tmp_path):
     # on a digest whose units carry none, measured, not estimated.
     assert document["slimming"]["total"]["comments_not_rendered"] > 0
     assert document["slimming"]["total"]["sections"]["comments"] > 0
-    assert document["slimming"]["total"]["indent_chars"] > 0
+    # `indent_chars` is a published counter and stays one, and it measures ZERO today: the product's
+    # proposal render is compact JSON, so there is no `json.dumps(..., indent=1)` indentation left
+    # to remove -- H has no indentation saving to report on this render. Pinned as the measured
+    # value rather than as a threshold: a non-zero figure here would mean the render went back to an
+    # indented form, and the page's H section would be describing a saving that no longer exists.
+    assert document["slimming"]["total"]["indent_chars"] == 0
     assert document["symbolic_split"]["status"] == "projection"
     assert document["symbolic_split"]["total"]["recoverable_extract_chars"] >= 0
     assert document["symbolic_split"]["total"]["dropped_declarations"] >= 1
