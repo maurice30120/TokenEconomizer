@@ -148,12 +148,12 @@ class Observer:
         self.repo_label = repo_label or "?"
         self.host = host
         self.from_start = from_start
-        self._offset = 0            # bytes of events.jsonl already reported
+        self._offset = 0              # bytes of events.jsonl already reported
         self._events_identity = None  # (device, inode) of the log that offset belongs to
-        self._seen = {}             # event key -> None, in insertion order
-        self._known = {}            # fact id -> contract fingerprint
-        self._stock_seen = None     # (mtime, size) of the last stock read
-        self._stock_note = ""       # the last stock notice, so it is said once
+        self._seen = {}               # event key -> None, in insertion order
+        self._known = {}              # fact id -> contract fingerprint
+        self._stock_seen = None       # (mtime, size) of the last stock read
+        self._stock_note = ""         # the last stock notice, so it is said once
         self._stopped = False
 
     # ---- plumbing -------------------------------------------------------------------------
