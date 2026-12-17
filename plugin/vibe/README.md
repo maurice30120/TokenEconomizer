@@ -57,5 +57,11 @@ the Relevant Code Memory delivered before the compaction is dropped with it and 
 again in that session; a fresh session whose tool call names the signal gets it again.
 
 A Code Memory entry delivered after a tool call is announced through the hook's `system_message`, so
-the CLI shows a line naming the files it is about and the tool whose result named them. The other
-mechanisms' notices use the same channel.
+the CLI shows the entry itself -- whole, unaltered and in the order it was injected -- under a line
+naming the files it is about and the tool whose result named them: what the person reads is the text
+the model was given. TokenEconomizer never summarises or shortens that text; a length Vibe's own
+rendering cuts is Vibe's limit and not the plugin's. The delivery itself is unchanged: the entry
+reaches the model once, through `hook_specific_output.additional_context`, and nothing is announced
+when nothing is delivered (the mechanism off, a shadow run, a card already given, an exhausted
+allowance, a replayed hook, or a call naming no covered file). The other mechanisms' notices use the
+same channel.

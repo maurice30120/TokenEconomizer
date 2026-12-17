@@ -269,6 +269,22 @@ def test_nothing_is_shown_when_no_card_is_delivered(tmp_path, env, repo, monkeyp
     assert mention_call(dict(enabled, **overrides), repo, f"blocked-{blocked}", command) == {}
 
 
+def test_a_notice_from_another_mechanism_on_the_same_hook_still_composes(
+        tmp_path, env, repo, monkeypatch):
+    """The card's notice is one `system_message` among the hook's: another mechanism notifying
+    on the same PostToolUse -- the loop guard's last rung here -- appends to it through the
+    native `merge_outputs`, and the block stays whole, in its own order, ahead of that line."""
+    from tokeneconomizer.plugin import hosts
+    enabled = learned(tmp_path, env, repo, monkeypatch)
+    delivered = mention_call(enabled, repo, "compose")
+    guard = ("TokenEconomizer: this turn still looks stuck after a redirect (repeat, 5 tool "
+             "calls). Interrupt the agent to stop it.")
+    merged = hosts.merge_outputs(delivered, hosts.HOSTS["vibe"]().notice(guard))
+    assert merged["hook_specific_output"] == {"additional_context": FULL_BLOCK}
+    assert FULL_NOTICE in merged["system_message"]
+    assert merged["system_message"].endswith("\n" + guard)
+
+
 # ---- the store a container lane can attest is one session (#172) ------------------------------
 
 def test_a_store_holding_the_one_session_is_read_as_that_session(tmp_path):
