@@ -4,9 +4,15 @@ The ticket's architecture decision is that 100% of the Rex code lives under `int
 with ONE small conditional call from `scripts/install-dev.sh`. So this file checks the two halves of
 that promise, against the tree as it really is:
 
-  * nothing outside the directory refers to it, except that one guarded call in the installer;
+  * no *code* outside the directory refers to it, except that one guarded call in the installer;
   * with the directory gone, the installer still installs (and skips Rex without an error), and the
     plugin's own command line still works.
+
+A documentation mention is not a dependency -- the ticket's rule is about code ("seule modification
+hors `integrations/rex/` : appel conditionnel ... de `scripts/install-dev.sh`"), so `.md` is not
+scanned: `docs/ARCHITECTURE.md`, a run book or a future ADR may name the directory and its
+commands, and a reader has to be able to find out where they are. A `.py`, `.sh`, `.ts` or a
+config that names it is a dependency, and fails here.
 
 A test cannot survive the deletion it tests, so the deletion is simulated: a copy of the checkout
 without `integrations/rex/` runs the real installer, and the core is exercised in place.
@@ -25,7 +31,8 @@ needs_bash = pytest.mark.skipif(not os.path.exists("/bin/sh"), reason="needs a P
 
 # Where a reference to the integration would be a dependency rather than documentation.
 SCANNED = ("tokeneconomizer", "plugin", "tests", "experiments", "docs", "scripts")
-SUFFIXES = (".py", ".sh", ".md", ".json", ".toml", ".txt", ".yml", ".yaml", ".cfg", ".ini")
+# Code and the config that runs it. Not `.md`: see the module docstring.
+SUFFIXES = (".py", ".sh", ".ts", ".json", ".toml", ".txt", ".yml", ".yaml", ".cfg", ".ini")
 TOKENS = ("integrations/rex", "rex_observer", "te-rex")
 # The one file outside the directory allowed to name it at all.
 ALLOWED = os.path.join("scripts", "install-dev.sh")
@@ -56,9 +63,31 @@ def _references(root=ROOT):
 
 
 def test_nothing_outside_the_directory_depends_on_it():
-    """The one contact is the installer's guarded call; everything else is Rex-free."""
+    """The one contact is the installer's guarded call; every other *code* path is Rex-free."""
     hits = _references()
     assert hits == [], "\n".join(hits)
+
+
+def test_a_code_reference_fails_the_guard_where_a_doc_mention_does_not(tmp_path):
+    """The guard's own rule, on a tree built for it: code may not name the integration, docs may.
+
+    Without this, narrowing the scan to the code suffixes would be an assertion nobody checks --
+    and a run book that cannot name `te-rex` is a run book that sends a reader looking for it.
+    """
+    (tmp_path / "tokeneconomizer").mkdir()
+    (tmp_path / "tokeneconomizer" / "leak.py").write_text(
+        'OBSERVER = "integrations/rex/rex_observer.py"\n', encoding="utf-8")
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "leak.sh").write_text("exec integrations/rex/te-rex\n", encoding="utf-8")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "ARCHITECTURE.md").write_text("See `integrations/rex/` and `te-rex`.\n",
+                                                       encoding="utf-8")
+
+    hits = "\n".join(_references(str(tmp_path)))
+
+    assert "leak.py" in hits, hits
+    assert "leak.sh" in hits, hits
+    assert "ARCHITECTURE.md" not in hits, hits
 
 
 def test_the_core_package_never_imports_it():

@@ -42,13 +42,17 @@ Two callers run the stages, and the mechanisms import neither:
 
 A third boundary is a written convention rather than a pinned test, because the directory it
 covers may not exist: `integrations/` holds optional, personal integrations that are not part of
-the package — a read-only observer for a terminal multiplexer is the one there today (#238), with
-its own command line and its own tests. The rule is one-way. A module there may read the
-package's state through the package's own public paths (`tokeneconomizer.plugin.paths`,
-`tokeneconomizer.code_memory.paths`) instead of restating the layout, and nothing under
-`tokeneconomizer/` may import it, reference it or know it exists. The single call in the other
-direction is the installer's, guarded by a directory test, which is how deleting the directory
-removes the feature. `CLAUDE.md` names the directory and its test command.
+the package. The one there today is `integrations/rex/`, a read-only observer of Code Memory for
+the Rex terminal multiplexer (#238): its own `te-rex` command line, its own README and its own
+tests, and `rm -rf integrations/rex` is the whole uninstall. The rule is one-way. A module there
+may read the package's state through the package's own public paths
+(`tokeneconomizer.plugin.paths`, `tokeneconomizer.code_memory.paths`) instead of restating the
+layout, and no code outside the directory may import it or reference it — `tokeneconomizer/`,
+`plugin/`, `experiments/` and `scripts/` included — with one exception: `scripts/install-dev.sh`
+guards its Rex step with a directory test and returns at once when the directory is gone, which
+is how deleting it removes the feature. A documentation mention is not a dependency: this page,
+`CLAUDE.md` and a run book may name the directory and its commands, and the observer's own tests
+scan the code for the other direction.
 
 ## Code Memory (experimental, off by default)
 

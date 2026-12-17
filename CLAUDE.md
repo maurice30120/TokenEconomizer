@@ -49,9 +49,12 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   can be deleted: nothing under `tokeneconomizer/` imports, references or knows about
   `integrations/`, and a module there reads package state only through the package's public
   paths (`tokeneconomizer.plugin.paths`, `tokeneconomizer.code_memory.paths`) instead of
-  restating the layout. The one call the other way is `scripts/install-dev.sh`'s guarded
+  restating the layout. No code outside the directory may name it either — `plugin/`,
+  `experiments/` and `scripts/` included — with one exception: `scripts/install-dev.sh`'s guarded
   `install_rex`, which returns at once when the directory is gone. Write that exception down
-  rather than adding a second one.
+  rather than adding a second one. Documentation is not code: `docs/`, `CLAUDE.md` and a run book
+  may name the directory and its commands, because a reader has to be able to find them, and the
+  observer's tests scan the code for the other direction.
 - Python >= 3.10; standard library only except the Tree-sitter dependencies used for Code Memory symbol proofs; proof falls back to file-level when the parser is unavailable. A hook must start fast and fail open: any exception in
   a hook becomes `{}` and a line in `~/.tokeneconomizer/errors.log`.
 - On-disk state names (`injection.json`, `untool.json`, `envelope.json`, event kinds) are a
