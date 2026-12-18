@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from tests.test_live_hooks import call, env, repo, run_session, store_for, trap_session  # noqa: F401
+from tests.test_code_memory_controller import cover  # the shared six-field card fixture (#247)
 
 NATIVE = "form_repair:run_tests:pytest"
 NATIVE_CLAIM = "`pytest …` fails here with command not found; `python -m pytest …` works."
@@ -51,33 +52,6 @@ def post(repo, command, sid="cli"):
             "tool_response": {"content": "ok"}}
 
 
-def cover_symbol(enabled, repo, path, claim, symbol="observed"):
-    """Commit one card covering the declaration `symbol` in `path` to the repository's Code
-    Memory state, as a fold would under the single six-field contract: a symbol proof over the
-    declaration as the file holds it now.
-
-    Local to this module (#249): `tests.test_code_memory_controller.cover` still plants the
-    retired whole-file proof for the modules #250 migrates, and a `.txt` file has no grammar a
-    symbol proof could be built on, so this module's fixtures stand on a declared `.py` file.
-    """
-    from tokeneconomizer.code_memory.proof import symbol_proof
-    from tokeneconomizer.code_memory.stage import CodeMemory
-    from tokeneconomizer.plugin.context import LiveContext
-    from tokeneconomizer.plugin.hosts import ClaudeCode
-    (Path(repo) / path).parent.mkdir(parents=True, exist_ok=True)
-    if not (Path(repo) / path).exists():
-        (Path(repo) / path).write_text(f"def {symbol}():\n    return 1\n")
-    ctx = LiveContext.build(ClaudeCode(), repo, enabled)
-    stage = CodeMemory.load(ctx.repo.key, ctx.mech_dir)
-    proof = symbol_proof(repo, path, (Path(repo) / path).read_bytes(), symbol)
-    assert proof is not None          # the fixture plants a contract that really verifies
-    stage.facts[path] = CodeMemory.FACT_CLS(
-        {"id": path, "claim": claim, "injection": claim, "detector": {},
-         "proof": [proof],
-         "provenance": {"sources": [{"path": path, "session": "s0"}]}})
-    stage.save(ctx.mech_dir)
-
-
 def code_memory_state(env, repo):  # noqa: F811
     """Code Memory's state file for this repository: its stock, filed under the repository's
     native key."""
@@ -104,7 +78,7 @@ def test_te_code_memory_lists_the_entries_with_their_proofs_and_sources(
         code_memory, repo, te, capsys):  # noqa: F811
     """The entry, its identity, its proof's validity and where the evidence came from: what
     `te microskills` used to print, under the command that owns it."""
-    cover_symbol(code_memory, repo, "source.py", "Source is observed")
+    cover(code_memory, repo, "source.py", "Source is observed")
     code, out = te(code_memory, "code-memory")
     assert code == 0
     assert "symbol grammars: " in out
@@ -119,7 +93,7 @@ def test_a_valid_named_declaration_prints_proof_valid(code_memory, repo, te):  #
     """The verdict a contract earns: an entry whose six-field symbol proof still verifies
     against this checkout prints `proof=valid` -- one verdict whatever the proof's shape, and
     no line added beside it."""
-    cover_symbol(code_memory, repo, "source.py", "Source is observed")
+    cover(code_memory, repo, "source.py", "Source is observed")
     code, out = te(code_memory, "code-memory")
     assert code == 0
     lines = out.splitlines()
@@ -211,7 +185,7 @@ def test_te_code_memory_names_the_checkout_each_source_was_read_in(code_memory, 
 def test_te_code_memory_inspects_a_state_code_memory_is_off_for(code_memory, repo, te):  # noqa: F811
     """An entry learned earlier stays inspectable with Code Memory off: reading it back never
     needs the mechanism to be learning anything."""
-    cover_symbol(code_memory, repo, "source.py", "Source is observed")
+    cover(code_memory, repo, "source.py", "Source is observed")
     off = {k: v for k, v in code_memory.items() if k != "TE_CODE_MEMORY"}
     off["TE_CODE_MEMORY"] = "off"
     code, out = te(off, "code-memory")
@@ -233,7 +207,7 @@ def test_the_stock_belongs_to_the_repository_not_to_the_checkout(
     the same stock, files nothing of its own, and creates no second state file."""
     from tests.test_code_memory_share import other_checkout
     from tokeneconomizer.plugin import cli
-    cover_symbol(code_memory, repo, "source.py", "Source is observed")
+    cover(code_memory, repo, "source.py", "Source is observed")
     other = other_checkout(tmp_path)
     (other / "source.py").write_bytes((Path(repo) / "source.py").read_bytes())
 
@@ -299,7 +273,7 @@ def test_te_microskills_shows_the_facts_alone_with_code_memory_state_present(
         code_memory, repo, te):  # noqa: F811
     """The two mechanisms have two views: a stored Code Memory entry never appears under
     `te microskills`, which is the Facts' own command."""
-    cover_symbol(code_memory, repo, "source.py", "Source is observed")
+    cover(code_memory, repo, "source.py", "Source is observed")
     code, out = te(code_memory, "microskills")
     assert code == 0 and "Source is observed" not in out
     assert "symbol grammars" not in out and "tracked here" not in out
@@ -309,7 +283,7 @@ def test_a_forgotten_entry_leaves_the_injection_and_unforget_brings_it_back(
         code_memory, repo, te):  # noqa: F811
     """`code-memory forget ID` stops the entry being delivered, `code-memory unforget ID` restores
     it -- the lifecycle and the proof it had, unchanged."""
-    cover_symbol(code_memory, repo, "source.py", "Source is observed")
+    cover(code_memory, repo, "source.py", "Source is observed")
     assert "Source is observed" in json.dumps(call(code_memory, post(repo, "cat source.py")))
 
     code, out = te(code_memory, "code-memory", "forget", "source.py")
@@ -334,7 +308,7 @@ def test_a_forgotten_entry_leaves_the_injection_and_unforget_brings_it_back(
 def test_an_unknown_id_is_refused_without_changing_anything(code_memory, repo, te):  # noqa: F811
     """A refused id leaves the entries as they were, the named-known one included, and so does
     an `unforget` of an id no entry ever had."""
-    cover_symbol(code_memory, repo, "source.py", "Source is observed")
+    cover(code_memory, repo, "source.py", "Source is observed")
     before = open(code_memory_state(code_memory, repo), encoding="utf-8").read()
     code, out = te(code_memory, "code-memory", "forget", "source.py", "no-such-entry")
     assert code == 1 and "no-such-entry" in out and "not changed" in out
@@ -351,7 +325,7 @@ def test_a_code_memory_forget_leaves_the_native_facts_and_their_block_alone(
     byte for byte."""
     with_facts = dict(env, TE_CODE_MEMORY="on")
     assert NATIVE_CLAIM in learn_facts(with_facts, repo, tmp_path)
-    cover_symbol(with_facts, repo, "source.py", "Source is observed")
+    cover(with_facts, repo, "source.py", "Source is observed")
     store = store_for(with_facts, repo)
     injection = store.path("injection.json")
     facts = store.path("mechanisms", "envfacts_state")

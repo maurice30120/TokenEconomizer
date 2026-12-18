@@ -42,9 +42,9 @@ from tokeneconomizer.plugin.hosts import Vibe
 from tokeneconomizer.plugin.store import Store
 from tests.test_live_hooks import call, env, repo, run_session, store_for  # noqa: F401
 
-# The exactly six fields a contract proof carries, as spec #247 states them. This is the
-# test's own literal, deliberately independent of any constant the product defines.
-SIX_FIELDS = {"path", "symbol", "language", "grammar_version", "runtime_version", "sha256"}
+# The exactly six fields a contract proof carries, as spec #247 states them -- the one shared
+# test-owned literal (`tests.test_code_memory_proof.SIX_FIELDS`), independent of product constants.
+from tests.test_code_memory_proof import SIX_FIELDS
 
 
 # Three declarations, so a window can hold exactly one of them: `beta` is lines 9 to 12.

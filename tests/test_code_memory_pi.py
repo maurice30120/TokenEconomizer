@@ -6,9 +6,9 @@ from tokeneconomizer.code_memory.observation import reads, records
 from tokeneconomizer.code_memory.stage import CodeMemory, match_strength
 from tests.fixtures import work_sequences, workspace_json
 
-# The exactly six fields a contract proof carries, as spec #247 states them. This is the
-# test's own literal, deliberately independent of any constant the product defines.
-SIX_FIELDS = {"path", "symbol", "language", "grammar_version", "runtime_version", "sha256"}
+# The exactly six fields a contract proof carries, as spec #247 states them -- the one shared
+# test-owned literal (`tests.test_code_memory_proof.SIX_FIELDS`), independent of product constants.
+from tests.test_code_memory_proof import SIX_FIELDS
 
 
 def session_reads(path, root, captures=None):

@@ -9,7 +9,7 @@ import os
 import re
 
 from .distiller import (COMMENTS_HEADER, DIGEST_HEADER, EXCERPTS_HEADER,  # re-exported
-                        CodeMemoryDistiller, deliverable_proofs, SIGNALS_HEADER, proofs_of)
+                        CodeMemoryDistiller, deliverable_proofs, SIGNALS_HEADER)
 from .paths import workspace_id  # re-exported: the key the benchmark harness names its series by
 
 

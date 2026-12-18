@@ -59,6 +59,7 @@ for _path in (REPO, _EXPERIMENTS, _SCRIPTS):
 import diagnose_code_memory_stock as stock
 import replay_vibe_digest as replay
 from tokeneconomizer import api_pricing, pricing
+from tokeneconomizer.code_memory.distiller import proof_entries
 from tokeneconomizer.code_memory.proof import resolve_symbol, verify_proof
 from tokeneconomizer.microskills.distiller import parse_payload
 
@@ -148,11 +149,26 @@ def final_tree_verdict(proofs, root):
 
     A card standing on no proof cannot be called true on any of them: "nothing contradicted it" is
     not evidence, and the refusal it earned was about evidence.
+
+    The verdict keeps ONE policy with the product (#248), not a second one: the stored proof value
+    is a list, and a present non-list container is not a list contract -- `distiller.contract_valid`
+    fails it closed, and so does this verdict, without raising. Every entry of a list participates
+    (`proof_entries` keeps them all, malformed included) and `verify_proof` fails closed on any
+    shape it cannot read, so a malformed entry beside valid ones invalidates the WHOLE contract
+    instead of being filtered out to the valid-only result.
     """
-    kept = [proof for proof in proofs or () if isinstance(proof, dict)]
-    broken = [proof.get("path") for proof in kept if not verify_proof(root, proof)]
+    if proofs is not None and not isinstance(proofs, list):
+        # A present non-list container is not a list contract (#248): fail closed, without raising.
+        return {"holds": False, "checked": 0, "broken": [], "present": [], "symbols_resolved": []}
+    entries = proof_entries({"proof": proofs})
+    broken = []
     present, resolved = set(), set()
-    for proof in kept:
+    for proof in entries:
+        if not isinstance(proof, dict):
+            broken.append(None)       # a malformed entry names no path and invalidates the contract
+            continue
+        if not verify_proof(root, proof):
+            broken.append(proof.get("path"))
         path, symbol = proof.get("path"), proof.get("symbol")
         if not path or not os.path.isfile(os.path.join(root, path)):
             continue
@@ -162,7 +178,7 @@ def final_tree_verdict(proofs, root):
                 _proof, reason = resolve_symbol(root, path, fh.read(), symbol)
             if reason is None:
                 resolved.add(path)
-    return {"holds": bool(kept) and not broken, "checked": len(kept),
+    return {"holds": bool(entries) and not broken, "checked": len(entries),
             "broken": broken, "present": sorted(present), "symbols_resolved": sorted(resolved)}
 
 

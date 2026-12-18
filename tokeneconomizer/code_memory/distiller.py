@@ -27,20 +27,31 @@ def _proof_container(spec):
     return spec.get("proof") if isinstance(spec, dict) else None
 
 
-def proofs_of(spec):
-    """The entry view of a Code Memory's stored proofs, for readers that read fields off each
-    entry: one entry per source the engine resolved, kept whole and unfiltered.
+def proof_entries(spec):
+    """The stored `proof` entries whole and unfiltered: one entry per source the engine resolved,
+    kept exactly as stored, because every stored entry participates in validation
+    (`contract_valid`) and comparison (`proof_set`).
 
     Nothing is dropped: a malformed entry -- a non-dict value, a dict of the wrong shape --
     stays in the list. A present non-list container counts as one entry here so field readers
-    stay exception-safe, but it is NOT a list contract: validation (`contract_valid`) requires
-    the list container itself, and comparison (`proof_set`) keys the container, so a bare dict
-    -- an otherwise valid proof included -- never validates or compares equal to the proper
-    list holding the same proof."""
+    stay exception-safe, but it is NOT a list contract: validation requires the list container
+    itself, and comparison keys the container, so a bare dict -- an otherwise valid proof
+    included -- never validates or compares equal to the proper list holding the same proof.
+    Readers that read fields off each entry use `proof_dicts`, the dict-only view."""
     entries = _proof_container(spec)
     if entries is None:
         return []
     return list(entries) if isinstance(entries, list) else [entries]
+
+
+def proof_dicts(spec):
+    """The dict-shaped stored `proof` entries only, for readers that read fields off each entry.
+
+    Only a dict-shaped entry can name a path or a symbol, so a malformed entry names none here --
+    but it still participates in validation and comparison through `proof_entries`, which keeps
+    every entry: this view says what a field reader can read, never whether the contract holds
+    (`contract_valid` decides that, over all entries)."""
+    return [entry for entry in proof_entries(spec) if isinstance(entry, dict)]
 
 
 def proof_is_test(proof):
@@ -63,7 +74,7 @@ def targets_test_code(spec):
     One predicate for the two places the decision is taken -- admission and delivery -- so a
     candidate cannot be refused at one and delivered at the other.
     """
-    return any(proof_is_test(proof) for proof in proofs_of(spec))
+    return any(proof_is_test(proof) for proof in proof_entries(spec))
 
 
 def deliverable_proofs(fact):
@@ -71,7 +82,7 @@ def deliverable_proofs(fact):
     one, or none when ANY of them targets test code (#220).
 
     Only a dict-shaped entry can name a signal, so a malformed entry names none here -- but it
-    still participates in validation and comparison through `proofs_of`, which keeps every
+    still participates in validation and comparison through `proof_entries`, which keeps every
     entry: this filter says what can reach a tool call, never whether the contract holds
     (`contract_valid` decides that, over all entries).
 
@@ -90,7 +101,7 @@ def deliverable_proofs(fact):
     """
     if targets_test_code(fact.spec):
         return []
-    return [proof for proof in proofs_of(fact.spec) if isinstance(proof, dict)]
+    return proof_dicts(fact.spec)
 
 
 # What makes a proof the contract it is: the exactly six fields of the symbol's own evidence --
@@ -108,6 +119,17 @@ def _hashable(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=False)
 
 
+def _whole_content(value):
+    """The whole content of a stored value as one comparable string, failing closed: JSON with a
+    str() fallback for what JSON cannot serialize -- a circular reference, mixed-type keys -- so
+    a hand-edited stock compares without raising. Shared by `proof_key`'s invalid branch and
+    `_invalid_container_key`, so the exception safety is one policy, not two."""
+    try:
+        return json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
+    except (TypeError, ValueError):
+        return str(value)
+
+
 def proof_key(proof):
     """One proof's contract spelling: the six fields it is verified by.
 
@@ -120,22 +142,14 @@ def proof_key(proof):
     """
     if well_formed(proof):
         return ("symbol",) + tuple(_hashable(proof[field]) for field in CONTRACT_FIELDS)
-    try:
-        whole = json.dumps(proof, sort_keys=True, ensure_ascii=False, default=str)
-    except (TypeError, ValueError):
-        whole = str(proof)
-    return ("invalid", whole)
+    return ("invalid", _whole_content(proof))
 
 
 def _invalid_container_key(container):
     """The comparison key for a present non-list `proof` container: its whole content under a
-    marker no valid key takes -- JSON with a str() fallback, mirroring `proof_key`'s invalid
-    branch, so a hand-edited stock compares without raising."""
-    try:
-        whole = json.dumps(container, sort_keys=True, ensure_ascii=False, default=str)
-    except (TypeError, ValueError):
-        whole = str(container)
-    return ("invalid-container", whole)
+    marker no valid key takes, serialized by `_whole_content` so a hand-edited stock compares
+    without raising."""
+    return ("invalid-container", _whole_content(container))
 
 
 def proof_set(spec):
@@ -144,7 +158,7 @@ def proof_set(spec):
     Two entries that prove the same things are one contract whatever order the proposer cited its
     sources in, so the comparison is over a set and not over the stored list. Only the proofs are
     compared: a source's session, and the checkout it was read in, are provenance recorded beside
-    the contract, not part of it. Every stored entry participates (`proofs_of` keeps them all):
+    the contract, not part of it. Every stored entry participates (`proof_entries` keeps them all):
     a malformed entry contributes an invalid key, so a contract holding one never compares equal
     to the valid-only contract.
 
@@ -157,7 +171,7 @@ def proof_set(spec):
     container = _proof_container(spec)
     if container is not None and not isinstance(container, list):
         return frozenset({_invalid_container_key(container)})
-    return frozenset(proof_key(proof) for proof in proofs_of(spec))
+    return frozenset(proof_key(proof) for proof in proof_entries(spec))
 
 
 def description(claim):
@@ -582,6 +596,6 @@ class CodeMemoryDistiller(Distiller):
         containers are invalid too.
         """
         container = _proof_container(fact.spec)
-        proofs = proofs_of(fact.spec)
+        proofs = proof_entries(fact.spec)
         return (isinstance(container, list) and bool(proofs)
                 and all(verify_proof(self.workspace, proof) for proof in proofs))

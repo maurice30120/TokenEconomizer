@@ -426,7 +426,7 @@ def test_comparison_reads_exactly_the_six_contract_fields(tmp_path):
     """`proof_key`/`proof_set` compare the six contractual fields alone: citation order and
     provenance never make two proofs different, and an invalid proof -- an extra key, a missing
     field, a malformed value, a non-dict entry -- never keys equal to a valid one."""
-    from tokeneconomizer.code_memory.distiller import proof_key, proof_set, proofs_of
+    from tokeneconomizer.code_memory.distiller import proof_entries, proof_key, proof_set
     from tokeneconomizer.code_memory.proof import symbol_proof
     data = b"def alpha():\n    return 1\n\ndef beta():\n    return 2\n"
     (tmp_path / "source.py").write_bytes(data)
@@ -446,7 +446,7 @@ def test_comparison_reads_exactly_the_six_contract_fields(tmp_path):
     assert proof_key(None) != proof_key(alpha)
     # every stored entry participates: a non-dict entry is kept, keys invalid, and never
     # raises -- beside a valid proof it makes a different contract, not the valid-only one
-    assert proofs_of({"proof": [alpha, None]}) == [alpha, None]
+    assert proof_entries({"proof": [alpha, None]}) == [alpha, None]
     for malformed in (None, "proof", 42, ["x"]):
         assert proof_key(malformed) != proof_key(alpha)
         assert proof_set({"proof": [alpha, malformed]}) != proof_set({"proof": [alpha]})
