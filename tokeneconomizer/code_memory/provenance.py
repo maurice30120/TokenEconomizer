@@ -58,10 +58,12 @@ class Scope:
     specific root that really contains its target. A target no root contains -- another
     repository, a path outside them all, a symlink whose real target leaves them -- and a target
     inside a checkout nested below its root are attributed to nothing: they are not this
-    session's evidence.
+    session's evidence. `mounts` optionally declares guest-to-host path aliases for a
+    container recording; `localise` applies only those aliases, and `origin` still checks
+    the attested host roots.
     """
 
-    def __init__(self, primary=None, others=()):
+    def __init__(self, primary=None, others=(), mounts=None):
         roots = []
         for root in (primary, *others):
             real = _real(root) if isinstance(root, (str, os.PathLike)) and root else None
@@ -70,6 +72,33 @@ class Scope:
         self.primary = _real(primary) if isinstance(primary, (str, os.PathLike)) and primary \
             else None
         self.roots = tuple(roots)
+        self.mounts = {
+            os.path.normpath(os.fspath(guest)): os.path.normpath(os.fspath(host))
+            for guest, host in (mounts or {}).items()
+            if os.path.isabs(os.fspath(guest)) and os.path.isabs(os.fspath(host))
+        }
+
+    def localise(self, target):
+        """Translate a declared guest mount, leaving every other path untouched.
+
+        The translated path still has to pass `origin`: a mount names how to reach an
+        attested host root, never a new root by itself. A parent component is left unmapped:
+        normalizing it before matching could erase a traversal or symlink's meaning. This is
+        an in-memory read mapping; it does not rewrite the session recording.
+        """
+        if not isinstance(target, (str, os.PathLike)) or not target:
+            return target
+        raw = os.fspath(target)
+        if not isinstance(raw, str) or os.path.pardir in raw.split(os.sep):
+            return target
+        path = os.path.normpath(raw)
+        for guest, host in self.mounts.items():
+            if path == guest:
+                return host
+            prefix = guest.rstrip(os.sep) + os.sep
+            if path.startswith(prefix):
+                return os.path.join(host, path[len(prefix):])
+        return target
 
     def origin(self, target):
         """The attested root a read of `target` belongs to, or None when it belongs to none."""

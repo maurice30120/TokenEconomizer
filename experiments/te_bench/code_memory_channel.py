@@ -377,7 +377,13 @@ class CodeMemoryChannel:
         return out
 
     def _host_path(self, value):
-        """`value` under this host's copy of the tree it names, or `value` unchanged."""
+        """`value` under this host's copy of the tree it names, or `value` unchanged.
+
+        A parent component stays unchanged: normalizing it first could erase a traversal or
+        symlink's meaning before the attested origin checks the path.
+        """
+        if os.path.pardir in value.split(os.sep):
+            return value
         path = os.path.normpath(value)
         for guest, host in self.mounts.items():
             if path == guest or path.startswith(guest + os.sep):

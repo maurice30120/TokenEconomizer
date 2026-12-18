@@ -177,6 +177,7 @@ def _vibe_reads(events, scope, captures=None):
         content, path = data.get("content"), data.get("path")
         if (not isinstance(content, str) or not isinstance(path, str) or "\ufffd" in content):
             continue
+        path = scope.localise(path)
         origin = scope.origin(path)
         if origin is None:
             continue
