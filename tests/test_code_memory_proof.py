@@ -1,4 +1,5 @@
 import hashlib
+import os
 
 from tokeneconomizer.code_memory.proof import file_proof, verify_file
 
@@ -350,3 +351,112 @@ def test_the_window_a_presented_text_is_found_once_or_refused(tmp_path):
     assert window_of("total = 1\n", twice) == ((1, 1, 3), None)
     repeated = b"    return 1\n\n    return 2\n\n    return 1\n"
     assert window_of("    return 1\n", repeated) == (None, "ambiguous-declaration")
+
+
+# --- Characterization regressions for the shared root-resolution policy (spec #247 standards
+# review, round 3). These pin the CURRENT observed behavior of file_proof / verify_file /
+# resolve_in_root across the path matrix, so consolidating the duplicated
+# Path(root).resolve()/containment core into resolve_in_root must preserve it exactly. They
+# pass both before and after that refactor; the A/B probe diff is the cross-check.
+
+
+def test_file_proof_empty_and_dot_path_record_the_root_as_dot(tmp_path):
+    """The observed-version identity tolerates an empty or '.' path: it resolves to the root
+    itself and is recorded as the relative path '.', hashing only the observed bytes -- never
+    a later file read. This is the identity side of the empty-path distinction."""
+    for path in ("", "."):
+        proof = file_proof(tmp_path, path, b"data", complete=True)
+        assert proof is not None, path
+        assert proof["path"] == "."
+        assert proof["sha256"] == hashlib.sha256(b"data").hexdigest()
+
+
+def test_file_proof_never_reads_the_file_it_names(tmp_path):
+    """file_proof hashes the observed bytes, not the file: a target that does not exist still
+    yields a proof of the observation, because no later read of the file ever happens."""
+    proof = file_proof(tmp_path, "nonexistent.txt", b"data", complete=True)
+    assert proof is not None
+    assert proof["path"] == "nonexistent.txt"
+    assert proof["sha256"] == hashlib.sha256(b"data").hexdigest()
+
+
+def test_file_proof_refuses_escaping_and_malformed_paths(tmp_path):
+    root = tmp_path / "root"
+    outside = tmp_path / "outside"
+    root.mkdir()
+    outside.mkdir()
+    (root / "source.txt").write_bytes(b"original\n")
+    (outside / "canary.txt").write_bytes(b"canary\n")
+    os.symlink(str(outside / "canary.txt"), root / "link_out")
+    # an absolute path outside root, a ../ escape, and a symlink reaching outside root
+    assert file_proof(root, str(outside / "canary.txt"), b"d", complete=True) is None
+    assert file_proof(root, "../outside/canary.txt", b"d", complete=True) is None
+    assert file_proof(root, "link_out", b"d", complete=True) is None
+    # an absolute path INSIDE root is fine and is recorded relative to root
+    inside = file_proof(root, str(root / "source.txt"), b"original\n", complete=True)
+    assert inside is not None and inside["path"] == "source.txt"
+    # malformed path types, a null byte and an unsafe root fail closed to None, without raising
+    for bad in (123, None, ["a"], b"a", 3.14, True, "a\x00b"):
+        assert file_proof(root, bad, b"d", complete=True) is None, bad
+    assert file_proof(None, "source.txt", b"d", complete=True) is None
+
+
+def test_verify_file_fail_closed_matrix(tmp_path):
+    root = tmp_path / "root"
+    outside = tmp_path / "outside"
+    root.mkdir()
+    outside.mkdir()
+    (root / "source.txt").write_bytes(b"original\n")
+    (outside / "canary.txt").write_bytes(b"canary\n")
+    os.symlink(str(outside / "canary.txt"), root / "link_out")
+    sha = hashlib.sha256(b"original\n").hexdigest()
+    good = {"path": "source.txt", "sha256": sha}
+    assert verify_file(root, good) is True
+    # non-dict proofs fail closed without raising
+    for bad in (["source.txt"], "source.txt", 123, None, b"source.txt"):
+        assert verify_file(root, bad) is False, bad
+    # missing path / missing sha256 fail closed
+    assert verify_file(root, {}) is False
+    assert verify_file(root, {"path": "source.txt"}) is False
+    assert verify_file(root, {"sha256": sha}) is False
+    # empty and '.' paths resolve to the root directory, which is not readable as bytes
+    assert verify_file(root, {"path": "", "sha256": sha}) is False
+    assert verify_file(root, {"path": ".", "sha256": sha}) is False
+    # escaping, outside-reaching and malformed paths fail closed
+    assert verify_file(root, {"path": str(outside / "canary.txt"), "sha256": sha}) is False
+    assert verify_file(root, {"path": "../outside/canary.txt", "sha256": sha}) is False
+    assert verify_file(root, {"path": "link_out", "sha256": sha}) is False
+    assert verify_file(root, {"path": "a\x00b", "sha256": sha}) is False
+    for bad in (123, None, ["a"], b"a"):
+        assert verify_file(root, {"path": bad, "sha256": sha}) is False, bad
+    # unsafe roots and missing targets fail closed
+    assert verify_file(None, good) is False
+    assert verify_file(root, {"path": "nonexistent.txt", "sha256": sha}) is False
+    # an unreadable target fails closed (permission bits only bite for a non-root user)
+    secret = root / "secret.txt"
+    secret.write_bytes(b"secret\n")
+    if getattr(os, "geteuid", lambda: 1)() != 0:
+        secret.chmod(0o000)
+        try:
+            assert verify_file(root, {"path": "secret.txt",
+                                      "sha256": hashlib.sha256(b"secret\n").hexdigest()}) is False
+        finally:
+            secret.chmod(0o644)
+
+
+def test_resolve_in_root_empty_path_distinction(tmp_path):
+    """The contract side rejects an empty path, while '.' -- a non-empty string -- resolves to
+    the root itself. This is the distinction the identity side (file_proof, which records '.')
+    and the contract side (verify_proof) rely on, and the consolidation must preserve it."""
+    from pathlib import Path
+
+    from tokeneconomizer.code_memory.proof import resolve_in_root
+    assert resolve_in_root(tmp_path, "") is None
+    resolved = resolve_in_root(tmp_path, ".")
+    assert resolved is not None
+    root, target = resolved
+    assert Path(root) == Path(tmp_path).resolve()
+    assert Path(target) == Path(tmp_path).resolve()
+    for bad in (123, None, ["a"], b"a", 3.14, True, "a\x00b"):
+        assert resolve_in_root(tmp_path, bad) is None, bad
+    assert resolve_in_root(None, "source.txt") is None

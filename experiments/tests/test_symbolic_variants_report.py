@@ -92,7 +92,10 @@ def test_the_page_s_generated_section_is_what_the_replay_renders_now(document):
 # moved distiller.py further (the proof_entries/proof_dicts accessor split and the shared
 # whole-content serialization helper), observation.py (docstring alignment to that same
 # contract, previously untouched) and proof.py (the shared resolve_in_root safe-path helper,
-# with verify_proof refactored onto it -- behavior-preserving). The measurement itself (every session, admission, rail, host and
+# with verify_proof refactored onto it -- behavior-preserving; then the round-3 standards review
+# consolidated file_proof/verify_file onto that same resolve_in_root policy via a narrowly scoped
+# allow_empty option, preserving the observed-version identity's empty-path behavior -- again
+# behavior-preserving, proven by an A/B characterization diff). The measurement itself (every session, admission, rail, host and
 # total) is unchanged and is still compared exactly in `_compare_documents`. What this attestation
 # pins is the code map: BOTH the committed (old) hash and the current (new) hash of each changed
 # path, so no path may drift to a value outside this table, and the unchanged paths may not move at
@@ -108,7 +111,7 @@ _CODE_CHANGED_BY_247 = {
         "75ef602a5617570684db8b57bddb29c1d666d6b9232a9dc0f775e84ef576d065"),
     "tokeneconomizer/code_memory/proof.py": (
         "972a6c36467c8e021272e0dae3517a446e211792186c13b27e18c86c0ec4c505",
-        "4b658eb2c068870a19a910421129d88d92cdba0d3b5470b6a5d12ff0292dd11c"),
+        "6104edc692a3e51507fa0007e2c551ab60e2d80f32bd667585a841fdfe50b4d7"),
     "tokeneconomizer/code_memory/observation.py": (
         "b5acde45462bd2f9353076b746c70dbd0a72430c03154cd260c5123a56268873",
         "9731f6b2dd9ff25600ec84387e2c0a1427dabdc0f9ac258fdd68efdfed8fbad0"),

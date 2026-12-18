@@ -22,37 +22,51 @@ def file_proof(root, path, observed, *, complete):
     """Build a proof only from a complete observation; never hash a later file read."""
     if not complete or not isinstance(observed, bytes):
         return None
-    try:
-        root = Path(root).resolve()
-        target = (root / path).resolve()
-        relative = target.relative_to(root)
-    except (OSError, RuntimeError, TypeError, ValueError):
+    # Identity side: an empty path is tolerated and resolves to the root itself, recorded '.'.
+    # Containment is enforced by the shared resolve_in_root policy before anything is returned.
+    resolved = resolve_in_root(root, path, allow_empty=True)
+    if resolved is None:
         return None
-    return {"path": str(relative), "sha256": hashlib.sha256(observed).hexdigest()}
+    root, target = resolved
+    return {"path": str(target.relative_to(root)), "sha256": hashlib.sha256(observed).hexdigest()}
 
 
 def verify_file(root, proof):
     """Revalidate the stored observation, failing closed on unreadable files."""
     try:
-        root = Path(root).resolve()
-        target = (root / proof["path"]).resolve()
-        target.relative_to(root)
+        path = proof["path"]
+    except (KeyError, TypeError):
+        return False
+    # Identity side: an empty path is tolerated (it resolves to the root, which then fails to
+    # read as bytes). resolve_in_root enforces containment BEFORE the read below, so a stored
+    # path that escapes the root is never read; a missing/unreadable target fails closed here.
+    resolved = resolve_in_root(root, path, allow_empty=True)
+    if resolved is None:
+        return False
+    _root, target = resolved
+    try:
         return hashlib.sha256(target.read_bytes()).hexdigest() == proof["sha256"]
     except (OSError, RuntimeError, ValueError, KeyError, TypeError):
         return False
 
 
-def resolve_in_root(root, path):
+def resolve_in_root(root, path, *, allow_empty=False):
     """Resolve `path` as a file inside `root`, enforcing root containment -- the ONE safe-path
-    policy, shared by `verify_proof` and the experiment diagnostics, so nothing ever reads
-    outside root and a malformed path never reaches a filesystem call.
+    policy, shared by `verify_proof`, `file_proof`, `verify_file` and the experiment diagnostics,
+    so nothing ever reads outside root and a malformed path never reaches a filesystem call.
 
-    Returns the resolved `(root, target)` pair, or None when `path` is not a non-empty string,
-    the root is unsafe, or the path escapes the root (absolute, `..`, a symlink, a null byte).
-    Resolution fails closed on any error, so a hand-edited or hostile path never raises; callers
-    read `target` only after this returns a pair, which is what keeps reads inside root.
+    Returns the resolved `(root, target)` pair, or None when `path` is not a string, the root is
+    unsafe, or the path escapes the root (absolute, `..`, a symlink, a null byte). Resolution
+    fails closed on any error, so a hand-edited or hostile path never raises; callers read
+    `target` only after this returns a pair, which is what keeps reads inside root.
+
+    The empty string is rejected before any filesystem access by default -- the contract side
+    (`verify_proof`) requires a non-empty path. The observed-version identity (`file_proof`,
+    `verify_file`) passes `allow_empty=True`: an empty path then resolves to the root itself,
+    which `file_proof` records as the relative path '.', preserving the identity/contract
+    distinction rather than conflating the two.
     """
-    if not isinstance(path, str) or not path:
+    if not isinstance(path, str) or (not path and not allow_empty):
         return None
     try:
         root = Path(root).resolve()
