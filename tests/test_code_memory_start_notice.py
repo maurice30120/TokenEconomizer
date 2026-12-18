@@ -40,10 +40,10 @@ def test_the_start_says_what_code_memory_holds_and_injects_none_of_it(
     is not given to the model here, and there is no context to carry it."""
     cover(code_memory, repo, "source.py", "Source holds alpha")
     res = start(code_memory, repo, "n1", tmp_path)
-    notice = res["systemMessage"]
-    assert "1 Code Memory entry is held for acme/widget" in notice
-    assert "it is given after a tool call that names the file it covers" in notice
-    assert "te --host claude code-memory" in notice
+    assert res["systemMessage"] == (
+        "TokenEconomizer: 1 Code Memory entry is held for acme/widget; it is given after a "
+        "tool call that names the file it covers, so this session's context starts with none "
+        "(review with `te --host claude code-memory`).")
     assert "hookSpecificOutput" not in res          # said, not injected
     assert "Source holds alpha" not in json.dumps(res)
 
@@ -52,19 +52,26 @@ def test_the_notice_reads_right_for_several_entries(code_memory, repo, tmp_path)
     """Two entries are two, in the plural: the count is the stock's, not a fixed word."""
     cover(code_memory, repo, "source.py", "Source holds alpha")
     cover(code_memory, repo, "other.py", "Other holds beta")
-    notice = start(code_memory, repo, "n1", tmp_path)["systemMessage"]
-    assert "2 Code Memory entries are held for acme/widget" in notice
-    assert "each is given after a tool call that names the file it covers" in notice
+    assert start(code_memory, repo, "n1", tmp_path)["systemMessage"] == (
+        "TokenEconomizer: 2 Code Memory entries are held for acme/widget; each is given after "
+        "a tool call that names the file it covers, so this session's context starts with none "
+        "(review with `te --host claude code-memory`).")
 
 
 def test_the_start_says_it_once(code_memory, repo, tmp_path):  # noqa: F811
     """The next session of the same repository already knows: the line is not repeated, and a
-    stock that grew says the new count instead."""
+    stock that grew says the new count instead. The notice digest store is what remembers: the
+    line's digest is recorded under `code_memory` when the line is said, and a new count is a
+    new digest."""
     cover(code_memory, repo, "source.py", "Source holds alpha")
     assert "1 Code Memory entry is held" in start(code_memory, repo, "n1", tmp_path)["systemMessage"]
+    store = store_for(code_memory, repo)
+    seen = store.read("notices.json") or {}
+    assert "code_memory" in seen                    # the digest of the said line, recorded
     assert "systemMessage" not in start(code_memory, repo, "n2", tmp_path)
     cover(code_memory, repo, "other.py", "Other holds beta")
     assert "2 Code Memory entries are held" in start(code_memory, repo, "n3", tmp_path)["systemMessage"]
+    assert store.read("notices.json")["code_memory"] != seen["code_memory"]   # a new count
 
 
 def test_a_session_start_says_nothing_when_the_stock_is_empty(
@@ -84,11 +91,13 @@ def test_a_stock_learned_earlier_is_not_announced_with_code_memory_off(
 
 def test_a_stock_learned_earlier_is_not_announced_in_shadow(
         code_memory, repo, tmp_path):  # noqa: F811
-    """Shadow says nothing and marks nothing as seen: the next ordinary session still announces
-    the stock."""
+    """Shadow says nothing and marks nothing as seen -- no line, and no digest in the notice
+    store either: the next ordinary session still announces the stock."""
     cover(code_memory, repo, "source.py", "Source holds alpha")
     shadow = dict(code_memory, TE_SHADOW="1")
     assert "systemMessage" not in start(shadow, repo, "shadow", tmp_path)
+    store = store_for(code_memory, repo)
+    assert "code_memory" not in (store.read("notices.json") or {})   # no digest recorded
     notice = start(code_memory, repo, "ordinary", tmp_path)["systemMessage"]
     assert "1 Code Memory entry is held" in notice
 
