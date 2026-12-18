@@ -129,24 +129,32 @@ class PresentationHistory:
             self._order.append(fp)
         entry = self._touch(self.declarations, fp)
         if version:
-            versions = entry.setdefault("versions", [])
-            if version not in versions:
-                versions.append(version)
+            versions = entry.setdefault("versions", {})
+            versions[version] = self.day
+            while len(versions) > self.max_fingerprints:
+                del versions[next(iter(versions))]
         self._evict()
 
     def record_association(self, fps):
         if len(fps) > 1:
             self._touch(self.associations, tuple(sorted(fps)))
+            self._evict()
 
     def record_comment(self, text):
         self._touch(self.comments, hashlib.sha256(text.encode()).hexdigest()[:16])
+        self._evict()
 
     def record_pair(self, ref, symbol):
         self._touch(self.pairs, (ref, symbol))
+        self._evict()
 
     def _evict(self):
         """The sliding window first, then the fingerprint cap, oldest inserted first."""
         cutoff = self.day - self.max_age_days
+        for entry in self.declarations.values():
+            versions = entry.get("versions", {})
+            for version in [v for v, last in versions.items() if last < cutoff]:
+                del versions[version]
         for fp in [fp for fp, e in self.declarations.items() if e["last"] < cutoff]:
             del self.declarations[fp]
             if fp in self._order:
@@ -154,6 +162,11 @@ class PresentationHistory:
         while len(self.declarations) > self.max_fingerprints and self._order:
             oldest = self._order.pop(0)
             self.declarations.pop(oldest, None)
+        for store in (self.associations, self.comments, self.pairs):
+            for key in [key for key, entry in store.items() if entry["last"] < cutoff]:
+                del store[key]
+            while len(store) > self.max_fingerprints:
+                del store[next(iter(store))]
 
     def advance(self, days=1):
         self.day += days

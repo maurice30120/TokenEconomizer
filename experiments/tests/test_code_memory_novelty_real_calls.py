@@ -91,6 +91,46 @@ def test_invalid_model_text_is_recorded_and_raised(tmp_path, monkeypatch):
     assert row['response_sha256'] == C.sha('not json')
 
 
+def test_missing_cost_stops_subsequent_calls_and_bounds_timeout(tmp_path, monkeypatch):
+    timeouts = []
+
+    def run(*args, **kwargs):
+        timeouts.append(kwargs['timeout'])
+        return C.subprocess.CompletedProcess(args=args, returncode=0,
+                                             stdout='{"extractors": [], "facts": []}', stderr='')
+
+    monkeypatch.setattr(C.subprocess, 'run', run)
+    responder = C.RealResponder('pure_reread', 'witness', tmp_path, tmp_path / 'scratch',
+                                deadline=10, budget_usd=2, started=0, now=lambda: 7,
+                                time_limit=30)
+    responder('prompt', 0)
+    assert responder.refused == 'unknown-cost'
+    with pytest.raises(C.CallRefused, match='unknown-cost'):
+        responder('prompt', 1)
+    assert timeouts == [3]
+    rows = [json.loads(line) for line in (tmp_path / 'calls.jsonl').read_text().splitlines()]
+    assert rows[0]['spent_usd'] is None
+    assert rows[1]['status'] == 'not-run-unknown-cost'
+
+
+def test_main_carries_budget_between_arms(tmp_path, monkeypatch):
+    monkeypatch.setattr(C, 'EXPERIMENTS', tmp_path)
+    monkeypatch.setattr(C.R, 'SCENARIOS', ('pure_reread',))
+    monkeypatch.setattr(C.R, 'ARMS', ('witness', 'novelty'))
+    monkeypatch.setattr(C.R, 'build_sessions', lambda *_args: [])
+    seen = []
+
+    def run_arm(_sessions, *, policy, cadence, responder):
+        seen.append(responder.spent_usd)
+        responder.spent_usd += 0.25
+        return {}
+
+    monkeypatch.setattr(C.S, 'run_arm', run_arm)
+    monkeypatch.setattr(C, 'result_document', lambda _result: {'calls': [], 'stock': []})
+    assert C.main(['--out', str(tmp_path / 'out')]) == 0
+    assert seen == [0.0, 0.25]
+
+
 def test_result_document_maps_each_call_to_its_tick_and_preserves_provenance(tmp_path):
     import code_memory_novelty_real_scenarios as R
     import code_memory_symbol_repetition as S

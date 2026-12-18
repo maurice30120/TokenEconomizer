@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import subprocess
 import sys
@@ -163,7 +164,12 @@ class RealResponder:
                            "elapsed_seconds": elapsed})
             self._append(record)
             raise CallRefused("deadline")
-        if self.cost_known and self.spent_usd + self.max_price > self.budget_usd:
+        if not self.cost_known:
+            self.refused = "unknown-cost"
+            record.update({"status": "not-run-unknown-cost", "finished_utc": utcnow()})
+            self._append(record)
+            raise CallRefused("unknown-cost")
+        if self.spent_usd + self.max_price > self.budget_usd:
             self.refused = "budget"
             record.update({"status": "not-run-budget", "finished_utc": utcnow(),
                            "spent_usd": self.spent_usd, "budget_usd": self.budget_usd})
@@ -172,23 +178,31 @@ class RealResponder:
         env = dict(os.environ, TE_SIDECALL="1")
         try:
             completed = subprocess.run(record["command"], capture_output=True, text=True,
-                                       timeout=self.time_limit + 30, cwd=str(workdir), env=env,
+                                       timeout=min(self.time_limit + 30, self.deadline - elapsed),
+                                       cwd=str(workdir), env=env,
                                        stdin=subprocess.DEVNULL)
             raw = (completed.stdout or "").strip()
             returncode, stderr = completed.returncode, (completed.stderr or "")[-2000:]
         except subprocess.TimeoutExpired as exc:
             raw, returncode, stderr = "", -1, f"TimeoutExpired: {exc}"
-        context = session_context(export_dir) if (export_dir / "export.json").exists() else {}
+        except OSError as exc:
+            raw, returncode, stderr = "", -1, f"OSError: {exc}"
+        try:
+            context = session_context(export_dir) if (export_dir / "export.json").exists() else {}
+        except (OSError, ValueError, TypeError):
+            context = {}
         record.update(context)
         record.update({"finished_utc": utcnow(), "returncode": returncode,
                        "stderr_tail": stderr, "raw_response": raw or None,
                        "response_sha256": sha(raw) if raw else None,
                        "response_chars": len(raw)})
-        if isinstance(record.get("cost_usd"), (int, float)) and not isinstance(
-                record.get("cost_usd"), bool):
+        if (isinstance(record.get("cost_usd"), (int, float)) and not isinstance(
+                record.get("cost_usd"), bool) and math.isfinite(record["cost_usd"])
+                and record["cost_usd"] >= 0):
             self.spent_usd += float(record["cost_usd"])
-        elif (export_dir / "export.json").exists():
+        else:
             self.cost_known = False
+            self.refused = "unknown-cost"
         record["spent_usd"] = self.spent_usd if self.cost_known else None
         if returncode == 0 and raw and valid_response(raw):
             record["status"] = "answered"
@@ -269,6 +283,7 @@ def main(argv=None):
         return 0
     names = args.only or list(R.SCENARIOS)
     stop = None
+    spent_usd = 0.0
     for scenario_index, name in enumerate(names):
         sessions = R.build_sessions(name, out / "fixtures" / name)
         policies = list(R.ARMS) if scenario_index % 2 == 0 else list(reversed(R.ARMS))
@@ -279,6 +294,7 @@ def main(argv=None):
                                       started=started, model=args.model,
                                       max_price=args.max_price, max_tokens=args.max_tokens,
                                       time_limit=args.time_limit, thinking=args.thinking)
+            responder.spent_usd = spent_usd
             row = {"scenario": name, "policy": policy, "started_utc": utcnow()}
             manifest["arms"].append(row)
             write_json(out / "run-manifest.json", manifest)
@@ -291,6 +307,7 @@ def main(argv=None):
                             "stock": len(document["stock"])})
             except Exception as exc:
                 row.update({"status": "arm-error", "error": f"{type(exc).__name__}: {exc}"})
+            spent_usd = responder.spent_usd
             if responder.refused:
                 row["refused"] = responder.refused
                 stop = responder.refused

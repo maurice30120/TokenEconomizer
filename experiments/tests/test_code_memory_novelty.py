@@ -340,6 +340,29 @@ def test_retry_lapses_when_the_information_no_longer_verifies(tmp_path):
 # ---- the bounded history --------------------------------------------------------------------
 
 
+def test_history_expires_and_bounds_all_categories():
+    history = N.PresentationHistory("repo/vibe", max_fingerprints=2, max_age_days=2)
+    history.record_declaration("a", "v1")
+    history.record_association({"a", "b"})
+    history.record_comment("old comment")
+    history.record_pair("ref", "a")
+    history.advance(2)
+    history.record_declaration("a", "v2")
+    history.advance(1)
+    assert history.seen_under("a", "v2")
+    assert not history.seen_under("a", "v1")
+    assert not history.seen_association({"a", "b"})
+    assert not history.seen_comment("old comment")
+    assert not history.seen_pair("ref", "a")
+    for i in range(3):
+        history.record_declaration("a", str(i))
+        history.record_association({"a", str(i)})
+        history.record_comment(str(i))
+        history.record_pair(str(i), "a")
+    assert len(history.declarations["a"]["versions"]) == 2
+    assert len(history.associations) == len(history.comments) == len(history.pairs) == 2
+
+
 def test_history_cap_evicts_the_oldest(tmp_path):
     """The history is bounded: past `max_fingerprints` declaration fingerprints the oldest are
     evicted (the ticket's bound is 10 000, tested here at a small cap for speed)."""
