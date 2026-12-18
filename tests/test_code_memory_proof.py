@@ -1,6 +1,11 @@
 import hashlib
+import os
 
 from tokeneconomizer.code_memory.proof import file_proof, verify_file
+
+# The exactly six fields a contract proof carries, as spec #247 states them. This is the
+# test's own literal, deliberately independent of any constant the product defines.
+SIX_FIELDS = {"path", "symbol", "language", "grammar_version", "runtime_version", "sha256"}
 
 
 def test_file_proof_attests_observed_bytes_and_can_recover(tmp_path):
@@ -67,6 +72,89 @@ def test_missing_parser_invalidates_existing_symbol(tmp_path, monkeypatch):
     assert not verify_proof(tmp_path, proof)
 
 
+def test_a_produced_proof_carries_exactly_the_six_contract_fields(tmp_path):
+    """Construction builds the contract from the symbol's fields alone: exactly six, and no
+    `kind` discriminant -- one contract shape for every proof the engine produces, whether the
+    proof answers a proposal or a read-time capture."""
+    from tokeneconomizer.code_memory.proof import symbol_proof, symbol_proofs_in
+    data = b"def alpha():\n    return 1\n"
+    (tmp_path / "source.py").write_bytes(data)
+    proof = symbol_proof(tmp_path, "source.py", data, "alpha")
+    assert proof is not None
+    assert set(proof) == SIX_FIELDS
+    crossed = symbol_proofs_in(tmp_path, "source.py", data, 1, 2)
+    assert set(crossed["alpha"]) == SIX_FIELDS
+
+
+def test_the_six_fields_alone_verify_without_any_discriminant(tmp_path):
+    """Verification reads the six contractual fields and the current declaration, never a
+    `kind` discriminant: the exact six-field proof of an unchanged declaration verifies, and
+    an edit inside the declaration still invalidates it."""
+    from tokeneconomizer.code_memory.proof import symbol_proof, verify_proof
+    data = b"def alpha():\n    return 1\n"
+    (tmp_path / "source.py").write_bytes(data)
+    proof = symbol_proof(tmp_path, "source.py", data, "alpha")
+    assert set(proof) == SIX_FIELDS
+    assert verify_proof(tmp_path, proof)
+    (tmp_path / "source.py").write_bytes(data.replace(b"return 1", b"return 9"))
+    assert not verify_proof(tmp_path, proof)
+
+
+def test_a_file_shaped_proof_is_not_a_contract(tmp_path):
+    """The two-field {path, sha256} proof is the observed-version identity, not a contract:
+    `verify_file` still verifies it -- version identity is preserved -- and `verify_proof`
+    refuses it. A proof that names no declaration proves nothing; there is no legacy file
+    branch left to fall back on."""
+    from tokeneconomizer.code_memory.proof import verify_proof
+    data = b"def alpha():\n    return 1\n"
+    (tmp_path / "source.py").write_bytes(data)
+    identity = file_proof(tmp_path, "source.py", data, complete=True)
+    assert verify_file(tmp_path, identity)
+    assert not verify_proof(tmp_path, identity)
+
+
+def test_a_valid_proof_enriched_with_an_arbitrary_key_is_invalid(tmp_path):
+    """An extra field invalidates the whole contract, in verification: a valid proof enriched
+    with an arbitrary key -- a legacy `kind` discriminant included -- verifies nothing, even
+    though the declaration it names is unchanged."""
+    from tokeneconomizer.code_memory.proof import symbol_proof, verify_proof
+    data = b"def alpha():\n    return 1\n"
+    (tmp_path / "source.py").write_bytes(data)
+    proof = symbol_proof(tmp_path, "source.py", data, "alpha")
+    assert verify_proof(tmp_path, proof)
+    assert not verify_proof(tmp_path, dict(proof, arbitrary="value"))
+    assert not verify_proof(tmp_path, dict(proof, kind="symbol"))
+
+
+def test_a_proof_missing_any_contract_field_is_invalid(tmp_path):
+    """A missing field invalidates the whole contract: drop any one of the six and the proof
+    verifies nothing, even though the declaration it names is unchanged."""
+    from tokeneconomizer.code_memory.proof import symbol_proof, verify_proof
+    data = b"def alpha():\n    return 1\n"
+    (tmp_path / "source.py").write_bytes(data)
+    proof = symbol_proof(tmp_path, "source.py", data, "alpha")
+    for field in SIX_FIELDS:
+        incomplete = {key: value for key, value in proof.items() if key != field}
+        assert not verify_proof(tmp_path, incomplete), field
+
+
+def test_a_malformed_proof_fails_closed_without_raising(tmp_path):
+    """Malformed fields and malformed proofs invalidate the contract without an exception:
+    verification fails closed on any shape it cannot read, and on a well-formed shape whose
+    path leaves the root or names no readable file."""
+    from tokeneconomizer.code_memory.proof import symbol_proof, verify_proof
+    data = b"def alpha():\n    return 1\n"
+    (tmp_path / "source.py").write_bytes(data)
+    proof = symbol_proof(tmp_path, "source.py", data, "alpha")
+    for not_a_proof in (None, "proof", [], 42):
+        assert not verify_proof(tmp_path, not_a_proof)
+    for field in SIX_FIELDS:
+        for bad in (None, 123, b"bytes", ["alpha"], {"nested": "dict"}, ""):
+            assert not verify_proof(tmp_path, dict(proof, **{field: bad})), (field, bad)
+    assert not verify_proof(tmp_path, dict(proof, path="../outside.py"))
+    assert not verify_proof(tmp_path, dict(proof, path="missing.py"))
+
+
 def test_a_read_crossing_a_declaration_proves_only_that_whole_symbol(tmp_path):
     from tokeneconomizer.code_memory.proof import symbol_proofs_in, verify_proof
     data = b"def alpha():\n    return 1\n\ndef beta():\n    return 2\n"
@@ -74,7 +162,7 @@ def test_a_read_crossing_a_declaration_proves_only_that_whole_symbol(tmp_path):
     # the read saw one line inside `alpha`, and nothing of `beta`
     proofs = symbol_proofs_in(tmp_path, "source.py", data, 2, 2)
     assert list(proofs) == ["alpha"]
-    assert proofs["alpha"]["kind"] == "symbol" and proofs["alpha"]["path"] == "source.py"
+    assert set(proofs["alpha"]) == SIX_FIELDS and proofs["alpha"]["path"] == "source.py"
     assert verify_proof(tmp_path, proofs["alpha"])
     # the proof is over the whole declaration: an unread line of it still invalidates
     (tmp_path / "source.py").write_bytes(data.replace(b"return 1", b"return 9"))
@@ -263,3 +351,112 @@ def test_the_window_a_presented_text_is_found_once_or_refused(tmp_path):
     assert window_of("total = 1\n", twice) == ((1, 1, 3), None)
     repeated = b"    return 1\n\n    return 2\n\n    return 1\n"
     assert window_of("    return 1\n", repeated) == (None, "ambiguous-declaration")
+
+
+# --- Characterization regressions for the shared root-resolution policy (spec #247 standards
+# review, round 3). These pin the CURRENT observed behavior of file_proof / verify_file /
+# resolve_in_root across the path matrix, so consolidating the duplicated
+# Path(root).resolve()/containment core into resolve_in_root must preserve it exactly. They
+# pass both before and after that refactor; the A/B probe diff is the cross-check.
+
+
+def test_file_proof_empty_and_dot_path_record_the_root_as_dot(tmp_path):
+    """The observed-version identity tolerates an empty or '.' path: it resolves to the root
+    itself and is recorded as the relative path '.', hashing only the observed bytes -- never
+    a later file read. This is the identity side of the empty-path distinction."""
+    for path in ("", "."):
+        proof = file_proof(tmp_path, path, b"data", complete=True)
+        assert proof is not None, path
+        assert proof["path"] == "."
+        assert proof["sha256"] == hashlib.sha256(b"data").hexdigest()
+
+
+def test_file_proof_never_reads_the_file_it_names(tmp_path):
+    """file_proof hashes the observed bytes, not the file: a target that does not exist still
+    yields a proof of the observation, because no later read of the file ever happens."""
+    proof = file_proof(tmp_path, "nonexistent.txt", b"data", complete=True)
+    assert proof is not None
+    assert proof["path"] == "nonexistent.txt"
+    assert proof["sha256"] == hashlib.sha256(b"data").hexdigest()
+
+
+def test_file_proof_refuses_escaping_and_malformed_paths(tmp_path):
+    root = tmp_path / "root"
+    outside = tmp_path / "outside"
+    root.mkdir()
+    outside.mkdir()
+    (root / "source.txt").write_bytes(b"original\n")
+    (outside / "canary.txt").write_bytes(b"canary\n")
+    os.symlink(str(outside / "canary.txt"), root / "link_out")
+    # an absolute path outside root, a ../ escape, and a symlink reaching outside root
+    assert file_proof(root, str(outside / "canary.txt"), b"d", complete=True) is None
+    assert file_proof(root, "../outside/canary.txt", b"d", complete=True) is None
+    assert file_proof(root, "link_out", b"d", complete=True) is None
+    # an absolute path INSIDE root is fine and is recorded relative to root
+    inside = file_proof(root, str(root / "source.txt"), b"original\n", complete=True)
+    assert inside is not None and inside["path"] == "source.txt"
+    # malformed path types, a null byte and an unsafe root fail closed to None, without raising
+    for bad in (123, None, ["a"], b"a", 3.14, True, "a\x00b"):
+        assert file_proof(root, bad, b"d", complete=True) is None, bad
+    assert file_proof(None, "source.txt", b"d", complete=True) is None
+
+
+def test_verify_file_fail_closed_matrix(tmp_path):
+    root = tmp_path / "root"
+    outside = tmp_path / "outside"
+    root.mkdir()
+    outside.mkdir()
+    (root / "source.txt").write_bytes(b"original\n")
+    (outside / "canary.txt").write_bytes(b"canary\n")
+    os.symlink(str(outside / "canary.txt"), root / "link_out")
+    sha = hashlib.sha256(b"original\n").hexdigest()
+    good = {"path": "source.txt", "sha256": sha}
+    assert verify_file(root, good) is True
+    # non-dict proofs fail closed without raising
+    for bad in (["source.txt"], "source.txt", 123, None, b"source.txt"):
+        assert verify_file(root, bad) is False, bad
+    # missing path / missing sha256 fail closed
+    assert verify_file(root, {}) is False
+    assert verify_file(root, {"path": "source.txt"}) is False
+    assert verify_file(root, {"sha256": sha}) is False
+    # empty and '.' paths resolve to the root directory, which is not readable as bytes
+    assert verify_file(root, {"path": "", "sha256": sha}) is False
+    assert verify_file(root, {"path": ".", "sha256": sha}) is False
+    # escaping, outside-reaching and malformed paths fail closed
+    assert verify_file(root, {"path": str(outside / "canary.txt"), "sha256": sha}) is False
+    assert verify_file(root, {"path": "../outside/canary.txt", "sha256": sha}) is False
+    assert verify_file(root, {"path": "link_out", "sha256": sha}) is False
+    assert verify_file(root, {"path": "a\x00b", "sha256": sha}) is False
+    for bad in (123, None, ["a"], b"a"):
+        assert verify_file(root, {"path": bad, "sha256": sha}) is False, bad
+    # unsafe roots and missing targets fail closed
+    assert verify_file(None, good) is False
+    assert verify_file(root, {"path": "nonexistent.txt", "sha256": sha}) is False
+    # an unreadable target fails closed (permission bits only bite for a non-root user)
+    secret = root / "secret.txt"
+    secret.write_bytes(b"secret\n")
+    if getattr(os, "geteuid", lambda: 1)() != 0:
+        secret.chmod(0o000)
+        try:
+            assert verify_file(root, {"path": "secret.txt",
+                                      "sha256": hashlib.sha256(b"secret\n").hexdigest()}) is False
+        finally:
+            secret.chmod(0o644)
+
+
+def test_resolve_in_root_empty_path_distinction(tmp_path):
+    """The contract side rejects an empty path, while '.' -- a non-empty string -- resolves to
+    the root itself. This is the distinction the identity side (file_proof, which records '.')
+    and the contract side (verify_proof) rely on, and the consolidation must preserve it."""
+    from pathlib import Path
+
+    from tokeneconomizer.code_memory.proof import resolve_in_root
+    assert resolve_in_root(tmp_path, "") is None
+    resolved = resolve_in_root(tmp_path, ".")
+    assert resolved is not None
+    root, target = resolved
+    assert Path(root) == Path(tmp_path).resolve()
+    assert Path(target) == Path(tmp_path).resolve()
+    for bad in (123, None, ["a"], b"a", 3.14, True, "a\x00b"):
+        assert resolve_in_root(tmp_path, bad) is None, bad
+    assert resolve_in_root(None, "source.txt") is None

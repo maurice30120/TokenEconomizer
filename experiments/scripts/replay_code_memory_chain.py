@@ -43,7 +43,7 @@ from replay_vibe_digest import _RetentionProbe, RecordedProposer, recorded_repli
 from tokeneconomizer.code_memory import capture as _capture           # noqa: E402
 from tokeneconomizer.code_memory import mentions                      # noqa: E402
 from tokeneconomizer.code_memory.digest import citable                # noqa: E402
-from tokeneconomizer.code_memory.distiller import proofs_of           # noqa: E402
+from tokeneconomizer.code_memory.distiller import proof_dicts         # noqa: E402
 from tokeneconomizer.config import CodeMemoryConfig                   # noqa: E402
 from tokeneconomizer.trace import vibe as vibe_trace                  # noqa: E402
 
@@ -413,7 +413,7 @@ def identity(fact):
     """
     contracts = sorted(({"path": proof.get("path"), "symbol": proof.get("symbol"),
                          "version": proof.get("sha256")}
-                        for proof in proofs_of(fact.spec)),
+                        for proof in proof_dicts(fact.spec)),
                        key=lambda item: (item["path"] or "", item["symbol"] or ""))
     return {"claim": fact.claim, "injection": fact.injection, "contract": contracts}
 

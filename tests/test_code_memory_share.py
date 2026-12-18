@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.test_code_memory_proof import SIX_FIELDS
 from tests.test_code_memory_workflow import claude_prompt, claude_read
 from tests.test_live_hooks import call, env, repo, run_session  # noqa: F401
 
@@ -213,8 +214,9 @@ def test_a_read_in_another_checkout_is_learned_with_that_checkouts_provenance(
 
     (fact,) = learned(code_memory_on, a).facts.values()
     # The proof is the declaration B was observed holding, not a hash of either file's bytes.
-    assert [(p["path"], p["symbol"], p["kind"]) for p in fact.spec["proof"]] == [
-        ("shared.py", "shared", "symbol")]
+    assert [set(p) for p in fact.spec["proof"]] == [SIX_FIELDS]
+    assert [(p["path"], p["symbol"]) for p in fact.spec["proof"]] == [
+        ("shared.py", "shared")]
     assert "Beta is the second" in cards(code_memory_on, b, "b-mention", name="shared.py")
     assert "Beta is the second" not in cards(code_memory_on, a, "a-mention", name="shared.py")
 
@@ -249,7 +251,8 @@ def test_a_pi_partial_read_in_another_checkout_is_captured_against_that_checkout
 
     (fact,) = learned(code_memory_on, a, host="pi").facts.values()
     (proof,) = fact.spec["proof"]
-    assert (proof["path"], proof["kind"], proof["symbol"]) == ("source.py", "symbol", "alpha")
+    assert set(proof) == SIX_FIELDS
+    assert (proof["path"], proof["symbol"]) == ("source.py", "alpha")
     # The declaration as B holds it -- A's own copy, divergent outside the read window, would be
     # another version and is never the one the proof stands on.
     from tokeneconomizer.code_memory.proof import symbol_proof

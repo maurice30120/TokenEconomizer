@@ -9,7 +9,7 @@ from types import FunctionType
 import warnings
 
 from tokeneconomizer.code_memory import digest
-from tokeneconomizer.code_memory.distiller import DIGEST_HEADER, EXCERPTS_HEADER, proofs_of
+from tokeneconomizer.code_memory.distiller import DIGEST_HEADER, EXCERPTS_HEADER, proof_dicts
 from tokeneconomizer.plugin.store import Store
 
 from .code_memory_paths import category
@@ -109,7 +109,7 @@ class Artifacts:
     def delivery(self, chosen, call):
         for fact, _signal in chosen:
             proofs = [dict(p, category=category(p.get("path"), p.get("symbol")))
-                      for p in proofs_of(fact.spec)]
+                      for p in proof_dicts(fact.spec)]
             self.cycle["delivered"].append(dict(call=call, id=fact.id, proofs=proofs))
 
     def begin(self, task):

@@ -15,6 +15,7 @@ import pytest
 
 from tokeneconomizer.code_memory.proof import symbol_proof
 from tokeneconomizer.code_memory.stage import CODE_MEMORY_HEADER
+from tests.test_code_memory_proof import SIX_FIELDS  # the shared test-owned six-field literal (#247)
 
 pytestmark = pytest.mark.docker_native
 
@@ -308,7 +309,7 @@ def test_a_learns_natively_and_b_delivers_the_relevant_code_memory(pins, image, 
     proofs = {proof["symbol"]: proof for proof in entry["proof"]}
     assert set(proofs) == {"describe", "alpha_value"}
     for proof in proofs.values():
-        assert proof["kind"] == "symbol" and proof["path"] == "pkg/alpha.py"
+        assert set(proof) == SIX_FIELDS and proof["path"] == "pkg/alpha.py"
         assert _fingerprint(series, proof) == proof["sha256"], proof
     assert entry["provenance"]["sources"][0]["path"] == "pkg/alpha.py", entry
     assert entry["provenance"]["sources"][0]["session"] in {

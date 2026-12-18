@@ -520,8 +520,7 @@ def _probe_module():
 
 def _series_home(tmp_path, file_bytes):
     """A checkout, a state home keyed as the product keys it, and one admitted Code Memory."""
-    import hashlib
-
+    from tokeneconomizer.code_memory.proof import symbol_proof
     from tokeneconomizer.code_memory.stage import CodeMemory
     from tokeneconomizer.plugin.paths import repo_identity, repo_state_dir
 
@@ -535,13 +534,15 @@ def _series_home(tmp_path, file_bytes):
     store = repo_state_dir(repo, "vibe", env)
     mechanisms = os.path.join(store, "mechanisms")
     os.makedirs(mechanisms)
+    # the contract the card was admitted on: a six-field symbol proof over the declaration
+    proof = symbol_proof(str(workspace), "requests/hooks.py", file_bytes, "dispatch_hook")
+    assert proof is not None          # the fixture plants a contract that really verifies
     stage = CodeMemory(repo.key)
     stage.facts["hooks-dispatch-keeps-the-last-non-none-result"] = stage.FACT_CLS({
         "id": "hooks-dispatch-keeps-the-last-non-none-result",
         "claim": "requests/hooks.py dispatches a hook per event.",
         "injection": "requests/hooks.py dispatches one hook per declared event.",
-        "proof": [{"path": "requests/hooks.py",
-                   "sha256": hashlib.sha256(file_bytes).hexdigest()}],
+        "proof": [proof],
         "provenance": {"sources": [{"path": "requests/hooks.py", "session": "x"}]},
     })
     stage.save(mechanisms)
@@ -627,11 +628,17 @@ def test_the_five_counts_come_from_five_records(tmp_path):
               {"kind": "session", "session_id": "s2", "injection": None,
                "code_memory": {"optimizer_tokens": 22.0}}]
     (store / "ledger.jsonl").write_text("\n".join(json.dumps(r) for r in ledger) + "\n")
-    # one admitted card
+    # one admitted card, on a six-field symbol proof over a real declaration
+    from tokeneconomizer.code_memory.proof import symbol_proof
+    workspace = root / "testbed"
+    (workspace / "requests").mkdir(parents=True)
+    hooks = b'HOOKS = ["response"]\n\n\ndef dispatch_hook(key, hooks, hook_data):\n    pass\n'
+    (workspace / "requests" / "hooks.py").write_bytes(hooks)
+    proof = symbol_proof(str(workspace), "requests/hooks.py", hooks, "dispatch_hook")
+    assert proof is not None          # the fixture plants a contract that really verifies
     stage = CodeMemory("psf-requests-0000")
     stage.facts["k1"] = stage.FACT_CLS({"id": "k1", "claim": "c", "injection": "i",
-                                       "proof": [{"path": "requests/hooks.py",
-                                                  "sha256": "0" * 64}]})
+                                       "proof": [proof]})
     stage.save(store / "mechanisms")
     # two sessions' provider requests: one proposer tick, one delivery, one plain turn
     head = CODE_MEMORY_HEADER

@@ -16,8 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_code_memory_controller import cover
 from tests.test_live_hooks import call, env, repo, run_session, store_for, trap_session  # noqa: F401
+from tests.test_code_memory_controller import cover  # the shared six-field card fixture (#247)
 
 NATIVE = "form_repair:run_tests:pytest"
 NATIVE_CLAIM = "`pytest …` fails here with command not found; `python -m pytest …` works."
@@ -78,53 +78,114 @@ def test_te_code_memory_lists_the_entries_with_their_proofs_and_sources(
         code_memory, repo, te, capsys):  # noqa: F811
     """The entry, its identity, its proof's validity and where the evidence came from: what
     `te microskills` used to print, under the command that owns it."""
-    cover(code_memory, repo, "source.txt", "Source is observed")
+    cover(code_memory, repo, "source.py", "Source is observed")
     code, out = te(code_memory, "code-memory")
     assert code == 0
     assert "symbol grammars: " in out
     assert "1 Code Memory entry tracked here" in out
     assert "ACTIVE" in out and "rev=1" in out and "proof=valid" in out
-    assert "source.txt  Source is observed" in out
-    assert "sources=source.txt" in out
-    assert "evidence=source.txt session=s0" in out
+    assert "source.py  Source is observed" in out
+    assert "sources=source.py" in out
+    assert "evidence=source.py session=s0" in out
+
+
+def test_a_valid_named_declaration_prints_proof_valid(code_memory, repo, te):  # noqa: F811
+    """The verdict a contract earns: an entry whose six-field symbol proof still verifies
+    against this checkout prints `proof=valid` -- one verdict whatever the proof's shape, and
+    no line added beside it."""
+    cover(code_memory, repo, "source.py", "Source is observed")
+    code, out = te(code_memory, "code-memory")
+    assert code == 0
+    lines = out.splitlines()
+    assert lines[0].startswith("symbol grammars: ")
+    assert lines[1:] == [
+        "",
+        "1 Code Memory entry tracked here (`code-memory forget ID` stops one being injected, "
+        "`code-memory unforget ID` brings it back):",
+        "  ACTIVE    rev=1 proof=valid source.py  Source is observed",
+        "    sources=source.py",
+        "    evidence=source.py session=s0",
+    ]
+
+
+@pytest.mark.parametrize("shape", ["fallback-key", "missing-field"])
+def test_an_incomplete_contract_prints_proof_invalid_and_no_extra_line(
+        code_memory, repo, te, shape):  # noqa: F811
+    """`proof=invalid` and not one line more (#247): a stored contract that is incomplete or
+    malformed -- a proof still carrying the retired whole-file `fallback` history key (an extra
+    field), or one missing a field -- prints the invalid verdict and no additional line. The
+    `fallback` display block is gone, and nothing else is printed for an invalid contract."""
+    from tokeneconomizer.code_memory.proof import symbol_proof
+    from tokeneconomizer.code_memory.stage import CodeMemory
+    from tokeneconomizer.plugin.context import LiveContext
+    from tokeneconomizer.plugin.hosts import ClaudeCode
+    ctx = LiveContext.build(ClaudeCode(), repo, code_memory)
+    data = b"def observed():\n    return 1\n"
+    (Path(repo) / "source.py").write_bytes(data)
+    proof = symbol_proof(repo, "source.py", data, "observed")
+    assert proof is not None          # the fixture itself must be well built
+    if shape == "fallback-key":
+        stored = dict(proof, fallback="whole-file, before #192")    # an extra field: malformed
+    else:
+        stored = {k: v for k, v in proof.items() if k != "sha256"}   # incomplete
+    stage = CodeMemory.load(ctx.repo.key, ctx.mech_dir)
+    stage.facts["source.py"] = CodeMemory.FACT_CLS(
+        {"id": "source.py", "claim": "Source is observed", "injection": "Source is observed",
+         "detector": {}, "rev": 1, "proof": [stored],
+         "provenance": {"sources": [{"path": "source.py", "session": "s0"}]}})
+    stage.save(ctx.mech_dir)
+    code, out = te(code_memory, "code-memory")
+    assert code == 0
+    assert "fallback" not in out
+    lines = out.splitlines()
+    assert lines[0].startswith("symbol grammars: ")
+    assert lines[1:] == [
+        "",
+        "1 Code Memory entry tracked here (`code-memory forget ID` stops one being injected, "
+        "`code-memory unforget ID` brings it back):",
+        "  ACTIVE    rev=1 proof=invalid source.py  Source is observed",
+        "    sources=source.py",
+        "    evidence=source.py session=s0",
+    ]
 
 
 def test_te_code_memory_names_the_checkout_each_source_was_read_in(code_memory, repo, te):  # noqa: F811
     """Inspection keeps the physical provenance: a source read in another checkout of the
     repository is listed with the root its proof belongs to, and a source read in the checkout
     itself keeps the line it always had."""
-    from pathlib import Path
-    from tokeneconomizer.code_memory.proof import file_proof
+    from tokeneconomizer.code_memory.proof import symbol_proof
     from tokeneconomizer.code_memory.stage import CodeMemory
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode
     ctx = LiveContext.build(ClaudeCode(), repo, code_memory)
-    (Path(repo) / "source.txt").write_text("observed\n")
+    data = b"def observed():\n    return 1\n"
+    (Path(repo) / "source.py").write_bytes(data)
     worktree = Path(repo).parent / "worktree"
     worktree.mkdir()
-    (worktree / "alpha.txt").write_text("observed there\n")
+    alpha = b"def alpha():\n    return 1\n"
+    (worktree / "alpha.py").write_bytes(alpha)
     stage = CodeMemory.load(ctx.repo.key, ctx.mech_dir)
     stage.facts["k"] = CodeMemory.FACT_CLS({
         "id": "k", "claim": "Alpha guards beta", "injection": "alpha guards beta",
         "detector": {}, "rev": 1,
-        "proof": [file_proof(repo, "source.txt", b"observed\n", complete=True),
-                  file_proof(str(worktree), "alpha.txt", b"observed there\n", complete=True)],
-        "provenance": {"sources": [{"path": "source.txt", "session": "s0"},
-                                   {"path": "alpha.txt", "session": "s1",
+        "proof": [symbol_proof(repo, "source.py", data, "observed"),
+                  symbol_proof(str(worktree), "alpha.py", alpha, "alpha")],
+        "provenance": {"sources": [{"path": "source.py", "session": "s0"},
+                                   {"path": "alpha.py", "session": "s1",
                                     "origin": str(worktree.resolve())}],
                        "origin": str(worktree.resolve())}})
     stage.save(ctx.mech_dir)
     code, out = te(code_memory, "code-memory")
     assert code == 0
-    assert "sources=source.txt, alpha.txt" in out
-    assert "evidence=source.txt session=s0\n" in out
-    assert f"evidence=alpha.txt session=s1 origin={worktree.resolve()}" in out
+    assert "sources=source.py, alpha.py" in out
+    assert "evidence=source.py session=s0\n" in out
+    assert f"evidence=alpha.py session=s1 origin={worktree.resolve()}" in out
 
 
 def test_te_code_memory_inspects_a_state_code_memory_is_off_for(code_memory, repo, te):  # noqa: F811
     """An entry learned earlier stays inspectable with Code Memory off: reading it back never
     needs the mechanism to be learning anything."""
-    cover(code_memory, repo, "source.txt", "Source is observed")
+    cover(code_memory, repo, "source.py", "Source is observed")
     off = {k: v for k, v in code_memory.items() if k != "TE_CODE_MEMORY"}
     off["TE_CODE_MEMORY"] = "off"
     code, out = te(off, "code-memory")
@@ -146,9 +207,9 @@ def test_the_stock_belongs_to_the_repository_not_to_the_checkout(
     the same stock, files nothing of its own, and creates no second state file."""
     from tests.test_code_memory_share import other_checkout
     from tokeneconomizer.plugin import cli
-    cover(code_memory, repo, "source.txt", "Source is observed")
+    cover(code_memory, repo, "source.py", "Source is observed")
     other = other_checkout(tmp_path)
-    (other / "source.txt").write_text("observed\n")
+    (other / "source.py").write_bytes((Path(repo) / "source.py").read_bytes())
 
     for name, value in code_memory.items():
         monkeypatch.setenv(name, value)
@@ -165,22 +226,22 @@ def test_a_state_written_before_the_stock_was_shared_is_never_read(
     """The stock an earlier version filed per checkout is left exactly where it is and never
     read: an inspection says nothing was learned here, a call naming the covered file is given
     nothing, and the old file is still on disk, byte for byte, afterwards."""
-    from pathlib import Path
     from tokeneconomizer.code_memory.paths import stock_path, workspace_id
-    from tokeneconomizer.code_memory.proof import file_proof
+    from tokeneconomizer.code_memory.proof import symbol_proof
     from tokeneconomizer.code_memory.stage import CodeMemory
     from tokeneconomizer.plugin.context import LiveContext
     from tokeneconomizer.plugin.hosts import ClaudeCode
     ctx = LiveContext.build(ClaudeCode(), repo, code_memory)
-    (Path(repo) / "source.txt").write_text("observed\n")
+    data = b"def observed():\n    return 1\n"
+    (Path(repo) / "source.py").write_bytes(data)
     # What an earlier version wrote: this checkout's paths, filed under its own digest key.
     legacy_key = workspace_id(ctx.repo.label, ctx.repo.root)
     stage = CodeMemory(legacy_key)
-    stage.facts["source.txt"] = CodeMemory.FACT_CLS(
-        {"id": "source.txt", "claim": "Source is observed", "injection": "Source is observed",
+    stage.facts["source.py"] = CodeMemory.FACT_CLS(
+        {"id": "source.py", "claim": "Source is observed", "injection": "Source is observed",
          "detector": {}, "rev": 1,
-         "proof": [file_proof(repo, "source.txt", b"observed\n", complete=True)],
-         "provenance": {"sources": [{"path": "source.txt", "session": "s0"}]}})
+         "proof": [symbol_proof(repo, "source.py", data, "observed")],
+         "provenance": {"sources": [{"path": "source.py", "session": "s0"}]}})
     stage.save(ctx.mech_dir)
     legacy = stock_path(ctx.mech_dir, legacy_key)
     assert os.path.exists(legacy)
@@ -188,7 +249,7 @@ def test_a_state_written_before_the_stock_was_shared_is_never_read(
 
     code, out = te(code_memory, "code-memory")
     assert code == 0 and "no Code Memory learned here yet" in out
-    assert "Source is observed" not in json.dumps(call(code_memory, post(repo, "cat source.txt")))
+    assert "Source is observed" not in json.dumps(call(code_memory, post(repo, "cat source.py")))
     assert Path(legacy).read_bytes() == before
 
 
@@ -212,7 +273,7 @@ def test_te_microskills_shows_the_facts_alone_with_code_memory_state_present(
         code_memory, repo, te):  # noqa: F811
     """The two mechanisms have two views: a stored Code Memory entry never appears under
     `te microskills`, which is the Facts' own command."""
-    cover(code_memory, repo, "source.txt", "Source is observed")
+    cover(code_memory, repo, "source.py", "Source is observed")
     code, out = te(code_memory, "microskills")
     assert code == 0 and "Source is observed" not in out
     assert "symbol grammars" not in out and "tracked here" not in out
@@ -222,39 +283,39 @@ def test_a_forgotten_entry_leaves_the_injection_and_unforget_brings_it_back(
         code_memory, repo, te):  # noqa: F811
     """`code-memory forget ID` stops the entry being delivered, `code-memory unforget ID` restores
     it -- the lifecycle and the proof it had, unchanged."""
-    cover(code_memory, repo, "source.txt", "Source is observed")
-    assert "Source is observed" in json.dumps(call(code_memory, post(repo, "cat source.txt")))
+    cover(code_memory, repo, "source.py", "Source is observed")
+    assert "Source is observed" in json.dumps(call(code_memory, post(repo, "cat source.py")))
 
-    code, out = te(code_memory, "code-memory", "forget", "source.txt")
-    assert code == 0 and "forgotten: source.txt  (Source is observed)" in out
+    code, out = te(code_memory, "code-memory", "forget", "source.py")
+    assert code == 0 and "forgotten: source.py  (Source is observed)" in out
     assert "Source is observed" not in json.dumps(
-        call(code_memory, post(repo, "cat source.txt", sid="after-forget")))
+        call(code_memory, post(repo, "cat source.py", sid="after-forget")))
     state = json.load(open(code_memory_state(code_memory, repo), encoding="utf-8"))
-    assert "source.txt" not in state["facts"] and "source.txt" in state["forgotten"]
+    assert "source.py" not in state["facts"] and "source.py" in state["forgotten"]
 
     # An id already forgotten changes nothing, and is no error.
-    code, out = te(code_memory, "code-memory", "forget", "source.txt")
-    assert code == 0 and "already forgotten: source.txt" in out
+    code, out = te(code_memory, "code-memory", "forget", "source.py")
+    assert code == 0 and "already forgotten: source.py" in out
 
-    code, out = te(code_memory, "code-memory", "unforget", "source.txt")
-    assert code == 0 and "brought back: source.txt" in out
+    code, out = te(code_memory, "code-memory", "unforget", "source.py")
+    assert code == 0 and "brought back: source.py" in out
     state = json.load(open(code_memory_state(code_memory, repo), encoding="utf-8"))
-    assert "source.txt" in state["facts"] and state["forgotten"] == {}
+    assert "source.py" in state["facts"] and state["forgotten"] == {}
     assert "Source is observed" in json.dumps(
-        call(code_memory, post(repo, "cat source.txt", sid="back")))
+        call(code_memory, post(repo, "cat source.py", sid="back")))
 
 
 def test_an_unknown_id_is_refused_without_changing_anything(code_memory, repo, te):  # noqa: F811
     """A refused id leaves the entries as they were, the named-known one included, and so does
     an `unforget` of an id no entry ever had."""
-    cover(code_memory, repo, "source.txt", "Source is observed")
+    cover(code_memory, repo, "source.py", "Source is observed")
     before = open(code_memory_state(code_memory, repo), encoding="utf-8").read()
-    code, out = te(code_memory, "code-memory", "forget", "source.txt", "no-such-entry")
+    code, out = te(code_memory, "code-memory", "forget", "source.py", "no-such-entry")
     assert code == 1 and "no-such-entry" in out and "not changed" in out
     assert open(code_memory_state(code_memory, repo), encoding="utf-8").read() == before
     assert te(code_memory, "code-memory", "unforget", "no-such-entry")[0] == 1
     assert te(code_memory, "code-memory", "forget")[0] == 2         # no id at all
-    assert "Source is observed" in json.dumps(call(code_memory, post(repo, "cat source.txt")))
+    assert "Source is observed" in json.dumps(call(code_memory, post(repo, "cat source.py")))
 
 
 def test_a_code_memory_forget_leaves_the_native_facts_and_their_block_alone(
@@ -264,7 +325,7 @@ def test_a_code_memory_forget_leaves_the_native_facts_and_their_block_alone(
     byte for byte."""
     with_facts = dict(env, TE_CODE_MEMORY="on")
     assert NATIVE_CLAIM in learn_facts(with_facts, repo, tmp_path)
-    cover(with_facts, repo, "source.txt", "Source is observed")
+    cover(with_facts, repo, "source.py", "Source is observed")
     store = store_for(with_facts, repo)
     injection = store.path("injection.json")
     facts = store.path("mechanisms", "envfacts_state")
@@ -272,7 +333,7 @@ def test_a_code_memory_forget_leaves_the_native_facts_and_their_block_alone(
     block = open(injection, encoding="utf-8").read()
     saved = open(facts_path, encoding="utf-8").read()
 
-    assert te(with_facts, "code-memory", "forget", "source.txt")[0] == 0
+    assert te(with_facts, "code-memory", "forget", "source.py")[0] == 0
     assert open(injection, encoding="utf-8").read() == block
     assert open(facts_path, encoding="utf-8").read() == saved
 

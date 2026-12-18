@@ -42,6 +42,10 @@ from tokeneconomizer.plugin.hosts import Vibe
 from tokeneconomizer.plugin.store import Store
 from tests.test_live_hooks import call, env, repo, run_session, store_for  # noqa: F401
 
+# The exactly six fields a contract proof carries, as spec #247 states them -- the one shared
+# test-owned literal (`tests.test_code_memory_proof.SIX_FIELDS`), independent of product constants.
+from tests.test_code_memory_proof import SIX_FIELDS
+
 
 # Three declarations, so a window can hold exactly one of them: `beta` is lines 9 to 12.
 SOURCE = ("import os\n"
@@ -152,7 +156,8 @@ def test_a_declaration_a_shell_printed_is_an_observation_of_that_declaration(tmp
     assert record["content"] == BETA
     assert record["version"] == hashlib.sha256(SOURCE.encode("utf-8")).hexdigest()
     assert sorted(record["symbols"]) == ["beta"]
-    assert record["symbols"]["beta"]["kind"] == "symbol"
+    assert set(record["symbols"]["beta"]) == SIX_FIELDS
+    assert record["symbols"]["beta"]["symbol"] == "beta"
     assert record["observed"] == {"reads": [{"offset": 9, "lines": 4}],
                                   "total_lines": TOTAL_LINES}
     # the declarations the tool did not print are not presented as observed
@@ -181,7 +186,9 @@ def test_the_proof_is_the_one_the_file_held_when_the_result_was_shown(tmp_path):
     digest = Digest()
     digest.absorb(fold)
     evidence, _session, _origin, reason = digest.evidence({"ref": "s0/0.0", "symbol": "beta"}, root)
-    assert reason is None and evidence["kind"] == "symbol" and evidence["symbol"] == "beta"
+    assert reason is None and evidence["symbol"] == "beta"
+    # the transient shape admission pops before verifying: the six fields plus `observed`
+    assert set(evidence) == SIX_FIELDS | {"observed"}
     # the proof is the read-time one: it no longer verifies against the tree the fold sees
     from tokeneconomizer.code_memory.proof import verify_proof
     assert not verify_proof(root, evidence)
@@ -804,7 +811,8 @@ def test_a_symbol_assembled_from_fragments_is_proposed_admitted_and_delivered(
     (fact,) = stage_of(enabled, repo).facts.values()
     assert (fact.claim, fact.state) == (CLAIM, "ACTIVE")
     (proof,) = fact.spec["proof"]
-    assert (proof["kind"], proof["symbol"], proof["path"]) == ("symbol", "beta", "source.py")
+    assert set(proof) == SIX_FIELDS
+    assert (proof["symbol"], proof["path"]) == ("beta", "source.py")
     # Which pieces of the file the symbol was proved from travels with the contract.
     assert fact.spec["provenance"]["observed"] == {
         "source.py": {"reads": [{"offset": 9, "lines": 1}, {"offset": 10, "lines": 1},
@@ -854,7 +862,8 @@ def test_a_symbol_a_shell_printed_is_proposed_admitted_and_delivered(
     (fact,) = stage_of(enabled, repo).facts.values()
     assert (fact.claim, fact.state) == (CLAIM, "ACTIVE")
     (proof,) = fact.spec["proof"]
-    assert (proof["kind"], proof["symbol"], proof["path"]) == ("symbol", "beta", "source.py")
+    assert set(proof) == SIX_FIELDS
+    assert (proof["symbol"], proof["path"]) == ("beta", "source.py")
     assert fact.spec["provenance"]["observed"] == {
         "source.py": {"reads": [{"offset": 9, "lines": 4}], "total_lines": TOTAL_LINES}}
     assert INJECTION in json.dumps(mention_call(enabled, repo, "later"))
@@ -1006,7 +1015,9 @@ def test_a_recovered_unit_is_a_partial_unit_and_a_symbol_is_its_only_contract(tm
     assert digest.evidence({"ref": "s0/0.0"}, root)[3] == "partial-needs-symbol"
     evidence, session, origin, reason = digest.evidence({"ref": "s0/0.0", "symbol": "beta"}, root)
     assert (session, Path(origin), reason) == ("s0", root.resolve(), None)
-    assert (evidence["kind"], evidence["symbol"]) == ("symbol", "beta")
+    assert evidence["symbol"] == "beta"
+    # the transient shape admission pops before verifying: the six fields plus `observed`
+    assert set(evidence) == SIX_FIELDS | {"observed"}
     assert digest.evidence({"ref": "s0/0.0", "symbol": "alpha"}, root)[3] == "symbol-not-observed"
 
 

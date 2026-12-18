@@ -641,10 +641,9 @@ class Digest:
         hiding it behind `out-of-digest`. The proof is returned unverified: `CodeMemory._admit`
         checks it again (`stale-proof`).
 
-        An entry admitted before this granularity was settled may still carry a whole-file proof,
-        and one it carries still verifies: `proof.verify_proof`'s file branch and
-        `distiller.CONTRACT_FIELDS["file"]` stay for that stored stock, which is never migrated.
-        What no longer exists is *building* a new one here.
+        Every proof built here is the one contract there is: exactly the six fields of the
+        declaration it names, with no discriminant and no file shape. A stored proof of any other
+        shape is invalid -- masked from delivery and from the catalogue, never migrated.
         """
         units = [(session["session"], unit) for session in self.sessions
                  for unit in session["units"]

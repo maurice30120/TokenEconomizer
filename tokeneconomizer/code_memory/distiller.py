@@ -15,13 +15,43 @@ from collections import Counter
 from ..microskills.distiller import MAX_CANDS, Distiller, Fact
 from .digest import Digest, session_unit
 from .paths import stock_path
-from .proof import verify_proof
+from .proof import PROOF_FIELDS, verify_proof, well_formed
 from .testcode import is_test_path
 
 
-def proofs_of(spec):
-    """The contracts a Code Memory was admitted on: one per source the engine resolved."""
-    return [p for p in spec.get("proof") or () if isinstance(p, dict)]
+def _proof_container(spec):
+    """The stored `proof` value as it stands: the list the engine writes, or whatever a hand
+    edit left in its place -- None when the spec holds no `proof` key. Whole-contract
+    validation (`contract_valid`) and comparison (`proof_set`) read the container itself, not
+    only its entries, so a present non-list container fails closed."""
+    return spec.get("proof") if isinstance(spec, dict) else None
+
+
+def proof_entries(spec):
+    """The stored `proof` entries whole and unfiltered: one entry per source the engine resolved,
+    kept exactly as stored, because every stored entry participates in validation
+    (`contract_valid`) and comparison (`proof_set`).
+
+    Nothing is dropped: a malformed entry -- a non-dict value, a dict of the wrong shape --
+    stays in the list. A present non-list container counts as one entry here so field readers
+    stay exception-safe, but it is NOT a list contract: validation requires the list container
+    itself, and comparison keys the container, so a bare dict -- an otherwise valid proof
+    included -- never validates or compares equal to the proper list holding the same proof.
+    Readers that read fields off each entry use `proof_dicts`, the dict-only view."""
+    entries = _proof_container(spec)
+    if entries is None:
+        return []
+    return list(entries) if isinstance(entries, list) else [entries]
+
+
+def proof_dicts(spec):
+    """The dict-shaped stored `proof` entries only, for readers that read fields off each entry.
+
+    Only a dict-shaped entry can name a path or a symbol, so a malformed entry names none here --
+    but it still participates in validation and comparison through `proof_entries`, which keeps
+    every entry: this view says what a field reader can read, never whether the contract holds
+    (`contract_valid` decides that, over all entries)."""
+    return [entry for entry in proof_entries(spec) if isinstance(entry, dict)]
 
 
 def proof_is_test(proof):
@@ -31,8 +61,10 @@ def proof_is_test(proof):
     names, and a symbol is never detached from its file anywhere in this pipeline, so there is no
     "test declaration in a production file" and no "production declaration in a test file" to tell
     apart (`testcode`). A proof that names no readable path is not test code: the exclusion only
-    ever drops what it recognises.
+    ever drops what it recognises -- a non-dict entry names no path at all.
     """
+    if not isinstance(proof, dict):
+        return False
     return is_test_path(proof.get("path"))
 
 
@@ -42,12 +74,17 @@ def targets_test_code(spec):
     One predicate for the two places the decision is taken -- admission and delivery -- so a
     candidate cannot be refused at one and delivered at the other.
     """
-    return any(proof_is_test(proof) for proof in proofs_of(spec))
+    return any(proof_is_test(proof) for proof in proof_entries(spec))
 
 
 def deliverable_proofs(fact):
-    """The contracts of one Code Memory that may still reach a tool call: all of them, or none when
-    ANY of them targets test code (#220).
+    """The contracts of one Code Memory that may still reach a tool call: every dict-shaped
+    one, or none when ANY of them targets test code (#220).
+
+    Only a dict-shaped entry can name a signal, so a malformed entry names none here -- but it
+    still participates in validation and comparison through `proof_entries`, which keeps every
+    entry: this filter says what can reach a tool call, never whether the contract holds
+    (`contract_valid` decides that, over all entries).
 
     The exclusion is the ENTRY's, not the proof's. What justifies it is the card: an entry's stored
     `injection` is delivered as one text, and nothing makes that text name only the production half
@@ -64,17 +101,14 @@ def deliverable_proofs(fact):
     """
     if targets_test_code(fact.spec):
         return []
-    return proofs_of(fact.spec)
+    return proof_dicts(fact.spec)
 
 
-# What makes a proof the contract it is, by the native evidence it stands on: a whole file's
-# bytes, or one declaration inside them. A symbol proof carries the qualified name and the
-# analysis versions its verification depends on; a file proof only its path and hash. Anything
-# else a stored proof carries is not what it proves.
-CONTRACT_FIELDS = {
-    "file": ("path", "sha256"),
-    "symbol": ("path", "symbol", "language", "grammar_version", "runtime_version", "sha256"),
-}
+# What makes a proof the contract it is: the exactly six fields of the symbol's own evidence --
+# its path, qualified name, language, analysis versions and the fingerprint of its own tokens.
+# A missing, extra or malformed field invalidates the whole contract; anything else a stored
+# proof carries is not what it proves.
+CONTRACT_FIELDS = PROOF_FIELDS
 
 
 def _hashable(value):
@@ -85,21 +119,37 @@ def _hashable(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=False)
 
 
-def proof_key(proof):
-    """One proof's contract spelling: the fields it is verified by, and the kind of native
-    evidence it is.
+def _whole_content(value):
+    """The whole content of a stored value as one comparable string, failing closed: JSON with a
+    str() fallback for what JSON cannot serialize -- a circular reference, mixed-type keys -- so
+    a hand-edited stock compares without raising. Shared by `proof_key`'s invalid branch and
+    `_invalid_container_key`, so the exception safety is one policy, not two."""
+    try:
+        return json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
+    except (TypeError, ValueError):
+        return str(value)
 
-    A proof with no kind is a file proof -- that is what `verify_proof` reads it as -- so the
-    two spellings are one contract. A symbol proof differs from a file proof of the same bytes by
-    its first element alone, and an unrecognised kind is compared whole rather than folded into
-    one of these: a contract this version cannot read is never equal to one it can.
+
+def proof_key(proof):
+    """One proof's contract spelling: the six fields it is verified by.
+
+    Comparison is over the contract fields alone, so the order a proposer cited its sources in
+    and the provenance a read carries -- its session, the checkout it happened in -- never make
+    two proofs different. A proof that is not exactly the six well-formed fields is invalid,
+    and an invalid proof never compares equal to a valid one: it keys by its whole content
+    under a marker no valid proof's key takes, so a hand-edited stock still compares without
+    raising.
     """
-    kind = _hashable(proof.get("kind"))
-    kind = "file" if kind in (None, "file") else kind
-    fields = CONTRACT_FIELDS.get(kind)
-    if fields is None:
-        return ("other", json.dumps(proof, sort_keys=True, ensure_ascii=False))
-    return (kind,) + tuple(_hashable(proof.get(field)) for field in fields)
+    if well_formed(proof):
+        return ("symbol",) + tuple(_hashable(proof[field]) for field in CONTRACT_FIELDS)
+    return ("invalid", _whole_content(proof))
+
+
+def _invalid_container_key(container):
+    """The comparison key for a present non-list `proof` container: its whole content under a
+    marker no valid key takes, serialized by `_whole_content` so a hand-edited stock compares
+    without raising."""
+    return ("invalid-container", _whole_content(container))
 
 
 def proof_set(spec):
@@ -108,9 +158,20 @@ def proof_set(spec):
     Two entries that prove the same things are one contract whatever order the proposer cited its
     sources in, so the comparison is over a set and not over the stored list. Only the proofs are
     compared: a source's session, and the checkout it was read in, are provenance recorded beside
-    the contract, not part of it.
+    the contract, not part of it. Every stored entry participates (`proof_entries` keeps them all):
+    a malformed entry contributes an invalid key, so a contract holding one never compares equal
+    to the valid-only contract.
+
+    The container participates too: the stored value is a list, and a present non-list container
+    -- a bare dict holding an otherwise valid proof included -- keys whole under an
+    `invalid-container` marker no valid key takes, so it never compares equal to a valid list
+    contract and never collapses into the empty one. Missing and null containers are no contract
+    at all: they compare equal to each other and to the empty list, and to nothing valid.
     """
-    return frozenset(proof_key(proof) for proof in proofs_of(spec))
+    container = _proof_container(spec)
+    if container is not None and not isinstance(container, list):
+        return frozenset({_invalid_container_key(container)})
+    return frozenset(proof_key(proof) for proof in proof_entries(spec))
 
 
 def description(claim):
@@ -526,5 +587,15 @@ class CodeMemoryDistiller(Distiller):
         return True, "admitted" if old is None else "variant"
 
     def contract_valid(self, fact):
-        proofs = proofs_of(fact.spec)
-        return bool(proofs) and all(verify_proof(self.workspace, proof) for proof in proofs)
+        """Whether the stored contract still holds against this checkout's code.
+
+        The stored proof value must be a list, nonempty, and every entry must verify. A present
+        non-list container -- a bare dict holding an otherwise valid proof included -- fails
+        closed, as does one malformed or stale entry beside valid ones, without raising:
+        `verify_proof` fails closed on any shape it cannot read. Missing, null and empty
+        containers are invalid too.
+        """
+        container = _proof_container(fact.spec)
+        proofs = proof_entries(fact.spec)
+        return (isinstance(container, list) and bool(proofs)
+                and all(verify_proof(self.workspace, proof) for proof in proofs))

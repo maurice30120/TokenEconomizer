@@ -59,7 +59,9 @@ for _path in (REPO, _EXPERIMENTS, _SCRIPTS):
 import diagnose_code_memory_stock as stock
 import replay_vibe_digest as replay
 from tokeneconomizer import api_pricing, pricing
-from tokeneconomizer.code_memory.proof import resolve_symbol, verify_proof
+from tokeneconomizer.code_memory.distiller import proof_entries
+from tokeneconomizer.code_memory.proof import (resolve_in_root, resolve_symbol, verify_proof,
+                                               well_formed)
 from tokeneconomizer.microskills.distiller import parse_payload
 
 MODEL = "deepseek-v4-1-flash-1017"
@@ -148,21 +150,53 @@ def final_tree_verdict(proofs, root):
 
     A card standing on no proof cannot be called true on any of them: "nothing contradicted it" is
     not evidence, and the refusal it earned was about evidence.
+
+    The verdict keeps ONE policy with the product (#248), not a second one: the stored proof value
+    is a list, and a present non-list container is not a list contract -- `distiller.contract_valid`
+    fails it closed, and so does this verdict, without raising. Every entry of a list participates
+    (`proof_entries` keeps them all, malformed included) and `verify_proof` fails closed on any
+    shape it cannot read, so a malformed entry beside valid ones invalidates the WHOLE contract
+    instead of being filtered out to the valid-only result.
+
+    Malformed entries are handled BEFORE any path operation: `well_formed` gates the field shape,
+    and the weaker `present`/`symbols_resolved` signals resolve paths only through the product's
+    `resolve_in_root` containment, so a non-string, absolute, escaping or null-byte path is never
+    joined, stated or read, and nothing is ever read outside root. The reported `broken` path is
+    JSON-serializable -- a valid non-empty string, else None.
     """
-    kept = [proof for proof in proofs or () if isinstance(proof, dict)]
-    broken = [proof.get("path") for proof in kept if not verify_proof(root, proof)]
+    if proofs is not None and not isinstance(proofs, list):
+        # A present non-list container is not a list contract (#248): fail closed, without raising.
+        return {"holds": False, "checked": 0, "broken": [], "present": [], "symbols_resolved": []}
+    entries = proof_entries({"proof": proofs})
+    broken = []
     present, resolved = set(), set()
-    for proof in kept:
-        path, symbol = proof.get("path"), proof.get("symbol")
-        if not path or not os.path.isfile(os.path.join(root, path)):
+    for proof in entries:
+        if not isinstance(proof, dict):
+            broken.append(None)       # a non-dict entry names no path and invalidates the contract
             continue
-        present.add(path)
-        if symbol:
-            with open(os.path.join(root, path), "rb") as fh:
-                _proof, reason = resolve_symbol(root, path, fh.read(), symbol)
-            if reason is None:
-                resolved.add(path)
-    return {"holds": bool(kept) and not broken, "checked": len(kept),
+        raw_path = proof.get("path")
+        # The reported path stays JSON-serializable: a valid non-empty string, else None.
+        reported = raw_path if isinstance(raw_path, str) and raw_path else None
+        if not verify_proof(root, proof):   # fails closed on any shape, before any read
+            broken.append(reported)
+        if not well_formed(proof):
+            continue                # missing/extra/malformed fields: handled before any path operation
+        safe = resolve_in_root(root, raw_path)   # the product's shared root-containment policy
+        if safe is None:
+            continue                # unsafe path (absolute/../ /null-byte/symlink): never read outside root
+        safe_root, target = safe
+        try:
+            if not target.is_file():
+                continue
+            present.add(raw_path)
+            symbol = proof.get("symbol")
+            if symbol:
+                _proof, reason = resolve_symbol(safe_root, raw_path, target.read_bytes(), symbol)
+                if reason is None:
+                    resolved.add(raw_path)
+        except (OSError, RuntimeError, ValueError, TypeError, KeyError):
+            continue                # any read/resolve failure fails closed; the verdict never raises
+    return {"holds": bool(entries) and not broken, "checked": len(entries),
             "broken": broken, "present": sorted(present), "symbols_resolved": sorted(resolved)}
 
 
@@ -327,7 +361,9 @@ def refused_rows(report, final_root):
                 "sources": [entry.get("ref") for entry in spec.get("sources") or ()],
                 "paths": sorted({proof.get("path") for proof in proofs if proof.get("path")}),
                 "proofs": [{"path": proof.get("path"), "symbol": proof.get("symbol"),
-                            "kind": proof.get("kind") or "file",
+                            # No `kind` discriminant (#247): the label is derived from the
+                            # six-field contract's shape, as the #188 replay does.
+                            "kind": "symbol" if proof.get("symbol") else "file",
                             "sha256": proof.get("sha256")} for proof in proofs],
                 "final_tree": final_tree_verdict(proofs, final_root),
             })

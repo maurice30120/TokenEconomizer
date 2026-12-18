@@ -9,7 +9,7 @@ import os
 import re
 
 from .distiller import (COMMENTS_HEADER, DIGEST_HEADER, EXCERPTS_HEADER,  # re-exported
-                        CodeMemoryDistiller, deliverable_proofs, SIGNALS_HEADER, proofs_of)
+                        CodeMemoryDistiller, deliverable_proofs, SIGNALS_HEADER)
 from .paths import workspace_id  # re-exported: the key the benchmark harness names its series by
 
 
@@ -86,8 +86,9 @@ class CodeMemory(CodeMemoryDistiller):
         `covering_symbol` walks this list."""
         out = []
         for proof in deliverable_proofs(fact):
-            kind = "symbol" if proof.get("kind") == "symbol" and proof.get("symbol") else "file"
-            signal = proof.get("symbol") if kind == "symbol" else proof.get("path")
+            symbol = proof.get("symbol")
+            kind = "symbol" if isinstance(symbol, str) and symbol else "file"
+            signal = symbol if kind == "symbol" else proof.get("path")
             if isinstance(signal, str) and signal and (signal, kind) not in out:
                 out.append((signal, kind))
         return out
@@ -123,8 +124,8 @@ class CodeMemory(CodeMemoryDistiller):
                 if not isinstance(path, str) or not path:
                     continue
                 path = os.path.normpath(path).replace("\\", "/")
-                symbol = proof.get("symbol") if proof.get("kind") == "symbol" else None
-                if symbol:
+                symbol = proof.get("symbol")
+                if isinstance(symbol, str) and symbol:
                     out.append((symbol, path, "symbol"))
                 out.append((path, path, "file"))
         return out
@@ -139,7 +140,7 @@ class CodeMemory(CodeMemoryDistiller):
         out = []
         for proof in deliverable_proofs(fact):
             path, symbol = proof.get("path"), proof.get("symbol")
-            if proof.get("kind") != "symbol" or not isinstance(symbol, str) or not symbol:
+            if not isinstance(symbol, str) or not symbol:
                 continue
             if not isinstance(path, str) or not path:
                 continue

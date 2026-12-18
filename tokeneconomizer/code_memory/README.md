@@ -11,6 +11,9 @@ per-host limits and the CPU, memory and storage of preparing a digest -- and [it
 inventory](../../docs/benchmark/symbolic-variants-188/inventory.md) names every branch, fallback and
 test that became dead, with the order the removal followed. Both stay reproducible off-line with
 `experiments/scripts/replay_symbolic_variants.py`, in or out of the container that has no network.
+The published reports keep their bytes: since #247 their `proof_kind`/`resolved` kind labels are
+derived from contract shape in the replay scripts rather than read from a discriminant the
+contract no longer carries, and the inventory remains the pre-#247 census, not regenerated.
 
 Code Memory is experimental and off by default. Set `code_memory=on` with `te config set`
 or `TE_CODE_MEMORY=on` to enable it independently of the native mechanisms. It currently
@@ -36,9 +39,10 @@ accepts:
   gives. Files at or above 20 KiB and sessions without the required telemetry are rejected
   conservatively;
 - Vibe 3.2.1 `file_system.read_file` results: a read whose structured result says it covered the
-  file is a file proof, and one that returned a window counts only through its capture, whose
-  range is pinned by the file's bytes -- `offset` is zero-based there, and `total_lines`,
-  `next_offset` and `was_truncated` are not trusted for it;
+  file keeps the observed-version identity on the observation record (`file_proof`: the path and
+  hash of the bytes returned), which is never a contract proof, and one that returned a window
+  counts only through its capture, whose range is pinned by the file's bytes -- `offset` is
+  zero-based there, and `total_lines`, `next_offset` and `was_truncated` are not trusted for it;
 - a Vibe 3.2.1 result of a tool no reader has a shape for -- a shell's `stdout`, another agent's
   viewer -- counts only through its capture too, taken when it returned: the text it showed is
   located in a file a path-like token names, as that file stands at that instant, and the capture
@@ -270,11 +274,12 @@ proofs is another version of the mechanism, not a revision of this one, so it be
 the entry it varies is left exactly as it was -- another checkout may still verify it. Each is
 delivered where its own code holds, and neither is ever merged into the other or erased by it.
 
-Contracts are compared deterministically and over the contract alone: the fields a proof is
-verified by -- a file's path and hash, plus a symbol's qualified name, language and analysis
-versions -- and never the order the sources were cited in, nor the sessions and the checkout they
-were read in, which are provenance recorded beside the proof. A file proof and a symbol proof of
-the same bytes are therefore two different contracts. Two entries making the same description --
+Contracts are compared deterministically and over the contract alone: the six fields a proof
+carries -- `path`, `symbol`, `language`, `grammar_version`, `runtime_version`, `sha256` -- and
+never the order the sources were cited in, nor the sessions and the checkout they were read in,
+which are provenance recorded beside the proof. There is one contract shape, so two proofs of the
+same declaration are the same contract wherever they were read, and an invalid proof never
+compares equal to a valid one. Two entries making the same description --
 the case of a claim and the spaces around it say nothing -- on an equivalent contract are one
 mechanism on one version, and the second is refused as an exact duplicate (`duplicate`) wherever
 in the stock it already stands. The same description on other proofs may exist as a variant, and
@@ -626,12 +631,11 @@ another container and comment-only changes do not invalidate it.
 
 On a complete observed source a symbol that does not resolve is refused, and no file proof
 stands in for it: a name the observed version does not declare (`symbol-absent`) or one several
-declarations answer to (`symbol-ambiguous`) refuses the whole candidate. The whole-file proof,
-with its recorded fallback reason and requested symbol, stays for the declarations a complete
-read cannot analyse at all -- no grammar for the language, parser unavailable, or a file that
-does not parse -- which is a narrower rule than a weaker proof: any change to the file
-invalidates a file proof. A source that names no symbol keeps its file proof. A partial read has
-no fallback: it proves the whole declaration its lines crossed, in the version captured at read
+declarations answer to (`symbol-ambiguous`) refuses the whole candidate, a declaration that
+cannot be analysed at all -- no grammar for the language, parser unavailable, or a file that
+does not parse -- is refused `symbol-unresolvable`, and a source that names no declaration is
+refused `symbol-needed`. A partial read has no fallback: it proves the whole declaration its
+lines crossed, in the version captured at read
 time, so Code Memory from it must name one of those declarations, in either form; a missing symbol
 (`partial-needs-symbol`), a name the read did not cross (`symbol-not-observed`), or a
 declaration that has changed since the read (`stale-proof`) is refused instead of falling back
@@ -649,8 +653,8 @@ the code a tool actually presented rather than from the tool's name, and, since 
 read-time capture proved of it rather than from a file the fold re-reads. The fold checks the
 transcript's text against the capture's fingerprint and assembles the declarations the windows of
 one version covered between them, so a file edited after the read changes nothing and a session
-recorded before the capture recovers nothing (`capture-missing`). `evidence` never returns a proof
-of kind `file` and never a `fallback`: a declaration that cannot be analysed is refused
+recorded before the capture recovers nothing (`capture-missing`). `evidence` never returns a
+file-shaped proof and never a `fallback`: a declaration that cannot be analysed is refused
 `symbol-unresolvable`, a source that names no declaration is refused `symbol-needed`, and the
 refusal says what is missing instead of proving the bytes around it. Window, retention, refs,
 budget, cadence and delivery are unchanged by it.

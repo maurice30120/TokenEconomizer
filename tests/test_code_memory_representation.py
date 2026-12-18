@@ -26,6 +26,10 @@ from tests.test_code_memory_recovery import (BETA, COMMAND, SOURCE, TOTAL_LINES,
                                            hook_captures, post_tool, session_entries, stage_of)
 from tests.test_live_hooks import env, repo, run_session, store_for  # noqa: F401
 
+# The exactly six fields a contract proof carries, as spec #247 states them -- the one shared
+# test-owned literal (`tests.test_code_memory_proof.SIX_FIELDS`), independent of product constants.
+from tests.test_code_memory_proof import SIX_FIELDS
+
 ENABLED = {"TE_CODE_MEMORY": "on", "TE_MICROSKILLS": "off", "TE_LOOPGUARD": "off",
            "TE_TOOLPRUNE": "off"}
 
@@ -100,7 +104,8 @@ def test_a_fold_that_names_no_representation_still_collects_the_code_presented(
     assert (unit["path"], unit["partial"], unit["refs"]) == ("source.py", True, ["s0/0.0"])
     assert unit["content"] == BETA
     assert sorted(unit["symbols"]) == ["beta"]
-    assert unit["symbols"]["beta"]["kind"] == "symbol"
+    assert set(unit["symbols"]["beta"]) == SIX_FIELDS
+    assert unit["symbols"]["beta"]["symbol"] == "beta"
     assert unit["observed"] == {"reads": [{"offset": 9, "lines": 4}], "total_lines": TOTAL_LINES}
 
 
@@ -172,7 +177,7 @@ def test_the_pipeline_never_proves_a_file(tmp_path):
     (root / "store.py").write_text("class Store:\n    def read(self):\n        return 1\n")
     digest = folded_digest(tmp_path, root, ("store.py",))
     proof, _session, _origin, reason = digest.evidence({"ref": "s0/0.0", "symbol": "read"}, root)
-    assert (reason, proof["kind"], proof["symbol"]) == (None, "symbol", "Store.read")
+    assert reason is None and set(proof) == SIX_FIELDS and proof["symbol"] == "Store.read"
     assert "fallback" not in proof
 
 
@@ -245,7 +250,7 @@ def test_a_parent_and_its_children_are_listed_once_and_all_stay_citable(tmp_path
                           ("Store.write", "Store.write")):
         evidence, _session, _origin, reason = digest.evidence(
             {"ref": "s0/0.0", "symbol": symbol}, root)
-        assert (reason, evidence["kind"], evidence["symbol"]) == (None, "symbol", proof)
+        assert reason is None and set(evidence) == SIX_FIELDS and evidence["symbol"] == proof
 
 
 def test_the_prompt_offers_no_file_proof(tmp_path):
@@ -326,8 +331,9 @@ def test_a_multi_source_candidacy_on_the_retained_symbols_is_admitted(tmp_path):
                  "detector": {"kind": "proof"}}
     assert stage._admit(candidate) == (True, "admitted")
     (fact,) = stage.facts.values()
-    assert [(proof["kind"], proof["path"], proof["symbol"]) for proof in fact.spec["proof"]] == [
-        ("symbol", "a.py", "alpha"), ("symbol", "b.py", "beta")]
+    assert all(set(proof) == SIX_FIELDS for proof in fact.spec["proof"])
+    assert [(proof["path"], proof["symbol"]) for proof in fact.spec["proof"]] == [
+        ("a.py", "alpha"), ("b.py", "beta")]
     assert stage.contract_valid(fact)
     assert "b.py's beta returns a.py's alpha" in stage.selection(
         mentions=[("beta", "b.py", 3, "symbol")])[0]

@@ -447,7 +447,7 @@ def test_a_fold_between_the_detection_and_the_selection_traces_the_veto_once(
     from tests.test_code_memory_controller import cover
     from tests.test_live_hooks import call, store_for  # noqa: F401
     enabled = _learned_homonym_stock(tmp_path, env, repo, monkeypatch)
-    cover(enabled, repo, "notes.txt", "card for notes.txt")
+    cover(enabled, repo, "notes.py", "card for notes.py")
     import tokeneconomizer.code_memory.mentions as mentions_mod
     real, calls = mentions_mod.named_files, []
 
@@ -457,7 +457,7 @@ def test_a_fold_between_the_detection_and_the_selection_traces_the_veto_once(
             signals = [*signals, ("Store.read", "third.py", "symbol")]
         found = real(host, p, signals, cwd=cwd, root=root, vetoes=vetoes)
         if not calls:
-            cover(enabled, repo, "extra.txt", "card the fold added")
+            cover(enabled, repo, "extra.py", "card the fold added")
         calls.append(p)
         return found
 
@@ -466,9 +466,9 @@ def test_a_fold_between_the_detection_and_the_selection_traces_the_veto_once(
                    "session_id": "folded", "cwd": repo})
     out = json.dumps(call(enabled, {
         "hook_event_name": "PostToolUse", "session_id": "folded", "cwd": repo,
-        "tool_name": "Bash", "tool_input": {"command": "cat notes.txt; grep -n Store.read"},
+        "tool_name": "Bash", "tool_input": {"command": "cat notes.py; grep -n Store.read"},
         "tool_response": {"content": "ok"}}))
-    assert "card for notes.txt" in out
+    assert "card for notes.py" in out
     assert len(calls) == 2      # the event's detection, then the one under the lock
     vetoes = [e for e in store_for(enabled, repo).read_lines("events.jsonl")
               if e["kind"] == "code_memory_veto"]
@@ -489,7 +489,7 @@ def test_a_trace_that_cannot_be_written_costs_no_card_and_is_recorded(
     from tests.test_code_memory_controller import cover
     from tests.test_live_hooks import call, store_for  # noqa: F401
     enabled = _learned_homonym_stock(tmp_path, env, repo, monkeypatch)
-    cover(enabled, repo, "notes.txt", "card for notes.txt")
+    cover(enabled, repo, "notes.py", "card for notes.py")
     real = Store.append
 
     def failing(self, name, record):
@@ -502,9 +502,9 @@ def test_a_trace_that_cannot_be_written_costs_no_card_and_is_recorded(
                    "session_id": "broken", "cwd": repo})
     out = json.dumps(call(enabled, {
         "hook_event_name": "PostToolUse", "session_id": "broken", "cwd": repo,
-        "tool_name": "Bash", "tool_input": {"command": "cat notes.txt; grep -n Store.read"},
+        "tool_name": "Bash", "tool_input": {"command": "cat notes.py; grep -n Store.read"},
         "tool_response": {"content": "ok"}}))
-    assert "card for notes.txt" in out
+    assert "card for notes.py" in out
     assert not [e for e in store_for(enabled, repo).read_lines("events.jsonl")
                 if e["kind"] == "code_memory_veto"]
     log = (Path(state_root(enabled)) / "errors.log").read_text(encoding="utf-8")

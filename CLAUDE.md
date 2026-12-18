@@ -13,7 +13,8 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
   - `loopguard/` — the per-call failure-loop guard and its per-repository envelope
   - `code_memory/` — Code Memory (experimental, off by default): what sessions verifiably read,
     the evidence-backed entries proposed from it, and the injection of Relevant Code Memory
-    after a tool call names a covered file or symbol (symbol or file contracts). Production
+    after a tool call names a covered file or symbol (all under the one six-field symbol
+    contract, #247). Production
     code only: `testcode.is_test_path` is the one rule that drops test code from the digest
     and from delivery, with no option (#220)
   - `trace/` — each agent's session-log format (Claude Code, Codex, Copilot CLI, Pi, opencode,
@@ -40,7 +41,7 @@ agent behavior, and `docs/ARCHITECTURE.md` for how the package fits together.
 - The mechanisms (`microskills`, `toolprune`, `loopguard`, `code_memory`, `trace`) never import
   `tokeneconomizer.plugin`, and nothing under `tokeneconomizer/` imports `experiments/`; both
   are pinned by `tests/test_plugin_package.py`.
-- Python >= 3.10; standard library only except the Tree-sitter dependencies used for Code Memory symbol proofs; proof falls back to file-level when the parser is unavailable. A hook must start fast and fail open: any exception in
+- Python >= 3.10; standard library only except the Tree-sitter dependencies used for Code Memory symbol proofs; a declaration the parser cannot read is refused `symbol-unresolvable`, never proved on the file (#247). A hook must start fast and fail open: any exception in
   a hook becomes `{}` and a line in `~/.tokeneconomizer/errors.log`.
 - On-disk state names (`injection.json`, `untool.json`, `envelope.json`, event kinds) are a
   compatibility surface; renaming them strands what users have learned. Code Memory is the one

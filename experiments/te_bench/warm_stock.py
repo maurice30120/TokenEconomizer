@@ -37,7 +37,7 @@ import os
 import shutil
 import subprocess
 
-from tokeneconomizer.code_memory.distiller import proofs_of
+from tokeneconomizer.code_memory.distiller import proof_entries
 from tokeneconomizer.code_memory.paths import STATE_SUBDIR, stock_path, workspace_id
 from tokeneconomizer.code_memory.proof import verify_proof
 
@@ -110,8 +110,11 @@ def validate_stock(state, *, repo, root=None, series=None):
     malformed = []
     for fid, fact in facts.items():
         spec = fact.get("spec") if isinstance(fact, dict) else None
+        # `proof_entries` keeps every stored entry, malformed ones included, so the guard asks
+        # explicitly for a readable (dict-shaped) proof rather than for any entry at all.
         if (not isinstance(spec, dict) or not isinstance(spec.get("claim"), str)
-                or not spec["claim"].strip() or not proofs_of(spec)):
+                or not spec["claim"].strip()
+                or not any(isinstance(p, dict) for p in proof_entries(spec))):
             malformed.append(str(fid))
     if malformed:
         raise StockError(
@@ -121,7 +124,7 @@ def validate_stock(state, *, repo, root=None, series=None):
     valid = None
     if root is not None:
         valid = sum(1 for fact in facts.values()
-                    if all(verify_proof(root, p) for p in proofs_of(fact["spec"])))
+                    if all(verify_proof(root, p) for p in proof_entries(fact["spec"])))
         if valid == 0:
             raise StockError(
                 f"warm-stock: none of the {len(facts)} entries' contracts verify against "

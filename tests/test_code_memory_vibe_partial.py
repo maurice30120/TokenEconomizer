@@ -23,6 +23,10 @@ from tokeneconomizer.code_memory.capture import load, session_dir
 from tokeneconomizer.code_memory.observation import reads, records
 from tests.test_live_hooks import call, env, repo, store_for  # noqa: F401
 
+# The exactly six fields a contract proof carries, as spec #247 states them -- the one shared
+# test-owned literal (`tests.test_code_memory_proof.SIX_FIELDS`), independent of product constants.
+from tests.test_code_memory_proof import SIX_FIELDS
+
 # A file big enough that reading one function is a targeted read: three declarations, and the
 # one in the middle is the only one the captured window covers.
 SOURCE = ("import os\n"
@@ -184,7 +188,8 @@ def test_a_captured_partial_read_is_an_observation_of_the_lines_it_returned(tmp_
                                "covers.\"\"\"\n    total = value * 2\n    return total\n"
     assert record["version"] == hashlib.sha256(SOURCE.encode("utf-8")).hexdigest()
     assert sorted(record["symbols"]) == ["beta"]
-    assert record["symbols"]["beta"]["kind"] == "symbol"
+    assert set(record["symbols"]["beta"]) == SIX_FIELDS
+    assert record["symbols"]["beta"]["symbol"] == "beta"
     # the declarations the read did not cross are not presented as observed
     assert "def alpha" not in record["content"] and "def gamma" not in record["content"]
 
@@ -322,7 +327,8 @@ def test_a_targeted_read_of_one_function_teaches_and_delivers_verified_code_memo
     (fact,) = stage.facts.values()
     assert (fact.claim, fact.state) == (CLAIM, "ACTIVE")
     proof, = fact.spec["proof"]
-    assert (proof["kind"], proof["symbol"], proof["path"]) == ("symbol", "beta", "source.py")
+    assert set(proof) == SIX_FIELDS
+    assert (proof["symbol"], proof["path"]) == ("beta", "source.py")
     assert fact.spec["provenance"]["observed"]["source.py"] == {
         "reads": [{"offset": 9, "lines": 4}], "total_lines": 17}
     assert "beta" in json.dumps(mention_call(enabled, repo, "later"))

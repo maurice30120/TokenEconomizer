@@ -1,12 +1,17 @@
-"""File contracts over bytes one observation returned, and the symbols they establish.
+"""Contract proofs over the declarations one observation returned, and the version identity.
 
-Two kinds of contract, and one rule: a proof is built from the bytes a read or a presented result
-returned, at the instant it returned them, and never from a file read later. A file proof names a
-path and a version; a symbol proof names one declaration of that version and the fingerprint of its
-own tokens, so a later change anywhere in the declaration invalidates it while a comment-only
-change does not. `crossed_symbols` is what the read-time capture computes: the declarations a
-window of those bytes crosses, the range each occupies and the proof of each -- the fold that
-consumes it never parses or reads anything.
+One contract shape, and one rule: a proof is built from the bytes a read or a presented result
+returned, at the instant it returned them, and never from a file read later. A contract proof
+carries exactly six fields -- `path`, `symbol`, `language`, `grammar_version`, `runtime_version`,
+`sha256` -- and names one declaration of the observed version and the fingerprint of its own
+tokens, so a later change anywhere in the declaration invalidates it while a comment-only change
+does not; a missing, extra or malformed field invalidates the whole contract, and there is no
+discriminant and no other contract shape. `file_proof` and `verify_file` are the observed-version
+identity -- the path and hash of the bytes a read returned -- which consolidation and the
+capture's own bookkeeping keep beside the contract; that identity is never a contract itself.
+`crossed_symbols` is what the read-time capture computes: the declarations a window of those
+bytes crosses, the range each occupies and the proof of each -- the fold that consumes it never
+parses or reads anything.
 """
 import hashlib
 from collections import Counter
@@ -17,24 +22,59 @@ def file_proof(root, path, observed, *, complete):
     """Build a proof only from a complete observation; never hash a later file read."""
     if not complete or not isinstance(observed, bytes):
         return None
-    try:
-        root = Path(root).resolve()
-        target = (root / path).resolve()
-        relative = target.relative_to(root)
-    except (OSError, RuntimeError, TypeError, ValueError):
+    # Identity side: an empty path is tolerated and resolves to the root itself, recorded '.'.
+    # Containment is enforced by the shared resolve_in_root policy before anything is returned.
+    resolved = resolve_in_root(root, path, allow_empty=True)
+    if resolved is None:
         return None
-    return {"path": str(relative), "sha256": hashlib.sha256(observed).hexdigest()}
+    root, target = resolved
+    return {"path": str(target.relative_to(root)), "sha256": hashlib.sha256(observed).hexdigest()}
 
 
 def verify_file(root, proof):
     """Revalidate the stored observation, failing closed on unreadable files."""
     try:
-        root = Path(root).resolve()
-        target = (root / proof["path"]).resolve()
-        target.relative_to(root)
+        path = proof["path"]
+    except (KeyError, TypeError):
+        return False
+    # Identity side: an empty path is tolerated (it resolves to the root, which then fails to
+    # read as bytes). resolve_in_root enforces containment BEFORE the read below, so a stored
+    # path that escapes the root is never read; a missing/unreadable target fails closed here.
+    resolved = resolve_in_root(root, path, allow_empty=True)
+    if resolved is None:
+        return False
+    _root, target = resolved
+    try:
         return hashlib.sha256(target.read_bytes()).hexdigest() == proof["sha256"]
     except (OSError, RuntimeError, ValueError, KeyError, TypeError):
         return False
+
+
+def resolve_in_root(root, path, *, allow_empty=False):
+    """Resolve `path` as a file inside `root`, enforcing root containment -- the ONE safe-path
+    policy, shared by `verify_proof`, `file_proof`, `verify_file` and the experiment diagnostics,
+    so nothing ever reads outside root and a malformed path never reaches a filesystem call.
+
+    Returns the resolved `(root, target)` pair, or None when `path` is not a string, the root is
+    unsafe, or the path escapes the root (absolute, `..`, a symlink, a null byte). Resolution
+    fails closed on any error, so a hand-edited or hostile path never raises; callers read
+    `target` only after this returns a pair, which is what keeps reads inside root.
+
+    The empty string is rejected before any filesystem access by default -- the contract side
+    (`verify_proof`) requires a non-empty path. The observed-version identity (`file_proof`,
+    `verify_file`) passes `allow_empty=True`: an empty path then resolves to the root itself,
+    which `file_proof` records as the relative path '.', preserving the identity/contract
+    distinction rather than conflating the two.
+    """
+    if not isinstance(path, str) or (not path and not allow_empty):
+        return None
+    try:
+        root = Path(root).resolve()
+        target = (root / path).resolve()
+        target.relative_to(root)
+    except (OSError, RuntimeError, ValueError, TypeError):
+        return None
+    return root, target
 
 
 # Only grammars whose declaration/name conventions are explicitly supported here.
@@ -162,9 +202,23 @@ def _versions():
     return _VERSIONS
 
 
+# The exactly six fields a contract proof carries. A missing, extra or malformed field
+# invalidates the whole contract; there is no other contract shape and no discriminant.
+PROOF_FIELDS = ("path", "symbol", "language", "grammar_version", "runtime_version", "sha256")
+
+
+def well_formed(proof):
+    """Whether a proof is exactly the six contract fields, each a non-empty string: the shape
+    verification and comparison both read. Anything else -- a missing, extra or malformed
+    field, or not a dict at all -- is an invalid proof, and an invalid proof never verifies or
+    compares equal to a valid one."""
+    return (isinstance(proof, dict) and set(proof) == set(PROOF_FIELDS)
+            and all(isinstance(proof[field], str) and proof[field] for field in PROOF_FIELDS))
+
+
 def _proof(file, language, symbol, digest):
     versions = _versions()
-    return {"kind": "symbol", "path": file["path"], "symbol": symbol,
+    return {"path": file["path"], "symbol": symbol,
             "language": language, "grammar_version": versions["grammar"],
             "runtime_version": versions["runtime"], "sha256": digest}
 
@@ -198,7 +252,7 @@ def resolve_symbol(root, path, observed, symbol):
     declares none, `(None, "symbol-ambiguous")` when several do, and
     `(None, "symbol-unresolvable")` when its declarations cannot be read at all: no grammar for
     the language, parser unavailable, or a file that does not parse. Only the last is an
-    impossibility of analysis, which is what a whole-file proof may stand in for.
+    impossibility of analysis, and it is refused by name rather than stood in for by the file.
     """
     file = file_proof(root, path, observed, complete=True)
     language = LANGUAGES.get(Path(path).suffix.lower()) if isinstance(path, str) else None
@@ -418,16 +472,23 @@ def _spans(lines, block):
 
 
 def verify_proof(root, proof):
-    if not isinstance(proof, dict):
+    """Revalidate a stored contract against the checkout's current code, failing closed.
+
+    A proof is exactly the six contract fields -- a missing, extra or malformed field
+    invalidates the whole contract, without raising -- and verification rebuilds the proof of
+    the declaration the stored one names from the file as it stands now: the contract holds
+    only while that declaration is still declared, unambiguous, and unchanged in its own
+    tokens. There is no file branch and no discriminant: a proof that names no declaration
+    proves nothing. The observed-version identity (`file_proof`) is verified by `verify_file`,
+    never here.
+    """
+    if not well_formed(proof):
         return False
-    if proof.get("kind") is None or proof.get("kind") == "file":
-        return verify_file(root, proof)
-    if proof.get("kind") != "symbol":
+    resolved = resolve_in_root(root, proof["path"])
+    if resolved is None:
         return False
+    root, target = resolved
     try:
-        root = Path(root).resolve()
-        target = (root / proof["path"]).resolve()
-        target.relative_to(root)
         current = symbol_proof(root, proof["path"], target.read_bytes(), proof["symbol"])
         return current == proof
     except (OSError, RuntimeError, ValueError, KeyError, TypeError):
