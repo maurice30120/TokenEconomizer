@@ -42,7 +42,7 @@ def test_the_start_says_what_code_memory_holds_and_injects_none_of_it(
     res = start(code_memory, repo, "n1", tmp_path)
     notice = res["systemMessage"]
     assert "1 Code Memory entry is held for acme/widget" in notice
-    assert "it is given after a tool call that names the file or symbol it covers" in notice
+    assert "it is given after a tool call that names the file it covers" in notice
     assert "te --host claude code-memory" in notice
     assert "hookSpecificOutput" not in res          # said, not injected
     assert "Source holds alpha" not in json.dumps(res)
@@ -54,7 +54,7 @@ def test_the_notice_reads_right_for_several_entries(code_memory, repo, tmp_path)
     cover(code_memory, repo, "other.py", "Other holds beta")
     notice = start(code_memory, repo, "n1", tmp_path)["systemMessage"]
     assert "2 Code Memory entries are held for acme/widget" in notice
-    assert "each is given after a tool call that names the file or symbol it covers" in notice
+    assert "each is given after a tool call that names the file it covers" in notice
 
 
 def test_the_start_says_it_once(code_memory, repo, tmp_path):  # noqa: F811
