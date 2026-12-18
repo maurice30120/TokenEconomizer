@@ -216,6 +216,17 @@ _Avoid_: matching code memory, applicable code memory
 What one session may receive of Code Memory in total: how many Code Memory entries and how many tokens. A session is the account, whatever its host makes of a subagent: one given a session of its own (Vibe opens one per child) has its own, and one that shares its parent's session shares the parent's.
 _Avoid_: code memory budget, code memory quota, startup share
 
+### Notice
+
+**Notice**:
+A one-line heads-up the plugin shows to the person through the host's notice mechanism, distinct
+from injected context: it tells the person something -- what a mechanism holds for this repository,
+what changed since the previous session, the command that reviews it -- and gives the model no
+text of its own, unlike the **Injected Block** or a delivered Code Memory card. Most notices come
+at session start (micro-skills, toolprune, sidecall, history, Code Memory); the loop guard's
+still-stuck line mid-turn is a notice too.
+_Avoid_: injected context, context block, announcement (as a channel)
+
 ## Relationships
 
 - **Micro-skills ↔ Code Memory**: one proposer call may return both a **Native Fact** and a
