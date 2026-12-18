@@ -90,8 +90,9 @@ def test_the_page_s_generated_section_is_what_the_replay_renders_now(document):
 # provenance, not a reproducible measurement. #247 intentionally changed digest.py, distiller.py
 # and proof.py -- the engine of the single six-field contract -- and the #247 review fixes then
 # moved distiller.py further (the proof_entries/proof_dicts accessor split and the shared
-# whole-content serialization helper) and observation.py (docstring alignment to that same
-# contract, previously untouched). The measurement itself (every session, admission, rail, host and
+# whole-content serialization helper), observation.py (docstring alignment to that same
+# contract, previously untouched) and proof.py (the shared resolve_in_root safe-path helper,
+# with verify_proof refactored onto it -- behavior-preserving). The measurement itself (every session, admission, rail, host and
 # total) is unchanged and is still compared exactly in `_compare_documents`. What this attestation
 # pins is the code map: BOTH the committed (old) hash and the current (new) hash of each changed
 # path, so no path may drift to a value outside this table, and the unchanged paths may not move at
@@ -107,7 +108,7 @@ _CODE_CHANGED_BY_247 = {
         "75ef602a5617570684db8b57bddb29c1d666d6b9232a9dc0f775e84ef576d065"),
     "tokeneconomizer/code_memory/proof.py": (
         "972a6c36467c8e021272e0dae3517a446e211792186c13b27e18c86c0ec4c505",
-        "3f2b760d35508b135655fbf742af899b86f9868aceb9c2b5e6be937cfae3eb1a"),
+        "4b658eb2c068870a19a910421129d88d92cdba0d3b5470b6a5d12ff0292dd11c"),
     "tokeneconomizer/code_memory/observation.py": (
         "b5acde45462bd2f9353076b746c70dbd0a72430c03154cd260c5123a56268873",
         "9731f6b2dd9ff25600ec84387e2c0a1427dabdc0f9ac258fdd68efdfed8fbad0"),

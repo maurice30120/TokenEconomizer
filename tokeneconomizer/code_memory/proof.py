@@ -42,6 +42,27 @@ def verify_file(root, proof):
         return False
 
 
+def resolve_in_root(root, path):
+    """Resolve `path` as a file inside `root`, enforcing root containment -- the ONE safe-path
+    policy, shared by `verify_proof` and the experiment diagnostics, so nothing ever reads
+    outside root and a malformed path never reaches a filesystem call.
+
+    Returns the resolved `(root, target)` pair, or None when `path` is not a non-empty string,
+    the root is unsafe, or the path escapes the root (absolute, `..`, a symlink, a null byte).
+    Resolution fails closed on any error, so a hand-edited or hostile path never raises; callers
+    read `target` only after this returns a pair, which is what keeps reads inside root.
+    """
+    if not isinstance(path, str) or not path:
+        return None
+    try:
+        root = Path(root).resolve()
+        target = (root / path).resolve()
+        target.relative_to(root)
+    except (OSError, RuntimeError, ValueError, TypeError):
+        return None
+    return root, target
+
+
 # Only grammars whose declaration/name conventions are explicitly supported here.
 LANGUAGES = {".py": "python", ".js": "javascript", ".jsx": "javascript",
              ".ts": "typescript", ".tsx": "tsx", ".go": "go", ".rs": "rust",
@@ -449,10 +470,11 @@ def verify_proof(root, proof):
     """
     if not well_formed(proof):
         return False
+    resolved = resolve_in_root(root, proof["path"])
+    if resolved is None:
+        return False
+    root, target = resolved
     try:
-        root = Path(root).resolve()
-        target = (root / proof["path"]).resolve()
-        target.relative_to(root)
         current = symbol_proof(root, proof["path"], target.read_bytes(), proof["symbol"])
         return current == proof
     except (OSError, RuntimeError, ValueError, KeyError, TypeError):
