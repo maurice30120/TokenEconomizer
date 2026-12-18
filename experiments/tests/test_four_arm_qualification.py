@@ -831,7 +831,8 @@ def test_the_selection_is_split_into_consecutive_cycles_that_cover_it_once():
     assert flat == order, "a cycle split must not drop or repeat a task"
 
 
-def test_a_campaign_runs_one_driver_call_per_cycle_and_delivers_in_the_later_one(tmp_path):
+@pytest.mark.parametrize("arm", ["code-memory-only", "code-memory-microskills"])
+def test_a_campaign_runs_one_driver_call_per_cycle_and_delivers_in_the_later_one(tmp_path, arm):
     """#159: several cycles, and tasks that come AFTER the learning was folded.
 
     The cycles are the same cell, run in order: the second window's driver call must inherit
@@ -843,19 +844,19 @@ def test_a_campaign_runs_one_driver_call_per_cycle_and_delivers_in_the_later_one
     manifest, workload = _documents(tasks, seeds=[0])
     selection = qualification.load_selection(_write(tmp_path / "m.json", manifest),
                                             _write(tmp_path / "w.json", workload))
-    cell_root = tmp_path / "results" / "baseline" / "django_s0"
+    cell_root = tmp_path / "results" / arm / "django_s0"
     seen = []
 
     def executor(cell, pending):
         seen.append(list(pending))
         for instance in pending:
             later = instance == "django__django-10097"
-            _graded_task(cell_root, instance,
+            _graded_task(cell_root, instance, arm=arm,
                          cards_injected=1 if later else 0,
                          code_memory_injected_chars=120 if later else 0)
 
     document = qualification.run(selection, str(tmp_path / "state"), str(tmp_path / "results"),
-                                arms=["baseline"], seeds=[0], cycles=2, execute=executor,
+                                arms=[arm], seeds=[0], cycles=2, execute=executor,
                                 probe=Recorder(present=[qualification.image_for(instance)
                                                         for instance, _ in tasks]), echo=False)
     assert seen == [["django__django-7530"], ["django__django-10097"]]
@@ -863,34 +864,76 @@ def test_a_campaign_runs_one_driver_call_per_cycle_and_delivers_in_the_later_one
     cells = document["cells"][0]
     assert cells["verdict"] == "executed"
     state = qualification.RunState.load(
-        str(tmp_path / "state" / "baseline" / "django_s0.json"))
+        str(tmp_path / "state" / arm / "django_s0.json"))
     assert state.task("django__django-7530")["cycle"] == 0
     assert state.task("django__django-10097")["cycle"] == 1
     assert cells["delivery"] == {"later_tasks": 1, "later_delivered": 1}
-    # Two cycles ran, so the single-cycle refusal does not fire; a later cycle that delivered
-    # nothing is a cell refusal, not a silent zero.
+    # On a Code Memory arm, two cycles without a later delivery would be a cell refusal.
     assert "single-cycle" not in [reason["code"] for reason in document["campaign_reasons"]]
     assert "later-delivery" not in [reason["code"] for reason in cells["refusals"]]
 
 
-def test_a_later_cycle_that_delivered_nothing_is_named(tmp_path):
+@pytest.mark.parametrize("arm", ["code-memory-only", "code-memory-microskills"])
+def test_a_code_memory_later_cycle_that_delivered_nothing_is_named(tmp_path, arm):
     tasks = [("django__django-7530", "django/django"),
              ("django__django-10097", "django/django")]
     manifest, workload = _documents(tasks, seeds=[0])
     selection = qualification.load_selection(_write(tmp_path / "m.json", manifest),
                                             _write(tmp_path / "w.json", workload))
-    cell_root = tmp_path / "results" / "baseline" / "django_s0"
+    cell_root = tmp_path / "results" / arm / "django_s0"
     document = qualification.run(
-        selection, str(tmp_path / "state"), str(tmp_path / "results"), arms=["baseline"],
+        selection, str(tmp_path / "state"), str(tmp_path / "results"), arms=[arm],
         seeds=[0], cycles=2,
-        execute=lambda cell, pending: [_graded_task(cell_root, instance, cards_injected=0,
-                                                    code_memory_injected_chars=0)
+        execute=lambda cell, pending: [_graded_task(
+            cell_root, instance, arm=arm, cards_injected=0, code_memory_injected_chars=0)
                                        for instance in pending],
         probe=Recorder(present=[qualification.image_for(instance) for instance, _ in tasks]),
         echo=False)
     assert document["cells"][0]["delivery"] == {"later_tasks": 1, "later_delivered": 0}
     codes = [reason["code"] for reason in document["cells"][0]["refusals"]]
     assert "later-delivery" in codes
+
+    resumed = qualification.run(
+        selection, str(tmp_path / "state"), str(tmp_path / "results"), arms=[arm],
+        seeds=[0], cycles=2,
+        execute=lambda cell, pending: pytest.fail("a completed cell was executed again"),
+        probe=Recorder(present=[]), echo=False)
+    assert resumed["cells"][0]["verdict"] == "insufficient_evidence"
+    assert resumed["cells"][0]["resumed"] == "already complete"
+    assert "later-delivery" in [reason["code"] for reason in resumed["cells"][0]["refusals"]]
+
+
+@pytest.mark.parametrize("arm", ["baseline", "inject-only"])
+def test_a_non_code_memory_cell_does_not_require_code_memory_delivery(tmp_path, arm):
+    tasks = [("django__django-7530", "django/django"),
+             ("django__django-10097", "django/django")]
+    manifest, workload = _documents(tasks, seeds=[0])
+    selection = qualification.load_selection(_write(tmp_path / "m.json", manifest),
+                                            _write(tmp_path / "w.json", workload))
+    cell_root = tmp_path / "results" / arm / "django_s0"
+
+    document = qualification.run(
+        selection, str(tmp_path / "state"), str(tmp_path / "results"), arms=[arm],
+        seeds=[0], cycles=2,
+        execute=lambda cell, pending: [_graded_task(
+            cell_root, instance, arm=arm, cards_injected=0, code_memory_injected_chars=0)
+                                       for instance in pending],
+        probe=Recorder(present=[qualification.image_for(instance) for instance, _ in tasks]),
+        echo=False)
+
+    cell = document["cells"][0]
+    assert cell["delivery"] == {"later_tasks": 1, "later_delivered": 0}
+    assert cell["verdict"] == "executed", cell["refusals"]
+    assert "later-delivery" not in [reason["code"] for reason in cell["refusals"]]
+
+    resumed = qualification.run(
+        selection, str(tmp_path / "state"), str(tmp_path / "results"), arms=[arm],
+        seeds=[0], cycles=2,
+        execute=lambda cell, pending: pytest.fail("a completed cell was executed again"),
+        probe=Recorder(present=[]), echo=False)
+    assert resumed["cells"][0]["verdict"] == "executed"
+    assert resumed["cells"][0]["resumed"] == "already complete"
+    assert "later-delivery" not in [reason["code"] for reason in resumed["cells"][0]["refusals"]]
 
 
 # --- the verdict the document may reach ------------------------------------------------------
@@ -912,11 +955,11 @@ def test_a_campaign_that_meets_every_precondition_can_be_qualified(tmp_path):
     def executor(cell, pending):
         cell_root = tmp_path / "results" / cell.arm / f"{cell.repo_tag}_s{cell.seed}"
         for index, instance in enumerate(pending):
-            # The second half of each cell's windows is the later cycle: its rows show the
-            # card the earlier cycle's fold delivered.
+            # Only Code Memory arms owe a later card; the other cells still run with zero.
+            delivered = index and cell.arm in ("code-memory-only", "code-memory-microskills")
             _graded_task(cell_root, instance, arm=cell.arm,
-                         cards_injected=1 if index else 0,
-                         code_memory_injected_chars=90 if index else 0)
+                         cards_injected=1 if delivered else 0,
+                         code_memory_injected_chars=90 if delivered else 0)
 
     document = qualification.run(
         selection, str(tmp_path / "state"), str(tmp_path / "results"), seeds=[0], cycles=2,
@@ -924,6 +967,12 @@ def test_a_campaign_that_meets_every_precondition_can_be_qualified(tmp_path):
         probe=Recorder(present=[qualification.image_for(instance) for instance, _ in tasks]),
         echo=False)
     assert document["verdict"] == "executed"
+    deliveries = {cell["arm"]: cell["delivery"]["later_delivered"]
+                  for cell in document["cells"]}
+    assert deliveries["baseline"] == 0
+    assert deliveries["inject-only"] == 0
+    assert deliveries["code-memory-only"] > 0
+    assert deliveries["code-memory-microskills"] > 0
     assert document["mode"] == "campaign"
     assert document["campaign_reasons"] == []
     assert document["campaign_qualified"] is True
@@ -1164,9 +1213,10 @@ def test_a_short_window_of_one_repo_can_be_technically_qualified(tmp_path):
     def executor(cell, pending):
         cell_root = tmp_path / "results" / cell.arm / f"{cell.repo_tag}_s{cell.seed}"
         for index, instance in enumerate(pending):
+            delivered = index and cell.arm in ("code-memory-only", "code-memory-microskills")
             _graded_task(cell_root, instance, arm=cell.arm,
-                         cards_injected=1 if index else 0,
-                         code_memory_injected_chars=90 if index else 0)
+                         cards_injected=1 if delivered else 0,
+                         code_memory_injected_chars=90 if delivered else 0)
 
     document = qualification.run(
         selection, str(tmp_path / "state"), str(tmp_path / "results"), seeds=[0],
@@ -1174,6 +1224,12 @@ def test_a_short_window_of_one_repo_can_be_technically_qualified(tmp_path):
         probe=Recorder(present=[qualification.image_for(instance) for instance, _ in tasks]),
         echo=False)
     assert document["technical_qualified"] is True, document["technical_reasons"]
+    deliveries = {cell["arm"]: cell["delivery"]["later_delivered"]
+                  for cell in document["cells"]}
+    assert deliveries["baseline"] == 0
+    assert deliveries["inject-only"] == 0
+    assert deliveries["code-memory-only"] > 0
+    assert deliveries["code-memory-microskills"] > 0
     assert document["technical_reasons"] == []
     assert document["campaign_qualified"] is False
     assert [reason["code"] for reason in document["campaign_reasons"]] == ["short-window"]
@@ -1201,6 +1257,14 @@ def test_the_campaign_claim_and_the_technical_one_are_answered_separately():
         _qualified_cells(), window=10, cycles=1, missing=())
     assert qualified is False
     assert [reason["code"] for reason in reasons] == ["single-cycle"]
+
+    cells = _qualified_cells()
+    for cell in cells:
+        cell["delivery"]["later_delivered"] = 0
+    qualified, reasons = qualification.technical_qualification(
+        cells, window=10, cycles=2, missing=())
+    assert qualified is False
+    assert [reason["code"] for reason in reasons] == ["later-delivery"]
 
 
 # --- the driver's own bookkeeping is not a task attempt --------------------------------------

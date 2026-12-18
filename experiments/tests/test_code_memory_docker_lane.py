@@ -247,6 +247,20 @@ def test_a_path_no_mount_covers_is_left_exactly_as_it_was():
     assert channel.localise({"cwd": "/somewhere/else"})["cwd"] == "/somewhere/else"
 
 
+def test_a_parent_component_is_not_localized_lexically():
+    """Live capture and fold both refuse to erase a traversal before proving its origin."""
+    channel = _channel(tcp=True)
+    channel.mounts = {"/testbed": "/host/tree"}
+    payload = {"cwd": "/testbed/link/../secret.py",
+               "tool_input": {"file_path": "/testbed-other/../testbed/secret.py"},
+               "tool_output": {"path": "/testbed/link/../secret.py", "content": "secret\n"}}
+    local = channel.localise(payload)
+    assert local["cwd"] == payload["cwd"]
+    assert local["tool_input"]["file_path"] == payload["tool_input"]["file_path"]
+    assert local["tool_output"]["path"] == payload["tool_output"]["path"]
+    assert local["tool_output"]["content"] == "secret\n"
+
+
 def test_the_stage_is_handed_the_attested_root_not_the_container_path():
     seen = []
 
