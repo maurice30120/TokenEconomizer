@@ -12,9 +12,9 @@ conversations stay comparable with the historical window, with two differences:
      file grounds nothing by itself: if the digest shows no citable declaration, the
      honest answer is the empty list, exactly like the probe.
 
-The Fact proposer tick still answers empty: a scripted module cannot ground a Fact about
-the repository's operating manual. No answer key, gold patch, test patch or FAIL_TO_PASS
-list is ever read here.
+Fact contexts add no candidate, including on the shared microskills tick: a scripted module
+cannot ground a Fact about the repository's operating manual. No answer key, gold patch, test
+patch or FAIL_TO_PASS list is ever read here.
 """
 
 import json
@@ -127,10 +127,8 @@ def _read_target(request):
 
 def respond(request):
     prompt = vibe_local.texts_of(request)
-    if FACT_PROPOSER_MARKER in prompt:
-        return (vibe_local.text_delta(json.dumps({"extractors": [], "facts": []})), "stop")
-    if CODE_MEMORY_PROPOSER_MARKER in prompt:
-        fact = _grounded_fact(prompt)
+    if FACT_PROPOSER_MARKER in prompt or CODE_MEMORY_PROPOSER_MARKER in prompt:
+        fact = _grounded_fact(prompt) if CODE_MEMORY_PROPOSER_MARKER in prompt else None
         facts = [fact] if fact else []
         return (vibe_local.text_delta(json.dumps({"extractors": [], "facts": facts})), "stop")
 

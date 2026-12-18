@@ -73,6 +73,54 @@ def test_proposer_grounds_a_candidate_in_a_retained_symbol(probe):
     assert payload["facts"][0]["sources"] == [{"ref": "session/0.0", "symbol": "alpha"}]
 
 
+def test_combined_proposer_keeps_the_grounded_code_memory_candidate(probe):
+    entry = {"path": "pkg/source.py", "refs": ["session/0.0"], "symbols": ["alpha"]}
+    prompt = (probe.FACT_PROPOSER_MARKER + "\n\n" + probe.CODE_MEMORY_PROPOSER_MARKER
+              + probe.EXCERPTS_HEADER + json.dumps([entry]))
+
+    delta, reason = probe.respond({"messages": [{"role": "user", "content": prompt}], "tools": []})
+    payload = json.loads(delta["content"])
+
+    assert reason == "stop"
+    assert payload["extractors"] == []
+    assert [fact["sources"] for fact in payload["facts"]] == [
+        [{"ref": "session/0.0", "symbol": "alpha"}]]
+
+
+def test_fact_only_proposer_does_not_invent_a_code_memory_candidate(probe):
+    entry = {"path": "pkg/source.py", "refs": ["session/0.0"], "symbols": ["alpha"]}
+    prompt = probe.FACT_PROPOSER_MARKER + probe.EXCERPTS_HEADER + json.dumps([entry])
+
+    delta, reason = probe.respond({"messages": [{"role": "user", "content": prompt}], "tools": []})
+
+    assert reason == "stop"
+    assert json.loads(delta["content"]) == {"extractors": [], "facts": []}
+
+
+def test_combined_proposer_flows_through_shared_admission_and_delivery(
+        probe, monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(str(ROOT / "experiments" / "tests"))
+    from bench_series import SeriesRunner, run_series
+
+    def answer(self, prompt, model="agent"):
+        self.calls.append(prompt)
+        delta, _reason = probe.respond(
+            {"messages": [{"role": "user", "content": prompt}], "tools": []})
+        return delta["content"], 7.0
+
+    monkeypatch.setattr(SeriesRunner, "optimizer_call", answer)
+    _econ, runner, rows, _cell = run_series(
+        tmp_path, "code-memory-microskills", [""], tasks=6)
+
+    assert len(runner.calls) == 1
+    counts = rows[3]["srow"]["shared_proposer"]["counts"]
+    assert counts["native"]["proposed"] == 0
+    assert counts["code_memory"]["proposed"] == 1
+    assert counts["code_memory"]["admitted"] == 1
+    assert any((row["row"].get("code_memory_injected_chars") or 0) > 0
+               for row in rows[4:])
+
+
 def test_candidate_is_admitted_and_delivered_on_a_later_task(probe, monkeypatch, tmp_path):
     monkeypatch.syspath_prepend(str(ROOT / "experiments" / "scripts"))
     import replay_code_memory_chain as replay
