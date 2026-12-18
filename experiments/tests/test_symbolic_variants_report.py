@@ -12,10 +12,10 @@ code, so this module re-runs the replay and compares:
     tables of per-session figures, coverage, refusals, admissions, rails, host limits and the
     corpus, plus the operator diagnostic it prints;
   * `report.json` beside the page, parsed and compared to the document a fresh run produces --
-    every measured value exactly, and the code self-hashes against the #247 provenance
-    attestation in `_compare_documents` (three of the six self-hashed files were intentionally
-    changed by #247, so their committed hashes are historical provenance, not a reproducible
-    measurement).
+    every measured value exactly, and the code self-hashes against the provenance attestation in
+    `_compare_documents` (the self-hashed files whose current bytes differ from the committed
+    origin/main bytes are pinned to both hashes, so their committed hashes are historical
+    provenance, not a reproducible measurement).
 
 What is deliberately NOT pinned: the prose. A sentence can be rewritten without failing here, because
 the declaration is the figure; a figure that moves is a fault in the replay, and a page that keeps an
@@ -84,32 +84,36 @@ def test_the_page_s_generated_section_is_what_the_replay_renders_now(document):
     assert _section(_page()) == replay.render(document).rstrip("\n")
 
 
-# --- #247 code-provenance attestation ---------------------------------------------------
-# The committed report.json was measured before #247. #247 intentionally changed three of the six
-# code files the report self-hashes -- digest.py, distiller.py and proof.py, the engine of the
-# single six-field contract -- so for those paths the committed hash is historical provenance,
-# not a reproducible measurement. The measurement itself (every session, admission, rail, host and
+# --- code-provenance attestation ---------------------------------------------------------
+# The committed report.json was measured before #247, so for every self-hashed path whose current
+# bytes differ from the committed (origin/main 2cf8dd8) bytes, the committed hash is historical
+# provenance, not a reproducible measurement. #247 intentionally changed digest.py, distiller.py
+# and proof.py -- the engine of the single six-field contract -- and the #247 review fixes then
+# moved distiller.py further (the proof_entries/proof_dicts accessor split and the shared
+# whole-content serialization helper) and observation.py (docstring alignment to that same
+# contract, previously untouched). The measurement itself (every session, admission, rail, host and
 # total) is unchanged and is still compared exactly in `_compare_documents`. What this attestation
-# pins is the code map: BOTH the committed (old) hash and the current (new) hash of each
-# intentional path, so no path may drift to a value outside this table and the three untouched
-# paths may not move at all. The new hashes are verified against the normalized file bytes,
-# recomputed here independently of the replay, never trusted from it.
+# pins is the code map: BOTH the committed (old) hash and the current (new) hash of each changed
+# path, so no path may drift to a value outside this table, and the unchanged paths may not move at
+# all. The new hashes are verified against the normalized file bytes, recomputed here
+# independently of the replay, never trusted from it.
 _CODE_CHANGED_BY_247 = {
-    # path: (committed old hash, current new hash)
+    # path: (committed old hash == origin/main 2cf8dd8, current new hash == normalized bytes)
     "tokeneconomizer/code_memory/digest.py": (
         "0a771161e08660eb74716c2e2590a76dfb2c9791744729a15e902334da2c24c0",
         "020dc81b4b7428b52142487c12f085eb33292e193ed2451ba85dff3642a1fd4e"),
     "tokeneconomizer/code_memory/distiller.py": (
         "b585e9f7e9d43ca325bc942b140fa3fa05f54828c947881149fa0127520d88fe",
-        "04760250e00faf1c0bdf201b0261b412bba2b080de9a5d8baa7f86cb176618b7"),
+        "75ef602a5617570684db8b57bddb29c1d666d6b9232a9dc0f775e84ef576d065"),
     "tokeneconomizer/code_memory/proof.py": (
         "972a6c36467c8e021272e0dae3517a446e211792186c13b27e18c86c0ec4c505",
         "3f2b760d35508b135655fbf742af899b86f9868aceb9c2b5e6be937cfae3eb1a"),
+    "tokeneconomizer/code_memory/observation.py": (
+        "b5acde45462bd2f9353076b746c70dbd0a72430c03154cd260c5123a56268873",
+        "9731f6b2dd9ff25600ec84387e2c0a1427dabdc0f9ac258fdd68efdfed8fbad0"),
 }
 _CODE_UNTOUCHED_BY_247 = {
-    # path: the single hash, identical before and after #247
-    "tokeneconomizer/code_memory/observation.py":
-        "b5acde45462bd2f9353076b746c70dbd0a72430c03154cd260c5123a56268873",
+    # path: the single hash, identical at origin/main and in the current bytes
     "experiments/code_memory_variants.py":
         "0b49782e148f43c189723d15b5ad530e342815c5f43406cbb58b01c5d7975adb",
     "tokeneconomizer/code_memory/fold.py":
@@ -128,9 +132,9 @@ def _compare_documents(committed, fresh):
     """Assert the committed report and a fresh replay document are the same measurement.
 
     Every non-code value is compared exactly, as the pin always has. The code map is provenance
-    rather than a measurement: #247 intentionally changed three of the six self-hashed files, so
-    those paths are pinned to BOTH their committed old hash and their current new hash (the latter
-    verified against the normalized file bytes), and every other path must not drift at all.
+    rather than a measurement: the self-hashed files whose current bytes differ from the committed
+    origin/main bytes are pinned to BOTH their committed old hash and their current new hash (the
+    latter verified against the normalized file bytes), and every other path must not drift at all.
     """
     assert {k: v for k, v in committed.items() if k != "code"} == \
         {k: v for k, v in fresh.items() if k != "code"}, \
@@ -157,9 +161,9 @@ def _compare_documents(committed, fresh):
 def test_the_report_beside_the_page_is_the_same_document(document):
     """`report.json` is the same measurement the section renders, so a table and a JSON field
     cannot disagree: one run produced both. The code self-hashes are provenance, not a
-    measurement -- #247 intentionally changed three of the six files -- so they are pinned to
-    their attested old and new values in `_compare_documents`; every other value is compared
-    exactly, as before."""
+    measurement -- the files whose current bytes differ from the committed origin/main bytes --
+    so they are pinned to their attested old and new values in `_compare_documents`; every other
+    value is compared exactly, as before."""
     with open(_REPORT, encoding="utf-8") as stream:
         committed = json.load(stream)
     _compare_documents(committed, json.loads(json.dumps(document)))

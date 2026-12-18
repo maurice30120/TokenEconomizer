@@ -15,6 +15,7 @@ import pytest
 
 from tokeneconomizer.code_memory.proof import symbol_proof
 from tokeneconomizer.code_memory.stage import CODE_MEMORY_HEADER
+from tests.test_code_memory_proof import SIX_FIELDS  # the shared test-owned six-field literal (#247)
 
 pytestmark = pytest.mark.docker_native
 
@@ -31,7 +32,6 @@ PROPOSER_MARK = "Mine repository-specific Code Memory"
 BLOCK_HEAD = CODE_MEMORY_HEADER
 # Part of the claim the scripted proposer makes, and nothing else in the run says it.
 CLAIM_MARK = "describe() returns the value supplied by alpha_value()"
-SIX_FIELDS = {"path", "symbol", "language", "grammar_version", "runtime_version", "sha256"}
 
 ALPHA = ('"""Alpha: the module every session of this Series reads."""\n'
          '\n'

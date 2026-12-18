@@ -48,7 +48,7 @@ for _p in (_EXPERIMENTS, os.path.dirname(_EXPERIMENTS)):
         sys.path.insert(0, _p)
 
 from te_bench.code_memory_stage import TRUST_HEADER                             # noqa: E402
-from tokeneconomizer.code_memory.distiller import proofs_of                     # noqa: E402
+from tokeneconomizer.code_memory.distiller import proof_dicts                   # noqa: E402
 from tokeneconomizer.code_memory.stage import CODE_MEMORY_HEADER, match_strength   # noqa: E402
 from tokeneconomizer.microskills.distiller import TEST_RE                      # noqa: E402
 from tokeneconomizer.trace.calls import (WRITE_TOOLS, load_trajectory,         # noqa: E402
@@ -294,9 +294,7 @@ def stock_cards(source):
         if not text:
             continue
         files, signals = [], []
-        for proof in proofs_of(spec):
-            if not isinstance(proof, dict):
-                continue  # a malformed entry names no file and no signal
+        for proof in proof_dicts(spec):  # dict-only view: a malformed entry names no file and no signal
             path = proof.get("path")
             if not isinstance(path, str) or not path:
                 continue

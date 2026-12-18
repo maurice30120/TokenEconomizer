@@ -128,3 +128,47 @@ def test_final_tree_verdict_does_not_call_a_card_with_no_proof_true(tmp_path):
     os.makedirs(str(root))
     assert diagnosis.final_tree_verdict([], str(root)) == {
         "holds": False, "checked": 0, "broken": [], "present": [], "symbols_resolved": []}
+
+
+def _verifying_proof(root):
+    """A six-field symbol proof that really verifies against `root`: built over the very bytes
+    the file holds, so `verify_proof` rebuilds the same proof and the contract holds."""
+    _file(str(root), "route.js", "function route() { return 1; }\n")
+    proof = symbol_proof(str(root), "route.js", b"function route() { return 1; }\n", "route")
+    assert proof is not None          # the grammar must be available
+    return proof
+
+
+def test_final_tree_verdict_a_malformed_entry_beside_a_valid_one_invalidates_the_whole_contract(
+        tmp_path):
+    """#248: an incomplete or malformed proof invalidates the WHOLE contract without raising,
+    even when the other sources are valid -- it is never filtered out before the verdict, so
+    `[valid, None]` and `[valid, "malformed"]` must not report the valid-only `holds=True`."""
+    root = tmp_path / "final"
+    valid = _verifying_proof(root)
+    for malformed in (None, "malformed", 42):
+        verdict = diagnosis.final_tree_verdict([valid, malformed], str(root))
+        assert verdict["holds"] is False, malformed
+        assert verdict["checked"] == 2, malformed
+
+
+def test_final_tree_verdict_a_bare_non_list_container_follows_the_list_container_invariant(
+        tmp_path):
+    """#248: the stored proof value is a LIST, and a present non-list container is not a list
+    contract -- it fails closed without raising, exactly as `distiller.contract_valid` does. A
+    bare number must not crash the verdict, and a bare otherwise-valid dict is not a contract."""
+    root = tmp_path / "final"
+    valid = _verifying_proof(root)
+    for container in (valid, "proof", 42, 3.14):
+        verdict = diagnosis.final_tree_verdict(container, str(root))
+        assert verdict["holds"] is False, container
+
+
+def test_final_tree_verdict_a_single_verifying_proof_still_holds(tmp_path):
+    """Valid-only behavior is unchanged: one proof that verifies holds the contract, checked=1,
+    nothing broken, and the file and its declaration are still reported present/resolved."""
+    root = tmp_path / "final"
+    valid = _verifying_proof(root)
+    assert diagnosis.final_tree_verdict([valid], str(root)) == {
+        "holds": True, "checked": 1, "broken": [],
+        "present": ["route.js"], "symbols_resolved": ["route.js"]}

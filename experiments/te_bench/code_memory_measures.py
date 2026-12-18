@@ -21,10 +21,11 @@ the two functions the product already exports for exactly this -- `session_unit`
 argument, and `observation.reads` -- and derives the names from the reads those two agree on.
 That spends one extra fold and nothing else: no model call, no clock, no network.
 
-**What a name is.** One name per declaration a read stated: the symbol a partial observation's
-own map proves (`unit["symbols"]`), or the symbol a complete read's proof carries
-(`proof.kind == "symbol"`). A file-level proof names none, so a read that only proved a whole
-file contributes no name -- the granularity ADR 0004 fixes.
+**What a name is.** One name per declaration a read stated, read from the record's own `symbols`
+map -- the declarations the read's windows crossed, each carrying the proof of its own tokens.
+The observed-version identity a read keeps beside them (`record["proof"]`, the path and hash of
+the bytes it returned) is not a contract and carries no `kind` discriminant and no declaration
+name (#247), so it contributes none here -- the granularity ADR 0004 fixes.
 
 **The one difference from counting over units, and why it is the honest one.** The digest merges
 the reads of one file version, and a complete read SUBSUMES a partial read of the same version:

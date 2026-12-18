@@ -23,9 +23,9 @@ from tokeneconomizer.code_memory.capture import load, session_dir
 from tokeneconomizer.code_memory.observation import reads, records
 from tests.test_live_hooks import call, env, repo, store_for  # noqa: F401
 
-# The exactly six fields a contract proof carries, as spec #247 states them. This is the
-# test's own literal, deliberately independent of any constant the product defines.
-SIX_FIELDS = {"path", "symbol", "language", "grammar_version", "runtime_version", "sha256"}
+# The exactly six fields a contract proof carries, as spec #247 states them -- the one shared
+# test-owned literal (`tests.test_code_memory_proof.SIX_FIELDS`), independent of product constants.
+from tests.test_code_memory_proof import SIX_FIELDS
 
 # A file big enough that reading one function is a targeted read: three declarations, and the
 # one in the middle is the only one the captured window covers.

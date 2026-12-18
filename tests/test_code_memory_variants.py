@@ -11,8 +11,9 @@ both legitimate.
 
 Comparison is over the contract alone: the fields a proof is verified by -- its path and hash, plus
 a symbol's qualified name, language and analysis versions -- never the order the sources were cited
-in and never the sessions or the checkout they were read in. A file proof and a symbol proof of the
-same bytes stay two different contracts.
+in and never the sessions or the checkout they were read in. There is one contract shape -- the six
+fields of a single declaration -- and no file-proof branch; the observed-version identity a read
+records beside the contract is not a contract and never enters the comparison.
 
 The proposer reads the catalogue of every entry this checkout's code still proves: the whole stock,
 with no Code Memory Allowance applied. An entry it cannot prove here is masked from that catalogue, as

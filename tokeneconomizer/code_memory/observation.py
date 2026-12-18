@@ -157,7 +157,8 @@ def _vibe_reads(events, scope, captures=None):
     names the file it opened and says what it covered. The text of a tool result is never read
     here -- hooks append text to results, and appended text is no evidence.
 
-    A result that says it covered the whole file is a file proof, as it always was. One that
+    A result that says it covered the whole file keeps the observed-version identity `file_proof`
+    builds -- the path and hash of the bytes it returned -- which is never a contract. One that
     returned a window is evidence only through the capture taken when the read returned: the
     capture is what proves the window against the file's bytes at that instant, and the fold
     checks the transcript's own counts and text against it.
@@ -345,9 +346,10 @@ def _captured_read(scope, capture, text, window=None):
     host whose result carries no footer states that range, in the file's 1-based numbering
     (Vibe's zero-based offset converted); Pi states it in the text itself and passes none.
 
-    A read that covered the file keeps the file-proof contract; otherwise the proof is over the
-    whole declaration the read crossed, never over the file: the model read an excerpt, so
-    `content` is that excerpt and no file proof is ever the fallback.
+    A read that covered the file and one that returned a window alike keep the observed-version
+    identity -- the path and hash of the bytes the capture proved -- which is never a contract:
+    the six-field contract proof of the declaration is built later, at admission, never here, and
+    no file proof is ever a fallback.
     """
     body = proven_body(capture, text, window)
     if body is None:
