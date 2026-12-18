@@ -42,8 +42,8 @@ def test_the_start_says_what_code_memory_holds_and_injects_none_of_it(
     res = start(code_memory, repo, "n1", tmp_path)
     assert res["systemMessage"] == (
         "TokenEconomizer: 1 Code Memory entry is held for acme/widget; it is given after a "
-        "tool call that names the file it covers, so this session's context starts with none "
-        "(review with `te --host claude code-memory`).")
+        "tool call that names the file or symbol it covers, so this session's context starts "
+        "with none (review with `te --host claude code-memory`).")
     assert "hookSpecificOutput" not in res          # said, not injected
     assert "Source holds alpha" not in json.dumps(res)
 
@@ -54,8 +54,8 @@ def test_the_notice_reads_right_for_several_entries(code_memory, repo, tmp_path)
     cover(code_memory, repo, "other.py", "Other holds beta")
     assert start(code_memory, repo, "n1", tmp_path)["systemMessage"] == (
         "TokenEconomizer: 2 Code Memory entries are held for acme/widget; each is given after "
-        "a tool call that names the file it covers, so this session's context starts with none "
-        "(review with `te --host claude code-memory`).")
+        "a tool call that names the file or symbol it covers, so this session's context starts "
+        "with none (review with `te --host claude code-memory`).")
 
 
 def test_the_start_says_it_once(code_memory, repo, tmp_path):  # noqa: F811

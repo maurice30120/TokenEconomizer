@@ -817,8 +817,8 @@ that holds spaces or shell characters: `te microskills forget 'form_repair:run_t
 injected at session start, `code-memory` the entries given after a tool call names a covered file
 or symbol, and `status` summarises both. A session start with Code Memory on says how many entries
 the repository holds, in one notice -- a pointer to `te --host <agent> code-memory`, not memory
-given to the model: no entry reaches that session's context until a tool call names the file it
-covers.
+given to the model: no entry reaches that session's context until a tool call names the file or
+symbol it covers.
 
 Inside an agent, each command is one model turn; from a terminal it costs nothing. Codex asks
 before a command that changes something (`config set`, `toolprune restore`, ...), since it

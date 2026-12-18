@@ -276,9 +276,9 @@ class LiveController:
     def _code_memory_start_notice(self, seen):
         """What this repository's Code Memory holds, said at a session start and said once.
 
-        Nothing is injected: an entry is given after a tool call that names the file it covers,
-        so a session that touches nothing gets no context from Code Memory, and the line says
-        that much rather than letting the count suggest otherwise. It is the same
+        Nothing is injected: an entry is given after a tool call that names the file or symbol
+        it covers, so a session that touches nothing gets no context from Code Memory, and the
+        line says that much rather than letting the count suggest otherwise. It is the same
         bargain the micro-skills notice strikes -- the person learns what the plugin knows
         without paying a token of it -- and it names the command that lists the entries, which
         no host runs from inside the agent (there is no slash command or Codex skill for
@@ -297,7 +297,7 @@ class LiveController:
         held = "entry is" if n == 1 else "entries are"
         text = (f"TokenEconomizer: {n} Code Memory {held} held for {self.ctx.repo.label}; "
                 f"{'it is' if n == 1 else 'each is'} given after a tool call that names the "
-                f"file it covers, so this session's context starts with none "
+                f"file or symbol it covers, so this session's context starts with none "
                 f"(review with `te --host {self.host.name} code-memory`).")
         digest = hashlib.sha1(text.encode("utf-8")).hexdigest()
         if seen.get("code_memory") == digest:
