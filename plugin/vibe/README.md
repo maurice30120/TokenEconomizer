@@ -26,6 +26,19 @@ tariff, not proof of the session's provider or invoice. Missing identity, record
 switches and partial usage remain unestimated. Status displays coverage and the known
 session subtotal, excluding plugin overhead; it does not establish subscription savings.
 
+## ToolPrune capability matrix (#256)
+
+The [local capability matrix](../../docs/benchmark/vibe-toolprune-256/README.md) records the measured
+Vibe 3.2.7 behavior for built-in tools, MCP servers and plugins. CLI and config filters deny Bash
+execution while leaving its definition advertised; `enabled_tools` removes only three peripheral
+definitions in the fixture. Per-server MCP switches, `enable_mcp = false` and `disabled_plugins` remove
+tools from search and programmatic execution, with their scope and restoration measured. The global MCP
+`disabled_tools` spellings tested had no effect, and direct plugin exposure requested through
+`toolOverrides` was not observed. The report also covers the `--auto-approve` permission limitation.
+
+Run `python3 scripts/vibe_toolprune_harness.py --output /tmp/vibe-toolprune-256/report.json`. Its
+provider and fixtures are loopback-only and scripted; no hosted model is called.
+
 The plugin's own model calls (the micro-skills proposer, the loop guard's judge) run `vibe -p`
 headless with every tool denied (`--enabled-tools read_file --disabled-tools read_file`).
 The allowlist excludes all other tools and the denylist refuses the sole remaining tool;
