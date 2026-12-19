@@ -84,7 +84,9 @@ def _learn_cell(tmp_path, repo=REPO, tasks=4):
     reply = json.dumps({"extractors": [], "facts": [code_memory_candidate("task-1/0.0")]})
     cell = tmp_path / "learn" / "code-memory-only" / f"{repo}_s0"
     runner = SeriesRunner(tmp_path / "learn", [reply])
-    econ = Economizer(ARMS["code-memory-only"].cfg(), agent="claude", repo=repo,
+    config = ARMS["code-memory-only"].cfg()
+    config.code_memory.novelty = False  # spec #274: pin the pre-novelty learning behavior
+    econ = Economizer(config, agent="claude", repo=repo,
                       results_root=str(cell), fresh=True, runner=runner)
     for i in range(tasks):
         task = {"instance_id": f"task-{i + 1}", "_index": i, "repo": repo}
@@ -468,7 +470,12 @@ def _warm_econ(tmp_path, learn_cell, frozen, replies):
     warm_cell = tmp_path / "warm-cell"
     warm_stock.restore_stock_snapshot(learn_cell, str(warm_cell), REPO)
     runner = SeriesRunner(tmp_path / "warm", replies)
-    econ = Economizer(ARMS["code-memory-only"].cfg(), agent="claude", repo=REPO,
+    config = ARMS["code-memory-only"].cfg()
+    # Novelty off (spec #274): this test pins the pre-novelty warm-stock behavior -- an
+    # unfrozen restored stage ticks the proposer on the cadence boundary. Under the novelty
+    # default the restored history suppresses the identical reread and no tick fires.
+    config.code_memory.novelty = False
+    econ = Economizer(config, agent="claude", repo=REPO,
                       results_root=str(warm_cell), fresh=False, runner=runner,
                       frozen_code_memory=frozen)
     return econ, runner, str(warm_cell)

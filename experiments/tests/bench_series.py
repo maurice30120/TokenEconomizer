@@ -127,13 +127,18 @@ def code_memory_candidate(ref, symbol="mul"):
             "detector": {"kind": "proof"}}
 
 
-def run_series(tmp_path, arm, replies, tasks=4, before_task=None):
+def run_series(tmp_path, arm, replies, tasks=4, before_task=None, novelty=False):
     """Run `tasks` tasks of one arm through the facade, in the driver's own order.
 
     `before_task(index, cell)` is called before each task with the series root as it stands:
     it is how a test takes a snapshot of the state a task STARTS from.
+
+    `novelty` (spec #274) sets `CodeMemoryConfig.novelty` on the arm's config. It defaults to
+    False: the existing tests pin the pre-novelty behavior (a proposer tick on every cadence
+    boundary), and a test that means to exercise the novelty filter passes novelty=True.
     """
     cfg = ARMS[arm].cfg()
+    cfg.code_memory.novelty = novelty
     cell = tmp_path / arm / "calculator_s0"
     runner = SeriesRunner(tmp_path, replies)
     econ = Economizer(cfg, agent="claude", repo="web-bench/calculator",

@@ -468,7 +468,10 @@ def test_the_harness_row_carries_the_lane_s_own_record(tmp_path):
     workdir = tmp_path / "work"
     workdir.mkdir()
     stage = CodeMemoryStage(CodeMemoryConfig(enabled=True, max_cards=4, max_tokens=300,
-                                             propose_every=1),
+                                             propose_every=1,
+                                             # spec #274: pin the pre-novelty behavior this
+                                             # test states
+                                             novelty=False),
                             replay.REPO_SLUG, str(workdir), fresh=True, agent="vibe",
                             runner=replay.RecordedProposer(
                                 {"calculator-1": json.dumps({"extractors": [], "facts": []})}))

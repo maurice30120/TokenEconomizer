@@ -155,7 +155,12 @@ def chain(series, replies, workdir, alias=None, propose_every=1):
     """
     runner = RecordedProposer(replies)
     stage = CodeMemoryStage(CodeMemoryConfig(enabled=True, max_cards=4, max_tokens=300,
-                                             propose_every=propose_every),
+                                             propose_every=propose_every,
+                                             # Novelty off (spec #274): this replay reproduces
+                                             # the committed report, which was measured before
+                                             # the novelty default existed. A replay WITH
+                                             # novelty is a different measurement.
+                                             novelty=False),
                             REPO_SLUG, workdir, fresh=True, runner=runner, agent="vibe")
     tasks, entries = [], {}
     for order, attempt in enumerate(sorted(_attempts(series), key=slot_of), 1):
