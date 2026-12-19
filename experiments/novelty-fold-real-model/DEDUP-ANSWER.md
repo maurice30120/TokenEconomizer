@@ -4,6 +4,8 @@
 
 **Décision révisée : `adopt_for_further_validation`** — retenir novelty pour de nouveaux essais appariés, sans adoption production. Je ne décide plus `defer` uniquement faute de gain de tokens.
 
+> **Dernier ajout (19 décembre 2026) : le nouveau run réel mesure −16,85 % de tokens totaux.** Voir l’addendum en fin de document ; le run initial (+4,4 %) est conservé ci-dessous pour comparaison.
+
 ## Nombres par scénario et cycle
 
 `W → N` = témoin sans filtre → variante novelty. `Intra` = listings répétés dans le même prompt ; `inter` = listings déjà vus au cycle précédent. Les deux mesures se recouvrent et ne s’additionnent pas.
@@ -52,3 +54,27 @@ Les tokens totaux augmentent de **109 083 à 113 853** (**+4 770**, **+4,4 %**).
 - **Recommandation** : poursuivre les essais appariés de novelty ; ne pas l’adopter en production sur cette seule campagne.
 
 Les journaux bruts et sorties de sessions sont conservés localement et ne sont pas inclus dans cette PR. Ces résultats ne sont donc pas vérifiables indépendamment à partir de ce seul dépôt.
+
+## Addendum — run réel du 19 décembre 2026
+
+Run exécuté sur `6d01f3e` avec `mistral-5-0-flash` (Vibe 3.2.7), avec un plafond autorisé de 2 USD. Les 18 appels ont répondu ; les totaux ci-dessous ont été recalculés directement depuis les `export.json`, puis comparés aux journaux d’appels.
+
+| Scénario | Tokens témoin | Tokens novelty | Δ novelty − témoin |
+|---|---:|---:|---:|
+| `pure_reread` | 46 919 | 35 254 | −11 665 (−24,86 %) |
+| `new_comment` | 35 314 | 34 896 | −418 (−1,18 %) |
+| `qualified_collision` | 44 796 | 35 478 | −9 318 (−20,80 %) |
+| **Total** | **127 029** | **105 628** | **−21 401 (−16,85 %)** |
+
+- Entrée : 93 360 → 86 563 tokens (**−6 797**, **−7,28 %**).
+- Sortie : 33 669 → 19 065 tokens (**−14 604**, **−43,38 %**).
+- Coût monétaire rapporté : 0,0 USD dans les deux bras ; cela ne généralise pas à un autre compte ou fournisseur.
+- Intégrité : 18 Sessions et 18 réponses distinctes, parité du premier prompt sur les trois scénarios, aucune erreur de provenance ni divergence de paramètres modèle.
+- Qualité : le rapport automatique recommande `adopt_for_further_validation`, jamais l’adoption production ; `new_comment` compte 4 régressions de réponse dans son tableau de qualité.
+- Comparabilité : un draw par bras/tick, température 1.0, sans seed exposé. Le run initial mesurait +4,4 % de tokens totaux ; ce nouveau run ne démontre donc pas un gain stable ni causal.
+
+### Mesure hors ligne associée
+
+Le benchmark synthétique donne **60 459 → 52 918 tokens de prompt estimés** (**−7 541**, **−12,47 %**) et **72 224 → 61 357 tokens effectifs estimés** (**−10 867**, **−15,05 %**). Ce sont des estimations `regex-v1` avec réponses scriptées, pas des tokens facturés. Les scripts hors ligne et les tests ciblés passent.
+
+Les artefacts de ce run sont conservés localement sous `experiments/.native-runs/token-savings-real-run/` (répertoire ignoré par Git), notamment `report.md`, `evidence-summary.json` et les exports. Ils ne sont pas versionnés ; les chiffres ajoutés ici ne sont donc pas indépendamment vérifiables depuis le seul dépôt.
