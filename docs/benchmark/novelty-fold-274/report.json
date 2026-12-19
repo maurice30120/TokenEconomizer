@@ -1,0 +1,485 @@
+{
+ "proposer": "simulated (deterministic canned runner, never a model)",
+ "evidence_level": "mechanism-level only -- NOT real-model cost or quality evidence",
+ "scenarios": {
+  "identical_reread": {
+   "on": {
+    "rows": [
+     {
+      "fold": 1,
+      "call": "made",
+      "prompt_chars": 4588,
+      "declarations_shown": [
+       "fa",
+       "fb",
+       "fc"
+      ],
+      "stock": 1,
+      "history_declarations": 3,
+      "retries_pending": 0
+     },
+     {
+      "fold": 2,
+      "call": "declined",
+      "prompt_chars": 0,
+      "declarations_shown": [],
+      "stock": 1,
+      "history_declarations": 3,
+      "retries_pending": 0
+     },
+     {
+      "fold": 3,
+      "call": "declined",
+      "prompt_chars": 0,
+      "declarations_shown": [],
+      "stock": 1,
+      "history_declarations": 3,
+      "retries_pending": 0
+     },
+     {
+      "fold": 4,
+      "call": "declined",
+      "prompt_chars": 0,
+      "declarations_shown": [],
+      "stock": 1,
+      "history_declarations": 3,
+      "retries_pending": 0
+     },
+     {
+      "fold": 5,
+      "call": "declined",
+      "prompt_chars": 0,
+      "declarations_shown": [],
+      "stock": 1,
+      "history_declarations": 3,
+      "retries_pending": 0
+     },
+     {
+      "fold": 6,
+      "call": "declined",
+      "prompt_chars": 0,
+      "declarations_shown": [],
+      "stock": 1,
+      "history_declarations": 3,
+      "retries_pending": 0
+     }
+    ],
+    "stock": 1,
+    "history": {
+     "day": 20806,
+     "declarations": 3,
+     "associations": 1,
+     "comments": 0
+    },
+    "prompts_captured": 1,
+    "repetitions": {},
+    "total_prompt_chars": 4588,
+    "calls_made": 1
+   },
+   "off": {
+    "rows": [
+     {
+      "fold": 1,
+      "call": "made",
+      "prompt_chars": 4588,
+      "declarations_shown": [
+       "fa",
+       "fb",
+       "fc"
+      ],
+      "stock": 1,
+      "history_declarations": 0,
+      "retries_pending": 0
+     },
+     {
+      "fold": 2,
+      "call": "made",
+      "prompt_chars": 4817,
+      "declarations_shown": [
+       "fa",
+       "fb",
+       "fc"
+      ],
+      "stock": 1,
+      "history_declarations": 0,
+      "retries_pending": 0
+     },
+     {
+      "fold": 3,
+      "call": "made",
+      "prompt_chars": 4967,
+      "declarations_shown": [
+       "fa",
+       "fb",
+       "fc"
+      ],
+      "stock": 1,
+      "history_declarations": 0,
+      "retries_pending": 0
+     },
+     {
+      "fold": 4,
+      "call": "made",
+      "prompt_chars": 5117,
+      "declarations_shown": [
+       "fa",
+       "fb",
+       "fc"
+      ],
+      "stock": 1,
+      "history_declarations": 0,
+      "retries_pending": 0
+     },
+     {
+      "fold": 5,
+      "call": "made",
+      "prompt_chars": 5268,
+      "declarations_shown": [
+       "fa",
+       "fb",
+       "fc"
+      ],
+      "stock": 1,
+      "history_declarations": 0,
+      "retries_pending": 0
+     },
+     {
+      "fold": 6,
+      "call": "made",
+      "prompt_chars": 5418,
+      "declarations_shown": [
+       "fa",
+       "fb",
+       "fc"
+      ],
+      "stock": 1,
+      "history_declarations": 0,
+      "retries_pending": 0
+     }
+    ],
+    "stock": 1,
+    "history": {
+     "day": 20806,
+     "declarations": 0,
+     "associations": 0,
+     "comments": 0
+    },
+    "prompts_captured": 6,
+    "repetitions": {
+     "fa": 6,
+     "fb": 6,
+     "fc": 6
+    },
+    "total_prompt_chars": 30175,
+    "calls_made": 6
+   }
+  },
+  "new_version": {
+   "on": {
+    "rows": [
+     {
+      "fold": 1,
+      "call": "made",
+      "prompt_chars": 4427,
+      "declarations_shown": [
+       "fa",
+       "fb"
+      ],
+      "stock": 1,
+      "history_declarations": 2,
+      "retries_pending": 0
+     },
+     {
+      "fold": 2,
+      "call": "declined",
+      "prompt_chars": 0,
+      "declarations_shown": [],
+      "stock": 1,
+      "history_declarations": 2,
+      "retries_pending": 0
+     },
+     {
+      "fold": 4,
+      "call": "made",
+      "prompt_chars": 4810,
+      "declarations_shown": [
+       "fa",
+       "fb"
+      ],
+      "stock": 1,
+      "history_declarations": 3,
+      "retries_pending": 0
+     },
+     {
+      "fold": 5,
+      "call": "made",
+      "prompt_chars": 4718,
+      "declarations_shown": [
+       "fa"
+      ],
+      "stock": 1,
+      "history_declarations": 3,
+      "retries_pending": 0
+     },
+     {
+      "fold": 6,
+      "call": "made",
+      "prompt_chars": 4818,
+      "declarations_shown": [
+       "fa"
+      ],
+      "stock": 1,
+      "history_declarations": 3,
+      "retries_pending": 0
+     }
+    ],
+    "stock": 1,
+    "history": {
+     "day": 20806,
+     "declarations": 3,
+     "associations": 2,
+     "comments": 0
+    },
+    "prompts_captured": 4,
+    "repetitions": {
+     "fa": 4,
+     "fb": 2
+    },
+    "total_prompt_chars": 18773,
+    "calls_made": 4
+   },
+   "off": {
+    "rows": [
+     {
+      "fold": 1,
+      "call": "made",
+      "prompt_chars": 4427,
+      "declarations_shown": [
+       "fa",
+       "fb"
+      ],
+      "stock": 1,
+      "history_declarations": 0,
+      "retries_pending": 0
+     },
+     {
+      "fold": 2,
+      "call": "made",
+      "prompt_chars": 4629,
+      "declarations_shown": [
+       "fa",
+       "fb"
+      ],
+      "stock": 1,
+      "history_declarations": 0,
+      "retries_pending": 0
+     },
+     {
+      "fold": 4,
+      "call": "made",
+      "prompt_chars": 4842,
+      "declarations_shown": [
+       "fa",
+       "fb"
+      ],
+      "stock": 1,
+      "history_declarations": 0,
+      "retries_pending": 0
+     },
+     {
+      "fold": 5,
+      "call": "made",
+      "prompt_chars": 4967,
+      "declarations_shown": [
+       "fa",
+       "fb"
+      ],
+      "stock": 1,
+      "history_declarations": 0,
+      "retries_pending": 0
+     },
+     {
+      "fold": 6,
+      "call": "made",
+      "prompt_chars": 5092,
+      "declarations_shown": [
+       "fa",
+       "fb"
+      ],
+      "stock": 1,
+      "history_declarations": 0,
+      "retries_pending": 0
+     }
+    ],
+    "stock": 1,
+    "history": {
+     "day": 20806,
+     "declarations": 0,
+     "associations": 0,
+     "comments": 0
+    },
+    "prompts_captured": 5,
+    "repetitions": {
+     "fa": 5,
+     "fb": 5
+    },
+    "total_prompt_chars": 23957,
+    "calls_made": 5
+   }
+  },
+  "new_file": {
+   "on": {
+    "rows": [
+     {
+      "fold": 1,
+      "call": "made",
+      "prompt_chars": 4427,
+      "declarations_shown": [
+       "fa",
+       "fb"
+      ],
+      "stock": 1,
+      "history_declarations": 2,
+      "retries_pending": 0
+     },
+     {
+      "fold": 2,
+      "call": "declined",
+      "prompt_chars": 0,
+      "declarations_shown": [],
+      "stock": 1,
+      "history_declarations": 2,
+      "retries_pending": 0
+     },
+     {
+      "fold": 3,
+      "call": "made",
+      "prompt_chars": 4863,
+      "declarations_shown": [
+       "fa",
+       "fb",
+       "fc"
+      ],
+      "stock": 1,
+      "history_declarations": 3,
+      "retries_pending": 0
+     },
+     {
+      "fold": 4,
+      "call": "declined",
+      "prompt_chars": 0,
+      "declarations_shown": [],
+      "stock": 1,
+      "history_declarations": 3,
+      "retries_pending": 0
+     },
+     {
+      "fold": 5,
+      "call": "declined",
+      "prompt_chars": 0,
+      "declarations_shown": [],
+      "stock": 1,
+      "history_declarations": 3,
+      "retries_pending": 0
+     }
+    ],
+    "stock": 1,
+    "history": {
+     "day": 20806,
+     "declarations": 3,
+     "associations": 2,
+     "comments": 0
+    },
+    "prompts_captured": 2,
+    "repetitions": {
+     "fa": 2,
+     "fb": 2
+    },
+    "total_prompt_chars": 9290,
+    "calls_made": 2
+   },
+   "off": {
+    "rows": [
+     {
+      "fold": 1,
+      "call": "made",
+      "prompt_chars": 4427,
+      "declarations_shown": [
+       "fa",
+       "fb"
+      ],
+      "stock": 1,
+      "history_declarations": 0,
+      "retries_pending": 0
+     },
+     {
+      "fold": 2,
+      "call": "made",
+      "prompt_chars": 4629,
+      "declarations_shown": [
+       "fa",
+       "fb"
+      ],
+      "stock": 1,
+      "history_declarations": 0,
+      "retries_pending": 0
+     },
+     {
+      "fold": 3,
+      "call": "made",
+      "prompt_chars": 4913,
+      "declarations_shown": [
+       "fa",
+       "fb",
+       "fc"
+      ],
+      "stock": 1,
+      "history_declarations": 0,
+      "retries_pending": 0
+     },
+     {
+      "fold": 4,
+      "call": "made",
+      "prompt_chars": 5063,
+      "declarations_shown": [
+       "fa",
+       "fb",
+       "fc"
+      ],
+      "stock": 1,
+      "history_declarations": 0,
+      "retries_pending": 0
+     },
+     {
+      "fold": 5,
+      "call": "made",
+      "prompt_chars": 5213,
+      "declarations_shown": [
+       "fa",
+       "fb",
+       "fc"
+      ],
+      "stock": 1,
+      "history_declarations": 0,
+      "retries_pending": 0
+     }
+    ],
+    "stock": 1,
+    "history": {
+     "day": 20806,
+     "declarations": 0,
+     "associations": 0,
+     "comments": 0
+    },
+    "prompts_captured": 5,
+    "repetitions": {
+     "fa": 5,
+     "fb": 5,
+     "fc": 3
+    },
+    "total_prompt_chars": 24245,
+    "calls_made": 5
+   }
+  }
+ }
+}
