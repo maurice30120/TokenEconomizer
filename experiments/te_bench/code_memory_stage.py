@@ -279,6 +279,12 @@ class CodeMemoryStage(Stage):
             else CodeMemory.load(self.series, results_root, runner=runner,
                                 model=optimizer_model, vocab=GENERIC))
         self.code_memory.host = agent
+        # The novelty presentation policy (spec #274), threaded from the arm's
+        # `CodeMemoryConfig.novelty` exactly as the plugin's fold threads
+        # `code_memory_novelty`: the two paths must run the same policy for a parity
+        # comparison to mean anything.
+        self.code_memory.novelty = "on" if getattr(cfg, "novelty", True) else "off"
+        self.code_memory.history.key = self.code_memory._novelty_key()
         self.workspace = None       # the revision this task's proofs are verified against
         self._given = []            # the cards this conversation was given
         self._tokens = 0            # the allowance they used

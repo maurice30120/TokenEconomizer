@@ -467,6 +467,128 @@ def _catalogue(shown):
     return [_entry(members) for members in groups.values()]
 
 
+def _unit_symbol_names(unit):
+    """The qualified names one citable unit declares: parsed from a complete read's observed
+    content, or the captured symbols of a partial read. This is the list a per-symbol `keep`
+    filter is consulted on -- the same names `_declared` renders for a complete read and
+    `_fragment` lists for a partial one."""
+    if unit.get("partial"):
+        return sorted((unit.get("symbols") or {}).keys())
+    content = unit.get("content")
+    if not isinstance(content, str):
+        return []
+    declarations, _reason = declarations_of(unit["path"], content.encode("utf-8"))
+    return [declaration["symbol"] for declaration in declarations]
+
+
+def _holds(outer, inner):
+    """Whether one declaration span strictly contains another (the same containment `outermost`
+    uses): a class holds its methods, never the reverse, and two spans of one range hold each
+    other neither way."""
+    outer_end = outer["offset"] + outer["lines"]
+    inner_end = inner["offset"] + inner["lines"]
+    return (outer["offset"] <= inner["offset"] and inner_end <= outer_end
+            and (outer["offset"], outer["lines"]) != (inner["offset"], inner["lines"]))
+
+
+def _project_text(content, declarations, kept):
+    """The observed text of a complete read with the suppressed declarations projected out.
+
+    `declarations` is every declaration the observed content holds (as `declarations_of`
+    returns them) and `kept` the subset a per-symbol filter retained. A suppressed declaration's
+    lines are removed, except the lines a kept declaration inside it still occupies -- so a
+    masked method is not reintroduced through the class that contains it, and a kept class keeps
+    its own lines when a method is masked. The kept roots render as `outermost` renders them,
+    joined the same way. Nothing is re-read from disk: the projection is over the observed bytes
+    alone.
+    """
+    kept_names = {declaration["symbol"] for declaration in kept}
+    suppressed = [d for d in declarations if d["symbol"] not in kept_names]
+    if not suppressed:
+        return "\n\n".join(entry["content"] for entry in outermost(kept))
+    lines = content.split("\n")
+    removed = set()
+    for declaration in suppressed:
+        span = set(range(declaration["offset"], declaration["offset"] + declaration["lines"]))
+        protected = set()
+        for other in kept:
+            if _holds(declaration, other):
+                protected.update(range(other["offset"], other["offset"] + other["lines"]))
+        removed.update(span - protected)
+    roots = [d for d in kept if not any(_holds(other, d) for other in kept)]
+    chunks = []
+    for declaration in roots:
+        chunks.append("\n".join(
+            lines[number - 1]
+            for number in range(declaration["offset"],
+                                declaration["offset"] + declaration["lines"])
+            if number not in removed))
+    return "\n\n".join(chunks)
+
+
+def _catalogue_filtered(filtered):
+    """The catalogue when a per-symbol `keep` filter was applied: one entry per path and
+    compatible version, rendering only the kept declarations of each member unit.
+
+    `filtered` holds `(session, unit, kept_symbols)` triples -- the units at least one kept
+    declaration kept in the view, with the symbols the filter retained for each. An entry
+    renders the UNION of its members' kept symbols: a declaration two sessions observed is
+    shown when either session's context keeps it, and its text is projected to drop what no
+    member kept. Grouping, refs, counts and version truncation are exactly `_catalogue`'s.
+    """
+    groups = {}
+    for session, unit, kept in filtered:
+        groups.setdefault((unit["path"], _version(unit)), []).append((session, unit, kept))
+    return [_entry_filtered(members) for members in groups.values()]
+
+
+def _entry_filtered(members):
+    """One catalogue entry from `(session, unit, kept_symbols)` members, rendering only the
+    declarations at least one member kept.
+
+    A complete read subsumes partial windows, as `_entry` does; the complete read's observed
+    content is re-parsed and only the kept declarations are listed and rendered, the text
+    projected when any declaration was suppressed. Partial reads keep the product's fragment
+    rules over units whose `symbols` are pre-filtered to the kept ones, so a masked symbol is
+    neither listed nor citable through a partial window.
+    """
+    first_unit = members[0][1]
+    path, version = first_unit["path"], _version(first_unit)
+    refs = _refs([(session, unit) for session, unit, _kept in members])
+    counts = {"reads": len(refs),
+              "sessions": len(dict.fromkeys(s["session"] for s, _u, _k in members))}
+    entry = {"path": path, "version": version[:VERSION_CHARS], "refs": refs, "counts": counts}
+    whole = next((unit for _session, unit, _kept in members if not unit.get("partial")), None)
+    if whole is not None:
+        content = whole.get("content") or ""
+        declarations, _reason = declarations_of(path, content.encode("utf-8"))
+        kept_names = set()
+        for _session, _unit, kept in members:
+            kept_names.update(kept)
+        shown = [d for d in declarations if d["symbol"] in kept_names]
+        entry["symbols"] = [d["symbol"] for d in shown]
+        entry["text"] = _project_text(content, declarations, shown)
+        return entry
+    # Partial reads: pre-filter each unit's symbols to the kept ones, then consolidate exactly
+    # as `_fragments` does -- the fragment rules (overlap, disjoint ranges) are the product's.
+    kept_names = set()
+    for _session, _unit, kept in members:
+        kept_names.update(kept)
+    partial_members = []
+    for session, unit, _kept in members:
+        filtered_unit = dict(unit)
+        filtered_unit["symbols"] = {
+            name: proof for name, proof in (unit.get("symbols") or {}).items()
+            if name in kept_names}
+        partial_members.append((session, filtered_unit))
+    fragments = _fragments(partial_members)
+    if len(fragments) == 1:
+        entry.update(fragments[0])
+    else:
+        entry["fragments"] = fragments
+    return entry
+
+
 def _counts(shown, sessions):
     """What the digest holds, distinguished: the reads the shown observations kept, and the
     sessions it covers (a session that read nothing is still one)."""
@@ -600,12 +722,38 @@ class Digest:
         return [(session, unit) for session in self.sessions
                 for unit in session["units"] if citable(unit)]
 
-    def view(self):
+    def view(self, keep=None):
         """What the proposer sees: the sessions, each divided into its work sequences with the
         bounded message and the refs of the reads that sequence made, the catalogue of the code
         they read, oldest first, the agent's own comments next to the refs they are about, and
-        the counts that are signals only."""
+        the counts that are signals only.
+
+        `keep` is an optional per-symbol filter `keep(unit, symbol) -> bool` (the novelty
+        selection of spec #274 passes one). When None -- every caller but the novelty fold --
+        the view is byte-identical to what this method has always rendered. When given, a unit
+        is shown only when at least one of its declarations is kept, a catalogue entry renders
+        only the kept declarations (its text projected to drop the suppressed ones, so a masked
+        symbol is never reintroduced through a nested or partial read), and the sessions,
+        comments and counts speak only of what remains shown.
+        """
         shown = self._shown()
+        if keep is not None:
+            filtered = []
+            for session, unit in shown:
+                kept = [symbol for symbol in _unit_symbol_names(unit)
+                        if keep(unit, symbol)]
+                if kept:
+                    filtered.append((session, unit, kept))
+            shown = [(session, unit) for session, unit, _kept in filtered]
+            refs = {}
+            for session, unit in shown:
+                refs.setdefault(session["id"], []).extend(unit["refs"])
+            return {"sessions": [_session_view(session, sorted(refs.get(session["id"], ()),
+                                                              key=_read_rank))
+                                 for session in self.sessions],
+                    "excerpts": _catalogue_filtered(filtered),
+                    "comments": _comments(self.sessions, shown),
+                    "counts": _counts(shown, self.sessions)}
         refs = {}
         for session, unit in shown:
             refs.setdefault(session["id"], []).extend(unit["refs"])

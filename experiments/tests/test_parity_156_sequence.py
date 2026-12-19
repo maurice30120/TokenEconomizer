@@ -122,7 +122,13 @@ class PluginPath:
         write_config(str(self.state / "config.json"),
                      {"code_memory": True, "microskills": "distiller",
                       "microskills_propose_every": CADENCE, "toolprune": "off",
-                      "loopguard": "off"})
+                      "loopguard": "off",
+                      # Novelty off (spec #274): this test pins the PRE-novelty parity --
+                      # a shared call on every effective cycle, the same prompt bytes on
+                      # both paths. Under the novelty default the second cycle's identical
+                      # reread correctly declines the shared call on BOTH paths, which is
+                      # itself a parity result but not the one this test states.
+                      "code_memory_novelty": "off"})
         self.repo = Path(tmp_path) / f"{name}-tree" / LABEL
         (self.repo / "src").mkdir(parents=True, exist_ok=True)
         (self.repo / "src" / "math.js").write_text(MATH, encoding="utf-8")
@@ -230,7 +236,11 @@ class ArmPath:
         self.rows = []
 
     def start(self, fresh=True):
-        self.econ = Economizer(ARMS[self.arm].cfg(), agent="claude", repo=LABEL,
+        config = ARMS[self.arm].cfg()
+        # Novelty off (spec #274), matching the plugin path's config above: the parity this
+        # test states is the pre-novelty one -- a shared call on every effective cycle.
+        config.code_memory.novelty = False
+        self.econ = Economizer(config, agent="claude", repo=LABEL,
                                results_root=str(self.cell), fresh=fresh, runner=self.runner)
         return self.econ
 

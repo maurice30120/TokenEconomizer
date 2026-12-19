@@ -677,6 +677,7 @@ class Distiller(Forgetting):
         except Exception as exc:
             self.last_propose = self.now
             self.last_propose_failure = f"{type(exc).__name__}: {exc}"
+            self._propose_failed(exc)
             return
         # Charged as every paid side call is: the usage the runner recovered, else an estimate on
         # the same basis (prompt at 1x, reply at 5x), so a CLI that reports none is not free.
@@ -685,6 +686,16 @@ class Distiller(Forgetting):
         # A forgotten id is refused at admission anyway: keep it from taking a candidate slot.
         facts = [f for f in facts if f.get("id") not in self.forgotten]
         self._apply_proposals(exts, facts[:MAX_CANDS])
+        self._propose_succeeded()
+
+    def _propose_succeeded(self):
+        """Hook after a usable proposer response was applied (spec #274): the Code Memory
+        distiller records what the tick presented in its novelty history. A no-op here -- the
+        native proposer keeps no presentation history."""
+
+    def _propose_failed(self, exc):
+        """Hook after the proposer call raised (spec #274): the Code Memory distiller schedules
+        a bounded retry instead of recording the presentation as seen. A no-op here."""
 
     def _apply_proposals(self, extractors, facts):
         for spec in extractors:

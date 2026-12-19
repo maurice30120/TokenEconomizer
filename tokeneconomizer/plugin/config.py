@@ -35,6 +35,14 @@ person can tune by hand:
 
   * microskills_max_facts, microskills_max_tokens -- caps on the injected block;
   * code_memory_max_cards, code_memory_max_tokens -- total Code Memory allowance per conversation;
+  * code_memory_novelty          -- "on" (the default, for the #274 trials) filters the Code
+                                   Memory proposer's digest during the fold through the bounded
+                                   presentation history: an unchanged declaration already presented
+                                   is not shown again unless novel context (a new version, a first
+                                   joint study, a new comment) justifies it. "off" restores the
+                                   current behavior -- every retained observation presented every
+                                   cycle. Only the fold's proposer view is filtered; the cards
+                                   injected after a tool call are selected exactly as before.
   * microskills_propose_every   -- sessions between proposer runs;
   * toolprune_evidence          -- prompts a never-used tool must have stayed unused through,
                                    over at least toolprune_min_sessions sessions, before it is
@@ -205,6 +213,7 @@ class LiveConfig:
     code_memory: bool = False
     code_memory_max_cards: int = 4
     code_memory_max_tokens: int = 300
+    code_memory_novelty: str = "on"
     mode: str = "auto"
     microskills: str = "off"
     microskills_max_facts: int = 4
@@ -257,6 +266,7 @@ class LiveConfig:
     _CHOICES = {"mode": MODES, "microskills": MICROSKILLS, "toolprune": TOOLPRUNE,
                 "loopguard": LOOPGUARD, "repomap": REPOMAP, "loopguard_aggr": AGGR,
                 "local_model": LOCAL_MODELS,
+                "code_memory_novelty": ("on", "off"),
                 "vocabulary": ("auto", "generic", "python-git", "node-web"),
                 # Each CLI's own words (Claude Code 2.1.319, Codex 0.167.0); whether a model
                 # takes one is the CLI's to say.
@@ -374,6 +384,7 @@ _ENV = {"TE_MODE": "mode", "TE_SHADOW": "shadow",
         "TE_CODE_MEMORY": "code_memory",
         "TE_CODE_MEMORY_MAX_CARDS": "code_memory_max_cards",
         "TE_CODE_MEMORY_MAX_TOKENS": "code_memory_max_tokens",
+        "TE_CODE_MEMORY_NOVELTY": "code_memory_novelty",
         "TE_PAID_MODEL": "paid_model", "TE_VOCABULARY": "vocabulary",
         **{f"TE_{a.upper()}_PAID_MODEL": f"{a}_paid_model" for a in (
             "claude", "codex", "copilot", "pi", "opencode", "cursor", "grok", "hermes", "droid",

@@ -14,6 +14,7 @@ from collections import Counter
 
 from ..microskills.distiller import MAX_CANDS, Distiller, Fact
 from .digest import Digest, session_unit
+from .novelty import NoveltySelection, PresentationHistory, RetryBook, info_fp
 from .paths import stock_path
 from .proof import PROOF_FIELDS, verify_proof, well_formed
 from .testcode import is_test_path
@@ -341,6 +342,12 @@ class CodeMemoryDistiller(Distiller):
     # stands in for it.
     final_root = None
     FACT_CLS = CodeMemoryFact
+    # The novelty presentation policy (spec #274): "on" filters the proposer's digest view
+    # through the bounded presentation history, "off" presents every retained observation as
+    # before. The fold sets this from `code_memory_novelty` (default "on" for the trials); a
+    # stage constructed directly -- the controller's injection selection, a test -- keeps "off"
+    # unless a caller names otherwise, so no path is filtered by accident.
+    novelty = "off"
 
     @staticmethod
     def _path(root, repo):
@@ -362,6 +369,16 @@ class CodeMemoryDistiller(Distiller):
         self.digest = Digest()
         # What the last proposal cycle's admission refused, by reason; None until one runs.
         self.rejected = None
+        # The novelty presentation state (spec #274): the bounded history of what earlier ticks
+        # presented and the retry book of incomplete attempts, both persisted in this state
+        # file. The history key names the logical repository and the host -- the fold sets
+        # `host` before the first tick, and the key is rebuilt when it changes.
+        self.history = PresentationHistory(self._novelty_key())
+        self.retries = RetryBook()
+        # The selection a built prompt carries, awaiting the response's verdict: recording a
+        # presentation before the response is usable would learn as seen what was never seen.
+        self._selection = None
+        self._pending_view = None
 
     def _apply_proposals(self, extractors, facts):
         """Admit one proposal batch, keeping what admission refused by reason: the Code Memory
@@ -374,11 +391,23 @@ class CodeMemoryDistiller(Distiller):
         return sum(admitted for admitted, _reason in outcomes)
 
     def _state_extra(self):
-        """The session digest goes in the Code Memory state file, under its own key."""
-        return {"digest": self.digest.state()}
+        """The session digest and the novelty state go in the Code Memory state file, under
+        their own keys. The novelty state is written only when the policy has left its default:
+        an install that never ran a novelty tick writes exactly the state it wrote before
+        (spec #274: an absent history suppresses nothing)."""
+        extra = {"digest": self.digest.state()}
+        if self.novelty == "on" or self.history.stats()["declarations"] or self.retries.pending:
+            extra["novelty"] = {"history": self.history.state(),
+                                "retries": self.retries.state()}
+        return extra
 
     def _restore_extra(self, state):
         self.digest = Digest.restore(state.get("digest") or {})
+        novelty = state.get("novelty")
+        if isinstance(novelty, dict):
+            self.history = PresentationHistory.restore(
+                self._novelty_key(), novelty.get("history"))
+            self.retries = RetryBook.restore(novelty.get("retries"))
 
     def absorb(self, transcript_path, iid="", observed_transcript=None, captures=None, scope=None,
                recovery=None):
@@ -442,13 +471,135 @@ class CodeMemoryDistiller(Distiller):
                 for fact in self.facts.values()
                 if fact.injectable() and deliverable_proofs(fact) and self.contract_valid(fact)]
 
+    def _novelty_key(self):
+        """The presentation history's key: the logical repository and the host, so two hosts
+        learning the same repository keep independent histories and every checkout of one
+        repository shares one."""
+        return f"{self.repo}/{self.host}"
+
+    def _novelty_on(self):
+        """Whether this tick filters the proposer's view through the presentation history."""
+        return self.novelty == "on"
+
     def _proposal_prompt(self):
-        return (proposal_instructions(self.repo, self.proposer_catalogue())
-                + digest_sections(self.digest.view()))
+        if not self._novelty_on():
+            return (proposal_instructions(self.repo, self.proposer_catalogue())
+                    + digest_sections(self.digest.view()))
+        # Novelty path (spec #274): the digest view is filtered through the bounded presentation
+        # history -- an already-presented declaration is withheld unless novel context (a new
+        # version, a first joint study, a new comment) justifies showing it again -- and the
+        # catalogue is scoped to what the filtered view still shows, so a suppressed symbol does
+        # not come back as a catalogue mention. The selection is stashed on the stage: only a
+        # usable response records what it presented (`_propose_succeeded`); a technical failure
+        # schedules a retry instead (`_propose_failed`).
+        self.history.key = self._novelty_key()
+        selection = NoveltySelection(self.digest, self.workspace, self.history, self.retries)
+        view = self.digest.view(keep=selection.keep)
+        self._selection = selection
+        self._pending_view = view
+        return (proposal_instructions(self.repo, self._scoped_catalogue(view))
+                + digest_sections(view))
+
+    def _scoped_catalogue(self, view):
+        """The stock as the proposer may revise, scoped to what the filtered view still shows
+        (spec #274, user story 16): an entry stays only when every proof it was admitted with is
+        exactly what the view presents now -- the same declaration identity for a symbol proof,
+        the same file version for a file proof. A suppressed symbol is neither shown in the
+        digest nor named by a catalogue claim the proposer could cite around the filter. The
+        product's own filters (injectable, deliverable, contract valid) still apply; an entry
+        whose proofs the view no longer shows is masked from the catalogue and kept in the
+        stock, because another checkout or a later novel context may show it again."""
+        shown_identities = set()
+        shown_files = set()
+        for entry in view.get("excerpts") or ():
+            path = entry.get("path") or ""
+            version = entry.get("version") or ""
+            for region in (entry.get("fragments") or [entry]):
+                for symbol in region.get("symbols") or ():
+                    shown_identities.add((path, symbol))
+            shown_files.add((path, version))
+        out = []
+        for fact in self.facts.values():
+            if not (fact.injectable() and deliverable_proofs(fact)
+                    and self.contract_valid(fact)):
+                continue
+            proofs = proof_dicts(fact.spec)
+            if any(not self._proof_shown(proof, shown_identities, shown_files)
+                   for proof in proofs):
+                continue
+            out.append({"id": fact.id, "claim": fact.claim})
+        return out
+
+    @staticmethod
+    def _proof_shown(proof, shown_identities, shown_files):
+        """Whether one admitted proof is exactly what the filtered view shows now."""
+        path = proof.get("path") or ""
+        symbol = proof.get("symbol")
+        if isinstance(symbol, str) and symbol:
+            return (path, symbol) in shown_identities
+        version = (proof.get("sha256") or "")[:12]
+        return (path, version) in shown_files
 
     def has_proposal_sources(self):
-        """Whether recent work can support a proposal: one retained observation does."""
-        return self.digest.retained()
+        """Whether recent work can support a proposal: one retained observation does. Under
+        novelty, one observation the filter would still present does -- an identical reread that
+        suppresses everything declines the shared call, and the native cycle runs alone (spec
+        #274: the native cadence and the Facts are maintained when Code Memory has nothing
+        new)."""
+        if not self._novelty_on():
+            return self.digest.retained()
+        if not self.digest.retained():
+            return False
+        self.history.key = self._novelty_key()
+        selection = NoveltySelection(self.digest, self.workspace, self.history, self.retries)
+        return selection.has_sources()
+
+    def _maybe_propose(self):
+        # Solo novelty tick (spec #274): when the filter leaves nothing to present -- an
+        # identical reread of unchanged code -- the paid call is declined rather than spent on
+        # an empty Code Memory context. The tick still counts, as a failed side call does, so
+        # the cadence is not re-armed by the decline. The shared path makes the same decision
+        # in `SharedProposer.propose` through `has_proposal_sources`.
+        if self._novelty_on() and self.runner is not None and self.window:
+            try:
+                if not self.has_proposal_sources():
+                    self.last_propose = self.now
+                    return
+            except Exception:
+                pass  # fail open: a novelty error never blocks the proposer the product had
+        super()._maybe_propose()
+
+    def _propose_succeeded(self):
+        """A usable proposer response (spec #274): record what the built view presented in the
+        history and close every pending retry whose information the tick presented. An empty
+        facts list is a usable response -- the attempt completed, it did not fail."""
+        if not self._novelty_on() or self._selection is None:
+            return
+        selection, self._selection = self._selection, None
+        view, self._pending_view = self._pending_view, None
+        if view is None:
+            return
+        presented = selection.presented_triples(view)
+        self.retries.on_usable(self.now, presented, empty=not presented)
+        self.retries.lapse_missing(self.now, presented)
+        selection.record(view)
+
+    def _propose_failed(self, exc):
+        """A technical failure (spec #274): the presentation is NOT recorded as seen -- the
+        proposer never saw it -- and a bounded retry is scheduled for the same information at
+        the following ticks. The error stays visible in the retry book's events."""
+        if not self._novelty_on() or self._selection is None:
+            return
+        selection, self._selection = self._selection, None
+        view, self._pending_view = self._pending_view, None
+        if view is None:
+            return
+        presented = selection.presented_triples(view)
+        if not presented:
+            return
+        self.retries.on_failure(self.now, info_fp(presented), presented,
+                                f"{type(exc).__name__}: {exc}")
+
 
     def _admit(self, spec):
         entries = spec.get("sources")

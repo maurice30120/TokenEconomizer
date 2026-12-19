@@ -418,7 +418,8 @@ def test_a_code_memory_cell_keeps_the_results_format_the_aggregator_reads(tmp_pa
     # cell's row says which A/B/C it is
     assert row["code_memory_config"] == {"enabled": True, "max_cards": 4, "max_tokens": 300,
                                        "propose_every": ARMS["code-memory-only"].cfg()
-                                       .code_memory.propose_every}
+                                       .code_memory.propose_every,
+                                       "novelty": True}
     assert row["code_memory_after_tool_calls"] == 1
     assert (rows[-1].parent / "transcript.jsonl").is_file()
     (stream,) = (results / "code-memory-only" / "xarray_s0" / "_streams").glob("*.jsonl")

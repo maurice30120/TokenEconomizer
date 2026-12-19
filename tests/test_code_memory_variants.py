@@ -332,7 +332,11 @@ def test_two_checkouts_learning_at_once_lose_nothing(code_memory_on, repo, tmp_p
             return json.dumps({"facts": [candidate(refs=(ref,), claim=claim)]}), 0
         return run
     monkeypatch.setattr(sidecall, "runner_for", runner_for)
-    enabled = dict(code_memory_on, TE_PROPOSE_EVERY="1")
+    # Novelty off: this test pins the fold lock's serialization of the CURRENT behavior -- both
+    # checkouts read identical code, and under the novelty default (spec #274) the second fold
+    # would correctly suppress the declaration the first already presented. The lock guarantee
+    # being tested -- no unprotected write, nothing lost -- is the same either way.
+    enabled = dict(code_memory_on, TE_PROPOSE_EVERY="1", TE_CODE_MEMORY_NOVELTY="off")
 
     started = threading.Barrier(2)
     errors = []

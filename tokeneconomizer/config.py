@@ -146,6 +146,7 @@ class CodeMemoryConfig:
     max_cards: int = 4
     max_tokens: int = 300
     propose_every: int = 3
+    novelty: bool = True     # spec #274: novelty-filtered proposer view, on by default for trials
 
     @property
     def paid(self):
@@ -189,5 +190,6 @@ class EconomizerConfig:
             max_tokens=int(getattr(args, "code_memory_max_tokens", 0)
                            or CodeMemoryConfig.max_tokens),
             propose_every=int(getattr(args, "code_memory_propose_every", 0)
-                              or CodeMemoryConfig.propose_every))
+                              or CodeMemoryConfig.propose_every),
+            novelty=bool(getattr(args, "code_memory_novelty", True)))
         return cls(injection=injection, tooling=tooling, spiral=spiral, code_memory=code_memory)

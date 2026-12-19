@@ -41,6 +41,10 @@ def fold_code_memory(ctx, adapter, transcript, session_id, runner_for=None, impo
                            vocab=adapter.env_vocabulary())
     stage.workspace = ctx.repo.root
     stage.host = ctx.host.name
+    # The novelty presentation policy (spec #274): the flag the configuration carries, default
+    # "on" for the trials. Set before the first tick so the history key names this host.
+    stage.novelty = "on" if getattr(ctx.config, "code_memory_novelty", "on") == "on" else "off"
+    stage.history.key = stage._novelty_key()
     before = stage.opt_tokens
     captures = capture.session_dir(ctx.store, session_id)
     # What the additive lane recovered from the code this session's tools presented, and what it
@@ -137,8 +141,14 @@ class SharedProposer:
                   "this cycle:\n" + code_memory_prompt)
         try:
             raw, tokens = native.runner(prompt, native.model)
-        except Exception:
+        except Exception as exc:
             native.last_propose = native.now
+            # A technical failure is not a presentation the proposer saw (spec #274): the Code
+            # Memory side schedules a bounded retry instead of recording the view as seen.
+            try:
+                stage._propose_failed(exc)
+            except Exception:
+                pass
             return True
         # A CLI that reports no usage is not free: the shared tick is the plugin's largest
         # prompt, so it is charged the same effective-or-approximate tokens the native
@@ -161,6 +171,13 @@ class SharedProposer:
             "code_memory": _code_memory_row(code_memory_eligible, code_memory_batch, 0, {})}
         try:
             admitted = _admit(stage, extractors, code_memory_batch)
+            # A usable response records what the filtered view presented (spec #274): the
+            # history learns only what the proposer actually saw, and pending retries whose
+            # information was presented close.
+            try:
+                stage._propose_succeeded()
+            except Exception:
+                pass
             stage.save(self.root)
             self.counts["code_memory"] = _code_memory_row(
                 code_memory_eligible, code_memory_batch, admitted, stage.rejected)

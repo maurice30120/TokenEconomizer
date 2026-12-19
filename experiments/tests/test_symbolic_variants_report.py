@@ -95,33 +95,37 @@ def test_the_page_s_generated_section_is_what_the_replay_renders_now(document):
 # with verify_proof refactored onto it -- behavior-preserving; then the round-3 standards review
 # consolidated file_proof/verify_file onto that same resolve_in_root policy via a narrowly scoped
 # allow_empty option, preserving the observed-version identity's empty-path behavior -- again
-# behavior-preserving, proven by an A/B characterization diff). The measurement itself (every session, admission, rail, host and
+# behavior-preserving, proven by an A/B characterization diff). Spec #274 then added the novelty
+# presentation policy: digest.py (the optional keep() filter and its text projection),
+# distiller.py (the novelty integration in CodeMemoryDistiller) and fold.py (the flag threading
+# and the SharedProposer hooks). The measurement itself (every session, admission, rail, host and
 # total) is unchanged and is still compared exactly in `_compare_documents`. What this attestation
 # pins is the code map: BOTH the committed (old) hash and the current (new) hash of each changed
 # path, so no path may drift to a value outside this table, and the unchanged paths may not move at
 # all. The new hashes are verified against the normalized file bytes, recomputed here
 # independently of the replay, never trusted from it.
-_CODE_CHANGED_BY_247 = {
+_CODE_CHANGED = {
     # path: (committed old hash == origin/main 2cf8dd8, current new hash == normalized bytes)
     "tokeneconomizer/code_memory/digest.py": (
         "0a771161e08660eb74716c2e2590a76dfb2c9791744729a15e902334da2c24c0",
-        "020dc81b4b7428b52142487c12f085eb33292e193ed2451ba85dff3642a1fd4e"),
+        "22df9223287be5c2ec05b6edfe67cf2723e5b20b25d715a71832950915eb6f19"),
     "tokeneconomizer/code_memory/distiller.py": (
         "b585e9f7e9d43ca325bc942b140fa3fa05f54828c947881149fa0127520d88fe",
-        "75ef602a5617570684db8b57bddb29c1d666d6b9232a9dc0f775e84ef576d065"),
+        "096ee67f3e552050adce776074c537cfd31400bfb1b9b3392b3dafbce8ed9058"),
     "tokeneconomizer/code_memory/proof.py": (
         "972a6c36467c8e021272e0dae3517a446e211792186c13b27e18c86c0ec4c505",
         "6104edc692a3e51507fa0007e2c551ab60e2d80f32bd667585a841fdfe50b4d7"),
     "tokeneconomizer/code_memory/observation.py": (
         "b5acde45462bd2f9353076b746c70dbd0a72430c03154cd260c5123a56268873",
         "9731f6b2dd9ff25600ec84387e2c0a1427dabdc0f9ac258fdd68efdfed8fbad0"),
+    "tokeneconomizer/code_memory/fold.py": (
+        "097f4544c1ca52b3247166eea9f49fbfd78713b7de47f0f5a1045ce5cf53fd8a",
+        "12dbb6fb976f271346c404f0bc803ed92938aa3f1dbb27b77818291fbdc7787c"),
 }
-_CODE_UNTOUCHED_BY_247 = {
+_CODE_UNTOUCHED = {
     # path: the single hash, identical at origin/main and in the current bytes
     "experiments/code_memory_variants.py":
         "0b49782e148f43c189723d15b5ad530e342815c5f43406cbb58b01c5d7975adb",
-    "tokeneconomizer/code_memory/fold.py":
-        "097f4544c1ca52b3247166eea9f49fbfd78713b7de47f0f5a1045ce5cf53fd8a",
 }
 
 
@@ -144,18 +148,18 @@ def _compare_documents(committed, fresh):
         {k: v for k, v in fresh.items() if k != "code"}, \
         "a non-code measurement drifted between the committed report and a fresh replay"
     committed_code, fresh_code = committed["code"], fresh["code"]
-    attested = set(_CODE_CHANGED_BY_247) | set(_CODE_UNTOUCHED_BY_247)
+    attested = set(_CODE_CHANGED) | set(_CODE_UNTOUCHED)
     assert set(committed_code) == set(fresh_code) == attested, \
         "the set of self-hashed code paths drifted"
-    for path, (old, new) in _CODE_CHANGED_BY_247.items():
-        assert old != new, f"{path}: the #247 attestation must name two distinct hashes"
+    for path, (old, new) in _CODE_CHANGED.items():
+        assert old != new, f"{path}: the attestation must name two distinct hashes"
         assert committed_code[path] == old, \
-            f"{path}: committed hash is not the attested pre-#247 value"
+            f"{path}: committed hash is not the attested old value"
         assert fresh_code[path] == new, \
-            f"{path}: fresh hash is not the attested post-#247 value"
+            f"{path}: fresh hash is not the attested current value"
         assert _normalized_sha256(path) == new, \
-            f"{path}: normalized file bytes do not reproduce the attested post-#247 hash"
-    for path, same in _CODE_UNTOUCHED_BY_247.items():
+            f"{path}: normalized file bytes do not reproduce the attested current hash"
+    for path, same in _CODE_UNTOUCHED.items():
         assert committed_code[path] == same, f"{path}: committed hash drifted"
         assert fresh_code[path] == same, f"{path}: fresh hash drifted"
         assert _normalized_sha256(path) == same, \
