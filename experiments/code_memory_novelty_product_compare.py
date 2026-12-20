@@ -128,18 +128,26 @@ def _declarations_in_prompt(prompt):
 def run_scenario(root, steps, novelty, propose_every=1, reply_facts=True):
     """Drive one scenario through the product stage in one flag mode.
 
-    `steps` is a list of callables `(root, tmp) -> transcript_path` or `("edit", name, content)`
-    tuples that modify the tree between folds. Returns per-tick rows plus the final stock.
+    `steps` is a list of callables `(root, tmp) -> transcript_path`, `("edit", name, content)`
+    tuples that modify the tree between folds, or `("restart",)` tuples that save and reload
+    the stage from disk (simulating a process restart). Returns per-tick rows plus the final
+    stock.
     """
     tmp = Path(root) / "tmp"
     tmp.mkdir(exist_ok=True)
-    stage = CodeMemory("repo")
-    stage.workspace = str(root)
-    stage.host = "claude"
-    stage.novelty = novelty
-    stage.history.key = stage._novelty_key()
+    state_dir = str(root / "state")
+
+    def fresh_stage():
+        stage = CodeMemory("repo")
+        stage.workspace = str(root)
+        stage.host = "claude"
+        stage.novelty = novelty
+        stage.history.key = stage._novelty_key()
+        stage.runner = runner
+        return stage
+
     runner = SimulatedProposer(reply_facts=reply_facts)
-    stage.runner = runner
+    stage = fresh_stage()
     stage.now = 0
     stage.last_propose = -1
 
@@ -152,13 +160,27 @@ def run_scenario(root, steps, novelty, propose_every=1, reply_facts=True):
         if isinstance(step, tuple) and step[0] == "edit":
             _write(root, step[1], step[2])
             continue
+        if isinstance(step, tuple) and step[0] == "restart":
+            # Save, reload from disk, and restore the runtime state the fold would set.
+            stage.save(state_dir)
+            stage = CodeMemory.load("repo", state_dir)
+            stage.workspace = str(root)
+            stage.host = "claude"
+            stage.novelty = novelty
+            stage.history.key = stage._novelty_key()
+            stage.runner = runner
+            rows.append({"fold": index, "call": "restart", "prompt_chars": 0,
+                         "declarations_shown": [], "stock": len(stage.facts),
+                         "history_declarations": stage.history.stats()["declarations"],
+                         "retries_pending": len(stage.retries.pending)})
+            continue
         transcript = step(root, tmp)
         prompts_before = len(runner.prompts)
         # Capture the cadence state BEFORE the update: a novelty decline sets last_propose,
         # so checking afterwards cannot distinguish "declined" from "not due".
         due = (stage.now + 1) - stage.last_propose >= propose_every
         stage.update(transcript, iid=f"s{index}")
-        stage.save(str(root / "state"))
+        stage.save(state_dir)
         new_prompts = runner.prompts[prompts_before:]
         if new_prompts:
             prompt = new_prompts[0]
@@ -249,10 +271,26 @@ def scenario_new_file(root):
     return [step_first, step_first, step_add, step_second, step_second]
 
 
+def scenario_restart_persistence(root):
+    """History survives a restart: fold, restart (reload from disk), fold the same transcript.
+
+    Under novelty the post-restart reread is still suppressed (the history was persisted);
+    under off it is re-presented as always.
+    """
+    _write(root, "a.py", A_PY)
+    _write(root, "b.py", B_PY)
+    transcript = _transcript(root, Path(root) / "t0.jsonl", "s0", ["a.py", "b.py"])
+
+    def step(r, t):
+        return transcript
+    return [step, step, ("restart",), step, step]
+
+
 SCENARIOS = {
     "identical_reread": scenario_identical_reread,
     "new_version": scenario_new_version,
     "new_file": scenario_new_file,
+    "restart_persistence": scenario_restart_persistence,
 }
 
 

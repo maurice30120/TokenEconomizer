@@ -99,3 +99,19 @@ def test_stock_convergence_both_modes(report):
     for name, scenario in report["scenarios"].items():
         assert scenario["on"]["stock"] >= 0
         assert scenario["off"]["stock"] >= 0
+
+
+def test_history_survives_restart_under_novelty(report):
+    """User story 19: the history survives cycles and restarts -- a post-restart identical
+    reread is still suppressed under novelty, while off re-presents as always."""
+    scenario = report["scenarios"]["restart_persistence"]
+    on, off = scenario["on"], scenario["off"]
+    # The restart row is present in both modes.
+    on_restart = next(r for r in on["rows"] if r["call"] == "restart")
+    assert on_restart["history_declarations"] > 0     # history persisted across the restart
+    # Post-restart folds under novelty: the reread is still suppressed (history survived).
+    post_restart = [r for r in on["rows"] if r["fold"] > on_restart["fold"]]
+    assert all(r["call"] == "declined" for r in post_restart)
+    # Under off: post-restart folds re-present as always.
+    off_post = [r for r in off["rows"] if r["call"] == "made" and r["fold"] > 3]
+    assert len(off_post) >= 1

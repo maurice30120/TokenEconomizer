@@ -36,6 +36,8 @@ captured prompts; calls made vs declined from whether a prompt was built.
 | | novelty **off** | 5 | 23 957 | fa:5, fb:5 |
 | `new_file` (b.py added at fold 3) | novelty **on** | 2 | 9 290 | fa:2, fb:2 |
 | | novelty **off** | 5 | 24 245 | fa:5, fb:5, fc:3 |
+| `restart_persistence` (stage reloaded at fold 3) | novelty **on** | 1 | 4 588 | none |
+| | novelty **off** | 4 | 19 489 | fa:4, fb:4, fc:4 |
 
 ## What is asserted, and what is not
 
@@ -47,6 +49,7 @@ captured prompts; calls made vs declined from whether a prompt was built.
 | **New declaration presented immediately** | **asserted** (mechanism level) | `new_file` fold 3 shows fc; `test_new_file_presented_in_both_modes` |
 | **First joint study re-presents** | **asserted** (mechanism level) | `new_file` fold 3 shows fa+fb again beside the new fc (co-read set not seen before); `test_code_memory_novelty.py` joint-study tests |
 | **Off mode is the pre-novelty behavior** | **asserted** | every due tick calls, no suppression; `test_off_mode_represents_everything_every_cycle`; `Digest.view(keep=None)` byte-identical pinned by the existing suite |
+| **History survives restarts** | **asserted** (mechanism level) | `restart_persistence`: post-restart rereads still declined under novelty (history persisted to disk and reloaded); `test_history_survives_restart_under_novelty` |
 | **Novelty never presents more than off** | **asserted** | `test_novelty_never_presented_more_than_off` |
 | **Repetitions vs readmissions vs active duplicates measured separately** | **partial** | repetitions presented are measured above; readmissions and active duplicates are pinned by unit tests (`test_code_memory_novelty.py`) but not measured in this report's scenarios |
 | **Real-model cost, quality, token savings** | **not measured** | the proposer is simulated; the spec refuses simulated responses as success evidence; needs authorized paid campaign |
