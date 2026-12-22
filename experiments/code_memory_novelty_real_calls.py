@@ -115,13 +115,17 @@ class RealResponder:
 
     def __init__(self, scenario, policy, out, scratch, *, deadline, budget_usd, started,
                  now=time.monotonic, model=DEFAULT_MODEL, max_price=0.25, max_tokens=12000,
-                 time_limit=120, thinking="off"):
+                 time_limit=120, thinking="off", prefix=PREFIX, response_validator=None,
+                 raise_on_invalid=True):
         self.scenario, self.policy = scenario, policy
         self.out, self.scratch = Path(out), Path(scratch)
         self.deadline, self.budget_usd = float(deadline), float(budget_usd)
         self.started, self.now = started, now
         self.model, self.max_price = model, float(max_price)
         self.max_tokens, self.time_limit, self.thinking = int(max_tokens), int(time_limit), thinking
+        self.prefix = prefix
+        self.response_validator = response_validator or valid_response
+        self.raise_on_invalid = raise_on_invalid
         self.spent_usd = 0.0
         self.cost_known = True
         self.refused = None
@@ -139,7 +143,7 @@ class RealResponder:
         prompt_path.parent.mkdir(parents=True, exist_ok=True)
         export_dir.mkdir(parents=True, exist_ok=True)
         workdir.mkdir(parents=True, exist_ok=True)
-        sent = PREFIX + prompt
+        sent = self.prefix + prompt
         prompt_path.write_text(sent, encoding="utf-8")
         command = build_command(prompt_path, workdir, export_dir, model=self.model,
                                 max_price=self.max_price, max_tokens=self.max_tokens,
@@ -204,14 +208,21 @@ class RealResponder:
             self.cost_known = False
             self.refused = "unknown-cost"
         record["spent_usd"] = self.spent_usd if self.cost_known else None
-        if returncode == 0 and raw and valid_response(raw):
+        valid = bool(raw and self.response_validator(raw))
+        if returncode == 0 and valid:
             record["status"] = "answered"
             self._append(record)
             return raw
-        if raw and not valid_response(raw):
+        if returncode != 0:
+            record["status"] = "failed"
+            self._append(record)
+            raise RuntimeError(f"real-call-failed:{returncode}")
+        if raw and not valid:
             record["status"] = "invalid-response"
             self._append(record)
-            raise InvalidResponse("invalid-response")
+            if self.raise_on_invalid:
+                raise InvalidResponse("invalid-response")
+            return raw
         record["status"] = "failed"
         self._append(record)
         raise RuntimeError(f"real-call-failed:{returncode}")

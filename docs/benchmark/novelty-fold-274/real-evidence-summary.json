@@ -1,0 +1,2597 @@
+{
+  "amendments": [],
+  "arms": {
+    "new_comment-off": {
+      "admission_events": 2,
+      "complete_real_calls": true,
+      "context": {
+        "conversation_context_tokens": 36098,
+        "independent_sessions": true,
+        "limit": "exported session metadata only; internal model memory is not observable",
+        "missing_context_calls": [],
+        "missing_conversation_context_calls": [],
+        "prior_context_calls": [],
+        "resume_calls": [],
+        "retention_audit_complete": true,
+        "session_ids": [
+          "0e2a287099ef30b8",
+          "480edee55921fb6a",
+          "5a6dbe225dee180d"
+        ],
+        "status": "no-prior-context-in-exports",
+        "unique_session_ids": [
+          "480edee55921fb6a",
+          "5a6dbe225dee180d",
+          "0e2a287099ef30b8"
+        ]
+      },
+      "flag": "off",
+      "intra_prompt_duplicate_ref_symbol_pairs": 24,
+      "intra_prompt_duplicate_text_declarations": 0,
+      "prompt_repetitions": {
+        "a.py::alpha_value@cdc821e0980c9bc2": [
+          2,
+          5,
+          8
+        ],
+        "a.py::read_value@2454c0142c889597": [
+          2,
+          5,
+          8
+        ]
+      },
+      "provenance_errors": [],
+      "readmission_identities": [
+        "a.py::alpha_value@cdc821e0980c9bc2",
+        "a.py::read_value@2454c0142c889597"
+      ],
+      "readmission_identity_events": 2,
+      "reintroduced_text_identity_occurrences": 0,
+      "scenario": "new_comment",
+      "ticks": [
+        {
+          "active_duplicates": {
+            "exact_claim_and_proof_duplicates": [],
+            "exact_duplicate_groups": 0,
+            "shared_proof_identities_distinct_mechanisms_allowed": [],
+            "shared_proof_identity_groups": 0
+          },
+          "admission_reconciliation": {
+            "changed_stock_facts": 1,
+            "derived_candidates": 1,
+            "ledger_admitted": 1,
+            "unmatched_changed_facts": []
+          },
+          "admissions": [
+            {
+              "admitted_fact_sha256": "95eb082cd34336f9",
+              "call_index": 0,
+              "identities": [
+                "a.py::alpha_value@cdc821e0980c9bc2",
+                "a.py::read_value@2454c0142c889597"
+              ],
+              "new_identities": [
+                "a.py::alpha_value@cdc821e0980c9bc2",
+                "a.py::read_value@2454c0142c889597"
+              ],
+              "readmissions": []
+            }
+          ],
+          "after_snapshot": "direct",
+          "before_snapshot": "direct",
+          "call_error_count": 0,
+          "call_errors": [],
+          "calls": [
+            {
+              "assessment": "scored-shared-response",
+              "call_index": 0,
+              "cost_usd": 0.0,
+              "expected_prompt_sha256": "c0f8fd6ea3db26d2f8560ba46578ab809a2df5122b85b7c1260dc0b46306414f",
+              "expected_sent_prompt_sha256": "f79392df9b27a9637e34e5241b8a279ef1355793d8ada815efb12ad74c89e35b",
+              "filtered_invalid_fact_entries": 0,
+              "kind": "shared",
+              "prompt_measure": {
+                "cm_participation": true,
+                "intra_prompt_duplicate_ref_symbol_pairs": 2,
+                "intra_prompt_duplicate_text_declarations": 0,
+                "listing_identities": [
+                  "a.py::alpha_value@cdc821e0980c9bc2",
+                  "a.py::read_value@2454c0142c889597"
+                ],
+                "ref_symbol_pair_occurrences": 4,
+                "reintroduced_text_identities": [],
+                "text_declaration_occurrences": 2,
+                "text_identities": [
+                  "a.py::alpha_value@cdc821e0980c9bc2",
+                  "a.py::read_value@2454c0142c889597"
+                ],
+                "unique_listing_identities": 2,
+                "unresolved": []
+              },
+              "prompt_sha256": "c0f8fd6ea3db26d2f8560ba46578ab809a2df5122b85b7c1260dc0b46306414f",
+              "record_status": "answered",
+              "response_quality": {},
+              "response_status": "answered",
+              "sent_prompt_sha256": "f79392df9b27a9637e34e5241b8a279ef1355793d8ada815efb12ad74c89e35b",
+              "session_id_sha256": "0e2a287099ef30b8",
+              "usage": {
+                "cached_input_tokens": 2048,
+                "input_tokens": 10130,
+                "output_tokens": 402,
+                "total_tokens": 10532
+              }
+            }
+          ],
+          "flag": "off",
+          "fold": 2,
+          "fold_status": "completed",
+          "history_declarations": 0,
+          "provenance_errors": [],
+          "response_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "retry_events": [],
+          "retry_events_cumulative_count": 0,
+          "retry_pending_count": 0,
+          "scenario": "new_comment",
+          "sidecall_prefix": "vibe",
+          "stock_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "validation_mode": "product",
+          "worker_error_sha256": null,
+          "worker_instance_sha256": "58196dd0bda94931"
+        },
+        {
+          "active_duplicates": {
+            "exact_claim_and_proof_duplicates": [],
+            "exact_duplicate_groups": 0,
+            "shared_proof_identities_distinct_mechanisms_allowed": [],
+            "shared_proof_identity_groups": 0
+          },
+          "admission_reconciliation": {
+            "changed_stock_facts": 1,
+            "derived_candidates": 1,
+            "ledger_admitted": 1,
+            "unmatched_changed_facts": []
+          },
+          "admissions": [
+            {
+              "admitted_fact_sha256": "95eb082cd34336f9",
+              "call_index": 1,
+              "identities": [
+                "a.py::alpha_value@cdc821e0980c9bc2",
+                "a.py::read_value@2454c0142c889597"
+              ],
+              "new_identities": [],
+              "readmissions": [
+                "a.py::alpha_value@cdc821e0980c9bc2",
+                "a.py::read_value@2454c0142c889597"
+              ]
+            }
+          ],
+          "after_snapshot": "direct",
+          "before_snapshot": "direct",
+          "call_error_count": 0,
+          "call_errors": [],
+          "calls": [
+            {
+              "assessment": "scored-shared-response",
+              "call_index": 1,
+              "cost_usd": 0.0,
+              "expected_prompt_sha256": "eb017ba6cddb9fb7350302bfe0daf3d5167051fd25d7a912ca6dcda5c80d7603",
+              "expected_sent_prompt_sha256": "5d37fab927c74fd1322d425bfb10f865e37f3d4a29f550828fef9129e6bb8d1c",
+              "filtered_invalid_fact_entries": 0,
+              "kind": "shared",
+              "prompt_measure": {
+                "cm_participation": true,
+                "intra_prompt_duplicate_ref_symbol_pairs": 8,
+                "intra_prompt_duplicate_text_declarations": 0,
+                "listing_identities": [
+                  "a.py::alpha_value@cdc821e0980c9bc2",
+                  "a.py::read_value@2454c0142c889597"
+                ],
+                "ref_symbol_pair_occurrences": 10,
+                "reintroduced_text_identities": [],
+                "text_declaration_occurrences": 2,
+                "text_identities": [
+                  "a.py::alpha_value@cdc821e0980c9bc2",
+                  "a.py::read_value@2454c0142c889597"
+                ],
+                "unique_listing_identities": 2,
+                "unresolved": []
+              },
+              "prompt_sha256": "eb017ba6cddb9fb7350302bfe0daf3d5167051fd25d7a912ca6dcda5c80d7603",
+              "record_status": "answered",
+              "response_quality": {},
+              "response_status": "answered",
+              "sent_prompt_sha256": "5d37fab927c74fd1322d425bfb10f865e37f3d4a29f550828fef9129e6bb8d1c",
+              "session_id_sha256": "480edee55921fb6a",
+              "usage": {
+                "cached_input_tokens": 0,
+                "input_tokens": 10748,
+                "output_tokens": 611,
+                "total_tokens": 11359
+              }
+            }
+          ],
+          "flag": "off",
+          "fold": 5,
+          "fold_status": "completed",
+          "history_declarations": 0,
+          "provenance_errors": [],
+          "response_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": false,
+              "correct_answer": false,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "retry_events": [],
+          "retry_events_cumulative_count": 0,
+          "retry_pending_count": 0,
+          "scenario": "new_comment",
+          "sidecall_prefix": "vibe",
+          "stock_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": false,
+              "correct_answer": false,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "validation_mode": "product",
+          "worker_error_sha256": null,
+          "worker_instance_sha256": "34d0f3570e487fee"
+        },
+        {
+          "active_duplicates": {
+            "exact_claim_and_proof_duplicates": [],
+            "exact_duplicate_groups": 0,
+            "shared_proof_identities_distinct_mechanisms_allowed": [],
+            "shared_proof_identity_groups": 0
+          },
+          "admission_reconciliation": {
+            "changed_stock_facts": 0,
+            "derived_candidates": 0,
+            "ledger_admitted": 0,
+            "unmatched_changed_facts": []
+          },
+          "admissions": [],
+          "after_snapshot": "direct",
+          "before_snapshot": "direct",
+          "call_error_count": 0,
+          "call_errors": [],
+          "calls": [
+            {
+              "assessment": "scored-shared-response",
+              "call_index": 2,
+              "cost_usd": 0.0,
+              "expected_prompt_sha256": "19e61a988117f01dd55ef52b1c38a3dda24515e8d913a14c92ff9094b1eff532",
+              "expected_sent_prompt_sha256": "a65eba019d6cbc7d629a2fe34d182cf9e5dac7a252cbee517ef9da6752150d36",
+              "filtered_invalid_fact_entries": 0,
+              "kind": "shared",
+              "prompt_measure": {
+                "cm_participation": true,
+                "intra_prompt_duplicate_ref_symbol_pairs": 14,
+                "intra_prompt_duplicate_text_declarations": 0,
+                "listing_identities": [
+                  "a.py::alpha_value@cdc821e0980c9bc2",
+                  "a.py::read_value@2454c0142c889597"
+                ],
+                "ref_symbol_pair_occurrences": 16,
+                "reintroduced_text_identities": [],
+                "text_declaration_occurrences": 2,
+                "text_identities": [
+                  "a.py::alpha_value@cdc821e0980c9bc2",
+                  "a.py::read_value@2454c0142c889597"
+                ],
+                "unique_listing_identities": 2,
+                "unresolved": []
+              },
+              "prompt_sha256": "19e61a988117f01dd55ef52b1c38a3dda24515e8d913a14c92ff9094b1eff532",
+              "record_status": "answered",
+              "response_quality": {},
+              "response_status": "answered",
+              "sent_prompt_sha256": "a65eba019d6cbc7d629a2fe34d182cf9e5dac7a252cbee517ef9da6752150d36",
+              "session_id_sha256": "5a6dbe225dee180d",
+              "usage": {
+                "cached_input_tokens": 0,
+                "input_tokens": 11237,
+                "output_tokens": 875,
+                "total_tokens": 12112
+              }
+            }
+          ],
+          "flag": "off",
+          "fold": 8,
+          "fold_status": "completed",
+          "history_declarations": 0,
+          "provenance_errors": [],
+          "response_quality": {
+            "primary": {
+              "admission_complete": false,
+              "context_correct": false,
+              "correct_answer": false,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "retry_events": [],
+          "retry_events_cumulative_count": 0,
+          "retry_pending_count": 0,
+          "scenario": "new_comment",
+          "sidecall_prefix": "vibe",
+          "stock_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": false,
+              "correct_answer": false,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "validation_mode": "product",
+          "worker_error_sha256": null,
+          "worker_instance_sha256": "c20688b2d5eeedb1"
+        }
+      ],
+      "usage": {
+        "attempted_calls": 3,
+        "cached_input_tokens": 2048,
+        "call_status_counts": {
+          "answered": 3
+        },
+        "cost_usd": 0.0,
+        "input_tokens": 32115,
+        "missing_cached_input_tokens_calls": [],
+        "missing_cost_calls": [],
+        "missing_input_tokens_calls": [],
+        "missing_output_tokens_calls": [],
+        "missing_total_tokens_calls": [],
+        "missing_usage_calls": [],
+        "output_tokens": 1888,
+        "prompt_chars": 35963,
+        "total_tokens": 34003
+      },
+      "variability": {
+        "input_tokens": {
+          "attempted_calls": 3,
+          "known_calls": 3,
+          "max": 11237,
+          "mean": 10705.0,
+          "min": 10130,
+          "pstdev": 452.952536144793
+        },
+        "output_tokens": {
+          "attempted_calls": 3,
+          "known_calls": 3,
+          "max": 875,
+          "mean": 629.3333333333334,
+          "min": 402,
+          "pstdev": 193.5361005658175
+        },
+        "total_tokens": {
+          "attempted_calls": 3,
+          "known_calls": 3,
+          "max": 12112,
+          "mean": 11334.333333333334,
+          "min": 10532,
+          "pstdev": 645.2680752128443
+        }
+      }
+    },
+    "new_comment-on": {
+      "admission_events": 1,
+      "complete_real_calls": true,
+      "context": {
+        "conversation_context_tokens": 28738,
+        "independent_sessions": true,
+        "limit": "exported session metadata only; internal model memory is not observable",
+        "missing_context_calls": [],
+        "missing_conversation_context_calls": [],
+        "prior_context_calls": [],
+        "resume_calls": [],
+        "retention_audit_complete": true,
+        "session_ids": [
+          "809d71c5ce57e3b5",
+          "aa8e319e04925c47",
+          "ce6c3f2d21d87cad"
+        ],
+        "status": "no-prior-context-in-exports",
+        "unique_session_ids": [
+          "aa8e319e04925c47",
+          "809d71c5ce57e3b5",
+          "ce6c3f2d21d87cad"
+        ]
+      },
+      "flag": "on",
+      "intra_prompt_duplicate_ref_symbol_pairs": 2,
+      "intra_prompt_duplicate_text_declarations": 0,
+      "prompt_repetitions": {
+        "a.py::alpha_value@cdc821e0980c9bc2": [
+          2,
+          5
+        ],
+        "a.py::read_value@2454c0142c889597": [
+          2,
+          5
+        ]
+      },
+      "provenance_errors": [],
+      "readmission_identities": [],
+      "readmission_identity_events": 0,
+      "reintroduced_text_identity_occurrences": 0,
+      "scenario": "new_comment",
+      "ticks": [
+        {
+          "active_duplicates": {
+            "exact_claim_and_proof_duplicates": [],
+            "exact_duplicate_groups": 0,
+            "shared_proof_identities_distinct_mechanisms_allowed": [],
+            "shared_proof_identity_groups": 0
+          },
+          "admission_reconciliation": {
+            "changed_stock_facts": 1,
+            "derived_candidates": 1,
+            "ledger_admitted": 1,
+            "unmatched_changed_facts": []
+          },
+          "admissions": [
+            {
+              "admitted_fact_sha256": "3e791b049bba5e27",
+              "call_index": 0,
+              "identities": [
+                "a.py::alpha_value@cdc821e0980c9bc2",
+                "a.py::read_value@2454c0142c889597"
+              ],
+              "new_identities": [
+                "a.py::alpha_value@cdc821e0980c9bc2",
+                "a.py::read_value@2454c0142c889597"
+              ],
+              "readmissions": []
+            }
+          ],
+          "after_snapshot": "direct",
+          "before_snapshot": "direct",
+          "call_error_count": 0,
+          "call_errors": [],
+          "calls": [
+            {
+              "assessment": "scored-shared-response",
+              "call_index": 0,
+              "cost_usd": 0.0,
+              "expected_prompt_sha256": "c0f8fd6ea3db26d2f8560ba46578ab809a2df5122b85b7c1260dc0b46306414f",
+              "expected_sent_prompt_sha256": "f79392df9b27a9637e34e5241b8a279ef1355793d8ada815efb12ad74c89e35b",
+              "filtered_invalid_fact_entries": 0,
+              "kind": "shared",
+              "prompt_measure": {
+                "cm_participation": true,
+                "intra_prompt_duplicate_ref_symbol_pairs": 2,
+                "intra_prompt_duplicate_text_declarations": 0,
+                "listing_identities": [
+                  "a.py::alpha_value@cdc821e0980c9bc2",
+                  "a.py::read_value@2454c0142c889597"
+                ],
+                "ref_symbol_pair_occurrences": 4,
+                "reintroduced_text_identities": [],
+                "text_declaration_occurrences": 2,
+                "text_identities": [
+                  "a.py::alpha_value@cdc821e0980c9bc2",
+                  "a.py::read_value@2454c0142c889597"
+                ],
+                "unique_listing_identities": 2,
+                "unresolved": []
+              },
+              "prompt_sha256": "c0f8fd6ea3db26d2f8560ba46578ab809a2df5122b85b7c1260dc0b46306414f",
+              "record_status": "answered",
+              "response_quality": {},
+              "response_status": "answered",
+              "sent_prompt_sha256": "f79392df9b27a9637e34e5241b8a279ef1355793d8ada815efb12ad74c89e35b",
+              "session_id_sha256": "809d71c5ce57e3b5",
+              "usage": {
+                "cached_input_tokens": 2048,
+                "input_tokens": 10130,
+                "output_tokens": 395,
+                "total_tokens": 10525
+              }
+            }
+          ],
+          "flag": "on",
+          "fold": 2,
+          "fold_status": "completed",
+          "history_declarations": 2,
+          "provenance_errors": [],
+          "response_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "retry_events": [],
+          "retry_events_cumulative_count": 0,
+          "retry_pending_count": 0,
+          "scenario": "new_comment",
+          "sidecall_prefix": "vibe",
+          "stock_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "validation_mode": "product",
+          "worker_error_sha256": null,
+          "worker_instance_sha256": "0b78f4da1f3f94f0"
+        },
+        {
+          "active_duplicates": {
+            "exact_claim_and_proof_duplicates": [],
+            "exact_duplicate_groups": 0,
+            "shared_proof_identities_distinct_mechanisms_allowed": [],
+            "shared_proof_identity_groups": 0
+          },
+          "admission_reconciliation": {
+            "changed_stock_facts": 0,
+            "derived_candidates": 0,
+            "ledger_admitted": 0,
+            "unmatched_changed_facts": []
+          },
+          "admissions": [],
+          "after_snapshot": "direct",
+          "before_snapshot": "direct",
+          "call_error_count": 0,
+          "call_errors": [],
+          "calls": [
+            {
+              "assessment": "scored-shared-response",
+              "call_index": 1,
+              "cost_usd": 0.0,
+              "expected_prompt_sha256": "8e647407b8987e21343b0eb198365e215113f35c2ea2a4a75044341857aae95d",
+              "expected_sent_prompt_sha256": "36bf2767e73dde061e18dbff381e4749f37093e29d7620a50a013d09fdd22f49",
+              "filtered_invalid_fact_entries": 0,
+              "kind": "shared",
+              "prompt_measure": {
+                "cm_participation": true,
+                "intra_prompt_duplicate_ref_symbol_pairs": 0,
+                "intra_prompt_duplicate_text_declarations": 0,
+                "listing_identities": [
+                  "a.py::alpha_value@cdc821e0980c9bc2",
+                  "a.py::read_value@2454c0142c889597"
+                ],
+                "ref_symbol_pair_occurrences": 2,
+                "reintroduced_text_identities": [],
+                "text_declaration_occurrences": 2,
+                "text_identities": [
+                  "a.py::alpha_value@cdc821e0980c9bc2",
+                  "a.py::read_value@2454c0142c889597"
+                ],
+                "unique_listing_identities": 2,
+                "unresolved": []
+              },
+              "prompt_sha256": "8e647407b8987e21343b0eb198365e215113f35c2ea2a4a75044341857aae95d",
+              "record_status": "answered",
+              "response_quality": {},
+              "response_status": "answered",
+              "sent_prompt_sha256": "36bf2767e73dde061e18dbff381e4749f37093e29d7620a50a013d09fdd22f49",
+              "session_id_sha256": "aa8e319e04925c47",
+              "usage": {
+                "cached_input_tokens": 2048,
+                "input_tokens": 10652,
+                "output_tokens": 3291,
+                "total_tokens": 13943
+              }
+            }
+          ],
+          "flag": "on",
+          "fold": 5,
+          "fold_status": "completed",
+          "history_declarations": 2,
+          "provenance_errors": [],
+          "response_quality": {
+            "primary": {
+              "admission_complete": false,
+              "context_correct": false,
+              "correct_answer": false,
+              "correct_relation": false,
+              "exact_value": false,
+              "source_completeness": false
+            }
+          },
+          "retry_events": [],
+          "retry_events_cumulative_count": 0,
+          "retry_pending_count": 0,
+          "scenario": "new_comment",
+          "sidecall_prefix": "vibe",
+          "stock_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": false,
+              "correct_answer": false,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "validation_mode": "product",
+          "worker_error_sha256": null,
+          "worker_instance_sha256": "b2ea237e10fc6654"
+        },
+        {
+          "active_duplicates": {
+            "exact_claim_and_proof_duplicates": [],
+            "exact_duplicate_groups": 0,
+            "shared_proof_identities_distinct_mechanisms_allowed": [],
+            "shared_proof_identity_groups": 0
+          },
+          "admission_reconciliation": {
+            "changed_stock_facts": 0,
+            "derived_candidates": 0,
+            "ledger_admitted": null,
+            "unmatched_changed_facts": []
+          },
+          "admissions": [],
+          "after_snapshot": "direct",
+          "before_snapshot": "direct",
+          "call_error_count": 0,
+          "call_errors": [],
+          "calls": [
+            {
+              "assessment": "cm-not-asked-native-fallback",
+              "call_index": 2,
+              "cost_usd": 0.0,
+              "expected_prompt_sha256": "81ce879cef9bfd982b9a08b937da0325c256ad4f14508b4656c01d555879ae0e",
+              "expected_sent_prompt_sha256": "3acda6efd16919a96c8da706e8d32fde428419d5ad2f9dfef4175d4a5fe92a46",
+              "filtered_invalid_fact_entries": 0,
+              "kind": "native",
+              "prompt_measure": {
+                "cm_participation": false,
+                "intra_prompt_duplicate_ref_symbol_pairs": 0,
+                "intra_prompt_duplicate_text_declarations": 0,
+                "listing_identities": [],
+                "ref_symbol_pair_occurrences": 0,
+                "reintroduced_text_identities": [],
+                "text_declaration_occurrences": 0,
+                "text_identities": [],
+                "unique_listing_identities": 0,
+                "unresolved": []
+              },
+              "prompt_sha256": "81ce879cef9bfd982b9a08b937da0325c256ad4f14508b4656c01d555879ae0e",
+              "record_status": "answered",
+              "response_quality": {},
+              "response_status": "answered",
+              "sent_prompt_sha256": "3acda6efd16919a96c8da706e8d32fde428419d5ad2f9dfef4175d4a5fe92a46",
+              "session_id_sha256": "ce6c3f2d21d87cad",
+              "usage": {
+                "cached_input_tokens": 2048,
+                "input_tokens": 9520,
+                "output_tokens": 165,
+                "total_tokens": 9685
+              }
+            }
+          ],
+          "flag": "on",
+          "fold": 8,
+          "fold_status": "completed",
+          "history_declarations": 2,
+          "provenance_errors": [],
+          "response_quality": {
+            "primary": {
+              "admission_complete": null,
+              "context_correct": null,
+              "correct_answer": null,
+              "correct_relation": null,
+              "exact_value": null,
+              "source_completeness": null
+            }
+          },
+          "retry_events": [],
+          "retry_events_cumulative_count": 0,
+          "retry_pending_count": 0,
+          "scenario": "new_comment",
+          "sidecall_prefix": "vibe",
+          "stock_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": false,
+              "correct_answer": false,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "validation_mode": "product",
+          "worker_error_sha256": null,
+          "worker_instance_sha256": "a2fe8e9066edc4a3"
+        }
+      ],
+      "usage": {
+        "attempted_calls": 3,
+        "cached_input_tokens": 6144,
+        "call_status_counts": {
+          "answered": 3
+        },
+        "cost_usd": 0.0,
+        "input_tokens": 30302,
+        "missing_cached_input_tokens_calls": [],
+        "missing_cost_calls": [],
+        "missing_input_tokens_calls": [],
+        "missing_output_tokens_calls": [],
+        "missing_total_tokens_calls": [],
+        "missing_usage_calls": [],
+        "output_tokens": 3851,
+        "prompt_chars": 28602,
+        "total_tokens": 34153
+      },
+      "variability": {
+        "input_tokens": {
+          "attempted_calls": 3,
+          "known_calls": 3,
+          "max": 10652,
+          "mean": 10100.666666666666,
+          "min": 9520,
+          "pstdev": 462.60230099826447
+        },
+        "output_tokens": {
+          "attempted_calls": 3,
+          "known_calls": 3,
+          "max": 3291,
+          "mean": 1283.6666666666667,
+          "min": 165,
+          "pstdev": 1422.5013962109922
+        },
+        "total_tokens": {
+          "attempted_calls": 3,
+          "known_calls": 3,
+          "max": 13943,
+          "mean": 11384.333333333334,
+          "min": 9685,
+          "pstdev": 1841.4634276997074
+        }
+      }
+    },
+    "pure_reread-off": {
+      "admission_events": 1,
+      "complete_real_calls": true,
+      "context": {
+        "conversation_context_tokens": 35376,
+        "independent_sessions": true,
+        "limit": "exported session metadata only; internal model memory is not observable",
+        "missing_context_calls": [],
+        "missing_conversation_context_calls": [],
+        "prior_context_calls": [],
+        "resume_calls": [],
+        "retention_audit_complete": true,
+        "session_ids": [
+          "55c1fb0496e123a1",
+          "317d515e1fb0b2b2",
+          "28a6e9b8b0033c18"
+        ],
+        "status": "no-prior-context-in-exports",
+        "unique_session_ids": [
+          "28a6e9b8b0033c18",
+          "55c1fb0496e123a1",
+          "317d515e1fb0b2b2"
+        ]
+      },
+      "flag": "off",
+      "intra_prompt_duplicate_ref_symbol_pairs": 24,
+      "intra_prompt_duplicate_text_declarations": 0,
+      "prompt_repetitions": {
+        "a.py::alpha_value@cdc821e0980c9bc2": [
+          2,
+          5,
+          8
+        ],
+        "a.py::read_value@2454c0142c889597": [
+          2,
+          5,
+          8
+        ]
+      },
+      "provenance_errors": [],
+      "readmission_identities": [],
+      "readmission_identity_events": 0,
+      "reintroduced_text_identity_occurrences": 0,
+      "scenario": "pure_reread",
+      "ticks": [
+        {
+          "active_duplicates": {
+            "exact_claim_and_proof_duplicates": [],
+            "exact_duplicate_groups": 0,
+            "shared_proof_identities_distinct_mechanisms_allowed": [],
+            "shared_proof_identity_groups": 0
+          },
+          "admission_reconciliation": {
+            "changed_stock_facts": 1,
+            "derived_candidates": 1,
+            "ledger_admitted": 1,
+            "unmatched_changed_facts": []
+          },
+          "admissions": [
+            {
+              "admitted_fact_sha256": "9933460e058ce11b",
+              "call_index": 0,
+              "identities": [
+                "a.py::alpha_value@cdc821e0980c9bc2",
+                "a.py::read_value@2454c0142c889597"
+              ],
+              "new_identities": [
+                "a.py::alpha_value@cdc821e0980c9bc2",
+                "a.py::read_value@2454c0142c889597"
+              ],
+              "readmissions": []
+            }
+          ],
+          "after_snapshot": "direct",
+          "before_snapshot": "direct",
+          "call_error_count": 0,
+          "call_errors": [],
+          "calls": [
+            {
+              "assessment": "scored-shared-response",
+              "call_index": 0,
+              "cost_usd": 0.0,
+              "expected_prompt_sha256": "c0f8fd6ea3db26d2f8560ba46578ab809a2df5122b85b7c1260dc0b46306414f",
+              "expected_sent_prompt_sha256": "f79392df9b27a9637e34e5241b8a279ef1355793d8ada815efb12ad74c89e35b",
+              "filtered_invalid_fact_entries": 0,
+              "kind": "shared",
+              "prompt_measure": {
+                "cm_participation": true,
+                "intra_prompt_duplicate_ref_symbol_pairs": 2,
+                "intra_prompt_duplicate_text_declarations": 0,
+                "listing_identities": [
+                  "a.py::alpha_value@cdc821e0980c9bc2",
+                  "a.py::read_value@2454c0142c889597"
+                ],
+                "ref_symbol_pair_occurrences": 4,
+                "reintroduced_text_identities": [],
+                "text_declaration_occurrences": 2,
+                "text_identities": [
+                  "a.py::alpha_value@cdc821e0980c9bc2",
+                  "a.py::read_value@2454c0142c889597"
+                ],
+                "unique_listing_identities": 2,
+                "unresolved": []
+              },
+              "prompt_sha256": "c0f8fd6ea3db26d2f8560ba46578ab809a2df5122b85b7c1260dc0b46306414f",
+              "record_status": "answered",
+              "response_quality": {},
+              "response_status": "answered",
+              "sent_prompt_sha256": "f79392df9b27a9637e34e5241b8a279ef1355793d8ada815efb12ad74c89e35b",
+              "session_id_sha256": "55c1fb0496e123a1",
+              "usage": {
+                "cached_input_tokens": 0,
+                "input_tokens": 10136,
+                "output_tokens": 747,
+                "total_tokens": 10883
+              }
+            }
+          ],
+          "flag": "off",
+          "fold": 2,
+          "fold_status": "completed",
+          "history_declarations": 0,
+          "provenance_errors": [],
+          "response_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "retry_events": [],
+          "retry_events_cumulative_count": 0,
+          "retry_pending_count": 0,
+          "scenario": "pure_reread",
+          "sidecall_prefix": "vibe",
+          "stock_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "validation_mode": "product",
+          "worker_error_sha256": null,
+          "worker_instance_sha256": "6404a4ef5749f1b9"
+        },
+        {
+          "active_duplicates": {
+            "exact_claim_and_proof_duplicates": [],
+            "exact_duplicate_groups": 0,
+            "shared_proof_identities_distinct_mechanisms_allowed": [],
+            "shared_proof_identity_groups": 0
+          },
+          "admission_reconciliation": {
+            "changed_stock_facts": 0,
+            "derived_candidates": 0,
+            "ledger_admitted": 0,
+            "unmatched_changed_facts": []
+          },
+          "admissions": [],
+          "after_snapshot": "direct",
+          "before_snapshot": "direct",
+          "call_error_count": 0,
+          "call_errors": [],
+          "calls": [
+            {
+              "assessment": "scored-shared-response",
+              "call_index": 1,
+              "cost_usd": 0.0,
+              "expected_prompt_sha256": "2f96fadf6bcbb24b28e865ae941ac5154f267310707b865c4199df857d6377c5",
+              "expected_sent_prompt_sha256": "1e1f13996b69b5004a22d1809539afda50b492b396dfbc67535107b880fbba6e",
+              "filtered_invalid_fact_entries": 0,
+              "kind": "shared",
+              "prompt_measure": {
+                "cm_participation": true,
+                "intra_prompt_duplicate_ref_symbol_pairs": 8,
+                "intra_prompt_duplicate_text_declarations": 0,
+                "listing_identities": [
+                  "a.py::alpha_value@cdc821e0980c9bc2",
+                  "a.py::read_value@2454c0142c889597"
+                ],
+                "ref_symbol_pair_occurrences": 10,
+                "reintroduced_text_identities": [],
+                "text_declaration_occurrences": 2,
+                "text_identities": [
+                  "a.py::alpha_value@cdc821e0980c9bc2",
+                  "a.py::read_value@2454c0142c889597"
+                ],
+                "unique_listing_identities": 2,
+                "unresolved": []
+              },
+              "prompt_sha256": "2f96fadf6bcbb24b28e865ae941ac5154f267310707b865c4199df857d6377c5",
+              "record_status": "answered",
+              "response_quality": {},
+              "response_status": "answered",
+              "sent_prompt_sha256": "1e1f13996b69b5004a22d1809539afda50b492b396dfbc67535107b880fbba6e",
+              "session_id_sha256": "317d515e1fb0b2b2",
+              "usage": {
+                "cached_input_tokens": 0,
+                "input_tokens": 10678,
+                "output_tokens": 763,
+                "total_tokens": 11441
+              }
+            }
+          ],
+          "flag": "off",
+          "fold": 5,
+          "fold_status": "completed",
+          "history_declarations": 0,
+          "provenance_errors": [],
+          "response_quality": {
+            "primary": {
+              "admission_complete": false,
+              "context_correct": null,
+              "correct_answer": false,
+              "correct_relation": false,
+              "exact_value": false,
+              "source_completeness": false
+            }
+          },
+          "retry_events": [],
+          "retry_events_cumulative_count": 0,
+          "retry_pending_count": 0,
+          "scenario": "pure_reread",
+          "sidecall_prefix": "vibe",
+          "stock_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "validation_mode": "product",
+          "worker_error_sha256": null,
+          "worker_instance_sha256": "042d8f6bb5895a16"
+        },
+        {
+          "active_duplicates": {
+            "exact_claim_and_proof_duplicates": [],
+            "exact_duplicate_groups": 0,
+            "shared_proof_identities_distinct_mechanisms_allowed": [],
+            "shared_proof_identity_groups": 0
+          },
+          "admission_reconciliation": {
+            "changed_stock_facts": 0,
+            "derived_candidates": 0,
+            "ledger_admitted": 0,
+            "unmatched_changed_facts": []
+          },
+          "admissions": [],
+          "after_snapshot": "direct",
+          "before_snapshot": "direct",
+          "call_error_count": 0,
+          "call_errors": [],
+          "calls": [
+            {
+              "assessment": "scored-shared-response",
+              "call_index": 2,
+              "cost_usd": 0.0,
+              "expected_prompt_sha256": "6e09be4727f8784e5c18921da73b0fffa66a4b3002eff9013ead1025a6175b0f",
+              "expected_sent_prompt_sha256": "16c53699038c91bcb0f590fbc89d64cdabf43b1493c84c45c4eea40dc23b2b3b",
+              "filtered_invalid_fact_entries": 0,
+              "kind": "shared",
+              "prompt_measure": {
+                "cm_participation": true,
+                "intra_prompt_duplicate_ref_symbol_pairs": 14,
+                "intra_prompt_duplicate_text_declarations": 0,
+                "listing_identities": [
+                  "a.py::alpha_value@cdc821e0980c9bc2",
+                  "a.py::read_value@2454c0142c889597"
+                ],
+                "ref_symbol_pair_occurrences": 16,
+                "reintroduced_text_identities": [],
+                "text_declaration_occurrences": 2,
+                "text_identities": [
+                  "a.py::alpha_value@cdc821e0980c9bc2",
+                  "a.py::read_value@2454c0142c889597"
+                ],
+                "unique_listing_identities": 2,
+                "unresolved": []
+              },
+              "prompt_sha256": "6e09be4727f8784e5c18921da73b0fffa66a4b3002eff9013ead1025a6175b0f",
+              "record_status": "answered",
+              "response_quality": {},
+              "response_status": "answered",
+              "sent_prompt_sha256": "16c53699038c91bcb0f590fbc89d64cdabf43b1493c84c45c4eea40dc23b2b3b",
+              "session_id_sha256": "28a6e9b8b0033c18",
+              "usage": {
+                "cached_input_tokens": 2048,
+                "input_tokens": 11146,
+                "output_tokens": 382,
+                "total_tokens": 11528
+              }
+            }
+          ],
+          "flag": "off",
+          "fold": 8,
+          "fold_status": "completed",
+          "history_declarations": 0,
+          "provenance_errors": [],
+          "response_quality": {
+            "primary": {
+              "admission_complete": false,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "retry_events": [],
+          "retry_events_cumulative_count": 0,
+          "retry_pending_count": 0,
+          "scenario": "pure_reread",
+          "sidecall_prefix": "vibe",
+          "stock_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "validation_mode": "product",
+          "worker_error_sha256": null,
+          "worker_instance_sha256": "c346e838fd82aafb"
+        }
+      ],
+      "usage": {
+        "attempted_calls": 3,
+        "cached_input_tokens": 2048,
+        "call_status_counts": {
+          "answered": 3
+        },
+        "cost_usd": 0.0,
+        "input_tokens": 31960,
+        "missing_cached_input_tokens_calls": [],
+        "missing_cost_calls": [],
+        "missing_input_tokens_calls": [],
+        "missing_output_tokens_calls": [],
+        "missing_total_tokens_calls": [],
+        "missing_usage_calls": [],
+        "output_tokens": 1892,
+        "prompt_chars": 35241,
+        "total_tokens": 33852
+      },
+      "variability": {
+        "input_tokens": {
+          "attempted_calls": 3,
+          "known_calls": 3,
+          "max": 11146,
+          "mean": 10653.333333333334,
+          "min": 10136,
+          "pstdev": 412.6995140400445
+        },
+        "output_tokens": {
+          "attempted_calls": 3,
+          "known_calls": 3,
+          "max": 763,
+          "mean": 630.6666666666666,
+          "min": 382,
+          "pstdev": 175.95517105848927
+        },
+        "total_tokens": {
+          "attempted_calls": 3,
+          "known_calls": 3,
+          "max": 11528,
+          "mean": 11284.0,
+          "min": 10883,
+          "pstdev": 285.7656382422491
+        }
+      }
+    },
+    "pure_reread-on": {
+      "admission_events": 1,
+      "complete_real_calls": true,
+      "context": {
+        "conversation_context_tokens": 22380,
+        "independent_sessions": true,
+        "limit": "exported session metadata only; internal model memory is not observable",
+        "missing_context_calls": [],
+        "missing_conversation_context_calls": [],
+        "prior_context_calls": [],
+        "resume_calls": [],
+        "retention_audit_complete": true,
+        "session_ids": [
+          "7515a7c33a7b17b3",
+          "f905af91a34cf518",
+          "35afb229f70bfb46"
+        ],
+        "status": "no-prior-context-in-exports",
+        "unique_session_ids": [
+          "35afb229f70bfb46",
+          "7515a7c33a7b17b3",
+          "f905af91a34cf518"
+        ]
+      },
+      "flag": "on",
+      "intra_prompt_duplicate_ref_symbol_pairs": 2,
+      "intra_prompt_duplicate_text_declarations": 0,
+      "prompt_repetitions": {},
+      "provenance_errors": [],
+      "readmission_identities": [],
+      "readmission_identity_events": 0,
+      "reintroduced_text_identity_occurrences": 0,
+      "scenario": "pure_reread",
+      "ticks": [
+        {
+          "active_duplicates": {
+            "exact_claim_and_proof_duplicates": [],
+            "exact_duplicate_groups": 0,
+            "shared_proof_identities_distinct_mechanisms_allowed": [],
+            "shared_proof_identity_groups": 0
+          },
+          "admission_reconciliation": {
+            "changed_stock_facts": 1,
+            "derived_candidates": 1,
+            "ledger_admitted": 1,
+            "unmatched_changed_facts": []
+          },
+          "admissions": [
+            {
+              "admitted_fact_sha256": "d78bae0d8b795953",
+              "call_index": 0,
+              "identities": [
+                "a.py::alpha_value@cdc821e0980c9bc2",
+                "a.py::read_value@2454c0142c889597"
+              ],
+              "new_identities": [
+                "a.py::alpha_value@cdc821e0980c9bc2",
+                "a.py::read_value@2454c0142c889597"
+              ],
+              "readmissions": []
+            }
+          ],
+          "after_snapshot": "direct",
+          "before_snapshot": "direct",
+          "call_error_count": 0,
+          "call_errors": [],
+          "calls": [
+            {
+              "assessment": "scored-shared-response",
+              "call_index": 0,
+              "cost_usd": 0.0,
+              "expected_prompt_sha256": "c0f8fd6ea3db26d2f8560ba46578ab809a2df5122b85b7c1260dc0b46306414f",
+              "expected_sent_prompt_sha256": "f79392df9b27a9637e34e5241b8a279ef1355793d8ada815efb12ad74c89e35b",
+              "filtered_invalid_fact_entries": 0,
+              "kind": "shared",
+              "prompt_measure": {
+                "cm_participation": true,
+                "intra_prompt_duplicate_ref_symbol_pairs": 2,
+                "intra_prompt_duplicate_text_declarations": 0,
+                "listing_identities": [
+                  "a.py::alpha_value@cdc821e0980c9bc2",
+                  "a.py::read_value@2454c0142c889597"
+                ],
+                "ref_symbol_pair_occurrences": 4,
+                "reintroduced_text_identities": [],
+                "text_declaration_occurrences": 2,
+                "text_identities": [
+                  "a.py::alpha_value@cdc821e0980c9bc2",
+                  "a.py::read_value@2454c0142c889597"
+                ],
+                "unique_listing_identities": 2,
+                "unresolved": []
+              },
+              "prompt_sha256": "c0f8fd6ea3db26d2f8560ba46578ab809a2df5122b85b7c1260dc0b46306414f",
+              "record_status": "answered",
+              "response_quality": {},
+              "response_status": "answered",
+              "sent_prompt_sha256": "f79392df9b27a9637e34e5241b8a279ef1355793d8ada815efb12ad74c89e35b",
+              "session_id_sha256": "7515a7c33a7b17b3",
+              "usage": {
+                "cached_input_tokens": 0,
+                "input_tokens": 10136,
+                "output_tokens": 396,
+                "total_tokens": 10532
+              }
+            }
+          ],
+          "flag": "on",
+          "fold": 2,
+          "fold_status": "completed",
+          "history_declarations": 2,
+          "provenance_errors": [],
+          "response_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "retry_events": [],
+          "retry_events_cumulative_count": 0,
+          "retry_pending_count": 0,
+          "scenario": "pure_reread",
+          "sidecall_prefix": "vibe",
+          "stock_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "validation_mode": "product",
+          "worker_error_sha256": null,
+          "worker_instance_sha256": "55d664a25e292214"
+        },
+        {
+          "active_duplicates": {
+            "exact_claim_and_proof_duplicates": [],
+            "exact_duplicate_groups": 0,
+            "shared_proof_identities_distinct_mechanisms_allowed": [],
+            "shared_proof_identity_groups": 0
+          },
+          "admission_reconciliation": {
+            "changed_stock_facts": 0,
+            "derived_candidates": 0,
+            "ledger_admitted": null,
+            "unmatched_changed_facts": []
+          },
+          "admissions": [],
+          "after_snapshot": "direct",
+          "before_snapshot": "direct",
+          "call_error_count": 0,
+          "call_errors": [],
+          "calls": [
+            {
+              "assessment": "cm-not-asked-native-fallback",
+              "call_index": 1,
+              "cost_usd": 0.0,
+              "expected_prompt_sha256": "a3be4ccd8545ac7161cd0c57b96635f630c29e0e8f643b55da17d19b20d541c0",
+              "expected_sent_prompt_sha256": "6d163dd2f32a5cf7693e7a3bee7bd26180b467eba2a7c5b6457d82b7292d5ba2",
+              "filtered_invalid_fact_entries": 0,
+              "kind": "native",
+              "prompt_measure": {
+                "cm_participation": false,
+                "intra_prompt_duplicate_ref_symbol_pairs": 0,
+                "intra_prompt_duplicate_text_declarations": 0,
+                "listing_identities": [],
+                "ref_symbol_pair_occurrences": 0,
+                "reintroduced_text_identities": [],
+                "text_declaration_occurrences": 0,
+                "text_identities": [],
+                "unique_listing_identities": 0,
+                "unresolved": []
+              },
+              "prompt_sha256": "a3be4ccd8545ac7161cd0c57b96635f630c29e0e8f643b55da17d19b20d541c0",
+              "record_status": "answered",
+              "response_quality": {},
+              "response_status": "answered",
+              "sent_prompt_sha256": "6d163dd2f32a5cf7693e7a3bee7bd26180b467eba2a7c5b6457d82b7292d5ba2",
+              "session_id_sha256": "f905af91a34cf518",
+              "usage": {
+                "cached_input_tokens": 0,
+                "input_tokens": 9249,
+                "output_tokens": 220,
+                "total_tokens": 9469
+              }
+            }
+          ],
+          "flag": "on",
+          "fold": 5,
+          "fold_status": "completed",
+          "history_declarations": 2,
+          "provenance_errors": [],
+          "response_quality": {
+            "primary": {
+              "admission_complete": null,
+              "context_correct": null,
+              "correct_answer": null,
+              "correct_relation": null,
+              "exact_value": null,
+              "source_completeness": null
+            }
+          },
+          "retry_events": [],
+          "retry_events_cumulative_count": 0,
+          "retry_pending_count": 0,
+          "scenario": "pure_reread",
+          "sidecall_prefix": "vibe",
+          "stock_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "validation_mode": "product",
+          "worker_error_sha256": null,
+          "worker_instance_sha256": "a116d2f5ee3c8ea1"
+        },
+        {
+          "active_duplicates": {
+            "exact_claim_and_proof_duplicates": [],
+            "exact_duplicate_groups": 0,
+            "shared_proof_identities_distinct_mechanisms_allowed": [],
+            "shared_proof_identity_groups": 0
+          },
+          "admission_reconciliation": {
+            "changed_stock_facts": 0,
+            "derived_candidates": 0,
+            "ledger_admitted": null,
+            "unmatched_changed_facts": []
+          },
+          "admissions": [],
+          "after_snapshot": "direct",
+          "before_snapshot": "direct",
+          "call_error_count": 0,
+          "call_errors": [],
+          "calls": [
+            {
+              "assessment": "cm-not-asked-native-fallback",
+              "call_index": 2,
+              "cost_usd": 0.0,
+              "expected_prompt_sha256": "2dd7daf88e10ffdd281bcdc7f0e41c14828f9d4290891ceb7d270bddece5a68e",
+              "expected_sent_prompt_sha256": "f9525599843761d8e5aecf84ecb62e0961dfef12af8a747d04c39c13ccbbaaee",
+              "filtered_invalid_fact_entries": 0,
+              "kind": "native",
+              "prompt_measure": {
+                "cm_participation": false,
+                "intra_prompt_duplicate_ref_symbol_pairs": 0,
+                "intra_prompt_duplicate_text_declarations": 0,
+                "listing_identities": [],
+                "ref_symbol_pair_occurrences": 0,
+                "reintroduced_text_identities": [],
+                "text_declaration_occurrences": 0,
+                "text_identities": [],
+                "unique_listing_identities": 0,
+                "unresolved": []
+              },
+              "prompt_sha256": "2dd7daf88e10ffdd281bcdc7f0e41c14828f9d4290891ceb7d270bddece5a68e",
+              "record_status": "answered",
+              "response_quality": {},
+              "response_status": "answered",
+              "sent_prompt_sha256": "f9525599843761d8e5aecf84ecb62e0961dfef12af8a747d04c39c13ccbbaaee",
+              "session_id_sha256": "35afb229f70bfb46",
+              "usage": {
+                "cached_input_tokens": 2048,
+                "input_tokens": 9525,
+                "output_tokens": 134,
+                "total_tokens": 9659
+              }
+            }
+          ],
+          "flag": "on",
+          "fold": 8,
+          "fold_status": "completed",
+          "history_declarations": 2,
+          "provenance_errors": [],
+          "response_quality": {
+            "primary": {
+              "admission_complete": null,
+              "context_correct": null,
+              "correct_answer": null,
+              "correct_relation": null,
+              "exact_value": null,
+              "source_completeness": null
+            }
+          },
+          "retry_events": [],
+          "retry_events_cumulative_count": 0,
+          "retry_pending_count": 0,
+          "scenario": "pure_reread",
+          "sidecall_prefix": "vibe",
+          "stock_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "validation_mode": "product",
+          "worker_error_sha256": null,
+          "worker_instance_sha256": "8006712d0fbfec26"
+        }
+      ],
+      "usage": {
+        "attempted_calls": 3,
+        "cached_input_tokens": 2048,
+        "call_status_counts": {
+          "answered": 3
+        },
+        "cost_usd": 0.0,
+        "input_tokens": 28910,
+        "missing_cached_input_tokens_calls": [],
+        "missing_cost_calls": [],
+        "missing_input_tokens_calls": [],
+        "missing_output_tokens_calls": [],
+        "missing_total_tokens_calls": [],
+        "missing_usage_calls": [],
+        "output_tokens": 750,
+        "prompt_chars": 22243,
+        "total_tokens": 29660
+      },
+      "variability": {
+        "input_tokens": {
+          "attempted_calls": 3,
+          "known_calls": 3,
+          "max": 10136,
+          "mean": 9636.666666666666,
+          "min": 9249,
+          "pstdev": 370.6249976578602
+        },
+        "output_tokens": {
+          "attempted_calls": 3,
+          "known_calls": 3,
+          "max": 396,
+          "mean": 250.0,
+          "min": 134,
+          "pstdev": 109.0443334917806
+        },
+        "total_tokens": {
+          "attempted_calls": 3,
+          "known_calls": 3,
+          "max": 10532,
+          "mean": 9886.666666666666,
+          "min": 9469,
+          "pstdev": 462.865231165857
+        }
+      }
+    },
+    "qualified_collision-off": {
+      "admission_events": 2,
+      "complete_real_calls": true,
+      "context": {
+        "conversation_context_tokens": 36328,
+        "independent_sessions": true,
+        "limit": "exported session metadata only; internal model memory is not observable",
+        "missing_context_calls": [],
+        "missing_conversation_context_calls": [],
+        "prior_context_calls": [],
+        "resume_calls": [],
+        "retention_audit_complete": true,
+        "session_ids": [
+          "d902fa259417e781",
+          "d1e8c59cc766d6af",
+          "87db8cea24dbfb83"
+        ],
+        "status": "no-prior-context-in-exports",
+        "unique_session_ids": [
+          "d902fa259417e781",
+          "87db8cea24dbfb83",
+          "d1e8c59cc766d6af"
+        ]
+      },
+      "flag": "off",
+      "intra_prompt_duplicate_ref_symbol_pairs": 29,
+      "intra_prompt_duplicate_text_declarations": 1,
+      "prompt_repetitions": {
+        "a.py::read@c1d3284a07616af7": [
+          2,
+          5,
+          8
+        ],
+        "a.py::source_value@5eca233c662e1c80": [
+          2,
+          5,
+          8
+        ],
+        "b.py::read@c1d3284a07616af7": [
+          5,
+          8
+        ],
+        "b.py::source_value@fe53a8c4a8ec9968": [
+          5,
+          8
+        ]
+      },
+      "provenance_errors": [],
+      "readmission_identities": [],
+      "readmission_identity_events": 0,
+      "reintroduced_text_identity_occurrences": 0,
+      "scenario": "qualified_collision",
+      "ticks": [
+        {
+          "active_duplicates": {
+            "exact_claim_and_proof_duplicates": [],
+            "exact_duplicate_groups": 0,
+            "shared_proof_identities_distinct_mechanisms_allowed": [],
+            "shared_proof_identity_groups": 0
+          },
+          "admission_reconciliation": {
+            "changed_stock_facts": 1,
+            "derived_candidates": 1,
+            "ledger_admitted": 1,
+            "unmatched_changed_facts": []
+          },
+          "admissions": [
+            {
+              "admitted_fact_sha256": "8ff9e85d97d6a2eb",
+              "call_index": 0,
+              "identities": [
+                "a.py::read@c1d3284a07616af7",
+                "a.py::source_value@5eca233c662e1c80"
+              ],
+              "new_identities": [
+                "a.py::read@c1d3284a07616af7",
+                "a.py::source_value@5eca233c662e1c80"
+              ],
+              "readmissions": []
+            }
+          ],
+          "after_snapshot": "direct",
+          "before_snapshot": "direct",
+          "call_error_count": 0,
+          "call_errors": [],
+          "calls": [
+            {
+              "assessment": "scored-shared-response",
+              "call_index": 0,
+              "cost_usd": 0.0,
+              "expected_prompt_sha256": "0ffd8114f140864f4d1fc593c4388220aad3ec3dbaade2616a93e3f4d05867a8",
+              "expected_sent_prompt_sha256": "90115c40c4a8fed77f3455f4bb63c42322e0f23039050ca6db60b8f5b5dab19a",
+              "filtered_invalid_fact_entries": 0,
+              "kind": "shared",
+              "prompt_measure": {
+                "cm_participation": true,
+                "intra_prompt_duplicate_ref_symbol_pairs": 2,
+                "intra_prompt_duplicate_text_declarations": 0,
+                "listing_identities": [
+                  "a.py::read@c1d3284a07616af7",
+                  "a.py::source_value@5eca233c662e1c80"
+                ],
+                "ref_symbol_pair_occurrences": 4,
+                "reintroduced_text_identities": [],
+                "text_declaration_occurrences": 2,
+                "text_identities": [
+                  "a.py::read@c1d3284a07616af7",
+                  "a.py::source_value@5eca233c662e1c80"
+                ],
+                "unique_listing_identities": 2,
+                "unresolved": []
+              },
+              "prompt_sha256": "0ffd8114f140864f4d1fc593c4388220aad3ec3dbaade2616a93e3f4d05867a8",
+              "record_status": "answered",
+              "response_quality": {},
+              "response_status": "answered",
+              "sent_prompt_sha256": "90115c40c4a8fed77f3455f4bb63c42322e0f23039050ca6db60b8f5b5dab19a",
+              "session_id_sha256": "d902fa259417e781",
+              "usage": {
+                "cached_input_tokens": 2048,
+                "input_tokens": 10141,
+                "output_tokens": 462,
+                "total_tokens": 10603
+              }
+            }
+          ],
+          "flag": "off",
+          "fold": 2,
+          "fold_status": "completed",
+          "history_declarations": 0,
+          "provenance_errors": [],
+          "response_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "retry_events": [],
+          "retry_events_cumulative_count": 0,
+          "retry_pending_count": 0,
+          "scenario": "qualified_collision",
+          "sidecall_prefix": "vibe",
+          "stock_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "validation_mode": "product",
+          "worker_error_sha256": null,
+          "worker_instance_sha256": "d2e8f411aef94341"
+        },
+        {
+          "active_duplicates": {
+            "exact_claim_and_proof_duplicates": [],
+            "exact_duplicate_groups": 0,
+            "shared_proof_identities_distinct_mechanisms_allowed": [],
+            "shared_proof_identity_groups": 0
+          },
+          "admission_reconciliation": {
+            "changed_stock_facts": 1,
+            "derived_candidates": 1,
+            "ledger_admitted": 1,
+            "unmatched_changed_facts": []
+          },
+          "admissions": [
+            {
+              "admitted_fact_sha256": "fe21ffa52aacfbff",
+              "call_index": 1,
+              "identities": [
+                "b.py::read@c1d3284a07616af7",
+                "b.py::source_value@fe53a8c4a8ec9968"
+              ],
+              "new_identities": [
+                "b.py::read@c1d3284a07616af7",
+                "b.py::source_value@fe53a8c4a8ec9968"
+              ],
+              "readmissions": []
+            }
+          ],
+          "after_snapshot": "direct",
+          "before_snapshot": "direct",
+          "call_error_count": 0,
+          "call_errors": [],
+          "calls": [
+            {
+              "assessment": "scored-shared-response",
+              "call_index": 1,
+              "cost_usd": 0.0,
+              "expected_prompt_sha256": "4017435a564a1f5ce41fde81ec4ca2cbf09876a80db4064d9997edc551923389",
+              "expected_sent_prompt_sha256": "9d69ed3227cf93d63bf1e7a8c522485f9c327b8605086a326c189ef0161c1e69",
+              "filtered_invalid_fact_entries": 0,
+              "kind": "shared",
+              "prompt_measure": {
+                "cm_participation": true,
+                "intra_prompt_duplicate_ref_symbol_pairs": 8,
+                "intra_prompt_duplicate_text_declarations": 0,
+                "listing_identities": [
+                  "a.py::read@c1d3284a07616af7",
+                  "a.py::source_value@5eca233c662e1c80",
+                  "b.py::read@c1d3284a07616af7",
+                  "b.py::source_value@fe53a8c4a8ec9968"
+                ],
+                "ref_symbol_pair_occurrences": 12,
+                "reintroduced_text_identities": [],
+                "text_declaration_occurrences": 4,
+                "text_identities": [
+                  "a.py::read@c1d3284a07616af7",
+                  "a.py::source_value@5eca233c662e1c80",
+                  "b.py::read@c1d3284a07616af7",
+                  "b.py::source_value@fe53a8c4a8ec9968"
+                ],
+                "unique_listing_identities": 4,
+                "unresolved": []
+              },
+              "prompt_sha256": "4017435a564a1f5ce41fde81ec4ca2cbf09876a80db4064d9997edc551923389",
+              "record_status": "answered",
+              "response_quality": {},
+              "response_status": "answered",
+              "sent_prompt_sha256": "9d69ed3227cf93d63bf1e7a8c522485f9c327b8605086a326c189ef0161c1e69",
+              "session_id_sha256": "d1e8c59cc766d6af",
+              "usage": {
+                "cached_input_tokens": 2048,
+                "input_tokens": 10794,
+                "output_tokens": 4678,
+                "total_tokens": 15472
+              }
+            }
+          ],
+          "flag": "off",
+          "fold": 5,
+          "fold_status": "completed",
+          "history_declarations": 0,
+          "provenance_errors": [],
+          "response_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "retry_events": [],
+          "retry_events_cumulative_count": 0,
+          "retry_pending_count": 0,
+          "scenario": "qualified_collision",
+          "sidecall_prefix": "vibe",
+          "stock_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "validation_mode": "product",
+          "worker_error_sha256": null,
+          "worker_instance_sha256": "bf9d54b05711441a"
+        },
+        {
+          "active_duplicates": {
+            "exact_claim_and_proof_duplicates": [],
+            "exact_duplicate_groups": 0,
+            "shared_proof_identities_distinct_mechanisms_allowed": [],
+            "shared_proof_identity_groups": 0
+          },
+          "admission_reconciliation": {
+            "changed_stock_facts": 0,
+            "derived_candidates": 0,
+            "ledger_admitted": 0,
+            "unmatched_changed_facts": []
+          },
+          "admissions": [],
+          "after_snapshot": "direct",
+          "before_snapshot": "direct",
+          "call_error_count": 0,
+          "call_errors": [],
+          "calls": [
+            {
+              "assessment": "scored-shared-response",
+              "call_index": 2,
+              "cost_usd": 0.0,
+              "expected_prompt_sha256": "24428f31999678523944c20f34288be204ac9738158300ae105aaabb5d977940",
+              "expected_sent_prompt_sha256": "0de3ace5ecb10951132338f78e47bfab407fa2d85e51308f7436494e5c2cbf03",
+              "filtered_invalid_fact_entries": 0,
+              "kind": "shared",
+              "prompt_measure": {
+                "cm_participation": true,
+                "intra_prompt_duplicate_ref_symbol_pairs": 19,
+                "intra_prompt_duplicate_text_declarations": 1,
+                "listing_identities": [
+                  "a.py::read@c1d3284a07616af7",
+                  "a.py::source_value@5eca233c662e1c80",
+                  "a.py::source_value@f31e42dd880a7ff9",
+                  "b.py::read@c1d3284a07616af7",
+                  "b.py::source_value@fe53a8c4a8ec9968"
+                ],
+                "ref_symbol_pair_occurrences": 24,
+                "reintroduced_text_identities": [],
+                "text_declaration_occurrences": 6,
+                "text_identities": [
+                  "a.py::read@c1d3284a07616af7",
+                  "a.py::source_value@5eca233c662e1c80",
+                  "a.py::source_value@f31e42dd880a7ff9",
+                  "b.py::read@c1d3284a07616af7",
+                  "b.py::source_value@fe53a8c4a8ec9968"
+                ],
+                "unique_listing_identities": 5,
+                "unresolved": []
+              },
+              "prompt_sha256": "24428f31999678523944c20f34288be204ac9738158300ae105aaabb5d977940",
+              "record_status": "answered",
+              "response_quality": {},
+              "response_status": "answered",
+              "sent_prompt_sha256": "0de3ace5ecb10951132338f78e47bfab407fa2d85e51308f7436494e5c2cbf03",
+              "session_id_sha256": "87db8cea24dbfb83",
+              "usage": {
+                "cached_input_tokens": 0,
+                "input_tokens": 11402,
+                "output_tokens": 1379,
+                "total_tokens": 12781
+              }
+            }
+          ],
+          "flag": "off",
+          "fold": 8,
+          "fold_status": "completed",
+          "history_declarations": 0,
+          "provenance_errors": [],
+          "response_quality": {
+            "primary": {
+              "admission_complete": false,
+              "context_correct": null,
+              "correct_answer": false,
+              "correct_relation": true,
+              "exact_value": false,
+              "source_completeness": false
+            },
+            "secondary": {
+              "admission_complete": false,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "retry_events": [],
+          "retry_events_cumulative_count": 0,
+          "retry_pending_count": 0,
+          "scenario": "qualified_collision",
+          "sidecall_prefix": "vibe",
+          "stock_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            },
+            "secondary": {
+              "admission_complete": false,
+              "context_correct": null,
+              "correct_answer": false,
+              "correct_relation": true,
+              "exact_value": false,
+              "source_completeness": false
+            }
+          },
+          "validation_mode": "product",
+          "worker_error_sha256": null,
+          "worker_instance_sha256": "c9cd4eeb8b6ac68b"
+        }
+      ],
+      "usage": {
+        "attempted_calls": 3,
+        "cached_input_tokens": 4096,
+        "call_status_counts": {
+          "answered": 3
+        },
+        "cost_usd": 0.0,
+        "input_tokens": 32337,
+        "missing_cached_input_tokens_calls": [],
+        "missing_cost_calls": [],
+        "missing_input_tokens_calls": [],
+        "missing_output_tokens_calls": [],
+        "missing_total_tokens_calls": [],
+        "missing_usage_calls": [],
+        "output_tokens": 6519,
+        "prompt_chars": 36193,
+        "total_tokens": 38856
+      },
+      "variability": {
+        "input_tokens": {
+          "attempted_calls": 3,
+          "known_calls": 3,
+          "max": 11402,
+          "mean": 10779.0,
+          "min": 10141,
+          "pstdev": 514.9103481837072
+        },
+        "output_tokens": {
+          "attempted_calls": 3,
+          "known_calls": 3,
+          "max": 4678,
+          "mean": 2173.0,
+          "min": 462,
+          "pstdev": 1810.431072056229
+        },
+        "total_tokens": {
+          "attempted_calls": 3,
+          "known_calls": 3,
+          "max": 15472,
+          "mean": 12952.0,
+          "min": 10603,
+          "pstdev": 1991.4351608827237
+        }
+      }
+    },
+    "qualified_collision-on": {
+      "admission_events": 3,
+      "complete_real_calls": true,
+      "context": {
+        "conversation_context_tokens": 36021,
+        "independent_sessions": true,
+        "limit": "exported session metadata only; internal model memory is not observable",
+        "missing_context_calls": [],
+        "missing_conversation_context_calls": [],
+        "prior_context_calls": [],
+        "resume_calls": [],
+        "retention_audit_complete": true,
+        "session_ids": [
+          "972c9c88d7b00d68",
+          "4e648bd1cc17145a",
+          "71c8525947d01bc0"
+        ],
+        "status": "no-prior-context-in-exports",
+        "unique_session_ids": [
+          "4e648bd1cc17145a",
+          "71c8525947d01bc0",
+          "972c9c88d7b00d68"
+        ]
+      },
+      "flag": "on",
+      "intra_prompt_duplicate_ref_symbol_pairs": 8,
+      "intra_prompt_duplicate_text_declarations": 0,
+      "prompt_repetitions": {
+        "a.py::read@c1d3284a07616af7": [
+          2,
+          5,
+          8
+        ],
+        "a.py::source_value@5eca233c662e1c80": [
+          2,
+          5,
+          8
+        ],
+        "b.py::read@c1d3284a07616af7": [
+          5,
+          8
+        ],
+        "b.py::source_value@fe53a8c4a8ec9968": [
+          5,
+          8
+        ]
+      },
+      "provenance_errors": [],
+      "readmission_identities": [
+        "a.py::read@c1d3284a07616af7"
+      ],
+      "readmission_identity_events": 1,
+      "reintroduced_text_identity_occurrences": 0,
+      "scenario": "qualified_collision",
+      "ticks": [
+        {
+          "active_duplicates": {
+            "exact_claim_and_proof_duplicates": [],
+            "exact_duplicate_groups": 0,
+            "shared_proof_identities_distinct_mechanisms_allowed": [],
+            "shared_proof_identity_groups": 0
+          },
+          "admission_reconciliation": {
+            "changed_stock_facts": 1,
+            "derived_candidates": 1,
+            "ledger_admitted": 1,
+            "unmatched_changed_facts": []
+          },
+          "admissions": [
+            {
+              "admitted_fact_sha256": "772e55924bd9144e",
+              "call_index": 0,
+              "identities": [
+                "a.py::read@c1d3284a07616af7",
+                "a.py::source_value@5eca233c662e1c80"
+              ],
+              "new_identities": [
+                "a.py::read@c1d3284a07616af7",
+                "a.py::source_value@5eca233c662e1c80"
+              ],
+              "readmissions": []
+            }
+          ],
+          "after_snapshot": "direct",
+          "before_snapshot": "direct",
+          "call_error_count": 0,
+          "call_errors": [],
+          "calls": [
+            {
+              "assessment": "scored-shared-response",
+              "call_index": 0,
+              "cost_usd": 0.0,
+              "expected_prompt_sha256": "0ffd8114f140864f4d1fc593c4388220aad3ec3dbaade2616a93e3f4d05867a8",
+              "expected_sent_prompt_sha256": "90115c40c4a8fed77f3455f4bb63c42322e0f23039050ca6db60b8f5b5dab19a",
+              "filtered_invalid_fact_entries": 0,
+              "kind": "shared",
+              "prompt_measure": {
+                "cm_participation": true,
+                "intra_prompt_duplicate_ref_symbol_pairs": 2,
+                "intra_prompt_duplicate_text_declarations": 0,
+                "listing_identities": [
+                  "a.py::read@c1d3284a07616af7",
+                  "a.py::source_value@5eca233c662e1c80"
+                ],
+                "ref_symbol_pair_occurrences": 4,
+                "reintroduced_text_identities": [],
+                "text_declaration_occurrences": 2,
+                "text_identities": [
+                  "a.py::read@c1d3284a07616af7",
+                  "a.py::source_value@5eca233c662e1c80"
+                ],
+                "unique_listing_identities": 2,
+                "unresolved": []
+              },
+              "prompt_sha256": "0ffd8114f140864f4d1fc593c4388220aad3ec3dbaade2616a93e3f4d05867a8",
+              "record_status": "answered",
+              "response_quality": {},
+              "response_status": "answered",
+              "sent_prompt_sha256": "90115c40c4a8fed77f3455f4bb63c42322e0f23039050ca6db60b8f5b5dab19a",
+              "session_id_sha256": "972c9c88d7b00d68",
+              "usage": {
+                "cached_input_tokens": 0,
+                "input_tokens": 10141,
+                "output_tokens": 515,
+                "total_tokens": 10656
+              }
+            }
+          ],
+          "flag": "on",
+          "fold": 2,
+          "fold_status": "completed",
+          "history_declarations": 2,
+          "provenance_errors": [],
+          "response_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "retry_events": [],
+          "retry_events_cumulative_count": 0,
+          "retry_pending_count": 0,
+          "scenario": "qualified_collision",
+          "sidecall_prefix": "vibe",
+          "stock_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "validation_mode": "product",
+          "worker_error_sha256": null,
+          "worker_instance_sha256": "24158b677d485202"
+        },
+        {
+          "active_duplicates": {
+            "exact_claim_and_proof_duplicates": [],
+            "exact_duplicate_groups": 0,
+            "shared_proof_identities_distinct_mechanisms_allowed": [],
+            "shared_proof_identity_groups": 0
+          },
+          "admission_reconciliation": {
+            "changed_stock_facts": 1,
+            "derived_candidates": 1,
+            "ledger_admitted": 1,
+            "unmatched_changed_facts": []
+          },
+          "admissions": [
+            {
+              "admitted_fact_sha256": "376516f7d3c6c1db",
+              "call_index": 1,
+              "identities": [
+                "b.py::read@c1d3284a07616af7",
+                "b.py::source_value@fe53a8c4a8ec9968"
+              ],
+              "new_identities": [
+                "b.py::read@c1d3284a07616af7",
+                "b.py::source_value@fe53a8c4a8ec9968"
+              ],
+              "readmissions": []
+            }
+          ],
+          "after_snapshot": "direct",
+          "before_snapshot": "direct",
+          "call_error_count": 0,
+          "call_errors": [],
+          "calls": [
+            {
+              "assessment": "scored-shared-response",
+              "call_index": 1,
+              "cost_usd": 0.0,
+              "expected_prompt_sha256": "b0807ea7a55dce48c95d8ffbb1d41548373d10df09d5e2796ef6cdbe1f115b6a",
+              "expected_sent_prompt_sha256": "5464d2f1298fda4c266a4a6ecd0d5b6f501a609720497b3d2b1759aa4c6fb71e",
+              "filtered_invalid_fact_entries": 0,
+              "kind": "shared",
+              "prompt_measure": {
+                "cm_participation": true,
+                "intra_prompt_duplicate_ref_symbol_pairs": 0,
+                "intra_prompt_duplicate_text_declarations": 0,
+                "listing_identities": [
+                  "a.py::read@c1d3284a07616af7",
+                  "a.py::source_value@5eca233c662e1c80",
+                  "b.py::read@c1d3284a07616af7",
+                  "b.py::source_value@fe53a8c4a8ec9968"
+                ],
+                "ref_symbol_pair_occurrences": 4,
+                "reintroduced_text_identities": [],
+                "text_declaration_occurrences": 4,
+                "text_identities": [
+                  "a.py::read@c1d3284a07616af7",
+                  "a.py::source_value@5eca233c662e1c80",
+                  "b.py::read@c1d3284a07616af7",
+                  "b.py::source_value@fe53a8c4a8ec9968"
+                ],
+                "unique_listing_identities": 4,
+                "unresolved": []
+              },
+              "prompt_sha256": "b0807ea7a55dce48c95d8ffbb1d41548373d10df09d5e2796ef6cdbe1f115b6a",
+              "record_status": "answered",
+              "response_quality": {},
+              "response_status": "answered",
+              "sent_prompt_sha256": "5464d2f1298fda4c266a4a6ecd0d5b6f501a609720497b3d2b1759aa4c6fb71e",
+              "session_id_sha256": "4e648bd1cc17145a",
+              "usage": {
+                "cached_input_tokens": 0,
+                "input_tokens": 10703,
+                "output_tokens": 841,
+                "total_tokens": 11544
+              }
+            }
+          ],
+          "flag": "on",
+          "fold": 5,
+          "fold_status": "completed",
+          "history_declarations": 4,
+          "provenance_errors": [],
+          "response_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "retry_events": [],
+          "retry_events_cumulative_count": 0,
+          "retry_pending_count": 0,
+          "scenario": "qualified_collision",
+          "sidecall_prefix": "vibe",
+          "stock_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "validation_mode": "product",
+          "worker_error_sha256": null,
+          "worker_instance_sha256": "b08444f2cacfe051"
+        },
+        {
+          "active_duplicates": {
+            "exact_claim_and_proof_duplicates": [],
+            "exact_duplicate_groups": 0,
+            "shared_proof_identities_distinct_mechanisms_allowed": [],
+            "shared_proof_identity_groups": 0
+          },
+          "admission_reconciliation": {
+            "changed_stock_facts": 1,
+            "derived_candidates": 1,
+            "ledger_admitted": 1,
+            "unmatched_changed_facts": []
+          },
+          "admissions": [
+            {
+              "admitted_fact_sha256": "b1308afb0cf0f3c1",
+              "call_index": 2,
+              "identities": [
+                "a.py::read@c1d3284a07616af7",
+                "a.py::source_value@f31e42dd880a7ff9"
+              ],
+              "new_identities": [
+                "a.py::source_value@f31e42dd880a7ff9"
+              ],
+              "readmissions": [
+                "a.py::read@c1d3284a07616af7"
+              ]
+            }
+          ],
+          "after_snapshot": "direct",
+          "before_snapshot": "direct",
+          "call_error_count": 0,
+          "call_errors": [],
+          "calls": [
+            {
+              "assessment": "scored-shared-response",
+              "call_index": 2,
+              "cost_usd": 0.0,
+              "expected_prompt_sha256": "7664690c78bbe22168ff591027b5d1fdc323a0a30031b119935d4a1cd005dcac",
+              "expected_sent_prompt_sha256": "62847b5012fcbe49a50ff60917ce86ae9eddc0de8c4f105d48a040f59cff4fbd",
+              "filtered_invalid_fact_entries": 0,
+              "kind": "shared",
+              "prompt_measure": {
+                "cm_participation": true,
+                "intra_prompt_duplicate_ref_symbol_pairs": 6,
+                "intra_prompt_duplicate_text_declarations": 0,
+                "listing_identities": [
+                  "a.py::read@c1d3284a07616af7",
+                  "a.py::source_value@5eca233c662e1c80",
+                  "a.py::source_value@f31e42dd880a7ff9",
+                  "b.py::read@c1d3284a07616af7",
+                  "b.py::source_value@fe53a8c4a8ec9968"
+                ],
+                "ref_symbol_pair_occurrences": 11,
+                "reintroduced_text_identities": [],
+                "text_declaration_occurrences": 5,
+                "text_identities": [
+                  "a.py::read@c1d3284a07616af7",
+                  "a.py::source_value@5eca233c662e1c80",
+                  "a.py::source_value@f31e42dd880a7ff9",
+                  "b.py::read@c1d3284a07616af7",
+                  "b.py::source_value@fe53a8c4a8ec9968"
+                ],
+                "unique_listing_identities": 5,
+                "unresolved": []
+              },
+              "prompt_sha256": "7664690c78bbe22168ff591027b5d1fdc323a0a30031b119935d4a1cd005dcac",
+              "record_status": "answered",
+              "response_quality": {},
+              "response_status": "answered",
+              "sent_prompt_sha256": "62847b5012fcbe49a50ff60917ce86ae9eddc0de8c4f105d48a040f59cff4fbd",
+              "session_id_sha256": "71c8525947d01bc0",
+              "usage": {
+                "cached_input_tokens": 0,
+                "input_tokens": 11315,
+                "output_tokens": 2347,
+                "total_tokens": 13662
+              }
+            }
+          ],
+          "flag": "on",
+          "fold": 8,
+          "fold_status": "completed",
+          "history_declarations": 5,
+          "provenance_errors": [],
+          "response_quality": {
+            "primary": {
+              "admission_complete": false,
+              "context_correct": null,
+              "correct_answer": false,
+              "correct_relation": true,
+              "exact_value": false,
+              "source_completeness": false
+            },
+            "secondary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "retry_events": [],
+          "retry_events_cumulative_count": 0,
+          "retry_pending_count": 0,
+          "scenario": "qualified_collision",
+          "sidecall_prefix": "vibe",
+          "stock_quality": {
+            "primary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            },
+            "secondary": {
+              "admission_complete": true,
+              "context_correct": null,
+              "correct_answer": true,
+              "correct_relation": true,
+              "exact_value": true,
+              "source_completeness": true
+            }
+          },
+          "validation_mode": "product",
+          "worker_error_sha256": null,
+          "worker_instance_sha256": "6a9448fba3cbdeec"
+        }
+      ],
+      "usage": {
+        "attempted_calls": 3,
+        "cached_input_tokens": 0,
+        "call_status_counts": {
+          "answered": 3
+        },
+        "cost_usd": 0.0,
+        "input_tokens": 32159,
+        "missing_cached_input_tokens_calls": [],
+        "missing_cost_calls": [],
+        "missing_input_tokens_calls": [],
+        "missing_output_tokens_calls": [],
+        "missing_total_tokens_calls": [],
+        "missing_usage_calls": [],
+        "output_tokens": 3703,
+        "prompt_chars": 35886,
+        "total_tokens": 35862
+      },
+      "variability": {
+        "input_tokens": {
+          "attempted_calls": 3,
+          "known_calls": 3,
+          "max": 11315,
+          "mean": 10719.666666666666,
+          "min": 10141,
+          "pstdev": 479.4283633198557
+        },
+        "output_tokens": {
+          "attempted_calls": 3,
+          "known_calls": 3,
+          "max": 2347,
+          "mean": 1234.3333333333333,
+          "min": 515,
+          "pstdev": 797.9512655684069
+        },
+        "total_tokens": {
+          "attempted_calls": 3,
+          "known_calls": 3,
+          "max": 13662,
+          "mean": 11954.0,
+          "min": 10656,
+          "pstdev": 1260.974226540733
+        }
+      }
+    }
+  },
+  "decision": {
+    "all_real_calls_complete": true,
+    "attribution_limit": "cumulative-arm differences do not isolate a single-variable causal effect",
+    "economics_known": true,
+    "initial_prompt_parity": true,
+    "invalid_response_calls": 0,
+    "off_baseline_established": true,
+    "production_adoption": false,
+    "provenance_clean": true,
+    "real_model_evidence": true,
+    "reasons": [],
+    "recommended_decision": "adopt_for_further_validation",
+    "reject_threshold_met": false,
+    "strict_invalid_response_calls": null,
+    "useful_loss_candidates": 0,
+    "useful_loss_scenarios": [],
+    "validation_mode": "product"
+  },
+  "limits": [
+    "one draw per arm and tick: stochastic variation is not separated from the flag effect",
+    "independent arms diverge after their first real response; later differences are cumulative",
+    "a paired arm crossing a UTC day boundary can measure the bounded daily review, not same-day suppression",
+    "shared-to-native fallback changes prompt composition as well as Code Memory visibility",
+    "synthetic fixtures measure these cases only, not production generalization",
+    "reported zero cost is an export value, not proof of zero cost on another account or provider",
+    "post-strict-run analysis clarifications are not retroactive pre-registered evidence; run 001 artifacts stay preserved",
+    "a crash before the ledger append has no durable do-not-replay evidence; global caps still apply and missing provenance forces defer",
+    "analysis.json is local-only raw evidence; only evidence-summary.json and report.md are sanitized for sharing",
+    "product-mode invalid evidence is preserved and forces defer while the fixed product schedules its bounded retry; empty replies and non-zero exits are conservative technical failures",
+    "the campaign sends the declared production Vibe sidecall prefix plus the exact runner prompt; absolute production tokens are not estimated",
+    "raw prompt repetitions include legitimate new contexts and bounded retries; retry_events stay separate"
+  ],
+  "manifest_status": "completed",
+  "model": {
+    "call_count": 18,
+    "mismatches": [],
+    "unique_settings": [
+      {
+        "active_model": "mistral-5-0-flash",
+        "input_price": 0.0,
+        "output_price": 0.0,
+        "seed": null,
+        "temperature": 1.0,
+        "thinking": "off",
+        "vibe_version": "3.2.7"
+      }
+    ]
+  },
+  "provenance": {
+    "call_records": 18,
+    "call_status_counts": {
+      "answered": 18
+    },
+    "distinct_session_ids": 18,
+    "errors": [],
+    "fresh_process_per_fold": true,
+    "real_model_evidence": true,
+    "sidecall_prefixes": [
+      "vibe"
+    ],
+    "unique_worker_instances": 48,
+    "validation_modes": [
+      "product"
+    ],
+    "worker_attempts": 48,
+    "worker_instances": 48
+  },
+  "scenarios": [
+    {
+      "cost_usd_delta": 0.0,
+      "initial_prompt_parity": true,
+      "losses": [],
+      "off_baseline_correct": true,
+      "redundant_omissions": [
+        {
+          "attribution": "paired-arm-cumulative-difference-not-single-variable",
+          "component": "correct_answer",
+          "expectation": "primary",
+          "fold": 8,
+          "off_response": true,
+          "off_stock": true,
+          "on_response": null,
+          "on_stock": true,
+          "paired_evidence_usable": true
+        },
+        {
+          "attribution": "paired-arm-cumulative-difference-not-single-variable",
+          "component": "source_completeness",
+          "expectation": "primary",
+          "fold": 8,
+          "off_response": true,
+          "off_stock": true,
+          "on_response": null,
+          "on_stock": true,
+          "paired_evidence_usable": true
+        }
+      ],
+      "response_regressions": [],
+      "scenario": "pure_reread",
+      "total_tokens_delta": -4192
+    },
+    {
+      "cost_usd_delta": 0.0,
+      "initial_prompt_parity": true,
+      "losses": [],
+      "off_baseline_correct": true,
+      "redundant_omissions": [
+        {
+          "attribution": "paired-arm-cumulative-difference-not-single-variable",
+          "component": "source_completeness",
+          "expectation": "primary",
+          "fold": 8,
+          "off_response": true,
+          "off_stock": true,
+          "on_response": null,
+          "on_stock": true,
+          "paired_evidence_usable": true
+        }
+      ],
+      "response_regressions": [
+        {
+          "attribution": "paired-arm-cumulative-difference-not-single-variable",
+          "component": "correct_relation",
+          "expectation": "primary",
+          "fold": 5,
+          "off_response": true,
+          "off_stock": true,
+          "on_response": false,
+          "on_stock": true,
+          "paired_evidence_usable": true
+        },
+        {
+          "attribution": "paired-arm-cumulative-difference-not-single-variable",
+          "component": "exact_value",
+          "expectation": "primary",
+          "fold": 5,
+          "off_response": true,
+          "off_stock": true,
+          "on_response": false,
+          "on_stock": true,
+          "paired_evidence_usable": true
+        },
+        {
+          "attribution": "paired-arm-cumulative-difference-not-single-variable",
+          "component": "source_completeness",
+          "expectation": "primary",
+          "fold": 5,
+          "off_response": true,
+          "off_stock": true,
+          "on_response": false,
+          "on_stock": true,
+          "paired_evidence_usable": true
+        },
+        {
+          "attribution": "paired-arm-cumulative-difference-not-single-variable",
+          "component": "admission_complete",
+          "expectation": "primary",
+          "fold": 5,
+          "off_response": true,
+          "off_stock": true,
+          "on_response": false,
+          "on_stock": true,
+          "paired_evidence_usable": true
+        }
+      ],
+      "scenario": "new_comment",
+      "total_tokens_delta": 150
+    },
+    {
+      "cost_usd_delta": 0.0,
+      "initial_prompt_parity": true,
+      "losses": [],
+      "off_baseline_correct": true,
+      "redundant_omissions": [],
+      "response_regressions": [],
+      "scenario": "qualified_collision",
+      "total_tokens_delta": -2994
+    }
+  ],
+  "schema": "novelty-product-real-evidence-summary/v1",
+  "validation": {
+    "campaign_validator": "product parse_payload-compatible JSON substring extraction and usability rule (facts list required; extractors optional but list-typed); production fact filtering is applied during analysis",
+    "fidelity_limit": "product-mode invalid evidence is preserved and forces defer while the fixed product schedules its bounded retry; empty replies and non-zero exits are conservative technical failures",
+    "invalid_response_calls": 0,
+    "product_parse_payload": "extracts a JSON substring and can accept Markdown fences or trailing prose",
+    "sidecall_prefix": "vibe",
+    "sidecall_prefix_limit": "the campaign sends the declared production Vibe sidecall prefix plus the exact runner prompt; absolute production tokens are not estimated",
+    "validation_mode": "product"
+  }
+}

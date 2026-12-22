@@ -229,6 +229,32 @@ CLI that reports no usage is not free. There is no per-kind breakdown of that co
 Verification is local. A session is folded once, so messages a resumed session appends never
 re-enter the digest.
 
+## Novelty proposer policy (#274)
+
+When Code Memory is enabled, `code_memory_novelty` is **on by default for the #274 trials**. Set
+`code_memory_novelty=off` with `te config set` or `TE_CODE_MEMORY_NOVELTY=off` to restore the
+unfiltered proposer digest immediately. The flag changes only the fold's proposer view: proof
+verification, admission, card selection, and the native Fact cadence keep their existing rules.
+History can remain stored while the flag is off; it is not applied until the flag is on again.
+`te status` shows the configured and active policy, history size, pending retries, and last
+proposer failure.
+
+A response with a `facts` list is usable, including an empty list; `extractors` is optional but
+must be a list when present. A usable response records what was presented. Malformed JSON, a
+missing or wrongly-typed `facts` list, or a transport failure is a technical failure: it does not
+record the presentation and schedules at most two bounded retries while the native cycle
+continues. A novelty decline also counts as the Code Memory tick, so switching between shared and
+solo proposers does not re-arm cadence early.
+
+Presentation history is bounded by the experimental 90-day / 10 000-fingerprint parameters and is
+erased by reset-learning. It is shared by one logical repository and host, but suppression is
+consulted only where the proof verifies in the **current consulting checkout**. New declarations,
+versions, file context, first joint studies, and new comments can justify re-presentation. A
+bounded review also makes a previously presented declaration eligible once per calendar day so a
+late distinct mechanism on the same proofs remains discoverable; this is an opportunity, not a
+guarantee, and it can increase proposer calls. No token saving or cost parity is promised. See
+[ADR-0009](../../docs/adr/0009-novelty-presentation-review.md).
+
 ## One repository, one stock
 
 The stock is the logical repository's, not a checkout's. A stage is filed under the repository's

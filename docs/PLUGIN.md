@@ -115,6 +115,15 @@ event): no nudge is counted, and there is no one left to redirect.
 | Micro-skills | on in the arms that measured it: the proposer every 5 tasks (on Codex, every 10, over the free layer) | **off by default**; `on` runs the free layer under the proposer, every `microskills_propose_every` sessions (3 by default: after the 2nd, 5th, 8th, ...), since a real session usually carries more work than one benchmark task | The proposer calls a model on the person's plan, and what it injects is derived from command output a repository controls: turning it on is the person's call. In the experiments the free layer alone formed almost nothing once the harness set each environment up properly, so `on` keeps the proposer |
 | Optimizer model | the agent's own model, so overhead could not look cheaper than its arm | the cheapest capable model on the user's own agent CLI (`paid_model`; when empty, `haiku` on Claude Code, the agent's default model on Codex and Pi, and on Copilot a concrete `COPILOT_MODEL` or a BYOK provider's Haiku): the proposer when micro-skills is on, the loop guard's judge and redirect writer whenever the guard is on | Every call is still charged to the session ledger |
 
+**Code Memory novelty (#274).** When `code_memory=on`, `code_memory_novelty=on` is the trial
+default and filters only the fold's proposer digest; `code_memory_novelty=off` (or
+`TE_CODE_MEMORY_NOVELTY=off`) restores the unfiltered view immediately. Proof admission, card
+selection, and native Fact cadence are unchanged. `te status` reports the configured and active
+policy, history and pending retries, and the last proposer failure. A bounded daily review keeps
+late distinct mechanisms discoverable without promising token savings; see
+`tokeneconomizer/code_memory/README.md`, “Novelty proposer policy (#274)” and
+[ADR-0009](adr/0009-novelty-presentation-review.md).
+
 ## 3. Verified agent behaviour
 
 What the code relies on about each agent, and how it was checked. Each block names the version

@@ -528,6 +528,25 @@ def build_proposer_prompt(repo, window, existing, existing_feats, raw_excerpts,
     return p
 
 
+def usable_payload(raw):
+    """Whether a proposer reply is usable by the novelty policy (spec #274).
+
+    `facts` is required and list-typed; `extractors` is optional for compatibility with existing
+    facts-only responders, but must be a list when present. Empty lists are usable. This predicate
+    is deliberately separate from `parse_payload`, whose permissive filtering remains unchanged
+    for native Facts and for admitting valid entries next to malformed ones.
+    """
+    match = re.search(r"\{.*\}", raw or "", re.S)
+    if not match:
+        return False
+    try:
+        payload = json.loads(match.group(0))
+    except Exception:
+        return False
+    return (isinstance(payload, dict) and isinstance(payload.get("facts"), list)
+            and ("extractors" not in payload or isinstance(payload.get("extractors"), list)))
+
+
 def parse_payload(raw):
     m = re.search(r"\{.*\}", raw or "", re.S)
     if not m:
@@ -682,11 +701,21 @@ class Distiller(Forgetting):
         # Charged as every paid side call is: the usage the runner recovered, else an estimate on
         # the same basis (prompt at 1x, reply at 5x), so a CLI that reports none is not free.
         self.opt_tokens += runner_effective_or_approx(self.runner, prompt, raw or "", eff)
+        if not self._proposer_response_usable(raw):
+            exc = ValueError("unusable proposer response")
+            self.last_propose = self.now
+            self.last_propose_failure = f"{type(exc).__name__}: {exc}"
+            self._propose_failed(exc)
+            return
         exts, facts = parse_payload(raw)
         # A forgotten id is refused at admission anyway: keep it from taking a candidate slot.
         facts = [f for f in facts if f.get("id") not in self.forgotten]
         self._apply_proposals(exts, facts[:MAX_CANDS])
         self._propose_succeeded()
+
+    def _proposer_response_usable(self, raw):
+        """Whether this mechanism treats the reply as usable; native Facts keep legacy parsing."""
+        return True
 
     def _propose_succeeded(self):
         """Hook after a usable proposer response was applied (spec #274): the Code Memory

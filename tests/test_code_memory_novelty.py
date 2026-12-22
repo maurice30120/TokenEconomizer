@@ -144,6 +144,16 @@ def test_history_is_bounded_by_the_fingerprint_cap():
     assert "fp6" in history.declarations
 
 
+def test_restore_enforces_the_fingerprint_cap_immediately():
+    day = PresentationHistory("repo/vibe").day
+    state = {"day": day, "declarations": {
+        f"fp{index}": {"first": day, "last": day, "count": 1} for index in range(7)}}
+    restored = PresentationHistory.restore("repo/vibe", state, max_fingerprints=5)
+    assert len(restored.declarations) == 5
+    assert "fp0" not in restored.declarations
+    assert "fp6" in restored.declarations
+
+
 def test_history_expires_by_the_sliding_window():
     history = PresentationHistory("repo/vibe", max_age_days=2)
     history.record_declaration("fpA")
@@ -173,6 +183,46 @@ def test_consultation_validates_locally_across_checkouts(tmp_path):
     assert shared.presented(fp, str(root1), proof)      # same code: presented here
     assert shared.presented(fp, str(root2), proof)      # identical bytes: presented there too
     assert not shared.presented(fp, str(root3), proof)  # different code: NOT masked
+
+
+def test_selection_revalidates_shared_history_in_each_checkout(tmp_path):
+    root1 = _write(tmp_path / "r1", "a.py", SOURCE).parent
+    root2 = _write(tmp_path / "r2", "a.py", SOURCE).parent
+    unit1 = _complete_unit(root1, "a.py", SOURCE, iid="s0", refs=("s0/0.0",))
+    unit1["origin"] = str(root1)
+    digest1 = _digest_with(root1, [[unit1]])
+    shared = PresentationHistory("repo/claude")
+    selection = NoveltySelection(digest1, str(root1), shared, RetryBook())
+    selection.record(digest1.view(keep=selection.keep))
+
+    restored = PresentationHistory.restore("repo/claude", shared.state())
+    unit2 = _complete_unit(root2, "a.py", SOURCE, iid="s1", refs=("s1/0.0",))
+    unit2["origin"] = str(root2)
+    digest2 = _digest_with(root2, [[unit2]])
+    assert NoveltySelection(digest2, str(root2), restored, RetryBook()).keep(
+        unit2, "observed") is False
+
+    (root2 / "a.py").write_text(SOURCE_V2, encoding="utf-8")
+    assert NoveltySelection(digest2, str(root2), restored, RetryBook()).keep(
+        unit2, "observed") is True
+
+
+def test_selection_validates_the_consulting_checkout_not_only_the_observation_origin(tmp_path):
+    origin = _write(tmp_path / "origin", "a.py", SOURCE).parent
+    consulting = _write(tmp_path / "consulting", "a.py", SOURCE_V2).parent
+    same = _write(tmp_path / "same", "a.py", SOURCE).parent
+    unit = _complete_unit(origin, "a.py", SOURCE, iid="s0", refs=("s0/0.0",))
+    unit["origin"] = str(origin)
+    digest = _digest_with(origin, [[unit]])
+    shared = PresentationHistory("repo/claude")
+    book = RetryBook()
+    selection = NoveltySelection(digest, str(origin), shared, book)
+    selection.record(digest.view(keep=selection.keep))
+
+    assert NoveltySelection(digest, str(consulting), shared, book).keep(
+        unit, "observed") is True
+    assert NoveltySelection(digest, str(same), shared, book).keep(
+        unit, "observed") is False
 
 
 def test_the_history_holds_no_code_text():
@@ -275,6 +325,24 @@ def test_an_identical_reread_is_suppressed(tmp_path):
     assert not selection2.has_sources()
 
 
+def test_a_bounded_daily_reexam_allows_late_distinct_mechanisms(tmp_path):
+    """User story 12: suppression is not permanent; one review opportunity per day is bounded."""
+    _write(tmp_path, "a.py", SOURCE)
+    unit = _complete_unit(tmp_path, "a.py", SOURCE)
+    digest = _digest_with(tmp_path, [[unit]])
+    history = PresentationHistory("repo/vibe")
+    book = RetryBook()
+    selection = NoveltySelection(digest, str(tmp_path), history, book)
+    selection.record(digest.view(keep=selection.keep))
+    assert NoveltySelection(digest, str(tmp_path), history, book).keep(unit, "observed") is False
+
+    history.advance(1)
+    review = NoveltySelection(digest, str(tmp_path), history, book)
+    assert review.keep(unit, "observed") is True
+    review.record(digest.view(keep=review.keep))
+    assert NoveltySelection(digest, str(tmp_path), history, book).keep(unit, "observed") is False
+
+
 def test_a_new_declaration_is_presented_immediately(tmp_path):
     """User story 6: a never-seen symbol is presented at once."""
     _write(tmp_path, "a.py", SOURCE)
@@ -309,6 +377,57 @@ def test_a_new_version_is_presented(tmp_path):
     digest2 = _digest_with(tmp_path, [[unit_v2]])
     selection2 = NoveltySelection(digest2, str(tmp_path), history, book)
     assert selection2.keep(unit_v2, "observed") is True
+
+
+def test_the_first_joint_study_represents_then_records_the_association(tmp_path):
+    """User story 10: individually seen declarations return for their first co-read set."""
+    _write(tmp_path, "a.py", SOURCE)
+    _write(tmp_path, "b.py", OTHER)
+    history = PresentationHistory("repo/vibe")
+    book = RetryBook()
+    unit_a = _complete_unit(tmp_path, "a.py", SOURCE, iid="s0", refs=("s0/0.0",))
+    digest_a = _digest_with(tmp_path, [[unit_a]])
+    selection = NoveltySelection(digest_a, str(tmp_path), history, book)
+    selection.record(digest_a.view(keep=selection.keep))
+    unit_b = _complete_unit(tmp_path, "b.py", OTHER, iid="s1", refs=("s1/0.0",))
+    digest_b = _digest_with(tmp_path, [[unit_b]])
+    selection = NoveltySelection(digest_b, str(tmp_path), history, book)
+    selection.record(digest_b.view(keep=selection.keep))
+
+    joint_a = _complete_unit(tmp_path, "a.py", SOURCE, iid="s2", refs=("s2/0.0",))
+    joint_b = _complete_unit(tmp_path, "b.py", OTHER, iid="s2", refs=("s2/0.1",))
+    joint = _digest_with(tmp_path, [[joint_a, joint_b]])
+    first = NoveltySelection(joint, str(tmp_path), history, book)
+    assert first.keep(joint_a, "observed") is True
+    assert first.keep(joint_b, "other") is True
+    first.record(joint.view(keep=first.keep))
+    later = NoveltySelection(joint, str(tmp_path), history, book)
+    assert later.keep(joint_a, "observed") is False
+    assert later.keep(joint_b, "other") is False
+
+
+def test_an_unchanged_declaration_returns_under_a_new_file_version(tmp_path):
+    """User story 9: file context changes even when the declaration's own tokens do not."""
+    path = _write(tmp_path, "a.py", SOURCE)
+    history = PresentationHistory("repo/vibe")
+    book = RetryBook()
+    original = _complete_unit(tmp_path, "a.py", SOURCE, iid="s0", refs=("s0/0.0",))
+    digest = _digest_with(tmp_path, [[original]])
+    selection = NoveltySelection(digest, str(tmp_path), history, book)
+    selection.record(digest.view(keep=selection.keep))
+    original_fp = identity(unit_proofs(original, str(tmp_path))["observed"])
+
+    updated_text = "# new surrounding context\n" + SOURCE
+    path.write_text(updated_text, encoding="utf-8")
+    updated = _complete_unit(tmp_path, "a.py", updated_text, iid="s1", refs=("s1/0.0",))
+    assert identity(unit_proofs(updated, str(tmp_path))["observed"]) == original_fp
+    assert unit_version(updated) != unit_version(original)
+    changed = _digest_with(tmp_path, [[updated]])
+    selection = NoveltySelection(changed, str(tmp_path), history, book)
+    assert selection.keep(updated, "observed") is True
+    selection.record(changed.view(keep=selection.keep))
+    assert NoveltySelection(changed, str(tmp_path), history, book).keep(
+        updated, "observed") is False
 
 
 def test_a_new_comment_makes_the_context_useful_again(tmp_path):
@@ -360,7 +479,9 @@ def test_an_abandoned_attempt_suppresses_going_forward(tmp_path):
     presented = selection.presented_triples(view)
     for tick in (1, 2, 3):
         book.on_failure(tick, info_fp(presented), presented, "timeout")
-    # Abandoned: the information is suppressed even though it was never recorded as seen.
+    # Abandoned: the information is suppressed even though it was never recorded as seen, and a
+    # bounded daily review never overrides that suppression.
+    history.advance(1)
     selection2 = NoveltySelection(digest, str(tmp_path), history, book)
     assert selection2.keep(unit, "observed") is False
 
@@ -481,6 +602,25 @@ def test_the_novelty_state_survives_a_save_and_reload(tmp_path):
     assert "def observed" not in prompt
 
 
+def test_the_flag_flips_through_save_and_reload_without_losing_rollback(tmp_path):
+    _write(tmp_path, "a.py", SOURCE)
+    unit = _complete_unit(tmp_path, "a.py", SOURCE)
+    stage = _stage(tmp_path, novelty="on")
+    stage.digest = _digest_with(tmp_path, [[unit]])
+    stage._proposal_prompt()
+    stage._propose_succeeded()
+    stage.save(str(tmp_path))
+
+    restored = CodeMemory.load("repo", str(tmp_path))
+    restored.workspace = str(tmp_path)
+    restored.host = "claude"
+    restored.novelty = "off"
+    assert "def observed" in restored._proposal_prompt()
+    restored.novelty = "on"
+    restored.history.key = restored._novelty_key()
+    assert "def observed" not in restored._proposal_prompt()
+
+
 def test_the_novelty_state_is_absent_when_never_used(tmp_path):
     """An install that never ran a novelty tick writes exactly the state it wrote before."""
     stage = _stage(tmp_path, novelty="off")
@@ -527,6 +667,46 @@ def test_a_technical_failure_schedules_a_retry_and_records_nothing(tmp_path):
     stage._proposal_prompt()
     assert stage._selection is not None
     assert stage._selection.keep(unit, "observed") is True
+
+
+def _solo_reply_stage(tmp_path, raw):
+    _write(tmp_path, "a.py", SOURCE)
+    unit = _complete_unit(tmp_path, "a.py", SOURCE)
+    stage = _stage(tmp_path, novelty="on")
+    stage.digest = _digest_with(tmp_path, [[unit]])
+    stage.window = [{"iid": "s0", "edited_files": []}]
+    stage.runner = lambda _prompt, _model="agent": (raw, 1.0)
+    stage.now = 1
+    stage.last_propose = -1
+    stage._maybe_propose()
+    return stage
+
+
+@pytest.mark.parametrize("raw", [
+    "not json",
+    '{"extractors":[]}',
+    '{"extractors":null,"facts":[]}',
+])
+def test_malformed_solo_reply_schedules_a_persisted_retry(tmp_path, raw):
+    stage = _solo_reply_stage(tmp_path, raw)
+
+    assert stage.history.stats()["declarations"] == 0
+    assert len(stage.retries.pending) == 1
+    assert "unusable" in stage.last_propose_failure
+    stage.save(str(tmp_path))
+    restored = CodeMemory.load("repo", str(tmp_path))
+    assert len(restored.retries.pending) == 1
+    assert "unusable" in restored.last_propose_failure
+    assert restored.history.stats()["declarations"] == 0
+
+
+@pytest.mark.parametrize("raw", ['{"extractors":[],"facts":[]}', '{"facts":[]}'])
+def test_valid_empty_solo_reply_is_usable(tmp_path, raw):
+    stage = _solo_reply_stage(tmp_path, raw)
+
+    assert stage.history.stats()["declarations"] == 1
+    assert stage.retries.pending == {}
+    assert stage.last_propose_failure == ""
 
 
 def test_retry_then_success_records_and_closes(tmp_path):

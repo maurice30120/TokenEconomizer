@@ -98,8 +98,11 @@ def test_the_page_s_generated_section_is_what_the_replay_renders_now(document):
 # behavior-preserving, proven by an A/B characterization diff). Spec #274 then added the novelty
 # presentation policy: digest.py (the optional keep() filter and its text projection),
 # distiller.py (the novelty integration in CodeMemoryDistiller) and fold.py (the flag threading
-# and the SharedProposer hooks). The measurement itself (every session, admission, rail, host and
-# total) is unchanged and is still compared exactly in `_compare_documents`. What this attestation
+# and the SharedProposer hooks). Follow-up #274 correctness fixes moved distiller.py (the CM
+# usability hook and failure cleanup) and fold.py (retry persistence, decline cadence and
+# legacy-adapter compatibility) without changing the historical measurement. The measurement
+# itself (every session, admission, rail, host and total) is unchanged and is still compared
+# exactly in `_compare_documents`. What this attestation
 # pins is the code map: BOTH the committed (old) hash and the current (new) hash of each changed
 # path, so no path may drift to a value outside this table, and the unchanged paths may not move at
 # all. The new hashes are verified against the normalized file bytes, recomputed here
@@ -111,7 +114,7 @@ _CODE_CHANGED = {
         "22df9223287be5c2ec05b6edfe67cf2723e5b20b25d715a71832950915eb6f19"),
     "tokeneconomizer/code_memory/distiller.py": (
         "b585e9f7e9d43ca325bc942b140fa3fa05f54828c947881149fa0127520d88fe",
-        "096ee67f3e552050adce776074c537cfd31400bfb1b9b3392b3dafbce8ed9058"),
+        "8bdcf205f2dd8947d4e0cfc042d681b86891d4488cacc0791409ce8e11918e82"),
     "tokeneconomizer/code_memory/proof.py": (
         "972a6c36467c8e021272e0dae3517a446e211792186c13b27e18c86c0ec4c505",
         "6104edc692a3e51507fa0007e2c551ab60e2d80f32bd667585a841fdfe50b4d7"),
@@ -120,7 +123,7 @@ _CODE_CHANGED = {
         "9731f6b2dd9ff25600ec84387e2c0a1427dabdc0f9ac258fdd68efdfed8fbad0"),
     "tokeneconomizer/code_memory/fold.py": (
         "097f4544c1ca52b3247166eea9f49fbfd78713b7de47f0f5a1045ce5cf53fd8a",
-        "12dbb6fb976f271346c404f0bc803ed92938aa3f1dbb27b77818291fbdc7787c"),
+        "7d54161f06db4889f89d9a1db15385888e00250230ba88bb20c5f6aa62ea9af0"),
 }
 _CODE_UNTOUCHED = {
     # path: the single hash, identical at origin/main and in the current bytes

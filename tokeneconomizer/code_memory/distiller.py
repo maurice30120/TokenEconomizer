@@ -12,7 +12,7 @@ import re
 import uuid
 from collections import Counter
 
-from ..microskills.distiller import MAX_CANDS, Distiller, Fact
+from ..microskills.distiller import MAX_CANDS, Distiller, Fact, usable_payload
 from .digest import Digest, session_unit
 from .novelty import NoveltySelection, PresentationHistory, RetryBook, info_fp
 from .paths import stock_path
@@ -387,6 +387,7 @@ class CodeMemoryDistiller(Distiller):
             self._admit_extractor(spec)
         outcomes = [self._admit(spec) for spec in facts]
         self.last_propose = self.now
+        self.last_propose_failure = ""
         self.rejected = dict(Counter(reason for admitted, reason in outcomes if not admitted))
         return sum(admitted for admitted, _reason in outcomes)
 
@@ -568,6 +569,10 @@ class CodeMemoryDistiller(Distiller):
             except Exception:
                 pass  # fail open: a novelty error never blocks the proposer the product had
         super()._maybe_propose()
+
+    def _proposer_response_usable(self, raw):
+        """Novelty distinguishes usable-empty replies from malformed/technical failures."""
+        return not self._novelty_on() or usable_payload(raw)
 
     def _propose_succeeded(self):
         """A usable proposer response (spec #274): record what the built view presented in the

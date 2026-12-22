@@ -262,7 +262,7 @@ def cmd_status(args):
         "loopguard": {"mode": cfg.loopguard, "envelope": env_tracker.envelope,
                       "ended_green_turns": len(env_tracker.resolved_turns)},
         "code_memory": code_memory_cli.status_row(cfg.code_memory, ledger, ctx.repo.key,
-                                                  ctx.mech_dir),
+                                                  ctx.mech_dir, cfg.code_memory_novelty),
         "history": history.summary(ctx),
         "ledger": ledger})
     if getattr(args, "explain", False):

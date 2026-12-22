@@ -39,10 +39,11 @@ person can tune by hand:
                                    Memory proposer's digest during the fold through the bounded
                                    presentation history: an unchanged declaration already presented
                                    is not shown again unless novel context (a new version, a first
-                                   joint study, a new comment) justifies it. "off" restores the
-                                   current behavior -- every retained observation presented every
-                                   cycle. Only the fold's proposer view is filtered; the cards
-                                   injected after a tool call are selected exactly as before.
+                                   joint study, a new comment) or a bounded daily review justifies
+                                   it. "off" restores the current behavior -- every retained
+                                   observation presented every cycle. Only the fold's proposer view
+                                   is filtered; the cards injected after a tool call are selected
+                                   exactly as before. `te status` shows the applied policy/retries.
   * microskills_propose_every   -- sessions between proposer runs;
   * toolprune_evidence          -- prompts a never-used tool must have stayed unused through,
                                    over at least toolprune_min_sessions sessions, before it is

@@ -115,8 +115,15 @@ class SharedProposer:
 
     def propose(self, native):
         stage = self.stage
+        if stage is None:
+            return False
         try:
-            if stage is None or not stage.has_proposal_sources():
+            if not stage.has_proposal_sources():
+                if getattr(stage, "_novelty_on", lambda: False)():
+                    # A novelty decline still counts as this CM tick; otherwise a later solo
+                    # switch could fire immediately and break the established cadence.
+                    stage.last_propose = stage.now
+                    stage.save(self.root)
                 return False
             code_memory_prompt = _context(stage)
         except Exception:
@@ -143,12 +150,21 @@ class SharedProposer:
             raw, tokens = native.runner(prompt, native.model)
         except Exception as exc:
             native.last_propose = native.now
+            tracks_usability = getattr(stage, "_proposer_response_usable", None) is not None
+            if tracks_usability:
+                stage.last_propose = stage.now
+                stage.last_propose_failure = f"{type(exc).__name__}: {exc}"
             # A technical failure is not a presentation the proposer saw (spec #274): the Code
             # Memory side schedules a bounded retry instead of recording the view as seen.
             try:
                 stage._propose_failed(exc)
             except Exception:
                 pass
+            if tracks_usability:
+                try:
+                    stage.save(self.root)
+                except Exception:
+                    pass
             return True
         # A CLI that reports no usage is not free: the shared tick is the plugin's largest
         # prompt, so it is charged the same effective-or-approximate tokens the native
@@ -169,6 +185,22 @@ class SharedProposer:
             "native": _kind_row(native_eligible, native_batch,
                                 _admit(native, extractors, native_batch)),
             "code_memory": _code_memory_row(code_memory_eligible, code_memory_batch, 0, {})}
+        response_usable = getattr(stage, "_proposer_response_usable", None)
+        if response_usable is not None and not response_usable(raw):
+            exc = ValueError("unusable proposer response")
+            stage.last_propose = stage.now
+            stage.last_propose_failure = f"{type(exc).__name__}: {exc}"
+            try:
+                stage._propose_failed(exc)
+            except Exception:
+                pass
+            try:
+                stage.save(self.root)
+            except Exception:
+                self.counts["code_memory"]["error"] = "proposal not saved"
+            else:
+                self.counts["code_memory"]["error"] = "unusable-response"
+            return True
         try:
             admitted = _admit(stage, extractors, code_memory_batch)
             # A usable response records what the filtered view presented (spec #274): the

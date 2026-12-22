@@ -5,7 +5,8 @@ proposer re-reads unchanged code and the repetitions crowd out new information. 
 the product integration of the #262/#263 study (PR #273): a bounded presentation history and a
 novelty rule that suppress an already-presented declaration unless novel context justifies
 showing it again -- a new version, a first joint study in a work sequence, or a new comment tied
-to the observations. An identical reread alone adds no novelty and relaunches nothing.
+to the observations. An identical same-day reread alone adds no novelty and relaunches nothing;
+a bounded daily review then permits late distinct mechanisms on the same proofs.
 
 Two persistent structures live here, both serialized into the Code Memory state file under their
 own keys (so `reset-learning`, which removes `code_memory_state/`, erases them):
@@ -48,6 +49,7 @@ from .proof import declarations_of, resolve_symbol, verify_proof
 MAX_FINGERPRINTS = 10_000     # the bound #263 asked to test
 MAX_AGE_DAYS = 90             # the sliding window #263 asked to test
 MAX_RETRIES = 2               # new attempts after a technical failure, at following ticks
+REVIEW_INTERVAL_DAYS = 1      # bounded late-mechanism review: at most one opportunity per day
 VERSION_CHARS = 12            # how much of a version the proposer is shown (digest.VERSION_CHARS)
 DAY_SECONDS = 86400           # the sliding window counts calendar days
 
@@ -144,6 +146,7 @@ class PresentationHistory:
             self.associations = {}
             self.comments = {}
             self._order = []
+        self._evict()
 
     def state(self):
         """The history as the state file stores it: plain JSON, identities only."""
@@ -248,6 +251,16 @@ class PresentationHistory:
         presented under means the file changed around the declaration."""
         entry = self.declarations.get(fp)
         return bool(entry) and version in entry.get("versions", ())
+
+    def review_due(self, fp):
+        """Whether a locally valid presented declaration gets its bounded daily late-review.
+
+        A usable review records a new `last` day, so identical rereads are suppressed again until
+        the next day. This is an opportunity to discover a distinct mechanism on the same proofs,
+        not a guarantee that the proposer will author one.
+        """
+        entry = self.declarations.get(fp)
+        return bool(entry) and self.day - entry["last"] >= REVIEW_INTERVAL_DAYS
 
     def seen_association(self, fps):
         return json.dumps(sorted(fps)) in self.associations
@@ -453,14 +466,14 @@ def _make_keep(history, root, unit, proofs, seq_sets, force, suppress):
     An already-presented identity comes back only with novel context -- a new comment tied to
     the observations, a file that changed around the declaration (a version it was never
     presented under), or a first joint study in a work sequence (a hint, never a proof). An
-    identical reread of an unchanged file alone adds no novelty. A comment is a signal, never a
-    proof: it can make a context worth re-presenting, and admission still verifies the proofs.
+    identical reread of an unchanged file alone adds no novelty within the same day; a bounded
+    daily review then allows late distinct mechanisms on the same proofs. A comment is a signal,
+    never a proof: it can make a context worth re-presenting, and admission still verifies proofs.
 
     `force` triples (pending retries) are presented even when the rule would suppress them;
     `suppress` triples (abandoned attempts) are withheld even when the rule would present them.
     A missing proof fails closed: a declaration with no identity is not presented.
     """
-    origin = unit.get("origin") or root
     fps = {symbol: identity(proof) for symbol, proof in proofs.items()}
     version = unit_version(unit)
     refs = set(unit.get("refs") or ())
@@ -479,8 +492,8 @@ def _make_keep(history, root, unit, proofs, seq_sets, force, suppress):
         if triple in suppress:
             return False
         fp = fps[symbol]
-        if not history.presented(fp, origin, proof):
-            return True                                   # new declaration or new version
+        if not history.presented(fp, root, proof):
+            return True                                   # new here, or new declaration/version
         if unseen_comment:
             return True
         if version and not history.seen_under(fp, version):
@@ -489,6 +502,8 @@ def _make_keep(history, root, unit, proofs, seq_sets, force, suppress):
             if fp in fps_in_seq and len(fps_in_seq) > 1 \
                     and not history.seen_association(fps_in_seq):
                 return True                               # first joint study in a sequence
+        if history.review_due(fp):
+            return True                                   # bounded daily late-mechanism review
         return False
 
     return keep

@@ -7,6 +7,12 @@ proposer to be consulted on the shared tick. Recurrence appears only as the coun
 reads and sessions -- signals the prompt itself says are never evidence. This record
 keeps the option as it was weighed.
 
+Revision for #274: [ADR-0009](0009-novelty-presentation-review.md) supersedes the rejection of
+“Hide code already covered by a valid Code Memory” **only for the optional flag-on proposer
+presentation**. The stock and admission rule stands: distinct mechanisms may share proofs. The
+novelty flag is reversible, validates in the consulting checkout, and provides a bounded daily
+review rather than permanent suppression.
+
 ## The option
 
 The Code Memory proposer would have been shown a symbol (or a file, when no symbol

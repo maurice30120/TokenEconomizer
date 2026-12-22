@@ -1336,7 +1336,8 @@ def forget_native_fact(repo, env, fact_id):
 
 
 def shared_cycle(tmp_path, env, repo, monkeypatch, response, forgotten=(), usage=5,
-                 files=(("source.py", SOURCE_CODE), ("support.py", SUPPORT_CODE))):
+                 files=(("source.py", SOURCE_CODE), ("support.py", SUPPORT_CODE)),
+                 raw_reply=None, sessions=3, replies=None):
     """Fold three sessions that each read every one of `files` completely and ran pytest, in a
     repository whose shared proposer answers with `response` (after `forgotten` ids are
     forgotten), and reports `usage` tokens (None when its CLI reports none). The first read of
@@ -1353,18 +1354,21 @@ def shared_cycle(tmp_path, env, repo, monkeypatch, response, forgotten=(), usage
         paths.append(Path(repo) / name)
         paths[-1].write_text(content)
 
-    reply = json.dumps({"facts": response})
+    reply = raw_reply if raw_reply is not None else json.dumps({"facts": response})
 
     def runner(prompt, model):
         calls.append(prompt)
-        return reply, usage
+        current = replies[len(calls) - 1] if replies is not None else reply
+        if isinstance(current, Exception):
+            raise current
+        return current, usage
 
     monkeypatch.setattr(sidecall, "runner_for", lambda *a, **kw: runner)
     enabled = dict(env, TE_CODE_MEMORY="on", TE_MICROSKILLS="distiller",
                    TE_LOOPGUARD="off", TE_TOOLPRUNE="off")
     for fact_id in forgotten:
         forget_native_fact(repo, enabled, fact_id)
-    for i in range(3):
+    for i in range(sessions):
         path = tmp_path / f"shared{i}.jsonl"
         uses, results = [], []
         for n, target in enumerate(paths):
@@ -1390,13 +1394,15 @@ def shared_cycle(tmp_path, env, repo, monkeypatch, response, forgotten=(), usage
     ctx = LiveContext.build(ClaudeCode(), repo, enabled)
     native = Distiller.load(ctx.repo.label, ctx.mech_dir)
     code_memory = CodeMemory.load(ctx.repo.key, ctx.mech_dir)
-    (counters,) = [row["injection"]["shared_proposals"]
-                   for row in ctx.store.read_lines("ledger.jsonl")
-                   if "shared_proposals" in (row.get("injection") or {})]
-    return {"calls": calls, "reply": reply, "counters": counters,
-            "native_tokens": native.opt_tokens,
+    counter_rows = [row["injection"]["shared_proposals"]
+                    for row in ctx.store.read_lines("ledger.jsonl")
+                    if "shared_proposals" in (row.get("injection") or {})]
+    counters = counter_rows[0] if len(counter_rows) == 1 else counter_rows
+    return {"calls": calls, "reply": reply, "counters": counters, "counter_rows": counter_rows,
+            "native_tokens": native.opt_tokens, "native_stage": native,
             "native": {fact.claim for fact in native.facts.values()},
-            "code_memory": {fact.claim for fact in code_memory.facts.values()}}
+            "code_memory": {fact.claim for fact in code_memory.facts.values()},
+            "code_memory_stage": code_memory}
 
 
 def test_the_shared_call_is_charged_even_when_its_runner_reports_no_usage(
@@ -1418,6 +1424,58 @@ def test_the_shared_call_is_charged_the_usage_its_runner_reports(
     """Recovered usage is still charged as before, and still once for the shared call."""
     result = shared_cycle(tmp_path, env, repo, monkeypatch, shared_response("nnkk"), usage=321.5)
     assert result["native_tokens"] == 321.5
+
+
+def test_malformed_shared_reply_retries_without_recording_presentation(
+        tmp_path, env, repo, monkeypatch):
+    """Spec #274: an unusable reply is a technical failure, never a seen presentation."""
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, [], raw_reply="not json")
+    stage = result["code_memory_stage"]
+
+    assert len(result["calls"]) == 1
+    assert stage.history.stats()["declarations"] == 0
+    assert stage.retries.pending
+    assert "unusable" in stage.last_propose_failure
+
+
+def test_success_after_a_shared_failure_clears_the_persisted_failure(
+        tmp_path, env, repo, monkeypatch):
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, [], sessions=5,
+                          replies=[RuntimeError("timeout"), '{"facts":[]}'])
+    stage = result["code_memory_stage"]
+
+    assert len(result["calls"]) == 2
+    assert stage.history.stats()["declarations"] > 0
+    assert stage.retries.pending == {}
+    assert stage.last_propose_failure == ""
+
+
+def test_valid_empty_shared_reply_is_usable_and_records_presentation(
+        tmp_path, env, repo, monkeypatch):
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, [],
+                          raw_reply='{"extractors":[],"facts":[]}')
+    stage = result["code_memory_stage"]
+
+    assert stage.history.stats()["declarations"] > 0
+    assert stage.retries.pending == {}
+    assert stage.last_propose_failure == ""
+    assert "error" not in result["counters"]["code_memory"]
+
+
+def test_novelty_decline_preserves_native_creation_and_both_cadences(
+        tmp_path, env, repo, monkeypatch):
+    first = json.dumps({"extractors": [], "facts": []})
+    second = json.dumps({"extractors": [], "facts": shared_response("n")})
+    result = shared_cycle(tmp_path, env, repo, monkeypatch, [], sessions=6,
+                          replies=[first, second])
+
+    assert len(result["calls"]) == 2
+    assert "One proposer call produces two distinct kinds of candidates." in result["calls"][0]
+    assert "One proposer call produces two distinct kinds of candidates." not in result["calls"][1]
+    assert len(result["counter_rows"]) == 1
+    assert "candidate 0" in result["native"]
+    assert result["native_stage"].last_propose == 5
+    assert result["code_memory_stage"].last_propose == 5
 
 
 def test_four_native_facts_and_four_code_memory_proposals_each_reach_admission(
@@ -2091,7 +2149,10 @@ def test_status_reports_code_memory_beside_micro_skills(env, repo, monkeypatch, 
     key = ctx.repo.key
     (Path(directory) / (repo_filename(key) + ".json")).write_text(json.dumps({
         "now": 3, "facts": {"k1": {"spec": {}, "life": {"state": "ACTIVE"}},
-                            "k2": {"spec": {}, "life": {"state": "RETIRED"}}}}))
+                            "k2": {"spec": {}, "life": {"state": "RETIRED"}}},
+        "last_propose_failure": "ValueError: unusable proposer response",
+        "novelty": {"history": {"declarations": {"fp": {"last": 1}}},
+                    "retries": {"pending": {"info": {"failures": 1, "triples": []}}}}}))
     ctx.store.append("ledger.jsonl", {"kind": "session", "effective_tokens": 10.0,
                                       "code_memory": {"injected_cards": ["k1"]}})
     ctx.store.append("ledger.jsonl", {"kind": "session", "imported": True,
@@ -2103,16 +2164,20 @@ def test_status_reports_code_memory_beside_micro_skills(env, repo, monkeypatch, 
     out = capsys.readouterr().out
     assert ("code_memory  1 Code Memory entry(s) injected after a tool call "
             "(2 sessions learned from, +1 from earlier history)") in out
+    assert "novelty=on active history=1 retries=1" in out
+    assert "ValueError: unusable proposer response" in out
     assert cli.main(["--host", "claude", "--cwd", repo, "status", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["code_memory"] == {
         "enabled": True, "injected_cards": 1, "sessions_folded": 2,
-        "imported_sessions": 1, "stored": 2, "active": 1}
+        "imported_sessions": 1, "stored": 2, "active": 1,
+        "novelty": "on", "novelty_active": True, "novelty_history_declarations": 1,
+        "novelty_pending_retries": 1,
+        "novelty_last_failure": "ValueError: unusable proposer response"}
 
 
 def test_status_keeps_the_code_memory_row_with_code_memory_off(env, repo, monkeypatch, capsys):
-    """Code Memory off is an install without Code Memory, and `te status` keeps saying so the
-    same way: the row keeps its exact shape with `enabled` false, and what it still holds is
-    read from Code Memory's own state file, delivered or not."""
+    """Code Memory off keeps its status row and stored counts; configured novelty is visible but
+    explicitly inactive, and what it still holds is read from Code Memory's own state file."""
     import os
     from tokeneconomizer.names import repo_filename
     from tokeneconomizer.plugin import cli
@@ -2134,7 +2199,9 @@ def test_status_keeps_the_code_memory_row_with_code_memory_off(env, repo, monkey
     assert cli.main(["--host", "claude", "--cwd", repo, "status", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["code_memory"] == {
         "enabled": False, "injected_cards": 0, "sessions_folded": 3,
-        "imported_sessions": 0, "stored": 2, "active": 1}
+        "imported_sessions": 0, "stored": 2, "active": 1,
+        "novelty": "on", "novelty_active": False, "novelty_history_declarations": 0,
+        "novelty_pending_retries": 0, "novelty_last_failure": ""}
 
 
 def test_te_config_shows_and_sets_the_code_memory_settings(env, repo, monkeypatch, capsys):

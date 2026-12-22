@@ -58,31 +58,57 @@ def state_summary(key, mechanism_dir):
                           and f["life"].get("state") == "ACTIVE")}
 
 
+def novelty_summary(key, mechanism_dir):
+    """The persisted novelty policy state shown by `te status`, read without creating anything."""
+    try:
+        with open(state_file(key, mechanism_dir), encoding="utf-8") as fh:
+            state = json.load(fh)
+    except (OSError, ValueError):
+        state = {}
+    state = state if isinstance(state, dict) else {}
+    novelty = state.get("novelty") if isinstance(state.get("novelty"), dict) else {}
+    history = novelty.get("history") if isinstance(novelty.get("history"), dict) else {}
+    retries = novelty.get("retries") if isinstance(novelty.get("retries"), dict) else {}
+    declarations = history.get("declarations")
+    pending = retries.get("pending")
+    return {"novelty_history_declarations": len(declarations) if isinstance(declarations, dict) else 0,
+            "novelty_pending_retries": len(pending) if isinstance(pending, dict) else 0,
+            "novelty_last_failure": state.get("last_propose_failure") or ""}
+
+
 def has_state(key, mechanism_dir):
     """Whether Code Memory ever learned here: nothing is stored for this repository until a
     session of one of its checkouts was folded into its stock."""
     return os.path.exists(state_file(key, mechanism_dir))
 
 
-def status_row(enabled, ledger, key, mechanism_dir):
-    """The `code_memory` row of `te status`, the shape its JSON form prints: entries delivered
-    follow a tool call, never a session start, so what the sessions were given comes from
-    their ledger records and what is stored from Code Memory's own state."""
+def status_row(enabled, ledger, key, mechanism_dir, novelty="off"):
+    """The `code_memory` row of `te status`, including the configured and applied novelty policy."""
     known = state_summary(key, mechanism_dir)
     imported = ledger["code_memory_imported_sessions"]
-    return {"enabled": bool(enabled),
-            "injected_cards": ledger["code_memory_cards"],
-            "sessions_folded": max(0, known["sessions_folded"] - imported),
-            "imported_sessions": imported,
-            "stored": known["stored"], "active": known["active"]}
+    row = {"enabled": bool(enabled),
+           "injected_cards": ledger["code_memory_cards"],
+           "sessions_folded": max(0, known["sessions_folded"] - imported),
+           "imported_sessions": imported,
+           "stored": known["stored"], "active": known["active"],
+           "novelty": novelty, "novelty_active": bool(enabled and novelty == "on")}
+    row.update(novelty_summary(key, mechanism_dir))
+    return row
 
 
 def status_line(row):
     """The code_memory row of `te status`'s text form, from the same row."""
-    return (f"{row['injected_cards']} Code Memory entry(s) injected after a tool call "
+    line = (f"{row['injected_cards']} Code Memory entry(s) injected after a tool call "
             f"({row['sessions_folded']} sessions learned from"
             + (f", +{row['imported_sessions']} from earlier history"
                if row["imported_sessions"] else "") + ")")
+    line += (f"; novelty={row.get('novelty', 'off')} "
+             f"{'active' if row.get('novelty_active') else 'inactive'} "
+             f"history={row.get('novelty_history_declarations', 0)} "
+             f"retries={row.get('novelty_pending_retries', 0)}")
+    if row.get("novelty_last_failure"):
+        line += f" last_failure={_short(row['novelty_last_failure'], 120)}"
+    return line
 
 
 def show(key, workspace, mechanism_dir):

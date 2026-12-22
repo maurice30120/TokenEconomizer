@@ -91,6 +91,37 @@ def test_invalid_model_text_is_recorded_and_raised(tmp_path, monkeypatch):
     assert row['response_sha256'] == C.sha('not json')
 
 
+def test_product_mode_preserves_invalid_record_but_returns_text_to_the_product_fold(tmp_path, monkeypatch):
+    monkeypatch.setattr(C.subprocess, 'run', lambda *args, **kwargs: C.subprocess.CompletedProcess(
+        args=args, returncode=0, stdout='not json', stderr=''))
+    monkeypatch.setattr(C, 'session_context', lambda _path: {
+        'session_id': 's', 'usage': {}, 'cost_usd': 0.0})
+    responder = C.RealResponder('pure_reread', 'off', tmp_path, tmp_path / 'scratch',
+                                deadline=100, budget_usd=2.0, started=0.0, now=lambda: 1.0,
+                                response_validator=lambda _raw: False, raise_on_invalid=False)
+
+    assert responder('prompt', 0) == 'not json'
+    row = json.loads((tmp_path / 'calls.jsonl').read_text().splitlines()[0])
+    assert row['status'] == 'invalid-response'
+    assert row['raw_response'] == 'not json'
+
+
+def test_nonzero_exit_is_failed_even_with_invalid_raw_in_product_mode(tmp_path, monkeypatch):
+    monkeypatch.setattr(C.subprocess, 'run', lambda *args, **kwargs: C.subprocess.CompletedProcess(
+        args=args, returncode=2, stdout='not json', stderr='failed'))
+    monkeypatch.setattr(C, 'session_context', lambda _path: {
+        'session_id': 's', 'usage': {}, 'cost_usd': 0.0})
+    responder = C.RealResponder('pure_reread', 'off', tmp_path, tmp_path / 'scratch',
+                                deadline=100, budget_usd=2.0, started=0.0, now=lambda: 1.0,
+                                response_validator=lambda _raw: False, raise_on_invalid=False)
+
+    with pytest.raises(RuntimeError, match='real-call-failed:2'):
+        responder('prompt', 0)
+    row = json.loads((tmp_path / 'calls.jsonl').read_text().splitlines()[0])
+    assert row['status'] == 'failed'
+    assert row['raw_response'] == 'not json'
+
+
 def test_missing_cost_stops_subsequent_calls_and_bounds_timeout(tmp_path, monkeypatch):
     timeouts = []
 
