@@ -74,6 +74,7 @@ WORKLOAD = os.path.join(_EXPERIMENTS, "workloads", "swebench.json")
 # The four arms and the three seeds come from the frozen documents, and are re-exported here
 # only so a caller does not have to read two files to know what this runner is about.
 from te_bench.mechanism_arms import FOUR_ARMS as ARMS                    # noqa: E402
+from te_bench.mechanism_arms import MECHANISM_ARMS                       # noqa: E402
 from te_bench import comparative                                         # noqa: E402
 from te_harness.swebench import image_for                                # noqa: E402
 
@@ -895,12 +896,19 @@ def _grading_of(state, expected):
             for instance in expected}
 
 
-def cell_verdict(state, expected, accounting, delivery=None):
+def _delivery_required(cell):
+    """Whether this arm's own configuration activates Code Memory."""
+    return MECHANISM_ARMS[cell.arm].cfg().code_memory.enabled
+
+
+def cell_verdict(state, expected, accounting, delivery=None, require_delivery=True):
     """The verdict of one cell, and the refusals behind it. Never a partial success.
 
     Three sources, each named: what the state recorded per task (`refused`), what the
-    transcripts prove (`accounting.problems`), and whether a later cycle received anything.
-    A cell is `executed` only when all three are empty AND every task is `executed`.
+    transcripts prove (`accounting.problems`) and, when `require_delivery` is true, whether
+    a later cycle received anything. A cell without Code Memory still publishes its delivery
+    counts, but zero cards is not a refusal. A cell is `executed` only when every task is
+    `executed` and every applicable source is empty.
     """
     found = []
     for instance in expected:
@@ -912,7 +920,7 @@ def cell_verdict(state, expected, accounting, delivery=None):
         found.append({"instance_id": problem.get("instance_id") or "",
                       "code": problem["code"], "detail": problem["detail"]})
     delivery = delivery or {}
-    if delivery.get("later_tasks") and not delivery.get("later_delivered"):
+    if require_delivery and delivery.get("later_tasks") and not delivery.get("later_delivered"):
         found.append({
             "instance_id": "", "code": "later-delivery",
             "detail": (f"{delivery['later_tasks']} task(s) sit in a later cycle and none shows "
@@ -1201,7 +1209,8 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
             accounting = account_conversations(cell_root(cell), expected, agent=agent)
             require_code_reset(state, selection)
             delivery = delivery_counts(state, expected)
-            verdict, refusals = cell_verdict(state, expected, accounting, delivery)
+            verdict, refusals = cell_verdict(
+                state, expected, accounting, delivery, _delivery_required(cell))
             state.document["verdict"] = verdict
             state.save()
             cell_document.update(verdict=verdict, resumed="already complete",
@@ -1278,7 +1287,8 @@ def run(selection, state_root, results_root, tasks_file=None, execute=None, prob
             accounting = account_conversations(cell_root(cell), expected, agent=agent)
             require_code_reset(state, selection)
             delivery = delivery_counts(state, expected)
-            verdict, refusals = cell_verdict(state, expected, accounting, delivery)
+            verdict, refusals = cell_verdict(
+                state, expected, accounting, delivery, _delivery_required(cell))
             state.document["verdict"] = verdict
             state.save()
             cell_document.update(verdict=verdict, conversations=accounting.as_document(),

@@ -305,6 +305,156 @@ def test_a_task_the_host_reader_answered_is_not_reported_as_having_no_read(tmp_p
     assert any("host's own reader" in limit for limit in capture["limits"])
 
 
+def test_a_complete_vibe_read_in_a_container_is_folded_against_the_host_tree(tmp_path):
+    """The native recording keeps its guest paths; the fold maps only their declared root.
+
+    The channel localises the live payload, but the native export still names `/testbed`.
+    A complete read must therefore reach the digest through the host tree attested for the
+    attempt, without rewriting the recording or accepting an undeclared path.
+    """
+    import hashlib
+    from te_bench.code_memory_channel import CodeMemoryChannel
+    from tokeneconomizer.code_memory.provenance import Scope
+
+    tree = _tree(tmp_path, SOURCE)
+    guest = "/testbed"
+    path = guest + "/source.py"
+    size = len(SOURCE.encode("utf-8"))
+    lines = len(SOURCE.splitlines())
+    read = {"type": "effect", "toolCallId": "call_1",
+            "detail": {"kind": "tool", "toolName": "file_system.read_file",
+                       "input": {"file_path": path}},
+            "state": {"status": "completed",
+                      "output": {"type": "success", "content": [],
+                                 "structured_content": {
+                                     "content": SOURCE, "path": path,
+                                     "offset": 0, "lines_read": lines,
+                                     "total_lines": lines, "file_size_bytes": size,
+                                     "returned_bytes": size, "was_truncated": False,
+                                     "next_offset": None}}}}
+    entries = [{"message": {"role": "user", "content": [{"type": "text", "text": "read it"}]}},
+               {"message": {"role": "assistant", "content": [
+                   {"type": "tool_call", "id": "call_1", "name": "read_file",
+                    "arguments": {"raw": json.dumps({"path": path})}}]}},
+               {"message": {"role": "tool", "content": [{"type": "text", "text": ""}],
+                            "tool_call_id": "call_1", "outcome": "success"}}]
+    session = unified_session(str(tmp_path / "session"), entries, [read], sid="s1", cwd=guest)
+    before = {str(p.relative_to(session)): p.read_bytes()
+              for p in session.rglob("*") if p.is_file()}
+    stage = CodeMemoryStage(ARMS["code-memory-only"].cfg().code_memory, "django/django",
+                           str(tmp_path / "cell"), fresh=True, runner=None,
+                           optimizer_model="agent", agent="vibe")
+    task = {"instance_id": "django__django-7530"}
+    hook = stage.run_kwargs(task)["code_memory_after_tool"]
+    stage.attest_attempt(attempt_id="attempt-1", index=1, root=str(tree),
+                         transcript=str(session), container_root=guest)
+    channel = CodeMemoryChannel(hook, "vibe", mounts={guest: str(tree)})
+    channel.answer(dict(_payload(read, "s1"), cwd=guest))
+    srow = {}
+    stage.after_task(task, {}, str(tmp_path / "run"), srow)
+
+    capture = _capture(srow)
+    assert capture["state"] == "host-read", capture
+    assert capture["captures"] == 1
+    assert capture["digest"]["reads"] == 1 and capture["digest"]["retained"] == 1
+    units = [unit for folded in stage.code_memory.digest.sessions for unit in folded["units"]]
+    assert len(units) == 1
+    assert units[0]["path"] == "source.py"
+    assert units[0]["proof"]["sha256"] == hashlib.sha256(SOURCE.encode("utf-8")).hexdigest()
+    after = {str(p.relative_to(session)): p.read_bytes()
+             for p in session.rglob("*") if p.is_file()}
+    assert after == before
+    scope = Scope(None, (str(tree),), mounts={guest: str(tree)})
+    for unmapped in ("/elsewhere/source.py", "/testbed-other/source.py",
+                     "/testbed/../outside.py"):
+        assert scope.origin(scope.localise(unmapped)) is None
+
+
+def test_a_windowed_vibe_read_in_a_container_is_folded_from_its_capture(tmp_path):
+    """A guest window keeps its capture proof when the fold maps it to the host tree."""
+    import hashlib
+    from te_bench.code_memory_channel import CodeMemoryChannel
+
+    tree = _tree(tmp_path, SOURCE)
+    guest = "/testbed"
+    path = guest + "/source.py"
+    offset, count = 8, 4
+    content = BETA + "\n"
+    total = len(SOURCE.splitlines())
+    size = len(SOURCE.encode("utf-8"))
+    read = {"type": "effect", "toolCallId": "call_1",
+            "detail": {"kind": "tool", "toolName": "file_system.read_file",
+                       "input": {"file_path": path, "offset": offset, "limit": count}},
+            "state": {"status": "completed",
+                      "output": {"type": "success", "content": [],
+                                 "structured_content": {
+                                     "content": content, "path": path,
+                                     "offset": offset, "lines_read": count,
+                                     "total_lines": total, "file_size_bytes": size,
+                                     "returned_bytes": len(content.encode("utf-8")),
+                                     "was_truncated": False,
+                                     "next_offset": offset + count}}}}
+    entries = [{"message": {"role": "user", "content": [{"type": "text", "text": "read beta"}]}},
+               {"message": {"role": "assistant", "content": [
+                   {"type": "tool_call", "id": "call_1", "name": "read_file",
+                    "arguments": {"raw": json.dumps({"path": path, "offset": offset,
+                                                     "limit": count})}}]}},
+               {"message": {"role": "tool", "content": [{"type": "text", "text": ""}],
+                            "tool_call_id": "call_1", "outcome": "success"}}]
+    session = unified_session(str(tmp_path / "session"), entries, [read], sid="s1", cwd=guest)
+    before = {str(p.relative_to(session)): p.read_bytes()
+              for p in session.rglob("*") if p.is_file()}
+    stage = CodeMemoryStage(ARMS["code-memory-only"].cfg().code_memory, "django/django",
+                           str(tmp_path / "cell"), fresh=True, runner=None,
+                           optimizer_model="agent", agent="vibe")
+    task = {"instance_id": "django__django-7530"}
+    hook = stage.run_kwargs(task)["code_memory_after_tool"]
+    stage.attest_attempt(attempt_id="attempt-1", index=1, root=str(tree),
+                         transcript=str(session), container_root=guest)
+    channel = CodeMemoryChannel(hook, "vibe", mounts={guest: str(tree)})
+    channel.answer(dict(_payload(read, "s1"), cwd=guest))
+    srow = {}
+    stage.after_task(task, {}, str(tmp_path / "run"), srow)
+
+    capture = _capture(srow)
+    assert capture["state"] == "host-read", capture
+    assert capture["captures"] == 1
+    assert capture["digest"]["reads"] == 1 and capture["digest"]["retained"] == 1
+    units = [unit for folded in stage.code_memory.digest.sessions for unit in folded["units"]]
+    assert len(units) == 1
+    unit = units[0]
+    assert unit["path"] == "source.py" and unit["partial"] is True
+    assert unit["content"] == content
+    assert unit["version"] == hashlib.sha256(SOURCE.encode("utf-8")).hexdigest()
+    assert unit["observed"] == {"reads": [{"offset": 9, "lines": count}], "total_lines": total}
+    assert sorted(unit["symbols"]) == ["beta"]
+    after = {str(p.relative_to(session)): p.read_bytes()
+             for p in session.rglob("*") if p.is_file()}
+    assert after == before
+
+
+def test_container_localisation_refuses_parent_components_before_mapping(tmp_path):
+    """Lexical normalization must not turn a guest traversal into a different host file."""
+    from tokeneconomizer.code_memory.provenance import Scope
+
+    tree = _tree(tmp_path, SOURCE)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.py").write_text("outside\n")
+    (tree / "secret.py").write_text("inside\n")
+    (tree / "link").symlink_to(outside, target_is_directory=True)
+    scope = Scope(None, (str(tree),), mounts={"/testbed": str(tree)})
+
+    safe = scope.localise("/testbed/source.py")
+    assert scope.origin(safe) == str(tree.resolve())
+    escaped = scope.localise("/testbed/link/secret.py")
+    assert escaped == str(tree / "link" / "secret.py")
+    assert scope.origin(escaped) is None
+    for target in ("/testbed/link/../secret.py", "/testbed-other/../testbed/secret.py"):
+        assert scope.localise(target) == target
+        assert scope.origin(scope.localise(target)) is None
+
+
 # ---- the unit, and the stability the ticket asks for --------------------------------------
 def test_the_report_is_the_same_each_time_it_is_read_from_one_trace(tmp_path):
     """`row()` is a read: asking twice yields the same capture record, and the same trace folded

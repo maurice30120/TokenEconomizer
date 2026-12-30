@@ -515,6 +515,13 @@ class CodeMemoryStage(Stage):
         srow["code_memory"] = self.row()
         return paid, "code_memory"
 
+    @staticmethod
+    def _scope_for(attempt):
+        """The attested host root, plus the guest alias declared for this attempt."""
+        container_root = getattr(attempt, "container_root", None)
+        mounts = {container_root: attempt.root} if container_root else {}
+        return Scope(None, (attempt.root,), mounts=mounts)
+
     def _fold_attempts(self, task, run_dir_path, srow):
         """One task's attested attempts, chronologically, then one fold for the task."""
         attempts = list(self.attempts.attempts)
@@ -573,11 +580,12 @@ class CodeMemoryStage(Stage):
                     self.artifacts.snapshot(attempt)
                 self._note_capture_store(attempt)
                 record = {}
+                scope = self._scope_for(attempt)
                 self.code_memory.absorb(attempt.transcript, iid=attempt.id,
                                       captures=attempt.captures,
                                       # Only this attempt's tree: an observation keeps the root
                                       # it was read in, never the one that happens to be current.
-                                      scope=Scope(None, (attempt.root,)),
+                                      scope=scope,
                                       # The additive lane's own record (#196). `observation.reads`
                                       # always runs the lane and fills the dict a caller passes,
                                       # and stores nothing: a caller that passes none produces the
@@ -591,7 +599,7 @@ class CodeMemoryStage(Stage):
                 ordered = [] if self.artifacts else None
                 stats = _measures.fold_measures(
                     attempt.transcript, attempt.root, attempt.id, host=self.code_memory.host,
-                    captures=attempt.captures, scope=Scope(None, (attempt.root,)), ordered=ordered)
+                    captures=attempt.captures, scope=scope, ordered=ordered)
                 self._note_capture_fold(record, stats)
                 if self.artifacts:
                     self.artifacts.observe(self.artifacts.measured, attempt, ordered, stats)
