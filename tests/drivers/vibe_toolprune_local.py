@@ -70,7 +70,7 @@ PLUGIN_MCP = {
     '$schema': 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json',
     'mcpServers': {'fixture': {
         'type': 'stdio',
-        'command': 'python',
+        'command': sys.executable,
         'args': ['${PLUGIN_ROOT}/mcp_server.py'],
     }},
 }
@@ -232,7 +232,7 @@ class Case:
             text += ('\n[[mcp_servers]]\n'
                      f'name = "{self.user_mcp_name}"\n'
                      'transport = "stdio"\n'
-                     'command = "/usr/local/bin/python"\n'
+                     f'command = {json.dumps(sys.executable)}\n'
                      f'args = ["{self.mcp_source}"]\n'
                      f'{server_settings}')
         if root_settings.startswith('['):
