@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "_status": "incomplete",
+  "_note": "Squelette du plan préalable à toute exécution réelle du benchmark Vibe à cinq bras (#284/#286). Tous les champs requis sont présents et vides : aucune valeur de ce fichier n'est une décision. Les valeurs sont à déterminer par le mainteneur ; la spec #284 ne les fournit pas. Vérifier avec : PYTHONPATH=experiments:. python -m te_harness.vibe_campaign_plan docs/benchmark/campaign-plan-284/plan.json",
+  "benchmark": null,
+  "pilot": {
+    "repository": null
+  },
+  "workload": {
+    "manifest": "docs/benchmark/swebench-cl-136/candidate-manifest.json",
+    "total_tasks": null,
+    "repositories": null,
+    "seeds": null
+  },
+  "versions": {
+    "microsoft_sha": null,
+    "fork_sha": null,
+    "vibe": null,
+    "model": null,
+    "provider": null,
+    "image_digests": []
+  },
+  "effective": {
+    "provider": null,
+    "model": null
+  },
+  "parameters": {
+    "generation": {},
+    "attempt": {}
+  },
+  "analysis": {
+    "resolution_margin": null,
+    "avoided_work_gain": null,
+    "method": null,
+    "frozen_at": null
+  },
+  "observations": {
+    "first_at": null
+  },
+  "grading": {
+    "profile": null
+  },
+  "cap": {
+    "amount_usd": null
+  },
+  "estimate": {
+    "task_runs": null,
+    "usd": null
+  },
+  "stop": {
+    "conditions": []
+  },
+  "resume": {
+    "condition": null
+  },
+  "accord": {
+    "reference": null,
+    "frozen_at": null,
+    "plan_sha256": null
+  },
+  "reference_control": {
+    "description": null,
+    "digest_unchanged": null,
+    "prompt_unchanged": null
+  },
+  "arms": {
+    "A": {"provenance": null, "sha": null},
+    "B": {"provenance": null, "sha": null},
+    "C": {"provenance": null, "sha": null},
+    "D": {"provenance": null, "sha": null},
+    "E": {"provenance": null, "sha": null}
+  },
+  "scope": {
+    "arms": [],
+    "seeds": [],
+    "conversations_per_task": null,
+    "order": []
+  }
+}
