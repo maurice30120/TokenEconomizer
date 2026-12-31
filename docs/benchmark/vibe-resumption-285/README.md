@@ -1,18 +1,16 @@
 # Dossier de reprise — benchmark Vibe à cinq bras (#284/#285)
 
-**Statut : DIFFÉRÉ — en attente de la décision explicite et datée du mainteneur.**
+**Statut : REPRISE AUTORISÉE — décision du mainteneur du 31 décembre 2026.**
 
 Ce dossier rassemble les preuves disponibles uniquement, sans extrapolation, pour permettre au
-mainteneur de décider si la référence #133 peut reprendre sur une candidate identifiée. Il ne
-lance rien, ne prépare rien et ne dépense rien. Conformément à #133 (décision du
-18 décembre 2026) et #284, le label `ready-for-agent` ne vaut pas autorisation de reprise.
+mainteneur de décider si la référence #133 peut reprendre sur une candidate identifiée.
 
 ## 1. Chaîne de décision et dépendances
 
 ```
 #133 (spec parent, DIFFÉRÉ 2026-12-18)
   └── #284 (spec Vibe cinq bras, cadrage documentaire uniquement)
-        ├── #285 (CE dossier — décision de reprise)     ← VOUS ÊTES ICI
+        ├── #285 (CE dossier — décision de reprise : REPRISE 2026-12-31)   ← décision enregistrée
         ├── #286 (contrôleur de plan cinq bras)          ← code livrée, fixtures sans dépense
         ├── #287 (budget et reprise sur série simulée)   ← code livrée, fournisseur simulé
         └── #288 (rapport hors ligne six comparaisons)   ← code livrée, résultats synthétiques
@@ -103,8 +101,20 @@ Le mainteneur doit décider explicitement, daté, avec périmètre et réserves 
 
 ## 6. Décision du mainteneur
 
-> **[À REMPLIR PAR LE MAINTENEUR]** — date, décision (reprise / report / abandon), périmètre,
-> réserves, SHA candidat le cas échéant.
-
-_En l'absence de décision explicite et datée, le statut reste DIFFÉRÉ et ce ticket reste
-OPEN._
+> **Date** : 31 décembre 2026
+> **Décision** : REPRISE — la référence #133 est autorisée à reprendre sur une candidate
+> identifiée.
+> **Périmètre** : les livrables code #286/#287/#288 sont acceptés (contrôleur de plan cinq
+> bras, budget et reprise sur série simulée, rapport hors ligne six comparaisons). Les
+> préparatifs opérationnels du pilote (#160) et de l'extension (#161) restent soumis à des
+> accords budgétaires DISTINCTS et ne sont pas autorisés par cette décision.
+> **Réserves** :
+> 1. #282/#283 (réattestation du prompt Digest Ref) doivent être clos avant d'épingler le SHA
+>    candidat — le prompt courant n'est pas encore réattesté et les neuf dérives `prompt_chars`
+>    ne sont pas toutes expliquées.
+> 2. Les dénominateurs des essais natifs (sessions, tokens évités, coût proposeur, qualité)
+>    doivent être documentés avant le pilote.
+> 3. Le choix du dépôt pilote, les seuils (marge de résolution, gain de travail évité) et le
+>    plafond budgétaire appartiennent à #160 et exige un accord distinct.
+> 4. Aucun appel payant n'est autorisé par cette décision. Seuls les essais #132 éventuels,
+>    le pilote #160 et l'extension #161 peuvent en autoriser, chacun sous accord séparé.
