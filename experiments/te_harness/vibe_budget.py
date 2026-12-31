@@ -33,11 +33,6 @@ through the simulated provider.
 This module imports the standard library only.
 """
 
-import json
-import os
-
-from . import vibe_arms
-
 __all__ = [
     "PENDING", "IN_FLIGHT", "EXECUTED", "FAILED", "UNREACHED", "UNCERTAIN",
     "TERMINAL_STATES", "RESUMABLE_STATES", "BLOCKED_STATES",
@@ -200,19 +195,26 @@ class BudgetGate:
     """The pre-call gate: may this cell start, within the approved cap?
 
     The gate is consulted BEFORE every provider call. It counts accumulated spend, in-flight
-    calls and the estimated cost of the call about to be made. Three refusals, each named:
+    calls, elapsed duration and the estimated cost of the call about to be made. Four refusals,
+    each named:
 
     * `cap-exceeded` -- the call would push total spend past the cap;
     * `cost-uncertain` -- the call's cost cannot be estimated, and an unknown cost is not a
       zero: the gate suspends rather than hoping;
-    * `concurrency-limit` -- too many calls are already in flight.
+    * `concurrency-limit` -- too many calls are already in flight;
+    * `duration-exceeded` -- the series has run past its approved duration.
+
+    The gate never reads a clock: elapsed duration is passed in by the caller, so the same
+    check re-derives the same verdict offline.
     """
 
-    def __init__(self, ledger, max_in_flight=1):
+    def __init__(self, ledger, max_in_flight=1, max_duration_seconds=None):
         self.ledger = ledger
         self.max_in_flight = int(max_in_flight)
+        self.max_duration_seconds = (float(max_duration_seconds)
+                                     if max_duration_seconds is not None else None)
 
-    def check(self, cell_key, estimated_usd):
+    def check(self, cell_key, estimated_usd, elapsed_seconds=0.0):
         """May this cell start? Returns the estimate, or raises `BudgetRefusal`."""
         key = tuple(cell_key)
         existing = self.ledger.cell(key)
@@ -229,6 +231,12 @@ class BudgetGate:
                 f"{self.ledger.in_flight} call(s) already in flight and the limit is "
                 f"{self.max_in_flight}: parallel series only, within the approved bounds",
                 code="concurrency-limit")
+        if self.max_duration_seconds is not None and \
+                elapsed_seconds > self.max_duration_seconds:
+            raise BudgetRefusal(
+                f"the series has run {elapsed_seconds:.1f}s against an approved duration of "
+                f"{self.max_duration_seconds:.1f}s: the call is suspended before it is made",
+                code="duration-exceeded")
         if estimated_usd is None:
             raise BudgetRefusal(
                 f"the cost of cell {key} cannot be estimated: an unknown cost is not a zero, "

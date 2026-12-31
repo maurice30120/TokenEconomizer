@@ -40,7 +40,6 @@ This module imports the standard library only.
 """
 
 import hashlib
-import json
 import math
 import re
 

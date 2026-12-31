@@ -103,6 +103,26 @@ def test_the_concurrency_limit_is_enforced():
     assert refused.value.code == "concurrency-limit"
 
 
+def test_the_duration_limit_is_enforced():
+    """#287: verify before each call the approved caps, the DURATION, the concurrency."""
+    cells = _cells()
+    ledger = _ledger(cells, cap=100.0)
+    gate = b.BudgetGate(ledger, max_duration_seconds=300.0)
+    # Within duration: allowed.
+    assert gate.check(cells[0], estimated_usd=1.0, elapsed_seconds=120.0) == 1.0
+    # Past duration: suspended before the call is made.
+    with pytest.raises(b.BudgetRefusal) as refused:
+        gate.check(cells[0], estimated_usd=1.0, elapsed_seconds=301.0)
+    assert refused.value.code == "duration-exceeded"
+
+
+def test_no_duration_limit_means_no_duration_refusal():
+    cells = _cells()
+    ledger = _ledger(cells, cap=100.0)
+    gate = b.BudgetGate(ledger)   # no max_duration_seconds
+    assert gate.check(cells[0], estimated_usd=1.0, elapsed_seconds=99999.0) == 1.0
+
+
 def test_a_terminal_cell_is_never_replayed():
     """#154: one conversation per task, no retry. A terminal cell is not a resumable one."""
     cells = _cells()
